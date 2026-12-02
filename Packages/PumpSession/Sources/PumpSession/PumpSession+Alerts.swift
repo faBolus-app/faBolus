@@ -122,11 +122,10 @@ extension PumpSession {
             return .cleared
         }
         if let unit = identity?.unit {
-            let decideAfter = uptime().addingTimeInterval(Self.trialSettle)
-            pendingTrial = PendingRemoteClearTrial(unit: unit, kind: alert.kind, id: alert.id, decideAfter: decideAfter)
-            // Alerts have no routine read, and one the pump keeps raises no new notice: the deciding read is
-            // asked for here.
-            due[.alerts] = decideAfter
+            // Alerts have no routine read, and one the pump keeps raises no new notice: the alerts are read
+            // again once the settle has passed (`schedule`).
+            pendingTrial = PendingRemoteClearTrial(
+                unit: unit, kind: alert.kind, id: alert.id, decideAfter: uptime().addingTimeInterval(Self.trialSettle))
         }
         return .notCleared
     }

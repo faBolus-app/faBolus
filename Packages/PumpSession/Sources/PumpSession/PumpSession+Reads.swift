@@ -280,6 +280,8 @@ extension PumpSession {
         onceThisConnection.insert(group)
         lastScheduled[group] = now
         due[group] = routineInterval(group).map { now.addingTimeInterval($0) }
+        // A clear still being judged is decided by a read of its kind after the settle (`trialCheck`).
+        if group == .alerts, let trial = pendingTrial, trial.decideAfter > now { due[group] = trial.decideAfter }
         // A read already waiting isn't queued twice, nor one resting after the pump left it unanswered. While a
         // bolus is followed its own polls read its status every second, so the routine copy would only take a
         // poll's turn on the wire.

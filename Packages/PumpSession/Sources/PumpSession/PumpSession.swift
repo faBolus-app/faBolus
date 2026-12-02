@@ -504,6 +504,10 @@ public actor PumpSession {
             let key = MessageKey(job.message)
             let misses = (unanswered[key]?.count ?? 0) + 1
             unanswered[key] = (misses, uptime())
+            // Alerts have no routine read to try again: one the pump left unanswered is asked again soon.
+            if due[.alerts] == nil, ReadGroup.alerts.reads.contains(where: { MessageKey($0) == key }) {
+                due[.alerts] = uptime().addingTimeInterval(config.alertIntervalWhileBolusing)
+            }
             // A copy queued while this one waited (its group came due meanwhile) rests too.
             if restingAfterNoAnswer(job.message, now: uptime()) {
                 queue.removeAll { $0.continuation == nil && MessageKey($0.message) == key }

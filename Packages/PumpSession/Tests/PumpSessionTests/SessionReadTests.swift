@@ -79,6 +79,21 @@ import Testing
         #expect(rig.pump.arrivals(of: AlertStatusRequest.self).count == before)
     }
 
+    /// An alert read the pump leaves unanswered is asked again soon, though alerts have no timer.
+    @Test func anUnansweredAlertReadIsAskedAgain() async {
+        let rig = Rig(configure: {
+            $0.unsupportedReads = []
+            $0.nextAnswers[MessageKey(AlarmStatusRequest.self)] = [.silent]
+        })
+        await rig.startHeld()
+        #expect(rig.pump.arrivals(of: AlarmStatusRequest.self).count == 1)
+        // The pump's 60 s to answer, then 15 s.
+        await rig.run(for: 100, step: 1)
+        #expect(rig.pump.arrivals(of: AlarmStatusRequest.self).count == 2)
+        await rig.run(for: 5 * 60, step: 10)
+        #expect(rig.pump.arrivals(of: AlarmStatusRequest.self).count == 2)
+    }
+
     /// Status is read every 4 minutes, inside the shortest stale window, and the pump's clock every minute
     /// with the history log's status (Mobi's refresh).
     @Test func statusIsReadEveryFourMinutesAndTheClockEveryMinute() async {
