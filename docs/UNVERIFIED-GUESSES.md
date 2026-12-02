@@ -323,22 +323,27 @@ that worked.
 
 - **The guess:** a t:slim raises each qualifying-event bit when the thing it names changes, so the reads a
   notice brings keep the display current. faBolus reads what each bit names, as t:connect does (limited to
-  the reads faBolus already sends), and syncs history after every
-  notice. TandemKit clears the bits when the link becomes ready and after every notice (a clear held back
+  the reads faBolus already sends), and syncs history after the notices that may add to the pump's log.
+  TandemKit clears the bits when the link becomes ready and after every notice (a clear held back
   by a signed write goes when the wire frees), as t:connect does. The bit values are confirmed; which bits
   a t:slim raises, how often, and whether it keeps a bit set, sending no new notice for it, until the phone
   clears it are not. The scripted pump can behave that way (`holdsNoticesUntilCleared`), so the clears are
   tested against the worst case.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+Reads.swift` (`NoticeReads`);
   `Packages/PumpSession/Sources/PumpSession/PumpSession.swift` (`qualifyingEvents`).
-- **Risk:** low. The timed reads stay as they are (alerts every 15 s, the rest every 60 s, history every
-  15 minutes), so a missed notice costs freshness, not a dose; a dose reads its own inputs fresh.
+- **Risk:** low for a dose, which reads its own inputs fresh. As in Mobi and t:connect, alerts are read on
+  no timer (only on connecting, a notice, a dismiss, and every 15 s while a bolus goes), so a missed alert
+  notice leaves a pump alert off the phone until the next alert read; the pump still sounds it. Status is
+  read every 4 minutes (every minute while a bolus goes), and history after a bolus, basal, extended
+  bolus, BG, CGM, clock, suspend or resume notice (Mobi's list, plus suspend and resume) and every minute,
+  as Mobi's refresh does. Every read is an exchange the pump's battery pays for.
 - **P3:** bits 5 and 10 come with a bolus, 11 about once a minute while IOB changes, 14 with a BG entry
   (remote or typed on the pump), 15 with a CGM reading, 16 with the battery, 31 with a revoked permission,
-  and 8, 15 and 20 with a clock change. A cartridge change wasn't recorded.
+  and 8, 15 and 20 with a clock change. A cartridge change wasn't recorded, and no alert, alarm or
+  reminder was raised.
 - **Verify:** on P1 and P2, record the notices across a bolus, a cancel, a suspend and resume, a CGM
-  reading, a cartridge change and a battery change, then lengthen the alert read to 60 s if every alert
-  raised its bit.
+  reading, a cartridge change and a battery change, and raise an alert, an alarm and a reminder with
+  saline: each should bring its bit. One that doesn't needs a timed alert read again.
 
 ## 31. The reconnect cooldown on iOS, and whether a t:slim says it is in pairing mode
 

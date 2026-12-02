@@ -22,6 +22,8 @@ enum ReadGroup: CaseIterable, Hashable {
     case cgmHardware
     /// History sync.
     case history
+    /// Mobi's refresh each minute: the pump's clock (the history sync reads the log's status).
+    case clock
 
     var reads: [any TandemMessages.Message] {
         switch self {
@@ -47,6 +49,8 @@ enum ReadGroup: CaseIterable, Hashable {
             return [CGMHardwareInfoRequest()]
         case .history:
             return []
+        case .clock:
+            return [TimeSinceResetRequest()]
         }
     }
 
@@ -56,7 +60,7 @@ enum ReadGroup: CaseIterable, Hashable {
         case .alerts: return .alerts
         case .status: return .status
         case .settings, .cgmHardware: return .settings
-        case .history: return .history
+        case .history, .clock: return .history
         }
     }
 }
@@ -97,6 +101,11 @@ enum NoticeReads {
         (.controlIQInfo, [iob, ControlIQInfoV2Request()])
     ]
     private static let alertBits: QualifyingEvent = [.alert, .alarm, .reminder, .cgmAlert, .malfunction]
+    /// The notices after which history is synced: Mobi's (a bolus, basal, extended bolus, BG, CGM reading
+    /// or clock change), and a suspend or resume, which Mobi leaves to the basal notice.
+    static let historyBits: QualifyingEvent = [
+        .bolusChange, .basalChange, .extendedBolusChange, .bg, .cgmChange, .timeChange, .pumpSuspend, .pumpResume
+    ]
 
     static func reads(for events: QualifyingEvent) -> [(any TandemMessages.Message, PumpSession.Priority)] {
         var seen: Set<MessageKey> = []
@@ -199,10 +208,9 @@ extension PumpSession {
         tracked != nil || page != nil || delivery != nil ? config.busyTick : config.idleTick
     }
 
-    /// Does whatever has come due by the clock: routine reads, the reads around the next CGM reading, a
-    /// delivering bolus's status, a history page that went quiet, a history sync or an unknown outcome's
-    /// search. Cheap when nothing is due, so it runs after every link event as well as on the timer; a
-    /// suspended app catches up on its next one.
+    /// Does whatever has come due by the clock: routine reads, a delivering bolus's status, a history page
+    /// that went quiet, a history sync or an unknown outcome's search. Cheap when nothing is due, so it runs
+    /// after every link event as well as on the timer; a suspended app catches up on its next one.
     public func tick() {
         followPhoneClock()
         let now = uptime()
@@ -212,18 +220,9 @@ extension PumpSession {
         ledgerSaveTick(now: now)
         guard state.link.isConnected, identity != nil else { return }
         deliveryTick(now: now)
-        for group in [ReadGroup.essential, .alerts, .status, .settings, .cgmHardware] where isDue(group, now: now) {
+        for group in [ReadGroup.essential, .alerts, .status, .settings, .cgmHardware, .clock]
+        where isDue(group, now: now) {
             schedule(group, now: now)
-        }
-        if glucoseIsDue(now: clock(), uptime: now), !isQueued(CurrentEGVGuiDataRequest.self),
-            !restingAfterNoAnswer(CurrentEGVGuiDataRequest(), now: now)
-        {
-            lastGlucoseRead = now
-            let mirror = HomeScreenMirrorRequest()
-            let reads: [any TandemMessages.Message] =
-                isQueued(HomeScreenMirrorRequest.self) || restingAfterNoAnswer(mirror, now: now)
-                ? [CurrentEGVGuiDataRequest()] : [CurrentEGVGuiDataRequest(), mirror]
-            enqueue(reads, priority: .status)
         }
         if isDue(.history, now: now), !historyBusy, onceThisConnection.contains(.settings), !historyPausedForBattery() {
             due[.history] = now.addingTimeInterval(config.historySyncInterval)
@@ -242,18 +241,40 @@ extension PumpSession {
         if group == .cgmHardware {
             return !onceThisConnection.contains(.cgmHardware) && onceThisConnection.contains(.settings)
         }
-        guard let at = due[group] else { return false }
-        return now >= at
+        if let at = due[group], now >= at { return true }
+        // While a bolus goes, the faster interval counts from the group's last read.
+        guard bolusUnderway, let fast = intervalWhileBolusing(group), let last = lastScheduled[group] else {
+            return false
+        }
+        return now >= last.addingTimeInterval(fast)
+    }
+
+    /// A bolus the phone is delivering or following, or one the pump reported going on this connection.
+    private var bolusUnderway: Bool { delivery != nil || tracked != nil || activeBolusThisConnection != nil }
+
+    /// How long after a read the group is read again, if on a timer at all. Alerts aren't: their notices
+    /// bring them (on connecting, a dismiss and a bolus read them too).
+    private func routineInterval(_ group: ReadGroup) -> TimeInterval? {
+        switch group {
+        case .essential, .status: config.statusInterval
+        case .settings: config.settingsInterval
+        case .clock: config.clockInterval
+        case .alerts, .cgmHardware, .history: nil
+        }
+    }
+
+    private func intervalWhileBolusing(_ group: ReadGroup) -> TimeInterval? {
+        switch group {
+        case .alerts: config.alertIntervalWhileBolusing
+        case .essential, .status: config.statusIntervalWhileBolusing
+        case .settings, .cgmHardware, .clock, .history: nil
+        }
     }
 
     private func schedule(_ group: ReadGroup, now: Uptime) {
         onceThisConnection.insert(group)
-        switch group {
-        case .alerts: due[group] = now.addingTimeInterval(config.alertInterval)
-        case .essential, .status: due[group] = now.addingTimeInterval(config.statusInterval)
-        case .settings: due[group] = now.addingTimeInterval(config.settingsInterval)
-        case .cgmHardware, .history: break
-        }
+        lastScheduled[group] = now
+        due[group] = routineInterval(group).map { now.addingTimeInterval($0) }
         // A read already waiting isn't queued twice, nor one resting after the pump left it unanswered. While a
         // bolus is followed its own polls read its status every second, so the routine copy would only take a
         // poll's turn on the wire.
@@ -264,15 +285,5 @@ extension PumpSession {
             // A read this pump's class is suspected of rejecting goes last, after everything else.
             enqueue([read], priority: isSuspected(read) ? .probe : group.priority)
         }
-    }
-
-    /// The pump's CGM sends a reading every 5 minutes. From 20 s before the next one is expected until it
-    /// arrives (or 2.5 minutes after), glucose is read every 10 s, so a new value shows within seconds
-    /// instead of up to a minute later.
-    private func glucoseIsDue(now: Date, uptime: Uptime) -> Bool {
-        guard let measured = state.glucose?.measuredAt, state.glucose?.source == .pump else { return false }
-        let expected = measured.addingTimeInterval(5 * 60)
-        guard now >= expected.addingTimeInterval(-20), now <= expected.addingTimeInterval(150) else { return false }
-        return lastGlucoseRead.map { uptime.timeIntervalSince($0) >= 10 } ?? true
     }
 }

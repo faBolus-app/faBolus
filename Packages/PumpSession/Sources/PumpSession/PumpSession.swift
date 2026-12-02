@@ -28,11 +28,20 @@ let sessionLog = Logger(subsystem: "com.fabolus.app", category: "session")
 /// adapter stays possible.
 public actor PumpSession {
     public struct Configuration: Sendable {
-        /// Status reads: alerts every 15 s, the rest every 60 s, settings every 10 min (the old app's
-        /// cadence).
-        public var alertInterval: TimeInterval = 15
-        public var statusInterval: TimeInterval = 60
+        /// Timed reads. The pump's notices bring each change's reads as it happens, and Mobi and t:connect
+        /// read alerts and status on no timer; every read is one more exchange the pump's battery pays for.
+        /// Alerts are read on connecting, on a notice, and while a bolus goes. Status is read every 4
+        /// minutes, which faBolus adds so a value that hasn't changed stays inside the shortest stale window
+        /// (5 minutes: IOB, and the shortest pump-status choice). Settings every 10 min.
+        public var statusInterval: TimeInterval = 4 * 60
+        /// While a bolus goes, from any source, alerts are read every 15 s and status every 60 s, which
+        /// faBolus adds: an occlusion then shows within seconds, and a bolus started on the pump stays
+        /// shown as going.
+        public var alertIntervalWhileBolusing: TimeInterval = 15
+        public var statusIntervalWhileBolusing: TimeInterval = 60
         public var settingsInterval: TimeInterval = 10 * 60
+        /// Mobi's refresh: the pump's clock every minute, with the history sync below.
+        public var clockInterval: TimeInterval = 60
         /// How often a delivering bolus's status is read.
         public var deliveryPollInterval: TimeInterval = 1
         /// A delivering bolus with no successful status read for this long has an unknown outcome. A lost reply
@@ -41,8 +50,9 @@ public actor PumpSession {
         public var deliveryStatusSilence: TimeInterval { requestDeadline * 1.5 }
         /// A bolus still reported active after this long is left to history. Guess: far past any bolus.
         public var deliveryTrackingLimit: TimeInterval = 30 * 60
-        /// Routine history sync. A sync runs until the phone holds the pump's whole log, as Mobi's does.
-        public var historySyncInterval: TimeInterval = 15 * 60
+        /// Routine history sync, every minute as Mobi's refresh reads the log's status. A sync with nothing
+        /// new is that one read. A sync runs until the phone holds the pump's whole log, as Mobi's does.
+        public var historySyncInterval: TimeInterval = 60
         /// Records each sync request asks for, as Mobi asks.
         public var historySyncBatch = 30
         /// Records each page of a search that settles a bolus asks for: t:connect asks for at most 250,
@@ -164,7 +174,8 @@ public actor PumpSession {
 
     // Timing
     var due: [ReadGroup: Uptime] = [:]
-    var lastGlucoseRead: Uptime?
+    /// When each group was last read this connection: the faster reads while a bolus goes count from it.
+    var lastScheduled: [ReadGroup: Uptime] = [:]
     /// Routine reads the pump has left unanswered since it last answered them, this connection: how many in a
     /// row, and when the last one was given up on.
     var unanswered: [MessageKey: (count: Int, at: Uptime)] = [:]
@@ -581,7 +592,6 @@ public actor PumpSession {
         if let status = message as? CurrentBolusStatusResponse {
             activeBolusSeen = status.isActive && status.bolusId > 0 ? (status.bolusId, uptime()) : nil
         }
-        if message is CurrentEGVGuiDataResponse { lastGlucoseRead = uptime() }
         let changed = PumpReadings.apply(
             message, to: &state, alerts: &alertLists, basal: &basalParts,
             context: .init(receivedAt: now, anchor: anchor))
@@ -744,6 +754,7 @@ public actor PumpSession {
         reconcileAttempts = 0
         nextReconcileAt = started
         for group in ReadGroup.allCases { due[group] = started }
+        lastScheduled = [:]
         if let pending = pendingPairing {
             pendingPairing = nil
             let paired = PumpSessionRecord(
@@ -838,10 +849,11 @@ public actor PumpSession {
         // t:connect reads a profile change's ProfileStatus, which faBolus doesn't send; the settings
         // group holds what a profile changes here.
         if events.contains(.profileChange) { due[.settings] = now }
-        // And a history sync after every notice (t:connect's), one at a time: a sync under way reads the
-        // pump's log again before its next request, and one asked for after its last request runs after it.
-        // The routine sync stays as the backstop for a missed notice.
-        due[.history] = now
+        // And a history sync after a notice that may add to the pump's log (Mobi's list; t:connect syncs after
+        // every notice), one at a time: a sync under way reads the pump's log again before its next request,
+        // and one asked for after its last request runs after it. The routine sync each minute picks up what
+        // no listed notice names.
+        if !events.isDisjoint(with: NoticeReads.historyBits) { due[.history] = now }
     }
 
     // MARK: - Pairing

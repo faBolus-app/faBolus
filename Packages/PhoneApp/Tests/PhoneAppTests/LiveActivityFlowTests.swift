@@ -582,7 +582,11 @@ import faBolusCore
     /// it: not on a pump whose clears haven't been seen to work (the phone's first try is its own), and then
     /// it clears through the session.
     @Test func anAlertIsShownAndClearedAsTheWatchWould() async throws {
-        let r = await rig { $0.alertBitmap = 1 << 7 }
+        // The alert raised again reaches the phone with its notice: alerts are read on no timer.
+        let r = await rig {
+            $0.alertBitmap = 1 << 7
+            $0.raisesNotices = true
+        }
         _ = await r.phone.until(r.model) { r.flow.alertSummary != nil }
         #expect(r.flow.alertSummary?.count == 1)
         await r.tap(.showAlerts)

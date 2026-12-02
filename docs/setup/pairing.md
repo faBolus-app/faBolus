@@ -41,8 +41,9 @@ be chosen: faBolus doesn't connect to a Mobi yet.
 
 ## Pump history
 
-faBolus reads the pump's history every 15 minutes and keeps it on the phone, in the
-[logbook](../operate/logbook.md). **Settings → Pump → Sync history now** reads it at once.
+faBolus checks the pump's history every minute and after each bolus, basal change, BG entry and CGM
+reading, and keeps it on the phone, in the [logbook](../operate/logbook.md). **Settings → Pump → Sync
+history now** reads it at once.
 
 ## faBolus and t:connect
 

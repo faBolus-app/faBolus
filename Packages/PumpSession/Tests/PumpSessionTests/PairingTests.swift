@@ -409,6 +409,8 @@ import Testing
         let rig = Rig(configure: {
             $0.unsupportedReads = []
             $0.alertBitmap = 1 << 7
+            // Alerts are read on no timer: the clear on the pump reaches the phone with its notice.
+            $0.raisesNotices = true
             $0.dismissLeavesAlert = true
         })
         await rig.startHeld()
@@ -430,6 +432,8 @@ import Testing
         let rig = Rig(configure: {
             $0.unsupportedReads = []
             $0.alertBitmap = 1 << 7
+            // Alerts are read on no timer: the clear on the pump reaches the phone with its notice.
+            $0.raisesNotices = true
         })
         await rig.startHeld()
         let session = rig.session
@@ -490,6 +494,8 @@ import Testing
         let rig = Rig(configure: {
             $0.unsupportedReads = []
             $0.alertBitmap = 1 << 7
+            // Alerts are read on no timer: the clear on the pump reaches the phone with its notice.
+            $0.raisesNotices = true
         })
         await rig.startHeld()
         #expect(await rig.session.state.alerts?.value.count == 1)

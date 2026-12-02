@@ -70,14 +70,50 @@ import Testing
         #expect(rig.pump.arrivals(of: GetG6TransmitterHardwareInfoRequest.self).isEmpty)
     }
 
-    @Test func alertsAreReadEveryFifteenSecondsAndStatusEveryMinute() async {
+    /// Alerts come from the pump's notices, as in Mobi and t:connect: no timer reads them.
+    @Test func alertsAreReadOnNoTimer() async {
         let rig = Rig(configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
-        let alertsBefore = rig.pump.arrivals(of: AlertStatusRequest.self).count
-        let iobBefore = rig.pump.arrivals(of: ControlIQIOBRequest.self).count
-        await rig.run(for: 60, step: 5)
-        #expect(rig.pump.arrivals(of: AlertStatusRequest.self).count - alertsBefore == 4)
-        #expect(rig.pump.arrivals(of: ControlIQIOBRequest.self).count - iobBefore == 1)
+        let before = rig.pump.arrivals(of: AlertStatusRequest.self).count
+        await rig.run(for: 10 * 60, step: 10)
+        #expect(rig.pump.arrivals(of: AlertStatusRequest.self).count == before)
+    }
+
+    /// Status is read every 4 minutes, inside the shortest stale window, and the pump's clock every minute
+    /// with the history log's status (Mobi's refresh).
+    @Test func statusIsReadEveryFourMinutesAndTheClockEveryMinute() async {
+        let rig = Rig(configure: { $0.unsupportedReads = [] })
+        await rig.startHeld()
+        let iob = rig.pump.arrivals(of: ControlIQIOBRequest.self).count
+        let cartridge = rig.pump.arrivals(of: InsulinStatusRequest.self).count
+        let clock = rig.pump.arrivals(of: TimeSinceResetRequest.self).count
+        let log = rig.pump.arrivals(of: HistoryLogStatusRequest.self).count
+        await rig.run(for: 12 * 60, step: 5)
+        #expect((3...4).contains(rig.pump.arrivals(of: ControlIQIOBRequest.self).count - iob))
+        #expect((3...4).contains(rig.pump.arrivals(of: InsulinStatusRequest.self).count - cartridge))
+        #expect(rig.pump.arrivals(of: TimeSinceResetRequest.self).count - clock >= 11)
+        #expect((11...13).contains(rig.pump.arrivals(of: HistoryLogStatusRequest.self).count - log))
+    }
+
+    /// While a bolus goes, alerts are read every 15 s and status every minute; once it ends, neither is.
+    @Test func whileABolusGoesAlertsAndStatusAreReadOften() async {
+        let rig = Rig(configure: { $0.unsupportedReads = [] })
+        await rig.startHeld()
+        let session = rig.session
+        // 2 U: 15 s pending, then 80 s delivering.
+        let result = await rig.run(for: 1, upTo: 120) { await session.deliver(composed(2.0)) }
+        #expect(result == .started(RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1"), .delivering))
+        let alerts = rig.pump.arrivals(of: AlertStatusRequest.self).count
+        let cartridge = rig.pump.arrivals(of: InsulinStatusRequest.self).count
+        await rig.run(for: 60, step: 1)
+        #expect(rig.pump.arrivals(of: AlertStatusRequest.self).count - alerts >= 3)
+        #expect(rig.pump.arrivals(of: InsulinStatusRequest.self).count - cartridge >= 1)
+        // Well past its end (95 s after it was accepted): the pump reports no bolus going.
+        await rig.run(for: 90, step: 1)
+        #expect(await rig.session.activeBolusThisConnection == nil)
+        let after = rig.pump.arrivals(of: AlertStatusRequest.self).count
+        await rig.run(for: 5 * 60, step: 10)
+        #expect(rig.pump.arrivals(of: AlertStatusRequest.self).count == after)
     }
 
     /// On every connection the essential reads go first, in order, and nothing else goes until the
@@ -187,13 +223,22 @@ import Testing
         #expect(named.title != "Alert 7")
     }
 
-    /// Around the time the next CGM reading is due, glucose is read every 10 s until it arrives.
-    @Test func glucoseIsReadOftenAroundTheNextExpectedReading() async {
-        let rig = Rig(configure: { $0.glucose = (120, 280) })  // the next reading is due in 20 s
-        await rig.start()
+    /// A new CGM reading is read when the pump's CGM notice says so, as in Mobi and t:connect, not by
+    /// reading glucose often around the time it is due.
+    @Test func aNewReadingIsReadFromItsNotice() async {
+        let rig = Rig(configure: {
+            $0.unsupportedReads = []
+            $0.raisesNotices = true
+            $0.glucose = (120, 280)  // the next reading is due in 20 s
+        })
+        await rig.startHeld()
         let before = rig.pump.arrivals(of: CurrentEGVGuiDataRequest.self).count
         await rig.run(for: 40, step: 5)
-        #expect(rig.pump.arrivals(of: CurrentEGVGuiDataRequest.self).count - before >= 3)
+        #expect(rig.pump.arrivals(of: CurrentEGVGuiDataRequest.self).count == before)
+        rig.pump.glucose = (130, 0)
+        await rig.settle()
+        #expect(rig.pump.arrivals(of: CurrentEGVGuiDataRequest.self).count == before + 1)
+        #expect(await rig.session.state.glucose?.value.mgdl == 130)
     }
 
     /// A value the pump reported stays what it was, and goes unknown once its window passes, even while
