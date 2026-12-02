@@ -231,6 +231,8 @@ import Testing
         let (phone, model) = await phone(glucose: (220, 30))
         let flow = carbs(model)
         #expect(flow.correction?.question.mgdl == 220)
+        // The new reading reaches the phone with the pump's CGM notice.
+        phone.mock.pump.raisesNotices = true
         phone.mock.pump.glucose = (180, 5)
         #expect(await phone.until(model) { flow.currentReading == 180 }, "the screen has the new reading")
         flow.entryChanged()

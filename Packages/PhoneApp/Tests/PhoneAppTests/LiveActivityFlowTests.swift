@@ -511,7 +511,11 @@ import faBolusCore
     /// A cancel left without an answer is tried again only while the bolus it was for is still the one
     /// going: once that one ends and a newer one starts, the old tap's retries don't stop the newer one.
     @Test func aCancelsRetryNeverStopsANewerBolus() async {
-        let r = await rig { $0.deliveryMilliunitsPerSecond = 10 }
+        // The bolus started on the pump reaches the phone with its notice: status is read every 4 minutes.
+        let r = await rig {
+            $0.deliveryMilliunitsPerSecond = 10
+            $0.raisesNotices = true
+        }
         r.pump.startBolus(id: 9001, milliunits: 5000)
         #expect(await r.phone.until(r.model) { r.view == .idle(.cancel) })
         r.pump.answers[MessageKey(CancelBolusRequest.self)] = .error(code: 1, drops: false)

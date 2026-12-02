@@ -460,15 +460,16 @@ import Testing
         #expect(!(await rig.outcomes(key)).contains { $0.isUnknown })
     }
 
-    /// A routine read the pump never answers leaves room for the others: the alert reads still go.
+    /// A routine read the pump never answers leaves room for the others: the clock reads, every minute,
+    /// still go.
     @Test func aReadThePumpNeverAnswersDoesntStopTheOthers() async {
         let rig = Rig(configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         rig.pump.answers[MessageKey(CurrentBolusStatusRequest.self)] = .silent
         await rig.run(for: 60, step: 1)
-        let alertReads = rig.pump.arrivals(of: AlertStatusRequest.self).count
+        let clockReads = rig.pump.arrivals(of: TimeSinceResetRequest.self).count
         await rig.run(for: 360, step: 1)
-        #expect(rig.pump.arrivals(of: AlertStatusRequest.self).count >= alertReads + 6)
+        #expect(rig.pump.arrivals(of: TimeSinceResetRequest.self).count >= clockReads + 4)
     }
 }
 

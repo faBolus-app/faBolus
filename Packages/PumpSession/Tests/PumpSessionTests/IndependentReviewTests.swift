@@ -160,7 +160,8 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
 @MainActor
 @Suite struct UnknownOnALiveLinkTests {
     /// The InitiateBolus reply names another bolus while the pump delivers this one: unknown, and settled
-    /// from history within a minute on the same connection, not at the next routine sync.
+    /// from history soon after the bolus ends, on the same connection. A routine sync, every minute, may
+    /// hold the history stream a few seconds ahead of the search.
     @Test func anUnknownOutcomeIsSearchedForSoon() async {
         let rig = Rig(configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
@@ -169,7 +170,8 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
             Issue.record("expected unknown")
             return
         }
-        await rig.run(for: 60, step: 1)
+        // 1 U: 15 s pending and 40 s delivering.
+        await rig.run(for: 90, step: 1)
         #expect(await rig.ledger.ledger.outcome(key) == .delivered(units: 1.0))
     }
 }
