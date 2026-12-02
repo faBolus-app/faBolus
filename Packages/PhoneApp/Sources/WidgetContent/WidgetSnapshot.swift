@@ -185,9 +185,9 @@ public struct RunningBolus: Codable, Sendable, Hashable {
 }
 
 extension WidgetSnapshot {
-    /// How long after it was read a running bolus is shown. The phone reads the pump's bolus status about
-    /// every minute while connected, so a read this old means the phone stopped hearing from the pump, and
-    /// the bolus may have ended since.
+    /// How long after it was read a running bolus is shown. While a bolus goes the phone reads the pump's
+    /// bolus status at least every minute, so a read this old means the phone stopped hearing from the
+    /// pump, and the bolus may have ended since.
     public static let runningBolusShownFor: TimeInterval = 3 * 60
 
     /// The bolus going at `now`, if one was read recently enough to say so.

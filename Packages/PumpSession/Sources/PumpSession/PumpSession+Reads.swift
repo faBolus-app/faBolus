@@ -13,7 +13,7 @@ enum ReadGroup: CaseIterable, Hashable {
     /// The pump's notifications.
     case alerts
     /// What changes minute to minute: the home screen (glucose trend, Control-IQ state), the insulin
-    /// left, battery and the cartridge.
+    /// left, battery and the cartridge, and the pump's malfunctions.
     case status
     /// What changes rarely: the calculator settings, basal, limits, Control-IQ, the CGM session, and the
     /// pump clock.
@@ -38,7 +38,12 @@ enum ReadGroup: CaseIterable, Hashable {
                 MalfunctionStatusRequest()
             ]
         case .status:
-            return [HomeScreenMirrorRequest(), InsulinStatusRequest(), CurrentBatteryV2Request(), LoadStatusRequest()]
+            // Malfunctions too: t:connect reads none and treats their notice bit as reserved, so a t:slim
+            // may never raise it.
+            return [
+                HomeScreenMirrorRequest(), InsulinStatusRequest(), CurrentBatteryV2Request(), LoadStatusRequest(),
+                MalfunctionStatusRequest()
+            ]
         case .settings:
             return [
                 CurrentBasalStatusRequest(), BasalLimitSettingsRequest(), ControlIQInfoV2Request(), CGMStatusRequest()

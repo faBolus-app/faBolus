@@ -113,7 +113,7 @@ extension PumpSession {
 
     /// The pump said it cleared `alert`. The read of its kind that follows says whether it did: gone, this unit
     /// acts on a remote clear. Still showing isn't recorded yet, because a pump may drop the alert a moment
-    /// after answering: a routine read of the kind at least `trialSettle` later decides it. The user is told
+    /// after answering: a read of the kind at least `trialSettle` later decides it. The user is told
     /// now that it isn't cleared. A read that doesn't come back leaves the pump's word and records nothing.
     private func trialCheck(_ alert: PumpAlert) async -> DismissOutcome {
         guard case .reply = await exchange(Self.statusRead(for: alert.kind), priority: .user) else { return .cleared }
@@ -122,8 +122,11 @@ extension PumpSession {
             return .cleared
         }
         if let unit = identity?.unit {
-            pendingTrial = PendingRemoteClearTrial(
-                unit: unit, kind: alert.kind, id: alert.id, decideAfter: uptime().addingTimeInterval(Self.trialSettle))
+            let decideAfter = uptime().addingTimeInterval(Self.trialSettle)
+            pendingTrial = PendingRemoteClearTrial(unit: unit, kind: alert.kind, id: alert.id, decideAfter: decideAfter)
+            // Alerts have no routine read, and one the pump keeps raises no new notice: the deciding read is
+            // asked for here.
+            due[.alerts] = decideAfter
         }
         return .notCleared
     }
