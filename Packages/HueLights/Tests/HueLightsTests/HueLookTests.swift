@@ -189,6 +189,18 @@ func group(_ condition: AlertCondition) -> HueAlertGroup? { HueAlertGroup.classi
         #expect(HueLook.decide(day, conditions(alerts: [brief])) == .release)
     }
 
+    @Test func aPumpAlertGoesStaleWhileThePumpIsOutOfReach() {
+        let high = pumpAlert(.cgmAlert, 2)
+        let window = FreshnessThresholds.standard.pumpStatusStaleAfter
+        let recent = AlertCondition.pumpUnreachable(since: now.addingTimeInterval(-window + 60))
+        #expect(HueLook.decide(day, conditions(alerts: [high, recent])) == .lit(.orange, brightness: 70))
+        // Past the window the pump's last alerts are stale: only "pump out of reach" shows.
+        let long = AlertCondition.pumpUnreachable(since: now.addingTimeInterval(-3600))
+        #expect(HueLook.decide(day, conditions(alerts: [high, long])) == .lit(.purple, brightness: 70))
+        // Conditions the phone judges itself still count.
+        #expect(HueLook.decide(day, conditions(alerts: [high, long, .urgentLowGlucose])) == .lit(.red, brightness: 70))
+    }
+
     @Test func otherAlertsAreOffByDefault() {
         let reminder = pumpAlert(.reminder, 3)
         #expect(HueLook.decide(day, conditions(alerts: [reminder])) == .release)

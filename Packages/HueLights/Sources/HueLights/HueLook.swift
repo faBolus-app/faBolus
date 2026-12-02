@@ -93,7 +93,7 @@ extension HueLook {
             return .lit(
                 HueGlucoseBand.classify(reading).color(inRangeWhite: settings.inRangeWhite), brightness: brightness)
         case .alerts:
-            let showing = Set(status.conditions.compactMap { HueAlertGroup.classify($0, now: status.now) })
+            let showing = HueAlertGroup.showing(status.conditions, freshness: status.freshness, now: status.now)
             for group in HueAlertGroup.allCases where showing.contains(group) {
                 let style = settings.style(for: group)
                 if style.enabled { return .lit(style.color, brightness: brightness) }

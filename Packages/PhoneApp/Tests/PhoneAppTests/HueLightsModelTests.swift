@@ -124,3 +124,18 @@ private final class MemorySecrets: SecretStore {
         #expect(await model.controller.currentStatus.link == .notPaired)
     }
 }
+
+/// What the app tells its status readers: the alert engine's conditions, not the notifications showing.
+@MainActor
+@Suite struct PhoneStatusTests {
+    @Test func readersGetTheConditionsNotTheNotifications() async throws {
+        let phone = Phone()
+        let url = phone.directory.appendingPathComponent("bolus-ledger.json")
+        try Data("unreadable".utf8).write(to: url)
+        let model = await phone.launch()
+        #expect(await phone.until(model) { model.phoneStatus.conditions.contains(.bolusRecordUnreadable) })
+        // An unreadable record is a banner, never a notification: only the conditions carry it.
+        #expect(model.alertSnapshot?.active.contains { $0.title.contains("record") } != true)
+        #expect(model.statusReaders.contains { $0 === model.hueLights })
+    }
+}

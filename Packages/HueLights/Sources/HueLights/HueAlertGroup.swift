@@ -60,6 +60,23 @@ public enum HueAlertGroup: String, Sendable, Hashable, Codable, CaseIterable {
     /// notification setting: the lights don't follow the phone's notifications.
     public static let pumpUnreachableAfter: TimeInterval = 15 * 60
 
+    /// The groups `conditions` light at `now`. The pump's notifications are its last known ones while it is
+    /// out of reach: past the pump-status window they're stale and light nothing, so a cleared alert can't
+    /// stay lit over "pump out of reach".
+    public static func showing(_ conditions: [AlertCondition], freshness: FreshnessThresholds, now: Date) -> Set<
+        HueAlertGroup
+    > {
+        let pumpStale = conditions.contains {
+            guard case .pumpUnreachable(let since) = $0 else { return false }
+            return !(now.timeIntervalSince(since) < freshness.pumpStatusStaleAfter)
+        }
+        return Set(
+            conditions.compactMap { condition in
+                if pumpStale, case .pumpAlert = condition { return nil }
+                return classify(condition, now: now)
+            })
+    }
+
     /// The group a condition lights at `now`, or `nil` while it doesn't light anything yet.
     public static func classify(_ condition: AlertCondition, now: Date) -> HueAlertGroup? {
         switch condition {
