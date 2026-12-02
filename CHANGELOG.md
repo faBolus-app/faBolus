@@ -63,6 +63,9 @@ experimental and demonstration use.
 
 ### Fixed
 
+- A link drop in the middle of a history sync shows the sync paused, as it should, rather than "The
+  pump's history couldn't be read." until the next connection. Which one showed depended on whether the
+  phone heard of the drop before the failed read came back.
 - The chart's basal line is drawn with Control-IQ on. It came only from the pump's Basal Rate Change
   records, which the pump writes few of for Control-IQ's changes, so after a re-pairing the line could be
   missing for hours; it now also comes from the Basal Delivery record the pump writes every five minutes.

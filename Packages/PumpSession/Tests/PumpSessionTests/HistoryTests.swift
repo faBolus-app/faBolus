@@ -308,6 +308,25 @@ private func addGlucoseHistory(_ pump: ScriptedPump, count: Int) {
         #expect(starts.filter { $0 == last }.count == 1)
     }
 
+    /// A read lost to a drop can come back before the session hears of the drop, with the link still up:
+    /// the sync pauses, as for any drop, rather than saying the pump's history couldn't be read. Which comes
+    /// first is up to the scheduler (the scripted pump can't order them), so this sets that state directly
+    /// and checks the decision; anInterruptedSyncResumesWhereItStopped covers the drop end to end.
+    @Test func aReadLostToADropPausesTheSyncBeforeTheDropIsHeard() async {
+        let rig = Rig(configure: { $0.unsupportedReads = [] })
+        await rig.startHeld()
+        #expect(await rig.session.state.link.isConnected)
+        for lost in [RequestResult.unknown(.connectionLost), .notSent(.connectionLost)] {
+            await rig.session.setHistorySync(.syncing)
+            await rig.session.historyReadFailed(lostToADrop: lost.lostToADrop)
+            #expect(await rig.session.historySync == .paused)
+        }
+        // A read that failed with the link up and no drop is an error.
+        await rig.session.setHistorySync(.syncing)
+        await rig.session.historyReadFailed(lostToADrop: RequestResult.unknown(.timedOut).lostToADrop)
+        #expect(await rig.session.historySync == .error("The pump's history couldn't be read."))
+    }
+
     /// A page the history store couldn't keep isn't credited, so it is fetched again.
     @Test func aPageTheStoreCouldntKeepIsFetchedAgain() async {
         let rig = Rig(configure: {

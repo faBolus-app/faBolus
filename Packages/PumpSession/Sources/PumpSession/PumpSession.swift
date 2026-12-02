@@ -197,6 +197,9 @@ public actor PumpSession {
     typealias LinkWaiter = (kind: PumpAlertKind, deadline: Uptime, continuation: CheckedContinuation<Void, Never>)
     var linkWaiters: [LinkWaiter] = []
     var page: PageCollector?
+    /// Whether the last page asked for was lost to a link drop: its failed request can reach the sync before
+    /// the session hears of the drop, and the sync then pauses rather than calling it an error.
+    var pageLostToADrop = false
     public internal(set) var historySync: HistorySyncState = .idle(lastSynced: nil)
     public internal(set) var historyEvents: [HistoryEvent] = []
     var reconcileAttempts = 0
