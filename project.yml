@@ -28,6 +28,8 @@ packages:
     path: Packages/RemoteProtocol
   WatchLink:
     path: Packages/WatchLink
+  HueLights:
+    path: Packages/HueLights
   # Snapshot tests only; never linked into a shipping target.
   SnapshotTesting:
     url: https://github.com/pointfreeco/swift-snapshot-testing
@@ -68,6 +70,7 @@ targets:
         product: WatchLink
       - package: WatchLink
         product: RemoteHost
+      - package: HueLights
       # >>> GARMIN
       - package: ConnectIQ
         product: ConnectIQ
@@ -104,6 +107,15 @@ targets:
           Dexcom sensor alongside the Dexcom app.
         # The pump link and a Bluetooth CGM keep working while the phone is locked.
         UIBackgroundModes: [bluetooth-central]
+        # The Hue bridge is reached on the local network, found by Bonjour and addressed by its IP.
+        NSLocalNetworkUsageDescription: >-
+          faBolus finds your Philips Hue bridge on your network and sets your lights' color from glucose and
+          alerts.
+        NSBonjourServices: [_hue._tcp]
+        # iOS 17 and later refuse HTTPS to an IP address unless local networking is allowed; the bridge's
+        # certificate is still checked, pinned at pairing.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         UILaunchScreen: {}
         NSSupportsLiveActivities: true
         LSApplicationQueriesSchemes: [gcm-ciq]

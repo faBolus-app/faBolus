@@ -1,10 +1,15 @@
 import Foundation
 import faBolusCore
 
-/// What the app shows about alerts: the notifications showing (which the watch mirrors), the banners,
-/// and the glucose conditions shown in the app only.
+/// What the app shows about alerts: the notifications showing (which the watch mirrors), every condition
+/// tracked (which status readers such as the Hue lights take), the banners, and the glucose conditions
+/// shown in the app only.
 public struct AlertSnapshot: Sendable, Hashable {
+    /// The notifications showing: what the in-app list and the watch mirror, so a category turned off is
+    /// absent.
     public var active: [ActiveAlert]
+    /// Every condition being tracked, whatever the notification settings (`AlertEngine.conditions`).
+    public var conditions: [AlertCondition]
     public var banners: [InAppBanner]
     /// No fresh glucose from any source. Shown in the app; never a notification this release.
     public var cgmLost: Bool
@@ -251,7 +256,7 @@ public actor AlertCoordinator {
     public var snapshot: AlertSnapshot {
         followPhoneClock()
         return AlertSnapshot(
-            active: engine.active(now: clock()),
+            active: engine.active(now: clock()), conditions: engine.conditions,
             banners: InAppBanner.current(
                 openBolusResult: engine.hasOpenBolusResult, ledgerUnreadable: engine.state.ledgerUnreadable,
                 permission: permission),

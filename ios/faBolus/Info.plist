@@ -47,8 +47,19 @@
 	<array>
 		<string>gcm-ciq</string>
 	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>faBolus connects to your pump over Bluetooth to read status and deliver boluses, and can read a Dexcom sensor alongside the Dexcom app.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_hue._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>faBolus finds your Philips Hue bridge on your network and sets your lights' color from glucose and alerts.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

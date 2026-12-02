@@ -2,6 +2,7 @@ import Alerts
 import DexcomG6
 import Foundation
 import GlucoseSources
+import HueLights
 import HistoryStore
 import Observation
 import PumpSession
@@ -24,6 +25,8 @@ public final class AppModel {
     static let chartSpan: TimeInterval = 24 * 3600
 
     public let settings: AppSettings
+    /// The Hue lights. Informational only: told what the phone shows, never waited on.
+    public let hueLights: HueLightsModel
     /// The first-launch wipe ran in this process.
     public let wipedOnLaunch: Bool
     public let isMock: Bool
@@ -120,6 +123,9 @@ public final class AppModel {
         wipedOnLaunch = environment.wipe?.runIfNeeded() ?? false
         isMock = environment.isMock
         settings = AppSettings(defaults: environment.settingsDefaults)
+        hueLights = HueLightsModel(
+            store: HueStore(defaults: environment.settingsDefaults, secrets: environment.hueSecrets),
+            disabled: environment.isMock, clock: environment.clock)
         watchTransport = environment.makeWatchTransport()
         freshness = settings.freshness
         let clock = environment.clock
@@ -214,6 +220,7 @@ public final class AppModel {
         }
         trackSettings()
         watchLowPowerMode()
+        for reader in statusReaders { reader.start() }
         publishSurfaces(appActive: sceneActive ?? appActive)
     }
 
@@ -239,6 +246,7 @@ public final class AppModel {
             await backupSource.stop()
             environment.glucoseSources.markCleanShutdown()
         }
+        for reader in statusReaders { reader.stop() }
         await alerts.stop()
         await session.stop()
     }

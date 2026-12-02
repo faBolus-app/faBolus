@@ -32,11 +32,18 @@ jobs:
       - name: Select Xcode 27.2
         run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
       # The generated project follows XcodeGen's version, so a different one fails here rather than
-      # changing the build or the snapshots unseen. Bump it together with the snapshots.
+      # changing the build or the snapshots unseen. Bump it together with the snapshots. The release zip,
+      # checked against its published SHA-256, not Homebrew: Homebrew offers only its newest version.
       - name: Install XcodeGen 2.46.0
         run: |
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
-          xcodegen --version | grep -qx 'Version: 2.46.0'
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  $RUNNER_TEMP/xcodegen.zip" \
+            | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          # The binary finds its setting presets in ../share, so the folder stays whole.
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" --version | grep -qx 'Version: 2.46.0'
       # The snapshots are recorded on an iPhone 17 at iOS 27.2. The runner image can lack that runtime
       # or that device, so add whichever is missing.
       - name: iPhone 17 simulator at iOS 27.2
@@ -44,8 +51,11 @@ jobs:
           xcrun simctl list runtimes | grep -q 'SimRuntime.iOS-27-2$' || xcodebuild -downloadPlatform iOS
           runtime=$(xcrun simctl list runtimes | awk '$NF ~ /SimRuntime\.iOS-27-2$/ {print $NF; exit}')
           xcrun simctl list devices 'iOS 27.2' | grep -q 'iPhone 17 (' || xcrun simctl create 'iPhone 17' 'iPhone 17' "$runtime"
+      # Checked again as the PATH finds it, in case the image has another XcodeGen ahead of the pinned one.
       - name: App (no Connect IQ SDK here, so Garmin is off)
-        run: ./scripts/check.sh app
+        run: |
+          xcodegen --version | grep -qx 'Version: 2.46.0'
+          ./scripts/check.sh app
 
   swift-lint:
     name: swift-format and SwiftLint

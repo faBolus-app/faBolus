@@ -26,6 +26,7 @@ write grant (`send(_:allowing:)`) → a signed message, byte-verified against th
 - `Packages/RemoteProtocol/`: protocol v2; `contract/` holds the schema, golden fixtures and calculator rows.
 - `Packages/WatchLink/`: `WatchLink` (state machine), `RemoteHost`, `GarminTransport`.
 - `Packages/PhoneApp/`: `AppModel`, `AppSettings`, `BolusFlow`, `WidgetContent`.
+- `Packages/HueLights/`: Hue lights from the glucose band or alert conditions (informational only).
 - `Packages/HistoryStore/`, `Packages/faBolusDesign/`.
 - `ios/`: SwiftUI views, the widget extension, snapshot tests.
 

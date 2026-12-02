@@ -1,6 +1,7 @@
 import Alerts
 import Foundation
 import GlucoseSources
+import HueLights
 import PumpSession
 import TandemBLE
 import WatchLink
@@ -25,6 +26,8 @@ public struct AppEnvironment {
     public var pairingSecrets: PairingSecrets
     public var notifications: any NotificationScheduling
     public var glucoseSources: GlucoseSourceRegistry
+    /// Where the Hue bridge's application key is kept.
+    public var hueSecrets: any SecretStore = KeychainSecretStore(service: HueStore.keychainService)
     /// Makes the watch's transport, `nil` when this build has none. Called once, after the first-launch wipe,
     /// because the transport reads the user's settings.
     public var makeWatchTransport: () -> (any WatchTransport)?

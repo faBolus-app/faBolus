@@ -10,6 +10,11 @@ experimental and demonstration use.
 
 ### Added
 
+- Hue lights (Settings → Hue lights): Philips Hue lights show the current glucose band's color, or stay as
+  you left them until an alert and then show its color. Day and night modes, each with its own
+  brightness (night defaults to the faintest), night turned on by hand or by a Focus filter; alert colors
+  follow the pump and the app's checks, not the notification settings; each light goes back to what it was
+  when faBolus lets go. Informational only, over the bridge's local API.
 - The Live Activity shows a bolus going from any source ("Bolusing 2.40 U" under the glucose, the dose
   beside it in the Dynamic Island and the Mac's pill, and under the curve on CarPlay and the Apple Watch),
   so someone in the car can see a bolus is happening. It shows for up to 3 minutes after the pump's bolus

@@ -362,6 +362,7 @@ import faBolusCore
         // A fixed version and build: the real ones change with every build.
         check("about", NavigationStack { AboutSettingsView(model: model, version: "1.2.3 (45)", build: "0123456789+") })
         check("privacy", NavigationStack { PrivacyDataView(model: model) })
+        check("hue", NavigationStack { HueLightsSettingsView(hue: model.hueLights) })
     }
 
     @Test func liveActivitySettings() async {

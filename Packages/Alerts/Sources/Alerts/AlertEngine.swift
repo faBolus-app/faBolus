@@ -578,6 +578,20 @@ public struct AlertEngine: Sendable {
     /// An unknown outcome nobody has confirmed: the in-app banner shows.
     public var hasOpenBolusResult: Bool { state.boluses.values.contains { $0.phase == .unknown } }
 
+    /// Every condition the engine holds, whatever the user's notification settings: what a reader outside
+    /// the alert path (the Hue lights) is told, so it never judges a condition a second way. The pump's
+    /// notifications come first, in the pump's order.
+    public var conditions: [AlertCondition] {
+        var all = state.pumpAlerts.map(AlertCondition.pumpAlert)
+        if state.urgentLow { all.append(.urgentLowGlucose) }
+        if state.cgmLost { all.append(.cgmDataLoss) }
+        if hasOpenBolusResult { all.append(.bolusResultUnknown) }
+        if state.ledgerUnreadable { all.append(.bolusRecordUnreadable) }
+        if let since = state.linkDownSince { all.append(.pumpUnreachable(since: since)) }
+        if state.connectionUnstable { all.append(.pumpConnectionUnstable) }
+        return all
+    }
+
     /// The notifications showing at `now`: those held and already fired, most severe first. What the watch
     /// mirrors (R12): a category that is off on the phone is absent here too.
     public func active(now: Date) -> [ActiveAlert] {

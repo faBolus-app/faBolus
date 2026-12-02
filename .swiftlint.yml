@@ -60,4 +60,5 @@ excluded:
   - Packages/Alerts/.build
   - Packages/RemoteProtocol/.build
   - Packages/WatchLink/.build
+  - Packages/HueLights/.build
   - Packages/PhoneApp/.build

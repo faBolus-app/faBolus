@@ -103,6 +103,11 @@ doesn't answer what it always answers, holds its bolus button with "Phone can't 
 and says to restart the watch under a bolus on its way. **Say when the phone can't hear the watch** off
 turns that notice and the hold off. A watch app older than this setting always shows it.
 
+## Hue lights
+
+Pairing with a Philips Hue bridge, the lights faBolus may color, and what they show by day and night. See
+[Hue lights](../setup/hue.md).
+
 ## Safety {#safety}
 
 **Read-only mode** makes this phone show the pump and CGM but not bolus: the Bolus tab is hidden.

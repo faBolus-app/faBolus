@@ -417,10 +417,22 @@ extension AppModel {
             freshness: freshness, now: now)
     }
 
-    /// Saves the snapshot for the widgets, reloading them when what they show changed, and updates the
-    /// Live Activity.
+    /// The readers outside the alert and dose paths (`PhoneStatusReader`).
+    var statusReaders: [any PhoneStatusReader] { [hueLights] }
+
+    /// What the readers are told: the glucose the dashboard shows and every condition the alert engine
+    /// tracks, whatever the notification settings.
+    var phoneStatus: PhoneStatus {
+        PhoneStatus(
+            glucose: display.glucose, freshness: freshness, conditions: alertSnapshot?.conditions ?? [], now: now)
+    }
+
+    /// Tells the status readers, saves the snapshot for the widgets (reloading them when what they show
+    /// changed), and updates the Live Activity.
     func publishSurfaces(appActive: Bool? = nil) {
         guard started else { return }
+        let status = phoneStatus
+        for reader in statusReaders { reader.statusChanged(status) }
         let snapshot = widgetSnapshot
         environment.widgetStore.save(snapshot)
         if WidgetPublisher.needsReload(snapshot, last: lastWidgetReload, now: now) {
