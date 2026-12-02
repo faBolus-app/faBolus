@@ -390,15 +390,9 @@ struct IdleRow: View {
     let button: LiveActivityPanel.IdleButton
     let alerts: LiveActivityAlerts?
     let spanHours: Int?
-    #if DEBUG
-    var probes: [Int]?
-    #endif
 
     var body: some View {
         HStack(spacing: 8) {
-            #if DEBUG
-            if let probes { ProbeRow(counts: probes) }
-            #endif
             if let alerts {
                 PanelButton(screen: screen, action: .showAlerts) {
                     HStack(spacing: 4) {
@@ -442,12 +436,13 @@ struct IdleRow: View {
 }
 
 #if DEBUG
-/// The debug-only intent probes, A to E, each with the taps the app has counted (`LiveActivityProbes`).
+/// The debug-only intent probes, A to E, across the card's width, each with the taps the app has counted
+/// (`LiveActivityProbes`). Each is at least 44 points square, so a tap lands on the button it was aimed at.
 struct ProbeRow: View {
     let counts: [Int]
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             Button(intent: ProbeAIntent()) { label(0) }
             Button(intent: ProbeBIntent()) { label(1) }
             Button(intent: ProbeCIntent()) { label(2) }
@@ -459,10 +454,31 @@ struct ProbeRow: View {
 
     private func label(_ index: Int) -> some View {
         let count = counts.indices.contains(index) ? counts[index] : 0
-        return Text("\(LiveActivityProbes.letters[index])\(count)")
-            .font(.caption2.weight(.semibold).monospacedDigit()).lineLimit(1)
-            .padding(.horizontal, 5).padding(.vertical, 4)
-            .background(Color.purple.opacity(0.25), in: Capsule())
+        return Text("\(LiveActivityProbes.letters[index]) \(count)")
+            .font(.title3.weight(.bold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(Color.purple.opacity(0.3), in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// The idle Lock Screen (and Mac) card while the probes are on: the glucose and its age over the probe
+/// row. The bolus, alert and span buttons are left out, so a probe tap can't land on one of them.
+struct ProbeCard: View {
+    let view: LAView
+    let counts: [Int]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                view.glucose(size: 28)
+                view.ageText.font(.caption2).foregroundStyle(view.stale ? .orange : .secondary)
+                Spacer()
+                view.bolusLine
+            }
+            ProbeRow(counts: counts)
+        }
+        .padding(12)
     }
 }
 #endif
