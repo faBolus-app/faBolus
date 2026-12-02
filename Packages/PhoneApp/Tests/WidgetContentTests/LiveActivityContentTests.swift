@@ -103,4 +103,21 @@ import faBolusCore
         #expect(LiveActivityMetrics.delta(Array(points.prefix(1)), now: Self.now) == nil)
         #expect(LiveActivityMetrics.timeInRange([.init(t: Self.now, mgdl: 60), .init(t: Self.now, mgdl: 120)]) == 50)
     }
+
+    /// What a step was drawn on tells the modes apart even at the same value, so a tap drawn in one mode never
+    /// steps the other; a tap keeps it through the intent's text, and one encoded before it existed still reads.
+    @Test func aTapCarriesWhatItWasDrawnOn() throws {
+        let units = LiveActivityPanel.Entry(
+            mode: .units, value: "0.00 U", canDecrease: false, canIncrease: true, canReview: false)
+        var food = units
+        food.mode = .food
+        #expect(units.position != food.position)
+        var stepped = units
+        stepped.value = "0.05 U"
+        #expect(units.position != stepped.position)
+        let tap = LiveActivityTap(screen: "abc-1", action: .adjust(up: true, coarse: false), drawn: units.position)
+        #expect(LiveActivityTap(encoded: tap.encoded) == tap)
+        let older = try #require(LiveActivityTap(encoded: #"{"screen":"abc-1","action":{"close":{}}}"#))
+        #expect(older.action == .close && older.drawn == nil)
+    }
 }

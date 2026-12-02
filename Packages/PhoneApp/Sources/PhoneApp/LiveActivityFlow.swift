@@ -154,6 +154,8 @@ final class LiveActivityFlow {
         if tap.action == .cycleSpan {
             let options = LiveActivityLayout.plotRangeOptions
             let current = model.settings.liveActivityLayout.plotRangeHours
+            // From the span it was drawn on: the same tap delivered twice steps once.
+            guard tap.drawn == String(current) else { return }
             let next = options.first { $0 > current } ?? options[0]
             model.settings.liveActivityLayout.plotRangeHours = next
             return
@@ -170,12 +172,14 @@ final class LiveActivityFlow {
             }
             return
         }
-        await apply(tap.action)
+        await apply(tap.action, drawn: tap.drawn)
     }
 
     static let expiredScreenText = "That screen had expired. Nothing was sent."
+    static let clearingNote = "Clearing…"
 
-    private func apply(_ action: LiveActivityAction) async {
+    /// - Parameter drawn: what the button saw (`LiveActivityTap.drawn`).
+    private func apply(_ action: LiveActivityAction, drawn: String?) async {
         switch (state, action) {
         case (.idle, .startBolus):
             if let refusal = availability {
@@ -190,13 +194,18 @@ final class LiveActivityFlow {
             if !alerts.isEmpty { state = .alert(index: 0) }
 
         case (.entry(var entry), .switchMode):
+            // The screen is kept (below), so only the picture tells a repeat of this tap from a new one.
+            guard drawn == entryView(entry).position else { return }
             entry.mode = entry.mode == .units ? .carbs : .units
             entry.foodIsInsulin = model.screenCarbsOff
             entry.value = 0
-            // The same screen: a second tap before iOS redraws still counts. Choosing the dose sends nothing,
-            // and the review shows the dose before 1 → 2 → 3.
+            // The same screen: Review and ✕, drawn a moment before, still work.
             replaceKeepingScreen(.entry(entry))
         case (.entry(var entry), .adjust(let up, let coarse)):
+            // One step from the value the button was drawn with: iOS delivers a tap from a Mac twice, and a
+            // repeat (or a second tap before iOS redraws, which carries the same picture) never adds a second
+            // step. Choosing the dose sends nothing, and the review shows the dose before 1 → 2 → 3.
+            guard drawn == entryView(entry).position else { return }
             let step = coarse ? coarseStep(entry) : fineStep(entry)
             entry.value = min(max(0, entry.value + (up ? step : -step)), dialMax(entry))
             replaceKeepingScreen(.entry(entry))
@@ -229,6 +238,9 @@ final class LiveActivityFlow {
             guard model.now < review.shownAt.addingTimeInterval(Self.reviewLifetime) else { return }
             if n == review.taps + 1 {
                 review.taps = n
+            } else if n == review.taps {
+                // Already counted: the same tap delivered twice. Neither a second step nor a fresh start.
+                return
             } else {
                 // Out of order: the count starts again, from this tap if it was 1.
                 review.taps = n == 1 ? 1 : 0
@@ -589,7 +601,9 @@ final class LiveActivityFlow {
         let list = alerts
         guard list.indices.contains(index), Self.canClear(list[index]), let pump = list[index].pumpAlert else { return }
         let id = list[index].identifier
-        clearNote = (id, "Clearing…")
+        // One clear with the pump at a time: the same tap delivered twice asks once.
+        if clearNote?.alertId == id, clearNote?.note == Self.clearingNote { return }
+        clearNote = (id, Self.clearingNote)
         replaceKeepingScreen(.alert(index: index))
         model.publishSurfaces()
         let outcome = await model.dismiss(pump)
