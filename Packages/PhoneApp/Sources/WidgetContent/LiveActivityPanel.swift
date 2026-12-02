@@ -304,3 +304,26 @@ public enum LiveActivityActions {
         await handler?(tap, unlocked)
     }
 }
+
+#if DEBUG
+/// A debug-only experiment: five Live Activity buttons, each a different kind of App Intent, that only
+/// count their taps, to find which kind iOS runs in the app's process without its 3-second hold. Nothing
+/// here reaches the pump, the ledger, the alerts or the settings, and the counts are kept in memory only.
+@MainActor
+public enum LiveActivityProbes {
+    public nonisolated static let letters = ["A", "B", "C", "D", "E"]
+    /// Each probe's taps the app has counted. `nil` in the widget extension and in tests, so the card
+    /// draws no probe row there; the app sets it at launch.
+    public static var counts: [Int]?
+    /// Set by the app at launch; never in the widget extension.
+    public static var handler: (@MainActor (Int) async -> Void)?
+
+    /// Whether this process has the app's handler, i.e. whether the tap reached the app.
+    public static var inApp: Bool { handler != nil }
+
+    public static func run(_ index: Int) async {
+        guard letters.indices.contains(index) else { return }
+        await handler?(index)
+    }
+}
+#endif

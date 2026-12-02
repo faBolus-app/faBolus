@@ -390,9 +390,15 @@ struct IdleRow: View {
     let button: LiveActivityPanel.IdleButton
     let alerts: LiveActivityAlerts?
     let spanHours: Int?
+    #if DEBUG
+    var probes: [Int]?
+    #endif
 
     var body: some View {
         HStack(spacing: 8) {
+            #if DEBUG
+            if let probes { ProbeRow(counts: probes) }
+            #endif
             if let alerts {
                 PanelButton(screen: screen, action: .showAlerts) {
                     HStack(spacing: 4) {
@@ -434,6 +440,32 @@ struct IdleRow: View {
         // Not `invalidatableContent()`, as on the entry screen: it would pulse for iOS's 3 s hold on every tap.
     }
 }
+
+#if DEBUG
+/// The debug-only intent probes, A to E, each with the taps the app has counted (`LiveActivityProbes`).
+struct ProbeRow: View {
+    let counts: [Int]
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(intent: ProbeAIntent()) { label(0) }
+            Button(intent: ProbeBIntent()) { label(1) }
+            Button(intent: ProbeCIntent()) { label(2) }
+            Button(intent: ProbeDIntent()) { label(3) }
+            Button(intent: ProbeEIntent()) { label(4) }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func label(_ index: Int) -> some View {
+        let count = counts.indices.contains(index) ? counts[index] : 0
+        return Text("\(LiveActivityProbes.letters[index])\(count)")
+            .font(.caption2.weight(.semibold).monospacedDigit()).lineLimit(1)
+            .padding(.horizontal, 5).padding(.vertical, 4)
+            .background(Color.purple.opacity(0.25), in: Capsule())
+    }
+}
+#endif
 
 /// CarPlay and the Apple Watch Smart Stack: glucose, the recent curve, an ongoing bolus's headline and the
 /// top alert. No buttons: CarPlay turns them off while driving, and the two can't be told apart. The curve

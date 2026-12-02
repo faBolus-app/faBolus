@@ -445,8 +445,14 @@ extension AppModel {
             var plotted = snapshot
             plotted.recent = WidgetPublisher.points(glucoseHistory, hours: layout.plotRangeHours, now: now)
             let flow = liveActivityFlow
+            #if DEBUG
+            var content = LiveActivityContent.make(
+                from: plotted, layout: layout, panel: flow.panel, alerts: flow.alertSummary, now: now)
+            content.probeCounts = LiveActivityProbes.counts
+            #else
             let content = LiveActivityContent.make(
                 from: plotted, layout: layout, panel: flow.panel, alerts: flow.alertSummary, now: now)
+            #endif
             // Started whenever none is showing (iOS allows it only in the foreground); otherwise updated
             // on the widgets' rule, so routine pump reads don't flood ActivityKit with identical updates.
             guard
@@ -496,6 +502,20 @@ extension AppModel {
         await environment.liveActivity?.flush()
     }
 }
+
+#if DEBUG
+extension AppModel {
+    /// A debug-only intent probe's tap (`LiveActivityProbes`): counts it and republishes the Live Activity
+    /// so the card shows the count. Touches nothing else.
+    public func liveActivityProbeTapped(_ index: Int) async {
+        guard var counts = LiveActivityProbes.counts, counts.indices.contains(index) else { return }
+        counts[index] += 1
+        LiveActivityProbes.counts = counts
+        publishSurfaces()
+        await environment.liveActivity?.flush()
+    }
+}
+#endif
 
 // MARK: - Diagnostics
 

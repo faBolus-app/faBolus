@@ -53,6 +53,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // judges each tap from its own state, whatever that is when it arrives.
         LiveActivityActions.handler = { tap, unlocked in await model.liveActivityTapped(tap, unlocked: unlocked) }
         LiveActivityShortcuts.model = model
+        #if DEBUG
+        // The intent probes' counts, in memory only: they start at zero with each process.
+        LiveActivityProbes.counts = Array(repeating: 0, count: LiveActivityProbes.letters.count)
+        LiveActivityProbes.handler = { index in await model.liveActivityProbeTapped(index) }
+        #endif
         // `.inactive` during a launch the user opened, `.background` for a relaunch with no view (Bluetooth
         // restoration). The scene's own phase follows and wins.
         let active = application.applicationState != .background

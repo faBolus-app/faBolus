@@ -182,10 +182,26 @@ struct LAView {
     @ViewBuilder var idleRow: some View {
         if let panel = content.panel, case .idle(let button) = panel.view {
             // The span button changes the chart, so it shows only where there is one.
+            #if DEBUG
+            IdleRow(
+                screen: panel.screen, button: button, alerts: content.alerts,
+                spanHours: content.layout.style == .slim ? nil : content.layout.plotRangeHours,
+                probes: content.probeCounts)
+            #else
             IdleRow(
                 screen: panel.screen, button: button, alerts: content.alerts,
                 spanHours: content.layout.style == .slim ? nil : content.layout.plotRangeHours)
+            #endif
         }
+        #if DEBUG
+        // The probes show without the bolus controls too.
+        if content.panel == nil, let counts = content.probeCounts {
+            HStack {
+                ProbeRow(counts: counts)
+                Spacer(minLength: 0)
+            }
+        }
+        #endif
     }
 
     private var presentation: WidgetSnapshot.GlucosePresentation { snapshot.glucosePresentation(asOf: now) }

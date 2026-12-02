@@ -120,6 +120,10 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
     public var panel: LiveActivityPanel?
     /// The pump alerts the card's row shows; `nil` when there are none.
     public var alerts: LiveActivityAlerts?
+    #if DEBUG
+    /// The debug-only intent probes' tap counts (`LiveActivityProbes`); `nil` draws no probe row.
+    public var probeCounts: [Int]?
+    #endif
 
     public init(
         snapshot: WidgetSnapshot, layout: LiveActivityLayout, panel: LiveActivityPanel? = nil,

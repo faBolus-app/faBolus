@@ -56,6 +56,9 @@ public enum WidgetPublisher {
     public static func needsLiveActivityUpdate(
         _ content: LiveActivityContent, last: (content: LiveActivityContent, at: Date)?, now: Date
     ) -> Bool {
+        #if DEBUG
+        if let last, last.content.probeCounts != content.probeCounts { return true }
+        #endif
         guard let last, last.content.layout == content.layout, last.content.panel == content.panel,
             last.content.alerts == content.alerts
         else { return true }
