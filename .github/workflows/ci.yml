@@ -33,9 +33,19 @@ jobs:
         run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
       # The generated project follows XcodeGen's version, so a different one fails here rather than
       # changing the build or the snapshots unseen. Bump it together with the snapshots.
+      # Homebrew carries only XcodeGen's newest release, so the pinned one comes from its GitHub
+      # release, checked against that release's published SHA-256.
       - name: Install XcodeGen 2.46.0
         run: |
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          if ! xcodegen --version 2>/dev/null | grep -qx 'Version: 2.46.0'; then
+            curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+              https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+            echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  $RUNNER_TEMP/xcodegen.zip" \
+              | shasum -a 256 -c -
+            unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+            export PATH="$RUNNER_TEMP/xcodegen/bin:$PATH"
+            echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          fi
           xcodegen --version | grep -qx 'Version: 2.46.0'
       # The snapshots are recorded on an iPhone 17 at iOS 27.2. The runner image can lack that runtime
       # or that device, so add whichever is missing.
