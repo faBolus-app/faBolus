@@ -85,6 +85,8 @@ public struct HueSettings: Sendable, Hashable, Codable {
     /// The day modes' brightness, percent of the bulb's maximum.
     public var dayBrightness: Double
     public var nightMode: HueNightMode
+    /// The night modes' brightness, percent; 0, the default, is the faintest each bulb holds.
+    public var nightBrightness: Double
     /// Night by the user's own switch, whatever the Focus.
     public var nightByManualSwitch: Bool
     /// Night while a Focus whose faBolus filter asks for it is on.
@@ -96,6 +98,8 @@ public struct HueSettings: Sendable, Hashable, Codable {
     var alertStyles: [String: HueAlertStyle]
 
     public static let brightnessRange: ClosedRange<Double> = 1...100
+    /// Night starts at 0: CLIP v2's lowest level, not off.
+    public static let nightBrightnessRange: ClosedRange<Double> = 0...100
 
     public init() {
         enabled = false
@@ -103,6 +107,7 @@ public struct HueSettings: Sendable, Hashable, Codable {
         dayMode = .off
         dayBrightness = 60
         nightMode = .alerts
+        nightBrightness = 0
         nightByManualSwitch = false
         nightFollowsFocus = true
         staleBehavior = .dimWhite
@@ -124,7 +129,8 @@ public struct HueSettings: Sendable, Hashable, Codable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case enabled, targets, dayMode, dayBrightness, nightMode, nightByManualSwitch, nightFollowsFocus
+        case enabled, targets, dayMode, dayBrightness, nightMode, nightBrightness, nightByManualSwitch,
+            nightFollowsFocus
         case staleBehavior, inRangeWhite, alertStyles
     }
 
@@ -142,6 +148,8 @@ public struct HueSettings: Sendable, Hashable, Codable {
         let brightness = field(.dayBrightness, d.dayBrightness)
         dayBrightness = brightness.isFinite ? min(max(brightness, Self.brightnessRange.lowerBound), 100) : 60
         nightMode = field(.nightMode, d.nightMode)
+        let night = field(.nightBrightness, d.nightBrightness)
+        nightBrightness = night.isFinite ? min(max(night, 0), 100) : 0
         nightByManualSwitch = field(.nightByManualSwitch, d.nightByManualSwitch)
         nightFollowsFocus = field(.nightFollowsFocus, d.nightFollowsFocus)
         staleBehavior = field(.staleBehavior, d.staleBehavior)

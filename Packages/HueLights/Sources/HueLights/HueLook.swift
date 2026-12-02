@@ -13,31 +13,20 @@ public enum HueLook: Sendable, Hashable, Codable {
     /// CLIP v2 takes a brightness of 0 as the lowest the bulb can hold, not as off; off is `on: false`.
     public static let faintest: Double = 0
 
-    /// The dim white shown for a missing or stale reading in the day: never brighter than the day's own.
+    /// The dim white shown for a missing or stale reading: never brighter than the mode's own brightness.
     static let dimWhiteBrightness: Double = 10
 }
 
-/// Everything the lights are decided from, at one moment.
+/// Everything the lights are decided from, at one moment: what the phone knows, and whether a Focus asks
+/// for night.
 public struct HueConditions: Sendable, Hashable {
-    /// The reading the phone's dashboard shows (the pump's, or the backup source's while the pump's is
-    /// stale), with its measurement time.
-    public var glucose: Observed<PumpGlucose>?
-    public var freshness: FreshnessThresholds
-    /// The notifications the phone is showing.
-    public var alerts: [HueAlertInput]
+    public var status: PhoneStatus
     /// A Focus whose faBolus filter asks for night is on.
     public var focusAsksForNight: Bool
-    public var now: Date
 
-    public init(
-        glucose: Observed<PumpGlucose>?, freshness: FreshnessThresholds, alerts: [HueAlertInput],
-        focusAsksForNight: Bool, now: Date
-    ) {
-        self.glucose = glucose
-        self.freshness = freshness
-        self.alerts = alerts
+    public init(status: PhoneStatus, focusAsksForNight: Bool) {
+        self.status = status
         self.focusAsksForNight = focusAsksForNight
-        self.now = now
     }
 }
 
@@ -76,6 +65,7 @@ extension HueLook {
     /// The look for `settings` under `conditions`. Pure, so every rule is tested without a bridge.
     public static func decide(_ settings: HueSettings, _ conditions: HueConditions) -> HueLook {
         guard settings.enabled, !settings.targets.isEmpty else { return .release }
+        let status = conditions.status
         let night = settings.isNight(focusAsksForNight: conditions.focusAsksForNight)
         let mode: HueDayMode
         if night {
@@ -83,25 +73,27 @@ extension HueLook {
         } else {
             mode = settings.dayMode
         }
-        let brightness = night ? faintest : clampedBrightness(settings.dayBrightness)
+        let brightness =
+            night
+            ? clamped(settings.nightBrightness, to: HueSettings.nightBrightnessRange, fallback: faintest)
+            : clamped(settings.dayBrightness, to: HueSettings.brightnessRange, fallback: 60)
         switch mode {
         case .off:
             return .release
         case .glucose:
             // Fresh by the measurement time, or nothing: a stale reading never shows a band's color.
             guard
-                let reading = conditions.glucose?.valueIfFresh(
-                    within: conditions.freshness.glucoseStaleAfter, now: conditions.now)
+                let reading = status.glucose?.valueIfFresh(within: status.freshness.glucoseStaleAfter, now: status.now)
             else {
                 switch settings.staleBehavior {
                 case .off: return .off
-                case .dimWhite: return .lit(.white, brightness: night ? faintest : min(brightness, dimWhiteBrightness))
+                case .dimWhite: return .lit(.white, brightness: min(brightness, dimWhiteBrightness))
                 }
             }
             return .lit(
                 HueGlucoseBand.classify(reading).color(inRangeWhite: settings.inRangeWhite), brightness: brightness)
         case .alerts:
-            let showing = Set(conditions.alerts.map(HueAlertGroup.classify))
+            let showing = Set(status.conditions.compactMap { HueAlertGroup.classify($0, now: status.now) })
             for group in HueAlertGroup.allCases where showing.contains(group) {
                 let style = settings.style(for: group)
                 if style.enabled { return .lit(style.color, brightness: brightness) }
@@ -110,8 +102,8 @@ extension HueLook {
         }
     }
 
-    static func clampedBrightness(_ value: Double) -> Double {
-        guard value.isFinite else { return 60 }
-        return min(max(value, HueSettings.brightnessRange.lowerBound), HueSettings.brightnessRange.upperBound)
+    static func clamped(_ value: Double, to range: ClosedRange<Double>, fallback: Double) -> Double {
+        guard value.isFinite else { return fallback }
+        return min(max(value, range.lowerBound), range.upperBound)
     }
 }

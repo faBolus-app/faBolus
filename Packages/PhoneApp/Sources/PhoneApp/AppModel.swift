@@ -220,7 +220,7 @@ public final class AppModel {
         }
         trackSettings()
         watchLowPowerMode()
-        hueLights.start()
+        for reader in statusReaders { reader.start() }
         publishSurfaces(appActive: sceneActive ?? appActive)
     }
 
@@ -246,7 +246,7 @@ public final class AppModel {
             await backupSource.stop()
             environment.glucoseSources.markCleanShutdown()
         }
-        hueLights.stop()
+        for reader in statusReaders { reader.stop() }
         await alerts.stop()
         await session.stop()
     }

@@ -85,8 +85,10 @@ struct Rig {
 
 func glucose(_ mgdl: Int, at date: Date) -> HueConditions {
     HueConditions(
-        glucose: Observed(PumpGlucose(mgdl: mgdl, trend: nil), measuredAt: date, receivedAt: date),
-        freshness: .standard, alerts: [], focusAsksForNight: false, now: date)
+        status: PhoneStatus(
+            glucose: Observed(PumpGlucose(mgdl: mgdl, trend: nil), measuredAt: date, receivedAt: date),
+            freshness: .standard, conditions: [], now: date),
+        focusAsksForNight: false)
 }
 
 @Suite struct HueControllerTests {
@@ -132,12 +134,13 @@ func glucose(_ mgdl: Int, at date: Date) -> HueConditions {
         await c.setBridge(bridge, key: "k")
         await c.setSettings(settings { $0.dayMode = .alerts })
         let alert = HueConditions(
-            glucose: nil, freshness: .standard, alerts: [pumpAlert(.cgmAlert, 1)], focusAsksForNight: false,
-            now: rig.clock.date)
+            status: PhoneStatus(
+                glucose: nil, freshness: .standard, conditions: [pumpAlert(.cgmAlert, 1)], now: rig.clock.date),
+            focusAsksForNight: false)
         await c.setConditions(alert)
         await c.settled()
         var cleared = alert
-        cleared.alerts = []
+        cleared.status.conditions = []
         await c.setConditions(cleared)
         await c.settled()
         let restores = rig.fake.sent.dropFirst()

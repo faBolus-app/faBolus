@@ -22,8 +22,11 @@ possibly a firmware update), the status says so and you pair again.
 | Day: Off | faBolus leaves them alone. |
 | Day: Glucose color | The current glucose band's color, at the brightness you set. |
 | Day: Alerts only | As you left them until an alert, then its color, then back as they were. |
-| Night: Glucose color | The band's color at the faintest brightness each bulb holds. |
-| Night: Alerts only | As you left them (usually off) until an alert, then its color at the faintest brightness. |
+| Night: Glucose color | The band's color at the night brightness. |
+| Night: Alerts only | As you left them (usually off) until an alert, then its color at the night brightness. |
+
+The night brightness is a slider of its own. Its default, Faintest, is the lowest brightness each bulb
+holds.
 
 Night is on while **Night now** is on, or while a Focus asks for it. To use a Focus, turn on **Night
 during a Focus**, then in iOS Settings → Focus → (your Focus, such as Sleep) → Add Filter → faBolus, turn
@@ -47,11 +50,12 @@ be changed or turned off.
 | Pump alarm or malfunction | Magenta | Every pump alarm and malfunction |
 | High glucose | Orange | The pump's CGM High glucose, Control-IQ high |
 | Low pump battery or insulin | Blue | The pump's Low power and Low insulin alerts |
-| Bolus result or pump disconnected | Purple | An unknown bolus result; the pump out of reach |
-| Every other alert | Off | Reminders and everything else |
+| Bolus result or pump disconnected | Purple | An unknown bolus result or an unreadable bolus record; the pump out of reach for 15 minutes |
+| Every other alert | Off | Reminders, every other pump or CGM alert, no CGM data, a pump link that keeps dropping |
 
-The lights follow the alerts the phone shows, so a notification you turned off under Settings →
-Notifications doesn't light them either.
+The lights don't follow your notification settings. They read the pump's alerts and the app's own checks
+directly, so a notification you turned off under Settings → Notifications still lights its color here, and
+the 15 minutes before "pump out of reach" lights is fixed, whatever the disconnect delay you chose.
 
 ## When faBolus lets go
 

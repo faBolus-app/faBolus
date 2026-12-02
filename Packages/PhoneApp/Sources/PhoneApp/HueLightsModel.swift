@@ -1,14 +1,13 @@
-import Alerts
 import Foundation
 import HueLights
 import Observation
 import faBolusCore
 
 /// The Hue lights as the settings screen sees them: pairing, the choices, and how the bridge is doing. The
-/// lights are informational only. They read what the phone already shows and are told it without the app
-/// waiting on them, so a bridge that is slow or gone delays nothing else.
+/// lights are informational only: a `PhoneStatusReader`, told what the phone knows without the app waiting
+/// on them, so a bridge that is slow or gone delays nothing else.
 @Observable @MainActor
-public final class HueLightsModel {
+public final class HueLightsModel: PhoneStatusReader {
     public enum Pairing: Sendable, Hashable {
         case idle
         /// Asking the bridge every couple of seconds until this time, for its link button to be pressed.
@@ -37,8 +36,7 @@ public final class HueLightsModel {
     @ObservationIgnored let store: HueStore
     @ObservationIgnored let controller: HueController
     @ObservationIgnored private let clock: @Sendable () -> Date
-    @ObservationIgnored private var lastInputs:
-        (glucose: Observed<PumpGlucose>?, freshness: FreshnessThresholds, alerts: [HueAlertInput])?
+    @ObservationIgnored private var lastStatus: PhoneStatus?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var pairingTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
@@ -90,7 +88,7 @@ public final class HueLightsModel {
     }
 
     /// Starts following the controller and the Focus filter. Called once at launch.
-    func start() {
+    public func start() {
         guard !started, !disabled else { return }
         started = true
         let controller = self.controller
@@ -108,27 +106,25 @@ public final class HueLightsModel {
             })
     }
 
-    func stop() {
+    public func stop() {
         for task in tasks { task.cancel() }
         tasks = []
         pairingTask?.cancel()
         inputs.finish()
     }
 
-    /// The phone's current glucose and showing alerts. Returns at once; the controller acts on its own.
-    func conditionsChanged(glucose: Observed<PumpGlucose>?, freshness: FreshnessThresholds, alerts: [ActiveAlert]) {
+    /// Returns at once; the controller acts on its own.
+    public func statusChanged(_ status: PhoneStatus) {
         guard !disabled else { return }
-        let inputs = alerts.map { HueAlertInput(category: $0.category, pumpAlert: $0.pumpAlert) }
-        lastInputs = (glucose, freshness, inputs)
+        lastStatus = status
         sendConditions()
     }
 
     private func sendConditions() {
-        guard let lastInputs else { return }
-        let conditions = HueConditions(
-            glucose: lastInputs.glucose, freshness: lastInputs.freshness, alerts: lastInputs.alerts,
-            focusAsksForNight: focusAsksForNight, now: clock())
-        inputs.yield(.conditions(conditions))
+        guard var status = lastStatus else { return }
+        // Judged now: a Focus change sent minutes after the last status must not see that status's moment.
+        status.now = clock()
+        inputs.yield(.conditions(HueConditions(status: status, focusAsksForNight: focusAsksForNight)))
     }
 
     private func focusChanged() {

@@ -13,10 +13,8 @@ func reading(_ mgdl: Int, ago: TimeInterval = 60, outOfRange: GlucoseOutOfRange?
         receivedAt: now.addingTimeInterval(-ago + 5))
 }
 
-func pumpAlert(_ kind: PumpAlertKind, _ id: Int, malfunction: Int? = nil) -> HueAlertInput {
-    HueAlertInput(
-        category: kind == .cgmAlert ? .pumpCgmAlert : .pumpAlert,
-        pumpAlert: PumpAlert(id: id, kind: kind, title: "t", malfunctionCode: malfunction))
+func pumpAlert(_ kind: PumpAlertKind, _ id: Int, malfunction: Int? = nil) -> AlertCondition {
+    .pumpAlert(PumpAlert(id: id, kind: kind, title: "t", malfunctionCode: malfunction))
 }
 
 func settings(_ change: (inout HueSettings) -> Void = { _ in }) -> HueSettings {
@@ -30,10 +28,14 @@ func settings(_ change: (inout HueSettings) -> Void = { _ in }) -> HueSettings {
 }
 
 func conditions(
-    _ glucose: Observed<PumpGlucose>? = nil, alerts: [HueAlertInput] = [], focus: Bool = false
+    _ glucose: Observed<PumpGlucose>? = nil, alerts: [AlertCondition] = [], focus: Bool = false
 ) -> HueConditions {
-    HueConditions(glucose: glucose, freshness: .standard, alerts: alerts, focusAsksForNight: focus, now: now)
+    HueConditions(
+        status: PhoneStatus(glucose: glucose, freshness: .standard, conditions: alerts, now: now),
+        focusAsksForNight: focus)
 }
+
+func group(_ condition: AlertCondition) -> HueAlertGroup? { HueAlertGroup.classify(condition, now: now) }
 
 @Suite struct GlucoseModeTests {
     @Test(arguments: [
@@ -114,6 +116,19 @@ func conditions(
         #expect(HueLook.decide(s, conditions(nil)) == .lit(.white, brightness: HueLook.faintest))
     }
 
+    @Test func nightBrightnessCanBeRaised() {
+        let s = settings {
+            $0.nightByManualSwitch = true
+            $0.nightBrightness = 25
+        }
+        #expect(HueLook.decide(s, conditions(alerts: [pumpAlert(.cgmAlert, 2)])) == .lit(.orange, brightness: 25))
+        // Dim white is still dim.
+        var glucose = s
+        glucose.nightMode = .glucose
+        #expect(HueLook.decide(glucose, conditions(nil)) == .lit(.white, brightness: 10))
+        #expect(HueSettings().nightBrightness == HueLook.faintest)
+    }
+
     @Test func nightEvenWhenTheDayIsOff() {
         let s = settings {
             $0.dayMode = .off
@@ -165,6 +180,15 @@ func conditions(
         #expect(HueLook.decide(s, conditions(alerts: [pumpAlert(.cgmAlert, 2)])) == .lit(.cyan, brightness: 70))
     }
 
+    @Test func notificationSwitchesDontMatter() {
+        // The lights read the conditions the alert engine tracks; there's no notification category here to
+        // be off. A long-unreachable pump lights purple even if its notification is set to never.
+        let down = AlertCondition.pumpUnreachable(since: now.addingTimeInterval(-3600))
+        #expect(HueLook.decide(day, conditions(alerts: [down])) == .lit(.purple, brightness: 70))
+        let brief = AlertCondition.pumpUnreachable(since: now.addingTimeInterval(-60))
+        #expect(HueLook.decide(day, conditions(alerts: [brief])) == .release)
+    }
+
     @Test func otherAlertsAreOffByDefault() {
         let reminder = pumpAlert(.reminder, 3)
         #expect(HueLook.decide(day, conditions(alerts: [reminder])) == .release)
@@ -176,35 +200,40 @@ func conditions(
 
 @Suite struct ClassificationTests {
     @Test func groups() {
-        #expect(HueAlertGroup.classify(pumpAlert(.cgmAlert, 1)) == .lowGlucose)
-        #expect(HueAlertGroup.classify(pumpAlert(.cgmAlert, 3)) == .lowGlucose)
-        #expect(HueAlertGroup.classify(pumpAlert(.alert, 51)) == .lowGlucose)
-        #expect(HueAlertGroup.classify(HueAlertInput(category: .urgentLowGlucose, pumpAlert: nil)) == .lowGlucose)
-        #expect(HueAlertGroup.classify(pumpAlert(.alarm, 2)) == .pumpAlarm)
-        #expect(HueAlertGroup.classify(pumpAlert(.alarm, 99)) == .pumpAlarm)
-        #expect(HueAlertGroup.classify(pumpAlert(.cgmAlert, 2)) == .highGlucose)
-        #expect(HueAlertGroup.classify(pumpAlert(.alert, 50)) == .highGlucose)
-        for id in [0, 2, 3, 17] { #expect(HueAlertGroup.classify(pumpAlert(.alert, id)) == .pumpSupplies) }
-        #expect(HueAlertGroup.classify(HueAlertInput(category: .bolusReconciliation, pumpAlert: nil)) == .appAlert)
-        #expect(HueAlertGroup.classify(HueAlertInput(category: .pumpDisconnect, pumpAlert: nil)) == .appAlert)
-        #expect(HueAlertGroup.classify(pumpAlert(.cgmAlert, 5)) == .other)
-        #expect(HueAlertGroup.classify(pumpAlert(.reminder, 1)) == .other)
-        #expect(HueAlertGroup.classify(HueAlertInput(category: .pumpConnectionUnstable, pumpAlert: nil)) == .other)
+        #expect(group(pumpAlert(.cgmAlert, 1)) == .lowGlucose)
+        #expect(group(pumpAlert(.cgmAlert, 3)) == .lowGlucose)
+        #expect(group(pumpAlert(.alert, 51)) == .lowGlucose)
+        #expect(group(.urgentLowGlucose) == .lowGlucose)
+        #expect(group(pumpAlert(.alarm, 2)) == .pumpAlarm)
+        #expect(group(pumpAlert(.alarm, 99)) == .pumpAlarm)
+        #expect(group(pumpAlert(.cgmAlert, 2)) == .highGlucose)
+        #expect(group(pumpAlert(.alert, 50)) == .highGlucose)
+        for id in [0, 2, 3, 17] { #expect(group(pumpAlert(.alert, id)) == .pumpSupplies) }
+        #expect(group(.bolusResultUnknown) == .appAlert)
+        #expect(group(.bolusRecordUnreadable) == .appAlert)
+        #expect(group(pumpAlert(.cgmAlert, 5)) == .other)
+        #expect(group(pumpAlert(.reminder, 1)) == .other)
+        #expect(group(.pumpConnectionUnstable) == .other)
+        #expect(group(.cgmDataLoss) == .other)
     }
 
     @Test func ids() {
         // An id means something only within its kind: a reminder or CGM alert with an alert's id is not it.
-        #expect(HueAlertGroup.classify(pumpAlert(.reminder, 0)) == .other)
-        #expect(HueAlertGroup.classify(pumpAlert(.cgmAlert, 51)) == .other)
-        #expect(HueAlertGroup.classify(pumpAlert(.alert, 1)) == .other)
+        #expect(group(pumpAlert(.reminder, 0)) == .other)
+        #expect(group(pumpAlert(.cgmAlert, 51)) == .other)
+        #expect(group(pumpAlert(.alert, 1)) == .other)
     }
 
     @Test func malfunctionIsAnAlarm() {
-        #expect(HueAlertGroup.classify(pumpAlert(.alarm, 3, malfunction: 3)) == .pumpAlarm)
+        #expect(group(pumpAlert(.alarm, 3, malfunction: 3)) == .pumpAlarm)
     }
 
-    @Test func aPumpCategoryWithoutItsAlertIsOther() {
-        #expect(HueAlertGroup.classify(HueAlertInput(category: .pumpCgmAlert, pumpAlert: nil)) == .other)
+    @Test func anUnreachablePumpLightsOnlyAfterTheDelay() {
+        let delay = HueAlertGroup.pumpUnreachableAfter
+        #expect(group(.pumpUnreachable(since: now.addingTimeInterval(-delay + 1))) == nil)
+        #expect(group(.pumpUnreachable(since: now.addingTimeInterval(-delay))) == .appAlert)
+        // A time ahead of the phone's clock hasn't waited at all.
+        #expect(group(.pumpUnreachable(since: now.addingTimeInterval(600))) == nil)
     }
 }
 
@@ -217,11 +246,15 @@ func conditions(
     }
 
     @Test func aBadFieldKeepsTheOthers() throws {
-        let json = #"{"enabled":true,"dayMode":"disco","dayBrightness":500,"inRangeWhite":true}"#
+        let json = #"{"enabled":true,"dayMode":"disco","dayBrightness":500,"nightBrightness":-4,"inRangeWhite":true}"#
         let s = try JSONDecoder().decode(HueSettings.self, from: Data(json.utf8))
         #expect(s.enabled && s.inRangeWhite)
         #expect(s.dayMode == .off)
         #expect(s.dayBrightness == 100)
+        #expect(s.nightBrightness == 0)
+        // Saved before night brightness existed: the faintest.
+        let old = try JSONDecoder().decode(HueSettings.self, from: Data(#"{"enabled":true}"#.utf8))
+        #expect(old.nightBrightness == 0)
     }
 }
 

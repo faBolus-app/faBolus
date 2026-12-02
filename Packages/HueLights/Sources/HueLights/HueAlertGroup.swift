@@ -1,19 +1,6 @@
 import Foundation
 import faBolusCore
 
-/// One of the app's showing notifications, as the lights see it: its category and, for a mirrored pump
-/// notification, the pump's own alert. The phone builds these from the alerts it shows in the app and the
-/// watch mirrors, so a category the user turned off on the phone doesn't light a bulb either.
-public struct HueAlertInput: Sendable, Hashable {
-    public var category: NotificationBroker.Category
-    public var pumpAlert: PumpAlert?
-
-    public init(category: NotificationBroker.Category, pumpAlert: PumpAlert?) {
-        self.category = category
-        self.pumpAlert = pumpAlert
-    }
-}
-
 /// The alert groups a light can show, highest priority first: when several are active, the first one
 /// that is switched on colors the lights.
 public enum HueAlertGroup: String, Sendable, Hashable, Codable, CaseIterable {
@@ -43,8 +30,9 @@ public enum HueAlertGroup: String, Sendable, Hashable, Codable, CaseIterable {
         case .pumpAlarm: "Any pump alarm or malfunction, such as an occlusion or an empty cartridge."
         case .highGlucose: "The pump's CGM High glucose alert and Control-IQ high."
         case .pumpSupplies: "The pump's Low power and Low insulin alerts."
-        case .appAlert: "A bolus whose result is unknown, and the pump out of reach."
-        case .other: "Reminders and every pump, CGM or app alert not listed above."
+        case .appAlert:
+            "A bolus whose result is unknown or whose record can't be read, and the pump out of reach for 15 minutes."
+        case .other: "Reminders, every other pump or CGM alert, no CGM data, and a pump link that keeps dropping."
         }
     }
 
@@ -67,15 +55,20 @@ public enum HueAlertGroup: String, Sendable, Hashable, Codable, CaseIterable {
     static let controlIQHighID = 50  // alert "Control-IQ high" (`PumpAlertCopyOverlay`)
     static let suppliesAlertIDs: Set<Int> = [0, 17, 2, 3]  // "Low insulin" (0, 17), "Low power" (2, 3)
 
-    /// The group an alert belongs to.
-    public static func classify(_ alert: HueAlertInput) -> HueAlertGroup {
-        switch alert.category {
+    /// How long the pump must be out of reach before the lights say so: the app's own default disconnect
+    /// delay, so a brief drop the link recovers from doesn't wake anyone. Fixed rather than the phone's
+    /// notification setting: the lights don't follow the phone's notifications.
+    public static let pumpUnreachableAfter: TimeInterval = 15 * 60
+
+    /// The group a condition lights at `now`, or `nil` while it doesn't light anything yet.
+    public static func classify(_ condition: AlertCondition, now: Date) -> HueAlertGroup? {
+        switch condition {
+        case .pumpAlert(let alert): return classify(alert)
         case .urgentLowGlucose: return .lowGlucose
-        case .bolusReconciliation, .pumpDisconnect: return .appAlert
-        case .pumpConnectionUnstable, .cgmDataLoss, .bolusDeliveryFailed, .remoteBolusRejected: return .other
-        case .pumpAlert, .pumpCgmAlert:
-            guard let pump = alert.pumpAlert else { return .other }
-            return classify(pump)
+        case .bolusResultUnknown, .bolusRecordUnreadable: return .appAlert
+        case .pumpUnreachable(let since):
+            return now.timeIntervalSince(since) >= pumpUnreachableAfter ? .appAlert : nil
+        case .cgmDataLoss, .pumpConnectionUnstable: return .other
         }
     }
 

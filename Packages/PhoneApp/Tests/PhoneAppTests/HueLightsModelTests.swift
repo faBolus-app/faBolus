@@ -57,11 +57,26 @@ private final class MemorySecrets: SecretStore {
         settings.dayBrightness = 50
         model.settings = settings
         let fresh = Observed(PumpGlucose(mgdl: 210, trend: nil), measuredAt: now - 60, receivedAt: now - 55)
-        model.conditionsChanged(glucose: fresh, freshness: .standard, alerts: [])
+        model.statusChanged(PhoneStatus(glucose: fresh, freshness: .standard, conditions: [], now: now))
         #expect(await look(model, becomes: .lit(.yellow, brightness: 50)))
         let stale = Observed(PumpGlucose(mgdl: 210, trend: nil), measuredAt: now - 900, receivedAt: now - 900)
-        model.conditionsChanged(glucose: stale, freshness: .standard, alerts: [])
+        model.statusChanged(PhoneStatus(glucose: stale, freshness: .standard, conditions: [], now: now))
         #expect(await look(model, becomes: .lit(.white, brightness: 10)))
+    }
+
+    @Test func aPumpAlertLightsWhateverTheNotificationSettings() async throws {
+        defer { cleanUp() }
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let model = HueLightsModel(store: try store(), clock: { now })
+        var settings = HueSettings()
+        settings.enabled = true
+        settings.targets = [HueTarget(kind: .light, resourceID: "l1", name: "Lamp")]
+        settings.dayMode = .alerts
+        settings.nightByManualSwitch = true
+        model.settings = settings
+        let high = PumpAlert(id: 2, kind: .cgmAlert, title: "High glucose")
+        model.statusChanged(PhoneStatus(glucose: nil, freshness: .standard, conditions: [.pumpAlert(high)], now: now))
+        #expect(await look(model, becomes: .lit(.orange, brightness: HueLook.faintest)))
     }
 
     @Test func theMockPumpNeverReachesTheLights() async throws {
@@ -74,7 +89,7 @@ private final class MemorySecrets: SecretStore {
         settings.dayMode = .glucose
         model.settings = settings
         let fresh = Observed(PumpGlucose(mgdl: 50, trend: nil), measuredAt: now - 60, receivedAt: now - 55)
-        model.conditionsChanged(glucose: fresh, freshness: .standard, alerts: [])
+        model.statusChanged(PhoneStatus(glucose: fresh, freshness: .standard, conditions: [], now: now))
         for _ in 0..<50 { await Task.yield() }
         await model.controller.settled()
         #expect(await model.controller.currentStatus.look == .release)

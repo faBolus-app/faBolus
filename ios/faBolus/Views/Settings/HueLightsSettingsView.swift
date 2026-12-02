@@ -157,6 +157,14 @@ struct HueLightsSettingsView: View {
             Picker("Night", selection: $hue.settings.nightMode) {
                 ForEach(HueNightMode.allCases, id: \.self) { Text($0.label).tag($0) }
             }
+            LabeledContent("Brightness") {
+                Slider(value: $hue.settings.nightBrightness, in: HueSettings.nightBrightnessRange, step: 1)
+                Text(
+                    hue.settings.nightBrightness == HueLook.faintest
+                        ? "Faintest" : "\(Int(hue.settings.nightBrightness))%"
+                )
+                .monospacedDigit()
+            }
             Toggle("Night now", isOn: $hue.settings.nightByManualSwitch)
             Toggle("Night during a Focus", isOn: $hue.settings.nightFollowsFocus)
             if hue.settings.nightFollowsFocus {
@@ -166,7 +174,7 @@ struct HueLightsSettingsView: View {
             Text("Night")
         } footer: {
             Text(
-                "At night the lights use the faintest brightness each bulb holds. For a Focus, add the faBolus filter to it in iOS Settings > Focus and turn on Hue night lights."
+                "Faintest, the default, is the lowest brightness each bulb holds. For a Focus, add the faBolus filter to it in iOS Settings > Focus and turn on Hue night lights."
             )
         }
     }
@@ -195,7 +203,7 @@ struct HueLightsSettingsView: View {
             Text("Alert colors")
         } footer: {
             Text(
-                "Highest first: when several are showing, the first one that's on colors the lights. Follows the alerts the phone shows, so a notification turned off under Notifications doesn't light them either."
+                "Highest first: when several are showing, the first one that's on colors the lights. These follow the pump and the app's own checks, not your notification settings: a notification turned off still lights its color here."
             )
         }
     }
