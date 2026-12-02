@@ -511,7 +511,11 @@ import faBolusCore
     /// A cancel left without an answer is tried again only while the bolus it was for is still the one
     /// going: once that one ends and a newer one starts, the old tap's retries don't stop the newer one.
     @Test func aCancelsRetryNeverStopsANewerBolus() async {
-        let r = await rig { $0.deliveryMilliunitsPerSecond = 10 }
+        // The bolus started on the pump reaches the phone with its notice: status is read every 4 minutes.
+        let r = await rig {
+            $0.deliveryMilliunitsPerSecond = 10
+            $0.raisesNotices = true
+        }
         r.pump.startBolus(id: 9001, milliunits: 5000)
         #expect(await r.phone.until(r.model) { r.view == .idle(.cancel) })
         r.pump.answers[MessageKey(CancelBolusRequest.self)] = .error(code: 1, drops: false)
@@ -582,7 +586,11 @@ import faBolusCore
     /// it: not on a pump whose clears haven't been seen to work (the phone's first try is its own), and then
     /// it clears through the session.
     @Test func anAlertIsShownAndClearedAsTheWatchWould() async throws {
-        let r = await rig { $0.alertBitmap = 1 << 7 }
+        // The alert raised again reaches the phone with its notice: alerts are read on no timer.
+        let r = await rig {
+            $0.alertBitmap = 1 << 7
+            $0.raisesNotices = true
+        }
         _ = await r.phone.until(r.model) { r.flow.alertSummary != nil }
         #expect(r.flow.alertSummary?.count == 1)
         await r.tap(.showAlerts)

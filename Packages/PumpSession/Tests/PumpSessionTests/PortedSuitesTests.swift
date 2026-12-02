@@ -427,6 +427,21 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
         #expect(await rig.ledger.ledger.outcome(key)?.isUnknown == true)
     }
 
+    /// Routine syncs, every minute, bring no search while the pump's log stays the same: the tries keep
+    /// their own interval, and one goes after a sync that saved records.
+    @Test func aSyncWithNothingNewBringsNoSearch() async {
+        let rig = await settled(unknown(500, units: 1.0)) { _ in }
+        let tries = await rig.session.reconcileAttempts
+        // Two routine syncs fall in this time; the tries' own interval is 2 minutes.
+        await rig.run(for: 110, step: 5)
+        #expect(await rig.session.reconcileAttempts <= tries + 1)
+        // A record the pump adds is saved by the next sync, which asks for a try.
+        rig.pump.appendHistory(typeId: 16, body: [0, 0])
+        let before = await rig.session.reconcileAttempts
+        await rig.run(for: 70, step: 1)
+        #expect(await rig.session.reconcileAttempts > before)
+    }
+
     /// Tries are bounded each connection and start again on the next.
     @Test func triesAreBoundedPerConnection() async {
         let rig = await settled(unknown(500, units: 1.0)) { _ in }

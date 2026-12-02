@@ -142,8 +142,8 @@ status answer before its outcome is unknown (90 s, one and a half request deadli
 in a row, never one; a poll on the wire gets its whole deadline, but one held in the queue behind other
 unanswered reads doesn't stretch the 90 s),
 how long it's followed at most (30 min), when a history page counts as complete (2.5 s with no frame),
-and how often an unknown outcome is searched for (every 2 minutes, 5 times a connection; every 15 s while
-the pump still reports it active) are guesses, in `PumpSession.Configuration`. How long the pump has to
+and how often an unknown outcome is searched for (every 2 minutes, 5 times a connection, and after a sync
+that saved records; every 15 s while the pump still reports it active) are guesses, in `PumpSession.Configuration`. How long the pump has to
 answer a request (60 s, `requestDeadline`) is t:connect's one timer, for every request, reads and a
 bolus's writes alike; how long a t:slim really takes to answer is not measured. One request is on the
 wire at a time, so a cancel queued behind an InitiateBolus the pump doesn't answer waits up to 60 s, and
@@ -323,22 +323,27 @@ that worked.
 
 - **The guess:** a t:slim raises each qualifying-event bit when the thing it names changes, so the reads a
   notice brings keep the display current. faBolus reads what each bit names, as t:connect does (limited to
-  the reads faBolus already sends), and syncs history after every
-  notice. TandemKit clears the bits when the link becomes ready and after every notice (a clear held back
+  the reads faBolus already sends), and syncs history after the notices that may add to the pump's log.
+  TandemKit clears the bits when the link becomes ready and after every notice (a clear held back
   by a signed write goes when the wire frees), as t:connect does. The bit values are confirmed; which bits
   a t:slim raises, how often, and whether it keeps a bit set, sending no new notice for it, until the phone
   clears it are not. The scripted pump can behave that way (`holdsNoticesUntilCleared`), so the clears are
   tested against the worst case.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+Reads.swift` (`NoticeReads`);
   `Packages/PumpSession/Sources/PumpSession/PumpSession.swift` (`qualifyingEvents`).
-- **Risk:** low. The timed reads stay as they are (alerts every 15 s, the rest every 60 s, history every
-  15 minutes), so a missed notice costs freshness, not a dose; a dose reads its own inputs fresh.
+- **Risk:** low for a dose, which reads its own inputs fresh. As in Mobi and t:connect, alerts are read on
+  no timer (only on connecting, a notice, a dismiss, and every 15 s while a bolus goes), so a missed alert
+  notice leaves a pump alert off the phone until the next alert read; the pump still sounds it. Status is
+  read every 4 minutes (every minute while a bolus goes), and history after a bolus, basal, extended
+  bolus, BG, CGM, clock, suspend or resume notice (Mobi's list, plus suspend and resume) and every minute,
+  as Mobi's refresh does. Every read is an exchange the pump's battery pays for.
 - **P3:** bits 5 and 10 come with a bolus, 11 about once a minute while IOB changes, 14 with a BG entry
   (remote or typed on the pump), 15 with a CGM reading, 16 with the battery, 31 with a revoked permission,
-  and 8, 15 and 20 with a clock change. A cartridge change wasn't recorded.
+  and 8, 15 and 20 with a clock change. A cartridge change wasn't recorded, and no alert, alarm or
+  reminder was raised.
 - **Verify:** on P1 and P2, record the notices across a bolus, a cancel, a suspend and resume, a CGM
-  reading, a cartridge change and a battery change, then lengthen the alert read to 60 s if every alert
-  raised its bit.
+  reading, a cartridge change and a battery change, and raise an alert, an alarm and a reminder with
+  saline: each should bring its bit. One that doesn't needs a timed alert read again.
 
 ## 31. The reconnect cooldown on iOS, and whether a t:slim says it is in pairing mode
 
@@ -481,3 +486,17 @@ more.
   unknown with no pump clock recorded, can make the bolus's own record look too old. The outcome then stays
   unknown until the user confirms it on the pump: that fails closed.
 - **Verify:** note the bolus IDs before and after a pump reset on P1 and P2.
+
+## 43. How long a bolus started on the pump reads as going
+
+- **The guess:** CurrentBolusStatus reports a bolus started on the pump as going only while it delivers, a
+  few minutes at most. While it does, faBolus reads alerts every 15 s and status every minute, and its
+  Live Activity shows the bolus.
+- **Unverified:** how a t:slim reports an extended bolus there: for its whole length, its first part, or
+  not at all.
+- **Where:** `bolusUnderway` and `intervalWhileBolusing` in
+  `Packages/PumpSession/Sources/PumpSession/PumpSession+Reads.swift`.
+- **Risk:** if an extended bolus reads as going for its whole length, faBolus reads alerts every 15 s for
+  hours, which costs the pump's battery; no dose depends on it.
+- **Verify:** with saline, start an extended bolus on the pump and record CurrentBolusStatus through it.
+  If it stays active, limit the faster reads to a normal bolus's length or to boluses the phone tracks.

@@ -102,6 +102,13 @@ extension PumpSession {
 
 @MainActor
 @Suite struct HistorySettlingTests {
+    /// A routine sync every 15 minutes, for tests of what a search or a sync does between routine syncs.
+    static var fifteenMinuteSync: PumpSession.Configuration {
+        var c = PumpSession.Configuration()
+        c.historySyncInterval = 15 * 60
+        return c
+    }
+
     /// A completed bolus the phone already holds settles an unknown outcome without searching the pump's
     /// log.
     @Test func aRecordThePhoneHoldsSettlesWithoutASearch() async {
@@ -208,11 +215,13 @@ extension PumpSession {
     /// A search asked for while another runs (a bolus that just became unknown) isn't lost: it runs as soon
     /// as the running one ends, not at the next routine try two minutes on.
     @Test func aSearchAskedForDuringAnotherRunsAfterIt() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.wallClockAtStart = pumpStart
-            filler($0, count: 10)
-        })
+        let rig = Rig(
+            configure: {
+                $0.unsupportedReads = []
+                $0.wallClockAtStart = pumpStart
+                filler($0, count: 10)
+            },
+            configuration: Self.fifteenMinuteSync)
         await rig.startHeld()
         await rig.run(for: 30, step: 1)
         #expect(await !rig.session.isReconciling())
@@ -290,11 +299,13 @@ extension PumpSession {
     /// A part of the log the pump never sends doesn't stop syncs finishing: after a few quick retries the
     /// sync finishes with that window still missing, to be asked for at the next routine sync.
     @Test func aWindowThePumpNeverSendsStillLetsTheSyncFinish() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            filler($0, count: 20)
-            $0.historyRecordsPerRequest = 0
-        })
+        let rig = Rig(
+            configure: {
+                $0.unsupportedReads = []
+                filler($0, count: 20)
+                $0.historyRecordsPerRequest = 0
+            },
+            configuration: Self.fifteenMinuteSync)
         await rig.startHeld()
         await rig.run(for: 20, step: 1)
         #expect(rig.store.load()?.lastHistorySync == nil)

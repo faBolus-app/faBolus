@@ -16,7 +16,7 @@ Screen), then **Add Widget**, and choose **faBolus**.
 
 Widgets age their values on their own, with the same [freshness windows](../customize/settings.md#freshness)
 as the app: an old glucose is greyed and then hidden, and old pump values show as "—". If faBolus stops
-publishing for about 6 minutes, they show that no pump is connected.
+publishing for about 10 minutes, they show that no pump is connected.
 
 ## Live Activity
 

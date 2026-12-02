@@ -42,6 +42,15 @@ experimental and demonstration use.
 
 ### Changed
 
+- faBolus reads the pump much less often, to save the pump's battery. As in Tandem's apps, it waits for
+  the pump to say what changed instead of reading on a timer: alerts every 15 s and the rest every minute
+  were about 2,000 exchanges an hour, now about 400. Status is read every 4 minutes (inside the shortest
+  stale window), the clock and the history log's status every minute as Mobi does, and history synced after
+  a bolus, basal change, BG entry, CGM reading, clock change, suspend or resume rather than after every
+  notice. While a bolus goes, from any source, alerts are read every 15 s and status every minute. A new
+  CGM reading is read when the pump's CGM notice comes, not by reading every 10 s around its time. The
+  widgets and the Live Activity say no pump is connected after 10 minutes without word from the app
+  (was 6), which holds two of the 4-minute status reads.
 - Every glucose plot (the dashboard chart, the widgets, the Live Activity and the watch) draws in the plot
   range from Settings, and in one plot style, Dots or Line (Settings → Display & chart; Dots by default, so
   the widgets and the Live Activity, which drew a line, now draw dots). A reading above the ceiling or
@@ -59,6 +68,9 @@ experimental and demonstration use.
 
 ### Fixed
 
+- A link drop in the middle of a history sync shows the sync paused, as it should, rather than "The
+  pump's history couldn't be read." until the next connection. Which one showed depended on whether the
+  phone heard of the drop before the failed read came back.
 - The chart's basal line is drawn with Control-IQ on. It came only from the pump's Basal Rate Change
   records, which the pump writes few of for Control-IQ's changes, so after a re-pairing the line could be
   missing for hours; it now also comes from the Basal Delivery record the pump writes every five minutes.

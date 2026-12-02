@@ -70,6 +70,7 @@ extension PumpSession {
         precondition((1...255).contains(count) && UInt64(count) <= UInt64(top) + 1)
         let id = nextJobID
         nextJobID += 1
+        pageLostToADrop = false
         return await withCheckedContinuation { continuation in
             let now = uptime()
             page = PageCollector(
@@ -86,6 +87,7 @@ extension PumpSession {
     private func pageRequestAnswered(_ id: UInt64, _ result: RequestResult) {
         guard let page, page.id == id else { return }
         if case .reply(let reply) = result, let ack = reply.message as? HistoryLogResponse, ack.status == 0 { return }
+        if result.lostToADrop { pageLostToADrop = true }
         finishPage(nil)
     }
 
@@ -183,6 +185,8 @@ extension PumpSession {
         var asked = record.coverage
         // A request answered with no record at all: the sync doesn't count as done.
         var unanswered = false
+        // Whether this sync saved any record: only then can a search learn something the last one didn't.
+        var saved = false
         while status.numEntries > 0, status.lastSequenceNum >= status.firstSequenceNum,
             let window = asked.missing(first: status.firstSequenceNum, last: status.lastSequenceNum).last
         {
@@ -197,7 +201,7 @@ extension PumpSession {
             let count = Int(min(pageCount(config.historySyncBatch), UInt64(top - window.lowerBound) + 1))
             let start = top - UInt32(count - 1)
             guard let records = await fetchPage(top: top, count: count, priority: .history) else {
-                setHistorySync(state.link.isConnected ? .error("The pump's history couldn't be read.") : .paused)
+                historyReadFailed(lostToADrop: pageLostToADrop)
                 return
             }
             // A request answered with no record at all: the rest of its window is left to a later sync, so a
@@ -219,6 +223,7 @@ extension PumpSession {
                     return
                 }
             }
+            saved = true
             addEvents(batch.events)
             await settleUnknownOutcomes(from: batch.completedBoluses)
             record.coverage = runs(of: batch.sequences, in: start...top).reduce(record.coverage) { $0.inserting($1) }
@@ -246,16 +251,22 @@ extension PumpSession {
             return
         }
         if !unanswered { emptySyncRetries = 0 }
-        finishSync()
+        finishSync(savedRecords: saved)
+    }
+
+    /// A read the sync needed failed. A drop pauses the sync, and the next connection carries on: the failed
+    /// request can come back before the session hears of the drop, so its own result says so too.
+    func historyReadFailed(lostToADrop: Bool) {
+        let dropped = lostToADrop || !state.link.isConnected
+        setHistorySync(dropped ? .paused : .error("The pump's history couldn't be read."))
     }
 
     /// Reads the pump's log bounds. When the log restarted, what the phone holds names records the pump no
     /// longer has, so it goes, and the log is fetched again, as Mobi does.
     private func readHistoryStatus() async -> (status: HistoryLogStatusResponse, restarted: Bool)? {
-        guard case .reply(let reply) = await exchange(HistoryLogStatusRequest(), priority: .history),
-            let status = reply.message as? HistoryLogStatusResponse
-        else {
-            setHistorySync(state.link.isConnected ? .error("The pump's history couldn't be read.") : .paused)
+        let result = await exchange(HistoryLogStatusRequest(), priority: .history)
+        guard case .reply(let reply) = result, let status = reply.message as? HistoryLogStatusResponse else {
+            historyReadFailed(lostToADrop: result.lostToADrop)
             return nil
         }
         guard status.numEntries > 0, status.lastSequenceNum >= status.firstSequenceNum,
@@ -301,13 +312,16 @@ extension PumpSession {
     /// Records a history request asks for, within its one-byte count.
     func pageCount(_ configured: Int) -> UInt64 { UInt64(min(max(configured, 1), 255)) }
 
-    private func finishSync() {
+    private func finishSync(savedRecords: Bool) {
         let now = clock()
         record.lastHistorySync = now
         saveRecord()
         setHistorySync(.idle(lastSynced: now))
-        // New history may settle an unknown outcome.
-        scheduleReconcile(at: uptime())
+        // New history may settle an unknown outcome: a search can now show a bolus absent that the last one
+        // couldn't. With nothing new it would read the same log again, spending one of the searches a
+        // connection and an entry are allowed (routine syncs run every minute); the searches' own interval
+        // still runs. A completed bolus a sync saved has already settled its outcome, with no search.
+        if savedRecords { scheduleReconcile(at: uptime()) }
     }
 
     // MARK: - Logbook
@@ -553,4 +567,9 @@ extension PumpSession {
         }
         return mentioned ? .present : .inconclusive
     }
+}
+
+extension RequestResult {
+    /// The link dropped before the pump answered: queued and never sent, or sent and never answered.
+    var lostToADrop: Bool { self == .notSent(.connectionLost) || self == .unknown(.connectionLost) }
 }

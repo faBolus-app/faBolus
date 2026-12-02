@@ -7,12 +7,13 @@ import faBolusCore
 
 @testable import PumpSession
 
-/// A qualifying-event notice brings the reads its bits name, as t:connect sends them, and a history sync.
+/// A qualifying-event notice brings the reads its bits name, as t:connect sends them, and a notice that may add
+/// to the pump's log a history sync, as Mobi syncs.
 /// The bit values are confirmed; whether a t:slim raises each bit on every change is not.
 @MainActor
 @Suite struct NoticeReadTests {
-    func heldRig() async -> Rig {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    func heldRig(configuration: PumpSession.Configuration = PumpSession.Configuration()) async -> Rig {
+        let rig = Rig(configure: { $0.unsupportedReads = [] }, configuration: configuration)
         await rig.startHeld()
         return rig
     }
@@ -99,8 +100,9 @@ import faBolusCore
         #expect(count(rig, ControlIQIOBRequest.self) == iob + 1)
     }
 
-    /// A notice for nothing faBolus reads (a BG entry) sends no read but still a history sync.
-    @Test func everyNoticeBringsAHistorySync() async {
+    /// A notice for nothing faBolus reads (a BG entry) sends no read but still a history sync: a BG entry
+    /// adds to the pump's log.
+    @Test func aBGNoticeBringsAHistorySync() async {
         let rig = await heldRig()
         let syncs = count(rig, HistoryLogStatusRequest.self)
         let iob = count(rig, ControlIQIOBRequest.self)
@@ -110,28 +112,51 @@ import faBolusCore
         #expect(count(rig, ControlIQIOBRequest.self) == iob)
     }
 
+    /// The IOB notice, about once a minute, brings its read but no history sync, as in Mobi; nor does an
+    /// alert's or the battery's.
+    @Test func anIOBAlertOrBatteryNoticeBringsNoHistorySync() async {
+        let rig = await heldRig()
+        let syncs = count(rig, HistoryLogStatusRequest.self)
+        let iob = count(rig, ControlIQIOBRequest.self)
+        rig.transport.qualifyingEvents(.iobChange)
+        rig.transport.qualifyingEvents([.alert, .battery])
+        await rig.settle()
+        #expect(count(rig, HistoryLogStatusRequest.self) == syncs)
+        #expect(count(rig, ControlIQIOBRequest.self) == iob + 1)
+    }
+
+    @Test func theNoticesThatBringASyncAreMobisAndASuspendOrResume() {
+        #expect(
+            NoticeReads.historyBits == [
+                .bolusChange, .basalChange, .extendedBolusChange, .bg, .cgmChange, .timeChange, .pumpSuspend,
+                .pumpResume
+            ])
+    }
+
     /// Notices during a sync bring one more sync after it, not one each.
     @Test func noticesDuringASyncBringOneMoreSync() async {
-        let rig = await heldRig()
+        // The routine sync is put off, so only the notices' syncs are counted.
+        var quiet = PumpSession.Configuration()
+        quiet.historySyncInterval = 60 * 60
+        let rig = await heldRig(configuration: quiet)
         let syncs = count(rig, HistoryLogStatusRequest.self)
         rig.pump.nextAnswers[MessageKey(HistoryLogStatusRequest.self)] = [.silent]
         rig.transport.qualifyingEvents(.bolusChange)
         await rig.settle()
         #expect(await rig.session.historyBusy)
         rig.transport.qualifyingEvents(.bolusChange)
-        rig.transport.qualifyingEvents(.iobChange)
+        rig.transport.qualifyingEvents(.cgmChange)
         await rig.run(for: 70, step: 1)
         #expect(count(rig, HistoryLogStatusRequest.self) == syncs + 2)
     }
 
-    /// The routine sync stays the backstop: with no notice, the next one is 15 minutes after the last.
-    @Test func withoutANoticeTheRoutineSyncStays() async {
+    /// The routine sync stays the backstop: with no notice, one each minute, as Mobi's refresh reads the
+    /// log's status.
+    @Test func withoutANoticeTheRoutineSyncRunsEachMinute() async {
         let rig = await heldRig()
         let syncs = count(rig, HistoryLogStatusRequest.self)
-        await rig.run(for: 14 * 60, step: 5)
-        #expect(count(rig, HistoryLogStatusRequest.self) == syncs)
-        await rig.run(for: 2 * 60, step: 5)
-        #expect(count(rig, HistoryLogStatusRequest.self) == syncs + 1)
+        await rig.run(for: 3 * 60, step: 5)
+        #expect((2...4).contains(count(rig, HistoryLogStatusRequest.self) - syncs))
     }
 
     @Test func aCartridgeNoticeReadsTheInsulinLeftAndTheCartridge() async {

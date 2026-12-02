@@ -172,7 +172,8 @@ public final class ScriptedPump {
     /// CGM-alert or malfunction bitmap set or cleared (its own bit), a bolus accepted, starting to deliver
     /// or ending (bolus change), a new reading (CGM change), the battery (battery) and the reservoir
     /// (remaining insulin). Off by default: which bit a t:slim raises for which change is unconfirmed, and
-    /// a pump that raises none is the worst case the session's timed reads must cover. A change made while
+    /// a pump that raises none is the worst case. The session's timed reads cover it for status, not for
+    /// alerts, which, as in Tandem's apps, are read only on connecting, a notice, a dismiss and a bolus. A change made while
     /// answering a request (a cancel, a dismiss) sends its notice before that reply; that order is
     /// unconfirmed too. A bolus's start and end are timed at its acceptance, at the rate then.
     public var raisesNotices = false

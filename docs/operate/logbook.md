@@ -10,8 +10,8 @@ reminders, Control-IQ auto-corrections, and doses the pump couldn't deliver.
 </figure>
 
 - Events are grouped by day, newest first. The filter button at the top right shows one kind of event.
-- faBolus reads the pump's history every 15 minutes. **Settings → Pump → Sync history now** reads it at
-  once.
+- faBolus checks the pump's history every minute and after each bolus, basal change, BG entry and CGM
+  reading. **Settings → Pump → Sync history now** reads it at once.
 - The logbook survives restarts. It's emptied when you forget the pump, pair a new one, or delete the
   history in [Privacy & data](erase.md).
 

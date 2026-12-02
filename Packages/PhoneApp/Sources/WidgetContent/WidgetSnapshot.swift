@@ -152,13 +152,16 @@ public struct WidgetSnapshot: Codable, Sendable, Hashable {
         return out.compactMap { $0 }.filter { $0 > now }.sorted()
     }
 
-    /// The app stopped publishing long enough ago that "connected" can't be believed. A live app publishes
-    /// at least every minute, so this only trips once the app has been killed or suspended for a while.
+    /// The app stopped publishing long enough ago that "connected" can't be believed. A connected app in the
+    /// background publishes when the pump wakes it, and re-reads status every 4 minutes, so this window
+    /// holds two of those reads and some slack: it trips only once the app has been killed or suspended,
+    /// or has stopped hearing from the pump, for a while. Glucose goes stale on its own window, from its
+    /// measurement time.
     public func isPublisherStale(asOf now: Date) -> Bool {
         now.timeIntervalSince(publishedAt) > Self.publisherStaleAfter
     }
 
-    public static let publisherStaleAfter: TimeInterval = 6 * 60
+    public static let publisherStaleAfter: TimeInterval = 10 * 60
 
     /// The link was up at the last publish and the app is still publishing.
     public func isConnected(asOf now: Date) -> Bool { connected && !isPublisherStale(asOf: now) }
@@ -185,9 +188,9 @@ public struct RunningBolus: Codable, Sendable, Hashable {
 }
 
 extension WidgetSnapshot {
-    /// How long after it was read a running bolus is shown. The phone reads the pump's bolus status about
-    /// every minute while connected, so a read this old means the phone stopped hearing from the pump, and
-    /// the bolus may have ended since.
+    /// How long after it was read a running bolus is shown. While a bolus goes the phone reads the pump's
+    /// bolus status at least every minute, so a read this old means the phone stopped hearing from the
+    /// pump, and the bolus may have ended since.
     public static let runningBolusShownFor: TimeInterval = 3 * 60
 
     /// The bolus going at `now`, if one was read recently enough to say so.
