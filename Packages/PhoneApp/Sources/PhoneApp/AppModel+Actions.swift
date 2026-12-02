@@ -421,6 +421,8 @@ extension AppModel {
     /// Live Activity.
     func publishSurfaces(appActive: Bool? = nil) {
         guard started else { return }
+        hueLights.conditionsChanged(
+            glucose: display.glucose, freshness: freshness, alerts: alertSnapshot?.active ?? [])
         let snapshot = widgetSnapshot
         environment.widgetStore.save(snapshot)
         if WidgetPublisher.needsReload(snapshot, last: lastWidgetReload, now: now) {

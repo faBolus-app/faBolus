@@ -22,6 +22,7 @@ struct SettingsView: View {
                         LiveActivitySettingsView(settings: model.settings)
                     }
                     link("Watch", "applewatch.radiowaves.left.and.right") { RemotesSettingsView(model: model) }
+                    link("Hue lights", "lightbulb.led") { HueLightsSettingsView(hue: model.hueLights) }
                 }
                 Section {
                     link("Safety", "lock.shield") { SafetySettingsView(settings: model.settings) }

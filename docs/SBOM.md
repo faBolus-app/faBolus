@@ -19,6 +19,7 @@ Format per row: component · version/revision · SPDX license · source · how f
 | RemoteProtocol | in-repo | MIT | `Packages/RemoteProtocol` | The phone↔remote protocol, version 2: the typed messages, their wire form, and the contract files a remote vendors (field reference, schema, golden fixtures, the bolus calculator fixtures) |
 | PhoneApp | in-repo | MIT | `Packages/PhoneApp` | The phone app's state and wiring (launch order, settings, the first-launch wipe, the bolus screen's flow, diagnostics, the debug-only scripted pump) and `WidgetContent`, what the app publishes for its widgets and Live Activity |
 | WatchLink | in-repo | MIT | `Packages/WatchLink` | The phone's link to a remote as a state machine, the host that answers the remote from the pump session, the ledger and the alerts, and the Connect IQ adapter (built only where Garmin's companion SDK is present; the SDK itself isn't in the repository) |
+| HueLights | in-repo | MIT | `Packages/HueLights` | Philips Hue lights from the glucose band or the showing alerts, over the bridge's local CLIP v2 API (depends on faBolusCore; informational only) |
 
 ## Vendored source (copied in, LoopKit lineage)
 

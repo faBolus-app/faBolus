@@ -30,6 +30,7 @@ TandemKit (pinned)
 | `RemoteProtocol` | The phone↔remote contract, version 2: typed messages, their wire form, and the contract files in `contract/`. It depends on nothing. |
 | `WatchLink` | The phone's link to a remote as an explicit state machine (`WatchLink`), the host that answers the remote from the session, the ledger and the alerts (`RemoteHost`), and the Connect IQ adapter (`GarminTransport`). |
 | `PhoneApp` | The app's state and wiring, tested with `swift test`: `AppModel` (the only app state; views read it and act through it), `AppSettings`, the bolus flow, the first-launch wipe, the diagnostics export and the widget publisher. `WidgetContent` is what the widgets and the Live Activity read. |
+| `HueLights` | Philips Hue lights from the glucose band or the showing alerts, over the bridge's local CLIP v2 API: the settings, the pure rule from glucose and alerts to a look, the pinned HTTPS client and the controller that takes and restores lights. Informational only; it depends on `faBolusCore` alone. |
 | `faBolusDesign` | Glucose-band colours and the other shared presentation tokens. |
 
 TandemKit, the pump protocol, is a separate repository. `PumpSession` and `PhoneApp` pin the same

@@ -1,0 +1,242 @@
+import Foundation
+import Testing
+import faBolusCore
+
+@testable import HueLights
+
+let now = Date(timeIntervalSince1970: 1_800_000_000)
+let room = HueTarget(kind: .room, resourceID: "room-1", name: "Bedroom")
+
+func reading(_ mgdl: Int, ago: TimeInterval = 60, outOfRange: GlucoseOutOfRange? = nil) -> Observed<PumpGlucose> {
+    Observed(
+        PumpGlucose(mgdl: mgdl, trend: nil, outOfRange: outOfRange), measuredAt: now.addingTimeInterval(-ago),
+        receivedAt: now.addingTimeInterval(-ago + 5))
+}
+
+func pumpAlert(_ kind: PumpAlertKind, _ id: Int, malfunction: Int? = nil) -> HueAlertInput {
+    HueAlertInput(
+        category: kind == .cgmAlert ? .pumpCgmAlert : .pumpAlert,
+        pumpAlert: PumpAlert(id: id, kind: kind, title: "t", malfunctionCode: malfunction))
+}
+
+func settings(_ change: (inout HueSettings) -> Void = { _ in }) -> HueSettings {
+    var s = HueSettings()
+    s.enabled = true
+    s.targets = [room]
+    s.dayMode = .glucose
+    s.dayBrightness = 70
+    change(&s)
+    return s
+}
+
+func conditions(
+    _ glucose: Observed<PumpGlucose>? = nil, alerts: [HueAlertInput] = [], focus: Bool = false
+) -> HueConditions {
+    HueConditions(glucose: glucose, freshness: .standard, alerts: alerts, focusAsksForNight: focus, now: now)
+}
+
+@Suite struct GlucoseModeTests {
+    @Test(arguments: [
+        (40, HueColor.deepRed), (53, .deepRed), (54, .red), (69, .red), (70, .green), (180, .green), (181, .yellow),
+        (250, .yellow), (251, .orange), (400, .orange)
+    ])
+    func bandColors(mgdl: Int, color: HueColor) {
+        #expect(HueLook.decide(settings(), conditions(reading(mgdl))) == .lit(color, brightness: 70))
+    }
+
+    @Test func inRangeCanBeWhite() {
+        let s = settings { $0.inRangeWhite = true }
+        #expect(HueLook.decide(s, conditions(reading(120))) == .lit(.white, brightness: 70))
+        // Only the in-range band changes.
+        #expect(HueLook.decide(s, conditions(reading(60))) == .lit(.red, brightness: 70))
+    }
+
+    @Test func outOfSensorRangeIsTheFarBand() {
+        // The pump's LOW and HIGH carry only the sensor's edge as their number.
+        #expect(HueLook.decide(settings(), conditions(reading(40, outOfRange: .low))) == .lit(.deepRed, brightness: 70))
+        #expect(
+            HueLook.decide(settings(), conditions(reading(400, outOfRange: .high))) == .lit(.orange, brightness: 70))
+    }
+
+    @Test func staleReadingNeverShowsItsBandColor() {
+        // Six minutes is the default stale window; staleness runs from the measurement time.
+        let stale = reading(55, ago: 7 * 60)
+        #expect(HueLook.decide(settings(), conditions(stale)) == .lit(.white, brightness: 10))
+        #expect(HueLook.decide(settings { $0.staleBehavior = .off }, conditions(stale)) == .off)
+    }
+
+    @Test func staleIsFromMeasurementNotArrival() {
+        // Measured eight minutes ago but received just now: stale.
+        let late = Observed(
+            PumpGlucose(mgdl: 120, trend: nil), measuredAt: now.addingTimeInterval(-480), receivedAt: now)
+        #expect(HueLook.decide(settings(), conditions(late)) == .lit(.white, brightness: 10))
+    }
+
+    @Test func readingFromTheFutureIsStale() {
+        let ahead = Observed(
+            PumpGlucose(mgdl: 120, trend: nil), measuredAt: now.addingTimeInterval(3600),
+            receivedAt: now.addingTimeInterval(3600))
+        #expect(HueLook.decide(settings(), conditions(ahead)) == .lit(.white, brightness: 10))
+    }
+
+    @Test func noReadingFollowsTheStaleChoice() {
+        #expect(HueLook.decide(settings(), conditions(nil)) == .lit(.white, brightness: 10))
+        #expect(HueLook.decide(settings { $0.staleBehavior = .off }, conditions(nil)) == .off)
+    }
+
+    @Test func dimWhiteIsNeverBrighterThanTheDay() {
+        let s = settings { $0.dayBrightness = 4 }
+        #expect(HueLook.decide(s, conditions(nil)) == .lit(.white, brightness: 4))
+    }
+
+    @Test func offOrNoTargetsLetsGo() {
+        #expect(HueLook.decide(settings { $0.enabled = false }, conditions(reading(120))) == .release)
+        #expect(HueLook.decide(settings { $0.targets = [] }, conditions(reading(120))) == .release)
+        #expect(HueLook.decide(settings { $0.dayMode = .off }, conditions(reading(120))) == .release)
+    }
+}
+
+@Suite struct NightTests {
+    @Test func nightAlertsAreFaintest() {
+        let s = settings { $0.nightByManualSwitch = true }
+        let look = HueLook.decide(s, conditions(reading(120), alerts: [pumpAlert(.cgmAlert, 3)]))
+        #expect(look == .lit(.red, brightness: HueLook.faintest))
+        // Dark without an alert, whatever the day mode.
+        #expect(HueLook.decide(s, conditions(reading(120))) == .release)
+    }
+
+    @Test func nightGlucoseIsFaintest() {
+        let s = settings {
+            $0.nightByManualSwitch = true
+            $0.nightMode = .glucose
+        }
+        #expect(HueLook.decide(s, conditions(reading(200))) == .lit(.yellow, brightness: HueLook.faintest))
+        #expect(HueLook.decide(s, conditions(nil)) == .lit(.white, brightness: HueLook.faintest))
+    }
+
+    @Test func nightEvenWhenTheDayIsOff() {
+        let s = settings {
+            $0.dayMode = .off
+            $0.nightByManualSwitch = true
+        }
+        #expect(HueLook.decide(s, conditions(alerts: [pumpAlert(.alarm, 2)])) == .lit(.magenta, brightness: 0))
+    }
+
+    @Test func focusTurnsNightOnOnlyWhenFollowed() {
+        let alerts = [pumpAlert(.cgmAlert, 2)]
+        #expect(
+            HueLook.decide(settings(), conditions(reading(300), alerts: alerts, focus: true))
+                == .lit(.orange, brightness: 0))
+        let ignoring = settings { $0.nightFollowsFocus = false }
+        #expect(
+            HueLook.decide(ignoring, conditions(reading(300), alerts: alerts, focus: true))
+                == .lit(.orange, brightness: 70))
+    }
+}
+
+@Suite struct AlertModeTests {
+    let day = settings { $0.dayMode = .alerts }
+
+    @Test func noAlertLetsGo() {
+        #expect(HueLook.decide(day, conditions(reading(50))) == .release)
+    }
+
+    @Test func dayAlertsUseTheDayBrightness() {
+        #expect(HueLook.decide(day, conditions(alerts: [pumpAlert(.alert, 2)])) == .lit(.blue, brightness: 70))
+    }
+
+    @Test func highestPriorityWins() {
+        let alerts = [pumpAlert(.alert, 0), pumpAlert(.cgmAlert, 2), pumpAlert(.alarm, 2), pumpAlert(.cgmAlert, 1)]
+        #expect(HueLook.decide(day, conditions(alerts: alerts)) == .lit(.red, brightness: 70))
+        #expect(HueLook.decide(day, conditions(alerts: Array(alerts.dropLast()))) == .lit(.magenta, brightness: 70))
+    }
+
+    @Test func aGroupSwitchedOffIsPassedOver() {
+        var s = day
+        s.setStyle(HueAlertStyle(enabled: false, color: .red), for: .lowGlucose)
+        let alerts = [pumpAlert(.cgmAlert, 1), pumpAlert(.cgmAlert, 2)]
+        #expect(HueLook.decide(s, conditions(alerts: alerts)) == .lit(.orange, brightness: 70))
+        #expect(HueLook.decide(s, conditions(alerts: [pumpAlert(.cgmAlert, 1)])) == .release)
+    }
+
+    @Test func colorsCanBeChanged() {
+        var s = day
+        s.setStyle(HueAlertStyle(enabled: true, color: .cyan), for: .highGlucose)
+        #expect(HueLook.decide(s, conditions(alerts: [pumpAlert(.cgmAlert, 2)])) == .lit(.cyan, brightness: 70))
+    }
+
+    @Test func otherAlertsAreOffByDefault() {
+        let reminder = pumpAlert(.reminder, 3)
+        #expect(HueLook.decide(day, conditions(alerts: [reminder])) == .release)
+        var s = day
+        s.setStyle(HueAlertStyle(enabled: true, color: .cyan), for: .other)
+        #expect(HueLook.decide(s, conditions(alerts: [reminder])) == .lit(.cyan, brightness: 70))
+    }
+}
+
+@Suite struct ClassificationTests {
+    @Test func groups() {
+        #expect(HueAlertGroup.classify(pumpAlert(.cgmAlert, 1)) == .lowGlucose)
+        #expect(HueAlertGroup.classify(pumpAlert(.cgmAlert, 3)) == .lowGlucose)
+        #expect(HueAlertGroup.classify(pumpAlert(.alert, 51)) == .lowGlucose)
+        #expect(HueAlertGroup.classify(HueAlertInput(category: .urgentLowGlucose, pumpAlert: nil)) == .lowGlucose)
+        #expect(HueAlertGroup.classify(pumpAlert(.alarm, 2)) == .pumpAlarm)
+        #expect(HueAlertGroup.classify(pumpAlert(.alarm, 99)) == .pumpAlarm)
+        #expect(HueAlertGroup.classify(pumpAlert(.cgmAlert, 2)) == .highGlucose)
+        #expect(HueAlertGroup.classify(pumpAlert(.alert, 50)) == .highGlucose)
+        for id in [0, 2, 3, 17] { #expect(HueAlertGroup.classify(pumpAlert(.alert, id)) == .pumpSupplies) }
+        #expect(HueAlertGroup.classify(HueAlertInput(category: .bolusReconciliation, pumpAlert: nil)) == .appAlert)
+        #expect(HueAlertGroup.classify(HueAlertInput(category: .pumpDisconnect, pumpAlert: nil)) == .appAlert)
+        #expect(HueAlertGroup.classify(pumpAlert(.cgmAlert, 5)) == .other)
+        #expect(HueAlertGroup.classify(pumpAlert(.reminder, 1)) == .other)
+        #expect(HueAlertGroup.classify(HueAlertInput(category: .pumpConnectionUnstable, pumpAlert: nil)) == .other)
+    }
+
+    @Test func ids() {
+        // An id means something only within its kind: a reminder or CGM alert with an alert's id is not it.
+        #expect(HueAlertGroup.classify(pumpAlert(.reminder, 0)) == .other)
+        #expect(HueAlertGroup.classify(pumpAlert(.cgmAlert, 51)) == .other)
+        #expect(HueAlertGroup.classify(pumpAlert(.alert, 1)) == .other)
+    }
+
+    @Test func malfunctionIsAnAlarm() {
+        #expect(HueAlertGroup.classify(pumpAlert(.alarm, 3, malfunction: 3)) == .pumpAlarm)
+    }
+
+    @Test func aPumpCategoryWithoutItsAlertIsOther() {
+        #expect(HueAlertGroup.classify(HueAlertInput(category: .pumpCgmAlert, pumpAlert: nil)) == .other)
+    }
+}
+
+@Suite struct SettingsCodingTests {
+    @Test func roundTrips() throws {
+        var s = settings { $0.nightMode = .glucose }
+        s.setStyle(HueAlertStyle(enabled: false, color: .white), for: .appAlert)
+        let back = try JSONDecoder().decode(HueSettings.self, from: JSONEncoder().encode(s))
+        #expect(back == s)
+    }
+
+    @Test func aBadFieldKeepsTheOthers() throws {
+        let json = #"{"enabled":true,"dayMode":"disco","dayBrightness":500,"inRangeWhite":true}"#
+        let s = try JSONDecoder().decode(HueSettings.self, from: Data(json.utf8))
+        #expect(s.enabled && s.inRangeWhite)
+        #expect(s.dayMode == .off)
+        #expect(s.dayBrightness == 100)
+    }
+}
+
+@Suite struct ColorTests {
+    @Test func srgbPrimariesLandOnTheirChromaticities() {
+        let white = CIEPoint.fromSRGB(red: 1, green: 1, blue: 1)
+        #expect(abs(white.x - 0.3127) < 0.001 && abs(white.y - 0.3290) < 0.001)
+        let red = CIEPoint.fromSRGB(red: 1, green: 0, blue: 0)
+        #expect(abs(red.x - 0.64) < 0.001 && abs(red.y - 0.33) < 0.001)
+        let green = CIEPoint.fromSRGB(red: 0, green: 1, blue: 0)
+        #expect(abs(green.x - 0.30) < 0.001 && abs(green.y - 0.60) < 0.001)
+    }
+
+    @Test func everyColorIsDistinct() {
+        let points = Set(HueColor.allCases.map { "\(($0.xy.x * 1000).rounded()),\(($0.xy.y * 1000).rounded())" })
+        #expect(points.count == HueColor.allCases.count)
+    }
+}
