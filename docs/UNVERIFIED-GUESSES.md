@@ -142,8 +142,8 @@ status answer before its outcome is unknown (90 s, one and a half request deadli
 in a row, never one; a poll on the wire gets its whole deadline, but one held in the queue behind other
 unanswered reads doesn't stretch the 90 s),
 how long it's followed at most (30 min), when a history page counts as complete (2.5 s with no frame),
-and how often an unknown outcome is searched for (every 2 minutes, 5 times a connection; every 15 s while
-the pump still reports it active) are guesses, in `PumpSession.Configuration`. How long the pump has to
+and how often an unknown outcome is searched for (every 2 minutes, 5 times a connection, and after a sync
+that saved records; every 15 s while the pump still reports it active) are guesses, in `PumpSession.Configuration`. How long the pump has to
 answer a request (60 s, `requestDeadline`) is t:connect's one timer, for every request, reads and a
 bolus's writes alike; how long a t:slim really takes to answer is not measured. One request is on the
 wire at a time, so a cancel queued behind an InitiateBolus the pump doesn't answer waits up to 60 s, and
@@ -486,3 +486,17 @@ more.
   unknown with no pump clock recorded, can make the bolus's own record look too old. The outcome then stays
   unknown until the user confirms it on the pump: that fails closed.
 - **Verify:** note the bolus IDs before and after a pump reset on P1 and P2.
+
+## 43. How long a bolus started on the pump reads as going
+
+- **The guess:** CurrentBolusStatus reports a bolus started on the pump as going only while it delivers, a
+  few minutes at most. While it does, faBolus reads alerts every 15 s and status every minute, and its
+  Live Activity shows the bolus.
+- **Unverified:** how a t:slim reports an extended bolus there: for its whole length, its first part, or
+  not at all.
+- **Where:** `bolusUnderway` and `intervalWhileBolusing` in
+  `Packages/PumpSession/Sources/PumpSession/PumpSession+Reads.swift`.
+- **Risk:** if an extended bolus reads as going for its whole length, faBolus reads alerts every 15 s for
+  hours, which costs the pump's battery; no dose depends on it.
+- **Verify:** with saline, start an extended bolus on the pump and record CurrentBolusStatus through it.
+  If it stays active, limit the faster reads to a normal bolus's length or to boluses the phone tracks.

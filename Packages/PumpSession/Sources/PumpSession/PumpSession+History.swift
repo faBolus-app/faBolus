@@ -183,6 +183,8 @@ extension PumpSession {
         var asked = record.coverage
         // A request answered with no record at all: the sync doesn't count as done.
         var unanswered = false
+        // Whether this sync saved any record: only then can a search learn something the last one didn't.
+        var saved = false
         while status.numEntries > 0, status.lastSequenceNum >= status.firstSequenceNum,
             let window = asked.missing(first: status.firstSequenceNum, last: status.lastSequenceNum).last
         {
@@ -219,6 +221,7 @@ extension PumpSession {
                     return
                 }
             }
+            saved = true
             addEvents(batch.events)
             await settleUnknownOutcomes(from: batch.completedBoluses)
             record.coverage = runs(of: batch.sequences, in: start...top).reduce(record.coverage) { $0.inserting($1) }
@@ -246,7 +249,7 @@ extension PumpSession {
             return
         }
         if !unanswered { emptySyncRetries = 0 }
-        finishSync()
+        finishSync(savedRecords: saved)
     }
 
     /// Reads the pump's log bounds. When the log restarted, what the phone holds names records the pump no
@@ -301,13 +304,16 @@ extension PumpSession {
     /// Records a history request asks for, within its one-byte count.
     func pageCount(_ configured: Int) -> UInt64 { UInt64(min(max(configured, 1), 255)) }
 
-    private func finishSync() {
+    private func finishSync(savedRecords: Bool) {
         let now = clock()
         record.lastHistorySync = now
         saveRecord()
         setHistorySync(.idle(lastSynced: now))
-        // New history may settle an unknown outcome.
-        scheduleReconcile(at: uptime())
+        // New history may settle an unknown outcome: a search can now show a bolus absent that the last one
+        // couldn't. With nothing new it would read the same log again, spending one of the searches a
+        // connection and an entry are allowed (routine syncs run every minute); the searches' own interval
+        // still runs. A completed bolus a sync saved has already settled its outcome, with no search.
+        if savedRecords { scheduleReconcile(at: uptime()) }
     }
 
     // MARK: - Logbook
