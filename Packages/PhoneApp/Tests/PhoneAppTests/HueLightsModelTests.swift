@@ -64,6 +64,25 @@ private final class MemorySecrets: SecretStore {
         #expect(await look(model, becomes: .lit(.white, brightness: 10)))
     }
 
+    @Test func theMockPumpNeverReachesTheLights() async throws {
+        defer { cleanUp() }
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let model = HueLightsModel(store: try store(), disabled: true, clock: { now })
+        var settings = HueSettings()
+        settings.enabled = true
+        settings.targets = [HueTarget(kind: .light, resourceID: "l1", name: "Lamp")]
+        settings.dayMode = .glucose
+        model.settings = settings
+        let fresh = Observed(PumpGlucose(mgdl: 50, trend: nil), measuredAt: now - 60, receivedAt: now - 55)
+        model.conditionsChanged(glucose: fresh, freshness: .standard, alerts: [])
+        for _ in 0..<50 { await Task.yield() }
+        await model.controller.settled()
+        #expect(await model.controller.currentStatus.look == .release)
+        model.pair(host: "192.168.1.2")
+        #expect(model.pairing != .idle)
+        if case .waitingForButton = model.pairing { Issue.record("the mock must not pair") }
+    }
+
     @Test func aFocusFilterTurnsNightOn() async throws {
         defer { cleanUp() }
         let s = try store()

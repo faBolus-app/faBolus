@@ -42,6 +42,8 @@ public final class HueLightsModel {
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var pairingTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
+    /// The debug mock's made-up glucose and alerts must never reach the user's real lights.
+    @ObservationIgnored let disabled: Bool
     /// Everything the controller is told goes through one stream, in order: a stale reading sent after a
     /// fresh one can't overtake it, nor an old setting a newer one.
     @ObservationIgnored private let inputs: AsyncStream<Input>.Continuation
@@ -58,8 +60,12 @@ public final class HueLightsModel {
     /// 30 seconds after its button is pressed.
     static let pairingWindow: TimeInterval = 35
 
-    public init(store: HueStore, controller: HueController? = nil, clock: @escaping @Sendable () -> Date = { Date() }) {
+    public init(
+        store: HueStore, controller: HueController? = nil, disabled: Bool = false,
+        clock: @escaping @Sendable () -> Date = { Date() }
+    ) {
         self.store = store
+        self.disabled = disabled
         self.controller = controller ?? HueController(store: store, clock: clock)
         self.clock = clock
         settings = store.loadSettings()
@@ -85,7 +91,7 @@ public final class HueLightsModel {
 
     /// Starts following the controller and the Focus filter. Called once at launch.
     func start() {
-        guard !started else { return }
+        guard !started, !disabled else { return }
         started = true
         let controller = self.controller
         let key = bridge == nil ? nil : store.loadKey()
@@ -111,6 +117,7 @@ public final class HueLightsModel {
 
     /// The phone's current glucose and showing alerts. Returns at once; the controller acts on its own.
     func conditionsChanged(glucose: Observed<PumpGlucose>?, freshness: FreshnessThresholds, alerts: [ActiveAlert]) {
+        guard !disabled else { return }
         let inputs = alerts.map { HueAlertInput(category: $0.category, pumpAlert: $0.pumpAlert) }
         lastInputs = (glucose, freshness, inputs)
         sendConditions()
@@ -145,6 +152,10 @@ public final class HueLightsModel {
     public func pair(host: String) {
         let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !host.isEmpty else { return }
+        guard !disabled else {
+            pairing = .failed("Hue lights are off while the mock pump runs.")
+            return
+        }
         pairingTask?.cancel()
         let until = clock().addingTimeInterval(Self.pairingWindow)
         pairing = .waitingForButton(host: host, until: until)
@@ -154,7 +165,8 @@ public final class HueLightsModel {
                 do throws(HueFailure) {
                     outcome = try await HuePairing.pair(host: host)
                 } catch {
-                    self?.pairing = .failed(error.message)
+                    // A cancel interrupts the request; it isn't a failure to report.
+                    if !Task.isCancelled { self?.pairing = .failed(error.message) }
                     return
                 }
                 guard let self else { return }

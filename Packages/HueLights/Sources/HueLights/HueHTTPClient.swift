@@ -41,12 +41,14 @@ final class HueTrustDelegate: NSObject, URLSessionDelegate, Sendable {
     }
 
     let mode: Mode
-    private let state = Mutex<(seen: Seen?, mismatch: Bool)>((nil, false))
+    private let state = Mutex<(seen: Seen?, mismatches: Int)>((nil, 0))
 
     init(mode: Mode) { self.mode = mode }
 
     var seen: Seen? { state.withLock { $0.seen } }
-    var refusedMismatch: Bool { state.withLock { $0.mismatch } }
+    /// How many connections were refused for showing another certificate, so a request can tell whether its
+    /// own failure was one.
+    var mismatches: Int { state.withLock { $0.mismatches } }
 
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge) async -> (
         URLSession.AuthChallengeDisposition, URLCredential?
@@ -65,7 +67,7 @@ final class HueTrustDelegate: NSObject, URLSessionDelegate, Sendable {
             return (.useCredential, URLCredential(trust: trust))
         case .pinned(let expected):
             guard digest == expected else {
-                state.withLock { $0.mismatch = true }
+                state.withLock { $0.mismatches += 1 }
                 return (.cancelAuthenticationChallenge, nil)
             }
             return (.useCredential, URLCredential(trust: trust))
@@ -110,10 +112,11 @@ struct HueTransport: Sendable {
         }
         let data: Data
         let response: URLResponse
+        let mismatchesBefore = trust.mismatches
         do {
             (data, response) = try await session.data(for: request)
         } catch {
-            if trust.refusedMismatch { throw .certificateChanged }
+            if trust.mismatches > mismatchesBefore { throw .certificateChanged }
             throw .unreachable
         }
         guard let http = response as? HTTPURLResponse else { throw .unreachable }
@@ -186,6 +189,13 @@ public enum HuePairing {
         let body = (try? JSONSerialization.data(withJSONObject: ["devicetype": deviceType])) ?? Data()
         let reply = try await transport.request("POST", "/api", body: body)
         guard let seen = transport.trust.seen else { throw .unreachable }
+        // CLIP bridges name their certificate after their id. When both are known and disagree, the answer
+        // didn't come from that bridge: refuse rather than pin it.
+        if let id = identity?.bridgeid?.lowercased(), let name = seen.commonName?.lowercased(), !id.isEmpty,
+            !name.contains(id), !id.contains(name)
+        {
+            throw .bridge("its certificate is for \(name), not bridge \(id)")
+        }
         switch try parsePairingReply(reply) {
         case .some(let key):
             let bridge = HueBridgeConfig(

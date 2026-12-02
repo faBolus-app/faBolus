@@ -21,7 +21,10 @@ struct FaBolusApp: App {
                     let model = delegate.model
                     Task {
                         await model.sceneChanged(active: phase == .active)
-                        if phase == .active { await model.resumeBackupSourceAfterHold() }
+                        if phase == .active {
+                            await model.resumeBackupSourceAfterHold()
+                            await HueNightFocusFilter.resync()
+                        }
                     }
                 }
         }

@@ -75,6 +75,9 @@ public actor HueController {
     private var dirty = false
     private var failures = 0
     private var retryAt: Date?
+    /// The look that failed: the wait before trying again holds only while the same look is wanted, so a new
+    /// alert is tried at once.
+    private var failedLook: HueLook?
     private var lastGroupCommand: Date?
     private var lastLightCommand: Date?
 
@@ -191,7 +194,7 @@ public actor HueController {
         status.night = night
         publish()
         guard let client else { return }
-        if let retryAt, now < retryAt { return }
+        if let retryAt, now < retryAt, look == failedLook { return }
         let wanted = look == .release ? [] : settings.targets
         let wantedIDs = Set(wanted.map(\.id))
         do throws(HueFailure) {
@@ -200,32 +203,55 @@ public actor HueController {
             for (id, held) in state.held.sorted(by: { $0.key < $1.key }) where !wantedIDs.contains(id) {
                 try await release(id, held, keeping: wantedIDs, client: client)
             }
+            // A target gone from the bridge is reported, but the others are still driven.
+            var gone: [String] = []
             let missing = wanted.filter { state.held[$0.id] == nil }
             if !missing.isEmpty {
                 let inventory = try await client.inventory()
-                for target in missing { try take(target, from: inventory) }
+                for target in missing {
+                    do throws(HueFailure) {
+                        try take(target, from: inventory)
+                    } catch .targetMissing(let name) {
+                        gone.append(name)
+                    }
+                }
                 store.saveState(state)
             }
             for target in wanted {
                 guard var held = state.held[target.id], held.look != look else { continue }
                 guard let command = HueCommand.forLook(look, light: held.light) else { continue }
-                try await send(command, to: held.resource, client: client)
+                do throws(HueFailure) {
+                    try await send(command, to: held.resource, client: client)
+                } catch .targetMissing {
+                    gone.append(target.name)
+                    continue
+                }
                 held.look = look
                 state.held[target.id] = held
                 store.saveState(state)
             }
             failures = 0
             retryAt = nil
-            if !wanted.isEmpty || status.link != .idle { setLink(.ok(at: clock())) }
+            failedLook = nil
+            if let name = gone.first {
+                setLink(.failed(.targetMissing(name), since: failureSince()))
+            } else if !wanted.isEmpty || status.link != .idle {
+                setLink(.ok(at: clock()))
+            }
         } catch {
             // The look of a target whose command failed stays unconfirmed, so the next pass sends it again.
             let delay = Self.retryDelays[min(failures, Self.retryDelays.count - 1)]
             failures += 1
             retryAt = clock().addingTimeInterval(delay)
-            let since: Date
-            if case .failed(_, let first) = status.link { since = first } else { since = clock() }
-            setLink(.failed(error, since: since))
+            failedLook = look
+            setLink(.failed(error, since: failureSince()))
         }
+    }
+
+    /// When the current run of failures began.
+    private func failureSince() -> Date {
+        if case .failed(_, let first) = status.link { return first }
+        return clock()
     }
 
     private func take(_ target: HueTarget, from inventory: HueInventory) throws(HueFailure) {

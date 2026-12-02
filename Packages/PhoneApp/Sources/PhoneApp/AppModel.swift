@@ -125,7 +125,7 @@ public final class AppModel {
         settings = AppSettings(defaults: environment.settingsDefaults)
         hueLights = HueLightsModel(
             store: HueStore(defaults: environment.settingsDefaults, secrets: environment.hueSecrets),
-            clock: environment.clock)
+            disabled: environment.isMock, clock: environment.clock)
         watchTransport = environment.makeWatchTransport()
         freshness = settings.freshness
         let clock = environment.clock

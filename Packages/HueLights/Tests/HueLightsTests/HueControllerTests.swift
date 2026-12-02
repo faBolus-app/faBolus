@@ -270,6 +270,40 @@ func glucose(_ mgdl: Int, at date: Date) -> HueConditions {
         #expect(rig.fake.sent.isEmpty)
     }
 
+    @Test func aMissingTargetDoesNotDarkenTheOthers() async {
+        let rig = Rig()
+        let c = rig.controller()
+        await c.setBridge(bridge, key: "k")
+        let gone = HueTarget(kind: .zone, resourceID: "gone", name: "Hallway")
+        await c.setSettings(settings { $0.targets = [gone, lampTarget] })
+        await c.setConditions(glucose(120, at: rig.clock.date))
+        await c.settled()
+        #expect(rig.fake.sent.map(\.resource) == [.init(kind: .light, id: "L1")])
+        guard case .failed(.targetMissing("Hallway"), _) = await c.currentStatus.link else {
+            Issue.record("expected the missing target")
+            return
+        }
+    }
+
+    @Test func aNewLookIsTriedWithoutWaitingOutAFailure() async {
+        let rig = Rig()
+        let c = rig.controller()
+        await c.setBridge(bridge, key: "k")
+        await c.setSettings(settings())
+        rig.fake.fail(.unreachable)
+        await c.setConditions(glucose(120, at: rig.clock.date))
+        await c.settled()
+        rig.fake.fail(nil)
+        // Ten seconds on, well inside the wait: the same look waits, a new one (a low) goes at once.
+        rig.clock.advance(10)
+        await c.setConditions(glucose(121, at: rig.clock.date))
+        await c.settled()
+        #expect(rig.fake.sent.isEmpty)
+        await c.setConditions(glucose(60, at: rig.clock.date))
+        await c.settled()
+        #expect(rig.fake.sent.map(\.command) == [HueCommand.forLook(.lit(.red, brightness: 70))])
+    }
+
     @Test func forgettingTheBridgeDropsWhatWasHeld() async {
         let rig = Rig()
         let c = rig.controller()

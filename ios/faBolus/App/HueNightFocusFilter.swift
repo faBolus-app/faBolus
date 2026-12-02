@@ -18,11 +18,21 @@ struct HueNightFocusFilter: SetFocusFilterIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        let value = nightLights
-        await MainActor.run {
-            HueStore(defaults: .standard).focusAsksForNight = value
-            NotificationCenter.default.post(name: HueFocus.changed, object: nil)
-        }
+        await Self.save(nightLights)
         return .result()
+    }
+
+    /// Reads the filter iOS has applied now, in case a change reached no `perform` (the app wasn't running
+    /// when the Focus ended). Called when the app becomes active.
+    static func resync() async {
+        guard let current = try? await current else { return }
+        await save(current.nightLights)
+    }
+
+    @MainActor private static func save(_ value: Bool) {
+        let store = HueStore(defaults: .standard)
+        guard store.focusAsksForNight != value else { return }
+        store.focusAsksForNight = value
+        NotificationCenter.default.post(name: HueFocus.changed, object: nil)
     }
 }
