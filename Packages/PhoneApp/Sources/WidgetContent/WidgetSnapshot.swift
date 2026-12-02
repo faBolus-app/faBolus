@@ -152,13 +152,16 @@ public struct WidgetSnapshot: Codable, Sendable, Hashable {
         return out.compactMap { $0 }.filter { $0 > now }.sorted()
     }
 
-    /// The app stopped publishing long enough ago that "connected" can't be believed. A live app publishes
-    /// at least every minute, so this only trips once the app has been killed or suspended for a while.
+    /// The app stopped publishing long enough ago that "connected" can't be believed. A connected app in the
+    /// background publishes when the pump wakes it, and re-reads status every 4 minutes, so this window
+    /// holds two of those reads and some slack: it trips only once the app has been killed or suspended,
+    /// or has stopped hearing from the pump, for a while. Glucose goes stale on its own window, from its
+    /// measurement time.
     public func isPublisherStale(asOf now: Date) -> Bool {
         now.timeIntervalSince(publishedAt) > Self.publisherStaleAfter
     }
 
-    public static let publisherStaleAfter: TimeInterval = 6 * 60
+    public static let publisherStaleAfter: TimeInterval = 10 * 60
 
     /// The link was up at the last publish and the app is still publishing.
     public func isConnected(asOf now: Date) -> Bool { connected && !isPublisherStale(asOf: now) }

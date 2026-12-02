@@ -43,7 +43,9 @@ experimental and demonstration use.
   stale window), the clock and the history log's status every minute as Mobi does, and history synced after
   a bolus, basal change, BG entry, CGM reading, clock change, suspend or resume rather than after every
   notice. While a bolus goes, from any source, alerts are read every 15 s and status every minute. A new
-  CGM reading is read when the pump's CGM notice comes, not by reading every 10 s around its time.
+  CGM reading is read when the pump's CGM notice comes, not by reading every 10 s around its time. The
+  widgets and the Live Activity say no pump is connected after 10 minutes without word from the app
+  (was 6), which holds two of the 4-minute status reads.
 - Every glucose plot (the dashboard chart, the widgets, the Live Activity and the watch) draws in the plot
   range from Settings, and in one plot style, Dots or Line (Settings → Display & chart; Dots by default, so
   the widgets and the Live Activity, which drew a line, now draw dots). A reading above the ceiling or
