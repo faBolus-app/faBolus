@@ -4,7 +4,7 @@ import Foundation
 import WidgetContent
 import os
 
-// A debug-only experiment: the Live Activity's probe buttons A–E, one kind of App Intent each, to find
+// A debug-only experiment: the Live Activity's probe buttons (A, B, D, E), one kind of App Intent each, to find
 // which kind iOS runs in the app's process without holding the tap for 3 seconds afterwards. Each only
 // logs where it ran and, in the app, counts the tap (`LiveActivityProbes`). None reaches the pump, the
 // ledger, the dose composer, the alerts or the settings.
@@ -23,10 +23,12 @@ private func runProbe(_ index: Int) async {
     await LiveActivityProbes.run(index)
 }
 
-/// A: today's baseline, the kind the Live Activity's real buttons use.
+/// A: the kind the Live Activity's real buttons use, with "runs while locked" stated rather than left to
+/// the default: what the real Stop intent would become.
 struct ProbeAIntent: LiveActivityIntent {
     static var title: LocalizedStringResource { "Probe A" }
     static var isDiscoverable: Bool { false }
+    static var authenticationPolicy: IntentAuthenticationPolicy { .alwaysAllowed }
 
     func perform() async throws -> some IntentResult {
         await runProbe(0)
@@ -34,10 +36,11 @@ struct ProbeAIntent: LiveActivityIntent {
     }
 }
 
-/// B: a plain intent that runs in the background and may come to the foreground.
+/// B: a plain intent that runs in the background and may come to the foreground, allowed while locked.
 struct ProbeBIntent: AppIntent {
     static var title: LocalizedStringResource { "Probe B" }
     static var isDiscoverable: Bool { false }
+    static var authenticationPolicy: IntentAuthenticationPolicy { .alwaysAllowed }
     @available(iOS 26, *)
     static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
 
@@ -47,12 +50,11 @@ struct ProbeBIntent: AppIntent {
     }
 }
 
-/// C: a plain intent that runs only in the background.
-struct ProbeCIntent: AppIntent {
-    static var title: LocalizedStringResource { "Probe C" }
+/// D: an audio-playback intent, which iOS also runs in the app's process, allowed while locked.
+struct ProbeDIntent: AudioPlaybackIntent {
+    static var title: LocalizedStringResource { "Probe D" }
     static var isDiscoverable: Bool { false }
-    @available(iOS 26, *)
-    static var supportedModes: IntentModes { .background }
+    static var authenticationPolicy: IntentAuthenticationPolicy { .alwaysAllowed }
 
     func perform() async throws -> some IntentResult {
         await runProbe(2)
@@ -60,18 +62,7 @@ struct ProbeCIntent: AppIntent {
     }
 }
 
-/// D: an audio-playback intent, which iOS also runs in the app's process.
-struct ProbeDIntent: AudioPlaybackIntent {
-    static var title: LocalizedStringResource { "Probe D" }
-    static var isDiscoverable: Bool { false }
-
-    func perform() async throws -> some IntentResult {
-        await runProbe(3)
-        return .result()
-    }
-}
-
-/// E: B that needs Face ID or the passcode, to see whether a locked phone asks for them.
+/// E: B that needs Face ID or the passcode: the control that must ask on a locked phone.
 struct ProbeEIntent: AppIntent {
     static var title: LocalizedStringResource { "Probe E" }
     static var isDiscoverable: Bool { false }
@@ -80,7 +71,7 @@ struct ProbeEIntent: AppIntent {
     static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
 
     func perform() async throws -> some IntentResult {
-        await runProbe(4)
+        await runProbe(3)
         return .result()
     }
 }

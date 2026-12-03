@@ -436,7 +436,7 @@ struct IdleRow: View {
 }
 
 #if DEBUG
-/// The debug-only intent probes, A to E, across the card's width, each with the taps the app has counted
+/// The debug-only intent probes (A, B, D, E) across the card's width, each with the taps the app has counted
 /// (`LiveActivityProbes`). Each is at least 44 points square, so a tap lands on the button it was aimed at.
 struct ProbeRow: View {
     let counts: [Int]
@@ -445,9 +445,8 @@ struct ProbeRow: View {
         HStack(spacing: 6) {
             Button(intent: ProbeAIntent()) { label(0) }
             Button(intent: ProbeBIntent()) { label(1) }
-            Button(intent: ProbeCIntent()) { label(2) }
-            Button(intent: ProbeDIntent()) { label(3) }
-            Button(intent: ProbeEIntent()) { label(4) }
+            Button(intent: ProbeDIntent()) { label(2) }
+            Button(intent: ProbeEIntent()) { label(3) }
         }
         .buttonStyle(.plain)
     }
