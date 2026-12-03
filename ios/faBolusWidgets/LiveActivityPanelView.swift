@@ -17,10 +17,20 @@ struct PanelButton<Label: View>: View {
 
     var body: some View {
         let tap = LiveActivityTap(screen: screen, action: action, drawn: drawn)
-        if action.needsUnlock {
-            Button(intent: LiveActivityActionIntent(tap), label: label).buttonStyle(.plain)
+        if action == .cancelBolus {
+            // Cancel stops insulin, so it keeps the kind Apple documents to run in the app's process. iOS's
+            // 3 s hold on that kind comes after `perform()` returns: it never delays the cancel itself.
+            Button(intent: LegacyLiveActivityStopIntent(tap), label: label).buttonStyle(.plain)
+        } else if #available(iOS 26, *) {
+            if action.needsUnlock {
+                Button(intent: LiveActivityActionIntent(tap), label: label).buttonStyle(.plain)
+            } else {
+                Button(intent: LiveActivityStopIntent(tap), label: label).buttonStyle(.plain)
+            }
+        } else if action.needsUnlock {
+            Button(intent: LegacyLiveActivityActionIntent(tap), label: label).buttonStyle(.plain)
         } else {
-            Button(intent: LiveActivityStopIntent(tap), label: label).buttonStyle(.plain)
+            Button(intent: LegacyLiveActivityStopIntent(tap), label: label).buttonStyle(.plain)
         }
     }
 }
@@ -145,9 +155,8 @@ struct EntryScreen: View {
             HStack(spacing: 0) {
                 step("−\(coarse)", up: false, coarse: true, enabled: entry.canDecrease)
                 step("−", up: false, coarse: false, enabled: entry.canDecrease)
-                // Not `invalidatableContent()`: iOS holds every Live Activity tap as running for 3 s after the
-                // app answers (it waits for the intent to start a Live Activity), and pulses pending content all
-                // that time, over the new value it already shows.
+                // Not `invalidatableContent()`: it pulsed the value through iOS's hold on a tap, and the new
+                // value is drawn about a second after the tap anyway.
                 Text(entry.value).font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundStyle(entry.mode == .carbs ? AppTheme.carbs : AppTheme.insulin)
                     .frame(minWidth: 96).lineLimit(1).minimumScaleFactor(0.6)
@@ -431,7 +440,7 @@ struct IdleRow: View {
                 Pill(text: "Cancelling", color: AppTheme.low, enabled: false)
             }
         }
-        // Not `invalidatableContent()`, as on the entry screen: it would pulse for iOS's 3 s hold on every tap.
+        // Not `invalidatableContent()`, as on the entry screen.
     }
 }
 

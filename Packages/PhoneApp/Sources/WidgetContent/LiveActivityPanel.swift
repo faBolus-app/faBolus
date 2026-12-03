@@ -293,14 +293,18 @@ public struct LiveActivityTap: Codable, Sendable, Hashable {
 }
 
 /// Where the intents hand a tap to the app. The app sets `handler` at launch; the widget extension never
-/// does, and iOS runs a Live Activity's intents in the app's process, not the extension's.
+/// does, and the intents' modes have iOS run them in the app's process, not the extension's.
 @MainActor
 public enum LiveActivityActions {
     /// - Parameter unlocked: the tap came through the intent that needs an unlocked device.
     public static var handler: (@MainActor (LiveActivityTap, _ unlocked: Bool) async -> Void)?
 
-    public static func run(_ encoded: String, unlocked: Bool) async {
-        guard let tap = LiveActivityTap(encoded: encoded) else { return }
-        await handler?(tap, unlocked)
+    /// - Returns: whether a handler took the tap: false for one that doesn't read, or in a process with no
+    ///   handler (the widget extension), where it does nothing.
+    @discardableResult
+    public static func run(_ encoded: String, unlocked: Bool) async -> Bool {
+        guard let tap = LiveActivityTap(encoded: encoded), let handler else { return false }
+        await handler(tap, unlocked)
+        return true
     }
 }
