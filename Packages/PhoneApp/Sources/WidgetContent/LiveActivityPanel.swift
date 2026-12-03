@@ -64,6 +64,11 @@ public struct LiveActivityPanel: Codable, Sendable, Hashable {
         public var message: String?
         public var canReview: Bool
 
+        /// What − + and the mode switch were drawn on: the mode and the value. A tap carries it, so one
+        /// delivered twice (iOS runs a tap relayed from a Mac twice) or drawn before the last step moves the dial
+        /// once, never twice.
+        public var position: String { "\(mode.rawValue) \(value)" }
+
         public init(
             mode: Mode, value: String, canDecrease: Bool, canIncrease: Bool, preview: String? = nil,
             message: String? = nil, canReview: Bool
@@ -260,14 +265,20 @@ public enum LiveActivityAction: Codable, Sendable, Hashable {
     }
 }
 
-/// One tap: the action and the screen it was drawn on.
+/// One tap: the action, the screen it was drawn on, and for a step that keeps the screen what the button
+/// saw. iOS can deliver one tap twice (a Mac's relayed tap runs the intent twice on the phone), and the two
+/// carry the same text, so a step applies only to the picture it was drawn on: a repeat changes nothing.
 public struct LiveActivityTap: Codable, Sendable, Hashable {
     public var screen: String
     public var action: LiveActivityAction
+    /// For − + and the mode switch, the entry's `position`; for the chart's span, its hours. Optional so a
+    /// tap encoded before it existed still reads (and does nothing that needs it).
+    public var drawn: String?
 
-    public init(screen: String, action: LiveActivityAction) {
+    public init(screen: String, action: LiveActivityAction, drawn: String? = nil) {
         self.screen = screen
         self.action = action
+        self.drawn = drawn
     }
 
     /// The tap as an intent's parameter.
@@ -282,14 +293,18 @@ public struct LiveActivityTap: Codable, Sendable, Hashable {
 }
 
 /// Where the intents hand a tap to the app. The app sets `handler` at launch; the widget extension never
-/// does, and iOS runs a Live Activity's intents in the app's process, not the extension's.
+/// does, and the intents' modes have iOS run them in the app's process, not the extension's.
 @MainActor
 public enum LiveActivityActions {
     /// - Parameter unlocked: the tap came through the intent that needs an unlocked device.
     public static var handler: (@MainActor (LiveActivityTap, _ unlocked: Bool) async -> Void)?
 
-    public static func run(_ encoded: String, unlocked: Bool) async {
-        guard let tap = LiveActivityTap(encoded: encoded) else { return }
-        await handler?(tap, unlocked)
+    /// - Returns: whether a handler took the tap: false for one that doesn't read, or in a process with no
+    ///   handler (the widget extension), where it does nothing.
+    @discardableResult
+    public static func run(_ encoded: String, unlocked: Bool) async -> Bool {
+        guard let tap = LiveActivityTap(encoded: encoded), let handler else { return false }
+        await handler(tap, unlocked)
+        return true
     }
 }

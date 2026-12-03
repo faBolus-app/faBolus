@@ -68,6 +68,12 @@ experimental and demonstration use.
 
 ### Fixed
 
+- Live Activity taps from a Mac count once: iOS runs a tap relayed from the Mac twice on the phone, so + added
+  two carb increments, +10 added 20 g, and a repeated 2 started the 1 → 2 → 3 count over. Each step now
+  applies only to the value it was drawn on, so a repeat, or a second tap before the card is redrawn,
+  changes nothing. Taps answer in about a second: iOS held every tap as running for 3 seconds after faBolus
+  had answered (it waited for the button to start a Live Activity), and pulsed the values all that time.
+  On iOS 26 the buttons are now intents iOS doesn't hold.
 - A link drop in the middle of a history sync shows the sync paused, as it should, rather than "The
   pump's history couldn't be read." until the next connection. Which one showed depended on whether the
   phone heard of the drop before the failed read came back.

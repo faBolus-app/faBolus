@@ -103,4 +103,36 @@ import faBolusCore
         #expect(LiveActivityMetrics.delta(Array(points.prefix(1)), now: Self.now) == nil)
         #expect(LiveActivityMetrics.timeInRange([.init(t: Self.now, mgdl: 60), .init(t: Self.now, mgdl: 120)]) == 50)
     }
+
+    /// What a step was drawn on tells the modes apart even at the same value, so a tap drawn in one mode never
+    /// steps the other; a tap keeps it through the intent's text, and one encoded before it existed still reads.
+    @Test func aTapCarriesWhatItWasDrawnOn() throws {
+        let units = LiveActivityPanel.Entry(
+            mode: .units, value: "0.00 U", canDecrease: false, canIncrease: true, canReview: false)
+        var food = units
+        food.mode = .food
+        #expect(units.position != food.position)
+        var stepped = units
+        stepped.value = "0.05 U"
+        #expect(units.position != stepped.position)
+        let tap = LiveActivityTap(screen: "abc-1", action: .adjust(up: true, coarse: false), drawn: units.position)
+        #expect(LiveActivityTap(encoded: tap.encoded) == tap)
+        let older = try #require(LiveActivityTap(encoded: #"{"screen":"abc-1","action":{"close":{}}}"#))
+        #expect(older.action == .close && older.drawn == nil)
+    }
+
+    /// The intents hand a tap to the app's handler with the intent's unlock, and say whether one took it: in
+    /// a process with no handler (the widget extension) or for text that isn't a tap, nothing runs.
+    @MainActor
+    @Test func anIntentHandsItsTapToTheAppsHandler() async {
+        let tap = LiveActivityTap(screen: "abc-1", action: .tap(1))
+        LiveActivityActions.handler = nil
+        #expect(await LiveActivityActions.run(tap.encoded, unlocked: true) == false)
+        var received: [(LiveActivityTap, Bool)] = []
+        LiveActivityActions.handler = { received.append(($0, $1)) }
+        defer { LiveActivityActions.handler = nil }
+        #expect(await LiveActivityActions.run(tap.encoded, unlocked: true))
+        #expect(await LiveActivityActions.run("nonsense", unlocked: false) == false)
+        #expect(received.count == 1 && received.first?.0 == tap && received.first?.1 == true)
+    }
 }

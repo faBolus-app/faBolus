@@ -27,13 +27,44 @@ import faBolusCore
 
         /// A tap on the screen showing now, as the Live Activity sends it.
         func tap(_ action: LiveActivityAction, unlocked: Bool = true) async {
-            await tap(action, on: panel.screen, unlocked: unlocked)
+            await deliver(drawnTap(action), unlocked: unlocked)
         }
 
         func tap(_ action: LiveActivityAction, on screen: String, unlocked: Bool = true) async {
+            await deliver(
+                LiveActivityTap(screen: screen, action: action, drawn: drawnTap(action).drawn), unlocked: unlocked)
+        }
+
+        /// The tap a button on the picture showing now sends, with what it was drawn on.
+        func drawnTap(_ action: LiveActivityAction) -> LiveActivityTap {
+            var drawn: String?
+            if action == .cycleSpan {
+                drawn = String(model.settings.liveActivityLayout.plotRangeHours)
+            } else if case .entry(let e) = view {
+                drawn = e.position
+            }
+            return LiveActivityTap(screen: panel.screen, action: action, drawn: drawn)
+        }
+
+        func deliver(_ tap: LiveActivityTap, unlocked: Bool = true) async {
+            let model = model
+            await phone.driving(model) { await model.liveActivityTapped(tap, unlocked: unlocked) }
+        }
+
+        /// One tap that iOS delivers twice, as it runs a tap relayed from a Mac: one run after the other, or
+        /// (`together`) the second while the first is still going.
+        func tapDeliveredTwice(_ action: LiveActivityAction, together: Bool = false, unlocked: Bool = true) async {
+            let tap = drawnTap(action)
+            guard together else {
+                await deliver(tap, unlocked: unlocked)
+                await deliver(tap, unlocked: unlocked)
+                return
+            }
             let model = model
             await phone.driving(model) {
-                await model.liveActivityTapped(LiveActivityTap(screen: screen, action: action), unlocked: unlocked)
+                async let first: Void = model.liveActivityTapped(tap, unlocked: unlocked)
+                async let second: Void = model.liveActivityTapped(tap, unlocked: unlocked)
+                _ = await (first, second)
             }
         }
 
@@ -617,7 +648,8 @@ import faBolusCore
             return
         }
         #expect(card.canClear)
-        await r.tap(.clearAlert)
+        // Delivered twice, as a tap from a Mac is: the pump is asked once.
+        await r.tapDeliveredTwice(.clearAlert, together: true)
         #expect(r.view == .idle(.bolus))
         #expect(r.flow.alertSummary == nil)
         #expect(r.pump.arrivals(of: DismissNotificationRequest.self).count == 2)
@@ -778,23 +810,127 @@ import faBolusCore
         #expect(!open.contains { $0.needsUnlock })
     }
 
-    /// − and + and the mode switch keep the screen: a second tap before iOS redraws the card still counts.
-    @Test func aSecondStepBeforeTheRedrawStillCounts() async {
+    /// − and + and the mode switch keep the screen, but a step applies only to the value it was drawn on: a
+    /// second tap from the picture drawn before the first (iOS hadn't redrawn yet, or delivered the tap twice)
+    /// changes nothing, so a dose is never raised by a repeat. A step from the redrawn picture counts.
+    @Test func aStepFromAnOlderPictureChangesNothing() async {
         let r = await rig()
         await r.tap(.startBolus)
-        let drawn = r.panel.screen
-        await r.tap(.adjust(up: true, coarse: true), on: drawn, unlocked: false)
+        let before = r.drawnTap(.adjust(up: true, coarse: true))
+        await r.deliver(before, unlocked: false)
         guard case .entry(let once) = r.view else {
             Issue.record("not on the entry screen")
             return
         }
-        await r.tap(.adjust(up: true, coarse: true), on: drawn, unlocked: false)
-        guard case .entry(let twice) = r.view else {
+        await r.deliver(before, unlocked: false)
+        guard case .entry(let again) = r.view else {
             Issue.record("not on the entry screen")
             return
         }
-        #expect(twice.value != once.value, "the second tap, from the screen drawn before the first, counted")
-        #expect(r.panel.screen == drawn)
+        #expect(again.value == once.value, "the tap drawn before the first step didn't step again")
+        #expect(r.panel.screen == before.screen)
+        await r.tap(.adjust(up: true, coarse: true), unlocked: false)
+        guard case .entry(let redrawn) = r.view else {
+            Issue.record("not on the entry screen")
+            return
+        }
+        #expect(redrawn.value != once.value, "a tap from the redrawn picture steps")
+        // A tap with no picture (encoded before taps carried one) moves nothing.
+        await r.deliver(LiveActivityTap(screen: r.panel.screen, action: .adjust(up: true, coarse: false)))
+        if case .entry(let unchanged) = r.view { #expect(unchanged.value == redrawn.value) }
+        await r.model.shutdown()
+    }
+
+    /// iOS runs a tap relayed from a Mac twice on the phone (the same message, decoded twice). Each counts
+    /// once: + adds one carb increment, +10 adds 10 g, the units steps one step, the mode switch switches once.
+    @Test func aTapDeliveredTwiceCountsOnce() async {
+        let r = await rig()
+        r.model.settings.carbIncrement = 5
+        r.model.settings.bolusIncrement = 0.05
+        r.model.settings.defaultBolusMode = .carbs
+        await r.tap(.startBolus)
+        func shown() -> LiveActivityPanel.Entry? {
+            if case .entry(let e) = r.view { return e }
+            return nil
+        }
+        #expect(shown()?.mode == .carbs)
+        await r.tapDeliveredTwice(.adjust(up: true, coarse: false))
+        #expect(shown()?.value == "5 g")
+        await r.tapDeliveredTwice(.adjust(up: true, coarse: true))
+        #expect(shown()?.value == "15 g")
+        await r.tapDeliveredTwice(.adjust(up: false, coarse: false), together: true)
+        #expect(shown()?.value == "10 g")
+        await r.tapDeliveredTwice(.switchMode)
+        #expect(shown()?.mode == .units)
+        await r.tapDeliveredTwice(.adjust(up: true, coarse: true))
+        #expect(shown()?.value == "1.00 U")
+        await r.tapDeliveredTwice(.adjust(up: true, coarse: false), together: true)
+        #expect(shown()?.value == "1.05 U")
+        await r.model.shutdown()
+    }
+
+    /// 1 → 2 → 3 with each tap delivered twice: a repeat neither counts again nor starts the count over, and
+    /// the dose goes once, through the ledger as any other.
+    @Test func aConfirmDeliveredTwiceSendsOnce() async {
+        let r = await rig()
+        await r.units(1000)
+        await r.tap(.review)
+        await r.tapDeliveredTwice(.tap(1))
+        await r.tapDeliveredTwice(.tap(2))
+        guard case .review(let counted) = r.view else {
+            Issue.record("expected the review, got \(r.view)")
+            return
+        }
+        #expect(counted.taps == 2)
+        #expect(r.initiates == 0)
+        await r.tapDeliveredTwice(.tap(3), together: true)
+        #expect(await r.result("Delivered"))
+        #expect(await r.entries().count == 1)
+        #expect(r.initiates == 1)
+        await r.model.shutdown()
+    }
+
+    /// A card that fell behind (an update iOS dropped) still catches up: a tap drawn on the old value is
+    /// ignored, but the app sends the current screen again, so the next tap is drawn on the right value.
+    @Test func anIgnoredStaleTapRepublishesTheCurrentScreen() async {
+        let r = await rig()
+        r.model.settings.carbIncrement = 5
+        r.model.settings.defaultBolusMode = .carbs
+        await r.tap(.startBolus)
+        let behind = r.drawnTap(.adjust(up: true, coarse: false))
+        await r.tap(.adjust(up: true, coarse: false))
+        guard case .entry(let current) = r.view else {
+            Issue.record("not on the entry screen")
+            return
+        }
+        let sent = r.activity.shown.count
+        await r.deliver(behind)
+        #expect(r.activity.shown.count == sent + 1, "the ignored tap was answered with an update")
+        guard case .entry(let republished)? = r.activity.shown.last?.content.panel?.view else {
+            Issue.record("the update had no entry screen")
+            return
+        }
+        #expect(republished.value == current.value && republished.position == current.position)
+        await r.tap(.adjust(up: true, coarse: false))
+        if case .entry(let next) = r.view {
+            #expect(next.value != current.value, "a tap from the caught-up card steps")
+        }
+        // The span button too: one drawn on an old span is ignored and answered with the current one.
+        let staleSpan = LiveActivityTap(screen: r.panel.screen, action: .cycleSpan, drawn: "999")
+        let before = r.activity.shown.count
+        await r.deliver(staleSpan, unlocked: false)
+        #expect(r.activity.shown.count == before + 1)
+        await r.model.shutdown()
+    }
+
+    /// The chart's span button delivered twice steps one span.
+    @Test func aSpanTapDeliveredTwiceStepsOnce() async {
+        let r = await rig(bolusing: false)
+        let start = r.model.settings.liveActivityLayout.plotRangeHours
+        await r.tapDeliveredTwice(.cycleSpan, unlocked: false)
+        let options = LiveActivityLayout.plotRangeOptions
+        #expect(r.model.settings.liveActivityLayout.plotRangeHours == (options.first { $0 > start } ?? options[0]))
+        await r.model.shutdown()
     }
 
     /// Every tap reaches ActivityKit, one from an old screen too, so iOS's pending look always clears.

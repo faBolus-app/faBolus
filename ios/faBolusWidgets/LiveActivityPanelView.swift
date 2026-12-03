@@ -8,18 +8,29 @@ import faBolusDesign
 // taps back; every decision is the app's. The words and the order of the steps are the watch's.
 
 /// A button that sends `action` from `screen`, through the intent that needs an unlocked device when the
-/// action does.
+/// action does. `drawn` is what a step that keeps the screen was drawn on (`LiveActivityTap.drawn`).
 struct PanelButton<Label: View>: View {
     let screen: String
     let action: LiveActivityAction
+    var drawn: String?
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        let tap = LiveActivityTap(screen: screen, action: action)
-        if action.needsUnlock {
-            Button(intent: LiveActivityActionIntent(tap), label: label).buttonStyle(.plain)
+        let tap = LiveActivityTap(screen: screen, action: action, drawn: drawn)
+        if action == .cancelBolus {
+            // Cancel stops insulin, so it keeps the kind Apple documents to run in the app's process. iOS's
+            // 3 s hold on that kind comes after `perform()` returns: it never delays the cancel itself.
+            Button(intent: LegacyLiveActivityStopIntent(tap), label: label).buttonStyle(.plain)
+        } else if #available(iOS 26, *) {
+            if action.needsUnlock {
+                Button(intent: LiveActivityActionIntent(tap), label: label).buttonStyle(.plain)
+            } else {
+                Button(intent: LiveActivityStopIntent(tap), label: label).buttonStyle(.plain)
+            }
+        } else if action.needsUnlock {
+            Button(intent: LegacyLiveActivityActionIntent(tap), label: label).buttonStyle(.plain)
         } else {
-            Button(intent: LiveActivityStopIntent(tap), label: label).buttonStyle(.plain)
+            Button(intent: LegacyLiveActivityStopIntent(tap), label: label).buttonStyle(.plain)
         }
     }
 }
@@ -130,8 +141,10 @@ struct EntryScreen: View {
     var body: some View {
         VStack(spacing: 6) {
             HStack {
-                PanelButton(screen: screen, action: .switchMode) { Pill(text: modeLabel, color: AppTheme.insulin) }
-                    .accessibilityHint("Switches between units and the calculator")
+                PanelButton(screen: screen, action: .switchMode, drawn: entry.position) {
+                    Pill(text: modeLabel, color: AppTheme.insulin)
+                }
+                .accessibilityHint("Switches between units and the calculator")
                 Spacer()
                 glucose.glucose(size: 17)
                 Spacer()
@@ -142,12 +155,12 @@ struct EntryScreen: View {
             HStack(spacing: 0) {
                 step("−\(coarse)", up: false, coarse: true, enabled: entry.canDecrease)
                 step("−", up: false, coarse: false, enabled: entry.canDecrease)
-                // Only what a tap changes shows as pending until the app answers, not the whole card.
+                // Not `invalidatableContent()`: it pulsed the value through iOS's hold on a tap, and the new
+                // value is drawn about a second after the tap anyway.
                 Text(entry.value).font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundStyle(entry.mode == .carbs ? AppTheme.carbs : AppTheme.insulin)
                     .frame(minWidth: 96).lineLimit(1).minimumScaleFactor(0.6)
                     .contentTransition(.numericText())
-                    .invalidatableContent()
                 step("+", up: true, coarse: false, enabled: entry.canIncrease)
                 step("+\(coarse)", up: true, coarse: true, enabled: entry.canIncrease)
             }
@@ -163,7 +176,6 @@ struct EntryScreen: View {
                 if entry.preview == nil && entry.message == nil { Text(" ").font(.caption) }
             }
             .lineLimit(1).minimumScaleFactor(0.7)
-            .invalidatableContent()
             PanelButton(screen: screen, action: .review) {
                 Pill(text: "Review", enabled: entry.canReview, prominent: true)
             }
@@ -182,7 +194,7 @@ struct EntryScreen: View {
     private var coarse: String { entry.mode == .carbs ? "10" : "1" }
 
     private func step(_ label: String, up: Bool, coarse: Bool, enabled: Bool) -> some View {
-        PanelButton(screen: screen, action: .adjust(up: up, coarse: coarse)) {
+        PanelButton(screen: screen, action: .adjust(up: up, coarse: coarse), drawn: entry.position) {
             Text(label).font((coarse ? Font.caption : .title3).weight(.bold))
                 .foregroundStyle(enabled ? AppTheme.insulin : .secondary)
                 .frame(width: coarse ? 38 : 40, height: 40)
@@ -404,7 +416,7 @@ struct IdleRow: View {
             }
             Spacer(minLength: 0)
             if let spanHours {
-                PanelButton(screen: screen, action: .cycleSpan) {
+                PanelButton(screen: screen, action: .cycleSpan, drawn: String(spanHours)) {
                     Label("\(spanHours) h", systemImage: "chart.xyaxis.line").font(.caption2.weight(.semibold))
                         .labelStyle(.titleAndIcon).foregroundStyle(.secondary)
                         .padding(.horizontal, 8).padding(.vertical, 4)
@@ -428,7 +440,7 @@ struct IdleRow: View {
                 Pill(text: "Cancelling", color: AppTheme.low, enabled: false)
             }
         }
-        .invalidatableContent()
+        // Not `invalidatableContent()`, as on the entry screen.
     }
 }
 
