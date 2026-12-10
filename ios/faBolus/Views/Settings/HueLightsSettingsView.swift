@@ -119,7 +119,7 @@ struct HueLightsSettingsView: View {
             Text("Lights")
         } footer: {
             Text(
-                "Rooms and zones are set in one command. Each light goes back to what it was when faBolus lets go of it."
+                "Rooms and zones are set in one command. Each light goes back to what it was when faBolus lets go of it. Switch one off while faBolus is lighting it and it stays off until something more urgent, or, for the glucose color, until you switch it on."
             )
         }
     }
@@ -174,7 +174,7 @@ struct HueLightsSettingsView: View {
             Text("Night")
         } footer: {
             Text(
-                "Faintest, the default, is the lowest brightness each bulb holds. For a Focus, add the faBolus filter to it in iOS Settings > Focus and turn on Hue night lights."
+                "At night faBolus leaves lights that are on alone, and lights it lets go of go off. Faintest, the default, is the lowest brightness each bulb holds. For a Focus, add the faBolus filter to it in iOS Settings > Focus and turn on Hue night lights."
             )
         }
     }

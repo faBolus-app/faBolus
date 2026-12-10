@@ -13,14 +13,33 @@ public struct HueControllerState: Sendable, Hashable, Codable {
         public var light: HueLightInfo?
         /// The look last confirmed by the bridge; `nil` until a command for it succeeds.
         public var look: HueLook?
+        /// What that look showed.
+        public var source: HueLookSource?
+        /// When the bridge confirmed it.
+        public var confirmedAt: Date?
     }
 
     /// By `HueTarget.id`.
     public var held: [String: Held] = [:]
     /// What each light showed before faBolus first took it, by light id.
     public var saved: [String: HueLightSnapshot] = [:]
+    /// Targets someone switched off while faBolus was lighting them, by `HueTarget.id`, with what the look
+    /// they switched off showed. faBolus let go of them without putting them back, and leaves them off
+    /// until something more urgent shows, nothing shows, or, for the glucose color, someone switches one on.
+    public var dismissed: [String: HueLookSource] = [:]
 
     public init() {}
+
+    private enum CodingKeys: String, CodingKey { case held, saved, dismissed }
+
+    // A field a later build adds falls back to empty, so a state saved by an earlier build still decodes and
+    // the lights it holds are still put back.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        held = try c.decodeIfPresent([String: Held].self, forKey: .held) ?? [:]
+        saved = try c.decodeIfPresent([String: HueLightSnapshot].self, forKey: .saved) ?? [:]
+        dismissed = ((try? c.decodeIfPresent([String: HueLookSource].self, forKey: .dismissed)) ?? nil) ?? [:]
+    }
 }
 
 /// Where the controller's state is kept.
@@ -80,6 +99,16 @@ public actor HueController {
     private var failedLook: HueLook?
     private var lastGroupCommand: Date?
     private var lastLightCommand: Date?
+    /// Wanted targets not taken at the last bridge read, tried again at the next one.
+    private var unheld: [String: Unheld] = [:]
+    private var lastRead: Date?
+
+    private enum Unheld {
+        /// Gone from the bridge; the name is reported.
+        case gone(String)
+        /// Left alone at night because a light in it was on.
+        case on
+    }
 
     // Philips' guidance as quoted by integrators (the developer pages need a login): about ten light
     // commands a second and one grouped-light command a second, shared by every app on the bridge. faBolus
@@ -87,6 +116,12 @@ public actor HueController {
     static let groupSpacing: Double = 1.0
     static let lightSpacing: Double = 0.15
     static let retryDelays: [Double] = [30, 60, 120, 300]
+    /// How often the bridge is read just to see whether someone switched a light faBolus lit off, or a
+    /// light it is leaving alone on. The phone's status changes far more often than that.
+    static let readSpacing: Double = 60
+    /// How long after a look is confirmed its lights reading off still counts as nobody's doing: a bridge may
+    /// report a grouped command's lights a moment late.
+    static let settleTime: Double = 10
 
     public init(
         store: any HueStatePersisting, makeClient: @escaping ClientFactory = { HueHTTPClient(bridge: $0, key: $1) },
@@ -108,6 +143,8 @@ public actor HueController {
             client = makeClient(bridge, key)
             failures = 0
             retryAt = nil
+            unheld = [:]
+            lastRead = nil
             setLink(.idle)
         } else {
             client = nil
@@ -189,33 +226,66 @@ public actor HueController {
     private func reconcile() async {
         let now = clock()
         let night = settings.isNight(focusAsksForNight: conditions?.focusAsksForNight ?? false)
-        let look = conditions.map { HueLook.decide(settings, $0) } ?? .release
+        let decision = conditions.map { HueLook.decision(settings, $0) } ?? .release
+        let look = decision.look
         status.look = look
         status.night = night
         publish()
+        // Until the phone's first status the look isn't known, and letting go would put back, and forget,
+        // what faBolus holds only to take it again a moment later. Turning faBolus off needs no status.
+        guard conditions != nil || !settings.enabled else { return }
         guard let client else { return }
         if let retryAt, now < retryAt, look == failedLook { return }
         let wanted = look == .release ? [] : settings.targets
         let wantedIDs = Set(wanted.map(\.id))
+        unheld = unheld.filter { wantedIDs.contains($0.key) }
+        // With nothing showing, or the target no longer chosen, a switched-off light has nothing to wait out.
+        let over = state.dismissed.keys.filter { !wantedIDs.contains($0) }
+        if !over.isEmpty {
+            for id in over { state.dismissed[id] = nil }
+            store.saveState(state)
+        }
+        if let source = decision.source { followDismissals(to: source, inventory: nil) }
         do throws(HueFailure) {
             // Let go of what is no longer wanted first, so a light moving between targets is put back only
             // when nothing still holds it.
             for (id, held) in state.held.sorted(by: { $0.key < $1.key }) where !wantedIDs.contains(id) {
-                try await release(id, held, keeping: wantedIDs, client: client)
+                // At night a light let go of because nothing shows goes off rather than back on: it may have
+                // been taken before bedtime, on. One the user turned faBolus off for, or unchose, goes back.
+                let off = night && settings.enabled && settings.targets.contains { $0.id == id }
+                try await release(id, held, keeping: wantedIDs, off: off, client: client)
             }
-            // A target gone from the bridge is reported, but the others are still driven.
-            var gone: [String] = []
-            let missing = wanted.filter { state.held[$0.id] == nil }
-            if !missing.isEmpty {
+            let missing = wanted.filter { state.held[$0.id] == nil && state.dismissed[$0.id] == nil }
+            let lit = wanted.compactMap { state.held[$0.id]?.look }.filter(\.isLit)
+            // The bridge is read before a lit light is sent a new look, so one someone switched off isn't lit
+            // again by a calmer alert; and at most once a `readSpacing` otherwise.
+            let readDue = lastRead.map { now.timeIntervalSince($0) >= Self.readSpacing } ?? true
+            let mustRead = missing.contains { unheld[$0.id] == nil } || lit.contains { $0 != look }
+            let watching = !lit.isEmpty || !state.dismissed.isEmpty || !missing.isEmpty
+            if mustRead || (readDue && watching) {
                 let inventory = try await client.inventory()
-                for target in missing {
-                    do throws(HueFailure) {
-                        try take(target, from: inventory)
-                    } catch .targetMissing(let name) {
-                        gone.append(name)
+                lastRead = clock()
+                noticeSwitchedOff(wanted, inventory: inventory, showing: decision.source)
+                if let source = decision.source { followDismissals(to: source, inventory: inventory) }
+                for target in wanted where state.held[target.id] == nil && state.dismissed[target.id] == nil {
+                    guard let (lights, resource) = inventory.resolve(target) else {
+                        unheld[target.id] = .gone(target.name)
+                        continue
                     }
+                    // At night only lights that are off are taken. One that's on was left on by someone
+                    // awake, and putting it back later would light a room they may have fallen asleep in.
+                    if night, lights.contains(where: { inventory.light($0)?.snapshot.on == true }) {
+                        unheld[target.id] = .on
+                        continue
+                    }
+                    unheld[target.id] = nil
+                    take(target, lights: lights, resource: resource, from: inventory)
                 }
                 store.saveState(state)
+            }
+            // A target gone from the bridge is reported, but the others are still driven.
+            var gone: [String] = wanted.compactMap {
+                if case .gone(let name) = unheld[$0.id] { name } else { nil }
             }
             for target in wanted {
                 guard var held = state.held[target.id], held.look != look else { continue }
@@ -227,6 +297,8 @@ public actor HueController {
                     continue
                 }
                 held.look = look
+                held.source = decision.source
+                held.confirmedAt = clock()
                 state.held[target.id] = held
                 store.saveState(state)
             }
@@ -248,14 +320,59 @@ public actor HueController {
         }
     }
 
+    /// A target faBolus lit whose lights are all off now was switched off by someone who saw it. faBolus
+    /// lets go of it without putting it back, and remembers what it showed.
+    private func noticeSwitchedOff(_ wanted: [HueTarget], inventory: HueInventory, showing: HueLookSource?) {
+        let now = clock()
+        for target in wanted {
+            guard let held = state.held[target.id], held.look?.isLit == true,
+                let source = held.source ?? showing
+            else { continue }
+            if let confirmedAt = held.confirmedAt, now.timeIntervalSince(confirmedAt) < Self.settleTime { continue }
+            // A light the bridge no longer lists says nothing either way.
+            let on = held.lights.compactMap { inventory.light($0)?.snapshot.on }
+            guard !on.isEmpty, !on.contains(true) else { continue }
+            state.held[target.id] = nil
+            let covered = Set(state.held.values.flatMap(\.lights))
+            state.saved = state.saved.filter { covered.contains($0.key) }
+            state.dismissed[target.id] = source
+            store.saveState(state)
+        }
+    }
+
+    /// Moves each switched-off target along with what shows now. Something more urgent than what was
+    /// switched off lights it again. Something calmer becomes what it waits out, so a later rise lights it.
+    /// And under the glucose color, a light someone switched back on is colored again.
+    private func followDismissals(to showing: HueLookSource, inventory: HueInventory?) {
+        var changed = false
+        for (id, seen) in state.dismissed {
+            if showing.isMoreUrgent(than: seen) {
+                state.dismissed[id] = nil
+                changed = true
+                continue
+            }
+            if seen != showing {
+                state.dismissed[id] = showing
+                changed = true
+            }
+            if showing == .glucose, let inventory, let target = settings.targets.first(where: { $0.id == id }),
+                let (lights, _) = inventory.resolve(target),
+                lights.contains(where: { inventory.light($0)?.snapshot.on == true })
+            {
+                state.dismissed[id] = nil
+                changed = true
+            }
+        }
+        if changed { store.saveState(state) }
+    }
+
     /// When the current run of failures began.
     private func failureSince() -> Date {
         if case .failed(_, let first) = status.link { return first }
         return clock()
     }
 
-    private func take(_ target: HueTarget, from inventory: HueInventory) throws(HueFailure) {
-        guard let (lights, resource) = inventory.resolve(target) else { throw .targetMissing(target.name) }
+    private func take(_ target: HueTarget, lights: [String], resource: HueResourceRef, from inventory: HueInventory) {
         for id in lights where state.saved[id] == nil {
             if let snapshot = inventory.light(id)?.snapshot { state.saved[id] = snapshot }
         }
@@ -265,14 +382,15 @@ public actor HueController {
     }
 
     private func release(
-        _ id: String, _ held: HueControllerState.Held, keeping: Set<String>, client: any HueBridgeAPI
+        _ id: String, _ held: HueControllerState.Held, keeping: Set<String>, off: Bool, client: any HueBridgeAPI
     ) async throws(HueFailure) {
         let stillHeld = Set(state.held.filter { keeping.contains($0.key) }.values.flatMap(\.lights))
         for light in held.lights where !stillHeld.contains(light) {
             // Another held target being released may have restored it already in this pass.
             guard let snapshot = state.saved[light] else { continue }
             do throws(HueFailure) {
-                try await send(snapshot.restoreCommand, to: HueResourceRef(kind: .light, id: light), client: client)
+                let command = off ? HueCommand(on: false) : snapshot.restoreCommand
+                try await send(command, to: HueResourceRef(kind: .light, id: light), client: client)
             } catch .targetMissing {
                 // A light removed from the bridge has nothing to restore, and must not hold up the others.
             }

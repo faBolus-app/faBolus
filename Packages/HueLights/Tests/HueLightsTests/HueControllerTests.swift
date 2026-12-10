@@ -35,9 +35,34 @@ final class FakeBridge: HueBridgeAPI, Sendable {
             if let failure = s.failing { return failure }
             if s.missing.contains(resource.id) { return .targetMissing("A light, room or zone") }
             s.sent.append(Sent(command: command, resource: resource))
+            let lights: [String]
+            switch resource.kind {
+            case .light: lights = [resource.id]
+            case .groupedLight:
+                let groups = s.inventory.rooms + s.inventory.zones
+                lights = groups.first { $0.groupedLightID == resource.id }?.lightIDs ?? []
+            }
+            for id in lights { Self.apply(command, to: id, in: &s.inventory) }
             return nil
         }
         if let failure { throw failure }
+    }
+
+    /// Someone at the switch.
+    func setOn(_ on: Bool, _ ids: String...) {
+        state.withLock { s in
+            for id in ids { Self.apply(HueCommand(on: on), to: id, in: &s.inventory) }
+        }
+    }
+
+    private static func apply(_ command: HueCommand, to id: String, in inventory: inout HueInventory) {
+        guard let index = inventory.lights.firstIndex(where: { $0.id == id }) else { return }
+        var snapshot = inventory.lights[index].snapshot
+        snapshot.on = command.on
+        if let brightness = command.brightness { snapshot.brightness = brightness }
+        if let xy = command.xy { (snapshot.xy, snapshot.mirek) = (xy, nil) }
+        if let mirek = command.mirek { (snapshot.xy, snapshot.mirek) = (nil, mirek) }
+        inventory.lights[index].snapshot = snapshot
     }
 }
 
@@ -122,7 +147,8 @@ func glucose(_ mgdl: Int, at date: Date) -> HueConditions {
             rig.clock.advance(60)
         }
         #expect(rig.fake.sent.count == 1)
-        #expect(rig.fake.inventoryCalls == 1)
+        // Read once to take the room, then once a minute to see whether someone switched it off.
+        #expect(rig.fake.inventoryCalls == 5)
         await c.setConditions(glucose(260, at: rig.clock.date))
         await c.settled()
         #expect(rig.fake.sent.last?.command == HueCommand.forLook(.lit(.orange, brightness: 70)))
