@@ -223,6 +223,21 @@ import faBolusCore
         )
     }
 
+    /// Control-IQ is read every 10 minutes when no notice brings it: on a 5-minute pump-status window it
+    /// stays current between reads, and the widgets agree.
+    @Test func controlIQOnTheSettingsReadsWindow() {
+        var snapshot = Self.snapshot()
+        snapshot.freshness.pumpStatusStaleAfter = 5 * 60
+        snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .normal), age: 8 * 60)
+        #expect(StatusReports.controlIQ(snapshot, now: Self.now).current?.isEnabled == true)
+        #expect(snapshot.controlIQIfFresh(asOf: Self.now) != nil)
+        snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .normal), age: 12 * 60)
+        #expect(StatusReports.controlIQ(snapshot, now: Self.now).current == nil)
+        #expect(
+            snapshot.decayCrossings(asOf: Self.now.addingTimeInterval(-6 * 60)).contains(
+                Self.now.addingTimeInterval(-12 * 60 + 11 * 60)))
+    }
+
     // MARK: Last bolus
 
     @Test func theLastBolusIsGivenWhateverItsAgeWithItsTime() {
@@ -275,10 +290,50 @@ import faBolusCore
         #expect(!LastBolusReport(snapshot, now: Self.now).pumpUnreachable)
     }
 
+    /// A bolus given on the pump's own screen reaches the phone only through history: the newer is given.
+    @Test func aBolusFromThePumpsHistoryIsNewerThanThePhones() {
+        let phone = DoseEntry(startDate: Self.now.addingTimeInterval(-3 * 3600), programmedUnits: 2, deliveredUnits: 2)
+        let details = WidgetSnapshot.Details(
+            lastBolus: Self.observed(phone, age: 3 * 3600),
+            historyBolus: WidgetSnapshot.HistoryBolus(at: Self.now.addingTimeInterval(-600), units: 1.5))
+        let report = LastBolusReport(Self.snapshot(details: details), now: Self.now)
+        #expect(report.units == 1.5)
+        #expect(report.programmedUnits == nil)
+        #expect(report.at == Self.now.addingTimeInterval(-600))
+        #expect(report.dialog == "Last bolus: 1.50 U, 10 minutes ago.")
+    }
+
+    /// A history record at or after the phone's bolus may be it finishing or a later one of the same size
+    /// given on the pump; the history's is given, so a later bolus is never missed.
+    @Test func aHistoryRecordAfterThePhonesBolusIsGiven() {
+        let start = Self.now.addingTimeInterval(-1200)
+        let phone = DoseEntry(startDate: start, programmedUnits: 2.5, deliveredUnits: 2.1)
+        let details = WidgetSnapshot.Details(
+            lastBolus: Self.observed(phone, age: 1200),
+            historyBolus: WidgetSnapshot.HistoryBolus(at: start.addingTimeInterval(90), units: 2.1))
+        let report = LastBolusReport(Self.snapshot(details: details), now: Self.now)
+        #expect(report.programmedUnits == nil)
+        #expect(report.at == start.addingTimeInterval(90))
+        #expect(report.dialog == "Last bolus: 2.10 U, 18 minutes ago.")
+        // An older history record never replaces a newer status one.
+        let older = WidgetSnapshot.Details(
+            lastBolus: Self.observed(phone, age: 1200),
+            historyBolus: WidgetSnapshot.HistoryBolus(at: start.addingTimeInterval(-3600), units: 4))
+        #expect(LastBolusReport(Self.snapshot(details: older), now: Self.now).units == 2.1)
+    }
+
+    @Test func onlyAHistoryBolus() {
+        let details = WidgetSnapshot.Details(
+            historyBolus: WidgetSnapshot.HistoryBolus(at: Self.now.addingTimeInterval(-7200), units: 3))
+        #expect(
+            LastBolusReport(Self.snapshot(details: details), now: Self.now).dialog == "Last bolus: 3.00 U, 2 hours ago."
+        )
+    }
+
     @Test func noBolusRead() {
         let report = LastBolusReport(Self.snapshot(), now: Self.now)
         #expect(report.units == nil)
-        #expect(report.startedAt == nil)
+        #expect(report.at == nil)
         #expect(report.dialog == "No bolus has been read from the pump.")
         #expect(LastBolusReport(nil, now: Self.now).dialog == StatusReports.noSnapshot)
     }
@@ -496,5 +551,76 @@ import faBolusCore
         var changed = Self.full
         changed.details?.alerts = []
         #expect(changed.drawn == Self.full.drawn)
+    }
+}
+
+/// Right after faBolus starts, an action waits a few seconds for the pump's first reads by re-reading the
+/// saved snapshot, never longer than the limit and never once the app isn't waiting for the pump.
+@MainActor
+@Suite struct FreshSnapshotTests {
+    static let now = Date(timeIntervalSince1970: 1_000_000)
+
+    static func snapshot(glucoseAge: TimeInterval, iobAge: TimeInterval? = nil, connected: Bool = true)
+        -> WidgetSnapshot
+    {
+        var s = WidgetSnapshot(
+            glucose: Observed(
+                PumpGlucose(mgdl: 120, trend: .flat), measuredAt: now.addingTimeInterval(-glucoseAge),
+                receivedAt: now.addingTimeInterval(-glucoseAge)),
+            connected: connected, publishedAt: now)
+        s.insulinOnBoard = iobAge.map {
+            Observed(1, measuredAt: now.addingTimeInterval(-$0), receivedAt: now.addingTimeInterval(-$0))
+        }
+        return s
+    }
+
+    final class Sequence {
+        var snapshots: [WidgetSnapshot]
+        var loads = 0
+        var slept: TimeInterval = 0
+        init(_ snapshots: [WidgetSnapshot]) { self.snapshots = snapshots }
+        func load() -> WidgetSnapshot? {
+            defer { loads += 1 }
+            return snapshots[min(loads, snapshots.count - 1)]
+        }
+    }
+
+    func run(_ seq: Sequence, pending: Bool = true) async -> WidgetSnapshot? {
+        await FreshSnapshot.load(
+            seq.load, ready: { FreshSnapshot.glucoseRead($0, now: Self.now) }, pending: { pending },
+            sleep: { seq.slept += $0 })
+    }
+
+    @Test func noWaitWhenTheAppIsntWaitingForThePump() async {
+        let seq = Sequence([Self.snapshot(glucoseAge: 3600)])
+        _ = await run(seq, pending: false)
+        #expect(seq.loads == 1)
+        #expect(seq.slept == 0)
+    }
+
+    @Test func itWaitsForTheFirstReads() async {
+        let seq = Sequence([
+            Self.snapshot(glucoseAge: 3600), Self.snapshot(glucoseAge: 3600), Self.snapshot(glucoseAge: 30)
+        ])
+        let s = await run(seq)
+        #expect(seq.loads == 3)
+        #expect(GlucoseReport(s, now: Self.now).state == .current)
+    }
+
+    @Test func neverLongerThanTheLimit() async {
+        let seq = Sequence([Self.snapshot(glucoseAge: 3600)])
+        let s = await run(seq)
+        #expect(seq.slept >= FreshSnapshot.limit)
+        #expect(seq.slept < FreshSnapshot.limit + FreshSnapshot.poll)
+        // Then the answer is the stale one, marked.
+        #expect(GlucoseReport(s, now: Self.now).state == .stale)
+    }
+
+    /// A pump read with no current glucose (no CGM reading) ends the wait: it won't come.
+    @Test func aPumpReadWithoutGlucoseEndsTheWait() {
+        #expect(FreshSnapshot.glucoseRead(Self.snapshot(glucoseAge: 3600, iobAge: 10), now: Self.now))
+        #expect(
+            !FreshSnapshot.glucoseRead(Self.snapshot(glucoseAge: 3600, iobAge: 10, connected: false), now: Self.now))
+        #expect(!FreshSnapshot.pumpRead(Self.snapshot(glucoseAge: 0, iobAge: 600), now: Self.now))
     }
 }

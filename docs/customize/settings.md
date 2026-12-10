@@ -50,7 +50,9 @@ The backup glucose source: none, Dexcom Share, Dexcom G6 or Dexcom G7. See [Back
 | Reservoir, battery, basal, Control-IQ: mark stale after | 5, 10, 15, 20, 30 or 60 min | 15 min |
 
 A stale glucose is greyed and never fills a correction; after the hide delay it shows as "—". Stale pump
-values show as "—". Age counts from when a value was measured.
+values show as "—". Age counts from when a value was measured. faBolus reads Control-IQ and the CGM sensor
+session every 10 minutes, or sooner when the pump says they changed, so on the phone they're never marked
+stale before 11 minutes, whatever this setting.
 
 Two windows guard doses and can't be changed: active insulin expires after **5 minutes** and the pump's
 bolus calculator settings after **15 minutes**.

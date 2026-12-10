@@ -49,6 +49,8 @@ public final class AppModel {
     @ObservationIgnored var lastWidgetReload: (snapshot: WidgetSnapshot, at: Date)?
     /// The snapshot the last process published, kept until this one first reads the pump (`carrying`).
     @ObservationIgnored var carriedSnapshot: WidgetSnapshot?
+    /// When this process's launch began (`isAwaitingFirstPumpRead`).
+    @ObservationIgnored var launchStartedAt: Date?
     @ObservationIgnored var lastLiveActivityUpdate: (content: LiveActivityContent, at: Date)?
     @ObservationIgnored var liveActivityFlowStorage: LiveActivityFlow?
     /// The freshness change being applied, so changes reach the session and the alerts in order.
@@ -169,6 +171,7 @@ public final class AppModel {
     public func launch(appActive: Bool) async {
         guard !started else { return }
         started = true
+        launchStartedAt = now
         if sceneActive == nil { sceneActive = appActive }
         if wipedOnLaunch {
             historyStore?.clear()
@@ -255,6 +258,19 @@ public final class AppModel {
         for reader in statusReaders { reader.stop() }
         await alerts.stop()
         await session.stop()
+    }
+
+    /// How long after a launch a Siri or Shortcuts action may wait for the pump's first reads.
+    public static let firstReadWindow: TimeInterval = 30
+
+    /// The app is starting, or started under `firstReadWindow` ago with a pump paired, so the connection's
+    /// first reads may still be arriving, one event at a time, and the widgets' snapshot may still be the last
+    /// process's. A Siri or Shortcuts action may then wait a few seconds for the value it gives to be current
+    /// rather than answer from it. Nothing asks the pump for anything more. Only in a launch's first moments:
+    /// a pump out of reach for longer isn't waited for on each ask.
+    public var isAwaitingFirstPumpRead: Bool {
+        guard let launchStartedAt else { return true }
+        return (!launched || pairing != nil) && now.timeIntervalSince(launchStartedAt) < Self.firstReadWindow
     }
 
     /// The app's clock: the wall clock, or the scripted pump's in the mock and tests. Views read time here.

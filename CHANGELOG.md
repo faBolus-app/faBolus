@@ -14,7 +14,9 @@ experimental and demonstration use.
   as current), the glucose readings and time in range over the last 1 to 24 hours, active insulin, insulin
   remaining, pump battery, basal, Control-IQ, the last bolus, alerts, the pump connection, the CGM, and
   everything at once, with Siri phrases for the most used. They read what faBolus saved for its widgets,
-  so they answer whether or not it is running. None can bolus or change anything.
+  so they answer whether or not it is running. None can bolus or change anything, and none reads the pump.
+  Right after iOS starts faBolus to answer, an action waits up to 8 s for the pump's first reads. The last
+  bolus includes boluses given on the pump, from its history.
 - Hue lights (Settings → Hue lights): Philips Hue lights show the current glucose band's color, or stay as
   you left them until an alert and then show its color. Day and night modes, each with its own
   brightness (night defaults to the faintest), night turned on by hand or by a Focus filter; alert colors
@@ -73,6 +75,9 @@ experimental and demonstration use.
 
 ### Fixed
 
+- Control-IQ and the CGM sensor session were shown stale between their 10-minute reads when "mark stale
+  after" was under 11 minutes. On the phone, the widgets and the Live Activity they now go stale only after
+  their read interval and a minute.
 - Live Activity taps from a Mac count once: iOS runs a tap relayed from the Mac twice on the phone, so + added
   two carb increments, +10 added 20 g, and a repeated 2 started the 1 → 2 → 3 count over. Each step now
   applies only to the value it was drawn on, so a repeat, or a second tap before the card is redrawn,

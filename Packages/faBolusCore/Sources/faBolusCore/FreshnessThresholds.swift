@@ -51,4 +51,17 @@ public struct FreshnessThresholds: Sendable, Hashable, Codable {
 
     /// The defaults. A window that isn't a finite, non-negative number makes every reading stale.
     public static let standard = FreshnessThresholds()
+
+    /// How often the pump session reads what changes rarely (Control-IQ, the CGM session) when no notice
+    /// brings it: the pump's battery pays for every read, so these aren't in the 4-minute status reads.
+    public static let settingsReadInterval: TimeInterval = 10 * 60
+
+    /// The window for Control-IQ and the CGM session: the pump-status window, but never shorter than their
+    /// read interval and a minute's slack, so a value that hasn't changed isn't shown stale between its
+    /// reads. Display only. A pump-status window that isn't a valid number stays as it is (every reading
+    /// stale).
+    public var settingsStatusStaleAfter: TimeInterval {
+        guard pumpStatusStaleAfter.isFinite, pumpStatusStaleAfter >= 0 else { return pumpStatusStaleAfter }
+        return max(pumpStatusStaleAfter, Self.settingsReadInterval + 60)
+    }
 }

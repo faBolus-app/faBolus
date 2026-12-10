@@ -32,14 +32,16 @@ public actor PumpSession {
         /// read alerts and status on no timer; every read is one more exchange the pump's battery pays for.
         /// Alerts are read on connecting, on a notice, and while a bolus goes. Status is read every 4
         /// minutes, which faBolus adds so a value that hasn't changed stays inside the shortest stale window
-        /// (5 minutes: IOB, and the shortest pump-status choice). Settings every 10 min.
+        /// (5 minutes: IOB, and the shortest pump-status choice). Settings every 10 min, and what they bring
+        /// that's shown (Control-IQ, the CGM session) is judged on a window at least that long
+        /// (`FreshnessThresholds.settingsStatusStaleAfter`).
         public var statusInterval: TimeInterval = 4 * 60
         /// While a bolus goes, from any source, alerts are read every 15 s and status every 60 s, which
         /// faBolus adds: an occlusion then shows within seconds, and a bolus started on the pump stays
         /// shown as going.
         public var alertIntervalWhileBolusing: TimeInterval = 15
         public var statusIntervalWhileBolusing: TimeInterval = 60
-        public var settingsInterval: TimeInterval = 10 * 60
+        public var settingsInterval: TimeInterval = FreshnessThresholds.settingsReadInterval
         /// Mobi's refresh: the pump's clock every minute, with the history sync below.
         public var clockInterval: TimeInterval = 60
         /// How often a delivering bolus's status is read.

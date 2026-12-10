@@ -11,7 +11,7 @@ public enum WidgetPublisher {
     @MainActor public static func snapshot(
         display: PumpState, provenance: GlucoseProvenance, sourceName: String?, history: [GlucoseReading],
         lastAutoCorrection: Date?, settings: AppSettings, freshness: FreshnessThresholds, paired: Bool = false,
-        alerts: [ActiveAlert] = [], bolusBlock: BolusBlock? = nil, now: Date
+        alerts: [ActiveAlert] = [], bolusBlock: BolusBlock? = nil, boluses: [BolusMarker] = [], now: Date
     ) -> WidgetSnapshot {
         let day = points(history, hours: 24, now: now)
         let recent = points(history, hours: 2, now: now).suffix(maxPoints)
@@ -31,6 +31,8 @@ public enum WidgetPublisher {
             plotStyle: settings.glucosePlotStyle,
             details: WidgetSnapshot.Details(
                 link: display.link, paired: paired, lastBolus: display.lastBolus,
+                historyBolus: boluses.filter { $0.date <= now.addingTimeInterval(GlucoseFreshness.futureSkewTolerance) }
+                    .max { $0.date < $1.date }.map { WidgetSnapshot.HistoryBolus(at: $0.date, units: $0.units) },
                 bolusOutcomeUnconfirmed: bolusOutcomeUnconfirmed(bolusBlock),
                 alerts: shownAlerts(alerts).map {
                     WidgetSnapshot.Alert(
@@ -58,6 +60,7 @@ public enum WidgetPublisher {
         s.lastAutoCorrection = s.lastAutoCorrection ?? previous.lastAutoCorrection
         if let old = previous.details, var details = s.details {
             details.lastBolus = details.lastBolus ?? old.lastBolus
+            details.historyBolus = details.historyBolus ?? old.historyBolus
             details.cgmDisplay = details.cgmDisplay ?? old.cgmDisplay
             details.cgmSessionActive = details.cgmSessionActive ?? old.cgmSessionActive
             details.cgmSessionTimes = details.cgmSessionTimes ?? old.cgmSessionTimes

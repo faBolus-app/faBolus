@@ -252,7 +252,8 @@ extension StatusReports {
 
     public static func controlIQ(_ snapshot: WidgetSnapshot?, now: Date) -> PumpValueReport<ControlIQStatus> {
         PumpValueReport(
-            snapshot?.controlIQ, window: snapshot?.freshness.pumpStatusStaleAfter ?? 0, snapshot: snapshot, now: now,
+            snapshot?.controlIQ, window: snapshot?.freshness.settingsStatusStaleAfter ?? 0, snapshot: snapshot,
+            now: now,
             none: "Control-IQ hasn't been read from the pump.",
             currentText: { controlIQText($0) },
             staleText: { "Control-IQ's state isn't current. When read \($1): \(controlIQText($0))" })
@@ -274,9 +275,11 @@ extension StatusReports {
 public struct LastBolusReport: SpokenReport, Sendable, Hashable {
     /// The units the pump says went in, or the units asked for until it says.
     public var units: Double?
+    /// The units asked for, when the pump's status said; the pump's history gives only what went in.
     public var programmedUnits: Double?
     public var deliveredUnits: Double?
-    public var startedAt: Date?
+    /// When it started (the pump's status) or when the pump recorded it (its history).
+    public var at: Date?
     public var minutesAgo: Int?
     /// The dose of a bolus the pump was delivering when last read, if read recently enough to say so.
     public var runningUnits: Double?
@@ -296,23 +299,30 @@ public struct LastBolusReport: SpokenReport, Sendable, Hashable {
         var parts: [String] = []
         runningUnits = snapshot.runningBolus(asOf: now)?.units
         if let running = runningUnits { parts.append("A \(formatUnits(running)) bolus is being delivered.") }
-        if let entry = snapshot.details?.lastBolus?.value {
-            programmedUnits = entry.programmedUnits
-            deliveredUnits = entry.deliveredUnits
-            units = entry.deliveredUnits ?? entry.programmedUnits
-            startedAt = entry.startDate
+        // The pump's status is asked for its last bolus only after a bolus the phone delivered, so a bolus
+        // given on the pump's own screen reaches the phone only through its history: the newer one is given.
+        let status = snapshot.details?.lastBolus?.value
+        if let history = snapshot.details?.historyBolus, Self.isNewer(history, than: status) {
+            units = history.units
+            deliveredUnits = history.units
+            at = history.at
+        } else if let status {
+            programmedUnits = status.programmedUnits
+            deliveredUnits = status.deliveredUnits
+            units = status.deliveredUnits ?? status.programmedUnits
+            at = status.startDate
         } else if let last = snapshot.lastBolus {
             // A snapshot from before the details: its time is the bolus's start.
             units = last.value
-            startedAt = last.measuredAt
+            at = last.measuredAt
         }
-        if let units, let startedAt {
-            minutesAgo = Int(max(0, now.timeIntervalSince(startedAt)) / 60)
+        if let units, let at {
+            minutesAgo = Int(max(0, now.timeIntervalSince(at)) / 60)
             var amount = formatUnits(units)
             if let delivered = deliveredUnits, let programmed = programmedUnits, abs(delivered - programmed) >= 0.005 {
                 amount = "\(formatUnits(delivered)) of \(formatUnits(programmed))"
             }
-            parts.append("Last bolus: \(amount), \(SpokenTime.ago(startedAt, now: now)).")
+            parts.append("Last bolus: \(amount), \(SpokenTime.ago(at, now: now)).")
         } else if runningUnits == nil {
             parts.append("No bolus has been read from the pump.")
         }
@@ -325,6 +335,14 @@ public struct LastBolusReport: SpokenReport, Sendable, Hashable {
         outcomeUnconfirmed = snapshot.details?.bolusOutcomeUnconfirmed ?? false
         if outcomeUnconfirmed { parts.append(StatusReports.outcomeUnconfirmed) }
         text = StatusReports.join(parts)
+    }
+
+    /// The history record is at or after the status bolus's start. It may be that bolus finishing, or a later
+    /// one of the same size given on the pump: the two can't be told apart by time and units, and missing a
+    /// later bolus is worse than losing the units asked for, so the history's is given.
+    static func isNewer(_ history: WidgetSnapshot.HistoryBolus, than status: DoseEntry?) -> Bool {
+        guard let status else { return true }
+        return history.at.timeIntervalSince(status.startDate) >= -2
     }
 }
 
@@ -427,10 +445,12 @@ public struct CGMReport: SpokenReport, Sendable, Hashable {
             parts.append("The pump's CGM shows \(words).")
             if display.checkBG { parts.append("Check BG: the reading may not be accurate.") }
         }
-        sessionActive = details.cgmSessionActive?.valueIfFresh(within: window, now: now)
+        // The session comes with the 10-minute settings reads, so it's judged on their window.
+        let sessionWindow = snapshot.freshness.settingsStatusStaleAfter
+        sessionActive = details.cgmSessionActive?.valueIfFresh(within: sessionWindow, now: now)
         switch sessionActive {
         case true?:
-            if let times = details.cgmSessionTimes?.valueIfFresh(within: window, now: now) {
+            if let times = details.cgmSessionTimes?.valueIfFresh(within: sessionWindow, now: now) {
                 sensorStarted = times.sensorStarted
                 lastCalibration = times.lastCalibration
             }
@@ -570,5 +590,45 @@ public struct StatusSummaryReport: SpokenReport, Sendable, Hashable {
         // A stale publisher's link is already covered by the note.
         if !snapshot.isPublisherStale(asOf: now), !connection.connected { parts.append(connection.text) }
         text = StatusReports.join(parts)
+    }
+}
+
+// MARK: - Waiting for the pump's first reads
+
+/// Right after faBolus starts (iOS starting it to answer Siri, say), the snapshot is the last process's.
+/// An action waits a few seconds, no more, for the reads the pump connection makes anyway, by re-reading
+/// the snapshot the app saves; it asks the pump for nothing.
+public enum FreshSnapshot {
+    /// The most an action waits.
+    public static let limit: TimeInterval = 8
+    public static let poll: TimeInterval = 0.25
+
+    /// The snapshot once `ready` holds for it, or once `pending` stops (the launch's first moments are
+    /// over, or no pump is paired), or at the limit: then whatever the snapshot holds, judged as always.
+    @MainActor
+    public static func load(
+        _ load: () -> WidgetSnapshot?, ready: (WidgetSnapshot) -> Bool, pending: () -> Bool,
+        sleep: (TimeInterval) async -> Void, limit: TimeInterval = limit, poll: TimeInterval = poll
+    ) async -> WidgetSnapshot? {
+        var snapshot = load()
+        var waited: TimeInterval = 0
+        while waited < limit, pending(), snapshot.map(ready) != true {
+            await sleep(poll)
+            waited += poll
+            snapshot = load()
+        }
+        return snapshot
+    }
+
+    /// The connection's first reads are in: connected, with active insulin current, which the pump reports
+    /// first whether or not it has a CGM reading.
+    public static func pumpRead(_ s: WidgetSnapshot, now: Date) -> Bool {
+        s.isConnected(asOf: now) && s.insulinOnBoardIfFresh(asOf: now) != nil
+    }
+
+    /// The glucose is current, or the pump has been read and has none current to give.
+    public static func glucoseRead(_ s: WidgetSnapshot, now: Date) -> Bool {
+        if case .current = s.glucosePresentation(asOf: now) { return true }
+        return pumpRead(s, now: now)
     }
 }

@@ -124,9 +124,10 @@ public struct WidgetSnapshot: Codable, Sendable, Hashable {
         basal?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
     }
 
-    /// Control-IQ's state while the pump's report is current at `now` (the pump-status window).
+    /// Control-IQ's state while the pump's report is current at `now`, on the window of the 10-minute reads
+    /// that bring it (`settingsStatusStaleAfter`).
     public func controlIQIfFresh(asOf now: Date) -> ControlIQStatus? {
-        controlIQ?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
+        controlIQ?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
     }
 
     /// Active insulin on its own window, the one the dose path uses, so the widget never shows an IOB the
@@ -147,7 +148,7 @@ public struct WidgetSnapshot: Codable, Sendable, Hashable {
             crossing(reservoirUnits, freshness.pumpStatusStaleAfter),
             crossing(battery, freshness.pumpStatusStaleAfter),
             crossing(basal, freshness.pumpStatusStaleAfter),
-            crossing(controlIQ, freshness.pumpStatusStaleAfter),
+            crossing(controlIQ, freshness.settingsStatusStaleAfter),
             crossing(insulinOnBoard, freshness.insulinOnBoardStaleAfter)
         ]
         if let hide = freshness.glucoseHideAfter {
@@ -242,9 +243,12 @@ extension WidgetSnapshot {
         public var link: PumpLinkState
         /// A pump is paired.
         public var paired: Bool
-        /// The last bolus the pump reported, timed from its start, with the units asked for and the units
-        /// the pump says went in.
+        /// The last bolus the pump's status reported, timed from its start, with the units asked for and the
+        /// units the pump says went in. The pump is asked for it only after a bolus the phone delivered.
         public var lastBolus: Observed<DoseEntry>?
+        /// The newest bolus in the pump's history the phone holds, from any source (the pump's own screen
+        /// too), with the units it delivered, timed when the pump recorded it.
+        public var historyBolus: HistoryBolus?
         /// A bolus's outcome isn't confirmed (unknown, or its record can't be read or saved): new boluses
         /// are blocked until pump history settles it or the user confirms on the pump.
         public var bolusOutcomeUnconfirmed: Bool
@@ -261,13 +265,15 @@ extension WidgetSnapshot {
 
         public init(
             link: PumpLinkState = .disconnected, paired: Bool = false, lastBolus: Observed<DoseEntry>? = nil,
-            bolusOutcomeUnconfirmed: Bool = false, alerts: [Alert] = [], cgmDisplay: Observed<PumpCGMDisplay>? = nil,
+            historyBolus: HistoryBolus? = nil, bolusOutcomeUnconfirmed: Bool = false, alerts: [Alert] = [],
+            cgmDisplay: Observed<PumpCGMDisplay>? = nil,
             cgmSessionActive: Observed<Bool>? = nil, cgmSessionTimes: Observed<PumpCGMSessionTimes>? = nil,
             insulinPlus: Observed<Bool>? = nil, day: [Point] = []
         ) {
             self.link = link
             self.paired = paired
             self.lastBolus = lastBolus
+            self.historyBolus = historyBolus
             self.bolusOutcomeUnconfirmed = bolusOutcomeUnconfirmed
             self.alerts = alerts
             self.cgmDisplay = cgmDisplay
@@ -275,6 +281,17 @@ extension WidgetSnapshot {
             self.cgmSessionTimes = cgmSessionTimes
             self.insulinPlus = insulinPlus
             self.day = day
+        }
+    }
+
+    /// A bolus from the pump's history.
+    public struct HistoryBolus: Codable, Sendable, Hashable {
+        public var at: Date
+        public var units: Double
+
+        public init(at: Date, units: Double) {
+            self.at = at
+            self.units = units
         }
     }
 

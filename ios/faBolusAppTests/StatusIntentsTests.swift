@@ -19,11 +19,13 @@ import faBolusCore
 
     /// Runs `intent` against `snapshot` and returns the value it gives Shortcuts.
     func run<I: AppIntent, V: _IntentValue>(_ intent: I, _ snapshot: WidgetSnapshot?, as: V.Type) async throws -> V? {
-        StatusSource.snapshot = { snapshot }
+        StatusSource.load = { snapshot }
         StatusSource.now = { Self.now }
+        StatusSource.pumpReadPending = { false }
         defer {
-            StatusSource.snapshot = { WidgetStore().load() }
+            StatusSource.load = { WidgetStore().load() }
             StatusSource.now = { Date() }
+            StatusSource.pumpReadPending = { LiveActivityShortcuts.model?.isAwaitingFirstPumpRead ?? false }
         }
         let result = try await intent.perform()
         let container = try #require(result as? IntentResultContainer<V, Never, Never, IntentDialog>)
@@ -70,6 +72,34 @@ import faBolusCore
         #expect(g.lastMgdl == 124)
         #expect(g.ageMinutes == 20)
         #expect(g.summary?.contains("stale") == true)
+    }
+
+    /// Just after faBolus starts, an action waits for the pump's first reads instead of answering from the
+    /// last process's snapshot.
+    @Test func justAfterALaunchTheFirstReadIsWaitedFor() async throws {
+        var loads = 0
+        // The last process's snapshot: nothing current, so the wait goes on until the first reads arrive.
+        var stale = Self.snapshot(glucoseAge: 1200)
+        stale.insulinOnBoard = Self.observed(1.5, age: 1200)
+        let fresh = Self.snapshot(glucoseAge: 30)
+        StatusSource.load = {
+            loads += 1
+            return loads < 3 ? stale : fresh
+        }
+        StatusSource.now = { Self.now }
+        StatusSource.pumpReadPending = { true }
+        StatusSource.sleep = { _ in }
+        defer {
+            StatusSource.load = { WidgetStore().load() }
+            StatusSource.now = { Date() }
+            StatusSource.pumpReadPending = { LiveActivityShortcuts.model?.isAwaitingFirstPumpRead ?? false }
+            StatusSource.sleep = { try? await Task.sleep(for: .seconds($0)) }
+        }
+        let result = try await GetGlucoseIntent().perform()
+        let g = try #require(
+            (result as? IntentResultContainer<GlucoseReadingEntity, Never, Never, IntentDialog>)?.value)
+        #expect(g.currentMgdl == 124)
+        #expect(loads == 3)
     }
 
     @Test func missingData() async throws {
