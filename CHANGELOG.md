@@ -10,6 +10,11 @@ experimental and demonstration use.
 
 ### Added
 
+- Siri and Shortcuts: read-only actions for glucose (marked stale with its age once past its window, never
+  as current), the glucose readings and time in range over the last 1 to 24 hours, active insulin, insulin
+  remaining, pump battery, basal, Control-IQ, the last bolus, alerts, the pump connection, the CGM, and
+  everything at once, with Siri phrases for the most used. They read what faBolus saved for its widgets,
+  so they answer whether or not it is running. None can bolus or change anything.
 - Hue lights (Settings → Hue lights): Philips Hue lights show the current glucose band's color, or stay as
   you left them until an alert and then show its color. Day and night modes, each with its own
   brightness (night defaults to the faintest), night turned on by hand or by a Focus filter; alert colors

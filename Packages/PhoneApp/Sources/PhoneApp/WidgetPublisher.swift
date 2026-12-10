@@ -1,3 +1,4 @@
+import Alerts
 import Foundation
 import WidgetContent
 import faBolusCore
@@ -9,8 +10,10 @@ public enum WidgetPublisher {
 
     @MainActor public static func snapshot(
         display: PumpState, provenance: GlucoseProvenance, sourceName: String?, history: [GlucoseReading],
-        lastAutoCorrection: Date?, settings: AppSettings, freshness: FreshnessThresholds, now: Date
+        lastAutoCorrection: Date?, settings: AppSettings, freshness: FreshnessThresholds, paired: Bool = false,
+        alerts: [ActiveAlert] = [], bolusBlock: BolusBlock? = nil, now: Date
     ) -> WidgetSnapshot {
+        let day = points(history, hours: 24, now: now)
         let recent = points(history, hours: 2, now: now).suffix(maxPoints)
         return WidgetSnapshot(
             glucose: display.glucose, glucoseSourceName: provenance.isFailover ? sourceName : nil,
@@ -25,7 +28,60 @@ public enum WidgetPublisher {
             connected: display.link.isConnected, publishedAt: now, recent: Array(recent), freshness: freshness,
             unit: settings.glucoseUnit, showUnitLabel: settings.showGlucoseUnitLabels,
             plotFloorMgdl: settings.glucosePlotFloor, plotCeilingMgdl: settings.glucosePlotCeiling,
-            plotStyle: settings.glucosePlotStyle)
+            plotStyle: settings.glucosePlotStyle,
+            details: WidgetSnapshot.Details(
+                link: display.link, paired: paired, lastBolus: display.lastBolus,
+                bolusOutcomeUnconfirmed: bolusOutcomeUnconfirmed(bolusBlock),
+                alerts: shownAlerts(alerts).map {
+                    WidgetSnapshot.Alert(
+                        title: $0.title, body: $0.body, severity: $0.severity, fromPump: $0.pumpAlert != nil)
+                },
+                cgmDisplay: display.cgmDisplay, cgmSessionActive: display.cgmSessionActive,
+                cgmSessionTimes: display.cgmSessionTimes, insulinPlus: display.insulinPlus, day: day))
+    }
+
+    /// The pump's readings `previous` has where `snapshot` has none, each with its own times, so it is judged
+    /// stale on them like any reading. Not the link, a running bolus, the alerts or the day of glucose: the
+    /// link and a bolus are only what this process sees, and the alerts and history are restored from disk.
+    static func carrying(_ previous: WidgetSnapshot, into snapshot: WidgetSnapshot) -> WidgetSnapshot {
+        var s = snapshot
+        if s.glucose == nil, let glucose = previous.glucose {
+            s.glucose = glucose
+            s.glucoseSourceName = previous.glucoseSourceName
+        }
+        s.insulinOnBoard = s.insulinOnBoard ?? previous.insulinOnBoard
+        s.reservoirUnits = s.reservoirUnits ?? previous.reservoirUnits
+        s.battery = s.battery ?? previous.battery
+        s.basal = s.basal ?? previous.basal
+        s.controlIQ = s.controlIQ ?? previous.controlIQ
+        s.lastBolus = s.lastBolus ?? previous.lastBolus
+        s.lastAutoCorrection = s.lastAutoCorrection ?? previous.lastAutoCorrection
+        if let old = previous.details, var details = s.details {
+            details.lastBolus = details.lastBolus ?? old.lastBolus
+            details.cgmDisplay = details.cgmDisplay ?? old.cgmDisplay
+            details.cgmSessionActive = details.cgmSessionActive ?? old.cgmSessionActive
+            details.cgmSessionTimes = details.cgmSessionTimes ?? old.cgmSessionTimes
+            details.insulinPlus = details.insulinPlus ?? old.insulinPlus
+            s.details = details
+        }
+        return s
+    }
+
+    /// The blocks that mean a bolus's outcome isn't known for sure: an unknown outcome, or a record that
+    /// can't be read or saved. Another bolus going, or no durable store at all, isn't one.
+    static func bolusOutcomeUnconfirmed(_ block: BolusBlock?) -> Bool {
+        switch block {
+        case .unknownOutcome, .ledgerUnreadable, .outcomeNotSaved: return true
+        case .noDurableStore, .bolusInProgress, nil: return false
+        }
+    }
+
+    /// The app's alert list, most severe first, keeping the list's order within a severity.
+    static func shownAlerts(_ alerts: [ActiveAlert]) -> [ActiveAlert] {
+        alerts.enumerated().sorted {
+            $0.element.severity != $1.element.severity
+                ? $0.element.severity > $1.element.severity : $0.offset < $1.offset
+        }.map(\.element)
     }
 
     /// The readings of the last `hours`, oldest first.
