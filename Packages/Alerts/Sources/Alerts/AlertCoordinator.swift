@@ -204,6 +204,17 @@ public actor AlertCoordinator {
         await judgeGlucose()
     }
 
+    /// The bedtime check's notice changed (`BedtimePlanner.notice`). It is held until its wake time, and goes
+    /// when it is `nil`.
+    public func bedtimeNoticeChanged(_ notice: BedtimeNotice?) async {
+        await run(.bedtime(notice))
+    }
+
+    /// faBolus's quiet mode turned on or off. What is already posted keeps its level.
+    public func quietChanged(_ quiet: Bool) async {
+        await run(.quiet(quiet))
+    }
+
     /// The ledger changed outside a session event: after the user confirms an outcome on the pump.
     public func ledgerChanged() async {
         await run(.ledger(ledgerView()))
@@ -351,6 +362,8 @@ public actor AlertCoordinator {
         case .policy: "policy"
         case .notificationsAllowed: "notificationsAllowed"
         case .pump(.alertsChanged): "pumpAlerts"
+        case .bedtime: "bedtime"
+        case .quiet: "quiet"
         case .launched, .unpaired, .pump, .remoteBolusRefused, .pumpClearFailed, .tick: nil
         }
     }

@@ -49,6 +49,8 @@ public enum NotificationBroker {
         case bolusDeliveryFailed
         /// A remote's bolus request that the phone refused before it reached the pump.
         case remoteBolusRejected
+        /// What the bedtime check found likely to alert overnight. Off unless the user turns a trigger on.
+        case bedtimeCheck
 
         /// The fixed interruption level. The app's own safety alerts are time-sensitive: the pump knows
         /// nothing about the phone's link, the backup CGM or the app's dose ledger, so the app is their
@@ -56,6 +58,10 @@ public enum NotificationBroker {
         public var level: AlertInterruptionLevel {
             switch self {
             case .bolusReconciliation, .pumpDisconnect, .pumpConnectionUnstable, .urgentLowGlucose, .cgmDataLoss:
+                return .timeSensitive
+            // It comes as a Focus (Sleep, often) turns on, which holds an active notification until morning.
+            // Time-sensitive comes through when the Focus allows time-sensitive notifications or faBolus.
+            case .bedtimeCheck:
                 return .timeSensitive
             case .pumpAlert, .pumpCgmAlert, .bolusDeliveryFailed, .remoteBolusRejected:
                 return .active
@@ -67,8 +73,9 @@ public enum NotificationBroker {
         /// changing this alone.
         public var escalation: AlertEscalation { .none }
 
-        /// The app's own safety categories, posted time-sensitive.
-        public var isSafetySet: Bool { level >= .timeSensitive }
+        /// The app's own safety categories, posted time-sensitive. The bedtime check is posted time-sensitive
+        /// too, but it is advice the user asked for, not a safety alert.
+        public var isSafetySet: Bool { level >= .timeSensitive && self != .bedtimeCheck }
 
         /// Every category but the bolus result can be turned off.
         public var canBeTurnedOff: Bool { self != .bolusReconciliation }
@@ -90,6 +97,7 @@ public enum NotificationBroker {
             case .pumpCgmAlert: return "CGM alerts & errors"
             case .bolusDeliveryFailed: return "Bolus not delivered"
             case .remoteBolusRejected: return "Remote bolus refused"
+            case .bedtimeCheck: return "Bedtime check"
             }
         }
     }
@@ -131,22 +139,28 @@ public enum NotificationBroker {
         public var deliver: Bool { level != nil }
     }
 
-    /// Whether `message` is posted, and how. Only its category counts: see `decide(_:policy:)` for a
+    /// Whether `message` is posted, and how. Only its category counts: see `decide(_:policy:quiet:)` for a
     /// category.
-    public static func decide(_ message: Message, policy: AlertPolicy) -> Decision {
-        decide(message.category, policy: policy)
+    public static func decide(_ message: Message, policy: AlertPolicy, quiet: Bool = false) -> Decision {
+        decide(message.category, policy: policy, quiet: quiet)
     }
 
     /// Whether a notification in `category` is posted, and how. A category that notifies and is on is
     /// posted at its fixed level and escalation, capped at this release's ceilings. Nothing else
     /// suppresses it: no count, snooze or rate limit. The bolus result is always on, whatever the policy
     /// says.
-    public static func decide(_ category: Category, policy: AlertPolicy) -> Decision {
+    ///
+    /// While faBolus's quiet mode is on (`quiet`), a category the user hasn't let alert while quiet is posted
+    /// passive: to the list without lighting the screen or sounding, and the watch doesn't vibrate. It is
+    /// still posted, never dropped; the bolus result always alerts.
+    public static func decide(_ category: Category, policy: AlertPolicy, quiet: Bool = false) -> Decision {
         if !category.deliversAsNotification { return Decision(level: nil, escalation: nil, reason: .uiStateOnly) }
         if !policy.isOn(category) { return Decision(level: nil, escalation: nil, reason: .categoryOff) }
+        let level =
+            quiet && !policy.alertsWhileQuiet(category)
+            ? AlertInterruptionLevel.passive : Swift.min(category.level, AlertInterruptionLevel.releaseCeiling)
         return Decision(
-            level: Swift.min(category.level, AlertInterruptionLevel.releaseCeiling),
-            escalation: Swift.min(category.escalation, AlertEscalation.releaseCeiling), reason: nil)
+            level: level, escalation: Swift.min(category.escalation, AlertEscalation.releaseCeiling), reason: nil)
     }
 }
 

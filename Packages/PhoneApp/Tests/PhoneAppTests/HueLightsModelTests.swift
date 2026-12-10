@@ -101,14 +101,15 @@ private final class MemorySecrets: SecretStore {
     @Test func aFocusFilterTurnsNightOn() async throws {
         defer { cleanUp() }
         let s = try store()
-        let model = HueLightsModel(store: s)
+        let defaults = try #require(UserDefaults(suiteName: "focus-\(UUID().uuidString)"))
+        let model = HueLightsModel(store: s, focusDefaults: defaults)
         model.start()
         defer { model.stop() }
         #expect(!model.focusAsksForNight)
-        s.focusAsksForNight = true
+        NightFocus(hueNight: true).save(defaults)
         // The notification task may not be listening yet: post until it hears.
         for _ in 0..<200 where !model.focusAsksForNight {
-            NotificationCenter.default.post(name: HueFocus.changed, object: nil)
+            NotificationCenter.default.post(name: NightFocus.changed, object: nil)
             try await Task.sleep(for: .milliseconds(5))
         }
         #expect(model.focusAsksForNight)

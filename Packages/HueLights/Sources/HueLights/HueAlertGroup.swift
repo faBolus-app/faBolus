@@ -9,6 +9,7 @@ public enum HueAlertGroup: String, Sendable, Hashable, Codable, CaseIterable {
     case highGlucose
     case pumpSupplies
     case appAlert
+    case bedtimeCheck
     case other
 
     public var label: String {
@@ -18,6 +19,7 @@ public enum HueAlertGroup: String, Sendable, Hashable, Codable, CaseIterable {
         case .highGlucose: "High glucose"
         case .pumpSupplies: "Low pump battery or insulin"
         case .appAlert: "Bolus result or pump disconnected"
+        case .bedtimeCheck: "Bedtime check"
         case .other: "Every other alert"
         }
     }
@@ -32,6 +34,9 @@ public enum HueAlertGroup: String, Sendable, Hashable, Codable, CaseIterable {
         case .pumpSupplies: "The pump's Low power and Low insulin alerts."
         case .appAlert:
             "A bolus whose result is unknown or whose record can't be read, and the pump out of reach for 15 minutes."
+        case .bedtimeCheck:
+            "Something faBolus's bedtime check found to do before bed, until it's dealt with or morning, "
+                + "with or without its notification."
         case .other: "Reminders, every other pump or CGM alert, no CGM data, and a pump link that keeps dropping."
         }
     }
@@ -43,6 +48,7 @@ public enum HueAlertGroup: String, Sendable, Hashable, Codable, CaseIterable {
         case .highGlucose: HueAlertStyle(enabled: true, color: .orange)
         case .pumpSupplies: HueAlertStyle(enabled: true, color: .blue)
         case .appAlert: HueAlertStyle(enabled: true, color: .purple)
+        case .bedtimeCheck: HueAlertStyle(enabled: true, color: .yellow)
         case .other: HueAlertStyle(enabled: false, color: .cyan)
         }
     }
@@ -86,6 +92,7 @@ public enum HueAlertGroup: String, Sendable, Hashable, Codable, CaseIterable {
         case .pumpUnreachable(let since):
             return now.timeIntervalSince(since) >= pumpUnreachableAfter ? .appAlert : nil
         case .cgmDataLoss, .pumpConnectionUnstable: return .other
+        case .bedtimeCheck: return .bedtimeCheck
         }
     }
 

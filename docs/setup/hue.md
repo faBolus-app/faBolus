@@ -51,6 +51,7 @@ be changed or turned off.
 | High glucose | Orange | The pump's CGM High glucose, Control-IQ high |
 | Low pump battery or insulin | Blue | The pump's Low power and Low insulin alerts |
 | Bolus result or pump disconnected | Purple | An unknown bolus result or an unreadable bolus record; the pump out of reach for 15 minutes |
+| Bedtime check | Yellow | Something the [bedtime check](../operate/alerts.md#bedtime-check) found to do before bed, until it's dealt with or morning, with or without its notification |
 | Every other alert | Off | Reminders, every other pump or CGM alert, no CGM data, a pump link that keeps dropping |
 
 The lights don't follow your notification settings. They read the pump's alerts and the app's own checks

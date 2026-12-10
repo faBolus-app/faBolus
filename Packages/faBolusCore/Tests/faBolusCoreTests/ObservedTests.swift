@@ -159,6 +159,12 @@ struct ObservedTests {
         state.cgmSessionTimes = o(PumpCGMSessionTimes(sensorStarted: at, lastCalibration: at))
         state.insulinLowThresholdUnits = o(20)
         state.insulinPlus = o(false)
+        state.cgmSession = o(
+            PumpCGMSession(
+                sensor: .g7, secondsRemaining: 3600, durationSeconds: 864_000, gracePeriod: false,
+                transmitterBattery: nil))
+        state.pumpSettings = o(PumpUserSettings(lowInsulinThresholdUnits: 20, autoOffEnabled: false, autoOffHours: 12))
+        state.sleepSchedules = o([])
         state.phoneClockSet(by: -240)
         var readings = 0
         for child in Mirror(reflecting: state).children where "\(type(of: child.value))".contains("Observed<") {

@@ -14,7 +14,6 @@ public struct HueStore: HueStatePersisting, @unchecked Sendable {
         case settings = "hue.settings"
         case bridge = "hue.bridge"
         case state = "hue.controllerState"
-        case focusNight = "hue.focusNight"
     }
 
     public init(defaults: UserDefaults, secrets: any SecretStore = KeychainSecretStore(service: Self.keychainService)) {
@@ -42,12 +41,6 @@ public struct HueStore: HueStatePersisting, @unchecked Sendable {
         }
     }
 
-    /// Whether the last Focus filter iOS applied asks for night.
-    public var focusAsksForNight: Bool {
-        get { defaults.bool(forKey: Key.focusNight.rawValue) }
-        nonmutating set { defaults.set(newValue, forKey: Key.focusNight.rawValue) }
-    }
-
     public func loadState() -> HueControllerState? { load(.state) }
     public func saveState(_ state: HueControllerState) { save(state, .state) }
 
@@ -60,10 +53,4 @@ public struct HueStore: HueStatePersisting, @unchecked Sendable {
         guard let data = try? JSONEncoder().encode(value) else { return }
         defaults.set(data, forKey: key.rawValue)
     }
-}
-
-/// Tells the running app that a Focus filter changed what night means. iOS runs the filter's intent in
-/// the app's process, which saves the value and posts this.
-public enum HueFocus {
-    public static let changed = Notification.Name("com.fabolus.app.hue.focusChanged")
 }

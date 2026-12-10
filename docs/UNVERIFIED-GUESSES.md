@@ -547,3 +547,36 @@ more.
 - **Verify:** with saline, raise an alert, an alarm and a reminder, clear each on the pump, and record the
   notices and how soon the phone's list follows. If each clear brings its bit, the status-read and log
   backstops can go.
+
+## 46. The bedtime check's pump facts and assumptions
+
+- **The guess:**
+  - The low-insulin alert comes at PumpSettings byte 0 (`lowInsulinThreshold`, units), the value Mobi's Pump
+    Alerts screen shows. Before PumpSettings is read, InsulinStatus byte 3 (#35) stands in for it.
+  - The low-power alert comes at about 25% (t:connect's alert text says "Less than 25% remaining"; no code ties
+    a percent to alert ids 2 and 3), the default of a setting. The overnight drain is measured from the battery
+    readings faBolus records, plus 25%; with too little recorded it is taken as 1.5% an hour (Tandem gives
+    "up to 7 days" a charge; 1.5% an hour is under 3 days, to allow for the phone's link and a CGM).
+  - PumpSettings bytes 2 to 4 are Auto-Off on and its time in hours (Mobi offers 5 to 24 h), and Auto-Off alarms
+    after that long with no button pressed on the pump. Whether the phone's UserInteraction resets it is
+    unconfirmed.
+  - CGM status B (op 190 → 191) answers on a t:slim from API 3.2 to 4.0, as t:connect reads it there in place of
+    form A, with the time left at bytes 14 to 17 for the session (a G7's including its 12-hour grace period,
+    which t:connect takes off outside the grace period), the sensor type at byte 18 and the transmitter battery
+    at byte 9. Above 4.0 t:connect reads form C, which TandemKit doesn't have, so form A stays.
+  - TandemKit's `sessionActive` takes session state 1 as active; pumpX2 and t:connect (its `SessionStateEnum`,
+    smali too) name 1 START_PENDING and 2 ACTIVE. faBolus follows TandemKit until its fix is released; the
+    session start, the CGM status B rows and the 10-day guess depend on it.
+  - The Control-IQ Sleep schedules are op 106 → 107, four of 6 bytes (on, days with Monday bit 0, start and end
+    in minutes after midnight), read hourly and on the Control-IQ notices.
+  - The overnight insulin is the higher of the rate the pump delivers now and what it delivered over the same
+    hours last night (basal from Basal Delivery records, #33, and every completed bolus), plus 25%.
+- **Where:** `Packages/faBolusCore/Sources/faBolusCore/BedtimeCheck.swift`,
+  `Packages/PumpSession/Sources/PumpSession/PumpReadings.swift` (CgmStatusV2, PumpSettings, ControlIQSleepSchedule),
+  `Packages/PumpSession/Sources/PumpSession/PumpSession+Reads.swift` (`onThisPump`, the `userSettings` group).
+- **Risk:** advice only: nothing doses from any of it. A wrong level or rate warns too late, too early or not at
+  all; a pump that refuses one of the reads is handled like any other refused read (it goes last, then rests).
+- **Verify:** on P2 and P3, read PumpSettings and compare with the pump's Low Insulin and Auto-Off screens; read
+  the Sleep schedules after setting one; read CGM status B during a G6 and a G7 session and compare the time
+  left with t:connect's "Sensor Time Remaining"; note the battery percent at bedtime and wake over a week; and
+  read form A's byte 0 during a running session.

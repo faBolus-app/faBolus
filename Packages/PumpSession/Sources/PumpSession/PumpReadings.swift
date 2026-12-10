@@ -291,15 +291,8 @@ enum PumpReadings {
 
         case let m as CGMStatusResponse:
             state.cgmSessionActive = observed(m.sessionActive)
-            // A time of 0 is unset. Without an anchor a time can't be placed, and is left out rather than
-            // guessed.
-            func place(_ pumpTime: Int) -> Date? {
-                guard pumpTime > 0, let anchor = context.anchor else { return nil }
-                return anchor.date(forPumpTime: UInt32(truncatingIfNeeded: pumpTime))
-            }
             state.cgmSessionTimes = observed(
-                PumpCGMSessionTimes(
-                    sensorStarted: place(m.sensorStartedTimestamp), lastCalibration: place(m.lastCalibrationTimestamp)))
+                sessionTimes(m.sensorStartedTimestamp, m.lastCalibrationTimestamp, context))
             return [.cgmSessionActive, .cgmSessionTimes]
 
         case let m as CGMHardwareInfoResponse:
@@ -342,14 +335,52 @@ enum PumpReadings {
             return setAlerts(.cgmAlert, m.notifications, state: &state, alerts: &alerts, at: at)
 
         case let m as CgmStatusV2Response:
-            // Read when alert 32 is raised, for the grace period's time left (byte 14, with the grace flag at
-            // 19); a reply outside a grace period says nothing about it.
+            // Form B, read as t:connect reads it at API 3.2 or later in place of form A, and when alert 32 is
+            // raised. Its first ten bytes are form A's.
+            var read: Set<PumpState.Reading> = []
+            if m.cargo.count >= CgmStatusV2Response.props.size {
+                read = [.cgmSessionActive, .cgmSessionTimes, .cgmSession]
+                state.cgmSessionActive = observed(m.sessionActive)
+                state.cgmSessionTimes = observed(
+                    sessionTimes(m.sensorStartedTimestamp, m.lastCalibrationTimestamp, context))
+                state.cgmSession = observed(
+                    PumpCGMSession(
+                        sensor: PumpCGMSession.Sensor(id: m.cgmSensorTypeId),
+                        secondsRemaining: m.sessionTimeRemainingSeconds,
+                        durationSeconds: m.sessionDurationSeconds, gracePeriod: m.gracePeriod,
+                        transmitterBattery: PumpCGMSession.TransmitterBattery(id: m.transmitterBatteryStatusId)))
+            }
+            // The grace period's time left (byte 14, with the grace flag at 19), for alert 32's text; a reply
+            // outside a grace period says nothing about it.
             alerts.graceEndsAt =
                 m.gracePeriod ? at.addingTimeInterval(TimeInterval(m.sessionTimeRemainingSeconds)) : nil
             alerts.asOf = at
-            let before = state.alerts?.value
-            state.alerts = Observed(alerts.merged, measuredAt: at, receivedAt: at)
-            return before == state.alerts?.value ? [] : [.alerts]
+            // Only a change to the list (alert 32's time left) restamps it: status B is a routine read from API
+            // 3.2, and the list is as old as its last alert read.
+            let merged = alerts.merged
+            if let before = state.alerts?.value, before != merged {
+                state.alerts = Observed(merged, measuredAt: at, receivedAt: at)
+                read.insert(.alerts)
+            }
+            return read
+
+        case let m as PumpSettingsResponse:
+            // Too short a reply decodes as zeros; a low-insulin level of 0 is no setting.
+            guard m.cargo.count >= PumpSettingsResponse.props.size, m.lowInsulinThreshold > 0 else { return [] }
+            state.pumpSettings = observed(
+                PumpUserSettings(
+                    lowInsulinThresholdUnits: m.lowInsulinThreshold, autoOffEnabled: m.autoShutdownEnabled != 0,
+                    autoOffHours: m.autoShutdownDuration))
+            return [.pumpSettings]
+
+        case let m as ControlIQSleepScheduleResponse:
+            guard m.schedules.count == 4 else { return [] }
+            state.sleepSchedules = observed(
+                m.schedules.map {
+                    ControlIQSleepSchedule(
+                        enabled: $0.enabled, days: $0.activeDays, startMinutes: $0.startTime, endMinutes: $0.endTime)
+                })
+            return [.sleepSchedules]
         case let m as ReminderStatusResponse:
             return setAlerts(.reminder, m.notifications, state: &state, alerts: &alerts, at: at)
         case let m as MalfunctionBitmaskStatusResponse:
@@ -403,6 +434,16 @@ enum PumpReadings {
         case .high: return .high
         default: return .unknown(m.cgmAlertIconId)
         }
+    }
+
+    /// The CGM session's times, from CGM status A or B. A time of 0 is unset. Without an anchor a time can't
+    /// be placed, and is left out rather than guessed.
+    static func sessionTimes(_ started: Int, _ calibrated: Int, _ context: Context) -> PumpCGMSessionTimes {
+        func place(_ pumpTime: Int) -> Date? {
+            guard pumpTime > 0, let anchor = context.anchor else { return nil }
+            return anchor.date(forPumpTime: UInt32(truncatingIfNeeded: pumpTime))
+        }
+        return PumpCGMSessionTimes(sensorStarted: place(started), lastCalibration: place(calibrated))
     }
 
     static func displayedIOB(_ m: ControlIQIOBResponse) -> UInt32 {

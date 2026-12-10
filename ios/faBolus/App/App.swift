@@ -23,7 +23,7 @@ struct FaBolusApp: App {
                         await model.sceneChanged(active: phase == .active)
                         if phase == .active {
                             await model.resumeBackupSourceAfterHold()
-                            await HueNightFocusFilter.resync()
+                            await NightFocusFilter.resync()
                         }
                     }
                 }

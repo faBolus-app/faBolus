@@ -208,6 +208,20 @@ func group(_ condition: AlertCondition) -> HueAlertGroup? { HueAlertGroup.classi
         s.setStyle(HueAlertStyle(enabled: true, color: .cyan), for: .other)
         #expect(HueLook.decide(s, conditions(alerts: [reminder])) == .lit(.cyan, brightness: 70))
     }
+
+    /// What the bedtime check found lights the lamps (yellow, on by default), below every alert but the rest,
+    /// and at night brightness under a Focus asking for night.
+    @Test func theBedtimeCheckLightsTheLamps() {
+        #expect(HueLook.decide(day, conditions(alerts: [.bedtimeCheck])) == .lit(.yellow, brightness: 70))
+        #expect(
+            HueLook.decide(day, conditions(alerts: [.bedtimeCheck, .bolusResultUnknown]))
+                == .lit(.purple, brightness: 70))
+        #expect(
+            HueLook.decide(day, conditions(alerts: [.bedtimeCheck, pumpAlert(.reminder, 1)]))
+                == .lit(.yellow, brightness: 70))
+        // Night (a Focus asking for it, night mode on alerts by default): the faintest level.
+        #expect(HueLook.decide(day, conditions(alerts: [.bedtimeCheck], focus: true)) == .lit(.yellow, brightness: 0))
+    }
 }
 
 @Suite struct ClassificationTests {
@@ -227,7 +241,9 @@ func group(_ condition: AlertCondition) -> HueAlertGroup? { HueAlertGroup.classi
         #expect(group(pumpAlert(.reminder, 1)) == .other)
         #expect(group(.pumpConnectionUnstable) == .other)
         #expect(group(.cgmDataLoss) == .other)
+        #expect(group(.bedtimeCheck) == .bedtimeCheck)
     }
+
 
     @Test func ids() {
         // An id means something only within its kind: a reminder or CGM alert with an alert's id is not it.

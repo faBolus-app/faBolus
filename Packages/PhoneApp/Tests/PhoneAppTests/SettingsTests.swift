@@ -94,7 +94,11 @@ import faBolusCore
         layout.style = .classic
         layout.fields = [.glucose, .lastAutoCorrection]
         s.liveActivityLayout = layout
+        #expect(!s.bedtimeCheck.isOn)
+        let bedtime = BedtimeCheckSettings(triggers: [.focus, .time], bedtimeMinutes: 23 * 60, checksCGM: false)
+        s.bedtimeCheck = bedtime
         let r = AppSettings(defaults: defaults)
+        #expect(r.bedtimeCheck == bedtime)
         #expect(r.bolusIncrement == 0.5)
         #expect(r.carbIncrement == 10)
         #expect(r.defaultBolusMode == .units)

@@ -30,11 +30,27 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
 
     public var pumpDisconnectDelay: PumpDisconnectDelay
     private var off: Set<NotificationBroker.Category>
+    /// The categories that still alert while faBolus's quiet mode is on. None by default: while quiet,
+    /// every other notification comes silently, to the list only.
+    private var alertWhileQuiet: Set<NotificationBroker.Category>
 
-    /// Every category on, with the standard disconnect delay.
+    /// Every category on, with the standard disconnect delay, and none alerting while quiet.
     public init(pumpDisconnectDelay: PumpDisconnectDelay = .standard) {
         self.pumpDisconnectDelay = pumpDisconnectDelay
         off = []
+        alertWhileQuiet = []
+    }
+
+    /// Whether `category` still alerts while quiet mode is on. The bolus result always does: nothing
+    /// silences it.
+    public func alertsWhileQuiet(_ category: NotificationBroker.Category) -> Bool {
+        category == .bolusReconciliation || alertWhileQuiet.contains(category)
+    }
+
+    /// Let `category` alert while quiet, or not. The bolus result can't be quieted.
+    public mutating func setAlertsWhileQuiet(_ on: Bool, for category: NotificationBroker.Category) {
+        guard category != .bolusReconciliation else { return }
+        if on { alertWhileQuiet.insert(category) } else { alertWhileQuiet.remove(category) }
     }
 
     /// Whether `category` notifies. The bolus result is always on.
@@ -71,7 +87,7 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
 
     // Categories are stored by raw value so an unknown one (written by a later build, or renamed) is
     // dropped instead of failing the whole decode, which would turn every category back on unnoticed.
-    private enum CodingKeys: String, CodingKey { case pumpDisconnectDelay, off }
+    private enum CodingKeys: String, CodingKey { case pumpDisconnectDelay, off, alertWhileQuiet }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -83,11 +99,14 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         off = Set(
             raw.compactMap(NotificationBroker.Category.init(rawValue:))
                 .filter { $0.canBeTurnedOff && $0 != .pumpDisconnect })
+        let quiet = (try? c.decodeIfPresent([String].self, forKey: .alertWhileQuiet)) ?? []
+        alertWhileQuiet = Set(quiet.compactMap(NotificationBroker.Category.init(rawValue:)))
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(pumpDisconnectDelay.rawValue, forKey: .pumpDisconnectDelay)
         try c.encode(off.map(\.rawValue).sorted(), forKey: .off)
+        try c.encode(alertWhileQuiet.map(\.rawValue).sorted(), forKey: .alertWhileQuiet)
     }
 }

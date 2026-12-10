@@ -34,6 +34,7 @@ public final class HueLightsModel: PhoneStatusReader {
     public private(set) var focusAsksForNight: Bool
 
     @ObservationIgnored let store: HueStore
+    @ObservationIgnored let focusDefaults: UserDefaults
     @ObservationIgnored let controller: HueController
     @ObservationIgnored private let clock: @Sendable () -> Date
     @ObservationIgnored private var lastStatus: PhoneStatus?
@@ -58,17 +59,19 @@ public final class HueLightsModel: PhoneStatusReader {
     /// 30 seconds after its button is pressed.
     static let pairingWindow: TimeInterval = 35
 
+    /// - Parameter focusDefaults: where the Focus filter's values are saved (`NightFocus`).
     public init(
-        store: HueStore, controller: HueController? = nil, disabled: Bool = false,
-        clock: @escaping @Sendable () -> Date = { Date() }
+        store: HueStore, focusDefaults: UserDefaults = .standard, controller: HueController? = nil,
+        disabled: Bool = false, clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.store = store
+        self.focusDefaults = focusDefaults
         self.disabled = disabled
         self.controller = controller ?? HueController(store: store, clock: clock)
         self.clock = clock
         settings = store.loadSettings()
         bridge = store.loadBridge()
-        focusAsksForNight = store.focusAsksForNight
+        focusAsksForNight = NightFocus.saved(focusDefaults).hueNight
         let (stream, continuation) = AsyncStream<Input>.makeStream()
         inputs = continuation
         let controller = self.controller
@@ -100,7 +103,7 @@ public final class HueLightsModel: PhoneStatusReader {
             })
         tasks.append(
             Task { [weak self] in
-                for await _ in NotificationCenter.default.notifications(named: HueFocus.changed) {
+                for await _ in NotificationCenter.default.notifications(named: NightFocus.changed) {
                     self?.focusChanged()
                 }
             })
@@ -128,7 +131,7 @@ public final class HueLightsModel: PhoneStatusReader {
     }
 
     private func focusChanged() {
-        let value = store.focusAsksForNight
+        let value = NightFocus.saved(focusDefaults).hueNight
         guard value != focusAsksForNight else { return }
         focusAsksForNight = value
         sendConditions()

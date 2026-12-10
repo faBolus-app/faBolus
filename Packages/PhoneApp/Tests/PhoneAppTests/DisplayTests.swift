@@ -1,5 +1,6 @@
 import Foundation
 import PumpScript
+import RemoteProtocol
 import Testing
 import faBolusCore
 
@@ -177,6 +178,81 @@ import faBolusCore
             now: now.addingTimeInterval(4 * 60))
         #expect(!later.controlIQText.isKnown)
         #expect(later.cgmSessionActive == nil)
+    }
+
+    func session(
+        _ sensor: PumpCGMSession.Sensor, left: Int, grace: Bool = false,
+        battery: PumpCGMSession.TransmitterBattery? = .ok
+    )
+        -> PumpCGMSession
+    {
+        PumpCGMSession(
+            sensor: sensor, secondsRemaining: left, durationSeconds: 864_000, gracePeriod: grace,
+            transmitterBattery: battery)
+    }
+
+    /// The session's time left as t:connect's "Sensor Time Remaining" shows it, and only where it does.
+    @Test func theSensorTimeLeftReadsAsTConnectShowsIt() {
+        func left(_ s: PumpCGMSession, age: TimeInterval = 0) -> String? {
+            display { $0.cgmSession = at(s, age: age) }.detail(.sensorTimeRemaining)
+        }
+        // A G7 outside its grace period: less the 12 h grace. 3 days 1 h → 4 days, rounded up.
+        #expect(left(session(.g7, left: 3 * 86400 + 13 * 3600)) == "4 days")
+        #expect(left(session(.g7, left: 86400 + 12 * 3600)) == "1 day")
+        // Under a day: the hours plus 2 when even, plus 1 when odd.
+        #expect(left(session(.libre2, left: 4 * 3600 + 60)) == "< 6 hr")
+        #expect(left(session(.libre2, left: 5 * 3600 + 60)) == "< 6 hr")
+        #expect(left(session(.g7, left: 3 * 3600, grace: true)) == "< 4 hr (grace period)")
+        #expect(left(session(.g7, left: 1200, grace: true)) == "< 30 min (grace period)")
+        #expect(left(session(.libre2, left: 0)) == "Expired")
+        // Hidden for a G6, and once the reading is past the pump-status window.
+        #expect(left(session(.g6, left: 86400)) == nil)
+        #expect(left(session(.libre2, left: 5 * 86400), age: 3600) == nil)
+    }
+
+    @Test func theTransmitterBatteryShowsForAG6Only() {
+        #expect(
+            display { $0.cgmSession = at(session(.g6, left: 0, battery: .expired), age: 10) }.detail(
+                .transmitterBattery) == "Expired")
+        #expect(
+            display { $0.cgmSession = at(session(.g7, left: 0, battery: .ok), age: 10) }.detail(.transmitterBattery)
+                == nil)
+        #expect(
+            display { $0.cgmSession = at(session(.g6, left: 0, battery: .unavailable), age: 10) }.detail(
+                .transmitterBattery) == nil)
+    }
+
+    @Test func thePumpSettingsShowWhileKnown() {
+        let d = display {
+            $0.pumpSettings = at(
+                PumpUserSettings(lowInsulinThresholdUnits: 25, autoOffEnabled: true, autoOffHours: 12), age: 86400)
+        }
+        #expect(d.detail(.lowInsulinAlert) == "25 U" && d.detail(.autoOff) == "12 h")
+        let off = display {
+            $0.pumpSettings = at(
+                PumpUserSettings(lowInsulinThresholdUnits: 20, autoOffEnabled: false, autoOffHours: 12), age: 0)
+        }
+        #expect(off.detail(.autoOff) == "Off")
+        #expect(display { _ in }.detail(.lowInsulinAlert) == nil)
+    }
+
+    @Test func theSleepScheduleSaysOffWithNoneOn() {
+        let none = display {
+            $0.sleepSchedules = at(
+                [ControlIQSleepSchedule(enabled: false, days: 0x7F, startMinutes: 0, endMinutes: 60)], age: 0)
+        }
+        #expect(none.detail(.sleepSchedule) == "Off")
+        let every = display {
+            $0.sleepSchedules = at(
+                [ControlIQSleepSchedule(enabled: true, days: 0x7F, startMinutes: 1320, endMinutes: 420)], age: 0)
+        }
+        #expect(every.detail(.sleepSchedule)?.contains("–") == true)
+        #expect(display { _ in }.detail(.sleepSchedule) == nil)
+    }
+
+    /// The watch's contract names its rows: the phone's new ones aren't offered for the watch.
+    @Test func theWatchIsOfferedOnlyTheRowsItCanDraw() {
+        #expect(DetailsField.watchIDs == DetailsField.allIDs.filter { DetailToken(rawValue: $0) != nil })
     }
 
     @Test func eachValueAgesOnItsOwnWindow() {
