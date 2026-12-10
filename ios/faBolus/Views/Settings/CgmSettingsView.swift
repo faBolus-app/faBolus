@@ -8,6 +8,8 @@ import faBolusDesign
 /// time; it supplies the glucose shown only while the pump's own is stale or missing.
 struct CgmSettingsView: View {
     @Bindable var model: AppModel
+    /// Times in the phone's time zone, or one set for the view (the snapshot tests').
+    @Environment(\.timeZone) private var timeZone
     @State private var selection = ""
     @State private var username = ""
     @State private var password = ""
@@ -32,7 +34,7 @@ struct CgmSettingsView: View {
                 if let until = model.backupHeldOffUntil {
                     LabeledContent("Status") {
                         Text(
-                            "Paused after repeated restarts, until \(until.formatted(date: .omitted, time: .shortened))"
+                            "Paused after repeated restarts, until \(until.formatted(.shortTime(in: timeZone)))"
                         )
                         .foregroundStyle(.orange).multilineTextAlignment(.trailing)
                     }
@@ -163,7 +165,7 @@ struct CgmSettingsView: View {
                     Text("Waiting for a reading… \(testState.elapsedSeconds) s").font(.subheadline)
                 case .success(let sample):
                     Label(
-                        "Got \(model.settings.glucoseUnit.format(mgdl: sample.mgdl)) mg/dL, measured \(sample.date.formatted(date: .omitted, time: .shortened))",
+                        "Got \(model.settings.glucoseUnit.format(mgdl: sample.mgdl)) mg/dL, measured \(sample.date.formatted(.shortTime(in: timeZone)))",
                         systemImage: "checkmark.circle.fill"
                     )
                     .foregroundStyle(AppTheme.inRange)
