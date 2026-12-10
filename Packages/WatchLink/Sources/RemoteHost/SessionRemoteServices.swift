@@ -13,15 +13,18 @@ public struct SessionRemoteServices: RemoteHostServices {
     let peerId: String
     let backupGlucose: @Sendable () async -> GlucoseSourceState?
     let history: @Sendable (Date) async -> [faBolusCore.GlucoseReading]
+    let historyBolus: @Sendable () async -> BolusMarker?
     let clock: @Sendable () -> Date
 
     /// - Parameters:
     ///   - backupGlucose: the selected backup source's state, or `nil` when there is none.
     ///   - history: glucose since a time, oldest first (the app's `GlucoseHistoryStore`).
+    ///   - historyBolus: the newest bolus of the pump's history the app holds.
     public init(
         session: PumpSession, ledger: DurableBolusLedger, alerts: AlertCoordinator, peerId: String = "garmin",
         backupGlucose: @escaping @Sendable () async -> GlucoseSourceState?,
         history: @escaping @Sendable (Date) async -> [faBolusCore.GlucoseReading],
+        historyBolus: @escaping @Sendable () async -> BolusMarker? = { nil },
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.session = session
@@ -30,6 +33,7 @@ public struct SessionRemoteServices: RemoteHostServices {
         self.peerId = peerId
         self.backupGlucose = backupGlucose
         self.history = history
+        self.historyBolus = historyBolus
         self.clock = clock
     }
 
@@ -68,6 +72,8 @@ public struct SessionRemoteServices: RemoteHostServices {
     public func lastAutoCorrection() async -> Date? {
         await session.historyEvents.first { $0.category == .autoCorrection }?.date
     }
+
+    public func lastHistoryBolus() async -> BolusMarker? { await historyBolus() }
 
     public func ledgerRefusal(_ key: RemoteBolusLedger.Key) async -> RemoteBolusLedger.RemoteRefusal? {
         await ledger.ledger.remoteRefusal(key)

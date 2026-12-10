@@ -374,6 +374,9 @@ extension AppModel {
             history: { [weak self] since in
                 await MainActor.run { self?.glucoseHistory.filter { $0.date >= since } ?? [] }
             },
+            historyBolus: { [weak self] in
+                await MainActor.run { self.flatMap { LastBolus.newestRecord($0.bolusMarkers, now: $0.now) } }
+            },
             clock: environment.clock)
         let host = RemoteHost(
             link: link, services: services, settings: remoteSettings, dismissResults: dismissResultStore,
@@ -395,7 +398,8 @@ extension AppModel {
         PumpDisplay(
             pump: display, freshness: freshness, unit: settings.glucoseUnit,
             showUnitLabels: settings.showGlucoseUnitLabels,
-            lastAutoCorrection: lastAutoCorrection, now: now)
+            lastAutoCorrection: lastAutoCorrection, historyBolus: LastBolus.newestRecord(bolusMarkers, now: now),
+            now: now)
     }
 
     /// The name of the backup source supplying the glucose shown, while it does.

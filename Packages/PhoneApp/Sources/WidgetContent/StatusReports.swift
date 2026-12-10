@@ -299,18 +299,13 @@ public struct LastBolusReport: SpokenReport, Sendable, Hashable {
         var parts: [String] = []
         runningUnits = snapshot.runningBolus(asOf: now)?.units
         if let running = runningUnits { parts.append("A \(formatUnits(running)) bolus is being delivered.") }
-        // The pump's status is asked for its last bolus only after a bolus the phone delivered, so a bolus
-        // given on the pump's own screen reaches the phone only through its history: the newer one is given.
-        let status = snapshot.details?.lastBolus?.value
-        if let history = snapshot.details?.historyBolus, Self.isNewer(history, than: status) {
-            units = history.units
-            deliveredUnits = history.units
-            at = history.at
-        } else if let status {
-            programmedUnits = status.programmedUnits
-            deliveredUnits = status.deliveredUnits
-            units = status.deliveredUnits ?? status.programmedUnits
-            at = status.startDate
+        // The newer of the pump's status and its history (`LastBolus`).
+        let history = snapshot.details?.historyBolus.map { BolusMarker(date: $0.at, units: $0.units) }
+        if let last = LastBolus.newest(status: snapshot.details?.lastBolus?.value, history: history) {
+            units = last.units
+            programmedUnits = last.programmedUnits
+            deliveredUnits = last.deliveredUnits
+            at = last.at
         } else if let last = snapshot.lastBolus {
             // A snapshot from before the details: its time is the bolus's start.
             units = last.value
@@ -324,7 +319,9 @@ public struct LastBolusReport: SpokenReport, Sendable, Hashable {
             }
             parts.append("Last bolus: \(amount), \(SpokenTime.ago(at, now: now)).")
         } else if runningUnits == nil {
-            parts.append("No bolus has been read from the pump.")
+            // The history the phone holds is the chart's day: an older bolus isn't "none".
+            parts.append(
+                snapshot.details == nil ? "No bolus has been read from the pump." : "No bolus in the last day.")
         }
         // While connected the pump tells the phone of a new bolus; while not, one given on the pump since it
         // was last read isn't known, so the answer says so rather than offering the old one as the last.
@@ -335,14 +332,6 @@ public struct LastBolusReport: SpokenReport, Sendable, Hashable {
         outcomeUnconfirmed = snapshot.details?.bolusOutcomeUnconfirmed ?? false
         if outcomeUnconfirmed { parts.append(StatusReports.outcomeUnconfirmed) }
         text = StatusReports.join(parts)
-    }
-
-    /// The history record is at or after the status bolus's start. It may be that bolus finishing, or a later
-    /// one of the same size given on the pump: the two can't be told apart by time and units, and missing a
-    /// later bolus is worse than losing the units asked for, so the history's is given.
-    static func isNewer(_ history: WidgetSnapshot.HistoryBolus, than status: DoseEntry?) -> Bool {
-        guard let status else { return true }
-        return history.at.timeIntervalSince(status.startDate) >= -2
     }
 }
 

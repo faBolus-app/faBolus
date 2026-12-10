@@ -31,17 +31,20 @@ public struct PumpDisplay: Sendable {
     public let unit: GlucoseUnit
     public let showUnitLabels: Bool
     public let lastAutoCorrection: Date?
+    /// The newest bolus of the pump's history the phone holds.
+    public let historyBolus: BolusMarker?
     public let now: Date
 
     public init(
         pump: PumpState, freshness: FreshnessThresholds, unit: GlucoseUnit, showUnitLabels: Bool,
-        lastAutoCorrection: Date?, now: Date
+        lastAutoCorrection: Date?, historyBolus: BolusMarker? = nil, now: Date
     ) {
         self.pump = pump
         self.freshness = freshness
         self.unit = unit
         self.showUnitLabels = showUnitLabels
         self.lastAutoCorrection = lastAutoCorrection
+        self.historyBolus = historyBolus
         self.now = now
     }
 
@@ -197,10 +200,11 @@ public struct PumpDisplay: Sendable {
     /// When the CGM was last calibrated ("5 h ago"), or nil to leave the row out.
     public var lastCalibration: String? { cgmSessionTimes?.lastCalibration.map { age($0) } }
 
+    /// The newer of the pump's status and its history (`LastBolus`), so a bolus given on the pump's own
+    /// screen shows once its history is synced.
     public var lastBolus: Value {
-        guard let b = pump.lastBolus else { return .unknown }
-        let units = b.value.deliveredUnits ?? b.value.programmedUnits
-        return Value(text: "\(formatUnits(units)) · \(age(b.value.startDate))", isKnown: true, isStale: false)
+        guard let b = LastBolus.newest(status: pump.lastBolus?.value, history: historyBolus) else { return .unknown }
+        return Value(text: "\(formatUnits(b.units)) · \(age(b.at))", isKnown: true, isStale: false)
     }
 
     private var calculator: Observed<BolusCalculatorSettings>? { pump.bolusCalculator }

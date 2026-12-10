@@ -19,7 +19,7 @@ public enum WidgetPublisher {
             glucose: display.glucose, glucoseSourceName: provenance.isFailover ? sourceName : nil,
             insulinOnBoard: display.insulinOnBoard, reservoirUnits: display.reservoirUnits,
             battery: display.battery, basal: display.basalDeliveryState, controlIQ: display.controlIQ,
-            lastBolus: display.lastBolus.map { $0.map { $0.deliveredUnits ?? $0.programmedUnits } },
+            lastBolus: lastBolus(display.lastBolus, history: LastBolus.newestRecord(boluses, now: now)),
             runningBolus: display.bolusState.flatMap { o in
                 guard case .inProgress(let entry) = o.value else { return nil }
                 return o.map { _ in RunningBolus(units: entry.programmedUnits) }
@@ -31,8 +31,9 @@ public enum WidgetPublisher {
             plotStyle: settings.glucosePlotStyle,
             details: WidgetSnapshot.Details(
                 link: display.link, paired: paired, lastBolus: display.lastBolus,
-                historyBolus: boluses.filter { $0.date <= now.addingTimeInterval(GlucoseFreshness.futureSkewTolerance) }
-                    .max { $0.date < $1.date }.map { WidgetSnapshot.HistoryBolus(at: $0.date, units: $0.units) },
+                historyBolus: LastBolus.newestRecord(boluses, now: now).map {
+                    WidgetSnapshot.HistoryBolus(at: $0.date, units: $0.units)
+                },
                 bolusOutcomeUnconfirmed: bolusOutcomeUnconfirmed(bolusBlock),
                 alerts: shownAlerts(alerts).map {
                     WidgetSnapshot.Alert(
@@ -68,6 +69,14 @@ public enum WidgetPublisher {
             s.details = details
         }
         return s
+    }
+
+    /// The Live Activity's Last bolus: the newer of the pump's status and its history (`LastBolus`), timed
+    /// from when it started or was recorded.
+    static func lastBolus(_ status: Observed<DoseEntry>?, history: BolusMarker?) -> Observed<Double>? {
+        guard let last = LastBolus.newest(status: status?.value, history: history) else { return nil }
+        if !last.fromHistory, let status { return status.map { _ in last.units } }
+        return Observed(last.units, measuredAt: last.at, receivedAt: last.at)
     }
 
     /// The blocks that mean a bolus's outcome isn't known for sure: an unknown outcome, or a record that

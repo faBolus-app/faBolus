@@ -335,6 +335,10 @@ import faBolusCore
         #expect(report.units == nil)
         #expect(report.at == nil)
         #expect(report.dialog == "No bolus has been read from the pump.")
+        // With the day of history the phone holds, none in it is said as that.
+        #expect(
+            LastBolusReport(Self.snapshot(details: WidgetSnapshot.Details()), now: Self.now).dialog
+                == "No bolus in the last day.")
         #expect(LastBolusReport(nil, now: Self.now).dialog == StatusReports.noSnapshot)
     }
 

@@ -15,13 +15,16 @@ public struct StatusInputs: Sendable {
     public var alerts: [ActiveAlert]
     /// When Control-IQ last gave an automatic correction, from the pump's history; `nil` when none is known.
     public var lastAutoCorrection: Date?
+    /// The newest bolus of the pump's history the phone holds; the Last bolus is the newer of it and the
+    /// pump's status (`LastBolus`).
+    public var historyBolus: BolusMarker?
     public var configRevision: String
     public var remoteSizeLimitUnits: Double?
     public var now: Date
 
     public init(
         pump: PumpState, glucoseProvenance: GlucoseProvenance, access: AccessPolicy.AccessContext,
-        bolusBlock: BolusBlock?, alerts: [ActiveAlert], lastAutoCorrection: Date?,
+        bolusBlock: BolusBlock?, alerts: [ActiveAlert], lastAutoCorrection: Date?, historyBolus: BolusMarker? = nil,
         configRevision: String, remoteSizeLimitUnits: Double?, now: Date
     ) {
         self.pump = pump
@@ -30,6 +33,7 @@ public struct StatusInputs: Sendable {
         self.bolusBlock = bolusBlock
         self.alerts = alerts
         self.lastAutoCorrection = lastAutoCorrection
+        self.historyBolus = historyBolus
         self.configRevision = configRevision
         self.remoteSizeLimitUnits = remoteSizeLimitUnits
         self.now = now
@@ -93,9 +97,13 @@ public enum StatusComposer {
             case .basalIQSuspended: return Timed(.basalIQSuspended, at: t)
             }
         }
-        let lastBolus = pump.lastBolus.flatMap { o -> Timed<Int>? in
-            guard at(o) != nil, let t = epoch(o.value.startDate) else { return nil }
-            return milliunits(o.value.deliveredUnits ?? o.value.programmedUnits).map { Timed($0, at: t) }
+        // The newer of the pump's status and its history, so a bolus given on the pump's own screen shows once
+        // its history is synced.
+        let status = pump.lastBolus.flatMap { at($0) != nil ? $0.value : nil }
+        let history = inputs.historyBolus.flatMap { LastBolus.newestRecord([$0], now: now) }
+        let lastBolus = LastBolus.newest(status: status, history: history).flatMap { b -> Timed<Int>? in
+            guard let t = epoch(b.at) else { return nil }
+            return milliunits(b.units).map { Timed($0, at: t) }
         }
         let calculator = pump.bolusCalculator.flatMap { o -> Timed<CalculatorSettings>? in
             // With carbs off the ratio isn't used, and what the pump reports for it then isn't known: 0.

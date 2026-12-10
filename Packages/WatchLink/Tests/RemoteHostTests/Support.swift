@@ -25,6 +25,7 @@ actor FakeServices: RemoteHostServices {
     var composeDelay: Duration = .zero
     var history: [faBolusCore.GlucoseReading] = []
     var autoCorrection: Date?
+    var historyBolus: BolusMarker?
     /// Delays for successive `pump()` calls, then the states they return, so overlapping refreshes can be
     /// made to finish out of order.
     var pumpScript: [(delay: Duration, state: PumpState)] = []
@@ -94,6 +95,8 @@ actor FakeServices: RemoteHostServices {
     func glucoseHistory(since: Date) async -> [faBolusCore.GlucoseReading] { history.filter { $0.date >= since } }
     func set(autoCorrection: Date?) { self.autoCorrection = autoCorrection }
     func lastAutoCorrection() async -> Date? { autoCorrection }
+    func set(historyBolus: BolusMarker?) { self.historyBolus = historyBolus }
+    func lastHistoryBolus() async -> BolusMarker? { historyBolus }
     func remoteBolusRefused(requestId: String, reason: String) async { refusals.append(requestId) }
     /// How long a refusal lookup takes, so a request can arrive while one is under way.
     var refusalLookupDelay: Duration = .zero

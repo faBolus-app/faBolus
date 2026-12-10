@@ -26,6 +26,8 @@ public protocol RemoteHostServices: Sendable {
     /// When Control-IQ last auto-corrected: the newest such event in the session's logbook projection,
     /// `nil` when none is known.
     func lastAutoCorrection() async -> Date?
+    /// The newest bolus of the pump's history the phone holds, for the Last bolus detail (`LastBolus`).
+    func lastHistoryBolus() async -> BolusMarker?
     /// A remote's request refused before the ledger: for the "Remote bolus refused" notification.
     func remoteBolusRefused(requestId: String, reason: String) async
     /// A refusal the ledger holds for a request that never became an entry.
@@ -546,12 +548,13 @@ public actor RemoteHost {
         let (pump, provenance) = await services.pump()
         let block = await services.bolusBlock()
         let autoCorrection = await services.lastAutoCorrection()
+        let historyBolus = await services.lastHistoryBolus()
         // A refresh that started later has already sent a newer snapshot.
         guard ticket == statusTicket else { return }
         let status = StatusComposer.compose(
             StatusInputs(
                 pump: pump, glucoseProvenance: provenance, access: settings.access, bolusBlock: block, alerts: alerts,
-                lastAutoCorrection: autoCorrection, configRevision: config.revision,
+                lastAutoCorrection: autoCorrection, historyBolus: historyBolus, configRevision: config.revision,
                 remoteSizeLimitUnits: settings.remoteSizeLimitUnits, now: now))
         // Nothing the watch would see changed: leave the one already queued or delivered.
         var unchanged = status

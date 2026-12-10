@@ -75,6 +75,9 @@ experimental and demonstration use.
 
 ### Fixed
 
+- The dashboard's Last bolus, the Live Activity's Last bolus field and the watch's missed a bolus given on
+  the pump's own screen: the pump is asked for its last bolus only after one from faBolus. They now show the
+  newer of that and the pump's history, as Siri does, once the history is synced (about a minute).
 - Control-IQ and the CGM sensor session were shown stale between their 10-minute reads when "mark stale
   after" was under 11 minutes. On the phone, the widgets and the Live Activity they now go stale only after
   their read interval and a minute.
