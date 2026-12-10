@@ -51,8 +51,9 @@ import faBolusCore
         #expect(state.insulinOnBoard?.value == 1.5)
     }
 
-    private func cgmStatus(calibratedAt: UInt32, startedAt: UInt32) -> CGMStatusResponse {
-        CGMStatusResponse(cargo: [1] + le32(calibratedAt) + le32(startedAt) + [0])
+    /// Session state 2 is SESSION_ACTIVE (pumpX2's and t:connect's numbering); 1 is start pending.
+    private func cgmStatus(state: UInt8 = 2, calibratedAt: UInt32, startedAt: UInt32) -> CGMStatusResponse {
+        CGMStatusResponse(cargo: [state] + le32(calibratedAt) + le32(startedAt) + [0])
     }
 
     @Test mutating func theSessionTimesArePlacedByThePumpClock() {
@@ -69,6 +70,8 @@ import faBolusCore
         apply(cgmStatus(calibratedAt: 500_000_000 - 3600, startedAt: 500_000_000 - 86400))
         #expect(state.cgmSessionTimes?.value == PumpCGMSessionTimes(sensorStarted: nil, lastCalibration: nil))
         #expect(state.cgmSessionActive?.value == true)
+        apply(cgmStatus(state: 1, calibratedAt: 0, startedAt: 500_000_000 - 86400))
+        #expect(state.cgmSessionActive?.value == false)
     }
 }
 
@@ -109,9 +112,11 @@ import faBolusCore
             message, to: &state, alerts: &alerts, basal: &basal, context: .init(receivedAt: now, anchor: anchor))
     }
 
-    private func statusB(type: UInt8, left: UInt32, grace: Bool = false, battery: UInt8 = 3) -> CgmStatusV2Response {
+    private func statusB(
+        state: UInt8 = 2, type: UInt8, left: UInt32, grace: Bool = false, battery: UInt8 = 3
+    ) -> CgmStatusV2Response {
         CgmStatusV2Response(
-            cargo: [1] + le32(0) + le32(500_000_000 - 86400) + [battery] + le32(864_000) + le32(left)
+            cargo: [state] + le32(0) + le32(500_000_000 - 86400) + [battery] + le32(864_000) + le32(left)
                 + [type, grace ? 1 : 0])
     }
 
@@ -130,6 +135,9 @@ import faBolusCore
         // t:connect shows no time left for a G6.
         apply(statusB(type: 1, left: 3600), anchor: anchor)
         #expect(state.cgmSessionEnd == nil && state.cgmSession?.value.sensor == .g6)
+        // State 1 is a session still starting, not a running one.
+        apply(statusB(state: 1, type: 3, left: 10 * 86400), anchor: anchor)
+        #expect(state.cgmSessionActive?.value == false)
     }
 
     @Test mutating func aShortReplyChangesNoSession() {

@@ -120,6 +120,8 @@ public final class ScriptedPump {
     public var sleepSchedules: [(enabled: Bool, days: Int, start: Int, end: Int)] = [
         (true, 0x7F, 22 * 60, 7 * 60), (false, 0, 0, 0), (false, 0, 0, 0), (false, 0, 0, 0)
     ]
+    /// The CGM status replies' session state (byte 0: 0 stopped, 1 start pending, 2 active, 3 stop pending).
+    public var cgmSessionState: UInt8 = 2
     /// The CGM status reply's sensor start and last calibration, pump time, 0 for unset.
     public var cgmSensorStartedAt: UInt32 = 0
     public var cgmLastCalibrationAt: UInt32 = 0
@@ -823,7 +825,7 @@ public final class ScriptedTransport: LinkTransport {
             return CGMHardwareInfoResponse(cargo: v)
         case (.currentStatus, CGMStatusRequest.props.opCode):
             return CGMStatusResponse(
-                cargo: [1] + le32(pump.cgmLastCalibrationAt) + le32(pump.cgmSensorStartedAt) + [0])
+                cargo: [pump.cgmSessionState] + le32(pump.cgmLastCalibrationAt) + le32(pump.cgmSensorStartedAt) + [0])
         case (.currentStatus, LoadStatusRequest.props.opCode):
             return LoadStatusResponse(cargo: [0, pump.cartridgeLoaded ? 6 : 0, 0])
         case (.currentStatus, AlertStatusRequest.props.opCode):
@@ -833,7 +835,7 @@ public final class ScriptedTransport: LinkTransport {
         case (.currentStatus, CgmStatusV2Request.props.opCode):
             // CGM status B: form A's bytes, the session's length and time left, the sensor type, and a grace
             // period with its time left when one is set.
-            var v = [1] + le32(pump.cgmLastCalibrationAt) + le32(pump.cgmSensorStartedAt)
+            var v = [pump.cgmSessionState] + le32(pump.cgmLastCalibrationAt) + le32(pump.cgmSensorStartedAt)
             v += [UInt8(truncatingIfNeeded: pump.cgmTransmitterBattery)] + le32(pump.cgmSessionSeconds)
             v += le32(pump.graceSecondsLeft ?? pump.cgmSessionSecondsLeft)
             v += [UInt8(truncatingIfNeeded: pump.cgmSensorType), pump.graceSecondsLeft == nil ? 0 : 1]
