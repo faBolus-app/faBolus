@@ -57,12 +57,13 @@ struct NotificationSettingsView: View {
                 LabeledContent("Bolus result", value: "Always alerts")
                 ForEach(AlertPolicy.switchableCategories, id: \.self) { category in
                     Toggle(category.label, isOn: whileQuiet(category))
+                        .disabled(!model.sends(category, policy: policy))
                 }
             } header: {
                 Text("Alert while quiet")
             } footer: {
                 Text(
-                    "Only the bedtime check by default. A notification already showing keeps how it came when quiet mode turns on or off."
+                    "Only the bedtime check by default. A kind turned off above, or the bedtime check with nothing set to start it, is greyed out. A notification already showing keeps how it came when quiet mode turns on or off."
                 )
             }
         }

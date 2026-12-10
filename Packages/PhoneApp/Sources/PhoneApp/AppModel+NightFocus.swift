@@ -31,6 +31,14 @@ extension AppModel {
             || (settings.quietFollowsFocus && NightFocus.saved(environment.settingsDefaults).quietAlerts)
     }
 
+    /// Whether faBolus can send a notification of `category` at all under `policy`: it is on, and for the
+    /// bedtime check a trigger is on too. Where it can't, whether it alerts while quiet doesn't matter, and the
+    /// Alert while quiet switch is shown greyed out (its saved choice kept).
+    public func sends(_ category: NotificationBroker.Category, policy: AlertPolicy) -> Bool {
+        guard policy.isOn(category) else { return false }
+        return category != .bedtimeCheck || settings.bedtimeCheck.isOn
+    }
+
     /// Tells the alerts when quiet mode turns on or off.
     func applyQuiet() {
         let quiet = isQuiet

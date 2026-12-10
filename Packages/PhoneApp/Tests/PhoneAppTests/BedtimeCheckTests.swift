@@ -143,6 +143,24 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// A kind faBolus won't send has nothing to alert while quiet: its switch is greyed out. The bedtime check
+    /// sends only once something starts it.
+    @Test func aKindThatIsntSentHasNothingToAlertWhileQuiet() async {
+        let phone = Phone()
+        let model = await phone.launch()
+        var policy = AlertPolicy()
+        #expect(model.sends(.pumpAlert, policy: policy))
+        #expect(!model.sends(.bedtimeCheck, policy: policy))
+        model.settings.bedtimeCheck.triggers = [.time]
+        #expect(model.sends(.bedtimeCheck, policy: policy))
+        policy.setOn(false, for: .bedtimeCheck)
+        policy.setOn(false, for: .pumpAlert)
+        #expect(!model.sends(.bedtimeCheck, policy: policy) && !model.sends(.pumpAlert, policy: policy))
+        policy.pumpDisconnectDelay = .never
+        #expect(!model.sends(.pumpDisconnect, policy: policy))
+        await model.shutdown()
+    }
+
     @Test func batteryReadingsAreRecorded() async {
         let phone = Phone()
         phone.mock.pump.raisesNotices = true
