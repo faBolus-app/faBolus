@@ -31,6 +31,8 @@ TandemKit (pinned)
 | `WatchLink` | The phone's link to a remote as an explicit state machine (`WatchLink`), the host that answers the remote from the session, the ledger and the alerts (`RemoteHost`), and the Connect IQ adapter (`GarminTransport`). |
 | `PhoneApp` | The app's state and wiring, tested with `swift test`: `AppModel` (the only app state; views read it and act through it), `AppSettings`, the bolus flow, the first-launch wipe, the diagnostics export and the widget publisher. `WidgetContent` is what the widgets and the Live Activity read. |
 | `HueLights` | Philips Hue lights from the glucose band or the alert conditions (a `PhoneStatusReader`), over the bridge's local CLIP v2 API: the settings, the pure rule from glucose and alerts to a look, the pinned HTTPS client and the controller that takes and restores lights. Informational only; it depends on `faBolusCore` alone. |
+| `GlucoseEffects` | LoopAlgorithm's glucose-effect math, copied and kept general: insulin effects from doses relative to the scheduled basal, the counteraction glucose shows against them, and carb absorption. No dose recommendation is in it. |
+| `MealDetection` | Loop's missed meal detector and notification rules, and `MissedMealCheck`, which maps the pump's history, profile and the stored glucose to Loop's inputs and skips the check when one is missing or stale. Advice only: it depends on `GlucoseEffects` and `faBolusCore` and can't reach the pump. |
 | `faBolusDesign` | Glucose-band colours and the other shared presentation tokens. |
 
 TandemKit, the pump protocol, is a separate repository. `PumpSession` and `PhoneApp` pin the same

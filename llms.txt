@@ -27,6 +27,8 @@ write grant (`send(_:allowing:)`) → a signed message, byte-verified against th
 - `Packages/WatchLink/`: `WatchLink` (state machine), `RemoteHost`, `GarminTransport`.
 - `Packages/PhoneApp/`: `AppModel`, `AppSettings`, `BolusFlow`, `WidgetContent`.
 - `Packages/HueLights/`: Hue lights from the glucose band or alert conditions (informational only).
+- `Packages/GlucoseEffects/`: LoopAlgorithm's effect math (insulin, carbs, counteraction), no dose recommendations.
+- `Packages/MealDetection/`: Loop's missed meal detector and its rules; `MissedMealCheck` maps faBolus's inputs.
 - `Packages/HistoryStore/`, `Packages/faBolusDesign/`.
 - `ios/`: SwiftUI views, the widget extension, snapshot tests.
 

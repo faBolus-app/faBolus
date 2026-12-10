@@ -53,6 +53,9 @@ public final class AppSettings {
     /// Dots or a line, on every plot: the chart, the widgets, the Live Activity and the watch.
     public var glucosePlotStyle: GlucosePlotStyle { didSet { set(glucosePlotStyle.rawValue, .glucosePlotStyle) } }
     public var showStats: Bool { didSet { set(showStats, .showStats) } }
+    /// The missed-meal alert's Bolus fills the bolus screen with its carb estimate (as units with carb entry
+    /// off). Off by default: Bolus then opens an empty screen (owner, 2026-12-10).
+    public var missedMealPrefill: Bool { didSet { set(missedMealPrefill, .missedMealPrefill) } }
     /// The phone's Details rows, in order (`DetailsField`). Rows not listed are hidden.
     public var detailsOrder: [String] { didSet { set(detailsOrder, .detailsOrder) } }
     /// The dashboard's status pills, in order (`StatusPill`).
@@ -174,6 +177,7 @@ public final class AppSettings {
         }
         glucosePlotStyle = value(.glucosePlotStyle).flatMap(GlucosePlotStyle.init(rawValue:)) ?? .default
         showStats = value(.showStats) ?? false
+        missedMealPrefill = value(.missedMealPrefill) ?? false
         detailsOrder = Self.restoreOrder(
             value(.detailsOrder), allowed: DetailsField.allIDs, fallback: DetailsField.defaultIDs)
         pillsOrder = Self.restoreOrder(value(.pillsOrder), allowed: StatusPill.allIDs, fallback: StatusPill.defaultIDs)
@@ -268,6 +272,7 @@ public final class AppSettings {
         case liveActivityEnabled, liveActivityLayout, liveActivityBolusEnabled
         case bedtimeCheck, quietNow, quietFollowsFocus
         case hasCompletedOnboarding, notificationDisclosureShown
+        case missedMealPrefill
     }
 
     private func set(_ value: Any?, _ key: Key) {

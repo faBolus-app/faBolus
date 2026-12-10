@@ -12,6 +12,8 @@ itself is MIT (see `LICENSE`).
 | swift-snapshot-testing (+ swift-custom-dump, xctest-dynamic-overlay MIT; swift-syntax Apache-2.0) | MIT | test-only package dependency, never shipped | `ios/faBolusAppTests` (`project.yml`) |
 | pumpx2 captured message bytes | MIT (© 2022 James Woglom) | copied as test fixtures (jwoglom/pumpx2 `456018a5`) | `Packages/PumpSession/Tests/PumpSessionTests/Support/Captures.swift` |
 | pumpx2 bolus calculator (`BolusCalculator.java`) | MIT (© 2022 James Woglom) | ported (jwoglom/pumpx2 `456018a5`, as vendored in TandemKit); the test rows are its outputs, computed on the JVM | `Packages/faBolusCore` `BolusMath.swift`; `bolus_oracle_fixtures.jsonl` in `Packages/faBolusCore/Tests/faBolusCoreTests/Fixtures` and `Packages/RemoteProtocol/contract` |
+| LoopAlgorithm (glucose, insulin and carb effect math) | MIT (© 2024 LoopKit Authors) | copied (LoopKit/LoopAlgorithm `aa0be3e`), dose recommendations left out; its tests ported with their fixtures | `Packages/GlucoseEffects` |
+| Loop missed meal detection | MIT (© 2022 LoopKit Authors) | copied (LoopKit/Loop `ed1e894`); its tests ported with their fixtures | `Packages/MealDetection` |
 | ShareClient | MIT | vendored (LoopKit/dexcom-share-client-swift `21d8657`), modified for Swift 6 | `Packages/ShareClient` |
 | CGMBLEKit (G5/G6/ONE passive mode) | MIT (© 2015 Nathan Racklyeft) | copied (LoopKit/CGMBLEKit `c9e6c84`), trimmed to the passive read path; its message tests ported with their recorded fixtures | `Packages/DexcomBLE/G6`, `Packages/DexcomBLE/Sources/DexcomBLE` |
 | Stack Overflow answer 40278391 by Martin R (hex string to `Data`) | CC BY-SA 3.0 | adapted, as CGMBLEKit carries it | `Data(hexadecimalString:)` in `Packages/DexcomBLE/Sources/DexcomBLE/Data.swift` |

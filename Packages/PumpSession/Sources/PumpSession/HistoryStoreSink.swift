@@ -20,7 +20,7 @@ public struct HistoryStoreSink: PumpHistorySink {
                 glucose: batch.glucose, boluses: batch.boluses,
                 carbs: batch.carbs.map { (date: $0.date, grams: $0.grams) }, deliveryChanges: batch.deliveryChanges,
                 events: batch.events, eventLimit: PumpSession.logbookLimit,
-                bolusRecords: batch.completedBoluses,
+                bolusRecords: batch.completedBoluses, bolusDetails: batch.bolusDetails,
                 sourceID: Self.sourceID, glucosePriority: Self.glucosePriority)
         }
     }

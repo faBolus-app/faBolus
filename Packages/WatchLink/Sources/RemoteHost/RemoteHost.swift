@@ -21,6 +21,9 @@ public protocol RemoteHostServices: Sendable {
     func deliver(_ dose: ComposedDose) async -> DeliveryResult
     func cancelBolus() async -> CancelResult
     func dismiss(_ alert: PumpAlert) async -> DismissOutcome
+    /// The watch answered an action of one of the phone's own alerts (`ActiveAlert`). Either action addresses
+    /// it: withdrawn from the phone and every remote. Nothing here doses.
+    func alertActionTaken(_ alert: ActiveAlert, action: AlertActionToken) async
     func refreshGlucose() async
     func glucoseHistory(since: Date) async -> [faBolusCore.GlucoseReading]
     /// When Control-IQ last auto-corrected: the newest such event in the session's logbook projection,
@@ -80,6 +83,7 @@ public actor RemoteHost {
     private var settings: RemoteSettings
     private var config: WatchConfig
     private var alerts: [ActiveAlert] = []
+    private var missedMealPrefill: BolusPrefill?
     /// Bolus requests being composed or delivered, and the furthest outcome sent for each.
     private var boluses: [String: OutcomeToken] = [:]
     /// Requests still being composed, not yet handed to the session. A cancel can't reach the session for
@@ -173,9 +177,10 @@ public actor RemoteHost {
     public func glucoseChanged() async { await refreshStatus() }
 
     /// `AlertSnapshot.active`, on every snapshot.
-    public func alertsChanged(_ active: [ActiveAlert]) async {
-        guard active != alerts else { return }
+    public func alertsChanged(_ active: [ActiveAlert], missedMealPrefill: BolusPrefill? = nil) async {
+        guard active != alerts || missedMealPrefill != self.missedMealPrefill else { return }
         alerts = active
+        self.missedMealPrefill = missedMealPrefill
         await refreshStatus()
     }
 
@@ -254,6 +259,12 @@ public actor RemoteHost {
             }
             guard dismissing.insert(p.requestId).inserted else { return }
             Task { await self.dismiss(p) }
+        case .alertAction(let p):
+            // Only an action the alert offers, on an alert still showing; a repeat finds it gone.
+            guard let alert = alerts.first(where: { StatusComposer.wireId($0.identifier) == p.alertId }),
+                alert.category == .missedMeal
+            else { return }
+            Task { await self.services.alertActionTaken(alert, action: p.action) }
         case .outcome(let id):
             Task { await self.resendOutcome(id) }
         case .history:
@@ -555,7 +566,7 @@ public actor RemoteHost {
             StatusInputs(
                 pump: pump, glucoseProvenance: provenance, access: settings.access, bolusBlock: block, alerts: alerts,
                 lastAutoCorrection: autoCorrection, historyBolus: historyBolus, configRevision: config.revision,
-                remoteSizeLimitUnits: settings.remoteSizeLimitUnits, now: now))
+                remoteSizeLimitUnits: settings.remoteSizeLimitUnits, now: now, missedMealPrefill: missedMealPrefill))
         // Nothing the watch would see changed: leave the one already queued or delivered.
         var unchanged = status
         unchanged.sentAt = lastStatus?.sentAt ?? status.sentAt

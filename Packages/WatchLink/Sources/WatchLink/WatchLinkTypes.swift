@@ -73,6 +73,8 @@ public enum HostRequest: Sendable, Hashable {
     case bolus(BolusRequestPayload)
     case cancel(CancelPayload)
     case dismiss(DismissPayload)
+    /// The watch answered an alert's action (the missed-meal alert's Bolus or Dismiss).
+    case alertAction(AlertActionPayload)
     /// The watch is waiting on this request's outcome; send it again.
     case outcome(requestId: String)
     case history

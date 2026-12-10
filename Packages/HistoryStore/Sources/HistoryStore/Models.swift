@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import faBolusCore
 
 // SwiftData persistence models. Each carries the SOURCE that produced it (its `GlucoseSourceDescriptor.id`
 // or "pump") + that source's priority + when we recorded it, so multi-source data is de-duplicated by
@@ -25,11 +26,37 @@ import SwiftData
     public var units: Double
     public var sourceID: String
     public var recordedAt: Date
-    public init(date: Date, units: Double, sourceID: String, recordedAt: Date) {
+    /// The pump's bolus ID; nil for a bolus stored before it was kept.
+    public var bolusId: Int?
+    public init(date: Date, units: Double, sourceID: String, recordedAt: Date, bolusId: Int? = nil) {
         self.date = date
         self.units = units
         self.sourceID = sourceID
         self.recordedAt = recordedAt
+        self.bolusId = bolusId
+    }
+}
+
+/// What the pump's history said about a bolus beyond its amount (`BolusDetail`), one row per source and
+/// bolus ID, merged as its records arrive.
+@Model public final class StoredBolusDetail {
+    public var bolusId: Int
+    public var sourceID: String
+    public var automatic: Bool?
+    public var carbGrams: Double?
+    public var extended: Bool?
+    public var recordedAt: Date
+    public init(_ detail: BolusDetail, sourceID: String, recordedAt: Date) {
+        bolusId = detail.bolusId
+        self.sourceID = sourceID
+        automatic = detail.automatic
+        carbGrams = detail.carbGrams
+        extended = detail.extended
+        self.recordedAt = recordedAt
+    }
+
+    var detail: BolusDetail {
+        BolusDetail(bolusId: bolusId, automatic: automatic, carbGrams: carbGrams, extended: extended)
     }
 }
 

@@ -30,6 +30,8 @@ packages:
     path: Packages/WatchLink
   HueLights:
     path: Packages/HueLights
+  MealDetection:
+    path: Packages/MealDetection
   # Snapshot tests only; never linked into a shipping target.
   SnapshotTesting:
     url: https://github.com/pointfreeco/swift-snapshot-testing
@@ -71,6 +73,7 @@ targets:
       - package: WatchLink
         product: RemoteHost
       - package: HueLights
+      - package: MealDetection
       # >>> GARMIN
       - package: ConnectIQ
         product: ConnectIQ

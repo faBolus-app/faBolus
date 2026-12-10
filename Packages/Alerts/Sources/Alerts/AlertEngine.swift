@@ -45,6 +45,9 @@ public enum AlertInput: Sendable {
     case pumpClearFailed(PumpAlert)
     /// Time passed; nothing else changed.
     case tick
+    /// The missed-meal check found a meal to announce (Loop's detector and its notification rules), or the one
+    /// showing was addressed: nil withdraws it from the phone and the watch.
+    case missedMeal(MissedMealNotice?)
     /// Notifications are allowed again after being off: post again what the OS refused meanwhile.
     case notificationsAllowed
     /// What the bedtime check holds now (`BedtimePlanner.notice`), or nothing.
@@ -122,6 +125,8 @@ public struct AlertEngine: Sendable {
         public internal(set) var bedtime: BedtimeNotice?
         /// faBolus's quiet mode is on: what the user hasn't let alert while quiet is posted passive.
         public internal(set) var quiet = false
+        /// The missed meal announced and not yet addressed or expired.
+        public internal(set) var missedMeal: MissedMealNotice?
         var nextSequence: UInt64 = 1
 
         public init() {}
@@ -132,7 +137,7 @@ public struct AlertEngine: Sendable {
         private enum CodingKeys: String, CodingKey {
             case boluses, ledgerUnreadable, linkDownSince, linkDownGrace, closedAfterFailure, connectionUnstable
             case urgentLow, cgmLost, pumpAlerts, clearFailed, posted, outbox, refused, recentlyAnnounced, nextSequence
-            case bedtime, quiet
+            case bedtime, quiet, missedMeal
         }
 
         public init(from decoder: Decoder) throws {
@@ -156,6 +161,7 @@ public struct AlertEngine: Sendable {
             refused = field(.refused, [:])
             bedtime = (try? c.decodeIfPresent(BedtimeNotice.self, forKey: .bedtime)) ?? nil
             quiet = field(.quiet, false)
+            missedMeal = (try? c.decodeIfPresent(MissedMealNotice.self, forKey: .missedMeal)) ?? nil
             // Never reuse a sequence number still in the outbox.
             nextSequence = max(field(.nextSequence, 1), (outbox.map(\.sequence).max() ?? 0) + 1)
         }
@@ -219,6 +225,8 @@ public struct AlertEngine: Sendable {
             state.cgmLost = cgmLost
         case .policy(let next):
             policy = next
+            // A notice held while the alert is off would come back when it's turned on again, out of date.
+            if !next.isOn(.missedMeal) { state.missedMeal = nil }
         case .remoteBolusRefused(let peerId, let requestId, let reason):
             // A remote resends the same request after a reconnect; it is announced once.
             let id = "remoteBolusRejected-\(peerId)-\(requestId)"
@@ -233,11 +241,13 @@ public struct AlertEngine: Sendable {
             state.clearFailed.insert(Self.pumpAlertIdentifier(alert))
             state.posted[Self.pumpAlertIdentifier(alert)] = nil
         case .tick:
-            break
+            if let meal = state.missedMeal, meal.expiresAt <= now { state.missedMeal = nil }
         case .bedtime(let notice):
             state.bedtime = notice
         case .quiet(let quiet):
             state.quiet = quiet
+        case .missedMeal(let notice):
+            state.missedMeal = notice.flatMap { $0.expiresAt > now ? $0 : nil }
         case .notificationsAllowed:
             // A refused condition comes off `posted`, so the diff posts it again if it still holds; a refused
             // announcement is posted again as it was.
@@ -460,6 +470,10 @@ public struct AlertEngine: Sendable {
     // MARK: - Deriving and committing
 
     public static let connectionUnstableId = "safety.pumpConnectionUnstable"
+    /// One identifier for every missed-meal notice, as Loop uses one: a newer notice replaces the one showing.
+    public static let missedMealId = "advice.missedMeal"
+    public static let missedMealTitle = "Possible missed meal"
+    public static let missedMealBody = "Your glucose is rising as if you ate without a bolus."
     public static let cgmDataLossId = "safety.cgmDataLoss"
     /// One a night: a later night's notice replaces the last.
     public static let bedtimeId = "bedtime.check"
@@ -537,6 +551,11 @@ public struct AlertEngine: Sendable {
             add(
                 .bedtimeCheck, severity, id: Self.bedtimeId, title: notice.title, body: notice.body,
                 watchBody: notice.watchBody, fireDate: notice.fireDate)
+        }
+        if let meal = state.missedMeal, meal.expiresAt > now {
+            add(
+                .missedMeal, .info, id: Self.missedMealId, title: Self.missedMealTitle, body: Self.missedMealBody,
+                fireDate: meal.fireDate)
         }
         for alert in state.pumpAlerts {
             let id = Self.pumpAlertIdentifier(alert)

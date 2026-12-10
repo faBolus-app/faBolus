@@ -122,7 +122,7 @@ import faBolusCore
     /// The chart's press-and-drag readout, with the basal rate and with pumping suspended.
     @Test func chartReadout() {
         let t0 = SnapshotFixture.origin
-        let chart = BasalChart(
+        let chart = DeliveredBasal(
             changes: [
                 DeliveryChange(date: t0, kind: .basalRate, unitsPerHour: 0.8),
                 DeliveryChange(date: t0.addingTimeInterval(1800), kind: .suspended)
@@ -357,6 +357,14 @@ import faBolusCore
         check("freshness", NavigationStack { FreshnessSettingsView(settings: model.settings) })
         check("notifications", NavigationStack { NotificationSettingsView(model: model) }, height: 3000)
         check("bedtime", NavigationStack { BedtimeCheckSettingsView(model: model) }, height: 1700)
+        // The missed-meal alert turned on: its pre-fill switch and what the check is doing.
+        var missedMealOn = await model.alertPolicy()
+        missedMealOn.setOn(true, for: .missedMeal)
+        await model.setAlertPolicy(missedMealOn)
+        check(
+            "notifications-missedMeal",
+            NavigationStack { NotificationSettingsView(model: model, policy: missedMealOn) },
+            height: 3100)
         check("display", NavigationStack { DisplaySettingsView(settings: model.settings) })
         check("watch", NavigationStack { RemotesSettingsView(model: model) }, height: 1500)
         check("safety", NavigationStack { SafetySettingsView(settings: model.settings) })

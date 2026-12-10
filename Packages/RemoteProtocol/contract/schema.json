@@ -203,6 +203,26 @@
           "$ref": "#/$defs/dismiss"
         }
       }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "kind",
+        "payload"
+      ],
+      "properties": {
+        "version": {
+          "const": 2
+        },
+        "kind": {
+          "const": "alertAction"
+        },
+        "payload": {
+          "$ref": "#/$defs/alertAction"
+        }
+      }
     }
   ],
   "$defs": {
@@ -626,6 +646,27 @@
               },
               "dismissable": {
                 "type": "boolean"
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "bolus",
+                    "dismiss"
+                  ]
+                },
+                "maxItems": 32
+              },
+              "prefillCarbs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 999
+              },
+              "prefillFoodMU": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
               }
             }
           },
@@ -1193,6 +1234,34 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 64
+        }
+      }
+    },
+    "alertAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "alertId",
+        "requestId"
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "alertId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "bolus",
+            "dismiss"
+          ]
         }
       }
     }

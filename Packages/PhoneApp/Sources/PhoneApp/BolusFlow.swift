@@ -80,6 +80,28 @@ public final class BolusFlow {
         carbsTextIsInsulin = carbsOff
         entryEdited()
     }
+    /// Starts the food entry with the missed-meal alert's estimate (pre-fill on): only into an entry with nothing
+    /// dialed (no food and no units typed) while editing, and only in the form the pump's calculator takes now (grams with carb entry on, units with
+    /// it off), so a value typed by the user, or one of the other kind, is never replaced. The user still sees
+    /// the calculator's dose and confirms it.
+    @discardableResult
+    public func prefill(_ prefill: BolusPrefill) -> Bool {
+        guard phase == .editing, carbsText.trimmingCharacters(in: .whitespaces).isEmpty,
+            unitsText.trimmingCharacters(in: .whitespaces).isEmpty
+        else { return false }
+        switch prefill {
+        case .carbs(let grams) where !carbsOff:
+            carbsText = String(Int(grams.rounded()))
+        case .foodUnits(let units) where carbsOff:
+            carbsText = Self.unitsField(units)
+        default:
+            return false
+        }
+        mode = .carbs
+        carbsEdited()
+        return true
+    }
+
     public var typedGlucose: Int? { model.settings.glucoseUnit.parse(glucoseText.trimmingCharacters(in: .whitespaces)) }
     /// Something is typed in the glucose field that isn't a glucose: the dose waits for it to be fixed or
     /// cleared, rather than quietly correcting from the CGM instead.

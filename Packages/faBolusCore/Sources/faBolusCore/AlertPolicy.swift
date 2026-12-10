@@ -4,7 +4,8 @@ import Foundation
 /// "Pump disconnected" notifies. Urgency isn't a setting; it is fixed per category.
 ///
 /// Absent from a stored blob means on, so a fresh install, a category added later and a blob that
-/// fails to decode all land on "on", never on silence.
+/// fails to decode all land on "on", never on silence. The advisory categories in `offByDefault` are the
+/// exception: they notify only once the user turns them on, and land on "off" the same way.
 public struct AlertPolicy: Sendable, Hashable, Codable {
     /// How long the pump may stay unreachable before "Pump disconnected" notifies. `never` turns the
     /// category off (owner decision 2026-11-01).
@@ -33,12 +34,18 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
     /// The categories that still alert while faBolus's quiet mode is on: while quiet, every other
     /// notification comes silently, to the list only.
     private var alertWhileQuiet: Set<NotificationBroker.Category>
+    /// The `offByDefault` categories the user turned on.
+    private var on: Set<NotificationBroker.Category> = []
+
+    /// Categories that start off: advice rather than safety, which the user asks for (owner, 2026-12-10).
+    public static let offByDefault: Set<NotificationBroker.Category> = [.missedMeal]
 
     /// What alerts while quiet until the user changes it: the bedtime check, which comes as the user goes to
     /// sleep, often as the same Focus turns quiet mode on, and would go unseen if it came silently.
     public static let defaultAlertWhileQuiet: Set<NotificationBroker.Category> = [.bedtimeCheck]
 
-    /// Every category on, with the standard disconnect delay, and only the bedtime check alerting while quiet.
+    /// Every category on but the `offByDefault` ones, with the standard disconnect delay, and only the bedtime
+    /// check alerting while quiet.
     public init(pumpDisconnectDelay: PumpDisconnectDelay = .standard) {
         self.pumpDisconnectDelay = pumpDisconnectDelay
         off = []
@@ -62,6 +69,7 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         switch category {
         case .bolusReconciliation: return true
         case .pumpDisconnect: return pumpDisconnectDelay != .never
+        case _ where Self.offByDefault.contains(category): return on.contains(category)
         default: return !off.contains(category)
         }
     }
@@ -79,6 +87,8 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
             } else if pumpDisconnectDelay == .never {
                 pumpDisconnectDelay = .standard
             }
+        case _ where Self.offByDefault.contains(category):
+            if on { self.on.insert(category) } else { self.on.remove(category) }
         default:
             if on { off.remove(category) } else { off.insert(category) }
         }
@@ -91,7 +101,7 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
 
     // Categories are stored by raw value so an unknown one (written by a later build, or renamed) is
     // dropped instead of failing the whole decode, which would turn every category back on unnoticed.
-    private enum CodingKeys: String, CodingKey { case pumpDisconnectDelay, off, alertWhileQuiet }
+    private enum CodingKeys: String, CodingKey { case pumpDisconnectDelay, off, on, alertWhileQuiet }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -103,6 +113,8 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         off = Set(
             raw.compactMap(NotificationBroker.Category.init(rawValue:))
                 .filter { $0.canBeTurnedOff && $0 != .pumpDisconnect })
+        let rawOn = (try? c.decodeIfPresent([String].self, forKey: .on)) ?? []
+        on = Set(rawOn.compactMap(NotificationBroker.Category.init(rawValue:)).filter(Self.offByDefault.contains))
         // A policy saved before quiet mode existed gets the default; one saved since keeps the user's choice,
         // an empty list included.
         if let quiet = (try? c.decodeIfPresent([String].self, forKey: .alertWhileQuiet)) ?? nil {
@@ -116,6 +128,7 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(pumpDisconnectDelay.rawValue, forKey: .pumpDisconnectDelay)
         try c.encode(off.map(\.rawValue).sorted(), forKey: .off)
+        try c.encode(on.map(\.rawValue).sorted(), forKey: .on)
         try c.encode(alertWhileQuiet.map(\.rawValue).sorted(), forKey: .alertWhileQuiet)
     }
 }

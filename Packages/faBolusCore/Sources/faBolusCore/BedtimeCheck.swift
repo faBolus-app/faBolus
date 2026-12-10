@@ -456,10 +456,10 @@ public enum BedtimeCheck {
         let window = historyWindow(now: now, wake: wake, calendar: calendar)
         let span = window.upperBound.timeIntervalSince(window.lowerBound)
         guard span > 0 else { return nil }
-        let chart = BasalChart(changes: inputs.deliveryChanges, from: window.lowerBound, to: window.upperBound)
-        let covered = chart.steps.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) }
+        let delivered = DeliveredBasal(changes: inputs.deliveryChanges, from: window.lowerBound, to: window.upperBound)
+        let covered = delivered.steps.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) }
         guard covered >= span * historyCoverage else { return nil }
-        let basalUnits = chart.steps.reduce(0) { $0 + $1.unitsPerHour * $1.end.timeIntervalSince($1.start) / 3600 }
+        let basalUnits = delivered.steps.reduce(0) { $0 + $1.unitsPerHour * $1.end.timeIntervalSince($1.start) / 3600 }
         let bolusUnits = inputs.boluses.filter { window.contains($0.date) }.reduce(0) { $0 + max(0, $1.units) }
         // Basal over the hours the history covers; the boluses over the whole span (a gap may hide some, so
         // this errs low only where the record does).

@@ -12,7 +12,9 @@ Tandem t:slim X2. Companion map: [`llms.txt`](llms.txt). Branches: [`BRANCHES.md
   `RemoteProtocol` (the phone↔remote protocol, version 2, with its contract files in `contract/`),
   `WatchLink` (the link to the watch, the host that answers it, and the Connect IQ adapter), `PhoneApp`
   (the app's model and wiring, and `WidgetContent`), `HueLights` (Hue lights from glucose and alerts,
-  informational only) and `faBolusDesign`.
+  informational only), `GlucoseEffects` (LoopAlgorithm's glucose, insulin and carb effect math, without
+  its dose recommendations), `MealDetection` (Loop's missed meal detection on faBolus's inputs; advice
+  only) and `faBolusDesign`.
 - `ios/` is the app target, the widget extension (widgets and the Live Activity) and the app's snapshot
   tests. The project is generated: `./scripts/generate-project.sh`.
 - `scripts/check-garmin-transport.sh` compiles the Connect IQ adapter against Garmin's iOS SDK, which

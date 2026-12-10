@@ -391,7 +391,7 @@ until the pump confirms them. No t:slim has been seen restarting its log.
 - **Why:** with Control-IQ on, the owner's pump drew no basal line at all over three hours after a
   re-pairing: it writes few Basal Rate Change records for Control-IQ's changes.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift` (`batch`, `deliveryRate`),
-  `Packages/faBolusCore/Sources/faBolusCore/BasalChart.swift`.
+  `Packages/faBolusCore/Sources/faBolusCore/DeliveredBasal.swift`.
 - **Risk:** display only. A wrong scale draws the line ten times too high or low; nothing a dose uses
   reads it.
 - **Verify:** with Control-IQ on, compare the line over a few hours with the pump's own basal graph and the
@@ -580,3 +580,61 @@ more.
   the Sleep schedules after setting one; read CGM status B during a G6 and a G7 session and compare the time
   left with t:connect's "Sensor Time Remaining"; note the battery percent at bedtime and wake over a week; and
   read form A's byte 0 during a running session.
+
+## 47. The insulin delivery profile reads
+
+- **The guess:** ProfileStatus (62), IDPSettings (64, the profile's ID) and IDPSegment (66, the ID and a
+  segment index from 0) read the active profile as pumpX2 decodes them, with IDPSegment's last byte a
+  bitmask of the fields set (1 basal, 2 carb ratio, 4 target, 8 correction factor, 16 start time). t:connect
+  sends all three to every t:slim after each ProfileStatus reply, with no API check, and Mobi on every
+  connect (smali); the T-1 sweep's op-77 for both on P1 came from requests sent with no cargo.
+- **Unverified:** that P1 (API 2.5) and P2 answer them; that a t:slim sets the status bits (a segment whose
+  bits are all clear reads as having no values, so the missed-meal check doesn't run); whether IDPSettings'
+  insulin duration is the stored one or Control-IQ's 5 h; which of the notice bits 8192 and 1048576 a t:slim
+  raises for an edit, a profile switch or a segment boundary.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+Profile.swift`.
+- **Risk:** a pump that rejects a read draws op-77 (on API 2.5 also a dropped link) and the read ends; it is
+  asked again after 30 minutes, on the next connection or from the missed-meal setting's "Try again". No
+  dose reads the profile.
+- **Verify:** on P1 and P2, read the three and compare each segment with the pump's Personal Profiles
+  screen; edit a segment on the pump and record which notice bits arrive.
+
+## 48. The pump's day for a profile segment
+
+- **The guess:** a segment's start minute is by the pump's own wall clock, so faBolus places it with the
+  measured offset between the pump's clock and the phone's (TimeSinceReset), not the phone's time zone.
+- **Where:** `InsulinDeliveryProfile.pumpMinuteOfDay(at:)` in
+  `Packages/faBolusCore/Sources/faBolusCore/InsulinDeliveryProfile.swift`.
+- **Risk:** a wrong boundary uses the next or previous segment's ISF and carb ratio for part of the missed-meal
+  lookback; the calculator snapshot's mismatch check re-reads the profile at most every 30 minutes.
+- **Verify:** with the pump's clock set an hour off the phone's, check that the profile segment the app
+  places for now matches the calculator's current carb ratio.
+
+## 49. What the history says about a bolus, for the missed-meal check
+
+- **The guess:** BolusDelivery's source 7 is a Control-IQ bolus (pumpX2's CONTROL_IQ_AUTO_BOLUS); its
+  requestedLater or type bit 2, or a Bolex record, marks a bolus extended; BolusRequestedMsg1's carb amount
+  is the grams entered with it; a CarbEntered record is a carb entry the user made, at its time; a
+  BasalRateChange or BasalDelivery rate is the rate delivered from its time on.
+- **Unverified:** whether the pump writes a CarbEntered record for carbs whose bolus was cancelled before any
+  insulin went in; whether BolusRequestedMsg1 reports 0 carbs with carb entry off.
+- **Where:** `bolusDetail(_:)` in `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift`;
+  `MissedMealCheck` in `Packages/MealDetection/Sources/MealDetection/MissedMealCheck.swift`.
+- **Risk:** a bolus taken for automatic suppresses nothing, so a meal bolused without carbs could still be
+  announced; a bolus with no detail at all is taken as one without carbs and suppresses the alert. A carb
+  entry with no insulin still counts as eaten, so the rise it explains isn't announced. No dose reads any of
+  it.
+- **Verify:** with saline, give a calculator bolus with carbs, one with carbs then cancelled at the
+  confirmation, an extended bolus and a correction, and read the records each writes.
+
+## 50. The missed-meal check's inputs on a t:slim
+
+- **The guess:** Loop's detector, run on faBolus's inputs, finds the meals Loop's would: the insulin model is
+  Loop's rapid-acting adult preset (Tandem's own curve isn't one Loop's math takes), carb entries use Loop's
+  default absorption time (Tandem keeps none), a bolus is timed at its completion record, and the profile's
+  basal rates are the scheduled basal (as Loop uses its current basal schedule).
+- **Where:** `Packages/MealDetection/Sources/MealDetection/MissedMealCheck.swift`.
+- **Risk:** advice only: a meal announced that wasn't one, or one missed. It never doses or fills a bolus by
+  itself.
+- **Verify:** compare its announcements with real meals over a few days of a user's history, carb entry on
+  and off.

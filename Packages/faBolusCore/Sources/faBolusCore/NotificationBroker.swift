@@ -51,6 +51,9 @@ public enum NotificationBroker {
         case remoteBolusRejected
         /// What the bedtime check found likely to alert overnight. Off unless the user turns a trigger on.
         case bedtimeCheck
+        /// Glucose rose as if a meal was eaten without a bolus (Loop's missed meal detection). Advisory and
+        /// off until the user turns it on.
+        case missedMeal
 
         /// The fixed interruption level. The app's own safety alerts are time-sensitive: the pump knows
         /// nothing about the phone's link, the backup CGM or the app's dose ledger, so the app is their
@@ -63,7 +66,8 @@ public enum NotificationBroker {
             // Time-sensitive comes through when the Focus allows time-sensitive notifications or faBolus.
             case .bedtimeCheck:
                 return .timeSensitive
-            case .pumpAlert, .pumpCgmAlert, .bolusDeliveryFailed, .remoteBolusRejected:
+            // A missed meal is posted at Loop's level: a standard notification with sound, not past Focus.
+            case .pumpAlert, .pumpCgmAlert, .bolusDeliveryFailed, .remoteBolusRejected, .missedMeal:
                 return .active
             }
         }
@@ -98,6 +102,7 @@ public enum NotificationBroker {
             case .bolusDeliveryFailed: return "Bolus not delivered"
             case .remoteBolusRejected: return "Remote bolus refused"
             case .bedtimeCheck: return "Bedtime check"
+            case .missedMeal: return "Possible missed meal"
             }
         }
     }

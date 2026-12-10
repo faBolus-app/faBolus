@@ -175,22 +175,27 @@ import Foundation
         }
     }
 
-    /// Every category is on by default; no category is silent out of the box.
+    /// Every category is on by default but the advisory ones the user asks for (the missed-meal alert, owner
+    /// 2026-12-10); no safety category is silent out of the box.
     @Test func everyCategoryIsOnByDefault() {
         let policy = AlertPolicy()
-        for c in C.allCases { #expect(policy.isOn(c), "\(c.rawValue) must default on") }
-        for c in C.allCases where c.deliversAsNotification {
+        #expect(AlertPolicy.offByDefault == [.missedMeal])
+        for c in C.allCases where !AlertPolicy.offByDefault.contains(c) {
+            #expect(policy.isOn(c), "\(c.rawValue) must default on")
+        }
+        for c in C.allCases where c.deliversAsNotification && !AlertPolicy.offByDefault.contains(c) {
             #expect(B.decide(msg(c), policy: policy).deliver)
         }
+        #expect(AlertPolicy.offByDefault.allSatisfy { !$0.isSafetySet })
     }
 
     /// The settings switches: every category but the bolus result and CGM loss. Changed: the bedtime check
-    /// has one too.
+    /// and the missed-meal alert have one too.
     @Test func settingsShowASwitchForEveryCategoryButTheBolusResultAndCgmLoss() {
         #expect(
             Set(AlertPolicy.switchableCategories.map(\.rawValue)) == [
                 "pumpDisconnect", "pumpConnectionUnstable", "urgentLowGlucose", "pumpAlert", "pumpCgmAlert",
-                "bolusDeliveryFailed", "remoteBolusRejected", "bedtimeCheck"
+                "bolusDeliveryFailed", "remoteBolusRejected", "bedtimeCheck", "missedMeal"
             ])
     }
 

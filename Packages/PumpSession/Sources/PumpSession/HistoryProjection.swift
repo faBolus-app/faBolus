@@ -23,6 +23,10 @@ public struct PumpHistoryBatch: Sendable {
     /// (`HistoryProjection.isNotificationRecord`): the session reads the alert lists again when it is newer
     /// than the lists it holds, because whether the pump raises a notice when one clears is unconfirmed.
     public var notificationChangedAt: Date?
+    /// What the records say about each bolus beyond its amount, by bolus ID.
+    public var bolusDetails: [BolusDetail] = []
+    /// The latest profile edit the pump logged in these records, if any: the kept profile is read again.
+    public var profileEditedAt: Date?
 
     public struct CarbEntry: Sendable, Equatable {
         public let date: Date
@@ -31,7 +35,7 @@ public struct PumpHistoryBatch: Sendable {
 
     public var isEmpty: Bool {
         glucose.isEmpty && boluses.isEmpty && carbs.isEmpty && deliveryChanges.isEmpty && events.isEmpty
-            && completedBoluses.isEmpty
+            && completedBoluses.isEmpty && bolusDetails.isEmpty && profileEditedAt == nil
     }
 }
 
@@ -87,9 +91,9 @@ enum HistoryProjection {
             if isNotificationRecord(e) { batch.notificationChangedAt = max(batch.notificationChangedAt ?? d, d) }
             switch e {
             case let m as BolusCompletedHistoryLog where m.insulinDelivered > 0:
-                batch.boluses.append(BolusMarker(date: d, units: Double(m.insulinDelivered)))
+                batch.boluses.append(BolusMarker(date: d, units: Double(m.insulinDelivered), bolusId: m.bolusId))
             case let m as BolexCompletedHistoryLog where m.insulinDelivered > 0:
-                batch.boluses.append(BolusMarker(date: d, units: Double(m.insulinDelivered)))
+                batch.boluses.append(BolusMarker(date: d, units: Double(m.insulinDelivered), bolusId: m.bolusId))
             case let m as CarbEnteredHistoryLog where m.carbs > 0:
                 batch.carbs.append(.init(date: d, grams: Double(m.carbs)))
             case let m as BasalRateChangeHistoryLog:
@@ -111,6 +115,8 @@ enum HistoryProjection {
             default:
                 break
             }
+            if let detail = bolusDetail(e) { batch.bolusDetails.append(detail) }
+            if isProfileEdit(e), batch.profileEditedAt.map({ $0 < d }) ?? true { batch.profileEditedAt = d }
             if let event = event(e, date: d) { batch.events.append(event) }
         }
         batch.events.sort { $0.date > $1.date }
@@ -140,6 +146,34 @@ enum HistoryProjection {
         default:
             return false
         }
+    }
+
+    /// What a record says about its bolus beyond the amount. Control-IQ's own boluses are BolusDelivery's
+    /// source 7 (pumpX2's CONTROL_IQ_AUTO_BOLUS, the logbook's auto-correction); a later part (requestedLater,
+    /// type bit 2) or an extended-bolus record marks it extended; the calculator request's carb amount is the
+    /// carbs entered with it (pumpX2's BolusRequestedMsg1, grams).
+    static func bolusDetail(_ e: any HistoryLogEvent) -> BolusDetail? {
+        switch e {
+        case let m as BolusDeliveryHistoryLog:
+            return BolusDetail(
+                bolusId: m.bolusID, automatic: m.bolusSource == 7,
+                extended: m.requestedLater > 0 || m.bolusTypeBitmask & 2 != 0)
+        case let m as BolusRequestedMsg1HistoryLog:
+            return BolusDetail(bolusId: m.bolusId, carbGrams: Double(max(0, m.carbAmount)))
+        case let m as BolexActivatedHistoryLog:
+            return BolusDetail(bolusId: m.bolusId, extended: true)
+        case let m as BolexCompletedHistoryLog:
+            return BolusDetail(bolusId: m.bolusId, extended: true)
+        default:
+            return nil
+        }
+    }
+
+    /// A record of an edit to a delivery profile: a segment, the profile itself, its bolus settings or the
+    /// profile list. Only that something changed is used; the segment record's values look misdecoded.
+    static func isProfileEdit(_ e: any HistoryLogEvent) -> Bool {
+        e is IdpTimeDependentSegmentHistoryLog || e is IdpActionHistoryLog || e is IdpActionMsg2HistoryLog
+            || e is IdpBolusHistoryLog || e is IdpListHistoryLog
     }
 
     /// Completed boluses among `records`.

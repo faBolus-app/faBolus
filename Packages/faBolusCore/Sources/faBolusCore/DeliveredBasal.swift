@@ -18,11 +18,12 @@ public struct DeliveryChange: Sendable, Equatable {
     }
 }
 
-/// The chart's basal line and suspended spans, as t:connect draws them: the basal rate steps at each rate
-/// change and is 0 while pumping is suspended, and each suspend runs to the next resume, or to now when
-/// none has come. Unlike t:connect, a long gap between records isn't drawn as a suspension: a gap is
-/// history not yet read, not a pump that stopped.
-public struct BasalChart: Sendable, Equatable {
+/// The basal the pump delivered over a window, from its history: the rate steps at each rate change and is
+/// 0 while pumping is suspended, and each suspend runs to the next resume, or to now when none has come. The
+/// chart draws its basal line and suspended spans from it, as t:connect draws them, and glucose models
+/// integrate its steps as delivered insulin. Unlike t:connect, a long gap between records isn't taken as a
+/// suspension: a gap is history not yet read, not a pump that stopped.
+public struct DeliveredBasal: Sendable, Equatable {
     public struct Step: Sendable, Equatable {
         public let start: Date
         public let end: Date
@@ -34,8 +35,8 @@ public struct BasalChart: Sendable, Equatable {
     /// Oldest first.
     public let suspensions: [ClosedRange<Date>]
 
-    /// The chart for `changes` between `start` and `now`. `changes` may hold changes from before `start`,
-    /// so a rate or a suspension already under way is drawn from the window's edge.
+    /// The delivered basal for `changes` between `start` and `now`. `changes` may hold changes from before
+    /// `start`, so a rate or a suspension already under way counts from the window's edge.
     public init(changes: [DeliveryChange], from start: Date, to now: Date) {
         var steps: [Step] = []
         var suspensions: [ClosedRange<Date>] = []

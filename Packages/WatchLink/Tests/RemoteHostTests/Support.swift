@@ -98,6 +98,10 @@ actor FakeServices: RemoteHostServices {
         dismissed.append(alert)
         return dismissOutcome
     }
+    var alertActions: [(id: String, action: AlertActionToken)] = []
+    func alertActionTaken(_ alert: ActiveAlert, action: AlertActionToken) async {
+        alertActions.append((alert.identifier, action))
+    }
     func refreshGlucose() async { glucoseRefreshes += 1 }
     func glucoseHistory(since: Date) async -> [faBolusCore.GlucoseReading] { history.filter { $0.date >= since } }
     func set(autoCorrection: Date?) { self.autoCorrection = autoCorrection }

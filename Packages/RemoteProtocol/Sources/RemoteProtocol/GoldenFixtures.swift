@@ -66,6 +66,18 @@ public enum GoldenFixtures {
                 dismissable: false)
         ], remoteLimitMilliunits: 10_000)
 
+    /// A status with the missed-meal alert, its Bolus and Dismiss offered and the estimate as a pre-fill (the
+    /// user turned pre-fill on).
+    public static let statusMissedMeal = StatusPayload(
+        sentAt: now, configRevision: config.revision, pumpLink: .connected,
+        glucose: Timed(GlucoseReading(mgdl: 212, trend: .up, backup: false), at: now - 60), bolusBlock: nil,
+        alerts: [
+            AlertItem(
+                id: "advice.missedMeal", title: "Possible missed meal",
+                body: "Your glucose is rising as if you ate without a bolus.", severity: .info, intent: .alert,
+                dismissable: false, actions: [.bolus, .dismiss], prefillCarbs: 35)
+        ])
+
     /// A status before anything has been read, with bolusing blocked.
     public static let statusMinimal = StatusPayload(
         sentAt: now, configRevision: config.revision, pumpLink: .connecting, bolusBlock: .pumpNotConnected)
@@ -124,6 +136,7 @@ public enum GoldenFixtures {
     public static let fixtures: [Fixture] = [
         v2("status", .status(status)),
         v2("status-minimal", .status(statusMinimal)),
+        v2("status-missed-meal", .status(statusMissedMeal)),
         v2("status-delivering", .status(statusDelivering)),
         v2("status-glucose-caution", .status(statusGlucoseCaution)),
         v2("status-carbs-off", .status(statusCarbsOff)),
@@ -242,6 +255,15 @@ public enum GoldenFixtures {
                     includeStaleGlucose: false))),
         v2("cancel", .cancel(CancelPayload(requestId: "1793534399-11-121000", bolusRequestId: "1793534390-7-118220"))),
         v2("dismiss", .dismiss(DismissPayload(requestId: "1793534395-r3-119001", alertId: "pump.alert.2"))),
+        // The missed-meal alert's actions, answered on the watch. Neither doses.
+        v2(
+            "alertAction-bolus",
+            .alertAction(
+                AlertActionPayload(requestId: "1793534395-r5-119100", alertId: "advice.missedMeal", action: .bolus))),
+        v2(
+            "alertAction-dismiss",
+            .alertAction(
+                AlertActionPayload(requestId: "1793534395-r6-119200", alertId: "advice.missedMeal", action: .dismiss))),
         // What the old apps send, so each side can test meeting one.
         Fixture(
             name: "v1-statusRead-from-watch",

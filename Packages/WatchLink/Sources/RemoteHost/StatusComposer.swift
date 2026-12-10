@@ -13,6 +13,8 @@ public struct StatusInputs: Sendable {
     public var bolusBlock: BolusBlock?
     /// The alerts the phone holds and has announced (`AlertSnapshot.active`).
     public var alerts: [ActiveAlert]
+    /// What the missed-meal alert's Bolus starts the watch's bolus entry with; nil is an empty entry.
+    public var missedMealPrefill: BolusPrefill?
     /// When Control-IQ last gave an automatic correction, from the pump's history; `nil` when none is known.
     public var lastAutoCorrection: Date?
     /// The newest bolus of the pump's history the phone holds; the Last bolus is the newer of it and the
@@ -25,8 +27,9 @@ public struct StatusInputs: Sendable {
     public init(
         pump: PumpState, glucoseProvenance: GlucoseProvenance, access: AccessPolicy.AccessContext,
         bolusBlock: BolusBlock?, alerts: [ActiveAlert], lastAutoCorrection: Date?, historyBolus: RecordedBolus? = nil,
-        configRevision: String, remoteSizeLimitUnits: Double?, now: Date
+        configRevision: String, remoteSizeLimitUnits: Double?, now: Date, missedMealPrefill: BolusPrefill? = nil
     ) {
+        self.missedMealPrefill = missedMealPrefill
         self.pump = pump
         self.glucoseProvenance = glucoseProvenance
         self.access = access
@@ -153,13 +156,13 @@ public enum StatusComposer {
             basal: basal, lastBolusMilliunits: lastBolus, calculator: calculator, controlIQ: controlIQ,
             maxBasalMilliunitsPerHour: maxBasal, cgmSession: cgmSession, lastAutoCorrectionAt: autoCorrection,
             bolusBlock: refusal.map(blockToken), activeBolus: active,
-            alerts: alertItems(inputs.alerts),
+            alerts: alertItems(inputs.alerts, missedMealPrefill: inputs.missedMealPrefill),
             remoteLimitMilliunits: inputs.remoteSizeLimitUnits.flatMap(milliunits))
     }
 
     /// The alerts the watch mirrors, most severe first, as many as a message carries. One the user turned
     /// off on the phone isn't in the list at all.
-    static func alertItems(_ alerts: [ActiveAlert]) -> [AlertItem] {
+    static func alertItems(_ alerts: [ActiveAlert], missedMealPrefill: BolusPrefill? = nil) -> [AlertItem] {
         let items = alerts.compactMap { alert -> AlertItem? in
             let intent: WatchIntentToken
             switch alert.watchIntent {
@@ -169,12 +172,25 @@ public enum StatusComposer {
             }
             // The watch clears only what's `.available`: a pump not yet known is the phone's to try.
             let dismissable = alert.pumpAlert?.remoteClearOffered ?? false
+            // The missed-meal alert is answered on the watch as on the phone (owner: every prompt answerable
+            // from the watch): Bolus opens the watch's own bolus entry, Dismiss sets it aside.
+            let missedMeal = alert.category == .missedMeal
+            var prefillCarbs: Int?
+            var prefillFood: Int?
+            if missedMeal {
+                switch missedMealPrefill {
+                case .carbs(let grams): prefillCarbs = min(Int(grams.rounded()), WireLimits.maxCarbsGrams)
+                case .foodUnits(let units): prefillFood = min(Int((units * 1000).rounded()), WireLimits.maxMilliunits)
+                case nil: break
+                }
+            }
             return AlertItem(
                 id: wireId(alert.identifier),
                 title: truncated(alert.title, WireLimits.maxTitleLength),
                 body: truncated(alert.watchBody ?? alert.body, WireLimits.maxTextLength),
                 severity: severityToken(alert.severity),
-                intent: intent, dismissable: dismissable)
+                intent: intent, dismissable: dismissable, actions: missedMeal ? [.bolus, .dismiss] : [],
+                prefillCarbs: prefillCarbs, prefillFoodMilliunits: prefillFood)
         }
         let ranked = items.enumerated().sorted {
             let a = rank($0.element.severity)

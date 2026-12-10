@@ -106,7 +106,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         [.banner, .list, .sound]
     }
 
-    /// "Clear" on a pump alert's notification clears it on the pump.
+    /// "Clear" on a pump alert's notification clears it on the pump. The missed-meal notice's "Bolus" (or a tap)
+    /// opens the bolus screen and "Dismiss" (or a swipe) sets it aside; either withdraws it from the watch too.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     )
@@ -114,6 +115,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     {
         let action = response.actionIdentifier
         let info = response.notification.request.content.userInfo
+        let category = response.notification.request.content.categoryIdentifier
+        if let answer = AlertNotificationCategories.missedMealResponse(
+            actionIdentifier: action, categoryIdentifier: category)
+        {
+            guard let model = await MainActor.run(body: { [weak self] in self?.model }) else { return }
+            await model.missedMealAddressed(openBolus: answer == .bolus)
+            return
+        }
         guard let alert = AlertNotificationCategories.pumpAlertToClear(actionIdentifier: action, userInfo: info) else {
             return
         }
