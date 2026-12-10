@@ -18,13 +18,27 @@ import Testing
     func compose(
         _ pump: PumpState, block: BolusBlock? = nil, alerts: [ActiveAlert] = [],
         access: AccessPolicy.AccessContext = access, provenance: GlucoseProvenance = .pump,
-        autoCorrection: Date? = nil
+        autoCorrection: Date? = nil, historyBolus: BolusMarker? = nil
     ) -> StatusPayload {
         StatusComposer.compose(
             StatusInputs(
                 pump: pump, glucoseProvenance: provenance, access: access, bolusBlock: block, alerts: alerts,
-                lastAutoCorrection: autoCorrection, configRevision: "0123456789abcdef", remoteSizeLimitUnits: 5,
-                now: Self.now))
+                lastAutoCorrection: autoCorrection, historyBolus: historyBolus, configRevision: "0123456789abcdef",
+                remoteSizeLimitUnits: 5, now: Self.now))
+    }
+
+    /// The watch's Last bolus is the newer of the pump's status and its history, so a bolus given on the
+    /// pump's own screen shows.
+    @Test func theLastBolusIsTheNewerOfStatusAndHistory() {
+        var pump = PumpState()
+        let phone = DoseEntry(startDate: Self.now.addingTimeInterval(-3 * 3600), programmedUnits: 2, deliveredUnits: 2)
+        pump.lastBolus = Observed(phone, measuredAt: phone.startDate, receivedAt: Self.now)
+        let fromPump = BolusMarker(date: Self.now.addingTimeInterval(-600), units: 1.25)
+        let status = compose(pump, historyBolus: fromPump)
+        #expect(status.lastBolusMilliunits?.value == 1250)
+        #expect(status.lastBolusMilliunits?.at == Int(Self.now.addingTimeInterval(-600).timeIntervalSince1970))
+        #expect(compose(pump).lastBolusMilliunits?.value == 2000)
+        #expect(compose(PumpState(), historyBolus: fromPump).lastBolusMilliunits?.value == 1250)
     }
 
     var connected: PumpState {

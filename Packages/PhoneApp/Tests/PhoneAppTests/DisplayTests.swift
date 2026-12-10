@@ -149,6 +149,18 @@ import faBolusCore
 
     /// Control-IQ and the CGM session come with the 10-minute settings reads: with the shortest pump-status
     /// window they stay current between reads, and the reservoir doesn't.
+    /// The pill shows a bolus given on the pump's own screen once its history is synced.
+    @Test func theLastBolusPillTakesTheNewerOfStatusAndHistory() {
+        var s = PumpState()
+        let phone = DoseEntry(startDate: now.addingTimeInterval(-3 * 3600), programmedUnits: 2, deliveredUnits: 2)
+        s.lastBolus = at(phone, age: 3 * 3600)
+        let pill = PumpDisplay(
+            pump: s, freshness: .standard, unit: .mgdl, showUnitLabels: false, lastAutoCorrection: nil,
+            historyBolus: BolusMarker(date: now.addingTimeInterval(-600), units: 1), now: now)
+        #expect(pill.lastBolus.text == "1.00 U · 10 min ago")
+        #expect(display { $0.lastBolus = at(phone, age: 3 * 3600) }.lastBolus.text == "2.00 U · 3 h ago")
+    }
+
     @Test func controlIQAndTheSessionAgeOnTheSettingsReads() {
         var s = PumpState()
         s.controlIQ = at(ControlIQStatus(isEnabled: true, activity: .sleep), age: 8 * 60)

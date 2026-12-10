@@ -500,3 +500,19 @@ more.
   hours, which costs the pump's battery; no dose depends on it.
 - **Verify:** with saline, start an extended bolus on the pump and record CurrentBolusStatus through it.
   If it stays active, limit the faster reads to a normal bolus's length or to boluses the phone tracks.
+
+## 44. Whether Control-IQ's automatic boluses are in the last bolus
+
+- **The guess:** the last bolus shown on the dashboard, the Live Activity, the watch and in Siri is the
+  newer of the pump's LastBolusStatus (read after a bolus the phone delivered) and the newest Bolus Completed
+  record in the pump's history (`LastBolus`). A Bolus Completed record carries a bolus ID but no source.
+  pumpx2's Bolus Delivery record does carry one, and source 7 is a Control-IQ automatic bolus.
+- **Unverified:** whether a t:slim writes a Bolus Completed record for a Control-IQ automatic bolus. If it
+  does, the last bolus can be an automatic one rather than the last one a person gave.
+- **Where:** `Packages/faBolusCore/Sources/faBolusCore/LastBolus.swift`, fed from `HistoryProjection`'s
+  bolus markers in `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift`.
+- **Risk:** display only; no dose reads it. Someone could take an automatic correction for their own last
+  bolus, or the reverse.
+- **Verify:** on a pump with Control-IQ on, after an automatic correction, read the history and look for a
+  Bolus Completed record whose bolus ID matches a Bolus Delivery record with source 7. If there is one, mark
+  automatic boluses (by joining the two records on the bolus ID) and say so where the last bolus is shown.
