@@ -38,6 +38,9 @@ actor FakeServices: RemoteHostServices {
     var glucoseRefreshes = 0
 
     func set(state: PumpState) { self.state = state }
+    /// Holds the next compose until the test opens it.
+    var composeGate: Gate?
+    func set(composeGate: Gate?) { self.composeGate = composeGate }
     func set(decision: RemoteDoseDecision, delivery: DeliveryResult? = nil, delay: Duration = .zero) {
         self.decision = decision
         self.delivery = delivery
@@ -71,6 +74,10 @@ actor FakeServices: RemoteHostServices {
     ) async -> RemoteDoseDecision {
         composed.append(request)
         if composeDelay != .zero { try? await Task.sleep(for: composeDelay) }
+        if let gate = composeGate {
+            composeGate = nil
+            await gate.wait()
+        }
         return decision
     }
     func deliver(_ dose: ComposedDose) async -> DeliveryResult {
@@ -101,8 +108,20 @@ actor FakeServices: RemoteHostServices {
     /// How long a refusal lookup takes, so a request can arrive while one is under way.
     var refusalLookupDelay: Duration = .zero
     func set(refusalLookupDelay: Duration) { self.refusalLookupDelay = refusalLookupDelay }
+    /// Holds the next refusal lookup until the test opens it.
+    var refusalLookupGate: Gate?
+    func set(refusalLookupGate: Gate?) { self.refusalLookupGate = refusalLookupGate }
+    /// Refusal lookups begun, and those answered.
+    var refusalLookups = 0
+    var refusalLookupsAnswered = 0
     func ledgerRefusal(_ key: RemoteBolusLedger.Key) async -> RemoteBolusLedger.RemoteRefusal? {
+        refusalLookups += 1
+        defer { refusalLookupsAnswered += 1 }
         if refusalLookupDelay != .zero { try? await Task.sleep(for: refusalLookupDelay) }
+        if let gate = refusalLookupGate {
+            refusalLookupGate = nil
+            await gate.wait()
+        }
         return await refusalLedger.ledger.remoteRefusal(key)
     }
     func recordRefusal(_ key: RemoteBolusLedger.Key, reason: String, confirmations: [DoseConfirmation.Kind]) async {
@@ -205,6 +224,37 @@ struct HostRig {
     /// Lets the host's tasks and the link's completions run.
     func settle() async {
         for _ in 0..<200 { await Task.yield() }
+    }
+
+    /// Waits until `condition` holds, up to 5 s, for a step the test can see the end of only by its effect.
+    /// Not a fixed time, so a loaded machine only makes it slower.
+    func wait(until condition: @MainActor () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation)
+        async
+    {
+        for _ in 0..<500 {
+            if await condition() { return }
+            try? await Task.sleep(for: .milliseconds(10))
+            await settle()
+        }
+        Issue.record("timed out waiting", sourceLocation: sourceLocation)
+    }
+}
+
+/// Holds a scripted service call until the test opens it, so a test sets the order of overlapping requests
+/// rather than racing timers.
+actor Gate {
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        guard !isOpen else { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        for waiter in waiters { waiter.resume() }
+        waiters = []
     }
 }
 
