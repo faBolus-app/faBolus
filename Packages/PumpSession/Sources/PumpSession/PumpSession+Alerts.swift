@@ -122,8 +122,8 @@ extension PumpSession {
             return .cleared
         }
         if let unit = identity?.unit {
-            // Alerts have no routine read, and one the pump keeps raises no new notice: the alerts are read
-            // again once the settle has passed (`schedule`).
+            // One the pump keeps raises no new notice, and the read with the status can be minutes off: the
+            // alerts are read again once the settle has passed (`schedule`).
             pendingTrial = PendingRemoteClearTrial(
                 unit: unit, kind: alert.kind, id: alert.id, decideAfter: uptime().addingTimeInterval(Self.trialSettle))
         }
@@ -165,7 +165,7 @@ extension PumpSession {
         }
     }
 
-    private static func statusRead(for kind: PumpAlertKind) -> any TandemMessages.Message {
+    static func statusRead(for kind: PumpAlertKind) -> any TandemMessages.Message {
         switch kind {
         case .alert: return AlertStatusRequest()
         case .alarm: return AlarmStatusRequest()

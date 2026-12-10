@@ -217,6 +217,7 @@ extension PumpSession {
                 return
             }
             let batch = HistoryProjection.batch(records, anchor: anchor, now: clock())
+            notificationRecordsSeen(newest: batch.notificationChangedAt)
             if let historySink, !batch.isEmpty {
                 do { try await historySink.record(batch) } catch {
                     setHistorySync(.error("History couldn't be saved on this phone."))
@@ -253,6 +254,24 @@ extension PumpSession {
         if !unanswered { emptySyncRetries = 0 }
         finishSync(savedRecords: saved)
     }
+
+    /// The pump's log holds a notification raised, cleared, acknowledged or dismissed on this connection: its
+    /// alert lists are read again now. Whether the pump raises a notice when a notification clears is
+    /// unconfirmed (`docs/UNVERIFIED-GUESSES.md`), and alerts are on no timer, so without this a clear on the
+    /// pump could stay on the phone, the watch and the Live Activity until the next notice. The log is synced
+    /// every minute anyway, so this costs no exchange unless such a record came. One from before this
+    /// connection is already in the lists read on connecting; the allowance covers the pump's clock and the
+    /// phone's disagreeing by a little.
+    func notificationRecordsSeen(newest: Date?) {
+        guard let newest, let connectedAt else { return }
+        let connectedOnClock = clock().addingTimeInterval(-uptime().timeIntervalSince(connectedAt))
+        guard newest >= connectedOnClock.addingTimeInterval(-Self.notificationRecordAllowance) else { return }
+        let now = uptime()
+        if due[.alerts].map({ $0 > now }) ?? true { due[.alerts] = now }
+    }
+
+    /// How much older than the connection a notification record may be and still have the alerts read again.
+    static let notificationRecordAllowance: TimeInterval = 2 * 60
 
     /// A read the sync needed failed. A drop pauses the sync, and the next connection carries on: the failed
     /// request can come back before the session hears of the drop, so its own result says so too.

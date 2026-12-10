@@ -332,8 +332,10 @@ that worked.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+Reads.swift` (`NoticeReads`);
   `Packages/PumpSession/Sources/PumpSession/PumpSession.swift` (`qualifyingEvents`).
 - **Risk:** low for a dose, which reads its own inputs fresh. As in Mobi and t:connect, alerts are read on
-  no timer (only on connecting, a notice, a dismiss, and every 15 s while a bolus goes), so a missed alert
-  notice leaves a pump alert off the phone until the next alert read; the pump still sounds it. Status is
+  no timer (only on connecting, a notice, a dismiss, the foreground, a notification record in the pump's
+  log, and every 15 s while a bolus goes; the kinds showing are read with the status, guess 45), so a missed
+  alert notice leaves a pump alert off the phone until the next alert read, about a minute when the log
+  sync brings its record; the pump still sounds it. Status is
   read every 4 minutes (every minute while a bolus goes), and history after a bolus, basal, extended
   bolus, BG, CGM, clock, suspend or resume notice (Mobi's list, plus suspend and resume) and every minute,
   as Mobi's refresh does. Every read is an exchange the pump's battery pays for.
@@ -516,3 +518,32 @@ more.
 - **Verify:** on a pump with Control-IQ on, after an automatic correction, read the history and look for a
   Bolus Completed record whose bolus ID matches a Bolus Delivery record with source 7. If there is one, mark
   automatic boluses (by joining the two records on the bolus ID) and say so where the last bolus is shown.
+
+## 45. Whether a notification clearing on the pump raises its bit
+
+- **The guess:** none is made. Clearing an alert, alarm, reminder, CGM alert or malfunction on the pump (the
+  user dismissing it there, or its condition ending) may raise its qualifying-event bit, as raising one is
+  assumed to (guess 30). Tandem's apps are built as if it does: t:connect 2.13.0 and Mobi 3.5.4 read the
+  status a bit names, compare it with what they hold and cancel the phone notification of each one gone
+  (Mobi records it as cleared), and read alert status on no timer, so without the bit their cards would
+  stay until a reconnect or a pull to refresh. Neither says so, and pumpX2 names no bit for a clear. The
+  pump's log records each clear (Alert Cleared 26, Alarm Cleared 28, Reminder Dismissed 29, the CGM alert
+  clears, and each acknowledgement), but only when the phone asks for it; neither Tandem app reads alerts
+  from it.
+- **What faBolus does:** it reads a kind's status on its bit, as Tandem's apps do, and adds three reads
+  that hold without the bit: the alert lists when a synced page of the log (every minute, as Mobi syncs)
+  holds a notification record from this connection, the kinds showing with the status every 4 minutes
+  while one shows, and all of them on coming to the foreground. Nothing is read on a timer while none
+  shows. A clear from the phone or a remote reads the lists again at the session's next tick, seconds after the
+  pump confirms it.
+- **Where:** `notificationRecordsSeen` in
+  `Packages/PumpSession/Sources/PumpSession/PumpSession+History.swift`, `readShowingAlerts` in
+  `PumpSession+Reads.swift`, `setAppActive` in `PumpSession.swift`, `isNotificationRecord` in
+  `HistoryProjection.swift`.
+- **Risk:** without the bit, a notification cleared on the pump stays on the phone, the watch and the Live
+  Activity for about a minute (the log sync), at most 4 minutes (the status read) while the phone is
+  connected; with no connection it stays until the phone reconnects, which reads every list. Showing an
+  alert after it cleared fails safe. The added reads are a few exchanges an hour while an alert shows.
+- **Verify:** with saline, raise an alert, an alarm and a reminder, clear each on the pump, and record the
+  notices and how soon the phone's list follows. If each clear brings its bit, the status-read and log
+  backstops can go.

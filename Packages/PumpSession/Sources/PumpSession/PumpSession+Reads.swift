@@ -258,7 +258,8 @@ extension PumpSession {
     private var bolusUnderway: Bool { delivery != nil || tracked != nil || activeBolusThisConnection != nil }
 
     /// How long after a read the group is read again, if on a timer at all. Alerts aren't: their notices
-    /// bring them (on connecting, a dismiss and a bolus read them too).
+    /// bring them (on connecting, a dismiss, a bolus, the foreground and a notification in the pump's log
+    /// read them too, and the kinds showing are read with the status: `readShowingAlerts`).
     private func routineInterval(_ group: ReadGroup) -> TimeInterval? {
         switch group {
         case .essential, .status: config.statusInterval
@@ -291,6 +292,23 @@ extension PumpSession {
         {
             // A read this pump's class is suspected of rejecting goes last, after everything else.
             enqueue([read], priority: isSuspected(read) ? .probe : group.priority)
+        }
+        if group == .status { readShowingAlerts(now: now) }
+    }
+
+    /// With the status reads, the lists of the notifications the phone holds showing are read again, so one
+    /// cleared on the pump goes from the phone, the watch and the Live Activity within the status interval,
+    /// even if the pump raises no notice for a clear and its log isn't synced (`notificationRecordsSeen`).
+    /// Only the kinds showing: a new notification comes with its notice or its record in the log, and
+    /// nothing is read while none shows. Malfunctions are among the status reads already.
+    func readShowingAlerts(now: Uptime) {
+        let showing = Set((state.alerts?.value ?? []).filter { !$0.isMalfunction }.map(\.kind))
+        for kind in PumpAlertKind.allCases where showing.contains(kind) {
+            let read = Self.statusRead(for: kind)
+            guard !queue.contains(where: { MessageKey($0.message) == MessageKey(read) }),
+                !restingAfterNoAnswer(read, now: now)
+            else { continue }
+            enqueue([read], priority: isSuspected(read) ? .probe : .alerts)
         }
     }
 }

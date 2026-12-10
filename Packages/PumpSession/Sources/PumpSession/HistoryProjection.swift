@@ -19,6 +19,10 @@ public struct PumpHistoryBatch: Sendable {
     /// The completed boluses among the records held, by bolus ID, so an unknown outcome can be settled from
     /// them later without searching the pump's log again.
     public var completedBoluses: [HistoryBolus] = []
+    /// The newest record of a pump notification raised, cleared, acknowledged, dismissed or snoozed
+    /// (`HistoryProjection.isNotificationRecord`): the session reads the alert lists again when it is newer
+    /// than the lists it holds, because whether the pump raises a notice when one clears is unconfirmed.
+    public var notificationChangedAt: Date?
 
     public struct CarbEntry: Sendable, Equatable {
         public let date: Date
@@ -80,6 +84,7 @@ enum HistoryProjection {
             guard let d = date(e.pumpTimeSec) else { continue }
             batch.sequences.insert(e.sequenceNum)
             if let completed = completedBolus(e) { batch.completedBoluses.append(completed) }
+            if isNotificationRecord(e) { batch.notificationChangedAt = max(batch.notificationChangedAt ?? d, d) }
             switch e {
             case let m as BolusCompletedHistoryLog where m.insulinDelivered > 0:
                 batch.boluses.append(BolusMarker(date: d, units: Double(m.insulinDelivered)))
@@ -118,6 +123,23 @@ enum HistoryProjection {
     static func deliveryRate(_ m: BasalDeliveryHistoryLog) -> Double? {
         guard (1...4).contains(m.commandedRateSource), m.commandedRate != 0xFFFF else { return nil }
         return Double(m.commandedRate) / 1000
+    }
+
+    /// A record of a pump notification raised, cleared, acknowledged, dismissed or snoozed, of any kind: an
+    /// alert, alarm, reminder, CGM alert or malfunction (pumpX2's history log types).
+    static func isNotificationRecord(_ event: any HistoryLogEvent) -> Bool {
+        switch event {
+        case is AlertActivatedHistoryLog, is AlertClearedHistoryLog, is AlertAckHistoryLog,
+            is AlarmActivatedHistoryLog, is AlarmClearedHistoryLog, is AlarmAckHistoryLog,
+            is ReminderActivatedHistoryLog, is ReminderDismissedHistoryLog, is ReminderSnoozedHistoryLog,
+            is CgmAlertActivatedHistoryLog, is CgmAlertActivatedDexHistoryLog, is CgmAlertActivatedFsl2HistoryLog,
+            is CgmAlertClearedHistoryLog, is CgmAlertClearedDexHistoryLog, is CgmAlertClearedFsl2HistoryLog,
+            is CgmAlertAckHistoryLog, is CgmAlertAckDexHistoryLog, is MalfunctionHistoryLog,
+            is MalfunctionAckHistoryLog, is DismissNotificationResponseHistoryLog:
+            return true
+        default:
+            return false
+        }
     }
 
     /// Completed boluses among `records`.
