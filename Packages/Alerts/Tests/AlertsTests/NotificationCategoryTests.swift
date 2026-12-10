@@ -59,6 +59,13 @@ import UserNotifications
         for category in registered {
             if category.identifier == AlertNotificationCategories.dismissablePumpAlert {
                 #expect(category.actions.map(\.identifier) == [AlertNotificationCategories.clearAction])
+            } else if category.identifier == NotificationBroker.Category.missedMeal.rawValue {
+                // Advice, not an alarm: Bolus opens the bolus screen and Dismiss addresses it.
+                #expect(
+                    category.actions.map(\.identifier) == [
+                        AlertNotificationCategories.missedMealBolusAction,
+                        AlertNotificationCategories.missedMealDismissAction
+                    ])
             } else {
                 #expect(category.actions.isEmpty, "\(category.identifier) must carry no action")
             }

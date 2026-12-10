@@ -103,7 +103,7 @@ struct GlucoseChartView: View {
 
     /// The basal lane below the glucose area, worked out once per drawing.
     private struct BasalLane {
-        let chart: BasalChart
+        let chart: DeliveredBasal
         /// In the glucose scale's units: a fifth of the glucose area, or 0 when the lane isn't drawn. The
         /// chart grows by as much, so the glucose area keeps its size.
         let height: Double
@@ -117,7 +117,7 @@ struct GlucoseChartView: View {
 
     /// Drawn only when shown and there is something to draw: an empty lane would label a scale with no data.
     private var basalLane: BasalLane {
-        let chart = BasalChart(changes: deliveryChanges, from: start, to: now)
+        let chart = DeliveredBasal(changes: deliveryChanges, from: start, to: now)
         let drawn = showBasal && !(chart.steps.isEmpty && chart.suspensions.isEmpty)
         let height = drawn ? Double(ceiling - floor) * 0.2 : 0
         return BasalLane(

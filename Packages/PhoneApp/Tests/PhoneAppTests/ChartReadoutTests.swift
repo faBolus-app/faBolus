@@ -52,7 +52,7 @@ import faBolusCore
     /// With the basal lane shown, the readout gives the rate at the touched time, or that pumping was
     /// suspended, or no value before the first known rate; without it, no basal at all.
     @Test func theBasalRateAtTheTouchedTime() {
-        let chart = BasalChart(
+        let chart = DeliveredBasal(
             changes: [
                 DeliveryChange(date: t0.addingTimeInterval(600), kind: .basalRate, unitsPerHour: 0.8),
                 DeliveryChange(date: t0.addingTimeInterval(1800), kind: .suspended),

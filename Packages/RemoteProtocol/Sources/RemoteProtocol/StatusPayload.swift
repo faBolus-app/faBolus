@@ -115,8 +115,16 @@ public struct AlertItem: Sendable, Hashable {
     public var intent: WatchIntentToken
     /// A pump alert the pump may let a remote dismiss.
     public var dismissable: Bool
+    /// What the remote may offer on it, answered with `alertAction` (the missed-meal alert's Bolus and
+    /// Dismiss). Absent is none.
+    public var actions: [AlertActionToken]
+    /// Carbs (grams) or food units (milliunits, with carbs off) the remote's bolus entry starts with when it
+    /// answers Bolus, only when the user turned pre-fill on. Absent is an empty entry.
+    public var prefillCarbs: Int?
+    public var prefillFoodMilliunits: Int?
     public init(
-        id: String, title: String, body: String, severity: SeverityToken, intent: WatchIntentToken, dismissable: Bool
+        id: String, title: String, body: String, severity: SeverityToken, intent: WatchIntentToken, dismissable: Bool,
+        actions: [AlertActionToken] = [], prefillCarbs: Int? = nil, prefillFoodMilliunits: Int? = nil
     ) {
         self.id = id
         self.title = title
@@ -124,6 +132,9 @@ public struct AlertItem: Sendable, Hashable {
         self.severity = severity
         self.intent = intent
         self.dismissable = dismissable
+        self.actions = actions
+        self.prefillCarbs = prefillCarbs
+        self.prefillFoodMilliunits = prefillFoodMilliunits
     }
 }
 
@@ -398,6 +409,9 @@ extension AlertItem {
         w.set("severity", severity.rawValue)
         w.set("intent", intent.rawValue)
         w.set("dismissable", dismissable)
+        if !actions.isEmpty { w.set("actions", strings: actions.map(\.rawValue)) }
+        w.set("prefillCarbs", prefillCarbs)
+        w.set("prefillFoodMU", prefillFoodMilliunits)
         return w.value
     }
 
@@ -409,5 +423,8 @@ extension AlertItem {
         severity = try r.token("severity", as: SeverityToken.self)
         intent = try r.token("intent", as: WatchIntentToken.self)
         dismissable = try r.bool("dismissable")
+        actions = try r.optionalTokenArray("actions", as: AlertActionToken.self)
+        prefillCarbs = try r.optionalInt("prefillCarbs", in: 0...WireLimits.maxCarbsGrams)
+        prefillFoodMilliunits = try r.optionalInt("prefillFoodMU", in: WireLimits.milliunits)
     }
 }

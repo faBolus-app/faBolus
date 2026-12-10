@@ -74,7 +74,7 @@ two clocks needn't agree. A value that hasn't been read, or whose time can't be 
 | `cgmSession` | `startedAt` and `lastCalibrationAt` (epoch seconds, each absent when the pump reports it unset), `at`; sent only while a CGM session runs |
 | `lastAutoCorrection` | `at`: when Control-IQ last gave an automatic correction bolus, from the pump's history; absent when none is known |
 | `bolus` | `canBolus`; `blockReason` when it's false; `active` (the bolus the pump is delivering, from any surface: `requestedMU`, `deliveredMU`, `startedAt`); `remoteLimitMU` when set |
-| `alerts` | what the phone holds and has announced, most severe first: `id`, `title`, `body`, `severity` (`info`, `warning`, `critical`), `intent` (`quiet`, `alert`: shown, with or without vibration), `dismissable` (the remote may offer to clear it on the pump: true only once this pump is known to act on a remote clear, so a remote never makes the first try) |
+| `alerts` | what the phone holds and has announced, most severe first: `id`, `title`, `body`, `severity` (`info`, `warning`, `critical`), `intent` (`quiet`, `alert`: shown, with or without vibration), `dismissable` (the remote may offer to clear it on the pump: true only once this pump is known to act on a remote clear, so a remote never makes the first try), `actions` (what the remote may offer on it, answered with `alertAction`: `bolus`, `dismiss`; absent is none; the missed-meal alert offers both), `prefillCarbs` or `prefillFoodMU` (with `bolus` offered and pre-fill turned on in the phone's settings: what the remote's bolus entry starts with, grams, or the food's insulin with carbs off; absent is an empty entry) |
 
 `blockReason` is one of `pumpNotConnected`, `bolusInProgress`, `cartridgeNotReady`, `readOnly`,
 `watchBolusOff`, `pumpCannotBolus`, `outcomeUnknown`, `deliveryLocked`. A remote shows a reason it doesn't
@@ -123,6 +123,12 @@ arrive. A remote stops waiting once the request would be refused as too old.
 | `bolus` | `requestId`, `sentAt` (when the user confirmed, by the remote's clock), `mode` (`units` with `mU`, or `carbs` with `estimateMU` and either `carbsG` or, with carbs off on the pump, `foodMU`, the insulin for the food), `glucoseMgdl` (the reading the estimate used, or the one the user declined to correct from), `includeStaleGlucose`, `confirmed` (absent when none), `declineCorrection` (absent is false) |
 | `cancel` | `requestId`, `bolusRequestId` (when the remote started the bolus) |
 | `dismiss` | `requestId`, `alertId` |
+| `alertAction` | `requestId`, `alertId`, `action` (`bolus` or `dismiss`, one of the alert's `actions`) |
+
+An `alertAction` has no reply. Either action addresses the alert: the phone withdraws it from itself and every
+remote, and the next status no longer lists it. Neither doses: after `bolus` the remote opens its own bolus
+entry (with the alert's pre-fill, when it carries one), and the bolus goes through the same confirmation and
+request as any other.
 
 A bolus request may be sent again with the same `requestId` and `sentAt` until any outcome arrives; the
 phone answers a repeat from its ledger and never delivers a request twice. It refuses a request sent more

@@ -18,18 +18,19 @@ public enum RemoteMessage: Sendable, Hashable {
     case bolus(BolusRequestPayload)
     case cancel(CancelPayload)
     case dismiss(DismissPayload)
+    case alertAction(AlertActionPayload)
 
     public static let version = 2
 
     public enum Kind: String, Sendable, Hashable, CaseIterable {
         case status, config, history, bolusOutcome, dismissResult, incompatible
-        case poll, bolus, cancel, dismiss
+        case poll, bolus, cancel, dismiss, alertAction
 
         /// Sent by the phone; otherwise by the remote.
         public var fromPhone: Bool {
             switch self {
             case .status, .config, .history, .bolusOutcome, .dismissResult, .incompatible: return true
-            case .poll, .bolus, .cancel, .dismiss: return false
+            case .poll, .bolus, .cancel, .dismiss, .alertAction: return false
             }
         }
     }
@@ -46,6 +47,7 @@ public enum RemoteMessage: Sendable, Hashable {
         case .bolus: return .bolus
         case .cancel: return .cancel
         case .dismiss: return .dismiss
+        case .alertAction: return .alertAction
         }
     }
 
@@ -62,6 +64,7 @@ public enum RemoteMessage: Sendable, Hashable {
         case .bolus(let p): payload = p.wire
         case .cancel(let p): payload = p.wire
         case .dismiss(let p): payload = p.wire
+        case .alertAction(let p): payload = p.wire
         }
         return .object(["version": .int(Self.version), "kind": .string(kind.rawValue), "payload": payload])
     }
@@ -115,6 +118,7 @@ public enum RemoteMessage: Sendable, Hashable {
         case .bolus: return .bolus(try BolusRequestPayload(wire: payload))
         case .cancel: return .cancel(try CancelPayload(wire: payload))
         case .dismiss: return .dismiss(try DismissPayload(wire: payload))
+        case .alertAction: return .alertAction(try AlertActionPayload(wire: payload))
         }
     }
 }

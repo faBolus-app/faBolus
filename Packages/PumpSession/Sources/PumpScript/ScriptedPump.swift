@@ -54,6 +54,8 @@ public final class ScriptedPump {
     public var charging = false
     public var carbRatioMilli: UInt32 = 10_000
     public var correctionFactor = 40
+    /// The insulin delivery profiles, slot 0 the active one. Each segment's fields all set unless `unset` says.
+    public var profiles: [ScriptedProfile] = [ScriptedProfile()]
     public var targetMgdl = 110
     public var maxBolusMilliunits = 25_000
     /// The IOB the calculator reply itself reports (op-115).
@@ -963,6 +965,24 @@ public final class ScriptedTransport: LinkTransport {
             default: pump.cgmAlertBitmap &= ~(1 << UInt64(id))
             }
             return DismissNotificationResponse(cargo: [0])
+        case (.currentStatus, ProfileStatusRequest.props.opCode):
+            let slots = (0..<6).map { $0 < pump.profiles.count ? UInt8(pump.profiles[$0].id) : 0xFF }
+            return ProfileStatusResponse(cargo: [UInt8(pump.profiles.count)] + slots + [0])
+        case (.currentStatus, IDPSettingsRequest.props.opCode):
+            // A profile the pump doesn't have gets no reply here; a real one errors and drops the link.
+            guard let p = pump.profiles.first(where: { $0.id == Int(cargo.first ?? 0xFF) }) else { return nil }
+            let name = Array(p.name.utf8.prefix(16)) + [UInt8](repeating: 0, count: max(0, 16 - p.name.utf8.count))
+            return IDPSettingsResponse(
+                cargo: [UInt8(p.id)] + name + [UInt8(p.segments.count)] + le16(p.insulinDurationMinutes) + le16(25_000)
+                    + [p.carbEntry ? 1 : 0])
+        case (.currentStatus, IDPSegmentRequest.props.opCode):
+            guard cargo.count >= 2, let p = pump.profiles.first(where: { $0.id == Int(cargo[0]) }),
+                Int(cargo[1]) < p.segments.count
+            else { return nil }
+            let g = p.segments[Int(cargo[1])]
+            return IDPSegmentResponse(
+                cargo: [UInt8(p.id), cargo[1]] + le16(g.startMinute) + le16(g.basalMilliunitsPerHour)
+                    + le32(g.carbRatioMilli) + le16(g.targetMgdl) + le16(g.isf) + [g.statusBits])
         default:
             return nil
         }
@@ -1156,3 +1176,45 @@ func le64(_ v: UInt64) -> [UInt8] { (0..<8).map { UInt8((v >> (8 * UInt64($0))) 
 func float(_ v: Float) -> [UInt8] { le32(v.bitPattern) }
 func readU16(_ b: [UInt8], _ i: Int) -> Int { Int(b[i]) | Int(b[i + 1]) << 8 }
 func readU32(_ b: [UInt8], _ i: Int) -> UInt32 { (0..<4).reduce(0) { $0 | UInt32(b[i + $1]) << (8 * UInt32($1)) } }
+
+/// One insulin delivery profile on the scripted pump.
+public struct ScriptedProfile: Sendable, Equatable {
+    public struct Segment: Sendable, Equatable {
+        public var startMinute: Int
+        public var basalMilliunitsPerHour: Int
+        public var carbRatioMilli: UInt32
+        public var targetMgdl: Int
+        public var isf: Int
+        /// pumpX2's status bits: 1 basal, 2 carb ratio, 4 target, 8 correction factor, 16 start time.
+        public var statusBits: UInt8
+
+        public init(
+            startMinute: Int, basalMilliunitsPerHour: Int = 800, carbRatioMilli: UInt32 = 10_000,
+            targetMgdl: Int = 110, isf: Int = 40, statusBits: UInt8 = 31
+        ) {
+            self.startMinute = startMinute
+            self.basalMilliunitsPerHour = basalMilliunitsPerHour
+            self.carbRatioMilli = carbRatioMilli
+            self.targetMgdl = targetMgdl
+            self.isf = isf
+            self.statusBits = statusBits
+        }
+    }
+
+    public var id: Int
+    public var name: String
+    public var insulinDurationMinutes: Int
+    public var carbEntry: Bool
+    public var segments: [Segment]
+
+    public init(
+        id: Int = 1, name: String = "Weekday", insulinDurationMinutes: Int = 300, carbEntry: Bool = true,
+        segments: [Segment] = [Segment(startMinute: 0)]
+    ) {
+        self.id = id
+        self.name = name
+        self.insulinDurationMinutes = insulinDurationMinutes
+        self.carbEntry = carbEntry
+        self.segments = segments
+    }
+}

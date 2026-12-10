@@ -25,7 +25,7 @@ public struct ChartReadout: Sendable, Equatable {
     public static let bolusTolerance: TimeInterval = 10 * 60
 
     public init(
-        at date: Date, glucose: [GlucoseReading], iob: [IOBSample], boluses: [BolusMarker], basal: BasalChart? = nil
+        at date: Date, glucose: [GlucoseReading], iob: [IOBSample], boluses: [BolusMarker], basal: DeliveredBasal? = nil
     ) {
         self.date = date
         self.basal = basal.map { chart in

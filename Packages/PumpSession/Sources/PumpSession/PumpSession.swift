@@ -220,6 +220,8 @@ public actor PumpSession {
     /// Dose preparations under way: each reads the snapshot again itself when its CGM read brings a new
     /// reading, so none is queued behind it meanwhile.
     var preparingDose = 0
+    /// The profile read: what is wanted, and the chain under way.
+    var profileReading = ProfileReading()
     var nextReconcileAt: Uptime?
     var nextLedgerSaveAt: Uptime?
     var savingLedger = false
@@ -535,6 +537,8 @@ public actor PumpSession {
                 queue.removeAll { $0.continuation == nil && MessageKey($0.message) == key }
             }
         }
+        // Any end but an answer, an op-77 or a refusal included, ends a profile read's chain.
+        if case .reply = result {} else { profileRequestFailed(job.message) }
         job.continuation?.resume(returning: result)
         runQueue()
     }
@@ -631,6 +635,7 @@ public actor PumpSession {
             enqueue([read], priority: isSuspected(read) ? .probe : .status)
         }
         readGracePeriodIfRaised(after: message)
+        applyProfileReply(message)
         if message is CurrentEGVGuiDataResponse, changed.contains(.glucose) { readSnapshotForNewReading() }
         settleRemoteClearTrial(after: message, now: uptime())
         if let kind = Self.statusKind(of: message) {
@@ -776,6 +781,12 @@ public actor PumpSession {
         onceThisConnection = []
         alertKindsReadThisConnection = []
         unanswered = [:]
+        profileReading.inFlight = nil
+        profileReading.statusFull = false
+        // Notices from before the drop say nothing about now: the edits they waited out are over.
+        profileReading.quietUntil = nil
+        // Each connection checks the active profile is still the one kept: notices raised while away are lost.
+        profileReading.ask(.status, notBefore: started)
         emptySyncRetries = 0
         reconcileAttempts = 0
         nextReconcileAt = started
@@ -845,6 +856,12 @@ public actor PumpSession {
         pendingTrial = nil
         graceReadAsked = false
         alertKindsReadThisConnection = []
+        // A chain cut by the drop starts over on the next connection; nothing is held against the profile.
+        if profileReading.inFlight != nil || profileReading.statusFull {
+            profileReading.ask(.full, notBefore: uptime())
+        }
+        profileReading.inFlight = nil
+        profileReading.statusFull = false
         failQueued()
         emit(.disconnected(Self.reason(reason)))
         deliveryLinkDropped()
@@ -872,9 +889,14 @@ public actor PumpSession {
         {
             enqueue([read], priority: isSuspected(read) ? .probe : priority)
         }
-        // t:connect reads a profile change's ProfileStatus, which faBolus doesn't send; the settings
-        // group holds what a profile changes here.
-        if events.contains(.profileChange) { due[.settings] = now }
+        // A profile change also changes the settings group's basal and limits. The profile itself is read
+        // whole once the edits go quiet; the active-segment bit (a profile switch, or perhaps only a segment
+        // boundary) reads ProfileStatus alone, and the rest only when the active profile changed.
+        if events.contains(.profileChange) {
+            due[.settings] = now
+            profileReading.askAfterEdit(now: now)
+        }
+        if events.contains(.activeProfileSegmentChange) { profileReading.ask(.status, notBefore: now) }
         // And a history sync after a notice that may add to the pump's log (Mobi's list; t:connect syncs after
         // every notice), one at a time: a sync under way reads the pump's log again before its next request,
         // and one asked for after its last request runs after it. The routine sync each minute picks up what

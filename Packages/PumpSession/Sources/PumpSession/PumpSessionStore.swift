@@ -70,6 +70,9 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
     /// `PumpSession.Configuration.reconcileSearchesPerEntry` it isn't searched again: history the phone
     /// fetches anyway can still settle it, and otherwise it stays unknown for the user to confirm.
     public var historySearches: [RemoteBolusLedger.Key: Int] = [:]
+    /// The active insulin delivery profile last read from each unit, so a reconnect reads ProfileStatus
+    /// alone when the profile hasn't changed. Per unit and firmware, like the support matrix.
+    public var profiles: [PumpUnit: CachedProfile] = [:]
 
     public init(
         pairing: StoredPairing? = nil, support: SupportMatrix = SupportMatrix(),
@@ -86,10 +89,12 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case pairing, support, coverage, lastHistorySync, remoteClearTrials, beforeHistoryRestart, historySearches
+        case profiles
     }
 
     /// A record saved before `remoteClearTrials` existed reads as unknown for every unit, one saved before
-    /// `beforeHistoryRestart` as no restart seen, and one saved before `historySearches` as no search yet.
+    /// `beforeHistoryRestart` as no restart seen, one saved before `historySearches` as no search yet, and
+    /// one saved before `profiles` as no profile read.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         pairing = try c.decodeIfPresent(StoredPairing.self, forKey: .pairing)
@@ -102,6 +107,8 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
             try c.decodeIfPresent(Set<RemoteBolusLedger.Key>.self, forKey: .beforeHistoryRestart) ?? []
         historySearches =
             try c.decodeIfPresent([RemoteBolusLedger.Key: Int].self, forKey: .historySearches) ?? [:]
+        // A kept profile that no longer decodes is read again, never a reason to lose the pairing.
+        profiles = (try? c.decodeIfPresent([PumpUnit: CachedProfile].self, forKey: .profiles)) ?? [:]
     }
 }
 

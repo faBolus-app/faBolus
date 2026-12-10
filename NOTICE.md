@@ -54,6 +54,15 @@ and **[Loop](https://github.com/LoopKit/Loop)** (MIT), rewritten without HealthK
 - `Packages/Alerts`: `NotificationScheduling.swift` (Loop's `UserNotificationAlertScheduler`, © 2020
   LoopKit Authors).
 
+## LoopAlgorithm and Loop's missed meal detection, copied
+
+- `Packages/GlucoseEffects` is copied from **[LoopAlgorithm](https://github.com/LoopKit/LoopAlgorithm)**
+  `aa0be3e` (MIT, © 2024 LoopKit Authors): its glucose, insulin and carb effect math, without its dose
+  recommendations. Its license is in the package and in `LICENSES/LoopAlgorithm.txt`.
+- `Packages/MealDetection` is copied from **[Loop](https://github.com/LoopKit/Loop)** `ed1e894` (MIT,
+  © 2022 LoopKit Authors, Anna Quinlan's missed meal detection). Its license is in the package and in
+  `LICENSES/Loop.txt`.
+
 ## Garmin Connect IQ Mobile SDK
 
 The phone app's Garmin support links Garmin's Connect IQ Mobile SDK for iOS, which is licensed by Garmin

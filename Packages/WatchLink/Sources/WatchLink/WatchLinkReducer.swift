@@ -251,6 +251,7 @@ private struct Step {
             case .bolus(let p): effects.append(.host(.bolus(p)))
             case .cancel(let p): effects.append(.host(.cancel(p)))
             case .dismiss(let p): effects.append(.host(.dismiss(p)))
+            case .alertAction(let p): effects.append(.host(.alertAction(p)))
             case .status, .config, .history, .bolusOutcome, .dismissResult, .incompatible: break
             }
         case .legacy(let message):

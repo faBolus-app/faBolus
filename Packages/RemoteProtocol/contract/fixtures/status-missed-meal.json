@@ -1,0 +1,33 @@
+{
+  "kind": "status",
+  "payload": {
+    "alerts": [
+      {
+        "actions": [
+          "bolus",
+          "dismiss"
+        ],
+        "body": "Your glucose is rising as if you ate without a bolus.",
+        "dismissable": false,
+        "id": "advice.missedMeal",
+        "intent": "alert",
+        "prefillCarbs": 35,
+        "severity": "info",
+        "title": "Possible missed meal"
+      }
+    ],
+    "bolus": {
+      "canBolus": true
+    },
+    "configRevision": "81cee7f84ea2a9d1",
+    "glucose": {
+      "at": 1793534340,
+      "backup": false,
+      "mgdl": 212,
+      "trend": "up"
+    },
+    "pumpLink": "connected",
+    "sentAt": 1793534400
+  },
+  "version": 2
+}

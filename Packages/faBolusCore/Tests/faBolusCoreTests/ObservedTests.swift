@@ -165,6 +165,13 @@ struct ObservedTests {
                 transmitterBattery: nil))
         state.pumpSettings = o(PumpUserSettings(lowInsulinThresholdUnits: 20, autoOffEnabled: false, autoOffHours: 12))
         state.sleepSchedules = o([])
+        state.profile = o(
+            InsulinDeliveryProfile(
+                profileID: 1, name: "", insulinDurationMinutes: 300, carbEntryEnabled: true,
+                segments: [
+                    .init(startMinute: 0, basalUnitsPerHour: 1, carbRatio: 10, targetMgdl: 110, insulinSensitivity: 40)
+                ],
+                wallClockOffset: 0))
         state.phoneClockSet(by: -240)
         var readings = 0
         for child in Mirror(reflecting: state).children where "\(type(of: child.value))".contains("Observed<") {

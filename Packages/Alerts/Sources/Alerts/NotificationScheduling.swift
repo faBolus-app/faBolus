@@ -28,6 +28,10 @@ public enum AlertNotificationCategories {
     /// A dismissable pump notification: it carries "Clear", which dismisses it on the pump.
     public static let dismissablePumpAlert = "PUMP_ALERT"
     public static let clearAction = "CLEAR"
+    /// The missed-meal notice: "Bolus" opens the bolus screen, "Dismiss" (or a swipe) addresses it. Neither
+    /// doses; addressing it on the phone withdraws it from the watch too.
+    public static let missedMealBolusAction = "MISSED_MEAL_BOLUS"
+    public static let missedMealDismissAction = "MISSED_MEAL_DISMISS"
     /// The userInfo keys every request carries.
     public static let categoryKey = "alertCategory"
     public static let pumpAlertKey = "pumpAlert"
@@ -41,6 +45,24 @@ public enum AlertNotificationCategories {
         }
         return request.category.rawValue
     }
+
+    /// How the user answered a missed-meal notice, if this response is one: "Bolus" or a tap on the notice opens
+    /// the bolus screen (Loop's tap opens its carb entry); "Dismiss" or a swipe sets it aside. Either addresses
+    /// it on the phone and the watch.
+    public enum MissedMealResponse: Equatable, Sendable { case bolus, dismiss }
+
+    public static func missedMealResponse(actionIdentifier: String, categoryIdentifier: String) -> MissedMealResponse? {
+        guard categoryIdentifier == NotificationBroker.Category.missedMeal.rawValue else { return nil }
+        switch actionIdentifier {
+        case missedMealBolusAction, defaultActionIdentifier: return .bolus
+        case missedMealDismissAction, dismissActionIdentifier: return .dismiss
+        default: return nil
+        }
+    }
+
+    /// iOS's identifiers for a tap on the notice and a swipe-away, as plain strings so this reads off-device.
+    public static let defaultActionIdentifier = "com.apple.UNNotificationDefaultActionIdentifier"
+    public static let dismissActionIdentifier = "com.apple.UNNotificationDismissActionIdentifier"
 
     /// The pump notification to dismiss for a notification response, when the user tapped "Clear".
     public static func pumpAlertToClear(actionIdentifier: String, userInfo: [AnyHashable: Any]) -> PumpAlert? {
@@ -86,11 +108,15 @@ extension AlertNotificationCategories {
                 identifier: dismissablePumpAlert, actions: [clear], intentIdentifiers: [],
                 options: [.customDismissAction])
         ]
+        // "Bolus" opens the app (the bolus screen needs it unlocked); "Dismiss" needs no app.
+        let bolus = UNNotificationAction(
+            identifier: missedMealBolusAction, title: "Bolus", options: [.foreground, .authenticationRequired])
+        let dismiss = UNNotificationAction(identifier: missedMealDismissAction, title: "Dismiss", options: [])
         for category in NotificationBroker.Category.allCases {
             categories.insert(
                 UNNotificationCategory(
-                    identifier: category.rawValue, actions: [], intentIdentifiers: [],
-                    options: [.customDismissAction]))
+                    identifier: category.rawValue, actions: category == .missedMeal ? [bolus, dismiss] : [],
+                    intentIdentifiers: [], options: [.customDismissAction]))
         }
         return categories
     }

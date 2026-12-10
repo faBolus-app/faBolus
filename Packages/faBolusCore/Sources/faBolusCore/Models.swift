@@ -29,9 +29,12 @@ public struct BolusMarker: Identifiable, Sendable, Equatable {
     public let id = UUID()
     public let date: Date
     public let units: Double
-    public init(date: Date, units: Double) {
+    /// The pump's bolus ID, when the marker comes from its history; ties it to the bolus's `BolusDetail`.
+    public let bolusId: Int?
+    public init(date: Date, units: Double, bolusId: Int? = nil) {
         self.date = date
         self.units = units
+        self.bolusId = bolusId
     }
 }
 

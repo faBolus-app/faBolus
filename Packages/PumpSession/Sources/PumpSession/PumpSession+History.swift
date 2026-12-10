@@ -226,6 +226,7 @@ extension PumpSession {
             }
             saved = true
             addEvents(batch.events)
+            if let edited = batch.profileEditedAt { profileEditLogged(at: edited) }
             await settleUnknownOutcomes(from: batch.completedBoluses)
             record.coverage = runs(of: batch.sequences, in: start...top).reduce(record.coverage) { $0.inserting($1) }
             saveRecord()

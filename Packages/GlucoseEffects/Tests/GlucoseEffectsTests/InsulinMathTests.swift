@@ -1,0 +1,513 @@
+//
+//  InsulinMathTests.swift
+//  InsulinMathTests
+//
+//  Created by Nathan Racklyeft on 1/27/16.
+//  Copyright © 2016 Nathan Racklyeft. All rights reserved.
+//  Ported to faBolus from LoopKit/LoopAlgorithm aa0be3e36a9d0095368c6112ef87482ad22e09d6 (MIT).
+//
+
+import XCTest
+@testable import GlucoseEffects
+
+// swiftlint:disable force_cast force_try - the fixtures are checked-in JSON with a fixed shape; a malformed one
+// should stop the test
+
+class InsulinMathTests: XCTestCase {
+
+    private let fixtureTimeZone = TimeZone(secondsFromGMT: -0 * 60 * 60)!
+
+    private func printGlucoseEffect(_ insulinValues: [GlucoseEffect]) {
+        print("\n\n")
+        print(
+            String(
+                data: try! JSONSerialization.data(
+                    withJSONObject: insulinValues.map({ (value) -> [String: Any] in
+                        return [
+                            "date": ISO8601DateFormatter.localTimeDate(timeZone: fixtureTimeZone).string(
+                                from: value.startDate),
+                            "amount": value.quantity.doubleValue(for: .milligramsPerDeciliter),
+                            "unit": "mg/dL"
+                        ]
+                    }),
+                    options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]), encoding: .utf8)!)
+        print("\n\n")
+    }
+
+    func loadGlucoseEffectFixture(_ resourceName: String) -> [GlucoseEffect] {
+        let fixture: [JSONDictionary] = loadFixture(resourceName)
+        let dateFormatter = ISO8601DateFormatter.localTimeDate(timeZone: fixtureTimeZone)
+
+        return fixture.map {
+            return GlucoseEffect(
+                startDate: dateFormatter.date(from: $0["date"] as! String)!,
+                quantity: LoopQuantity(
+                    unit: LoopUnit(from: $0["unit"] as! String), doubleValue: $0["amount"] as! Double))
+        }
+    }
+
+    func loadDoseFixtures(_ name: String) -> [FixtureInsulinDose] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let url = Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures")!
+        return try! decoder.decode([FixtureInsulinDose].self, from: try! Data(contentsOf: url))
+    }
+
+
+    let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        return formatter
+    }()
+
+    func testGlucoseEffectFromBolus() {
+
+        let startDate = dateFormatter.date(from: "2015-07-13T12:02:37")!
+
+        let input: [BasalRelativeDose] = [
+            BasalRelativeDose(
+                type: .bolus,
+                startDate: startDate,
+                endDate: startDate,
+                volume: 1.5
+            )
+        ]
+
+        let output = loadGlucoseEffectFixture("effect_from_bolus_output")
+
+        let sensitivity: [AbsoluteScheduleValue<LoopQuantity>] = [
+            AbsoluteScheduleValue(
+                startDate: startDate,
+                endDate: startDate.addingTimeInterval(InsulinMath.longestInsulinActivityDuration),
+                value: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 40)
+            )
+        ]
+
+        measure {
+            _ = input.glucoseEffects(insulinSensitivityHistory: sensitivity)
+        }
+
+        let effects = input.glucoseEffects(insulinSensitivityHistory: sensitivity)
+
+        XCTAssertEqual(output.count, effects.count)
+
+        for (expected, calculated) in zip(output, effects) {
+            XCTAssertEqual(expected.startDate, calculated.startDate)
+            XCTAssertEqual(
+                expected.quantity.doubleValue(for: .milligramsPerDeciliter),
+                calculated.quantity.doubleValue(for: .milligramsPerDeciliter), accuracy: 1.0)
+        }
+    }
+
+    func testGlucoseEffectsHistory() {
+        let startDate = dateFormatter.date(from: "2015-10-15T00:00:00")!
+        func t(_ offset: TimeInterval) -> Date { return startDate.addingTimeInterval(offset) }
+
+        let doses: [BasalRelativeDose] = [
+            BasalRelativeDose(type: .bolus, startDate: t(.hours(1)), endDate: t(.hours(1.1)), volume: 5),
+            BasalRelativeDose(type: .bolus, startDate: t(.hours(2)), endDate: t(.hours(2.1)), volume: 5)
+        ]
+
+        let sensitivity: [AbsoluteScheduleValue<LoopQuantity>] = [
+            AbsoluteScheduleValue(
+                startDate: t(.hours(1)), endDate: t(.hours(8)),
+                value: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 50))
+        ]
+
+        let effects = doses.glucoseEffects(insulinSensitivityHistory: sensitivity)
+
+        XCTAssertEqual(effects.count, 89)
+        XCTAssertEqual(effects.last!.quantity.doubleValue(for: .milligramsPerDeciliter), -500)
+    }
+
+    func testGlucoseEffectsMidAbsorptionISFTimeline() {
+        let startDate = dateFormatter.date(from: "2015-10-15T00:00:00")!
+        func t(_ offset: TimeInterval) -> Date { return startDate.addingTimeInterval(offset) }
+
+        let doses: [BasalRelativeDose] = [
+            BasalRelativeDose(type: .bolus, startDate: t(.hours(1)), endDate: t(.hours(1.1)), volume: 5),
+            BasalRelativeDose(type: .bolus, startDate: t(.hours(2)), endDate: t(.hours(2.1)), volume: 5)
+        ]
+
+        let sensitivity: [AbsoluteScheduleValue<LoopQuantity>] = [
+            AbsoluteScheduleValue(
+                startDate: t(.hours(1)), endDate: t(.hours(9)),
+                value: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 50))
+        ]
+
+        let effects = doses.glucoseEffectsMidAbsorptionISF(insulinSensitivityHistory: sensitivity)
+
+        XCTAssertEqual(effects.count, 89)
+        XCTAssertEqual(effects.last!.quantity.doubleValue(for: .milligramsPerDeciliter), -500, accuracy: 0.5)
+    }
+
+    func testGlucoseEffectsMidAbsorptionISFMatchesEveryDoseSum() {
+        let startDate = dateFormatter.date(from: "2015-10-15T00:00:00")!
+        func t(_ offset: TimeInterval) -> Date { return startDate.addingTimeInterval(offset) }
+
+        var doses: [BasalRelativeDose] = []
+        for step in 0..<(24 * 12) {
+            let doseStart = t(.minutes(5 * Double(step)))
+            let rate = [0.0, 0.4, 1.2, 2.0, -0.6][step % 5]
+            doses.append(
+                BasalRelativeDose(
+                    type: .basal(scheduledRate: 0.8), startDate: doseStart,
+                    endDate: doseStart.addingTimeInterval(.minutes(5)), volume: rate * 5 / 60))
+            if step % 7 == 0 {
+                doses.append(
+                    BasalRelativeDose(
+                        type: .bolus, startDate: doseStart, endDate: doseStart.addingTimeInterval(60), volume: 0.3,
+                        insulinModel: ExponentialInsulinModelPreset.fiasp))
+            }
+        }
+        let sensitivity: [AbsoluteScheduleValue<LoopQuantity>] = (0..<6).map {
+            AbsoluteScheduleValue(
+                startDate: t(.hours(6 * Double($0))), endDate: t(.hours(6 * Double($0 + 1))),
+                value: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: [45, 55, 50, 60][$0 % 4]))
+        }
+
+        func everyDoseSum(_ doses: [BasalRelativeDose]) -> [Double] {
+            let effects = doses.glucoseEffectsMidAbsorptionISF(insulinSensitivityHistory: sensitivity)
+            var running = 0.0
+            return effects.enumerated().map { index, effect in
+                guard index > 0 else { return 0 }
+                let lastDate = effects[index - 1].startDate
+                var increment = 0.0
+                for dose in doses {
+                    for segment in sensitivity.filterDateRange(lastDate, effect.startDate) {
+                        let segStart = max(lastDate, segment.startDate)
+                        let segEnd = min(effect.startDate, segment.endDate)
+                        if segStart != segEnd {
+                            increment += dose.glucoseEffect(
+                                during: DateInterval(start: segStart, end: segEnd),
+                                insulinSensitivity: segment.value.doubleValue(for: .milligramsPerDeciliter),
+                                delta: .minutes(5))
+                        }
+                    }
+                }
+                running += increment
+                return running
+            }
+        }
+
+        var shuffled = doses
+        shuffled.swapAt(3, doses.count - 4)
+        for input in [doses, shuffled] {
+            let effects = input.glucoseEffectsMidAbsorptionISF(insulinSensitivityHistory: sensitivity).map {
+                $0.quantity.doubleValue(for: .milligramsPerDeciliter)
+            }
+            XCTAssertEqual(effects, everyDoseSum(input))
+        }
+    }
+
+    func testGlucoseEffectFromShortTempBasal() {
+        let startDate = dateFormatter.date(from: "2015-07-13T12:02:37")!
+        let endDate = dateFormatter.date(from: "2015-07-13T12:07:37")!
+
+        let input: [BasalRelativeDose] = [
+            BasalRelativeDose(
+                type: .basal(scheduledRate: 0.0),
+                startDate: startDate,
+                endDate: endDate,
+                volume: 18.0 * TimeInterval.minutes(5).hours
+            )
+        ]
+
+        let output = loadGlucoseEffectFixture("effect_from_bolus_output")
+
+        let sensitivity: [AbsoluteScheduleValue<LoopQuantity>] = [
+            AbsoluteScheduleValue(
+                startDate: startDate,
+                endDate: startDate.addingTimeInterval(InsulinMath.longestInsulinActivityDuration),
+                value: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 40)
+            )
+        ]
+
+        measure {
+            _ = input.glucoseEffects(insulinSensitivityHistory: sensitivity)
+        }
+
+        let effects = input.glucoseEffects(insulinSensitivityHistory: sensitivity)
+
+        XCTAssertEqual(output.count + 1, effects.count)
+
+        for (expected, calculated) in zip(output, effects) {
+            XCTAssertEqual(expected.startDate, calculated.startDate)
+            XCTAssertEqual(
+                expected.quantity.doubleValue(for: .milligramsPerDeciliter),
+                calculated.quantity.doubleValue(for: .milligramsPerDeciliter),
+                accuracy: 0.01)
+        }
+    }
+
+    func testGlucoseEffectFromTempBasal() {
+        let startDate = dateFormatter.date(from: "2015-07-13T12:00:00")!
+        let endDate = dateFormatter.date(from: "2015-07-13T13:00:00")!
+
+        let input: [BasalRelativeDose] = [
+            BasalRelativeDose(
+                type: .basal(scheduledRate: 1.0),
+                startDate: startDate,
+                endDate: endDate,
+                volume: 2.0
+            )
+        ]
+
+        let output = loadGlucoseEffectFixture("effect_from_basal_output")
+
+        let sensitivity: [AbsoluteScheduleValue<LoopQuantity>] = [
+            AbsoluteScheduleValue(
+                startDate: startDate,
+                endDate: startDate.addingTimeInterval(InsulinMath.longestInsulinActivityDuration),
+                value: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 40)
+            )
+        ]
+
+        measure {
+            _ = input.glucoseEffects(insulinSensitivityHistory: sensitivity)
+        }
+
+        let effects = input.glucoseEffects(insulinSensitivityHistory: sensitivity)
+
+        XCTAssertEqual(output.count, effects.count)
+
+        for (expected, calculated) in zip(output, effects) {
+            XCTAssertEqual(expected.startDate, calculated.startDate)
+            XCTAssertEqual(
+                expected.quantity.doubleValue(for: LoopUnit.milligramsPerDeciliter),
+                calculated.quantity.doubleValue(for: LoopUnit.milligramsPerDeciliter), accuracy: 1.0,
+                String(describing: expected.startDate))
+        }
+    }
+
+    func testGlucoseEffectFromNoDoses() {
+        let input: [BasalRelativeDose] = []
+
+        let startDate = dateFormatter.date(from: "2015-07-13T12:00:00")!
+
+        let sensitivity: [AbsoluteScheduleValue<LoopQuantity>] = [
+            AbsoluteScheduleValue(
+                startDate: startDate,
+                endDate: startDate.addingTimeInterval(InsulinMath.longestInsulinActivityDuration),
+                value: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 40)
+            )
+        ]
+
+        let effects = input.glucoseEffects(insulinSensitivityHistory: sensitivity)
+
+        XCTAssertEqual(0, effects.count)
+    }
+
+    func testGlucoseEffectFromHistory() {
+        let input = loadDoseFixtures("dose_history")
+        let output = loadGlucoseEffectFixture("effect_from_history_output")
+
+        let startDate = input.last!.startDate
+        let endDate = input.first!.endDate
+
+        let sensitivity: [AbsoluteScheduleValue<LoopQuantity>] = [
+            AbsoluteScheduleValue(
+                startDate: startDate,
+                endDate: endDate.addingTimeInterval(InsulinMath.longestInsulinActivityDuration),
+                value: LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: 40)
+            )
+        ]
+
+        // A well-formed basal schedule: sorted ascending, contiguous, and non-overlapping.
+        let basal = [
+            AbsoluteScheduleValue(
+                startDate: startDate,
+                endDate: dateFormatter.date(from: "2015-10-15T18:30:00")!,
+                value: 1.0),
+            AbsoluteScheduleValue(
+                startDate: dateFormatter.date(from: "2015-10-15T18:30:00")!,
+                endDate: dateFormatter.date(from: "2015-10-15T19:00:00")!,
+                value: 0.8),
+            AbsoluteScheduleValue(
+                startDate: dateFormatter.date(from: "2015-10-15T19:00:00")!,
+                endDate: dateFormatter.date(from: "2015-10-15T20:30:00")!,
+                value: 1.0),
+            AbsoluteScheduleValue(
+                startDate: dateFormatter.date(from: "2015-10-15T20:30:00")!,
+                endDate: dateFormatter.date(from: "2015-10-15T21:00:00")!,
+                value: 0.8),
+            AbsoluteScheduleValue(
+                startDate: dateFormatter.date(from: "2015-10-15T21:00:00")!,
+                endDate: endDate,
+                value: 1.0)
+        ]
+
+        let basalRelativeDoses = input.annotated(with: basal)
+
+        measure {
+            _ = basalRelativeDoses.glucoseEffects(
+                insulinSensitivityHistory: sensitivity
+            )
+        }
+
+        let effects = basalRelativeDoses.glucoseEffects(
+            insulinSensitivityHistory: sensitivity
+        )
+
+        printGlucoseEffect(effects)
+
+        XCTAssertEqual(output.count, effects.count)
+
+        for (expected, calculated) in zip(output, effects) {
+            XCTAssertEqual(expected.startDate, calculated.startDate)
+            XCTAssertEqual(
+                expected.quantity.doubleValue(for: LoopUnit.milligramsPerDeciliter),
+                calculated.quantity.doubleValue(for: LoopUnit.milligramsPerDeciliter), accuracy: 3.0)
+        }
+    }
+
+    func testBasalAnnotating() {
+        let startDate = dateFormatter.date(from: "2015-10-15T00:00:00")!
+        func t(_ offset: TimeInterval) -> Date { return startDate.addingTimeInterval(offset) }
+
+        let basal = [
+            AbsoluteScheduleValue(
+                startDate: t(.hours(0)),
+                endDate: t(.hours(6)),
+                value: 1.0),
+            AbsoluteScheduleValue(
+                startDate: t(.hours(6)),
+                endDate: t(.hours(12)),
+                value: 0.8)
+        ]
+        let doses = [
+            FixtureInsulinDose(
+                deliveryType: .basal,
+                startDate: t(.hours(3)),
+                endDate: t(.hours(3.5)),
+                volume: 3  // 6 U/hr
+            ),
+            FixtureInsulinDose(
+                deliveryType: .bolus,
+                startDate: t(.hours(4.2)),
+                endDate: t(.hours(4.3)),
+                volume: 3
+            )
+        ]
+
+        let annotated = doses.annotated(with: basal, fillBasalGaps: true)
+
+        let expected = [
+            BasalRelativeDose(
+                type: .basal(
+                    scheduledRate: 1.0
+                ),
+                startDate: t(.hours(0)),
+                endDate: t(.hours(3)),
+                volume: 3
+            ),
+            BasalRelativeDose(
+                type: .basal(
+                    scheduledRate: 1.0
+                ),
+                startDate: t(.hours(3)),
+                endDate: t(.hours(3.5)),
+                volume: 3
+            ),
+            BasalRelativeDose(
+                type: .bolus,
+                startDate: t(.hours(4.2)),
+                endDate: t(.hours(4.3)),
+                volume: 3
+            ),
+            BasalRelativeDose(
+                type: .basal(
+                    scheduledRate: 1.0
+                ),
+                startDate: t(.hours(3.5)),
+                endDate: t(.hours(6)),
+                volume: 2.5
+            ),
+            BasalRelativeDose(
+                type: .basal(
+                    scheduledRate: 0.8
+                ),
+                startDate: t(.hours(6)),
+                endDate: t(.hours(12)),
+                volume: 4.8
+            )
+        ]
+
+        XCTAssertEqual(expected.count, annotated.count)
+
+        for (expectedDose, computedDose) in zip(expected, annotated) {
+            XCTAssertEqual(expectedDose.startDate, computedDose.startDate)
+            XCTAssertEqual(expectedDose.endDate, computedDose.endDate)
+            XCTAssertEqual(expectedDose.volume, computedDose.volume, accuracy: 0.01)
+            XCTAssertEqual(expectedDose.type, computedDose.type)
+        }
+    }
+
+    func testBasalAnnotatingWithNoDoses() {
+        let startDate = dateFormatter.date(from: "2015-10-15T00:00:00")!
+        func t(_ offset: TimeInterval) -> Date { return startDate.addingTimeInterval(offset) }
+
+        let basal = [
+            AbsoluteScheduleValue(
+                startDate: t(.hours(0)),
+                endDate: t(.hours(6)),
+                value: 1.0),
+            AbsoluteScheduleValue(
+                startDate: t(.hours(6)),
+                endDate: t(.hours(12)),
+                value: 0.8)
+        ]
+        let doses: [FixtureInsulinDose] = []
+
+        let annotated = doses.annotated(with: basal, fillBasalGaps: true)
+
+        let expected = [
+            BasalRelativeDose(
+                type: .basal(
+                    scheduledRate: 1.0
+                ),
+                startDate: t(.hours(0)),
+                endDate: t(.hours(6)),
+                volume: 6
+            ),
+            BasalRelativeDose(
+                type: .basal(
+                    scheduledRate: 0.8
+                ),
+                startDate: t(.hours(6)),
+                endDate: t(.hours(12)),
+                volume: 4.8
+            )
+        ]
+
+        XCTAssertEqual(expected.count, annotated.count)
+
+        for (expectedDose, computedDose) in zip(expected, annotated) {
+            XCTAssertEqual(expectedDose.startDate, computedDose.startDate)
+            XCTAssertEqual(expectedDose.endDate, computedDose.endDate)
+            XCTAssertEqual(expectedDose.volume, computedDose.volume, accuracy: 0.01)
+            XCTAssertEqual(expectedDose.type, computedDose.type)
+        }
+    }
+
+
+    func testInsulinOnBoardTimeline() {
+        let start = dateFormatter.date(from: "2015-10-15T19:00:00")!
+        let doses = [
+            BasalRelativeDose(type: .bolus, startDate: start, endDate: start.addingTimeInterval(.minutes(1)), volume: 2)
+        ]
+        let timeline = doses.insulinOnBoardTimeline()
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let url = Bundle.module.url(forResource: "iob_timeline", withExtension: "json", subdirectory: "Fixtures")!
+        let expectedValues = try! decoder.decode([InsulinValue].self, from: try! Data(contentsOf: url))
+
+        XCTAssertEqual(timeline, expectedValues)
+    }
+
+}
+
+// swiftlint:enable force_cast force_try

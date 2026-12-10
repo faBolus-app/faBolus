@@ -1,0 +1,9 @@
+{
+  "kind": "alertAction",
+  "payload": {
+    "action": "bolus",
+    "alertId": "advice.missedMeal",
+    "requestId": "1793534395-r5-119100"
+  },
+  "version": 2
+}

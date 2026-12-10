@@ -35,7 +35,12 @@ struct RootView: View {
         }
         .onChange(of: model.openBolusRequested) { _, requested in
             guard requested else { return }
-            if showsBolus { selection = .bolus }
+            if showsBolus {
+                selection = .bolus
+            } else {
+                // No bolus screen to take a missed-meal pre-fill: it goes, rather than fill a later opening.
+                _ = model.takeBolusPrefill()
+            }
             model.openBolusRequested = false
         }
         .onChange(of: showsBolus) { _, shows in

@@ -1,0 +1,9 @@
+{
+  "kind": "alertAction",
+  "payload": {
+    "action": "dismiss",
+    "alertId": "advice.missedMeal",
+    "requestId": "1793534395-r6-119200"
+  },
+  "version": 2
+}

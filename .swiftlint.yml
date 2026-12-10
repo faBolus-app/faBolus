@@ -56,6 +56,8 @@ excluded:
   - Packages/ShareClient/.build
   - Packages/DexcomBLE/.build
   - Packages/GlucoseSources/.build
+  - Packages/GlucoseEffects/.build
+  - Packages/MealDetection/.build
   - Packages/PumpSession/.build
   - Packages/Alerts/.build
   - Packages/RemoteProtocol/.build

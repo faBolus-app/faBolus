@@ -31,8 +31,16 @@ struct BolusEntryView: View {
             // A paired pump that takes no carbs has no mode picker, so the screen is in units for it.
             if !takesCarbs { made.mode = .units }
             flow = made
+            takePrefill(into: made)
         }
+        // The missed-meal alert's Bolus, with pre-fill on: the estimate starts the food entry once.
+        .onChange(of: model.bolusPrefill) { _, _ in if let flow { takePrefill(into: flow) } }
         .onChange(of: takesCarbs) { _, carbs in flow?.mode = carbs ? model.settings.defaultBolusMode : .units }
+    }
+
+    private func takePrefill(into flow: BolusFlow) {
+        guard model.bolusPrefill != nil, let prefill = model.takeBolusPrefill() else { return }
+        if takesCarbs { flow.prefill(prefill) }
     }
 
     @ViewBuilder private func form(_ flow: BolusFlow) -> some View {

@@ -14,6 +14,9 @@ public struct AlertSnapshot: Sendable, Hashable {
     /// No fresh glucose from any source. Shown in the app; never a notification this release.
     public var cgmLost: Bool
     public var permission: NotificationPermission
+    /// The missed-meal notice showing (turned on, announced, not yet addressed or expired), for the app to
+    /// clear it on a bolus and to hand its estimate to the bolus screen.
+    public var missedMeal: MissedMealNotice? = nil
 }
 
 /// The phone's alert pipeline, the authority for alerts (R12).
@@ -232,6 +235,12 @@ public actor AlertCoordinator {
 
     /// Re-judge everything that depends on time: readings ageing, a scheduled notice coming due. Call it
     /// every so often while the app runs, and when it comes to the foreground.
+    /// The missed-meal check announced a meal, or the one showing was addressed (Bolus, Dismiss or a swipe on the
+    /// phone or the watch, or any bolus delivered while it showed): nil withdraws it everywhere.
+    public func missedMealChanged(_ notice: MissedMealNotice?) async {
+        await run(.missedMeal(notice))
+    }
+
     public func tick() async {
         permission = await scheduler.permission()
         await retryRefused()
@@ -271,7 +280,9 @@ public actor AlertCoordinator {
             banners: InAppBanner.current(
                 openBolusResult: engine.hasOpenBolusResult, ledgerUnreadable: engine.state.ledgerUnreadable,
                 permission: permission),
-            cgmLost: engine.state.cgmLost, permission: permission)
+            cgmLost: engine.state.cgmLost, permission: permission,
+            missedMeal: engine.active(now: clock()).contains { $0.category == .missedMeal }
+                ? engine.state.missedMeal : nil)
     }
 
     /// Every later snapshot. Each call returns its own stream.
@@ -361,6 +372,7 @@ public actor AlertCoordinator {
         case .ledger: "ledger"
         case .policy: "policy"
         case .notificationsAllowed: "notificationsAllowed"
+        case .missedMeal: "missedMeal"
         case .pump(.alertsChanged): "pumpAlerts"
         case .bedtime: "bedtime"
         case .quiet: "quiet"

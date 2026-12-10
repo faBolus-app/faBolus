@@ -233,6 +233,7 @@ extension PumpSession {
         ledgerSaveTick(now: now)
         guard state.link.isConnected, identity != nil else { return }
         deliveryTick(now: now)
+        profileTick(now: now)
         for group in [ReadGroup.essential, .alerts, .status, .settings, .cgmHardware, .userSettings, .clock]
         where isDue(group, now: now) {
             schedule(group, now: now)
@@ -266,7 +267,7 @@ extension PumpSession {
     }
 
     /// A bolus the phone is delivering or following, or one the pump reported going on this connection.
-    private var bolusUnderway: Bool { delivery != nil || tracked != nil || activeBolusThisConnection != nil }
+    var bolusUnderway: Bool { delivery != nil || tracked != nil || activeBolusThisConnection != nil }
 
     /// How long after a read the group is read again, if on a timer at all. Alerts aren't: their notices
     /// bring them (on connecting, a dismiss, a bolus, the foreground and a notification in the pump's log

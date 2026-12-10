@@ -116,6 +116,13 @@ public final class AppModel {
     public internal(set) var lowPowerDismissed = false
     /// Set by a widget or Live Activity link to the bolus screen; the tab view clears it.
     public var openBolusRequested = false
+    /// A food entry for the bolus screen to take once (the missed-meal alert's estimate, with pre-fill on).
+    public internal(set) var bolusPrefill: BolusPrefill?
+    @ObservationIgnored var bolusPrefillUntil: Date?
+    /// What the missed-meal check is doing, for its setting.
+    public internal(set) var missedMealState: MissedMealState = .off
+    /// When pump history last finished syncing, kept through a sync under way.
+    public internal(set) var lastHistorySyncedAt: Date?
 
     public struct BolusStatus: Sendable, Equatable {
         public let key: RemoteBolusLedger.Key
@@ -215,6 +222,7 @@ public final class AppModel {
         pump = await session.state
         logbook = await session.historyEvents
         historySync = await session.historySync
+        if case .idle(let synced?) = historySync { lastHistorySyncedAt = synced }
         await refreshBolusBlock()
         reloadHistory()
         recompute()
@@ -236,6 +244,8 @@ public final class AppModel {
                         // A backup source held after unclean starts starts again once its hold ends, the app
                         // in the background too.
                         await self?.resumeBackupSourceAfterHold()
+                        // Loop runs its detector each loop cycle; here, each minute and after each sync.
+                        await self?.checkMissedMeal()
                         // The pump's reading may have aged past its window: the backup's takes over now.
                         self?.recompute()
                         self?.publishSurfaces()
@@ -315,6 +325,8 @@ public final class AppModel {
             }
             if changed.contains(.lastBolus) { reloadHistory() }
             bedtimeReadingsChanged(changed, state)
+            // A bolus starting addresses a missed-meal notice at once; a new profile may let the check run.
+            if !changed.isDisjoint(with: [.bolusState, .lastBolus, .profile]) { await checkMissedMeal() }
         case .linkChanged(let link):
             pump.link = link
             if link == .connected {
@@ -368,10 +380,12 @@ public final class AppModel {
             linkFailure = failure
         case .historySync(let state):
             historySync = state
+            if case .idle(let synced?) = state { lastHistorySyncedAt = synced }
             // Pages saved before a sync ended in an error or a pause count too, not only a finished sync.
             if state != .syncing {
                 logbook = await session.historyEvents
                 reloadHistory()
+                await checkMissedMeal()
             }
         }
         await updatePrimaryHealth()
@@ -389,7 +403,7 @@ public final class AppModel {
 
     func handle(_ snapshot: AlertSnapshot) async {
         alertSnapshot = snapshot
-        await host?.alertsChanged(snapshot.active)
+        await host?.alertsChanged(snapshot.active, missedMealPrefill: missedMealPrefill(for: snapshot.missedMeal))
         publishSurfaces()
     }
 
@@ -450,6 +464,7 @@ public final class AppModel {
             _ = settings.bedtimeCheck
             _ = settings.quietNow
             _ = settings.quietFollowsFocus
+            _ = settings.missedMealPrefill
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
@@ -478,6 +493,10 @@ public final class AppModel {
 
     func settingsChanged() async {
         await host?.settingsChanged(settings.remoteSettings(capabilities: display.capabilities, freshness: freshness))
+        // The watch's missed-meal pre-fill follows the setting.
+        if let snapshot = alertSnapshot {
+            await host?.alertsChanged(snapshot.active, missedMealPrefill: missedMealPrefill(for: snapshot.missedMeal))
+        }
         publishSurfaces()
     }
 

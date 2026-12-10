@@ -286,6 +286,34 @@ public struct DismissPayload: Sendable, Hashable {
     }
 }
 
+/// A remote answered one of a phone alert's actions (`AlertItem.actions`). There is no reply: the next status
+/// no longer lists the alert once the phone has withdrawn it.
+public struct AlertActionPayload: Sendable, Hashable {
+    public var requestId: String
+    public var alertId: String
+    public var action: AlertActionToken
+    public init(requestId: String, alertId: String, action: AlertActionToken) {
+        self.requestId = requestId
+        self.alertId = alertId
+        self.action = action
+    }
+
+    var wire: WireValue {
+        var w = FieldWriter()
+        w.set("requestId", requestId)
+        w.set("alertId", alertId)
+        w.set("action", action.rawValue)
+        return w.value
+    }
+
+    init(wire: WireValue) throws(DecodeError) {
+        let r = try FieldReader(wire, path: "payload")
+        requestId = try r.id("requestId")
+        alertId = try r.id("alertId")
+        action = try r.token("action", as: AlertActionToken.self)
+    }
+}
+
 /// The answer to a dismiss. The status that follows is still the authority on which alerts are active.
 public struct DismissResultPayload: Sendable, Hashable {
     public var requestId: String

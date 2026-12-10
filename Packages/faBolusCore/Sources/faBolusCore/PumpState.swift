@@ -440,6 +440,8 @@ public struct PumpState: Sendable, Hashable, Codable {
     public var pumpSettings: Observed<PumpUserSettings>?
     /// The pump's Control-IQ Sleep schedules, in its order.
     public var sleepSchedules: Observed<[ControlIQSleepSchedule]>?
+    /// The active insulin delivery profile, read whole. Informational: never read by the dose path.
+    public var profile: Observed<InsulinDeliveryProfile>?
 
     public init() {}
 
@@ -484,6 +486,9 @@ public struct PumpState: Sendable, Hashable, Codable {
         move(&cgmSession)
         move(&pumpSettings)
         move(&sleepSchedules)
+        move(&profile)
+        // The pump's clock didn't move, so the phone's lead over it changed by the step.
+        profile?.value.wallClockOffset -= seconds
         // Like the last bolus's, these times were placed by the pump-clock anchor in the clock before the step.
         if let times = cgmSessionTimes?.value {
             cgmSessionTimes?.value = PumpCGMSessionTimes(
@@ -498,7 +503,7 @@ public struct PumpState: Sendable, Hashable, Codable {
         case apiVersion, glucose, insulinOnBoard, reservoirUnits, battery, basalDeliveryState, bolusState
         case lastBolus, bolusCalculator, maxBasalUnitsPerHour, controlIQ, cartridge, cgmSessionActive, alerts
         case cgmHardwareInfo, cgmDisplay, statusIcons, insulinActionTimeLeft, cgmSessionTimes
-        case insulinLowThresholdUnits, insulinPlus, cgmSession, pumpSettings, sleepSchedules
+        case insulinLowThresholdUnits, insulinPlus, cgmSession, pumpSettings, sleepSchedules, profile
     }
 
     public var capabilities: PumpCapabilities { model.capabilities }

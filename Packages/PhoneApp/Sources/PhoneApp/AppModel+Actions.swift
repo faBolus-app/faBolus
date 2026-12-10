@@ -154,7 +154,10 @@ extension AppModel {
 
     public func retest(_ command: PumpSession.RetestableCommand) async { await session.retest(command.key) }
 
-    public func setAlertPolicy(_ policy: AlertPolicy) async { await alerts.setPolicy(policy) }
+    public func setAlertPolicy(_ policy: AlertPolicy) async {
+        await alerts.setPolicy(policy)
+        await checkMissedMeal()
+    }
 }
 
 // MARK: - Pairing

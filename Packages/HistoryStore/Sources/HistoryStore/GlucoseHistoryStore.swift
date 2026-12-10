@@ -28,7 +28,7 @@ public final class GlucoseHistoryStore {
     private init(_ config: ModelConfiguration, onDisk: Bool) throws {
         container = try ModelContainer(
             for: StoredGlucose.self, StoredBolus.self, StoredCarb.self, StoredDeliveryChange.self,
-            StoredHistoryEvent.self, StoredBolusRecord.self,
+            StoredHistoryEvent.self, StoredBolusRecord.self, StoredBolusDetail.self,
             configurations: config)
         if onDisk { Self.pinFileProtection(storeURL: config.url) }
     }
@@ -107,8 +107,8 @@ public final class GlucoseHistoryStore {
     public func ingestPumpHistory(
         glucose: [GlucoseReading], boluses: [BolusMarker], carbs: [(date: Date, grams: Double)],
         deliveryChanges: [DeliveryChange] = [], events: [HistoryEvent] = [], eventLimit: Int? = nil,
-        bolusRecords: [PumpBolusRecord] = [], sourceID: String, glucosePriority: Int,
-        recordedAt: Date = Date()
+        bolusRecords: [PumpBolusRecord] = [], bolusDetails: [BolusDetail] = [], sourceID: String,
+        glucosePriority: Int, recordedAt: Date = Date()
     ) throws {
         let slack: TimeInterval = 2
         let dates = boluses.map(\.date) + carbs.map(\.date) + deliveryChanges.map(\.date)
@@ -135,8 +135,11 @@ public final class GlucoseHistoryStore {
                     date: r.date, mgdl: r.mgdl, sourceID: sourceID, priority: glucosePriority, recordedAt: recordedAt))
         }
         for b in boluses where !isHeld(heldBoluses, b.date, b.units) {
-            context.insert(StoredBolus(date: b.date, units: b.units, sourceID: sourceID, recordedAt: recordedAt))
+            context.insert(
+                StoredBolus(
+                    date: b.date, units: b.units, sourceID: sourceID, recordedAt: recordedAt, bolusId: b.bolusId))
         }
+        for detail in bolusDetails { mergeDetail(detail, sourceID: sourceID, recordedAt: recordedAt) }
         for c in carbs where !isHeld(heldCarbs, c.date, c.grams) {
             context.insert(StoredCarb(date: c.date, grams: c.grams, sourceID: sourceID, recordedAt: recordedAt))
         }
@@ -243,6 +246,13 @@ public final class GlucoseHistoryStore {
 
     /// Glucose in range, de-duplicated to one reading per 5-min slot (priority, then recency).
     public func glucose(in range: ClosedRange<Date>) -> [GlucoseReading] {
+        sourcedGlucose(in: range).map { GlucoseReading(date: $0.date, mgdl: $0.mgdl) }
+    }
+
+    /// `glucose(in:)` with the source each slot's reading came from, for a model that compares only
+    /// readings from the same source (a change between two sensors isn't glucose moving). Dated by
+    /// measurement time.
+    public func sourcedGlucose(in range: ClosedRange<Date>) -> [SourcedGlucoseReading] {
         let lo = range.lowerBound, hi = range.upperBound
         var desc = FetchDescriptor<StoredGlucose>(predicate: #Predicate { $0.date >= lo && $0.date <= hi })
         desc.sortBy = [SortDescriptor(\.date)]
@@ -258,7 +268,9 @@ public final class GlucoseHistoryStore {
                 best[slot] = r
             }
         }
-        return best.values.sorted { $0.date < $1.date }.map { GlucoseReading(date: $0.date, mgdl: $0.mgdl) }
+        return best.values.sorted { $0.date < $1.date }.map {
+            SourcedGlucoseReading(date: $0.date, mgdl: $0.mgdl, sourceID: $0.sourceID)
+        }
     }
 
     public func boluses(in range: ClosedRange<Date>) -> [BolusMarker] {
@@ -266,6 +278,45 @@ public final class GlucoseHistoryStore {
         var desc = FetchDescriptor<StoredBolus>(predicate: #Predicate { $0.date >= lo && $0.date <= hi })
         desc.sortBy = [SortDescriptor(\.date)]
         return ((try? context.fetch(desc)) ?? []).map { BolusMarker(date: $0.date, units: $0.units) }
+    }
+
+    /// The completed boluses in `range`, oldest first, each with its detail when one was recorded.
+    public func pumpBoluses(in range: ClosedRange<Date>) -> [PumpBolus] {
+        let lo = range.lowerBound, hi = range.upperBound
+        var desc = FetchDescriptor<StoredBolus>(predicate: #Predicate { $0.date >= lo && $0.date <= hi })
+        desc.sortBy = [SortDescriptor(\.date)]
+        let boluses = (try? context.fetch(desc)) ?? []
+        let ids = Array(Set(boluses.compactMap(\.bolusId)))
+        var details: [String: BolusDetail] = [:]
+        if !ids.isEmpty {
+            let wanted = FetchDescriptor<StoredBolusDetail>(predicate: #Predicate { ids.contains($0.bolusId) })
+            for row in (try? context.fetch(wanted)) ?? [] {
+                details["\(row.sourceID)/\(row.bolusId)"] = row.detail
+            }
+        }
+        return boluses.map { b in
+            PumpBolus(
+                date: b.date, units: b.units, bolusId: b.bolusId,
+                detail: b.bolusId.flatMap { details["\(b.sourceID)/\($0)"] })
+        }
+    }
+
+    private func mergeDetail(_ detail: BolusDetail, sourceID: String, recordedAt: Date) {
+        let id = detail.bolusId
+        let rows =
+            (try? context.fetch(
+                FetchDescriptor<StoredBolusDetail>(
+                    predicate: #Predicate { $0.bolusId == id && $0.sourceID == sourceID })
+            )) ?? []
+        guard let row = rows.first else {
+            context.insert(StoredBolusDetail(detail, sourceID: sourceID, recordedAt: recordedAt))
+            return
+        }
+        let merged = row.detail.merging(detail)
+        row.automatic = merged.automatic
+        row.carbGrams = merged.carbGrams
+        row.extended = merged.extended
+        row.recordedAt = recordedAt
     }
 
     public func carbs(in range: ClosedRange<Date>) -> [(
@@ -337,10 +388,18 @@ public final class GlucoseHistoryStore {
 
     /// Optional advanced auto-delete: drop glucose older than `date`. The basal rate and the suspend or
     /// resume in effect at `date` are kept, so a rate that hasn't changed since is still drawn.
+    /// How long past the history cutoff a bolus detail is kept.
+    static let detailRetentionMargin: TimeInterval = 12 * 60 * 60
+
     public func deleteGlucose(olderThan date: Date) {
         try? context.delete(model: StoredGlucose.self, where: #Predicate { $0.date < date })
         try? context.delete(model: StoredBolus.self, where: #Predicate { $0.date < date })
         try? context.delete(model: StoredCarb.self, where: #Predicate { $0.date < date })
+        // A detail is dated when its records arrived, which can be hours before its bolus completed (an
+        // extended bolus runs up to 8 h), so it outlives the cutoff by a margin that covers that: a kept bolus
+        // never loses the detail that says whether it had carbs.
+        let detailCutoff = date.addingTimeInterval(-Self.detailRetentionMargin)
+        try? context.delete(model: StoredBolusDetail.self, where: #Predicate { $0.recordedAt < detailCutoff })
         let kept = Set(inEffect(at: date).map(\.persistentModelID))
         for change in fetchChanges(FetchDescriptor(predicate: #Predicate { $0.date < date }))
         where !kept.contains(change.persistentModelID) {
@@ -357,6 +416,7 @@ public final class GlucoseHistoryStore {
         try? context.delete(model: StoredDeliveryChange.self)
         try? context.delete(model: StoredHistoryEvent.self)
         try? context.delete(model: StoredBolusRecord.self)
+        try? context.delete(model: StoredBolusDetail.self)
         try? context.save()
     }
 }
