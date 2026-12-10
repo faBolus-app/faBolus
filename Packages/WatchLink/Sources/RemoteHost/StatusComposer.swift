@@ -17,14 +17,14 @@ public struct StatusInputs: Sendable {
     public var lastAutoCorrection: Date?
     /// The newest bolus of the pump's history the phone holds; the Last bolus is the newer of it and the
     /// pump's status (`LastBolus`).
-    public var historyBolus: BolusMarker?
+    public var historyBolus: RecordedBolus?
     public var configRevision: String
     public var remoteSizeLimitUnits: Double?
     public var now: Date
 
     public init(
         pump: PumpState, glucoseProvenance: GlucoseProvenance, access: AccessPolicy.AccessContext,
-        bolusBlock: BolusBlock?, alerts: [ActiveAlert], lastAutoCorrection: Date?, historyBolus: BolusMarker? = nil,
+        bolusBlock: BolusBlock?, alerts: [ActiveAlert], lastAutoCorrection: Date?, historyBolus: RecordedBolus? = nil,
         configRevision: String, remoteSizeLimitUnits: Double?, now: Date
     ) {
         self.pump = pump
@@ -100,7 +100,7 @@ public enum StatusComposer {
         // The newer of the pump's status and its history, so a bolus given on the pump's own screen shows once
         // its history is synced.
         let status = pump.lastBolus.flatMap { at($0) != nil ? $0.value : nil }
-        let history = inputs.historyBolus.flatMap { LastBolus.newestRecord([$0], now: now) }
+        let history = inputs.historyBolus.flatMap { $0.isRecorded(asOf: now) ? $0 : nil }
         let lastBolus = LastBolus.newest(status: status, history: history).flatMap { b -> Timed<Int>? in
             guard let t = epoch(b.at) else { return nil }
             return milliunits(b.units).map { Timed($0, at: t) }

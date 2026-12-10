@@ -18,7 +18,7 @@ import Testing
     func compose(
         _ pump: PumpState, block: BolusBlock? = nil, alerts: [ActiveAlert] = [],
         access: AccessPolicy.AccessContext = access, provenance: GlucoseProvenance = .pump,
-        autoCorrection: Date? = nil, historyBolus: BolusMarker? = nil
+        autoCorrection: Date? = nil, historyBolus: RecordedBolus? = nil
     ) -> StatusPayload {
         StatusComposer.compose(
             StatusInputs(
@@ -33,12 +33,16 @@ import Testing
         var pump = PumpState()
         let phone = DoseEntry(startDate: Self.now.addingTimeInterval(-3 * 3600), programmedUnits: 2, deliveredUnits: 2)
         pump.lastBolus = Observed(phone, measuredAt: phone.startDate, receivedAt: Self.now)
-        let fromPump = BolusMarker(date: Self.now.addingTimeInterval(-600), units: 1.25)
+        let fromPump = RecordedBolus(at: Self.now.addingTimeInterval(-600), units: 1.25)
         let status = compose(pump, historyBolus: fromPump)
         #expect(status.lastBolusMilliunits?.value == 1250)
         #expect(status.lastBolusMilliunits?.at == Int(Self.now.addingTimeInterval(-600).timeIntervalSince1970))
         #expect(compose(pump).lastBolusMilliunits?.value == 2000)
         #expect(compose(PumpState(), historyBolus: fromPump).lastBolusMilliunits?.value == 1250)
+
+        // A record dated ahead of the phone beyond clock skew is not shown; the status stands.
+        let ahead = RecordedBolus(at: Self.now.addingTimeInterval(GlucoseFreshness.futureSkewTolerance + 60), units: 9)
+        #expect(compose(pump, historyBolus: ahead).lastBolusMilliunits?.value == 2000)
     }
 
     var connected: PumpState {

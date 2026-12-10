@@ -25,7 +25,7 @@ import faBolusCore
         defer {
             StatusSource.load = { WidgetStore().load() }
             StatusSource.now = { Date() }
-            StatusSource.pumpReadPending = { LiveActivityShortcuts.model?.isAwaitingFirstPumpRead ?? false }
+            StatusSource.pumpReadPending = { IntentHost.model?.isAwaitingFirstPumpRead ?? false }
         }
         let result = try await intent.perform()
         let container = try #require(result as? IntentResultContainer<V, Never, Never, IntentDialog>)
@@ -92,7 +92,7 @@ import faBolusCore
         defer {
             StatusSource.load = { WidgetStore().load() }
             StatusSource.now = { Date() }
-            StatusSource.pumpReadPending = { LiveActivityShortcuts.model?.isAwaitingFirstPumpRead ?? false }
+            StatusSource.pumpReadPending = { IntentHost.model?.isAwaitingFirstPumpRead ?? false }
             StatusSource.sleep = { try? await Task.sleep(for: .seconds($0)) }
         }
         let result = try await GetGlucoseIntent().perform()

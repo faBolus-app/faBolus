@@ -248,7 +248,7 @@ extension WidgetSnapshot {
         public var lastBolus: Observed<DoseEntry>?
         /// The newest bolus in the pump's history the phone holds, from any source (the pump's own screen
         /// too), with the units it delivered, timed when the pump recorded it.
-        public var historyBolus: HistoryBolus?
+        public var historyBolus: RecordedBolus?
         /// A bolus's outcome isn't confirmed (unknown, or its record can't be read or saved): new boluses
         /// are blocked until pump history settles it or the user confirms on the pump.
         public var bolusOutcomeUnconfirmed: Bool
@@ -265,7 +265,7 @@ extension WidgetSnapshot {
 
         public init(
             link: PumpLinkState = .disconnected, paired: Bool = false, lastBolus: Observed<DoseEntry>? = nil,
-            historyBolus: HistoryBolus? = nil, bolusOutcomeUnconfirmed: Bool = false, alerts: [Alert] = [],
+            historyBolus: RecordedBolus? = nil, bolusOutcomeUnconfirmed: Bool = false, alerts: [Alert] = [],
             cgmDisplay: Observed<PumpCGMDisplay>? = nil,
             cgmSessionActive: Observed<Bool>? = nil, cgmSessionTimes: Observed<PumpCGMSessionTimes>? = nil,
             insulinPlus: Observed<Bool>? = nil, day: [Point] = []
@@ -281,17 +281,6 @@ extension WidgetSnapshot {
             self.cgmSessionTimes = cgmSessionTimes
             self.insulinPlus = insulinPlus
             self.day = day
-        }
-    }
-
-    /// A bolus from the pump's history.
-    public struct HistoryBolus: Codable, Sendable, Hashable {
-        public var at: Date
-        public var units: Double
-
-        public init(at: Date, units: Double) {
-            self.at = at
-            self.units = units
         }
     }
 

@@ -156,7 +156,7 @@ import faBolusCore
         s.lastBolus = at(phone, age: 3 * 3600)
         let pill = PumpDisplay(
             pump: s, freshness: .standard, unit: .mgdl, showUnitLabels: false, lastAutoCorrection: nil,
-            historyBolus: BolusMarker(date: now.addingTimeInterval(-600), units: 1), now: now)
+            historyBolus: RecordedBolus(at: now.addingTimeInterval(-600), units: 1), now: now)
         #expect(pill.lastBolus.text == "1.00 U · 10 min ago")
         #expect(display { $0.lastBolus = at(phone, age: 3 * 3600) }.lastBolus.text == "2.00 U · 3 h ago")
     }

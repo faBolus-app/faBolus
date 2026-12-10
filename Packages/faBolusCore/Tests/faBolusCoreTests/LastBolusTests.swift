@@ -12,7 +12,11 @@ import Testing
         DoseEntry(startDate: now.addingTimeInterval(-age), programmedUnits: programmed, deliveredUnits: delivered)
     }
 
-    func record(_ age: TimeInterval, units: Double) -> BolusMarker {
+    func record(_ age: TimeInterval, units: Double) -> RecordedBolus {
+        RecordedBolus(at: now.addingTimeInterval(-age), units: units)
+    }
+
+    func marker(_ age: TimeInterval, units: Double) -> BolusMarker {
         BolusMarker(date: now.addingTimeInterval(-age), units: units)
     }
 
@@ -45,8 +49,15 @@ import Testing
     }
 
     @Test func theNewestRecordAndNoneFromTheFuture() {
-        let records = [record(3600, units: 1), record(60, units: 2), record(-3600, units: 9)]
-        #expect(LastBolus.newestRecord(records, now: now)?.units == 2)
+        let markers = [marker(3600, units: 1), marker(60, units: 2), marker(-3600, units: 9)]
+        #expect(LastBolus.newestRecord(markers, now: now) == record(60, units: 2))
         #expect(LastBolus.newestRecord([], now: now) == nil)
+    }
+
+    @Test func aRecordDatedAheadBeyondClockSkewIsNotYetRecorded() {
+        let skew = GlucoseFreshness.futureSkewTolerance
+        #expect(record(60, units: 1).isRecorded(asOf: now))
+        #expect(record(-skew, units: 1).isRecorded(asOf: now))
+        #expect(!record(-skew - 1, units: 1).isRecorded(asOf: now))
     }
 }

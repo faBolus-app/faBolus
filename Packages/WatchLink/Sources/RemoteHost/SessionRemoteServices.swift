@@ -13,7 +13,7 @@ public struct SessionRemoteServices: RemoteHostServices {
     let peerId: String
     let backupGlucose: @Sendable () async -> GlucoseSourceState?
     let history: @Sendable (Date) async -> [faBolusCore.GlucoseReading]
-    let historyBolus: @Sendable () async -> BolusMarker?
+    let historyBolus: @Sendable () async -> RecordedBolus?
     let clock: @Sendable () -> Date
 
     /// - Parameters:
@@ -24,7 +24,7 @@ public struct SessionRemoteServices: RemoteHostServices {
         session: PumpSession, ledger: DurableBolusLedger, alerts: AlertCoordinator, peerId: String = "garmin",
         backupGlucose: @escaping @Sendable () async -> GlucoseSourceState?,
         history: @escaping @Sendable (Date) async -> [faBolusCore.GlucoseReading],
-        historyBolus: @escaping @Sendable () async -> BolusMarker? = { nil },
+        historyBolus: @escaping @Sendable () async -> RecordedBolus? = { nil },
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.session = session
@@ -73,7 +73,7 @@ public struct SessionRemoteServices: RemoteHostServices {
         await session.historyEvents.first { $0.category == .autoCorrection }?.date
     }
 
-    public func lastHistoryBolus() async -> BolusMarker? { await historyBolus() }
+    public func lastHistoryBolus() async -> RecordedBolus? { await historyBolus() }
 
     public func ledgerRefusal(_ key: RemoteBolusLedger.Key) async -> RemoteBolusLedger.RemoteRefusal? {
         await ledger.ledger.remoteRefusal(key)

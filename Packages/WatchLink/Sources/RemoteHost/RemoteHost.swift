@@ -27,7 +27,7 @@ public protocol RemoteHostServices: Sendable {
     /// `nil` when none is known.
     func lastAutoCorrection() async -> Date?
     /// The newest bolus of the pump's history the phone holds, for the Last bolus detail (`LastBolus`).
-    func lastHistoryBolus() async -> BolusMarker?
+    func lastHistoryBolus() async -> RecordedBolus?
     /// A remote's request refused before the ledger: for the "Remote bolus refused" notification.
     func remoteBolusRefused(requestId: String, reason: String) async
     /// A refusal the ledger holds for a request that never became an entry.

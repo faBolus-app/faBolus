@@ -295,7 +295,7 @@ import faBolusCore
         let phone = DoseEntry(startDate: Self.now.addingTimeInterval(-3 * 3600), programmedUnits: 2, deliveredUnits: 2)
         let details = WidgetSnapshot.Details(
             lastBolus: Self.observed(phone, age: 3 * 3600),
-            historyBolus: WidgetSnapshot.HistoryBolus(at: Self.now.addingTimeInterval(-600), units: 1.5))
+            historyBolus: RecordedBolus(at: Self.now.addingTimeInterval(-600), units: 1.5))
         let report = LastBolusReport(Self.snapshot(details: details), now: Self.now)
         #expect(report.units == 1.5)
         #expect(report.programmedUnits == nil)
@@ -310,7 +310,7 @@ import faBolusCore
         let phone = DoseEntry(startDate: start, programmedUnits: 2.5, deliveredUnits: 2.1)
         let details = WidgetSnapshot.Details(
             lastBolus: Self.observed(phone, age: 1200),
-            historyBolus: WidgetSnapshot.HistoryBolus(at: start.addingTimeInterval(90), units: 2.1))
+            historyBolus: RecordedBolus(at: start.addingTimeInterval(90), units: 2.1))
         let report = LastBolusReport(Self.snapshot(details: details), now: Self.now)
         #expect(report.programmedUnits == nil)
         #expect(report.at == start.addingTimeInterval(90))
@@ -318,13 +318,13 @@ import faBolusCore
         // An older history record never replaces a newer status one.
         let older = WidgetSnapshot.Details(
             lastBolus: Self.observed(phone, age: 1200),
-            historyBolus: WidgetSnapshot.HistoryBolus(at: start.addingTimeInterval(-3600), units: 4))
+            historyBolus: RecordedBolus(at: start.addingTimeInterval(-3600), units: 4))
         #expect(LastBolusReport(Self.snapshot(details: older), now: Self.now).units == 2.1)
     }
 
     @Test func onlyAHistoryBolus() {
         let details = WidgetSnapshot.Details(
-            historyBolus: WidgetSnapshot.HistoryBolus(at: Self.now.addingTimeInterval(-7200), units: 3))
+            historyBolus: RecordedBolus(at: Self.now.addingTimeInterval(-7200), units: 3))
         #expect(
             LastBolusReport(Self.snapshot(details: details), now: Self.now).dialog == "Last bolus: 3.00 U, 2 hours ago."
         )
@@ -445,12 +445,12 @@ import faBolusCore
 
     @Test func theReadingsActionSaysHowManyTheWindowHolds() {
         let snapshot = Self.snapshot(details: WidgetSnapshot.Details(day: Self.day { _ in 100 }))
-        let hour = GlucoseStatisticsReport(snapshot, hours: 1, now: Self.now)
+        let hour = GlucoseReadingsReport(snapshot, hours: 1, now: Self.now)
         #expect(hour.readings.count == 13)
         #expect(hour.readings.first?.t == Self.now.addingTimeInterval(-3600))
-        #expect(hour.readingsDialog == "13 glucose readings in the last hour.")
+        #expect(hour.dialog == "13 glucose readings in the last hour.")
         #expect(
-            GlucoseStatisticsReport(Self.snapshot(), hours: 3, now: Self.now).readingsDialog == StatusReports.noDetails)
+            GlucoseReadingsReport(Self.snapshot(), hours: 3, now: Self.now).dialog == StatusReports.noDetails)
     }
 
     @Test func theWindowIsClampedToTheDayKept() {
@@ -591,7 +591,7 @@ import faBolusCore
 
     func run(_ seq: Sequence, pending: Bool = true) async -> WidgetSnapshot? {
         await FreshSnapshot.load(
-            seq.load, ready: { FreshSnapshot.glucoseRead($0, now: Self.now) }, pending: { pending },
+            seq.load, ready: { FreshSnapshot.glucoseReady($0, now: Self.now) }, pending: { pending },
             sleep: { seq.slept += $0 })
     }
 
@@ -622,9 +622,9 @@ import faBolusCore
 
     /// A pump read with no current glucose (no CGM reading) ends the wait: it won't come.
     @Test func aPumpReadWithoutGlucoseEndsTheWait() {
-        #expect(FreshSnapshot.glucoseRead(Self.snapshot(glucoseAge: 3600, iobAge: 10), now: Self.now))
+        #expect(FreshSnapshot.glucoseReady(Self.snapshot(glucoseAge: 3600, iobAge: 10), now: Self.now))
         #expect(
-            !FreshSnapshot.glucoseRead(Self.snapshot(glucoseAge: 3600, iobAge: 10, connected: false), now: Self.now))
-        #expect(!FreshSnapshot.pumpRead(Self.snapshot(glucoseAge: 0, iobAge: 600), now: Self.now))
+            !FreshSnapshot.glucoseReady(Self.snapshot(glucoseAge: 3600, iobAge: 10, connected: false), now: Self.now))
+        #expect(!FreshSnapshot.firstReadsArrived(Self.snapshot(glucoseAge: 0, iobAge: 600), now: Self.now))
     }
 }
