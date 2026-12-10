@@ -69,12 +69,13 @@ In **Settings → Notifications → Quiet mode**:
 - **Quiet now** turns it on by hand.
 - **Quiet during a Focus** follows a Focus. Add faBolus's filter to the Focus in iOS Settings (**Focus →
   Sleep → Add Filter → faBolus**) and turn on **Quiet faBolus alerts**.
-- **Alert while quiet** lists each kind of notification. All are off by default.
+- **Alert while quiet** lists each kind of notification. Only **Bedtime check** is on by default.
 
 A notification already showing keeps how it arrived when quiet mode turns on or off, so turning it off
 in the morning doesn't sound what came in the night. One not shown yet (a delayed alert) comes as quiet
-mode is when it shows. The bedtime check's notice is quieted too, from a Focus that turns on both, unless
-you let **Bedtime check** alert while quiet.
+mode is when it shows. The bedtime check's notice alerts while quiet, even from a Focus that turns on both,
+since you'd otherwise miss it as you go to sleep; turn **Bedtime check** off there to have it come
+silently too.
 
 To have the ones you chose come through Sleep, allow faBolus in that Focus (or allow Time Sensitive
 notifications in it).

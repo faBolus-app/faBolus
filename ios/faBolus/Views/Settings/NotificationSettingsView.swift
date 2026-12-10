@@ -62,7 +62,7 @@ struct NotificationSettingsView: View {
                 Text("Alert while quiet")
             } footer: {
                 Text(
-                    "All off by default. A notification already showing keeps how it came when quiet mode turns on or off."
+                    "Only the bedtime check by default. A notification already showing keeps how it came when quiet mode turns on or off."
                 )
             }
         }

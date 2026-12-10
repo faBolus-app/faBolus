@@ -30,15 +30,19 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
 
     public var pumpDisconnectDelay: PumpDisconnectDelay
     private var off: Set<NotificationBroker.Category>
-    /// The categories that still alert while faBolus's quiet mode is on. None by default: while quiet,
-    /// every other notification comes silently, to the list only.
+    /// The categories that still alert while faBolus's quiet mode is on: while quiet, every other
+    /// notification comes silently, to the list only.
     private var alertWhileQuiet: Set<NotificationBroker.Category>
 
-    /// Every category on, with the standard disconnect delay, and none alerting while quiet.
+    /// What alerts while quiet until the user changes it: the bedtime check, which comes as the user goes to
+    /// sleep, often as the same Focus turns quiet mode on, and would go unseen if it came silently.
+    public static let defaultAlertWhileQuiet: Set<NotificationBroker.Category> = [.bedtimeCheck]
+
+    /// Every category on, with the standard disconnect delay, and only the bedtime check alerting while quiet.
     public init(pumpDisconnectDelay: PumpDisconnectDelay = .standard) {
         self.pumpDisconnectDelay = pumpDisconnectDelay
         off = []
-        alertWhileQuiet = []
+        alertWhileQuiet = Self.defaultAlertWhileQuiet
     }
 
     /// Whether `category` still alerts while quiet mode is on. The bolus result always does: nothing
@@ -99,8 +103,13 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         off = Set(
             raw.compactMap(NotificationBroker.Category.init(rawValue:))
                 .filter { $0.canBeTurnedOff && $0 != .pumpDisconnect })
-        let quiet = (try? c.decodeIfPresent([String].self, forKey: .alertWhileQuiet)) ?? []
-        alertWhileQuiet = Set(quiet.compactMap(NotificationBroker.Category.init(rawValue:)))
+        // A policy saved before quiet mode existed gets the default; one saved since keeps the user's choice,
+        // an empty list included.
+        if let quiet = (try? c.decodeIfPresent([String].self, forKey: .alertWhileQuiet)) ?? nil {
+            alertWhileQuiet = Set(quiet.compactMap(NotificationBroker.Category.init(rawValue:)))
+        } else {
+            alertWhileQuiet = Self.defaultAlertWhileQuiet
+        }
     }
 
     public func encode(to encoder: Encoder) throws {

@@ -62,6 +62,22 @@ import faBolusCore
         await again.shutdown()
     }
 
+    /// A Focus that starts the check and turns quiet mode on: by default the check's notice still alerts,
+    /// while the rest comes silently.
+    @Test func aFocusTurningOnQuietToo() async {
+        let phone = Phone()
+        phone.mock.pump.batteryPercent = 20
+        let model = await launched(phone)
+        model.settings.bedtimeCheck = settings([.focus], phone: phone)
+        await phone.settle(model)
+        NightFocus(bedtimeCheck: true, quietAlerts: true).save(phone.settings)
+        await phone.settle(model)
+        #expect(model.isQuiet)
+        let posts = await bedtimePosts(phone)
+        #expect(posts.count == 1 && posts.first?.level == .timeSensitive)
+        await model.shutdown()
+    }
+
     @Test func nothingToDoSendsNothing() async {
         let phone = Phone()
         let model = await launched(phone)

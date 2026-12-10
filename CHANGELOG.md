@@ -30,8 +30,8 @@ experimental and demonstration use.
 - The faBolus Focus filter is now "faBolus at night", with a switch for the Hue night lights and one for
   the bedtime check. A Focus that had the Hue filter needs it added again.
 - Quiet mode (Settings → Notifications): turned on by hand or by a Focus's filter, it brings faBolus's
-  notifications silently, and the watch doesn't vibrate, except the kinds you let alert while quiet (none
-  by default; the bolus result always alerts). Allow faBolus in your Sleep Focus and get only those.
+  notifications silently, and the watch doesn't vibrate, except the kinds you let alert while quiet (the
+  bedtime check by default; the bolus result always alerts). Allow faBolus in your Sleep Focus and get only those.
 - The pump's CGM session time left and a G6 transmitter's battery (CGM status B, read in place of form A
   from API 3.2 to 4.0, as t:connect does), the low-insulin alert level, Auto-Off and tonight's Sleep
   schedule (PumpSettings and the Sleep schedules, read hourly) as Details rows, and the sensor's time left

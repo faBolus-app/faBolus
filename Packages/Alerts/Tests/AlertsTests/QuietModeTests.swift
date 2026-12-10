@@ -61,7 +61,9 @@ import faBolusCore
     /// One the OS holds but hasn't shown yet follows quiet mode as it fires: a delayed alert scheduled before a
     /// quiet night doesn't sound in it, and one scheduled in it does sound after it.
     @Test func oneNotYetShownFollowsQuietMode() {
-        var e = engine()
+        var policy = AlertPolicy()
+        policy.setAlertsWhileQuiet(false, for: .bedtimeCheck)
+        var e = engine(policy)
         let later = BedtimeNotice(kind: .couldNotCheck, title: "t", body: "b", fireDate: t0 + 900, until: t0 + 9 * 3600)
         #expect(posts(e.handle(.bedtime(later), now: t0)).first?.level == .timeSensitive)
         #expect(posts(e.handle(.quiet(true), now: t0 + 60)).first?.level == .passive)
@@ -84,8 +86,20 @@ import faBolusCore
         policy.setAlertsWhileQuiet(true, for: .urgentLowGlucose)
         let back = try JSONDecoder().decode(AlertPolicy.self, from: JSONEncoder().encode(policy))
         #expect(back.alertsWhileQuiet(.urgentLowGlucose) && !back.alertsWhileQuiet(.pumpAlert))
-        // A policy saved before quiet mode existed: nothing alerts while quiet but the bolus result.
+        // A policy saved before quiet mode existed: only the bolus result and the bedtime check alert while quiet.
         let old = try JSONDecoder().decode(AlertPolicy.self, from: Data(#"{"off":[]}"#.utf8))
         #expect(!old.alertsWhileQuiet(.pumpDisconnect) && old.alertsWhileQuiet(.bolusReconciliation))
+        #expect(old.alertsWhileQuiet(.bedtimeCheck))
+    }
+
+    /// The bedtime check alerts while quiet until the user turns that off, and a choice to quiet it is kept.
+    @Test func theBedtimeCheckAlertsWhileQuietByDefault() throws {
+        var policy = AlertPolicy()
+        #expect(policy.alertsWhileQuiet(.bedtimeCheck))
+        #expect(NotificationBroker.decide(.bedtimeCheck, policy: policy, quiet: true).level == .timeSensitive)
+        policy.setAlertsWhileQuiet(false, for: .bedtimeCheck)
+        let back = try JSONDecoder().decode(AlertPolicy.self, from: JSONEncoder().encode(policy))
+        #expect(!back.alertsWhileQuiet(.bedtimeCheck))
+        #expect(NotificationBroker.decide(.bedtimeCheck, policy: back, quiet: true).level == .passive)
     }
 }
