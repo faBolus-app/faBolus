@@ -410,11 +410,13 @@ extension AppModel {
 extension AppModel {
     /// The snapshot the widgets and the Live Activity show, from what the app shows now.
     public var widgetSnapshot: WidgetSnapshot {
-        WidgetPublisher.snapshot(
+        let snapshot = WidgetPublisher.snapshot(
             display: display, provenance: glucoseProvenance,
             sourceName: backupSourceID.flatMap { glucoseSources.descriptor(id: $0)?.name },
             history: glucoseHistory, lastAutoCorrection: lastAutoCorrection, settings: settings,
-            freshness: freshness, now: now)
+            freshness: freshness, paired: pairing != nil, alerts: alertSnapshot?.active ?? [], bolusBlock: bolusBlock,
+            now: now)
+        return carriedSnapshot.map { WidgetPublisher.carrying($0, into: snapshot) } ?? snapshot
     }
 
     /// The readers outside the alert and dose paths (`PhoneStatusReader`).

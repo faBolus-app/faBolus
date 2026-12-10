@@ -115,6 +115,7 @@ nav:
       - Alerts and notifications: operate/alerts.md
       - Logbook: operate/logbook.md
       - Widgets and Live Activity: remotes/iphone-widgets.md
+      - Siri and Shortcuts: remotes/siri-shortcuts.md
       - Settings: customize/settings.md
       - Delete data and reset: operate/erase.md
   - Garmin watch: remotes/garmin.md

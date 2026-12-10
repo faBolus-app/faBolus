@@ -109,10 +109,10 @@ public enum LiveActivityTopRight: String, Codable, Sendable, CaseIterable {
     }
 }
 
-/// One Live Activity update: the snapshot the widgets get (its points cut to the plot window) and the
-/// layout. The views judge staleness at render time from the carried windows, and the update's stale date
-/// makes the system re-render when the glucose goes stale, so a Live Activity whose updates stopped never
-/// shows its last reading as current.
+/// One Live Activity update: the snapshot the widgets get (its points cut to the plot window, without the
+/// details only Siri and Shortcuts read) and the layout. The views judge staleness at render time from the
+/// carried windows, and the update's stale date makes the system re-render when the glucose goes stale, so a
+/// Live Activity whose updates stopped never shows its last reading as current.
 public struct LiveActivityContent: Codable, Sendable, Hashable {
     public var snapshot: WidgetSnapshot
     public var layout: LiveActivityLayout
@@ -143,6 +143,7 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
     ) -> LiveActivityContent {
         var trimmed = snapshot
         trimmed.recent = window(snapshot.recent, hours: layout.plotRangeHours, now: now, cap: maxPoints)
+        trimmed.details = nil
         return LiveActivityContent(snapshot: trimmed, layout: layout, panel: panel, alerts: alerts)
     }
 

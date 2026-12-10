@@ -73,21 +73,3 @@ struct GetLiveActivityIntent: AppIntent {
         return .result(value: on, dialog: on ? "The Live Activity is on." : "The Live Activity is off.")
     }
 }
-
-/// The actions Shortcuts and Siri offer without any setup.
-struct FaBolusShortcuts: AppShortcutsProvider {
-    static var appShortcuts: [AppShortcut] {
-        AppShortcut(
-            intent: TurnOnLiveActivityIntent(),
-            phrases: ["Turn on the \(.applicationName) Live Activity", "Show the \(.applicationName) Live Activity"],
-            shortTitle: "Live Activity On", systemImageName: "rectangle.badge.checkmark")
-        AppShortcut(
-            intent: TurnOffLiveActivityIntent(),
-            phrases: ["Turn off the \(.applicationName) Live Activity", "Hide the \(.applicationName) Live Activity"],
-            shortTitle: "Live Activity Off", systemImageName: "rectangle.badge.xmark")
-        AppShortcut(
-            intent: GetLiveActivityIntent(),
-            phrases: ["Is the \(.applicationName) Live Activity on"],
-            shortTitle: "Live Activity Status", systemImageName: "questionmark.circle")
-    }
-}

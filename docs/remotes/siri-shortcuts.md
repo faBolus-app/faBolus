@@ -1,0 +1,73 @@
+# Siri and Shortcuts
+
+faBolus's status is in Siri and the Shortcuts app, so you can ask for it out loud or build it into your own
+shortcuts and automations. Every action only reads. None of them can bolus, cancel a bolus, change the
+pump, change a setting or delete anything.
+
+The actions read what faBolus last saved for its widgets, so they answer whether or not faBolus is running,
+and they work on a locked iPhone (once it has been unlocked after a restart), as the Lock Screen widgets
+do.
+
+## Ask Siri
+
+Say any of these without setting anything up:
+
+| Say | Answers with |
+| --- | --- |
+| "What's my glucose in faBolus" | Glucose, trend and age |
+| "faBolus status" | Glucose, active insulin, and anything that needs attention |
+| "What's my IOB in faBolus" | Active insulin |
+| "When was my last bolus in faBolus" | The last bolus and how long ago |
+| "What's my time in range in faBolus" | Time in range over the last 24 hours |
+| "faBolus alerts" | The alerts the app shows |
+| "How much insulin is left in faBolus" | The units left in the cartridge |
+
+## Shortcuts actions
+
+In the Shortcuts app, search for **faBolus**. Each action gives your shortcut a value as well as its spoken
+answer:
+
+| Action | Gives |
+| --- | --- |
+| **Get Glucose** | A glucose reading: Current Glucose, Last Reading, Is Current, State, Trend, Beyond Sensor Range (LOW or HIGH), Measured At, Age (minutes), Source |
+| **Get Glucose Readings** | The readings of the last 1 to 24 hours, each with its value and time |
+| **Get Time in Range** | Over the last 1 to 24 hours: time in range, below and above (with the very low, low, high and very high bands), average, GMI, variability and the number of readings |
+| **Get Active Insulin** | Units |
+| **Get Insulin Remaining** | Units in the cartridge |
+| **Get Pump Battery** | Percent |
+| **Get Basal Rate** | Units per hour |
+| **Get Control-IQ State** | Off, On, Sleep or Exercise |
+| **Get Last Bolus** | Units, units asked for and delivered, when it started, a bolus being delivered, whether a bolus's outcome is unconfirmed, and whether the pump is out of touch |
+| **Get Alerts** | Each alert's title, message, severity, and whether it comes from the pump |
+| **Is Pump Connected** | True or false |
+| **Get CGM Status** | The pump's CGM state, whether a sensor session is running, when the sensor started and when it was last calibrated |
+| **Get faBolus Status** | All of the above at once |
+
+## Old values are never given as current
+
+Each value is judged when you ask, on the same [freshness windows](../customize/settings.md#freshness) as
+the app, from the time it was measured:
+
+- A glucose past the glucose window is said to be stale, with its age ("No current glucose. The last
+  reading, 124 mg/dL, is stale: it was taken 25 minutes ago."). **Current Glucose** is then empty; the
+  number is in **Last Reading**, with **Is Current** off. If you set the app to hide old readings, a reading
+  past that is given without its number.
+- A sensor LOW or HIGH is said as LOW or HIGH. Its number is the sensor's limit, marked in **Beyond Sensor
+  Range**.
+- Active insulin, the cartridge, the battery, basal and Control-IQ come back empty once they're past their
+  window, and the spoken answer says what they were and when.
+- The last bolus is history, so it's given whatever its age, with its time. While the pump isn't connected,
+  the answer adds that a bolus given on the pump since may be missing.
+- If faBolus hasn't updated for about 10 minutes (it was closed, or iOS stopped it), the answer says when it
+  last did, and **Is Pump Connected** is false. Open faBolus to bring it up to date. When iOS starts faBolus
+  to answer, the last values stay, judged by their age, until it reads the pump again.
+
+In a shortcut, check **Is Current** (or whether **Current Glucose** has a value) before you act on a glucose.
+
+## Not included
+
+- Anything that changes something: boluses, cancelling, clearing pump alerts, changing the pump or
+  settings. faBolus doses only through its own screens, the Live Activity and the watch.
+- The bolus calculator's settings (carb ratio, correction factor, target): they're dose inputs, left to
+  the calculator, which checks their age itself.
+- History older than the day faBolus keeps, and the logbook.

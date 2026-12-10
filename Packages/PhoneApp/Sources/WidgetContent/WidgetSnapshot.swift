@@ -43,6 +43,8 @@ public struct WidgetSnapshot: Codable, Sendable, Hashable {
     public var plotCeilingMgdl: Int?
     /// Dots or a line; `nil` from a snapshot written before it was sent, drawn in the default style.
     public var plotStyle: GlucosePlotStyle?
+    /// What Siri and Shortcuts read and no widget draws; `nil` from a snapshot written before it was sent.
+    public var details: Details?
 
     public init(
         glucose: Observed<PumpGlucose>? = nil, glucoseSourceName: String? = nil,
@@ -52,7 +54,8 @@ public struct WidgetSnapshot: Codable, Sendable, Hashable {
         runningBolus: Observed<RunningBolus>? = nil, lastAutoCorrection: Date? = nil, connected: Bool = false,
         publishedAt: Date, recent: [Point] = [],
         freshness: FreshnessThresholds = .standard, unit: GlucoseUnit = .mgdl, showUnitLabel: Bool = false,
-        plotFloorMgdl: Int? = nil, plotCeilingMgdl: Int? = nil, plotStyle: GlucosePlotStyle? = nil
+        plotFloorMgdl: Int? = nil, plotCeilingMgdl: Int? = nil, plotStyle: GlucosePlotStyle? = nil,
+        details: Details? = nil
     ) {
         self.glucose = glucose
         self.glucoseSourceName = glucoseSourceName
@@ -73,6 +76,7 @@ public struct WidgetSnapshot: Codable, Sendable, Hashable {
         self.plotFloorMgdl = plotFloorMgdl
         self.plotCeilingMgdl = plotCeilingMgdl
         self.plotStyle = plotStyle
+        self.details = details
     }
 
     /// The plot range to draw in, made safe; the defaults when the snapshot has none.
@@ -214,6 +218,8 @@ extension WidgetSnapshot {
         s.lastBolus = lastBolus?.withoutReceiveTime
         s.runningBolus = runningBolus?.withoutReceiveTime
         s.publishedAt = .distantPast
+        // Nothing a widget draws, so a change in it spends none of WidgetKit's reload budget.
+        s.details = nil
         return s
     }
 }
@@ -224,6 +230,68 @@ extension Observed {
         var o = self
         o.receivedAt = measuredAt
         return o
+    }
+}
+
+extension WidgetSnapshot {
+    /// What the app knows besides what the widgets draw, so a Siri or Shortcuts action answers from the App
+    /// Group alone, whether or not the app is running. Every reading keeps its measurement time, judged by the
+    /// snapshot's windows like the rest. The Live Activity's updates leave it out (ActivityKit's 4 KB).
+    public struct Details: Codable, Sendable, Hashable {
+        /// The pump link when this was published; `isConnected(asOf:)` says whether it can still be believed.
+        public var link: PumpLinkState
+        /// A pump is paired.
+        public var paired: Bool
+        /// The last bolus the pump reported, timed from its start, with the units asked for and the units
+        /// the pump says went in.
+        public var lastBolus: Observed<DoseEntry>?
+        /// A bolus's outcome isn't confirmed (unknown, or its record can't be read or saved): new boluses
+        /// are blocked until pump history settles it or the user confirms on the pump.
+        public var bolusOutcomeUnconfirmed: Bool
+        /// The alerts the app's alert list shows, most severe first.
+        public var alerts: [Alert]
+        /// The pump's CGM state from its home screen.
+        public var cgmDisplay: Observed<PumpCGMDisplay>?
+        public var cgmSessionActive: Observed<Bool>?
+        public var cgmSessionTimes: Observed<PumpCGMSessionTimes>?
+        /// The pump's home screen shows a "+" before the cartridge's units.
+        public var insulinPlus: Observed<Bool>?
+        /// The day of glucose the app's chart and statistics use, oldest first.
+        public var day: [Point]
+
+        public init(
+            link: PumpLinkState = .disconnected, paired: Bool = false, lastBolus: Observed<DoseEntry>? = nil,
+            bolusOutcomeUnconfirmed: Bool = false, alerts: [Alert] = [], cgmDisplay: Observed<PumpCGMDisplay>? = nil,
+            cgmSessionActive: Observed<Bool>? = nil, cgmSessionTimes: Observed<PumpCGMSessionTimes>? = nil,
+            insulinPlus: Observed<Bool>? = nil, day: [Point] = []
+        ) {
+            self.link = link
+            self.paired = paired
+            self.lastBolus = lastBolus
+            self.bolusOutcomeUnconfirmed = bolusOutcomeUnconfirmed
+            self.alerts = alerts
+            self.cgmDisplay = cgmDisplay
+            self.cgmSessionActive = cgmSessionActive
+            self.cgmSessionTimes = cgmSessionTimes
+            self.insulinPlus = insulinPlus
+            self.day = day
+        }
+    }
+
+    /// One alert the app is showing.
+    public struct Alert: Codable, Sendable, Hashable {
+        public var title: String
+        public var body: String
+        public var severity: AlertSeverity
+        /// It mirrors a notification the pump is showing.
+        public var fromPump: Bool
+
+        public init(title: String, body: String, severity: AlertSeverity, fromPump: Bool) {
+            self.title = title
+            self.body = body
+            self.severity = severity
+            self.fromPump = fromPump
+        }
     }
 }
 

@@ -47,6 +47,8 @@ public final class AppModel {
     @ObservationIgnored var host: RemoteHost?
     @ObservationIgnored var lastAppliedFreshness: FreshnessThresholds?
     @ObservationIgnored var lastWidgetReload: (snapshot: WidgetSnapshot, at: Date)?
+    /// The snapshot the last process published, kept until this one first reads the pump (`carrying`).
+    @ObservationIgnored var carriedSnapshot: WidgetSnapshot?
     @ObservationIgnored var lastLiveActivityUpdate: (content: LiveActivityContent, at: Date)?
     @ObservationIgnored var liveActivityFlowStorage: LiveActivityFlow?
     /// The freshness change being applied, so changes reach the session and the alerts in order.
@@ -186,6 +188,10 @@ public final class AppModel {
         await session.start(runTicker: environment.runsTimers)
         await session.setAppActive(sceneActive ?? appActive)
         pairing = await session.pairing
+        // The session keeps no readings across launches, so until it reads the pump the widgets and the
+        // Siri and Shortcuts actions keep what the last process published, aged on its own times, rather
+        // than losing it. A launch iOS makes to answer Siri would otherwise answer "no reading".
+        if pairing != nil { carriedSnapshot = environment.widgetStore.load() }
         // A pump paired already (by an earlier launch) means onboarding is behind the user.
         if pairing != nil { settings.hasCompletedOnboarding = true }
         pump = await session.state
@@ -259,6 +265,7 @@ public final class AppModel {
     func handle(_ event: PumpEvent) async {
         switch event {
         case .readingsChanged(let changed, let state):
+            carriedSnapshot = nil
             let previousIOB = pump.insulinOnBoard
             pump = state
             if changed.contains(.cgmHardwareInfo) { await applyTransmitterID() }
@@ -287,6 +294,8 @@ public final class AppModel {
         case .connectionRestored:
             connectionUnstable = false
         case .identified:
+            // Another pump's readings are never carried onto this one.
+            carriedSnapshot = nil
             pairing = await session.pairing
             if pairing != nil { settings.hasCompletedOnboarding = true }
             // A new pairing starts with an empty logbook.
