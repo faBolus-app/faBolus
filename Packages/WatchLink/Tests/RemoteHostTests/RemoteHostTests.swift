@@ -900,3 +900,23 @@ final class OrderLog: @unchecked Sendable {
     var entries: [String] { lock.withLock { all } }
     func append(_ entry: String) { lock.withLock { all.append(entry) } }
 }
+
+/// A pump alert that leaves the phone's list leaves the watch's at once: the host sends a status without it,
+/// whether it cleared on the pump or from the phone or a remote.
+@MainActor
+@Suite struct RemoteHostAlertClearTests {
+    @Test func aClearedAlertIsSentToTheWatchAtOnce() async {
+        let rig = HostRig()
+        await rig.start()
+        await rig.host.alertsChanged([
+            RemoteHostDismissTests.active("pump.alert.2", pump: RemoteHostDismissTests.pumpAlert)
+        ])
+        await rig.settle()
+        #expect(rig.transport.statuses.last?.alerts.map(\.id) == ["pump.alert.2"])
+        let sent = rig.transport.statuses.count
+        await rig.host.alertsChanged([])
+        await rig.settle()
+        #expect(rig.transport.statuses.count == sent + 1)
+        #expect(rig.transport.statuses.last?.alerts.isEmpty == true)
+    }
+}

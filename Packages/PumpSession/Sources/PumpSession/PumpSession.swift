@@ -30,11 +30,13 @@ public actor PumpSession {
     public struct Configuration: Sendable {
         /// Timed reads. The pump's notices bring each change's reads as it happens, and Mobi and t:connect
         /// read alerts and status on no timer; every read is one more exchange the pump's battery pays for.
-        /// Alerts are read on connecting, on a notice, and while a bolus goes. Status is read every 4
-        /// minutes, which faBolus adds so a value that hasn't changed stays inside the shortest stale window
-        /// (5 minutes: IOB, and the shortest pump-status choice). Settings every 10 min, and what they bring
-        /// that's shown (Control-IQ, the CGM session) is judged on a window at least that long
-        /// (`FreshnessThresholds.settingsStatusStaleAfter`).
+        /// Alerts are read on connecting, on a notice, while a bolus goes, on coming to the foreground and
+        /// when the pump's log shows a notification raised or cleared; those showing are read with the
+        /// status too, which faBolus adds because whether the pump raises a notice when a notification clears
+        /// is unconfirmed (`readShowingAlerts`). Status is read every 4 minutes, which faBolus adds so a value
+        /// that hasn't changed stays inside the shortest stale window (5 minutes: IOB, and the shortest
+        /// pump-status choice). Settings every 10 min, and what they bring that's shown (Control-IQ, the CGM
+        /// session) is judged on a window at least that long (`FreshnessThresholds.settingsStatusStaleAfter`).
         public var statusInterval: TimeInterval = 4 * 60
         /// While a bolus goes, from any source, alerts are read every 15 s and status every 60 s, which
         /// faBolus adds: an occlusion then shows within seconds, and a bolus started on the pump stays
@@ -182,6 +184,9 @@ public actor PumpSession {
     /// row, and when the last one was given up on.
     var unanswered: [MessageKey: (count: Int, at: Uptime)] = [:]
     var connectedAt: Uptime?
+    /// When coming to the foreground last read the alerts.
+    var lastForegroundAlertRead: Uptime?
+    static let foregroundAlertReadGap: TimeInterval = 60
     /// The link's hold window: until a connection has held this long, it holds back untested commands.
     var holdWindow: TimeInterval = 10
     var onceThisConnection: Set<ReadGroup> = []
@@ -305,6 +310,16 @@ public actor PumpSession {
         {
             retriedRejectedPairing = true
             await connectToStoredPairing()
+        }
+        // The user is looking: the pump's notifications are read now, so one cleared on the pump while the
+        // app was in the background doesn't wait for a notice or the next status read.
+        // Not again within a minute of the last: the app can go in and out of the foreground many times a
+        // minute (Control Center, the app switcher), and each read is an exchange the pump's battery pays for.
+        if active, state.link.isConnected, identity != nil,
+            lastForegroundAlertRead.map({ uptime().timeIntervalSince($0) >= Self.foregroundAlertReadGap }) ?? true
+        {
+            lastForegroundAlertRead = uptime()
+            due[.alerts] = uptime()
         }
         tick()
     }
