@@ -42,9 +42,11 @@ extension PumpSession {
         #expect(await graceDetail(rig) == "About 30 minutes of the sensor's grace period are left.")
     }
 
-    /// The grace-period read lost to a drop is asked again on the next connection.
+    /// The grace-period read lost to a drop is asked again on the next connection. Changed: from API 3.2 the
+    /// routine CGM status read is form B too, so it counts from a baseline and the reconnect may read it more.
     @Test func aGraceReadLostToADropIsAskedAgain() async {
         let rig = await graceRig()
+        let before = rig.pump.arrivals(of: CgmStatusV2Request.self).count
         rig.pump.graceSecondsLeft = 3600
         rig.pump.nextAnswers[MessageKey(CgmStatusV2Request.self)] = [.drop(acted: false)]
         rig.pump.cgmAlertBitmap = 1 << 32
@@ -52,7 +54,7 @@ extension PumpSession {
         await rig.settle()
         await rig.untilConnected()
         await rig.run(for: 20, step: 1)
-        #expect(rig.pump.arrivals(of: CgmStatusV2Request.self).count == 2)
+        #expect(rig.pump.arrivals(of: CgmStatusV2Request.self).count >= before + 2)
         #expect(await graceDetail(rig) == "About 2 hours of the sensor's grace period are left.")
     }
 

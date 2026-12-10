@@ -15,6 +15,7 @@ struct SettingsView: View {
                     link("CGM & backup", "sensor.tag.radiowaves.forward.fill") { CgmSettingsView(model: model) }
                     link("Freshness", "clock.badge.exclamationmark") { FreshnessSettingsView(settings: model.settings) }
                     link("Notifications", "bell.and.waves.left.and.right") { NotificationSettingsView(model: model) }
+                    link("Bedtime check", "moon.zzz") { BedtimeCheckSettingsView(model: model) }
                 }
                 Section {
                     link("Display & chart", "chart.xyaxis.line") { DisplaySettingsView(settings: model.settings) }

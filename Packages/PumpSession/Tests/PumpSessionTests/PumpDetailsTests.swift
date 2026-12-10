@@ -95,3 +95,102 @@ import faBolusCore
         #expect(state.cgmSessionTimes?.value.lastCalibration == nil)
     }
 }
+
+/// The reads t:connect makes that the bedtime check and the Details rows use: CGM status B, the pump's
+/// settings and its Control-IQ Sleep schedules, at pumpX2's offsets.
+@Suite struct PumpSettingsReadingTests {
+    private var state = PumpState()
+    private var alerts = PumpAlertLists()
+    private var basal = PumpBasalParts()
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private mutating func apply(_ message: any TandemMessages.Message, anchor: PumpClockAnchor? = nil) {
+        _ = PumpReadings.apply(
+            message, to: &state, alerts: &alerts, basal: &basal, context: .init(receivedAt: now, anchor: anchor))
+    }
+
+    private func statusB(type: UInt8, left: UInt32, grace: Bool = false, battery: UInt8 = 3) -> CgmStatusV2Response {
+        CgmStatusV2Response(
+            cargo: [1] + le32(0) + le32(500_000_000 - 86400) + [battery] + le32(864_000) + le32(left)
+                + [type, grace ? 1 : 0])
+    }
+
+    @Test mutating func cgmStatusBCarriesTheSessionAsFormADoes() {
+        let anchor = PumpClockAnchor(pumpTime: 500_000_000, phoneTime: now)
+        apply(statusB(type: 3, left: 2 * 86400), anchor: anchor)
+        #expect(state.cgmSessionActive?.value == true)
+        #expect(state.cgmSessionTimes?.value.sensorStarted == now.addingTimeInterval(-86400))
+        let session = state.cgmSession?.value
+        #expect(session?.sensor == .g7 && session?.secondsRemaining == 2 * 86400 && session?.durationSeconds == 864_000)
+        #expect(session?.transmitterBattery == .ok)
+        // A G7 outside its grace period: the time left less the grace period, as t:connect shows it.
+        #expect(state.cgmSessionEnd == now.addingTimeInterval(2 * 86400 - 12 * 3600))
+        apply(statusB(type: 3, left: 3600, grace: true), anchor: anchor)
+        #expect(state.cgmSessionEnd == now.addingTimeInterval(3600))
+        // t:connect shows no time left for a G6.
+        apply(statusB(type: 1, left: 3600), anchor: anchor)
+        #expect(state.cgmSessionEnd == nil && state.cgmSession?.value.sensor == .g6)
+    }
+
+    @Test mutating func aShortReplyChangesNoSession() {
+        apply(CgmStatusV2Response(cargo: [1, 0, 0]))
+        #expect(state.cgmSession == nil && state.cgmSessionActive == nil)
+    }
+
+    @Test mutating func thePumpSettingsAreRead() {
+        apply(PumpSettingsResponse(cargo: [25, 3, 1] + le16(12) + [0, 0, 0, 0]))
+        #expect(
+            state.pumpSettings?.value
+                == PumpUserSettings(lowInsulinThresholdUnits: 25, autoOffEnabled: true, autoOffHours: 12))
+        // A level of 0 is no setting, and a short reply nothing.
+        apply(PumpSettingsResponse(cargo: [0, 3, 0] + le16(12) + [0, 0, 0, 0]))
+        #expect(state.pumpSettings?.value.lowInsulinThresholdUnits == 25)
+        apply(PumpSettingsResponse(cargo: [30]))
+        #expect(state.pumpSettings?.value.lowInsulinThresholdUnits == 25)
+    }
+
+    @Test mutating func theSleepSchedulesAreRead() {
+        let one: [UInt8] = [1, 0b001_1111] + le16(22 * 60 + 30) + le16(6 * 60 + 45)
+        apply(ControlIQSleepScheduleResponse(cargo: one + [UInt8](repeating: 0, count: 18)))
+        let schedules = state.sleepSchedules?.value ?? []
+        #expect(schedules.count == 4)
+        #expect(
+            schedules.first
+                == ControlIQSleepSchedule(enabled: true, days: 0b001_1111, startMinutes: 1350, endMinutes: 405))
+        #expect(schedules.dropFirst().allSatisfy { !$0.enabled })
+        // Weekdays only: a Friday (2026-12-11) starts it, a Saturday doesn't.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let friday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 22))!
+        #expect(schedules[0].starts(on: friday, calendar: calendar))
+        #expect(!schedules[0].starts(on: friday.addingTimeInterval(86400), calendar: calendar))
+    }
+}
+
+/// When they are read: t:connect reads form B in place of A at API 3.2 or later; the settings and the
+/// schedules come after the settings group.
+@MainActor
+@Suite struct PumpSettingsSessionTests {
+    @Test func formBReplacesFormAFromAPI3_2() async {
+        let rig = Rig(configure: {
+            $0.apiVersion = (major: 4, minor: 0)
+            $0.cgmSensorType = 3
+            $0.cgmSessionSecondsLeft = 86400
+        })
+        await rig.startHeld()
+        let state = await rig.session.state
+        #expect(state.cgmSession?.value.sensor == .g7)
+        #expect(state.pumpSettings?.value.lowInsulinThresholdUnits == 20)
+        #expect(state.sleepSchedules?.value.first?.startMinutes == 22 * 60)
+        #expect(rig.pump.arrivals(of: CGMStatusRequest.self).isEmpty)
+        #expect(!rig.pump.arrivals(of: CgmStatusV2Request.self).isEmpty)
+    }
+
+    @Test func formAStaysBelowAPI3_2() async {
+        let rig = Rig()
+        await rig.startHeld()
+        let state = await rig.session.state
+        #expect(state.cgmSession == nil && state.cgmSessionActive?.value == true)
+        #expect(state.pumpSettings != nil)
+    }
+}

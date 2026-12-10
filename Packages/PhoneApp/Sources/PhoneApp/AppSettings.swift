@@ -121,6 +121,21 @@ public final class AppSettings {
         didSet { set(try? JSONEncoder().encode(liveActivityLayout), .liveActivityLayout) }
     }
 
+    // MARK: Bedtime check
+
+    /// What starts the bedtime check, the wake time, and what it looks at. Off until a trigger is on.
+    public var bedtimeCheck: BedtimeCheckSettings {
+        didSet { set(try? JSONEncoder().encode(bedtimeCheck), .bedtimeCheck) }
+    }
+
+    // MARK: Quiet mode
+
+    /// faBolus's quiet mode, turned on by hand: what isn't let alert while quiet comes silently. Off by default.
+    public var quietNow: Bool { didSet { set(quietNow, .quietNow) } }
+    /// Quiet mode follows a Focus whose faBolus filter has "Quiet faBolus alerts" on. On by default; nothing
+    /// is quiet until such a filter is added.
+    public var quietFollowsFocus: Bool { didSet { set(quietFollowsFocus, .quietFollowsFocus) } }
+
     // MARK: First run
 
     public var hasCompletedOnboarding: Bool { didSet { set(hasCompletedOnboarding, .hasCompletedOnboarding) } }
@@ -185,7 +200,7 @@ public final class AppSettings {
         let screen: String? = value(.watchDefaultScreen)
         watchDefaultScreen = screen.flatMap { screens.contains($0) ? $0 : nil } ?? screens[0]
         watchDetailsOrder = Self.restoreOrder(
-            value(.watchDetailsOrder), allowed: DetailsField.allIDs, fallback: watch.detailsOrder)
+            value(.watchDetailsOrder), allowed: DetailsField.watchIDs, fallback: watch.detailsOrder)
         let ranges = (value(.watchChartRanges) as [Int]?)?.filter { Self.watchChartRangeOptions.contains($0) }
         watchChartRanges = (ranges?.isEmpty ?? true) ? watch.watchChartRanges : Array(Set(ranges!)).sorted()
         complicationSlots = Array(
@@ -206,6 +221,13 @@ public final class AppSettings {
         // The fields list could be saved with a field more than once; each shows once.
         layout.fields = layout.fields.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
         liveActivityLayout = layout
+
+        bedtimeCheck =
+            (value(.bedtimeCheck) as Data?).flatMap { try? JSONDecoder().decode(BedtimeCheckSettings.self, from: $0) }
+            ?? BedtimeCheckSettings()
+
+        quietNow = value(.quietNow) ?? false
+        quietFollowsFocus = value(.quietFollowsFocus) ?? true
 
         hasCompletedOnboarding = value(.hasCompletedOnboarding) ?? false
         notificationDisclosureShown = value(.notificationDisclosureShown) ?? false
@@ -244,6 +266,7 @@ public final class AppSettings {
         case complicationSlots = "garminComplicationSlots"
         case complicationNames = "garminComplicationNames"
         case liveActivityEnabled, liveActivityLayout, liveActivityBolusEnabled
+        case bedtimeCheck, quietNow, quietFollowsFocus
         case hasCompletedOnboarding, notificationDisclosureShown
     }
 
@@ -259,12 +282,22 @@ public enum DetailsField: String, CaseIterable, Sendable {
     case autoCorrection
     /// When the CGM sensor started and was last calibrated, while a session runs and the pump reports them.
     case sensorStarted, lastCalibration
+    /// The CGM session's time left and a G6 transmitter's battery, from CGM status B, as t:connect shows them.
+    case sensorTimeRemaining, transmitterBattery
+    /// The pump's low-insulin alert level, its Auto-Off and tonight's Control-IQ Sleep schedule.
+    case lowInsulinAlert, autoOff, sleepSchedule
 
     public static var allIDs: [String] { allCases.map(\.rawValue) }
     public static let defaultIDs = [
         "iob", "reservoir", "battery", "cgm", "sensorStarted", "lastCalibration", "lastBolus", "carbRatio", "isf",
         "target", "maxBolus"
     ]
+    /// The rows the watch can draw: the ones its contract names. The rest are the phone's.
+    public static var watchIDs: [String] {
+        allIDs.filter {
+            !["sensorTimeRemaining", "transmitterBattery", "lowInsulinAlert", "autoOff", "sleepSchedule"].contains($0)
+        }
+    }
 
     public var label: String {
         switch self {
@@ -280,6 +313,11 @@ public enum DetailsField: String, CaseIterable, Sendable {
         case .autoCorrection: return "Last auto-correction"
         case .sensorStarted: return "Sensor started"
         case .lastCalibration: return "Last calibration"
+        case .sensorTimeRemaining: return "Sensor time remaining"
+        case .transmitterBattery: return "Transmitter battery"
+        case .lowInsulinAlert: return "Low insulin alert"
+        case .autoOff: return "Auto-Off"
+        case .sleepSchedule: return "Sleep schedule"
         }
     }
 }
@@ -287,6 +325,8 @@ public enum DetailsField: String, CaseIterable, Sendable {
 /// A status pill on the dashboard.
 public enum StatusPill: String, CaseIterable, Sendable {
     case iob, reservoir, battery, cgm, basal, controlIQ, lastBolus, carbRatio, isf, target, maxBolus
+    /// The CGM session's time left, where t:connect shows it.
+    case sensor
 
     public static var allIDs: [String] { allCases.map(\.rawValue) }
     public static let defaultIDs = ["iob", "reservoir", "battery", "cgm", "basal", "controlIQ"]
@@ -304,6 +344,7 @@ public enum StatusPill: String, CaseIterable, Sendable {
         case .isf: return "Correction (ISF)"
         case .target: return "Target glucose"
         case .maxBolus: return "Max bolus"
+        case .sensor: return "Sensor time left"
         }
     }
 }

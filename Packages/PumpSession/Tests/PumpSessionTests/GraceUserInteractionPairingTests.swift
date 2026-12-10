@@ -8,7 +8,8 @@ import Testing
 @testable import faBolusCore
 
 /// CGM alert 32, the G7 grace period ending soon: t:connect reads CGM status B for the time left (below API
-/// 4.1) and says about 2 hours or about 30 minutes in two steps.
+/// 4.1) and says about 2 hours or about 30 minutes in two steps. Changed: from API 3.2 status B is also the
+/// routine CGM status read, so the counts are of the reads the alert brings, from a baseline.
 @MainActor
 @Suite struct GracePeriodTests {
     private func rig(api: (major: Int, minor: Int) = (4, 0)) async -> Rig {
@@ -20,17 +21,21 @@ import Testing
         return rig
     }
 
+    /// Status B reads so far.
+    private func reads(_ rig: Rig) -> Int { rig.pump.arrivals(of: CgmStatusV2Request.self).count }
+
     private func graceAlert(_ rig: Rig) async -> PumpAlert? {
         await rig.session.state.alerts?.value.first { $0.kind == .cgmAlert && $0.id == 32 }
     }
 
     @Test func theAlertSaysHowLongIsLeft() async {
         let rig = await rig()
+        let before = reads(rig)
         rig.pump.graceSecondsLeft = 3600
         rig.pump.cgmAlertBitmap = 1 << 32
         rig.transport.qualifyingEvents(.cgmAlert)
         await rig.settle()
-        #expect(rig.pump.arrivals(of: CgmStatusV2Request.self).count == 1)
+        #expect(reads(rig) == before + 1)
         #expect(await graceAlert(rig)?.detail == "About 2 hours of the sensor's grace period are left.")
         #expect(await graceAlert(rig)?.title == "Grace period ending")
     }
@@ -47,6 +52,7 @@ import Testing
     /// The time left counts down from the read: a later alert read says the smaller step.
     @Test func theTimeLeftCountsDown() async {
         let rig = await rig()
+        let before = reads(rig)
         rig.pump.graceSecondsLeft = 2200
         rig.pump.cgmAlertBitmap = 1 << 32
         rig.transport.qualifyingEvents(.cgmAlert)
@@ -56,26 +62,27 @@ import Testing
         rig.transport.qualifyingEvents(.cgmAlert)
         await rig.settle()
         #expect(await graceAlert(rig)?.detail == "About 30 minutes of the sensor's grace period are left.")
-        #expect(rig.pump.arrivals(of: CgmStatusV2Request.self).count == 1)
+        #expect(reads(rig) == before + 1)
     }
 
     /// Read once for each raising of the alert, not on every alert read while it stays raised.
     @Test func itIsReadOncePerRaising() async {
         let rig = await rig()
+        let before = reads(rig)
         rig.pump.graceSecondsLeft = 3600
         rig.pump.cgmAlertBitmap = 1 << 32
         rig.transport.qualifyingEvents(.cgmAlert)
         await rig.settle()
         rig.transport.qualifyingEvents(.cgmAlert)
         await rig.settle()
-        #expect(rig.pump.arrivals(of: CgmStatusV2Request.self).count == 1)
+        #expect(reads(rig) == before + 1)
         rig.pump.cgmAlertBitmap = 0
         rig.transport.qualifyingEvents(.cgmAlert)
         await rig.settle()
         rig.pump.cgmAlertBitmap = 1 << 32
         rig.transport.qualifyingEvents(.cgmAlert)
         await rig.settle()
-        #expect(rig.pump.arrivals(of: CgmStatusV2Request.self).count == 2)
+        #expect(reads(rig) == before + 2)
     }
 
     /// Outside both of t:connect's windows, or with no grace period in the reply, the alert keeps its text.

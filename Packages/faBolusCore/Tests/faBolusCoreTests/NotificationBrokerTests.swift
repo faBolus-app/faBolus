@@ -184,12 +184,13 @@ import Foundation
         }
     }
 
-    /// The settings switches: every category but the bolus result and CGM loss.
+    /// The settings switches: every category but the bolus result and CGM loss. Changed: the bedtime check
+    /// has one too.
     @Test func settingsShowASwitchForEveryCategoryButTheBolusResultAndCgmLoss() {
         #expect(
             Set(AlertPolicy.switchableCategories.map(\.rawValue)) == [
                 "pumpDisconnect", "pumpConnectionUnstable", "urgentLowGlucose", "pumpAlert", "pumpCgmAlert",
-                "bolusDeliveryFailed", "remoteBolusRejected"
+                "bolusDeliveryFailed", "remoteBolusRejected", "bedtimeCheck"
             ])
     }
 

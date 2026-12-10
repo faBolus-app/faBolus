@@ -75,6 +75,11 @@ struct StatusPillsView: View {
         case .maxBolus:
             Pill(
                 icon: "gauge.with.dots.needle.67percent", tint: .teal, value: display.maxBolus.text, label: "Max bolus")
+        case .sensor:
+            let left = display.sensorTimeRemaining
+            Pill(
+                icon: "sensor.fill", tint: left == nil ? .gray : AppTheme.inRange, value: left ?? PumpDisplay.unknown,
+                label: "Sensor time left")
         }
     }
 

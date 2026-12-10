@@ -20,6 +20,10 @@ enum ReadGroup: CaseIterable, Hashable {
     case settings
     /// Once a connection: the CGM hardware string (the G6 transmitter ID, unverified).
     case cgmHardware
+    /// What the user sets on the pump and rarely changes, which t:connect reads on each dashboard refresh and
+    /// after Control-IQ's info: the pump settings (the low-insulin level, Auto-Off) and the Control-IQ Sleep
+    /// schedules. Hourly here, and the schedules on Control-IQ's notices too.
+    case userSettings
     /// History sync.
     case history
     /// Mobi's refresh each minute: the pump's clock (the history sync reads the log's status).
@@ -48,6 +52,8 @@ enum ReadGroup: CaseIterable, Hashable {
             return [
                 CurrentBasalStatusRequest(), BasalLimitSettingsRequest(), ControlIQInfoV2Request(), CGMStatusRequest()
             ]
+        case .userSettings:
+            return [PumpSettingsRequest(), ControlIQSleepScheduleRequest()]
         case .cgmHardware:
             // op-96: answered on P1 with no sensor. GetG6TransmitterHardwareInfo is never sent: it drew
             // op-77 and a dropped link on P1.
@@ -64,7 +70,7 @@ enum ReadGroup: CaseIterable, Hashable {
         case .essential: return .essential
         case .alerts: return .alerts
         case .status: return .status
-        case .settings, .cgmHardware: return .settings
+        case .settings, .cgmHardware, .userSettings: return .settings
         case .history, .clock: return .history
         }
     }
@@ -103,7 +109,9 @@ enum NoticeReads {
         (.battery, [CurrentBatteryV2Request()]),
         // faBolus also reads the cartridge state, which t:connect doesn't.
         (.remainingInsulin, [InsulinStatusRequest(), LoadStatusRequest()]),
-        (.controlIQInfo, [iob, ControlIQInfoV2Request()])
+        (.controlIQInfo, [iob, ControlIQInfoV2Request(), ControlIQSleepScheduleRequest()]),
+        // Mobi's read for this bit.
+        (.controlIQSleep, [ControlIQSleepScheduleRequest()])
     ]
     private static let alertBits: QualifyingEvent = [.alert, .alarm, .reminder, .cgmAlert, .malfunction]
     /// The notices after which history is synced: Mobi's (a bolus, basal, extended bolus, BG, CGM reading
@@ -225,7 +233,7 @@ extension PumpSession {
         ledgerSaveTick(now: now)
         guard state.link.isConnected, identity != nil else { return }
         deliveryTick(now: now)
-        for group in [ReadGroup.essential, .alerts, .status, .settings, .cgmHardware, .clock]
+        for group in [ReadGroup.essential, .alerts, .status, .settings, .cgmHardware, .userSettings, .clock]
         where isDue(group, now: now) {
             schedule(group, now: now)
         }
@@ -246,6 +254,9 @@ extension PumpSession {
         if group == .cgmHardware {
             return !onceThisConnection.contains(.cgmHardware) && onceThisConnection.contains(.settings)
         }
+        // After the settings, like the hardware string, so it never holds up what the screens need.
+        if group == .userSettings, !onceThisConnection.contains(.settings) { return false }
+        if group == .userSettings, !onceThisConnection.contains(.userSettings) { return true }
         if let at = due[group], now >= at { return true }
         // While a bolus goes, the faster interval counts from the group's last read.
         guard bolusUnderway, let fast = intervalWhileBolusing(group), let last = lastScheduled[group] else {
@@ -264,6 +275,7 @@ extension PumpSession {
         switch group {
         case .essential, .status: config.statusInterval
         case .settings: config.settingsInterval
+        case .userSettings: config.userSettingsInterval
         case .clock: config.clockInterval
         case .alerts, .cgmHardware, .history: nil
         }
@@ -273,8 +285,19 @@ extension PumpSession {
         switch group {
         case .alerts: config.alertIntervalWhileBolusing
         case .essential, .status: config.statusIntervalWhileBolusing
-        case .settings, .cgmHardware, .clock, .history: nil
+        case .settings, .cgmHardware, .userSettings, .clock, .history: nil
         }
+    }
+
+    /// The read sent for `read` on this pump: CGM status B in place of A from API 3.2, as t:connect does,
+    /// unless this pump's class is suspected of rejecting B or it is resting after going unanswered. At API
+    /// 4.1 or later t:connect reads form C, which TandemKit doesn't have, so form A stays.
+    func onThisPump(_ read: any TandemMessages.Message, now: Uptime) -> any TandemMessages.Message {
+        guard read is CGMStatusRequest, let api = identity?.apiVersion, api >= .v3_2,
+            api < ApiVersion(major: 4, minor: 1)
+        else { return read }
+        let b = CgmStatusV2Request()
+        return isSuspected(b) || restingAfterNoAnswer(b, now: now) ? read : b
     }
 
     private func schedule(_ group: ReadGroup, now: Uptime) {
@@ -286,7 +309,7 @@ extension PumpSession {
         // A read already waiting isn't queued twice, nor one resting after the pump left it unanswered. While a
         // bolus is followed its own polls read its status every second, so the routine copy would only take a
         // poll's turn on the wire.
-        for read in group.reads
+        for read in group.reads.map({ onThisPump($0, now: now) })
         where !queue.contains(where: { MessageKey($0.message) == MessageKey(read) })
             && !restingAfterNoAnswer(read, now: now) && !(tracked != nil && read is CurrentBolusStatusRequest)
         {

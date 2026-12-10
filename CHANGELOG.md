@@ -17,6 +17,25 @@ experimental and demonstration use.
   so they answer whether or not it is running. None can bolus or change anything, and none reads the pump.
   Right after iOS starts faBolus to answer, an action waits up to 8 s for the pump's first reads. The last
   bolus includes boluses given on the pump, from its history.
+- Bedtime check (Settings → Bedtime check): when Control-IQ Sleep starts, a Focus with faBolus's filter
+  turns on, or at a time you set (any of them, once a night), faBolus looks at what it has read from the
+  pump for anything likely to alert before your wake time that you can deal with now: insulin reaching the
+  pump's low-insulin level or running out, the pump battery near its low-power level, the CGM sensor's
+  session ending, a G6 transmitter's battery, and Auto-Off. One time-sensitive notification lists each
+  thing in plain words with what to do, and goes to the watch in a shorter form that fits its screen;
+  nothing is sent when nothing needs doing.
+  The wake time can follow the pump's Sleep schedule. The notification can be turned off while the check
+  still runs: the Hue lights show it (a new "Bedtime check" color), and a Bedtime Check action in Shortcuts
+  returns what it found. Read only: it sends the pump nothing.
+- The faBolus Focus filter is now "faBolus at night", with a switch for the Hue night lights and one for
+  the bedtime check. A Focus that had the Hue filter needs it added again.
+- Quiet mode (Settings → Notifications): turned on by hand or by a Focus's filter, it brings faBolus's
+  notifications silently, and the watch doesn't vibrate, except the kinds you let alert while quiet (the
+  bedtime check by default; the bolus result always alerts). Allow faBolus in your Sleep Focus and get only those.
+- The pump's CGM session time left and a G6 transmitter's battery (CGM status B, read in place of form A
+  from API 3.2 to 4.0, as t:connect does), the low-insulin alert level, Auto-Off and tonight's Sleep
+  schedule (PumpSettings and the Sleep schedules, read hourly) as Details rows, and the sensor's time left
+  as a status pill. All off by default.
 - Hue lights (Settings → Hue lights): Philips Hue lights show the current glucose band's color, or stay as
   you left them until an alert and then show its color. Day and night modes, each with its own
   brightness (night defaults to the faintest), night turned on by hand or by a Focus filter; alert colors

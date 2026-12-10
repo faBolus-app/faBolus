@@ -47,6 +47,10 @@ public enum AlertInput: Sendable {
     case tick
     /// Notifications are allowed again after being off: post again what the OS refused meanwhile.
     case notificationsAllowed
+    /// What the bedtime check holds now (`BedtimePlanner.notice`), or nothing.
+    case bedtime(BedtimeNotice?)
+    /// faBolus's quiet mode turned on or off (a Focus asking for it, or the user's switch).
+    case quiet(Bool)
 }
 
 /// The alert state machine. Pure: it holds the conditions that matter for alerts, works out from them
@@ -114,6 +118,10 @@ public struct AlertEngine: Sendable {
         /// The identifiers of the latest bolus settlements and announcements, newest last, so a stale event
         /// or a remote's resent request can't announce one again.
         public internal(set) var recentlyAnnounced: [String] = []
+        /// The bedtime check's notice, held until its wake time.
+        public internal(set) var bedtime: BedtimeNotice?
+        /// faBolus's quiet mode is on: what the user hasn't let alert while quiet is posted passive.
+        public internal(set) var quiet = false
         var nextSequence: UInt64 = 1
 
         public init() {}
@@ -124,6 +132,7 @@ public struct AlertEngine: Sendable {
         private enum CodingKeys: String, CodingKey {
             case boluses, ledgerUnreadable, linkDownSince, linkDownGrace, closedAfterFailure, connectionUnstable
             case urgentLow, cgmLost, pumpAlerts, clearFailed, posted, outbox, refused, recentlyAnnounced, nextSequence
+            case bedtime, quiet
         }
 
         public init(from decoder: Decoder) throws {
@@ -145,6 +154,8 @@ public struct AlertEngine: Sendable {
             posted = field(.posted, [:])
             outbox = field(.outbox, [])
             refused = field(.refused, [:])
+            bedtime = (try? c.decodeIfPresent(BedtimeNotice.self, forKey: .bedtime)) ?? nil
+            quiet = field(.quiet, false)
             // Never reuse a sequence number still in the outbox.
             nextSequence = max(field(.nextSequence, 1), (outbox.map(\.sequence).max() ?? 0) + 1)
         }
@@ -165,6 +176,8 @@ public struct AlertEngine: Sendable {
     public mutating func phoneClockSet(by seconds: TimeInterval) {
         func move(_ request: inout AlertRequest) { request.fireDate?.addTimeInterval(seconds) }
         state.linkDownSince?.addTimeInterval(seconds)
+        state.bedtime?.fireDate?.addTimeInterval(seconds)
+        state.bedtime?.until.addTimeInterval(seconds)
         for id in state.posted.keys { move(&state.posted[id]!) }
         for id in state.refused.keys { move(&state.refused[id]!) }
         for i in state.outbox.indices {
@@ -221,6 +234,10 @@ public struct AlertEngine: Sendable {
             state.posted[Self.pumpAlertIdentifier(alert)] = nil
         case .tick:
             break
+        case .bedtime(let notice):
+            state.bedtime = notice
+        case .quiet(let quiet):
+            state.quiet = quiet
         case .notificationsAllowed:
             // A refused condition comes off `posted`, so the diff posts it again if it still holds; a refused
             // announcement is posted again as it was.
@@ -444,20 +461,26 @@ public struct AlertEngine: Sendable {
 
     public static let connectionUnstableId = "safety.pumpConnectionUnstable"
     public static let cgmDataLossId = "safety.cgmDataLoss"
+    /// One a night: a later night's notice replaces the last.
+    public static let bedtimeId = "bedtime.check"
 
     /// The condition requests that should be held right now, by identifier.
     func desired(now: Date) -> [String: AlertRequest] {
         var out: [String: AlertRequest] = [:]
         func add(
             _ category: NotificationBroker.Category, _ severity: AlertSeverity, id: String, title: String,
-            body: String, fireDate: Date? = nil, pumpAlert: PumpAlert? = nil
+            body: String, watchBody: String? = nil, fireDate: Date? = nil, pumpAlert: PumpAlert? = nil
         ) {
-            let decision = NotificationBroker.decide(category, policy: policy)
-            guard let level = decision.level else { return }
+            let decision = NotificationBroker.decide(category, policy: policy, quiet: state.quiet)
+            guard var level = decision.level else { return }
+            // One the OS has shown keeps the level it was posted at: quiet mode turning on or off decides only
+            // what is shown from then on, so it neither alerts again for what is showing nor reposts it
+            // silently. One still waiting to fire takes the level of now: it hasn't been shown yet.
+            if let held = state.posted[id], held.category == category, held.hasFired(by: now) { level = held.level }
             out[id] = AlertRequest(
                 identifier: id, category: category, severity: severity, level: level,
-                escalation: decision.escalation ?? .none, title: title, body: body, fireDate: fireDate,
-                pumpAlert: pumpAlert)
+                escalation: decision.escalation ?? .none, title: title, body: body, watchBody: watchBody,
+                fireDate: fireDate, pumpAlert: pumpAlert)
         }
         for bolus in state.boluses.values where bolus.phase == .unknown {
             add(
@@ -509,6 +532,12 @@ public struct AlertEngine: Sendable {
                 .cgmDataLoss, .warning, id: Self.cgmDataLossId, title: "CGM data lost",
                 body: "faBolus stopped receiving CGM readings. Check your sensor and transmitter.")
         }
+        if let notice = state.bedtime, now < notice.until {
+            let severity: AlertSeverity = notice.kind == .allClear ? .info : .warning
+            add(
+                .bedtimeCheck, severity, id: Self.bedtimeId, title: notice.title, body: notice.body,
+                watchBody: notice.watchBody, fireDate: notice.fireDate)
+        }
         for alert in state.pumpAlerts {
             let id = Self.pumpAlertIdentifier(alert)
             let body =
@@ -524,7 +553,7 @@ public struct AlertEngine: Sendable {
     private func announce(
         _ category: NotificationBroker.Category, _ severity: AlertSeverity, id: String, title: String, body: String
     ) -> [AlertRequest] {
-        let decision = NotificationBroker.decide(category, policy: policy)
+        let decision = NotificationBroker.decide(category, policy: policy, quiet: state.quiet)
         guard let level = decision.level else { return [] }
         return [
             AlertRequest(
@@ -589,6 +618,7 @@ public struct AlertEngine: Sendable {
         if state.ledgerUnreadable { all.append(.bolusRecordUnreadable) }
         if let since = state.linkDownSince { all.append(.pumpUnreachable(since: since)) }
         if state.connectionUnstable { all.append(.pumpConnectionUnstable) }
+        if state.bedtime?.kind == .report { all.append(.bedtimeCheck) }
         return all
     }
 
@@ -608,6 +638,8 @@ public struct ActiveAlert: Sendable, Hashable {
     public var severity: AlertSeverity
     public var title: String
     public var body: String
+    /// The shorter body the watch shows, where the phone's doesn't fit its screen; `nil` shows `body`.
+    public var watchBody: String? = nil
     /// The pump notification it mirrors, for a dismiss from the app or the watch.
     public var pumpAlert: PumpAlert?
     /// How the phone posted it and how the watch should: the watch follows the phone, capped at its
@@ -621,6 +653,7 @@ public struct ActiveAlert: Sendable, Hashable {
         severity = request.severity
         title = request.title
         body = request.body
+        watchBody = request.watchBody
         pumpAlert = request.pumpAlert
         phoneIntent = NotificationRules.Intent(level: request.level)
         watchIntent = Swift.min(phoneIntent, .alert)

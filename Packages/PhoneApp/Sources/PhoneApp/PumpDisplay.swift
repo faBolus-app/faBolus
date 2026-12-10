@@ -200,6 +200,71 @@ public struct PumpDisplay: Sendable {
     /// When the CGM was last calibrated ("5 h ago"), or nil to leave the row out.
     public var lastCalibration: String? { cgmSessionTimes?.lastCalibration.map { age($0) } }
 
+    /// The CGM session's time left as t:connect's "Sensor Time Remaining" shows it, for a G7 or a Libre 2
+    /// while the reading is current: whole days rounded up from a day; under a day "< N hr"; in a G7's grace
+    /// period "< N hr", "< 1 hr" or "< 30 min". `nil` to leave the row out (a G6, no session, or stale).
+    public var sensorTimeRemaining: String? {
+        guard let session = pump.cgmSession, !session.isStale(after: freshness.settingsStatusStaleAfter, now: now),
+            let end = pump.cgmSessionEnd
+        else { return nil }
+        let left = Int(end.timeIntervalSince(now).rounded(.down))
+        guard left > 0 else { return "Expired" }
+        let day = 86400
+        if left >= day {
+            let days = left / day + (left % day > 0 ? 1 : 0)
+            return days == 1 ? "1 day" : "\(days) days"
+        }
+        let hours = left / 3600
+        if session.value.gracePeriod {
+            if hours >= 1 { return "< \(hours + 1) hr (grace period)" }
+            return left > 1800 ? "< 1 hr (grace period)" : "< 30 min (grace period)"
+        }
+        return "< \(hours + (hours % 2 == 0 ? 2 : 1)) hr"
+    }
+
+    /// A G6 transmitter's battery as t:connect shows it, while current; `nil` for any other sensor.
+    public var transmitterBattery: String? {
+        guard let session = pump.cgmSession?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now),
+            session.sensor == .g6
+        else { return nil }
+        switch session.transmitterBattery {
+        case .ok: return "OK"
+        case .error: return "Error"
+        case .expired: return "Expired"
+        case .outOfRange: return "Out of range"
+        case .unavailable, nil: return nil
+        }
+    }
+
+    /// The pump's low-insulin alert level; a setting, so it's shown while known at all.
+    public var lowInsulinAlert: String? {
+        pump.pumpSettings.map { "\($0.value.lowInsulinThresholdUnits) U" }
+    }
+
+    /// The pump's Auto-Off: "Off", or its time.
+    public var autoOff: String? {
+        pump.pumpSettings.map { $0.value.autoOffEnabled ? "\($0.value.autoOffHours) h" : "Off" }
+    }
+
+    /// Tonight's Control-IQ Sleep schedule ("10:00 PM–7:00 AM"), "Off" with none on, or "Not tonight".
+    public var sleepSchedule: String? {
+        guard let schedules = pump.sleepSchedules?.value else { return nil }
+        let on = schedules.filter(\.enabled)
+        guard !on.isEmpty else { return "Off" }
+        let calendar = Calendar.autoupdatingCurrent
+        let evening = calendar.component(.hour, from: now) < 12 ? now.addingTimeInterval(-86400) : now
+        guard let tonight = on.first(where: { $0.starts(on: evening, calendar: calendar) }) else {
+            return "Not tonight"
+        }
+        return "\(clock(tonight.startMinutes, calendar))–\(clock(tonight.endMinutes, calendar))"
+    }
+
+    /// A time of day, by the clock (not minutes from midnight, which a change to summer time shifts).
+    private func clock(_ minutes: Int, _ calendar: Calendar) -> String {
+        let date = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: now) ?? now
+        return date.formatted(date: .omitted, time: .shortened)
+    }
+
     /// The newer of the pump's status and its history (`LastBolus`), so a bolus given on the pump's own
     /// screen shows once its history is synced.
     public var lastBolus: Value {
@@ -256,6 +321,11 @@ public struct PumpDisplay: Sendable {
         case .autoCorrection: return autoCorrection
         case .sensorStarted: return sensorStarted
         case .lastCalibration: return lastCalibration
+        case .sensorTimeRemaining: return sensorTimeRemaining
+        case .transmitterBattery: return transmitterBattery
+        case .lowInsulinAlert: return lowInsulinAlert
+        case .autoOff: return autoOff
+        case .sleepSchedule: return sleepSchedule
         }
     }
 }

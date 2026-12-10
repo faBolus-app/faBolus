@@ -172,7 +172,8 @@ public enum StatusComposer {
             return AlertItem(
                 id: wireId(alert.identifier),
                 title: truncated(alert.title, WireLimits.maxTitleLength),
-                body: truncated(alert.body, WireLimits.maxTextLength), severity: severityToken(alert.severity),
+                body: truncated(alert.watchBody ?? alert.body, WireLimits.maxTextLength),
+                severity: severityToken(alert.severity),
                 intent: intent, dismissable: dismissable)
         }
         let ranked = items.enumerated().sorted {

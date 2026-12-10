@@ -104,12 +104,28 @@ public final class ScriptedPump {
     public var insulinTimeLeftSeconds: UInt32 = 0
     /// CGM status B's grace period time left (byte 14, with the grace flag at 19), or nil for no grace period.
     public var graceSecondsLeft: UInt32?
+    /// CGM status B's sensor type (byte 18: 1 G6, 2 Libre 2, 3 G7), session time left and length (seconds)
+    /// and transmitter battery (byte 9: 3 OK).
+    public var cgmSensorType = 1
+    public var cgmSessionSecondsLeft: UInt32 = 0
+    public var cgmSessionSeconds: UInt32 = 0
+    public var cgmTransmitterBattery = 3
+    /// PumpSettings: the low-insulin alert level (units), and Auto-Off (on, and its hours).
+    public var lowInsulinAlertUnits = 20
+    public var autoOffEnabled = false
+    public var autoOffHours = 12
+    /// The four Control-IQ Sleep schedules: on, days (Monday bit 0), start and end in minutes after midnight.
+    public var sleepSchedules: [(enabled: Bool, days: Int, start: Int, end: Int)] = [
+        (true, 0x7F, 22 * 60, 7 * 60), (false, 0, 0, 0), (false, 0, 0, 0), (false, 0, 0, 0)
+    ]
     /// The CGM status reply's sensor start and last calibration, pump time, 0 for unset.
     public var cgmSensorStartedAt: UInt32 = 0
     public var cgmLastCalibrationAt: UInt32 = 0
     /// The running temp rate's percent as TempRate reports it, or nil for none.
     public var tempRatePercent: Int?
     public var controlIQEnabled = false
+    /// ControlIQInfoV2's user mode (byte 5, pumpX2's offset): 0 normal, 1 sleep, 2 exercise.
+    public var controlIQUserMode = 0 { didSet { if controlIQUserMode != oldValue { notice(.controlIQInfo) } } }
     public var alertBitmap: UInt64 = 0 { didSet { if alertBitmap != oldValue { notice(.alert) } } }
     public var alarmBitmap: UInt64 = 0 { didSet { if alarmBitmap != oldValue { notice(.alarm) } } }
     public var cgmAlertBitmap: UInt64 = 0 { didSet { if cgmAlertBitmap != oldValue { notice(.cgmAlert) } } }
@@ -797,6 +813,7 @@ public final class ScriptedTransport: LinkTransport {
         case (.currentStatus, ControlIQInfoV2Request.props.opCode):
             var v = [UInt8](repeating: 0, count: 19)
             v[0] = pump.controlIQEnabled ? 1 : 0
+            v[5] = UInt8(truncatingIfNeeded: pump.controlIQUserMode)
             return ControlIQInfoV2Response(cargo: v)
         case (.currentStatus, CGMHardwareInfoRequest.props.opCode):
             var v = Array(pump.cgmHardwareInfo.utf8.prefix(16))
@@ -812,14 +829,22 @@ public final class ScriptedTransport: LinkTransport {
         case (.currentStatus, AlarmStatusRequest.props.opCode):
             return AlarmStatusResponse(cargo: le64(pump.alarmBitmap))
         case (.currentStatus, CgmStatusV2Request.props.opCode):
-            // CGM status B: an active session, and a grace period with its time left when one is set.
-            var v = [UInt8](repeating: 0, count: 20)
-            v[0] = 1
-            if let left = pump.graceSecondsLeft {
-                v.replaceSubrange(14..<18, with: le32(left))
-                v[19] = 1
-            }
+            // CGM status B: form A's bytes, the session's length and time left, the sensor type, and a grace
+            // period with its time left when one is set.
+            var v = [1] + le32(pump.cgmLastCalibrationAt) + le32(pump.cgmSensorStartedAt)
+            v += [UInt8(truncatingIfNeeded: pump.cgmTransmitterBattery)] + le32(pump.cgmSessionSeconds)
+            v += le32(pump.graceSecondsLeft ?? pump.cgmSessionSecondsLeft)
+            v += [UInt8(truncatingIfNeeded: pump.cgmSensorType), pump.graceSecondsLeft == nil ? 0 : 1]
             return CgmStatusV2Response(cargo: v)
+        case (.currentStatus, PumpSettingsRequest.props.opCode):
+            return PumpSettingsResponse(
+                cargo: [UInt8(truncatingIfNeeded: pump.lowInsulinAlertUnits), 3, pump.autoOffEnabled ? 1 : 0]
+                    + le16(pump.autoOffHours) + [0, 0, 0, 0])
+        case (.currentStatus, ControlIQSleepScheduleRequest.props.opCode):
+            return ControlIQSleepScheduleResponse(
+                cargo: pump.sleepSchedules.prefix(4).flatMap {
+                    [$0.enabled ? 1 : 0, UInt8(truncatingIfNeeded: $0.days)] + le16($0.start) + le16($0.end)
+                })
         case (.currentStatus, CGMAlertStatusRequest.props.opCode):
             return CGMAlertStatusResponse(cargo: le64(pump.cgmAlertBitmap))
         case (.currentStatus, ReminderStatusRequest.props.opCode):

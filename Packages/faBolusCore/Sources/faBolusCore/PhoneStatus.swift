@@ -19,6 +19,9 @@ public enum AlertCondition: Sendable, Hashable {
     case pumpUnreachable(since: Date)
     /// The link keeps dropping before it holds.
     case pumpConnectionUnstable
+    /// Tonight's bedtime check found something to do before bed, not yet dealt with. Held whether or not the
+    /// bedtime notification is on, so the lights can show it when the phone stays quiet.
+    case bedtimeCheck
 }
 
 /// What the phone knows at one moment, for readers outside the alert and dose paths (the Hue lights). It

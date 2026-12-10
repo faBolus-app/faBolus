@@ -59,6 +59,18 @@ public final class AppModel {
     /// Whether the app is in the foreground: launch's guess until the first scene change, which can arrive
     /// while launch is still running and wins over it.
     @ObservationIgnored var sceneActive: Bool?
+    /// The bedtime check's state, saved with the settings.
+    @ObservationIgnored var bedtimePlanner: BedtimePlanner
+    /// The bedtime notices and quiet mode, handed to the alerts in order.
+    @ObservationIgnored let toAlerts = OrderedHandOff()
+    @ObservationIgnored var bedtimeToldAlerts = false
+    /// The pump battery readings recorded, for the bedtime check's drain.
+    @ObservationIgnored var batteryLog: [BatterySample]
+    /// The quiet mode the alerts were last told.
+    @ObservationIgnored var toldQuiet: Bool?
+    /// Last night's delivery for the bedtime check, kept for a quarter hour: a report shown is checked again
+    /// on every reading all night.
+    @ObservationIgnored var bedtimeHistory: (key: Int, wake: Date, changes: [DeliveryChange], boluses: [BolusMarker])?
 
     // MARK: What the views show
 
@@ -129,9 +141,12 @@ public final class AppModel {
         settings = AppSettings(defaults: environment.settingsDefaults)
         hueLights = HueLightsModel(
             store: HueStore(defaults: environment.settingsDefaults, secrets: environment.hueSecrets),
+            focusDefaults: environment.settingsDefaults,
             disabled: environment.isMock, clock: environment.clock)
         watchTransport = environment.makeWatchTransport()
         freshness = settings.freshness
+        bedtimePlanner = Self.loadBedtimePlanner(environment.settingsDefaults)
+        batteryLog = Self.loadBatteryLog(environment.settingsDefaults)
         let clock = environment.clock
         let sessionClock = SessionClock(now: clock, uptime: environment.uptime)
         let directory = environment.dataDirectory
@@ -224,10 +239,12 @@ public final class AppModel {
                         // The pump's reading may have aged past its window: the backup's takes over now.
                         self?.recompute()
                         self?.publishSurfaces()
+                        self?.bedtimeEvent(.tick)
                     }
                 })
         }
         trackSettings()
+        followNightFocus()
         watchLowPowerMode()
         for reader in statusReaders { reader.start() }
         publishSurfaces(appActive: sceneActive ?? appActive)
@@ -297,6 +314,7 @@ public final class AppModel {
                 mergeChart()
             }
             if changed.contains(.lastBolus) { reloadHistory() }
+            bedtimeReadingsChanged(changed, state)
         case .linkChanged(let link):
             pump.link = link
             if link == .connected {
@@ -429,12 +447,17 @@ public final class AppModel {
             _ = settings.liveActivityLayout
             _ = settings.glucoseUnit
             _ = settings.showGlucoseUnitLabels
+            _ = settings.bedtimeCheck
+            _ = settings.quietNow
+            _ = settings.quietFollowsFocus
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
                 // Re-armed first, so a change made while this one is applied is seen too.
                 self.trackSettings()
                 self.applyFreshness()
+                self.applyQuiet()
+                self.bedtimeEvent(.tick)
                 await self.settingsChanged()
             }
         }

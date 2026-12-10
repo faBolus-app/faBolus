@@ -143,6 +143,116 @@ public struct PumpCGMSessionTimes: Sendable, Hashable, Codable {
     }
 }
 
+/// The CGM session as the pump's CGM status B reports it (pumpX2's CgmStatusV2), which t:connect reads at
+/// API 3.2 or later. Display and the bedtime check only: no dose reads it.
+public struct PumpCGMSession: Sendable, Hashable, Codable {
+    /// The sensor type (byte 18, pumpX2's ids).
+    public enum Sensor: Sendable, Hashable, Codable {
+        case none, g6, libre2, g7
+        case unknown(Int)
+        public init(id: Int) {
+            switch id {
+            case 0: self = .none
+            case 1: self = .g6
+            case 2: self = .libre2
+            case 3: self = .g7
+            default: self = .unknown(id)
+            }
+        }
+    }
+
+    /// The transmitter's battery (byte 9, pumpX2's ids), which Tandem's apps show for a G6 only.
+    public enum TransmitterBattery: String, Sendable, Hashable, Codable {
+        case unavailable, error, expired, ok, outOfRange
+        public init?(id: Int) {
+            switch id {
+            case 0: self = .unavailable
+            case 1: self = .error
+            case 2: self = .expired
+            case 3: self = .ok
+            case 4: self = .outOfRange
+            default: return nil
+            }
+        }
+    }
+
+    public var sensor: Sensor
+    /// The session's time left when read (bytes 14-17), seconds.
+    public var secondsRemaining: Int
+    /// The session's length (bytes 10-13), seconds.
+    public var durationSeconds: Int
+    /// A G7's 12-hour grace period is running (byte 19).
+    public var gracePeriod: Bool
+    public var transmitterBattery: TransmitterBattery?
+
+    public init(
+        sensor: Sensor, secondsRemaining: Int, durationSeconds: Int, gracePeriod: Bool,
+        transmitterBattery: TransmitterBattery?
+    ) {
+        self.sensor = sensor
+        self.secondsRemaining = secondsRemaining
+        self.durationSeconds = durationSeconds
+        self.gracePeriod = gracePeriod
+        self.transmitterBattery = transmitterBattery
+    }
+
+    /// A G7's grace period, which its time left includes until the grace period starts.
+    public static let g7GracePeriod: TimeInterval = 12 * 3600
+
+    /// The time left as t:connect shows it ("Sensor Time Remaining"): for a G7 or a Libre 2 only (it
+    /// hides the row for a G6), and for a G7 outside its grace period less the grace period, so it ends
+    /// when the sensor expires. `nil` where t:connect shows none.
+    public var shownSecondsRemaining: TimeInterval? {
+        switch sensor {
+        case .g7: return max(0, TimeInterval(secondsRemaining) - (gracePeriod ? 0 : Self.g7GracePeriod))
+        case .libre2: return max(0, TimeInterval(secondsRemaining))
+        case .none, .g6, .unknown: return nil
+        }
+    }
+}
+
+/// The pump's own settings that faBolus reads (pumpX2's PumpSettings, op 83). Display and the bedtime
+/// check only.
+public struct PumpUserSettings: Sendable, Hashable, Codable {
+    /// The low-insulin alert's level, units (byte 0).
+    public var lowInsulinThresholdUnits: Int
+    /// Auto-Off is on (byte 2): the pump alarms after this long with no button pressed.
+    public var autoOffEnabled: Bool
+    /// Auto-Off's time, hours (bytes 3-4).
+    public var autoOffHours: Int
+
+    public init(lowInsulinThresholdUnits: Int, autoOffEnabled: Bool, autoOffHours: Int) {
+        self.lowInsulinThresholdUnits = lowInsulinThresholdUnits
+        self.autoOffEnabled = autoOffEnabled
+        self.autoOffHours = autoOffHours
+    }
+}
+
+/// One of the pump's four Control-IQ Sleep schedules (pumpX2's ControlIQSleepSchedule, op 107).
+public struct ControlIQSleepSchedule: Sendable, Hashable, Codable {
+    public var enabled: Bool
+    /// The days it runs: Monday is bit 0, Sunday bit 6 (pumpX2's MultiDay).
+    public var days: Int
+    /// Minutes after midnight.
+    public var startMinutes: Int
+    public var endMinutes: Int
+
+    public init(enabled: Bool, days: Int, startMinutes: Int, endMinutes: Int) {
+        self.enabled = enabled
+        self.days = days
+        self.startMinutes = startMinutes
+        self.endMinutes = endMinutes
+    }
+
+    /// Whether it starts on the day `date` falls on in `calendar`.
+    public func starts(on date: Date, calendar: Calendar) -> Bool {
+        guard enabled else { return false }
+        // Calendar weekdays run Sunday 1 to Saturday 7; the pump's bits run Monday 0 to Sunday 6.
+        let bit = (calendar.component(.weekday, from: date) + 5) % 7
+        return days & (1 << bit) != 0
+    }
+}
+
 /// The bolus the pump says it is delivering.
 public enum PumpBolusState: Sendable, Hashable, Codable {
     case noBolus
@@ -324,6 +434,12 @@ public struct PumpState: Sendable, Hashable, Codable {
     public var insulinLowThresholdUnits: Observed<Double>?
     /// The pump's home screen shows a "+" before the cartridge's units. Display only.
     public var insulinPlus: Observed<Bool>?
+    /// The CGM session from CGM status B: the sensor type, its time left and the transmitter's battery.
+    public var cgmSession: Observed<PumpCGMSession>?
+    /// The pump's low-insulin level and Auto-Off.
+    public var pumpSettings: Observed<PumpUserSettings>?
+    /// The pump's Control-IQ Sleep schedules, in its order.
+    public var sleepSchedules: Observed<[ControlIQSleepSchedule]>?
 
     public init() {}
 
@@ -365,6 +481,9 @@ public struct PumpState: Sendable, Hashable, Codable {
         move(&cgmSessionTimes)
         move(&insulinLowThresholdUnits)
         move(&insulinPlus)
+        move(&cgmSession)
+        move(&pumpSettings)
+        move(&sleepSchedules)
         // Like the last bolus's, these times were placed by the pump-clock anchor in the clock before the step.
         if let times = cgmSessionTimes?.value {
             cgmSessionTimes?.value = PumpCGMSessionTimes(
@@ -379,7 +498,7 @@ public struct PumpState: Sendable, Hashable, Codable {
         case apiVersion, glucose, insulinOnBoard, reservoirUnits, battery, basalDeliveryState, bolusState
         case lastBolus, bolusCalculator, maxBasalUnitsPerHour, controlIQ, cartridge, cgmSessionActive, alerts
         case cgmHardwareInfo, cgmDisplay, statusIcons, insulinActionTimeLeft, cgmSessionTimes
-        case insulinLowThresholdUnits, insulinPlus
+        case insulinLowThresholdUnits, insulinPlus, cgmSession, pumpSettings, sleepSchedules
     }
 
     public var capabilities: PumpCapabilities { model.capabilities }
@@ -472,6 +591,13 @@ public struct PumpState: Sendable, Hashable, Codable {
     public func bolusCalculatorIfFresh(thresholds: FreshnessThresholds, now: Date = Date()) -> BolusCalculatorSettings?
     {
         isBolusCalculatorStale(thresholds: thresholds, now: now) ? nil : bolusCalculator?.value
+    }
+
+    /// When the CGM session ends as t:connect shows its time left (`PumpCGMSession.shownSecondsRemaining`),
+    /// counted from when it was read. `nil` where t:connect shows none.
+    public var cgmSessionEnd: Date? {
+        guard let session = cgmSession, let left = session.value.shownSecondsRemaining else { return nil }
+        return session.agedFrom.addingTimeInterval(left)
     }
 
     // MARK: - Cartridge

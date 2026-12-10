@@ -44,6 +44,8 @@ public actor PumpSession {
         public var alertIntervalWhileBolusing: TimeInterval = 15
         public var statusIntervalWhileBolusing: TimeInterval = 60
         public var settingsInterval: TimeInterval = FreshnessThresholds.settingsReadInterval
+        /// How often the user's pump settings and Sleep schedules are read again within a connection.
+        public var userSettingsInterval: TimeInterval = 60 * 60
         /// Mobi's refresh: the pump's clock every minute, with the history sync below.
         public var clockInterval: TimeInterval = 60
         /// How often a delivering bolus's status is read.
@@ -391,7 +393,7 @@ public actor PumpSession {
             DismissNotificationRequest.self, HistoryLogRequest.self, HistoryLogStatusRequest.self,
             LastBolusStatusV2Request.self, CancelBolusRequest.self, BolusPermissionRequest.self,
             BolusPermissionReleaseRequest.self, InitiateBolusRequest.self, RemoteBgEntryRequest.self,
-            RemoteCarbEntryRequest.self
+            RemoteCarbEntryRequest.self, CgmStatusV2Request.self
         ]
         for type in others { names[MessageKey(type)] = String(describing: type) }
         return names
@@ -864,7 +866,7 @@ public actor PumpSession {
         // The same filters as the timed reads: not one already waiting, not one resting after the pump left
         // it unanswered (each would hold the wire a whole deadline ahead of a cancel or a dose step), and no
         // routine bolus status while a bolus is followed, whose own polls read it every second.
-        for (read, priority) in NoticeReads.reads(for: events)
+        for (read, priority) in NoticeReads.reads(for: events).map({ (onThisPump($0.0, now: now), $0.1) })
         where !queue.contains(where: { MessageKey($0.message) == MessageKey(read) })
             && !restingAfterNoAnswer(read, now: now) && !(tracked != nil && read is CurrentBolusStatusRequest)
         {

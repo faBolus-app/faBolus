@@ -214,6 +214,17 @@ import Testing
                 pumpAlert: pump))
     }
 
+    /// An alert with words for the watch sends those; one without sends the phone's.
+    @Test func theWatchGetsItsOwnWordsWhereTheAlertHasThem() {
+        let short = ActiveAlert(
+            AlertRequest(
+                identifier: "bedtime.check", category: .bedtimeCheck, severity: .warning, level: .timeSensitive,
+                title: "Before bed: 2 things", body: "A long sentence.\nAnother long sentence.",
+                watchBody: "Short one\nShort two"))
+        let items = StatusComposer.alertItems([short, Self.alert("plain", .warning, .active)])
+        #expect(items.map(\.body) == ["Short one\nShort two", "B"])
+    }
+
     /// The watch mirrors the phone's list, most severe first, capped at vibration; a malfunction is never
     /// offered as dismissable, and a pump alert is only when the session says it can be cleared remotely:
     /// one the phone may still try isn't.
