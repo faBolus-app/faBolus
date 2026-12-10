@@ -147,6 +147,26 @@ import faBolusCore
         #expect(uncalibrated.detail(.sensorStarted) == "just now" && uncalibrated.detail(.lastCalibration) == nil)
     }
 
+    /// Control-IQ and the CGM session come with the 10-minute settings reads: with the shortest pump-status
+    /// window they stay current between reads, and the reservoir doesn't.
+    @Test func controlIQAndTheSessionAgeOnTheSettingsReads() {
+        var s = PumpState()
+        s.controlIQ = at(ControlIQStatus(isEnabled: true, activity: .sleep), age: 8 * 60)
+        s.cgmSessionActive = at(true, age: 8 * 60)
+        s.reservoirUnits = at(100, age: 8 * 60)
+        let freshness = FreshnessThresholds(pumpStatusStaleAfter: 5 * 60)
+        let d = PumpDisplay(
+            pump: s, freshness: freshness, unit: .mgdl, showUnitLabels: false, lastAutoCorrection: nil, now: now)
+        #expect(d.controlIQText.text == "Sleep")
+        #expect(d.cgmSessionActive == true)
+        #expect(!d.reservoir.isKnown)
+        let later = PumpDisplay(
+            pump: s, freshness: freshness, unit: .mgdl, showUnitLabels: false, lastAutoCorrection: nil,
+            now: now.addingTimeInterval(4 * 60))
+        #expect(!later.controlIQText.isKnown)
+        #expect(later.cgmSessionActive == nil)
+    }
+
     @Test func eachValueAgesOnItsOwnWindow() {
         // 10 minutes: past IOB's 5, inside the pump-status window's 15.
         let d = display {

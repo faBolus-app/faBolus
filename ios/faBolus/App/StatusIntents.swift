@@ -12,8 +12,18 @@ import faBolusCore
 /// Where the actions read. Tests set their own.
 @MainActor
 enum StatusSource {
-    static var snapshot: () -> WidgetSnapshot? = { WidgetStore().load() }
+    static var load: () -> WidgetSnapshot? = { WidgetStore().load() }
     static var now: () -> Date = { Date() }
+    /// faBolus has just started and hasn't read the pump yet (`AppModel.isAwaitingFirstPumpRead`).
+    static var pumpReadPending: () -> Bool = { LiveActivityShortcuts.model?.isAwaitingFirstPumpRead ?? false }
+    static var sleep: (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
+
+    /// The snapshot, after waiting a few seconds for the pump's first reads when faBolus has just started
+    /// and `ready` doesn't yet hold (`FreshSnapshot`). Waiting re-reads the saved snapshot; it asks the pump
+    /// for nothing.
+    static func snapshot(readyWhen ready: (WidgetSnapshot, Date) -> Bool) async -> WidgetSnapshot? {
+        await FreshSnapshot.load(load, ready: { ready($0, now()) }, pending: pumpReadPending, sleep: sleep)
+    }
 }
 
 // MARK: - Enums
@@ -193,7 +203,7 @@ struct LastBolusEntity: TransientAppEntity {
     @Property(title: "Units") var units: Double?
     @Property(title: "Units Asked For") var programmedUnits: Double?
     @Property(title: "Units Delivered") var deliveredUnits: Double?
-    @Property(title: "Started At") var startedAt: Date?
+    @Property(title: "Time") var at: Date?
     @Property(title: "Minutes Ago") var minutesAgo: Int?
     @Property(title: "Bolus Being Delivered (units)") var runningUnits: Double?
     @Property(title: "Outcome Unconfirmed") var outcomeUnconfirmed: Bool?
@@ -209,7 +219,7 @@ struct LastBolusEntity: TransientAppEntity {
         units = r.units
         programmedUnits = r.programmedUnits
         deliveredUnits = r.deliveredUnits
-        startedAt = r.startedAt
+        at = r.at
         minutesAgo = r.minutesAgo
         runningUnits = r.runningUnits
         outcomeUnconfirmed = r.outcomeUnconfirmed
@@ -347,7 +357,7 @@ struct PumpStatusEntity: TransientAppEntity {
         basalRate = r.basal.current.flatMap(BasalStateAppEnum.rate)
         controlIQ = r.controlIQ.current.map(ControlIQAppEnum.init)
         lastBolusUnits = r.lastBolus.units
-        lastBolusAt = r.lastBolus.startedAt
+        lastBolusAt = r.lastBolus.at
         outcomeUnconfirmed = r.lastBolus.outcomeUnconfirmed
         alertCount = r.alerts.known ? r.alerts.alerts.count : nil
         alertTitles = r.alerts.known ? r.alerts.alerts.map(\.title) : nil
@@ -374,7 +384,8 @@ struct GetGlucoseIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<GlucoseReadingEntity> & ProvidesDialog {
-        let report = GlucoseReport(StatusSource.snapshot(), now: StatusSource.now())
+        let snapshot = await StatusSource.snapshot(readyWhen: { FreshSnapshot.glucoseRead($0, now: $1) })
+        let report = GlucoseReport(snapshot, now: StatusSource.now())
         return .result(value: GlucoseReadingEntity(report), dialog: "\(report.dialog)")
     }
 }
@@ -393,7 +404,8 @@ struct GetGlucoseReadingsIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<[GlucosePointEntity]> & ProvidesDialog {
-        let report = GlucoseStatisticsReport(StatusSource.snapshot(), hours: hours, now: StatusSource.now())
+        let snapshot = await StatusSource.snapshot(readyWhen: { FreshSnapshot.pumpRead($0, now: $1) })
+        let report = GlucoseStatisticsReport(snapshot, hours: hours, now: StatusSource.now())
         return .result(value: report.readings.map(GlucosePointEntity.init), dialog: "\(report.readingsDialog)")
     }
 }
@@ -414,7 +426,8 @@ struct GetTimeInRangeIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<GlucoseStatisticsEntity> & ProvidesDialog {
-        let report = GlucoseStatisticsReport(StatusSource.snapshot(), hours: hours, now: StatusSource.now())
+        let snapshot = await StatusSource.snapshot(readyWhen: { FreshSnapshot.pumpRead($0, now: $1) })
+        let report = GlucoseStatisticsReport(snapshot, hours: hours, now: StatusSource.now())
         return .result(value: GlucoseStatisticsEntity(report), dialog: "\(report.dialog)")
     }
 }
@@ -431,7 +444,8 @@ struct GetInsulinOnBoardIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Double?> & ProvidesDialog {
-        let report = StatusReports.insulinOnBoard(StatusSource.snapshot(), now: StatusSource.now())
+        let snapshot = await StatusSource.snapshot(readyWhen: { $0.insulinOnBoardIfFresh(asOf: $1) != nil })
+        let report = StatusReports.insulinOnBoard(snapshot, now: StatusSource.now())
         return .result(value: report.current, dialog: "\(report.dialog)")
     }
 }
@@ -444,7 +458,8 @@ struct GetInsulinRemainingIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Double?> & ProvidesDialog {
-        let report = StatusReports.insulinRemaining(StatusSource.snapshot(), now: StatusSource.now())
+        let snapshot = await StatusSource.snapshot(readyWhen: { $0.reservoirIfFresh(asOf: $1) != nil })
+        let report = StatusReports.insulinRemaining(snapshot, now: StatusSource.now())
         return .result(value: report.current, dialog: "\(report.dialog)")
     }
 }
@@ -457,7 +472,8 @@ struct GetPumpBatteryIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Int?> & ProvidesDialog {
-        let report = StatusReports.battery(StatusSource.snapshot(), now: StatusSource.now())
+        let snapshot = await StatusSource.snapshot(readyWhen: { $0.batteryIfFresh(asOf: $1) != nil })
+        let report = StatusReports.battery(snapshot, now: StatusSource.now())
         return .result(value: report.current?.percent, dialog: "\(report.dialog)")
     }
 }
@@ -474,7 +490,8 @@ struct GetBasalIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Double?> & ProvidesDialog {
-        let report = StatusReports.basal(StatusSource.snapshot(), now: StatusSource.now())
+        let snapshot = await StatusSource.snapshot(readyWhen: { $0.basalIfFresh(asOf: $1) != nil })
+        let report = StatusReports.basal(snapshot, now: StatusSource.now())
         return .result(value: report.current.flatMap(BasalStateAppEnum.rate), dialog: "\(report.dialog)")
     }
 }
@@ -487,7 +504,8 @@ struct GetControlIQIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<ControlIQAppEnum?> & ProvidesDialog {
-        let report = StatusReports.controlIQ(StatusSource.snapshot(), now: StatusSource.now())
+        let snapshot = await StatusSource.snapshot(readyWhen: { $0.controlIQIfFresh(asOf: $1) != nil })
+        let report = StatusReports.controlIQ(snapshot, now: StatusSource.now())
         return .result(value: report.current.map(ControlIQAppEnum.init), dialog: "\(report.dialog)")
     }
 }
@@ -504,7 +522,8 @@ struct GetLastBolusIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<LastBolusEntity> & ProvidesDialog {
-        let report = LastBolusReport(StatusSource.snapshot(), now: StatusSource.now())
+        let snapshot = await StatusSource.snapshot(readyWhen: { FreshSnapshot.pumpRead($0, now: $1) })
+        let report = LastBolusReport(snapshot, now: StatusSource.now())
         return .result(value: LastBolusEntity(report), dialog: "\(report.dialog)")
     }
 }
@@ -517,7 +536,8 @@ struct GetAlertsIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<[PhoneAlertEntity]> & ProvidesDialog {
-        let report = AlertsReport(StatusSource.snapshot(), now: StatusSource.now())
+        let snapshot = await StatusSource.snapshot(readyWhen: { FreshSnapshot.pumpRead($0, now: $1) })
+        let report = AlertsReport(snapshot, now: StatusSource.now())
         return .result(value: report.alerts.map(PhoneAlertEntity.init), dialog: "\(report.dialog)")
     }
 }
@@ -534,7 +554,8 @@ struct GetPumpConnectionIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
-        let report = ConnectionReport(StatusSource.snapshot(), now: StatusSource.now())
+        let snapshot = await StatusSource.snapshot(readyWhen: { FreshSnapshot.pumpRead($0, now: $1) })
+        let report = ConnectionReport(snapshot, now: StatusSource.now())
         return .result(value: report.connected, dialog: "\(report.dialog)")
     }
 }
@@ -547,7 +568,8 @@ struct GetCGMStatusIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<CGMStatusEntity> & ProvidesDialog {
-        let report = CGMReport(StatusSource.snapshot(), now: StatusSource.now())
+        let snapshot = await StatusSource.snapshot(readyWhen: { FreshSnapshot.pumpRead($0, now: $1) })
+        let report = CGMReport(snapshot, now: StatusSource.now())
         return .result(value: CGMStatusEntity(report), dialog: "\(report.dialog)")
     }
 }
@@ -564,7 +586,10 @@ struct GetStatusIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<PumpStatusEntity> & ProvidesDialog {
-        let report = StatusSummaryReport(StatusSource.snapshot(), now: StatusSource.now())
+        let snapshot = await StatusSource.snapshot(readyWhen: {
+            FreshSnapshot.glucoseRead($0, now: $1) && FreshSnapshot.pumpRead($0, now: $1)
+        })
+        let report = StatusSummaryReport(snapshot, now: StatusSource.now())
         return .result(value: PumpStatusEntity(report), dialog: "\(report.dialog)")
     }
 }

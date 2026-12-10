@@ -37,7 +37,7 @@ answer:
 | **Get Pump Battery** | Percent |
 | **Get Basal Rate** | Units per hour |
 | **Get Control-IQ State** | Off, On, Sleep or Exercise |
-| **Get Last Bolus** | Units, units asked for and delivered, when it started, a bolus being delivered, whether a bolus's outcome is unconfirmed, and whether the pump is out of touch |
+| **Get Last Bolus** | Units, units asked for and delivered, its time, a bolus being delivered, whether a bolus's outcome is unconfirmed, and whether the pump is out of touch |
 | **Get Alerts** | Each alert's title, message, severity, and whether it comes from the pump |
 | **Is Pump Connected** | True or false |
 | **Get CGM Status** | The pump's CGM state, whether a sensor session is running, when the sensor started and when it was last calibrated |
@@ -56,11 +56,17 @@ the app, from the time it was measured:
   Range**.
 - Active insulin, the cartridge, the battery, basal and Control-IQ come back empty once they're past their
   window, and the spoken answer says what they were and when.
-- The last bolus is history, so it's given whatever its age, with its time. While the pump isn't connected,
+- The last bolus is history, so it's given whatever its age, with its time. It's the newest of the pump's
+  history and the pump's report after a bolus from faBolus, so a bolus given on the pump's own screen counts
+  once faBolus has synced the pump's history (about a minute). While the pump isn't connected,
   the answer adds that a bolus given on the pump since may be missing.
 - If faBolus hasn't updated for about 10 minutes (it was closed, or iOS stopped it), the answer says when it
   last did, and **Is Pump Connected** is false. Open faBolus to bring it up to date. When iOS starts faBolus
-  to answer, the last values stay, judged by their age, until it reads the pump again.
+  to answer, the answer waits up to 8 seconds for faBolus to reach the pump; if it can't, you get the last
+  values, judged by their age.
+
+None of this reads the pump any more often. The actions read what faBolus saved; waiting re-reads that, not
+the pump.
 
 In a shortcut, check **Is Current** (or whether **Current Glucose** has a value) before you act on a glucose.
 

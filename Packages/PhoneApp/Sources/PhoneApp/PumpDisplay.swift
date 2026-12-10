@@ -132,12 +132,13 @@ public struct PumpDisplay: Sendable {
         return percent.map { "Temp rate \($0)%" } ?? "Temp rate"
     }
 
+    /// On the settings reads' window: Control-IQ is read every 10 minutes when no notice brings it.
     public var controlIQ: ControlIQStatus? {
-        pump.controlIQ?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
+        pump.controlIQ?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
     }
 
     public var controlIQText: Value {
-        value(pump.controlIQ, window: freshness.pumpStatusStaleAfter) {
+        value(pump.controlIQ, window: freshness.settingsStatusStaleAfter) {
             guard $0.isEnabled else { return "Off" }
             switch $0.activity {
             case .normal: return "On"
@@ -147,9 +148,9 @@ public struct PumpDisplay: Sendable {
         }
     }
 
-    /// On the pump-status window, like the pump's other status values.
+    /// On the settings reads' window, like Control-IQ: the CGM session is read every 10 minutes too.
     public var cgmSessionActive: Bool? {
-        pump.cgmSessionActive?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
+        pump.cgmSessionActive?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
     }
 
     /// The time left of insulin action ("1 h 30 m left"), when the pump reports it (the Mudaliar IOB model
@@ -187,7 +188,7 @@ public struct PumpDisplay: Sendable {
     /// The CGM session's times, while the pump says a session is running, as t:connect shows them.
     private var cgmSessionTimes: PumpCGMSessionTimes? {
         guard cgmSessionActive == true else { return nil }
-        return pump.cgmSessionTimes?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
+        return pump.cgmSessionTimes?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
     }
 
     /// When the sensor started ("3 d ago"), or nil to leave the row out.

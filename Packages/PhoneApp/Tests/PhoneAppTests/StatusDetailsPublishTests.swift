@@ -54,6 +54,22 @@ import faBolusCore
         #expect(try publish(PumpState(), paired: false).paired == false)
     }
 
+    /// The newest bolus of the pump's history the phone holds, from any source.
+    @Test func theNewestHistoryBolus() throws {
+        let suite = "history-bolus-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let boluses = [
+            BolusMarker(date: t0.addingTimeInterval(-3600), units: 1),
+            BolusMarker(date: t0.addingTimeInterval(-60), units: 2),
+            BolusMarker(date: t0.addingTimeInterval(-1800), units: 3)
+        ]
+        let snapshot = WidgetPublisher.snapshot(
+            display: PumpState(), provenance: .pump, sourceName: nil, history: [], lastAutoCorrection: nil,
+            settings: AppSettings(defaults: defaults), freshness: .standard, boluses: boluses, now: t0)
+        #expect(snapshot.details?.historyBolus == WidgetSnapshot.HistoryBolus(at: t0.addingTimeInterval(-60), units: 2))
+    }
+
     @Test func theAlertsAreMostSevereFirstKeepingTheListsOrder() throws {
         let details = try publish(
             PumpState(),
@@ -138,6 +154,28 @@ import faBolusCore
         let read = try #require(store.load()?.reservoirUnits)
         #expect(read.measuredAt != then)
         #expect(read.value == model.pump.reservoirUnits?.value)
+        await model.shutdown()
+    }
+}
+
+/// Whether a Siri or Shortcuts action may wait for the pump's first reads: only in a launch's first
+/// moments, with a pump paired.
+@MainActor
+@Suite struct FirstPumpReadTests {
+    @Test func onlyInTheLaunchsFirstMoments() async {
+        let phone = Phone()
+        phone.mock.pump.inRange = false
+        let model = await phone.launch()
+        #expect(model.isAwaitingFirstPumpRead)
+        phone.mock.clock.advance(by: AppModel.firstReadWindow)
+        #expect(!model.isAwaitingFirstPumpRead)
+        await model.shutdown()
+    }
+
+    @Test func noPumpNoWait() async {
+        let phone = Phone()
+        let model = await phone.launch(paired: false)
+        #expect(!model.isAwaitingFirstPumpRead)
         await model.shutdown()
     }
 }
