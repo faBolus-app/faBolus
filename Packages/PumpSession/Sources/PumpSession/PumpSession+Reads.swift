@@ -292,7 +292,8 @@ extension PumpSession {
 
     /// The read sent for `read` on this pump: CGM status B in place of A from API 3.2, as t:connect does,
     /// unless this pump's class is suspected of rejecting B or it is resting after going unanswered. At API
-    /// 4.1 or later t:connect reads form C, which TandemKit doesn't have, so form A stays.
+    /// 4.1 or later t:connect reads form C on a pump with dynamic CGM warm-up; TandemKit has it, but faBolus
+    /// doesn't read it yet, so form A stays.
     func onThisPump(_ read: any TandemMessages.Message, now: Uptime) -> any TandemMessages.Message {
         guard read is CGMStatusRequest, let api = identity?.apiVersion, api >= .v3_2,
             api < ApiVersion(major: 4, minor: 1)

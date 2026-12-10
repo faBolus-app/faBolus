@@ -563,10 +563,8 @@ more.
   - CGM status B (op 190 → 191) answers on a t:slim from API 3.2 to 4.0, as t:connect reads it there in place of
     form A, with the time left at bytes 14 to 17 for the session (a G7's including its 12-hour grace period,
     which t:connect takes off outside the grace period), the sensor type at byte 18 and the transmitter battery
-    at byte 9. Above 4.0 t:connect reads form C, which TandemKit doesn't have, so form A stays.
-  - TandemKit's `sessionActive` takes session state 1 as active; pumpX2 and t:connect (its `SessionStateEnum`,
-    smali too) name 1 START_PENDING and 2 ACTIVE. faBolus follows TandemKit until its fix is released; the
-    session start, the CGM status B rows and the 10-day guess depend on it.
+    at byte 9. Above 4.0 t:connect reads form C (op 204 → 205) when the pump reports dynamic CGM warm-up;
+    TandemKit 0.16 has it, but faBolus doesn't read it yet, so form A stays there.
   - The Control-IQ Sleep schedules are op 106 → 107, four of 6 bytes (on, days with Monday bit 0, start and end
     in minutes after midnight), read hourly and on the Control-IQ notices.
   - The overnight insulin is the higher of the rate the pump delivers now and what it delivered over the same

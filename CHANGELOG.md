@@ -94,6 +94,10 @@ experimental and demonstration use.
 
 ### Fixed
 
+- A running CGM session showed as inactive, without when the sensor started or was last calibrated, and one
+  still starting showed as active: TandemKit took the pump's session state 1 (start pending) for active.
+  faBolus now uses TandemKit 0.16.1, which takes 2, as pumpX2 and t:connect do; the bedtime check's estimate
+  of when the sensor ends reads it too.
 - The dashboard's Last bolus, the Live Activity's Last bolus field and the watch's missed a bolus given on
   the pump's own screen: the pump is asked for its last bolus only after one from faBolus. They now show the
   newer of that and the pump's history, as Siri does, once the history is synced (about a minute).
