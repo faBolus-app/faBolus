@@ -8,6 +8,8 @@ import faBolusDesign
 struct HueLightsSettingsView: View {
     @Bindable var hue: HueLightsModel
     @State private var manualHost = ""
+    /// Times in the phone's time zone, or one set for the view (the snapshot tests').
+    @Environment(\.timeZone) private var timeZone
 
     var body: some View {
         Form {
@@ -41,7 +43,7 @@ struct HueLightsSettingsView: View {
             case .idle: return ("Paired", .secondary)
             case .ok: return ("Working", AppTheme.inRange)
             case .failed(let failure, let since):
-                return ("\(failure.message) (since \(since.formatted(date: .omitted, time: .shortened)))", .orange)
+                return ("\(failure.message) (since \(since.formatted(.shortTime(in: timeZone))))", .orange)
             }
         }()
         return LabeledContent("Status") { Text(text).foregroundStyle(color).multilineTextAlignment(.trailing) }

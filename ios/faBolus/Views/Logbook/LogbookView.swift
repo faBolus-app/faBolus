@@ -7,13 +7,16 @@ import faBolusCore
 struct LogbookView: View {
     @Bindable var model: AppModel
     @State private var filter: HistoryEvent.Category?
+    /// Days and times in the phone's time zone, or one set for the view (the snapshot tests').
+    @Environment(\.timeZone) private var timeZone
 
     private var filtered: [HistoryEvent] {
         filter.map { f in model.logbook.filter { $0.category == f } } ?? model.logbook
     }
 
     private var sections: [(day: Date, events: [HistoryEvent])] {
-        let calendar = Calendar.current
+        var calendar = Calendar.current
+        calendar.timeZone = timeZone
         let groups = Dictionary(grouping: filtered) { calendar.startOfDay(for: $0.date) }
         return groups.keys.sorted(by: >).map { day in (day, (groups[day] ?? []).sorted { $0.date > $1.date }) }
     }
@@ -30,7 +33,10 @@ struct LogbookView: View {
                 } else {
                     List {
                         ForEach(sections, id: \.day) { section in
-                            Section(section.day.formatted(date: .abbreviated, time: .omitted)) {
+                            Section(
+                                section.day.formatted(
+                                    Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: timeZone))
+                            ) {
                                 ForEach(section.events) { LogbookRow(event: $0) }
                             }
                         }
@@ -66,6 +72,7 @@ struct LogbookView: View {
 
 struct LogbookRow: View {
     let event: HistoryEvent
+    @Environment(\.timeZone) private var timeZone
 
     var body: some View {
         HStack(spacing: 12) {
@@ -76,7 +83,7 @@ struct LogbookRow: View {
                 if !event.detail.isEmpty { Text(event.detail).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer()
-            Text(event.date.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+            Text(event.date.formatted(.shortTime(in: timeZone))).font(.caption).foregroundStyle(.secondary)
                 .monospacedDigit()
         }
         .accessibilityElement(children: .combine)

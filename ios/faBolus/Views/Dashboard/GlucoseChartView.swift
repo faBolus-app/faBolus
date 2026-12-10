@@ -25,9 +25,20 @@ struct GlucoseChartView: View {
     var showUnitLabel = false
     var now: Date
 
+    /// The time zone the hours are drawn in: the phone's, or one set for the view (the snapshot tests').
+    /// Without it, a date format and the axis's stride use the system's time zone whatever the view's is.
+    @Environment(\.timeZone) private var timeZone
+
     @State private var scrubX: CGFloat?
     @State private var scrubbedDate: Date?
     @State private var voiceOverIndex: Int?
+
+    /// The hour marks fall on this calendar's hours.
+    private var calendar: Calendar {
+        var c = Calendar.current
+        c.timeZone = timeZone
+        return c
+    }
 
     private var start: Date { now.addingTimeInterval(-Double(windowHours) * 3600) }
     private var visible: [GlucoseReading] { readings.filter { $0.date >= start && $0.date <= now } }
@@ -257,9 +268,12 @@ struct GlucoseChartView: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .stride(by: .hour, count: windowHours <= 6 ? 1 : windowHours <= 12 ? 2 : 4)) { _ in
+            AxisMarks(
+                values: .stride(
+                    by: .hour, count: windowHours <= 6 ? 1 : windowHours <= 12 ? 2 : 4, calendar: calendar)
+            ) { _ in
                 AxisGridLine()
-                AxisValueLabel(format: .dateTime.hour())
+                AxisValueLabel(format: Date.FormatStyle(timeZone: timeZone).hour())
             }
         }
         .chartOverlay(alignment: .top) { proxy in
@@ -338,10 +352,11 @@ struct GlucoseChartView: View {
 struct ReadoutCard: View {
     let readout: ChartReadout
     let unit: GlucoseUnit
+    @Environment(\.timeZone) private var timeZone
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(readout.date.formatted(date: .omitted, time: .shortened))
+            Text(readout.date.formatted(.shortTime(in: timeZone)))
                 .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
             row(
                 "drop.fill", "Glucose", readout.glucoseMgdl.map { unit.format(mgdl: $0) },
