@@ -62,7 +62,8 @@ struct PumpSettingsView: View {
     private var historyText: String {
         switch model.historySync {
         case .idle(let last):
-            return last.map { "Synced \($0.formatted(.relative(presentation: .named)))" } ?? "Not synced yet"
+            // The model's clock, as the dashboard's ages use, not the system's: the screen's snapshots set it.
+            return last.map { "Synced \(model.pumpDisplay(now: model.now).age($0))" } ?? "Not synced yet"
         case .syncing: return "Syncing…"
         case .paused: return "Paused"
         case .error(let message): return message

@@ -44,8 +44,8 @@ public struct LastBolus: Sendable, Hashable {
 
     /// The newest of the chart's history boluses, none dated in the future of `now` beyond clock skew.
     public static func newestRecord(_ boluses: [BolusMarker], now: Date) -> RecordedBolus? {
-        boluses.filter { $0.date <= now.addingTimeInterval(GlucoseFreshness.futureSkewTolerance) }
-            .max { $0.date < $1.date }.map { RecordedBolus(at: $0.date, units: $0.units) }
+        boluses.map { RecordedBolus(at: $0.date, units: $0.units) }.filter { $0.isRecorded(asOf: now) }
+            .max { $0.at < $1.at }
     }
 }
 

@@ -621,48 +621,64 @@ import faBolusCore
                 == RemoteHost.cancelledMessage)
     }
 
-    /// A damaged copy of a request being worked on doesn't call it failed.
+    /// A damaged copy of a request being worked on doesn't call it failed. The compose is held until the
+    /// damaged copy has been taken, which a readable copy after it shows: requests are taken in order.
     @Test func anUnreadableDuplicateOfALiveRequestIsIgnored() async {
         let rig = HostRig()
+        let compose = Gate()
         await rig.services.set(
             decision: .deliver(composed("b1")),
-            delivery: .started(.init(peerId: "garmin", requestId: "b1"), .delivering),
-            delay: .milliseconds(80))
+            delivery: .started(.init(peerId: "garmin", requestId: "b1"), .delivering))
+        await rig.services.set(composeGate: compose)
         await rig.start()
         rig.transport.handler?(.received(bolus("b1").wire))
-        await rig.settle()
-        rig.transport.handler?(
-            .received(
-                .object([
-                    "version": .int(2), "kind": .string("bolus"),
-                    "payload": .object(["requestId": .string("b1"), "mode": .string("units"), "mU": .double(2)])
-                ])))
-        try? await Task.sleep(for: .milliseconds(200))
+        await rig.wait { await rig.services.composed.count == 1 }
+        rig.transport.handler?(.received(damagedBolus("b1")))
+        rig.transport.handler?(.received(bolus("b1").wire))
+        await rig.wait { rig.transport.outcomes.filter { $0.outcome == .received }.count == 2 }
+        await compose.open()
+        await rig.wait { rig.transport.outcomes.last?.outcome == .delivering }
         await rig.settle()
         #expect(!rig.transport.outcomes.contains { $0.outcome == .failed })
         #expect(rig.transport.outcomes.last?.outcome == .delivering)
+        #expect(await rig.services.composed.count == 1)
         #expect(await rig.services.delivered.count == 1)
     }
 
     /// A damaged copy that arrives first, then a readable copy while the damaged one is still being looked
     /// up: the readable copy takes the request over and is delivered once, and the damaged copy says
-    /// nothing, so the watch is never told "not delivered" for a dose that goes in.
-    @Test func aReadableCopyTakesOverFromAnUnreadableOneStillLookingUp() async {
+    /// nothing, so the watch is never told "not delivered" for a dose that goes in. Whether the damaged
+    /// copy's lookup ends while the readable one is composed or after it was delivered.
+    @Test(arguments: [false, true])
+    func aReadableCopyTakesOverFromAnUnreadableOneStillLookingUp(lookupEndsAfterDelivery: Bool) async {
         let rig = HostRig()
+        let lookup = Gate()
+        let compose = Gate()
         await rig.services.set(
             decision: .deliver(composed("b1")),
-            delivery: .started(.init(peerId: "garmin", requestId: "b1"), .delivering),
-            delay: .milliseconds(80))
-        await rig.services.set(refusalLookupDelay: .milliseconds(100))
+            delivery: .started(.init(peerId: "garmin", requestId: "b1"), .delivering))
+        await rig.services.set(refusalLookupGate: lookup)
+        await rig.services.set(composeGate: compose)
         await rig.start()
         rig.transport.handler?(.received(damagedBolus("b1")))
-        await rig.settle()
-        await rig.services.set(refusalLookupDelay: .zero)
+        await rig.wait { await rig.services.refusalLookups == 1 }
         rig.transport.handler?(.received(bolus("b1").wire))
+        await rig.wait { await rig.services.composed.count == 1 }
         // A third copy, readable, while the second is worked on: a duplicate.
-        await rig.settle()
         rig.transport.handler?(.received(bolus("b1").wire))
-        try? await Task.sleep(for: .milliseconds(300))
+        await rig.wait { rig.transport.outcomes.filter { $0.outcome == .received }.count == 2 }
+        if lookupEndsAfterDelivery {
+            await compose.open()
+            await rig.wait { rig.transport.outcomes.last?.outcome == .delivering }
+            await lookup.open()
+        } else {
+            await lookup.open()
+            await rig.wait { await rig.services.refusalLookupsAnswered == 2 }
+            await compose.open()
+        }
+        await rig.wait {
+            await rig.services.refusalLookupsAnswered == 2 && rig.transport.outcomes.last?.outcome == .delivering
+        }
         await rig.settle()
         #expect(await rig.services.composed.count == 1)
         #expect(await rig.services.delivered.count == 1)
