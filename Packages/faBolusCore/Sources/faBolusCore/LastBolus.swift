@@ -30,10 +30,10 @@ public struct LastBolus: Sendable, Hashable {
     /// clock anchor moves the two times by up to a second or so (the history store's 2-second slack).
     public static let clockSlack: TimeInterval = 2
 
-    public static func newest(status: DoseEntry?, history: BolusMarker?) -> LastBolus? {
-        if let history, status.map({ history.date.timeIntervalSince($0.startDate) >= -clockSlack }) ?? true {
+    public static func newest(status: DoseEntry?, history: RecordedBolus?) -> LastBolus? {
+        if let history, status.map({ history.at.timeIntervalSince($0.startDate) >= -clockSlack }) ?? true {
             return LastBolus(
-                at: history.date, units: history.units, programmedUnits: nil, deliveredUnits: history.units,
+                at: history.at, units: history.units, programmedUnits: nil, deliveredUnits: history.units,
                 fromHistory: true)
         }
         guard let status else { return nil }
@@ -42,9 +42,27 @@ public struct LastBolus: Sendable, Hashable {
             programmedUnits: status.programmedUnits, deliveredUnits: status.deliveredUnits, fromHistory: false)
     }
 
-    /// The newest of a set of history records, none dated in the future of `now` beyond clock skew.
-    public static func newestRecord(_ boluses: [BolusMarker], now: Date) -> BolusMarker? {
+    /// The newest of the chart's history boluses, none dated in the future of `now` beyond clock skew.
+    public static func newestRecord(_ boluses: [BolusMarker], now: Date) -> RecordedBolus? {
         boluses.filter { $0.date <= now.addingTimeInterval(GlucoseFreshness.futureSkewTolerance) }
-            .max { $0.date < $1.date }
+            .max { $0.date < $1.date }.map { RecordedBolus(at: $0.date, units: $0.units) }
+    }
+}
+
+/// A bolus as the pump's history recorded it: when, and the units that went in. A value, compared and stored
+/// by its time and units; the chart's `BolusMarker` carries an identity of its own for drawing, so two markers
+/// for one bolus aren't equal.
+public struct RecordedBolus: Codable, Sendable, Hashable {
+    public var at: Date
+    public var units: Double
+
+    public init(at: Date, units: Double) {
+        self.at = at
+        self.units = units
+    }
+
+    /// Recorded by `now`: not dated in its future beyond clock skew, which a pump clock set ahead would give.
+    public func isRecorded(asOf now: Date) -> Bool {
+        at <= now.addingTimeInterval(GlucoseFreshness.futureSkewTolerance)
     }
 }

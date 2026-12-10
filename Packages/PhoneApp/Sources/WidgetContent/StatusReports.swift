@@ -300,7 +300,7 @@ public struct LastBolusReport: SpokenReport, Sendable, Hashable {
         runningUnits = snapshot.runningBolus(asOf: now)?.units
         if let running = runningUnits { parts.append("A \(formatUnits(running)) bolus is being delivered.") }
         // The newer of the pump's status and its history (`LastBolus`).
-        let history = snapshot.details?.historyBolus.map { BolusMarker(date: $0.at, units: $0.units) }
+        let history = snapshot.details?.historyBolus
         if let last = LastBolus.newest(status: snapshot.details?.lastBolus?.value, history: history) {
             units = last.units
             programmedUnits = last.programmedUnits
@@ -477,61 +477,84 @@ public struct CGMReport: SpokenReport, Sendable, Hashable {
 
 // MARK: - History
 
-/// Glucose statistics over the last hours of the day the app keeps, worked out as its statistics card
-/// does (70–180 mg/dL in range, each reading counted once).
-public struct GlucoseStatisticsReport: SpokenReport, Sendable, Equatable {
+/// The last 1 to 24 hours of the day of glucose the snapshot carries: what the readings and the
+/// time-in-range actions both work from.
+public struct GlucoseWindow: Sendable, Hashable {
+    public static let maxHours = 24
+
     /// The window asked for, clamped to the day the app keeps.
     public var hours: Int
-    public var statistics: GlucoseStatistics = .empty
     /// The readings in the window, oldest first.
     public var readings: [WidgetSnapshot.Point] = []
     /// The snapshot carries the day of glucose (`false` before the app first published it).
     public var known = false
+
+    public init(_ snapshot: WidgetSnapshot?, hours: Int, now: Date) {
+        self.hours = min(max(hours, 1), Self.maxHours)
+        guard let day = snapshot?.details?.day else { return }
+        known = true
+        let start = now.addingTimeInterval(-Double(self.hours) * 3600)
+        readings = day.filter { $0.t >= start && $0.t <= now }
+    }
+
+    /// "the last hour", "the last 3 hours".
+    var phrase: String { hours == 1 ? "the last hour" : "the last \(hours) hours" }
+
+    /// What's said when there's nothing to work from: no snapshot, or none with the day of glucose.
+    static func unavailable(_ snapshot: WidgetSnapshot?) -> String {
+        snapshot == nil ? StatusReports.noSnapshot : StatusReports.noDetails
+    }
+}
+
+/// The glucose readings of a window, for a shortcut to log or chart.
+public struct GlucoseReadingsReport: SpokenReport, Sendable, Hashable {
+    public var window: GlucoseWindow
+    public var readings: [WidgetSnapshot.Point] { window.readings }
     public var text: String
     public var note: String?
 
-    public static let maxHours = 24
+    public init(_ snapshot: WidgetSnapshot?, hours: Int, now: Date) {
+        window = GlucoseWindow(snapshot, hours: hours, now: now)
+        note = StatusReports.publisherNote(snapshot, now: now)
+        guard window.known else {
+            text = GlucoseWindow.unavailable(snapshot)
+            return
+        }
+        let n = window.readings.count
+        text = "\(n) glucose reading\(n == 1 ? "" : "s") in \(window.phrase)."
+    }
+}
+
+/// Glucose statistics over a window, worked out as the app's statistics card does (70–180 mg/dL in range,
+/// each reading counted once).
+public struct GlucoseStatisticsReport: SpokenReport, Sendable, Equatable {
+    public var window: GlucoseWindow
+    public var hours: Int { window.hours }
+    public var readings: [WidgetSnapshot.Point] { window.readings }
+    public var statistics: GlucoseStatistics = .empty
+    public var text: String
+    public var note: String?
 
     public init(_ snapshot: WidgetSnapshot?, hours: Int, now: Date) {
-        let hours = min(max(hours, 1), Self.maxHours)
-        self.hours = hours
+        window = GlucoseWindow(snapshot, hours: hours, now: now)
         note = StatusReports.publisherNote(snapshot, now: now)
-        guard let snapshot else {
-            text = StatusReports.noSnapshot
+        guard window.known else {
+            text = GlucoseWindow.unavailable(snapshot)
             return
         }
-        guard let day = snapshot.details?.day else {
-            text = StatusReports.noDetails
-            return
-        }
-        known = true
-        let start = now.addingTimeInterval(-Double(hours) * 3600)
-        readings = day.filter { $0.t >= start && $0.t <= now }
-        statistics = GlucoseStatistics(readings: readings.map { GlucoseReading(date: $0.t, mgdl: $0.mgdl) })
-        let window = Self.window(hours)
+        statistics = GlucoseStatistics(readings: window.readings.map { GlucoseReading(date: $0.t, mgdl: $0.mgdl) })
         guard statistics.count > 0 else {
-            text = "No glucose readings in \(window)."
+            text = "No glucose readings in \(window.phrase)."
             return
         }
         func pct(_ v: Double) -> String { "\(Int(v.rounded()))%" }
         let s = statistics
         text = StatusReports.join([
-            "Time in range, \(GlucoseThresholds.low) to \(GlucoseThresholds.high) mg/dL, over \(window): "
+            "Time in range, \(GlucoseThresholds.low) to \(GlucoseThresholds.high) mg/dL, over \(window.phrase): "
                 + "\(pct(s.timeInRangePct)).",
             "Below range \(pct(s.veryLowPct + s.lowPct)), above range \(pct(s.highPct + s.veryHighPct)).",
             "Average \(Int(s.mean.rounded())) mg/dL, from \(s.count) reading\(s.count == 1 ? "" : "s")."
         ])
-    }
-}
-
-extension GlucoseStatisticsReport {
-    static func window(_ hours: Int) -> String { hours == 1 ? "the last hour" : "the last \(hours) hours" }
-
-    /// What the readings action says: how many readings the window holds.
-    public var readingsDialog: String {
-        guard known else { return dialog }
-        let n = readings.count
-        return StatusReports.join(["\(n) glucose reading\(n == 1 ? "" : "s") in \(Self.window(hours)).", note])
     }
 }
 
@@ -611,13 +634,13 @@ public enum FreshSnapshot {
 
     /// The connection's first reads are in: connected, with active insulin current, which the pump reports
     /// first whether or not it has a CGM reading.
-    public static func pumpRead(_ s: WidgetSnapshot, now: Date) -> Bool {
+    public static func firstReadsArrived(_ s: WidgetSnapshot, now: Date) -> Bool {
         s.isConnected(asOf: now) && s.insulinOnBoardIfFresh(asOf: now) != nil
     }
 
     /// The glucose is current, or the pump has been read and has none current to give.
-    public static func glucoseRead(_ s: WidgetSnapshot, now: Date) -> Bool {
+    public static func glucoseReady(_ s: WidgetSnapshot, now: Date) -> Bool {
         if case .current = s.glucosePresentation(asOf: now) { return true }
-        return pumpRead(s, now: now)
+        return firstReadsArrived(s, now: now)
     }
 }

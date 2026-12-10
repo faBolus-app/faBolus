@@ -32,12 +32,12 @@ public struct PumpDisplay: Sendable {
     public let showUnitLabels: Bool
     public let lastAutoCorrection: Date?
     /// The newest bolus of the pump's history the phone holds.
-    public let historyBolus: BolusMarker?
+    public let historyBolus: RecordedBolus?
     public let now: Date
 
     public init(
         pump: PumpState, freshness: FreshnessThresholds, unit: GlucoseUnit, showUnitLabels: Bool,
-        lastAutoCorrection: Date?, historyBolus: BolusMarker? = nil, now: Date
+        lastAutoCorrection: Date?, historyBolus: RecordedBolus? = nil, now: Date
     ) {
         self.pump = pump
         self.freshness = freshness

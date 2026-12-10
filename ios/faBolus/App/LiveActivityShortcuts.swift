@@ -5,24 +5,6 @@ import PhoneApp
 // screen's own switch through `AppModel.setLiveActivityEnabled`, so the screen, the model and the Live
 // Activity agree whichever set it. None of them reaches the pump.
 
-/// Where the intents find the app's model. The app delegate sets it at launch, before iOS runs an intent
-/// that launched the app.
-@MainActor
-enum LiveActivityShortcuts {
-    static var model: AppModel?
-
-    static func requireModel() throws -> AppModel {
-        guard let model else { throw ShortcutError.notReady }
-        return model
-    }
-}
-
-enum ShortcutError: Error, CustomLocalizedStringResourceConvertible {
-    case notReady
-
-    var localizedStringResource: LocalizedStringResource { "faBolus isn't ready yet. Try again." }
-}
-
 struct TurnOnLiveActivityIntent: AppIntent {
     static var title: LocalizedStringResource { "Turn On Live Activity" }
     static var description: IntentDescription? {
@@ -38,7 +20,7 @@ struct TurnOnLiveActivityIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        try LiveActivityShortcuts.requireModel().setLiveActivityEnabled(true)
+        try IntentHost.requireModel().setLiveActivityEnabled(true)
         return .result()
     }
 }
@@ -54,7 +36,7 @@ struct TurnOffLiveActivityIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        try LiveActivityShortcuts.requireModel().setLiveActivityEnabled(false)
+        try IntentHost.requireModel().setLiveActivityEnabled(false)
         return .result()
     }
 }
@@ -69,7 +51,7 @@ struct GetLiveActivityIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
-        let on = try LiveActivityShortcuts.requireModel().settings.liveActivityEnabled
+        let on = try IntentHost.requireModel().settings.liveActivityEnabled
         return .result(value: on, dialog: on ? "The Live Activity is on." : "The Live Activity is off.")
     }
 }

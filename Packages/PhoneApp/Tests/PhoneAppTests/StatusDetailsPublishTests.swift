@@ -67,7 +67,7 @@ import faBolusCore
         let snapshot = WidgetPublisher.snapshot(
             display: PumpState(), provenance: .pump, sourceName: nil, history: [], lastAutoCorrection: nil,
             settings: AppSettings(defaults: defaults), freshness: .standard, boluses: boluses, now: t0)
-        #expect(snapshot.details?.historyBolus == WidgetSnapshot.HistoryBolus(at: t0.addingTimeInterval(-60), units: 2))
+        #expect(snapshot.details?.historyBolus == RecordedBolus(at: t0.addingTimeInterval(-60), units: 2))
         // The Live Activity's Last bolus chip takes it too.
         #expect(snapshot.lastBolus?.value == 2)
         #expect(snapshot.lastBolus?.measuredAt == t0.addingTimeInterval(-60))
