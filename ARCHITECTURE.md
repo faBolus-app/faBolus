@@ -7,7 +7,7 @@ is views and wiring.
 ```text
 ios/faBolus (SwiftUI views)          ios/faBolusWidgets (widgets, Live Activity)
         │                                     │
-   PhoneApp ─ AppModel, settings, bolus flow  WidgetContent (what the app publishes)
+   PhoneApp ─ AppModel, settings, bolus flow  StatusContent (what the app publishes)
         │
   ┌─────┼──────────────┬──────────────┬───────────────┐
 PumpSession          Alerts      GlucoseSources     WatchLink ─ RemoteHost, GarminTransport
@@ -29,7 +29,7 @@ TandemKit (pinned)
 | `ShareClient` | The Dexcom Share client, vendored from LoopKit. |
 | `RemoteProtocol` | The phone↔remote contract, version 2: typed messages, their wire form, and the contract files in `contract/`. It depends on nothing. |
 | `WatchLink` | The phone's link to a remote as an explicit state machine (`WatchLink`), the host that answers the remote from the session, the ledger and the alerts (`RemoteHost`), and the Connect IQ adapter (`GarminTransport`). |
-| `PhoneApp` | The app's state and wiring, tested with `swift test`: `AppModel` (the only app state; views read it and act through it), `AppSettings`, the bolus flow, the first-launch wipe, the diagnostics export and the widget publisher. `WidgetContent` is what the widgets and the Live Activity read. |
+| `PhoneApp` | The app's state and wiring, tested with `swift test`: `AppModel` (the only app state; views read it and act through it), `AppSettings`, the bolus flow, the first-launch wipe, the diagnostics export and the status publisher. `StatusContent` is what the widgets, the Live Activity and the Siri and Shortcuts actions read. |
 | `HueLights` | Philips Hue lights from the glucose band or the alert conditions (a `PhoneStatusReader`), over the bridge's local CLIP v2 API: the settings, the pure rule from glucose and alerts to a look, the pinned HTTPS client and the controller that takes and restores lights. Informational only; it depends on `faBolusCore` alone. |
 | `GlucoseEffects` | LoopAlgorithm's glucose-effect math, copied and kept general: insulin effects from doses relative to the scheduled basal, the counteraction glucose shows against them, and carb absorption. No dose recommendation is in it. |
 | `MealDetection` | Loop's missed meal detector and notification rules, and `MissedMealCheck`, which maps the pump's history, profile and the stored glucose to Loop's inputs and skips the check when one is missing or stale. Advice only: it depends on `GlucoseEffects` and `faBolusCore` and can't reach the pump. |
@@ -99,8 +99,8 @@ two without one side's tests failing.
 `AppEnvironment` builds everything at launch, in the order it's needed: the first-launch wipe (the new app
 keeps the earlier app's bundle ID and removes everything it stored), the ledger, the session, the alerts,
 the backup source and the watch host. Tests and the debug mock build the same environment over
-`PumpScript`. Widgets and the Live Activity read a `WidgetSnapshot` the app publishes to the App Group;
-they never reach the pump.
+`PumpScript`. Widgets, the Live Activity and the Siri and Shortcuts actions read a `StatusSnapshot` the app
+publishes to the App Group; they never reach the pump.
 
 ## Status readers
 

@@ -2,7 +2,7 @@ import Foundation
 import PumpScript
 import Testing
 import Alerts
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 @testable import PhoneApp

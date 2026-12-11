@@ -1,10 +1,10 @@
 import Alerts
 import Foundation
-import WidgetContent
+import StatusContent
 import faBolusCore
 
-/// The widgets' snapshot from what the app shows, and when to ask WidgetKit to re-read it.
-public enum WidgetPublisher {
+/// The status snapshot from what the app shows, and when to ask WidgetKit to re-read it.
+public enum StatusPublisher {
     /// The most points a snapshot carries for a sparkline (two hours at five minutes).
     public static let maxPoints = 24
 
@@ -12,10 +12,10 @@ public enum WidgetPublisher {
         display: PumpState, provenance: GlucoseProvenance, sourceName: String?, history: [GlucoseReading],
         lastAutoCorrection: Date?, settings: AppSettings, freshness: FreshnessThresholds, paired: Bool = false,
         alerts: [ActiveAlert] = [], bolusBlock: BolusBlock? = nil, boluses: [BolusMarker] = [], now: Date
-    ) -> WidgetSnapshot {
+    ) -> StatusSnapshot {
         let day = points(history, hours: 24, now: now)
         let recent = points(history, hours: 2, now: now).suffix(maxPoints)
-        return WidgetSnapshot(
+        return StatusSnapshot(
             glucose: display.glucose, glucoseSourceName: provenance.isFailover ? sourceName : nil,
             insulinOnBoard: display.insulinOnBoard, reservoirUnits: display.reservoirUnits,
             battery: display.battery, basal: display.basalDeliveryState, controlIQ: display.controlIQ,
@@ -29,12 +29,12 @@ public enum WidgetPublisher {
             unit: settings.glucoseUnit, showUnitLabel: settings.showGlucoseUnitLabels,
             plotFloorMgdl: settings.glucosePlotFloor, plotCeilingMgdl: settings.glucosePlotCeiling,
             plotStyle: settings.glucosePlotStyle,
-            details: WidgetSnapshot.Details(
+            details: StatusSnapshot.Details(
                 link: display.link, paired: paired, lastBolus: display.lastBolus,
                 historyBolus: LastBolus.newestRecord(boluses, now: now),
                 bolusOutcomeUnconfirmed: bolusOutcomeUnconfirmed(bolusBlock),
                 alerts: shownAlerts(alerts).map {
-                    WidgetSnapshot.Alert(
+                    StatusSnapshot.Alert(
                         title: $0.title, body: $0.body, severity: $0.severity, fromPump: $0.pumpAlert != nil)
                 },
                 cgmDisplay: display.cgmDisplay, cgmSessionActive: display.cgmSessionActive,
@@ -44,7 +44,7 @@ public enum WidgetPublisher {
     /// The pump's readings `previous` has where `snapshot` has none, each with its own times, so it is judged
     /// stale on them like any reading. Not the link, a running bolus, the alerts or the day of glucose: the
     /// link and a bolus are only what this process sees, and the alerts and history are restored from disk.
-    static func carrying(_ previous: WidgetSnapshot, into snapshot: WidgetSnapshot) -> WidgetSnapshot {
+    static func carrying(_ previous: StatusSnapshot, into snapshot: StatusSnapshot) -> StatusSnapshot {
         var s = snapshot
         if s.glucose == nil, let glucose = previous.glucose {
             s.glucose = glucose
@@ -95,9 +95,9 @@ public enum WidgetPublisher {
     }
 
     /// The readings of the last `hours`, oldest first.
-    public static func points(_ history: [GlucoseReading], hours: Int, now: Date) -> [WidgetSnapshot.Point] {
+    public static func points(_ history: [GlucoseReading], hours: Int, now: Date) -> [StatusSnapshot.Point] {
         history.filter { $0.date <= now && $0.date >= now.addingTimeInterval(-Double(hours) * 3600) }
-            .map { WidgetSnapshot.Point(t: $0.date, mgdl: $0.mgdl) }
+            .map { StatusSnapshot.Point(t: $0.date, mgdl: $0.mgdl) }
     }
 
     /// The widgets re-read when what they show changed: a new glucose reading at once, another value at most
@@ -105,7 +105,7 @@ public enum WidgetPublisher {
     /// widget's timeline ages its values by itself. A re-read of an unchanged value (a new receive time) is
     /// not a change, so routine pump reads don't spend WidgetKit's reload budget.
     public static func needsReload(
-        _ snapshot: WidgetSnapshot, last: (snapshot: WidgetSnapshot, at: Date)?, now: Date
+        _ snapshot: StatusSnapshot, last: (snapshot: StatusSnapshot, at: Date)?, now: Date
     ) -> Bool {
         guard let last else { return true }
         let elapsed = now.timeIntervalSince(last.at)

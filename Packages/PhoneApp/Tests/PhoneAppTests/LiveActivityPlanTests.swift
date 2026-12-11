@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import WidgetContent
+import StatusContent
 
 @testable import PhoneApp
 

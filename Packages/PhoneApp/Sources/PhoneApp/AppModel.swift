@@ -9,7 +9,7 @@ import PumpSession
 import RemoteHost
 import TandemBLE
 import WatchLink
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 /// The app's state, which the views read. It holds no pump logic: the pump session, the ledger, the alert
@@ -46,9 +46,9 @@ public final class AppModel {
     @ObservationIgnored var watchLink: WatchLink?
     @ObservationIgnored var host: RemoteHost?
     @ObservationIgnored var lastAppliedFreshness: FreshnessThresholds?
-    @ObservationIgnored var lastWidgetReload: (snapshot: WidgetSnapshot, at: Date)?
+    @ObservationIgnored var lastWidgetReload: (snapshot: StatusSnapshot, at: Date)?
     /// The snapshot the last process published, kept until this one first reads the pump (`carrying`).
-    @ObservationIgnored var carriedSnapshot: WidgetSnapshot?
+    @ObservationIgnored var carriedSnapshot: StatusSnapshot?
     /// When this process's launch began (`isAwaitingFirstPumpRead`).
     @ObservationIgnored var launchStartedAt: Date?
     @ObservationIgnored var lastLiveActivityUpdate: (content: LiveActivityContent, at: Date)?
@@ -216,7 +216,7 @@ public final class AppModel {
         // The session keeps no readings across launches, so until it reads the pump the widgets and the
         // Siri and Shortcuts actions keep what the last process published, aged on its own times, rather
         // than losing it. A launch iOS makes to answer Siri would otherwise answer "no reading".
-        if pairing != nil { carriedSnapshot = environment.widgetStore.load() }
+        if pairing != nil { carriedSnapshot = environment.statusStore.load() }
         // A pump paired already (by an earlier launch) means onboarding is behind the user.
         if pairing != nil { settings.hasCompletedOnboarding = true }
         pump = await session.state

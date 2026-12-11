@@ -1,6 +1,6 @@
 import AppIntents
 import SwiftUI
-import WidgetContent
+import StatusContent
 import faBolusCore
 import faBolusDesign
 

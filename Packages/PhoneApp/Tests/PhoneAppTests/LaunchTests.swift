@@ -7,7 +7,7 @@ import RemoteHost
 import RemoteProtocol
 import TandemMessages
 import Testing
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 @testable import PhoneApp
@@ -23,7 +23,7 @@ import faBolusCore
         #expect(model.pairing == MockPump.pairing)
         #expect(model.alertSnapshot != nil)
         #expect(model.watch?.config != nil)
-        let saved = WidgetStore(defaults: phone.settings).load()
+        let saved = StatusSnapshotStore(defaults: phone.settings).load()
         #expect(saved?.connected == true)
         #expect(phone.reloads > 0)
         await model.shutdown()

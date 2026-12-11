@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import faBolusCore
 
-@testable import WidgetContent
+@testable import StatusContent
 
 /// The answers the Siri and Shortcuts actions give, from the widgets' snapshot alone. Glucose and every pump
 /// value are judged at the asking time on the phone's own windows, from the measurement time: a value past
@@ -17,9 +17,9 @@ import faBolusCore
 
     /// Standard windows: glucose 6 min, IOB 5 min, pump status 15 min.
     static func snapshot(
-        glucose: Observed<PumpGlucose>? = nil, publishedAge: TimeInterval = 0, details: WidgetSnapshot.Details? = nil
-    ) -> WidgetSnapshot {
-        WidgetSnapshot(
+        glucose: Observed<PumpGlucose>? = nil, publishedAge: TimeInterval = 0, details: StatusSnapshot.Details? = nil
+    ) -> StatusSnapshot {
+        StatusSnapshot(
             glucose: glucose, connected: true, publishedAt: now.addingTimeInterval(-publishedAge), details: details)
     }
 
@@ -190,7 +190,7 @@ import faBolusCore
     }
 
     @Test func insulinRemainingKeepsThePumpsPlus() {
-        var snapshot = Self.snapshot(details: WidgetSnapshot.Details(insulinPlus: Self.observed(true, age: 60)))
+        var snapshot = Self.snapshot(details: StatusSnapshot.Details(insulinPlus: Self.observed(true, age: 60)))
         snapshot.reservoirUnits = Self.observed(40, age: 60)
         #expect(
             StatusReports.insulinRemaining(snapshot, now: Self.now).dialog
@@ -243,7 +243,7 @@ import faBolusCore
     @Test func theLastBolusIsGivenWhateverItsAgeWithItsTime() {
         let entry = DoseEntry(
             startDate: Self.now.addingTimeInterval(-5 * 3600), programmedUnits: 2.5, deliveredUnits: 2.1)
-        let snapshot = Self.snapshot(details: WidgetSnapshot.Details(lastBolus: Self.observed(entry, age: 5 * 3600)))
+        let snapshot = Self.snapshot(details: StatusSnapshot.Details(lastBolus: Self.observed(entry, age: 5 * 3600)))
         let report = LastBolusReport(snapshot, now: Self.now)
         #expect(report.units == 2.1)
         #expect(report.programmedUnits == 2.5)
@@ -261,7 +261,7 @@ import faBolusCore
     }
 
     @Test func aRunningBolusAndAnUnconfirmedOutcomeAreSaid() {
-        var snapshot = Self.snapshot(details: WidgetSnapshot.Details(bolusOutcomeUnconfirmed: true))
+        var snapshot = Self.snapshot(details: StatusSnapshot.Details(bolusOutcomeUnconfirmed: true))
         snapshot.runningBolus = Self.observed(RunningBolus(units: 4), age: 30)
         let report = LastBolusReport(snapshot, now: Self.now)
         #expect(report.runningUnits == 4)
@@ -271,7 +271,7 @@ import faBolusCore
                 == "A 4.00 U bolus is being delivered. A bolus's outcome isn't confirmed yet. Check the pump "
                 + "before dosing again.")
         // A running bolus last read too long ago isn't said to be running.
-        snapshot.runningBolus = Self.observed(RunningBolus(units: 4), age: WidgetSnapshot.runningBolusShownFor + 1)
+        snapshot.runningBolus = Self.observed(RunningBolus(units: 4), age: StatusSnapshot.runningBolusShownFor + 1)
         #expect(LastBolusReport(snapshot, now: Self.now).runningUnits == nil)
     }
 
@@ -293,7 +293,7 @@ import faBolusCore
     /// A bolus given on the pump's own screen reaches the phone only through history: the newer is given.
     @Test func aBolusFromThePumpsHistoryIsNewerThanThePhones() {
         let phone = DoseEntry(startDate: Self.now.addingTimeInterval(-3 * 3600), programmedUnits: 2, deliveredUnits: 2)
-        let details = WidgetSnapshot.Details(
+        let details = StatusSnapshot.Details(
             lastBolus: Self.observed(phone, age: 3 * 3600),
             historyBolus: RecordedBolus(at: Self.now.addingTimeInterval(-600), units: 1.5))
         let report = LastBolusReport(Self.snapshot(details: details), now: Self.now)
@@ -308,7 +308,7 @@ import faBolusCore
     @Test func aHistoryRecordAfterThePhonesBolusIsGiven() {
         let start = Self.now.addingTimeInterval(-1200)
         let phone = DoseEntry(startDate: start, programmedUnits: 2.5, deliveredUnits: 2.1)
-        let details = WidgetSnapshot.Details(
+        let details = StatusSnapshot.Details(
             lastBolus: Self.observed(phone, age: 1200),
             historyBolus: RecordedBolus(at: start.addingTimeInterval(90), units: 2.1))
         let report = LastBolusReport(Self.snapshot(details: details), now: Self.now)
@@ -316,14 +316,14 @@ import faBolusCore
         #expect(report.at == start.addingTimeInterval(90))
         #expect(report.dialog == "Last bolus: 2.10 U, 18 minutes ago.")
         // An older history record never replaces a newer status one.
-        let older = WidgetSnapshot.Details(
+        let older = StatusSnapshot.Details(
             lastBolus: Self.observed(phone, age: 1200),
             historyBolus: RecordedBolus(at: start.addingTimeInterval(-3600), units: 4))
         #expect(LastBolusReport(Self.snapshot(details: older), now: Self.now).units == 2.1)
     }
 
     @Test func onlyAHistoryBolus() {
-        let details = WidgetSnapshot.Details(
+        let details = StatusSnapshot.Details(
             historyBolus: RecordedBolus(at: Self.now.addingTimeInterval(-7200), units: 3))
         #expect(
             LastBolusReport(Self.snapshot(details: details), now: Self.now).dialog == "Last bolus: 3.00 U, 2 hours ago."
@@ -337,7 +337,7 @@ import faBolusCore
         #expect(report.dialog == "No bolus has been read from the pump.")
         // With the day of history the phone holds, none in it is said as that.
         #expect(
-            LastBolusReport(Self.snapshot(details: WidgetSnapshot.Details()), now: Self.now).dialog
+            LastBolusReport(Self.snapshot(details: StatusSnapshot.Details()), now: Self.now).dialog
                 == "No bolus in the last day.")
         #expect(LastBolusReport(nil, now: Self.now).dialog == StatusReports.noSnapshot)
     }
@@ -346,14 +346,14 @@ import faBolusCore
 
     @Test func alerts() {
         let alerts = [
-            WidgetSnapshot.Alert(title: "Low insulin", body: "20 U left", severity: .warning, fromPump: true),
-            WidgetSnapshot.Alert(title: "Pump disconnected", body: "", severity: .critical, fromPump: false)
+            StatusSnapshot.Alert(title: "Low insulin", body: "20 U left", severity: .warning, fromPump: true),
+            StatusSnapshot.Alert(title: "Pump disconnected", body: "", severity: .critical, fromPump: false)
         ]
-        let report = AlertsReport(Self.snapshot(details: WidgetSnapshot.Details(alerts: alerts)), now: Self.now)
+        let report = AlertsReport(Self.snapshot(details: StatusSnapshot.Details(alerts: alerts)), now: Self.now)
         #expect(report.known)
         #expect(report.alerts == alerts)
         #expect(report.dialog == "2 alerts: Low insulin; Pump disconnected.")
-        #expect(AlertsReport(Self.snapshot(details: WidgetSnapshot.Details()), now: Self.now).dialog == "No alerts.")
+        #expect(AlertsReport(Self.snapshot(details: StatusSnapshot.Details()), now: Self.now).dialog == "No alerts.")
         let unknown = AlertsReport(Self.snapshot(), now: Self.now)
         #expect(!unknown.known)
         #expect(unknown.dialog == "faBolus hasn't saved this yet. Open faBolus first.")
@@ -363,11 +363,11 @@ import faBolusCore
 
     @Test func connection() {
         let connected = ConnectionReport(
-            Self.snapshot(details: WidgetSnapshot.Details(link: .connected, paired: true)), now: Self.now)
+            Self.snapshot(details: StatusSnapshot.Details(link: .connected, paired: true)), now: Self.now)
         #expect(connected.connected)
         #expect(connected.dialog == "The pump is connected.")
 
-        var scanning = Self.snapshot(details: WidgetSnapshot.Details(link: .scanning, paired: true))
+        var scanning = Self.snapshot(details: StatusSnapshot.Details(link: .scanning, paired: true))
         scanning.connected = false
         scanning.glucoseSourceName = "Dexcom Share"
         let looking = ConnectionReport(scanning, now: Self.now)
@@ -376,7 +376,7 @@ import faBolusCore
             looking.dialog
                 == "The pump isn't connected. faBolus is looking for it. Glucose is coming from Dexcom Share.")
 
-        var unpaired = Self.snapshot(details: WidgetSnapshot.Details(paired: false))
+        var unpaired = Self.snapshot(details: StatusSnapshot.Details(paired: false))
         unpaired.connected = false
         #expect(ConnectionReport(unpaired, now: Self.now).dialog == "No pump is paired.")
     }
@@ -384,7 +384,7 @@ import faBolusCore
     /// A "connected" the app published long ago can't be believed.
     @Test func anOldConnectionIsNotKnown() {
         let report = ConnectionReport(
-            Self.snapshot(publishedAge: 20 * 60, details: WidgetSnapshot.Details(link: .connected, paired: true)),
+            Self.snapshot(publishedAge: 20 * 60, details: StatusSnapshot.Details(link: .connected, paired: true)),
             now: Self.now)
         #expect(!report.connected)
         #expect(
@@ -394,7 +394,7 @@ import faBolusCore
 
     @Test func theCGMSessionAndState() {
         let started = Self.now.addingTimeInterval(-3 * 86400)
-        let details = WidgetSnapshot.Details(
+        let details = StatusSnapshot.Details(
             cgmDisplay: Self.observed(PumpCGMDisplay(state: .noError, checkBG: false), age: 60),
             cgmSessionActive: Self.observed(true, age: 60),
             cgmSessionTimes: Self.observed(PumpCGMSessionTimes(sensorStarted: started, lastCalibration: nil), age: 60))
@@ -403,14 +403,14 @@ import faBolusCore
         #expect(report.sensorStarted == started)
         #expect(report.dialog == "The pump's CGM shows a reading. The sensor started 3 days ago.")
 
-        let warming = WidgetSnapshot.Details(
+        let warming = StatusSnapshot.Details(
             cgmDisplay: Self.observed(PumpCGMDisplay(state: .warmingUp, checkBG: false), age: 60))
         #expect(
             CGMReport(Self.snapshot(details: warming), now: Self.now).dialog
                 == "The pump's CGM shows the sensor warming up.")
 
         // Past the pump-status window nothing is given as the CGM's state now.
-        let old = WidgetSnapshot.Details(
+        let old = StatusSnapshot.Details(
             cgmDisplay: Self.observed(PumpCGMDisplay(state: .warmingUp, checkBG: false), age: 20 * 60),
             cgmSessionActive: Self.observed(true, age: 20 * 60))
         let stale = CGMReport(Self.snapshot(details: old), now: Self.now)
@@ -421,16 +421,16 @@ import faBolusCore
 
     // MARK: History
 
-    static func day(_ mgdl: (Int) -> Int, count: Int = 288) -> [WidgetSnapshot.Point] {
+    static func day(_ mgdl: (Int) -> Int, count: Int = 288) -> [StatusSnapshot.Point] {
         (0..<count).map {
-            WidgetSnapshot.Point(t: now.addingTimeInterval(Double($0 - count + 1) * 300), mgdl: mgdl($0))
+            StatusSnapshot.Point(t: now.addingTimeInterval(Double($0 - count + 1) * 300), mgdl: mgdl($0))
         }
     }
 
     @Test func timeInRangeOverTheWindowAsked() {
         // The last 3 hours (36 readings) in range; the rest of the day high.
         let day = Self.day { $0 >= 288 - 36 ? 120 : 250 }
-        let snapshot = Self.snapshot(details: WidgetSnapshot.Details(day: day))
+        let snapshot = Self.snapshot(details: StatusSnapshot.Details(day: day))
         let three = GlucoseStatisticsReport(snapshot, hours: 3, now: Self.now)
         #expect(three.readings.count == 37)  // both ends included: 3 h at 5 min is 37 readings
         #expect(three.statistics.timeInRangePct > 97)
@@ -444,7 +444,7 @@ import faBolusCore
     }
 
     @Test func theReadingsActionSaysHowManyTheWindowHolds() {
-        let snapshot = Self.snapshot(details: WidgetSnapshot.Details(day: Self.day { _ in 100 }))
+        let snapshot = Self.snapshot(details: StatusSnapshot.Details(day: Self.day { _ in 100 }))
         let hour = GlucoseReadingsReport(snapshot, hours: 1, now: Self.now)
         #expect(hour.readings.count == 13)
         #expect(hour.readings.first?.t == Self.now.addingTimeInterval(-3600))
@@ -454,15 +454,15 @@ import faBolusCore
     }
 
     @Test func theWindowIsClampedToTheDayKept() {
-        let snapshot = Self.snapshot(details: WidgetSnapshot.Details(day: Self.day { _ in 100 }))
+        let snapshot = Self.snapshot(details: StatusSnapshot.Details(day: Self.day { _ in 100 }))
         #expect(GlucoseStatisticsReport(snapshot, hours: 100, now: Self.now).hours == 24)
         #expect(GlucoseStatisticsReport(snapshot, hours: 0, now: Self.now).hours == 1)
     }
 
     @Test func noReadingsInTheWindow() {
-        let old = [WidgetSnapshot.Point(t: Self.now.addingTimeInterval(-5 * 3600), mgdl: 100)]
+        let old = [StatusSnapshot.Point(t: Self.now.addingTimeInterval(-5 * 3600), mgdl: 100)]
         let report = GlucoseStatisticsReport(
-            Self.snapshot(details: WidgetSnapshot.Details(day: old)), hours: 1, now: Self.now)
+            Self.snapshot(details: StatusSnapshot.Details(day: old)), hours: 1, now: Self.now)
         #expect(report.statistics.count == 0)
         #expect(report.dialog == "No glucose readings in the last hour.")
         #expect(GlucoseStatisticsReport(Self.snapshot(), hours: 24, now: Self.now).dialog == StatusReports.noDetails)
@@ -473,9 +473,9 @@ import faBolusCore
     @Test func theSummarySaysWhatNeedsAttentionAndTheNoteOnce() {
         var snapshot = Self.snapshot(
             glucose: Self.observed(PumpGlucose(mgdl: 124, trend: .flat), age: 3600), publishedAge: 3600,
-            details: WidgetSnapshot.Details(
+            details: StatusSnapshot.Details(
                 link: .connected, paired: true, bolusOutcomeUnconfirmed: true,
-                alerts: [WidgetSnapshot.Alert(title: "Low insulin", body: "", severity: .warning, fromPump: true)]))
+                alerts: [StatusSnapshot.Alert(title: "Low insulin", body: "", severity: .warning, fromPump: true)]))
         snapshot.insulinOnBoard = Self.observed(1, age: 3600)
         let report = StatusSummaryReport(snapshot, now: Self.now)
         #expect(report.glucose.currentMgdl == nil)
@@ -490,7 +490,7 @@ import faBolusCore
     @Test func aQuietSummary() {
         var snapshot = Self.snapshot(
             glucose: Self.observed(PumpGlucose(mgdl: 110, trend: .flat), age: 60),
-            details: WidgetSnapshot.Details(link: .connected, paired: true))
+            details: StatusSnapshot.Details(link: .connected, paired: true))
         snapshot.insulinOnBoard = Self.observed(0.5, age: 60)
         #expect(
             StatusSummaryReport(snapshot, now: Self.now).dialog
@@ -514,24 +514,24 @@ import faBolusCore
 @Suite struct SnapshotDetailsTests {
     static let now = Date(timeIntervalSince1970: 1_000_000)
 
-    static var full: WidgetSnapshot {
+    static var full: StatusSnapshot {
         let day = (0..<288).map {
-            WidgetSnapshot.Point(t: now.addingTimeInterval(Double($0 - 287) * 300), mgdl: 100 + $0)
+            StatusSnapshot.Point(t: now.addingTimeInterval(Double($0 - 287) * 300), mgdl: 100 + $0)
         }
-        let details = WidgetSnapshot.Details(
+        let details = StatusSnapshot.Details(
             link: .connected, paired: true,
             lastBolus: Observed(DoseEntry(startDate: now, programmedUnits: 2), measuredAt: now, receivedAt: now),
             bolusOutcomeUnconfirmed: true,
-            alerts: [WidgetSnapshot.Alert(title: "Low insulin", body: "20 U left", severity: .warning, fromPump: true)],
+            alerts: [StatusSnapshot.Alert(title: "Low insulin", body: "20 U left", severity: .warning, fromPump: true)],
             day: day)
-        return WidgetSnapshot(connected: true, publishedAt: now, recent: Array(day.suffix(24)), details: details)
+        return StatusSnapshot(connected: true, publishedAt: now, recent: Array(day.suffix(24)), details: details)
     }
 
     @Test func theDetailsSurviveTheAppGroup() throws {
         let suite = "details-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let store = WidgetStore(defaults: defaults)
+        let store = StatusSnapshotStore(defaults: defaults)
         store.save(Self.full)
         #expect(store.load() == Self.full)
     }
@@ -540,7 +540,7 @@ import faBolusCore
         var old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Self.full)) as? [String: Any]
         old?.removeValue(forKey: "details")
         let data = try JSONSerialization.data(withJSONObject: try #require(old))
-        let decoded = try JSONDecoder().decode(WidgetSnapshot.self, from: data)
+        let decoded = try JSONDecoder().decode(StatusSnapshot.self, from: data)
         #expect(decoded.details == nil)
         #expect(decoded.recent == Self.full.recent)
     }
@@ -565,9 +565,9 @@ import faBolusCore
     static let now = Date(timeIntervalSince1970: 1_000_000)
 
     static func snapshot(glucoseAge: TimeInterval, iobAge: TimeInterval? = nil, connected: Bool = true)
-        -> WidgetSnapshot
+        -> StatusSnapshot
     {
-        var s = WidgetSnapshot(
+        var s = StatusSnapshot(
             glucose: Observed(
                 PumpGlucose(mgdl: 120, trend: .flat), measuredAt: now.addingTimeInterval(-glucoseAge),
                 receivedAt: now.addingTimeInterval(-glucoseAge)),
@@ -579,17 +579,17 @@ import faBolusCore
     }
 
     final class Sequence {
-        var snapshots: [WidgetSnapshot]
+        var snapshots: [StatusSnapshot]
         var loads = 0
         var slept: TimeInterval = 0
-        init(_ snapshots: [WidgetSnapshot]) { self.snapshots = snapshots }
-        func load() -> WidgetSnapshot? {
+        init(_ snapshots: [StatusSnapshot]) { self.snapshots = snapshots }
+        func load() -> StatusSnapshot? {
             defer { loads += 1 }
             return snapshots[min(loads, snapshots.count - 1)]
         }
     }
 
-    func run(_ seq: Sequence, pending: Bool = true) async -> WidgetSnapshot? {
+    func run(_ seq: Sequence, pending: Bool = true) async -> StatusSnapshot? {
         await FreshSnapshot.load(
             seq.load, ready: { FreshSnapshot.glucoseReady($0, now: Self.now) }, pending: { pending },
             sleep: { seq.slept += $0 })

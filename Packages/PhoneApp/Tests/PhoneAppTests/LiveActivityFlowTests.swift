@@ -5,7 +5,7 @@ import PumpSession
 import TandemLink
 import TandemMessages
 import Testing
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 @testable import PhoneApp
@@ -710,8 +710,8 @@ import faBolusCore
         layout.plotRangeHours = 8
         layout.fields = LiveActivityField.allCases
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let points = (0..<576).map { WidgetSnapshot.Point(t: now.addingTimeInterval(Double(-$0 * 75)), mgdl: 100 + $0) }
-        let snapshot = WidgetSnapshot(
+        let points = (0..<576).map { StatusSnapshot.Point(t: now.addingTimeInterval(Double(-$0 * 75)), mgdl: 100 + $0) }
+        let snapshot = StatusSnapshot(
             connected: true, publishedAt: now, recent: points.reversed(), plotFloorMgdl: 50, plotCeilingMgdl: 400)
         let long = String(repeating: "x", count: 180)
         let panel = LiveActivityPanel(
@@ -735,12 +735,12 @@ import faBolusCore
     @Test func aLongSpanKeepsTheLastHalfHourWhole() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let points = (0..<96).reversed().map {
-            WidgetSnapshot.Point(t: now.addingTimeInterval(Double(-$0 * 300)), mgdl: 100 + (95 - $0))
+            StatusSnapshot.Point(t: now.addingTimeInterval(Double(-$0 * 300)), mgdl: 100 + (95 - $0))
         }
         var layout = LiveActivityLayout()
         layout.plotRangeHours = 8
         let content = LiveActivityContent.make(
-            from: WidgetSnapshot(connected: true, publishedAt: now, recent: points), layout: layout, now: now)
+            from: StatusSnapshot(connected: true, publishedAt: now, recent: points), layout: layout, now: now)
         let kept = content.snapshot.recent
         #expect(kept.count == LiveActivityContent.maxPoints)
         #expect(kept.map(\.t) == kept.map(\.t).sorted())
@@ -754,12 +754,12 @@ import faBolusCore
     @Test func denseReadingsStillFitAndKeepTheChange() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let points = (0..<480).reversed().map {
-            WidgetSnapshot.Point(t: now.addingTimeInterval(Double(-$0 * 60)), mgdl: 100 + (479 - $0) % 97)
+            StatusSnapshot.Point(t: now.addingTimeInterval(Double(-$0 * 60)), mgdl: 100 + (479 - $0) % 97)
         }
         var layout = LiveActivityLayout()
         layout.plotRangeHours = 8
         let kept = LiveActivityContent.make(
-            from: WidgetSnapshot(connected: true, publishedAt: now, recent: points), layout: layout, now: now
+            from: StatusSnapshot(connected: true, publishedAt: now, recent: points), layout: layout, now: now
         ).snapshot.recent
         #expect(kept.count <= LiveActivityContent.maxPoints)
         #expect(kept.map(\.t) == kept.map(\.t).sorted())

@@ -4,7 +4,7 @@ import PumpScript
 import RemoteProtocol
 import Testing
 import WatchLink
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 @testable import PhoneApp

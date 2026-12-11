@@ -3,7 +3,7 @@ import Foundation
 import GlucoseSources
 import RemoteHost
 import Testing
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 @testable import PhoneApp
@@ -191,10 +191,10 @@ import faBolusCore
         #expect(after.glucoseStaleMinutes == 10)
         #expect(after.pumpStatusStaleMinutes == 30)
         #expect(await model.session.freshness == model.settings.freshness)
-        #expect(WidgetStore(defaults: phone.settings).load()?.freshness == model.settings.freshness)
+        #expect(StatusSnapshotStore(defaults: phone.settings).load()?.freshness == model.settings.freshness)
         // The widgets draw in the phone's plot range too.
-        #expect(WidgetStore(defaults: phone.settings).load()?.plotBounds.ceiling == 400)
-        #expect(WidgetStore(defaults: phone.settings).load()?.plotStyle == .line)
+        #expect(StatusSnapshotStore(defaults: phone.settings).load()?.plotBounds.ceiling == 400)
+        #expect(StatusSnapshotStore(defaults: phone.settings).load()?.plotStyle == .line)
         await model.shutdown()
     }
 

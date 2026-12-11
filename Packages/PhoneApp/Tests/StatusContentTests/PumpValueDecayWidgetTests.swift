@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import faBolusCore
 
-@testable import WidgetContent
+@testable import StatusContent
 
 /// The widget half of the old app's `PumpValueDecayWireAndWidgetTests`: the widgets decide at their own
 /// entry date whether a pump value is still current, from its measurement time and the window the phone
@@ -24,8 +24,8 @@ import faBolusCore
         reservoir: Double = 142, reservoirAge: TimeInterval? = 10, battery: Int = 84, batteryAge: TimeInterval? = 10,
         iob: Double = 1.4, iobAge: TimeInterval? = 10, pumpStatusWindow: TimeInterval = 120,
         iobWindow: TimeInterval = 300, publishedAt: Date = now
-    ) -> WidgetSnapshot {
-        WidgetSnapshot(
+    ) -> StatusSnapshot {
+        StatusSnapshot(
             insulinOnBoard: observed(iob, age: iobAge), reservoirUnits: observed(reservoir, age: reservoirAge),
             battery: observed(PumpBattery(percent: battery, isCharging: false), age: batteryAge), connected: true,
             publishedAt: publishedAt,
@@ -87,8 +87,8 @@ import faBolusCore
         #expect(liveHostDeadPump.insulinOnBoardIfFresh(asOf: Self.now) == nil)
 
         let killed = Self.snap(
-            reservoirAge: WidgetSnapshot.publisherStaleAfter + 60,
-            publishedAt: Self.now.addingTimeInterval(-(WidgetSnapshot.publisherStaleAfter + 60)))
+            reservoirAge: StatusSnapshot.publisherStaleAfter + 60,
+            publishedAt: Self.now.addingTimeInterval(-(StatusSnapshot.publisherStaleAfter + 60)))
         #expect(killed.isPublisherStale(asOf: Self.now))
         #expect(!killed.isConnected(asOf: Self.now))
         #expect(killed.reservoirIfFresh(asOf: Self.now) == nil)
@@ -136,7 +136,7 @@ import faBolusCore
 
     @Test func theSnapshotRoundTripsItsWindows() throws {
         let s = Self.snap(iobWindow: 300)
-        let decoded = try JSONDecoder().decode(WidgetSnapshot.self, from: JSONEncoder().encode(s))
+        let decoded = try JSONDecoder().decode(StatusSnapshot.self, from: JSONEncoder().encode(s))
         #expect(decoded == s)
         #expect(decoded.insulinOnBoardIfFresh(asOf: Self.now) == 1.4)
     }
@@ -145,8 +145,8 @@ import faBolusCore
 @Suite struct WidgetGlucoseTests {
     static let now = Date(timeIntervalSince1970: 1_000_000)
 
-    static func snap(age: TimeInterval, stale: TimeInterval = 360, hide: TimeInterval? = 1200) -> WidgetSnapshot {
-        WidgetSnapshot(
+    static func snap(age: TimeInterval, stale: TimeInterval = 360, hide: TimeInterval? = 1200) -> StatusSnapshot {
+        StatusSnapshot(
             glucose: Observed(
                 PumpGlucose(mgdl: 140, trend: .up), measuredAt: now.addingTimeInterval(-age),
                 receivedAt: now.addingTimeInterval(-age)),

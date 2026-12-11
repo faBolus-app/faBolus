@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 import RemoteHost
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 /// How a bolus is entered by default: through the calculator from carbs, or as units.

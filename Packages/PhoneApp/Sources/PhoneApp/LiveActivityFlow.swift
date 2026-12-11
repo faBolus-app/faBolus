@@ -2,7 +2,7 @@ import Alerts
 import Foundation
 import PumpSession
 import RemoteHost
-import WidgetContent
+import StatusContent
 import faBolusCore
 import os
 

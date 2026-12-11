@@ -1,6 +1,6 @@
 import AppIntents
 import Foundation
-import WidgetContent
+import StatusContent
 import os
 
 // The Live Activity's buttons. Compiled into both the app and the widget extension: the extension draws

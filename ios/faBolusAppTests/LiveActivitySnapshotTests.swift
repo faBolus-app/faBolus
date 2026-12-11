@@ -2,7 +2,7 @@ import SnapshotTesting
 import SwiftUI
 import Testing
 import UIKit
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 /// The Live Activity's card and every bolus and alert screen, light and dark, at the Lock Screen card's
@@ -12,12 +12,12 @@ import faBolusCore
 @Suite(.serialized) struct LiveActivitySnapshotTests {
     static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    static var snapshot: WidgetSnapshot {
-        var s = WidgetSnapshot.placeholder(now: now)
+    static var snapshot: StatusSnapshot {
+        var s = StatusSnapshot.placeholder(now: now)
         s.glucose = Observed(
             PumpGlucose(mgdl: 142, trend: .flat), measuredAt: now.addingTimeInterval(-120), receivedAt: now)
         s.recent = (0..<24).map {
-            WidgetSnapshot.Point(
+            StatusSnapshot.Point(
                 t: now.addingTimeInterval(Double($0 - 24) * 300), mgdl: 120 + Int(40 * sin(Double($0) / 4)))
         }
         return s
@@ -266,7 +266,7 @@ import faBolusCore
             .environment(\.colorScheme, .dark), width: 180, height: 32)
         // A read older than the phone's pump reads would allow: the bolus may have ended, so it isn't shown.
         var old = running(.classic)
-        let readAt = Self.now.addingTimeInterval(-WidgetSnapshot.runningBolusShownFor - 1)
+        let readAt = Self.now.addingTimeInterval(-StatusSnapshot.runningBolusShownFor - 1)
         old.snapshot.runningBolus = Observed(RunningBolus(units: 2.4), measuredAt: readAt, receivedAt: readAt)
         #expect(Self.view(old).runningBolus == nil)
     }
@@ -288,7 +288,7 @@ import faBolusCore
         var content = Self.content(.idle(.bolus))
         content.snapshot.plotStyle = style
         content.snapshot.recent = mgdl.enumerated().map { i, v in
-            WidgetSnapshot.Point(t: Self.now.addingTimeInterval(Double(i - 35) * 300), mgdl: v)
+            StatusSnapshot.Point(t: Self.now.addingTimeInterval(Double(i - 35) * 300), mgdl: v)
         }
         content.snapshot.glucose = Observed(
             PumpGlucose(mgdl: 170, trend: .up), measuredAt: Self.now.addingTimeInterval(-60), receivedAt: Self.now)
@@ -304,7 +304,7 @@ import faBolusCore
             file: file, testName: testName, line: line)
         // A low along the bottom, under the chips, fading behind them as the high does behind the glucose.
         content.snapshot.recent = (0..<36).map { i in
-            WidgetSnapshot.Point(
+            StatusSnapshot.Point(
                 t: Self.now.addingTimeInterval(Double(i - 35) * 300), mgdl: i < 18 ? 48 + i % 3 * 4 : 60 + (i - 18) * 6)
         }
         check("curve-low", LockScreenView(view: Self.view(content)), file: file, testName: testName, line: line)

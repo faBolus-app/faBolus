@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 // PhoneApp: the phone app's state and wiring, kept out of the app target so it is tested with `swift test`.
 // PhoneApp builds the pump session, the alert pipeline, the backup CGM source and the watch host at launch,
-// in the order they need, and gives the views one thin observable state with no pump logic. WidgetContent is
+// in the order they need, and gives the views one thin observable state with no pump logic. StatusContent is
 // what the app publishes for its widgets and Live Activity; the widget extension links only it.
 //
 // TandemKit is pinned to a release tag, the same one PumpSession pins (SwiftPM refuses two different pins,
@@ -14,7 +14,7 @@ let package = Package(
     platforms: [.iOS(.v18), .macOS(.v15)],
     products: [
         .library(name: "PhoneApp", targets: ["PhoneApp"]),
-        .library(name: "WidgetContent", targets: ["WidgetContent"])
+        .library(name: "StatusContent", targets: ["StatusContent"])
     ],
     dependencies: [
         .package(path: "../faBolusCore"),
@@ -31,11 +31,11 @@ let package = Package(
             url: "https://github.com/faBolus-app/TandemKit.git", exact: "0.16.1")
     ],
     targets: [
-        .target(name: "WidgetContent", dependencies: ["faBolusCore"]),
+        .target(name: "StatusContent", dependencies: ["faBolusCore"]),
         .target(
             name: "PhoneApp",
             dependencies: [
-                "WidgetContent", "faBolusCore", "HistoryStore", "Alerts", "GlucoseSources", "RemoteProtocol",
+                "StatusContent", "faBolusCore", "HistoryStore", "Alerts", "GlucoseSources", "RemoteProtocol",
                 "HueLights", "MealDetection",
                 .product(name: "DexcomG6", package: "DexcomBLE"),
                 .product(name: "PumpSession", package: "PumpSession"),
@@ -45,11 +45,11 @@ let package = Package(
                 .product(name: "TandemBLE", package: "TandemKit"),
                 .product(name: "TandemLink", package: "TandemKit")
             ]),
-        .testTarget(name: "WidgetContentTests", dependencies: ["WidgetContent", "faBolusCore"]),
+        .testTarget(name: "StatusContentTests", dependencies: ["StatusContent", "faBolusCore"]),
         .testTarget(
             name: "PhoneAppTests",
             dependencies: [
-                "PhoneApp", "WidgetContent", "faBolusCore", "HistoryStore", "Alerts", "GlucoseSources",
+                "PhoneApp", "StatusContent", "faBolusCore", "HistoryStore", "Alerts", "GlucoseSources",
                 "RemoteProtocol", "HueLights",
                 .product(name: "PumpSession", package: "PumpSession"),
                 .product(name: "PumpScript", package: "PumpSession"),
