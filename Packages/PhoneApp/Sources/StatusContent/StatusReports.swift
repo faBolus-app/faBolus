@@ -10,7 +10,7 @@ import faBolusCore
 /// when it last did; `dialog` is both.
 public enum StatusReports {
     /// The app hasn't published for long enough that it may not be running.
-    static func publisherNote(_ snapshot: WidgetSnapshot?, now: Date) -> String? {
+    static func publisherNote(_ snapshot: StatusSnapshot?, now: Date) -> String? {
         guard let snapshot, snapshot.isPublisherStale(asOf: now) else { return nil }
         return "faBolus last updated \(SpokenTime.ago(snapshot.publishedAt, now: now)). Open faBolus to refresh."
     }
@@ -94,7 +94,7 @@ public struct GlucoseReport: SpokenReport, Sendable, Hashable {
     public var text: String
     public var note: String?
 
-    public init(_ snapshot: WidgetSnapshot?, now: Date) {
+    public init(_ snapshot: StatusSnapshot?, now: Date) {
         state = .none
         text = StatusReports.noSnapshot
         note = StatusReports.publisherNote(snapshot, now: now)
@@ -174,7 +174,7 @@ public struct PumpValueReport<Value: Sendable & Hashable>: SpokenReport, Sendabl
     ///   - currentText: the sentence for a current value.
     ///   - staleText: the sentence for a stale one, given when it was read ("12 minutes ago").
     init(
-        _ observed: Observed<Value>?, window: TimeInterval, snapshot: WidgetSnapshot?, now: Date, none: String,
+        _ observed: Observed<Value>?, window: TimeInterval, snapshot: StatusSnapshot?, now: Date, none: String,
         currentText: (Value) -> String, staleText: (Value, String) -> String
     ) {
         state = .none
@@ -203,7 +203,7 @@ public struct PumpValueReport<Value: Sendable & Hashable>: SpokenReport, Sendabl
 
 extension StatusReports {
     /// Active insulin, on the window the dose path uses.
-    public static func insulinOnBoard(_ snapshot: WidgetSnapshot?, now: Date) -> PumpValueReport<Double> {
+    public static func insulinOnBoard(_ snapshot: StatusSnapshot?, now: Date) -> PumpValueReport<Double> {
         PumpValueReport(
             snapshot?.insulinOnBoard, window: snapshot?.freshness.insulinOnBoardStaleAfter ?? 0, snapshot: snapshot,
             now: now, none: "Active insulin hasn't been read from the pump.",
@@ -212,7 +212,7 @@ extension StatusReports {
     }
 
     /// The insulin left in the cartridge, with the "+" the pump's home screen shows before it.
-    public static func insulinRemaining(_ snapshot: WidgetSnapshot?, now: Date) -> PumpValueReport<Double> {
+    public static func insulinRemaining(_ snapshot: StatusSnapshot?, now: Date) -> PumpValueReport<Double> {
         let window = snapshot?.freshness.pumpStatusStaleAfter ?? 0
         let plus = snapshot?.details?.insulinPlus?.valueIfFresh(within: window, now: now) == true
         return PumpValueReport(
@@ -224,7 +224,7 @@ extension StatusReports {
             })
     }
 
-    public static func battery(_ snapshot: WidgetSnapshot?, now: Date) -> PumpValueReport<PumpBattery> {
+    public static func battery(_ snapshot: StatusSnapshot?, now: Date) -> PumpValueReport<PumpBattery> {
         PumpValueReport(
             snapshot?.battery, window: snapshot?.freshness.pumpStatusStaleAfter ?? 0, snapshot: snapshot, now: now,
             none: "The pump's battery hasn't been read.",
@@ -232,7 +232,7 @@ extension StatusReports {
             staleText: { "The pump's battery reading isn't current. It was \($0.percent)% when read \($1)." })
     }
 
-    public static func basal(_ snapshot: WidgetSnapshot?, now: Date) -> PumpValueReport<BasalDeliveryState> {
+    public static func basal(_ snapshot: StatusSnapshot?, now: Date) -> PumpValueReport<BasalDeliveryState> {
         PumpValueReport(
             snapshot?.basal, window: snapshot?.freshness.pumpStatusStaleAfter ?? 0, snapshot: snapshot, now: now,
             none: "Basal delivery hasn't been read from the pump.",
@@ -250,7 +250,7 @@ extension StatusReports {
         }
     }
 
-    public static func controlIQ(_ snapshot: WidgetSnapshot?, now: Date) -> PumpValueReport<ControlIQStatus> {
+    public static func controlIQ(_ snapshot: StatusSnapshot?, now: Date) -> PumpValueReport<ControlIQStatus> {
         PumpValueReport(
             snapshot?.controlIQ, window: snapshot?.freshness.settingsStatusStaleAfter ?? 0, snapshot: snapshot,
             now: now,
@@ -290,7 +290,7 @@ public struct LastBolusReport: SpokenReport, Sendable, Hashable {
     public var text: String
     public var note: String?
 
-    public init(_ snapshot: WidgetSnapshot?, now: Date) {
+    public init(_ snapshot: StatusSnapshot?, now: Date) {
         note = StatusReports.publisherNote(snapshot, now: now)
         guard let snapshot else {
             text = StatusReports.noSnapshot
@@ -338,13 +338,13 @@ public struct LastBolusReport: SpokenReport, Sendable, Hashable {
 // MARK: - Alerts
 
 public struct AlertsReport: SpokenReport, Sendable, Hashable {
-    public var alerts: [WidgetSnapshot.Alert] = []
+    public var alerts: [StatusSnapshot.Alert] = []
     /// The snapshot carries the alert list (`false` before the app first published it).
     public var known = false
     public var text: String
     public var note: String?
 
-    public init(_ snapshot: WidgetSnapshot?, now: Date) {
+    public init(_ snapshot: StatusSnapshot?, now: Date) {
         note = StatusReports.publisherNote(snapshot, now: now)
         guard let snapshot else {
             text = StatusReports.noSnapshot
@@ -377,7 +377,7 @@ public struct ConnectionReport: SpokenReport, Sendable, Hashable {
     public var text: String
     public var note: String?
 
-    public init(_ snapshot: WidgetSnapshot?, now: Date) {
+    public init(_ snapshot: StatusSnapshot?, now: Date) {
         note = StatusReports.publisherNote(snapshot, now: now)
         guard let snapshot else {
             text = StatusReports.noSnapshot
@@ -416,7 +416,7 @@ public struct CGMReport: SpokenReport, Sendable, Hashable {
     public var text: String
     public var note: String?
 
-    public init(_ snapshot: WidgetSnapshot?, now: Date) {
+    public init(_ snapshot: StatusSnapshot?, now: Date) {
         note = StatusReports.publisherNote(snapshot, now: now)
         guard let snapshot else {
             text = StatusReports.noSnapshot
@@ -485,11 +485,11 @@ public struct GlucoseWindow: Sendable, Hashable {
     /// The window asked for, clamped to the day the app keeps.
     public var hours: Int
     /// The readings in the window, oldest first.
-    public var readings: [WidgetSnapshot.Point] = []
+    public var readings: [StatusSnapshot.Point] = []
     /// The snapshot carries the day of glucose (`false` before the app first published it).
     public var known = false
 
-    public init(_ snapshot: WidgetSnapshot?, hours: Int, now: Date) {
+    public init(_ snapshot: StatusSnapshot?, hours: Int, now: Date) {
         self.hours = min(max(hours, 1), Self.maxHours)
         guard let day = snapshot?.details?.day else { return }
         known = true
@@ -501,7 +501,7 @@ public struct GlucoseWindow: Sendable, Hashable {
     var phrase: String { hours == 1 ? "the last hour" : "the last \(hours) hours" }
 
     /// What's said when there's nothing to work from: no snapshot, or none with the day of glucose.
-    static func unavailable(_ snapshot: WidgetSnapshot?) -> String {
+    static func unavailable(_ snapshot: StatusSnapshot?) -> String {
         snapshot == nil ? StatusReports.noSnapshot : StatusReports.noDetails
     }
 }
@@ -509,11 +509,11 @@ public struct GlucoseWindow: Sendable, Hashable {
 /// The glucose readings of a window, for a shortcut to log or chart.
 public struct GlucoseReadingsReport: SpokenReport, Sendable, Hashable {
     public var window: GlucoseWindow
-    public var readings: [WidgetSnapshot.Point] { window.readings }
+    public var readings: [StatusSnapshot.Point] { window.readings }
     public var text: String
     public var note: String?
 
-    public init(_ snapshot: WidgetSnapshot?, hours: Int, now: Date) {
+    public init(_ snapshot: StatusSnapshot?, hours: Int, now: Date) {
         window = GlucoseWindow(snapshot, hours: hours, now: now)
         note = StatusReports.publisherNote(snapshot, now: now)
         guard window.known else {
@@ -530,12 +530,12 @@ public struct GlucoseReadingsReport: SpokenReport, Sendable, Hashable {
 public struct GlucoseStatisticsReport: SpokenReport, Sendable, Equatable {
     public var window: GlucoseWindow
     public var hours: Int { window.hours }
-    public var readings: [WidgetSnapshot.Point] { window.readings }
+    public var readings: [StatusSnapshot.Point] { window.readings }
     public var statistics: GlucoseStatistics = .empty
     public var text: String
     public var note: String?
 
-    public init(_ snapshot: WidgetSnapshot?, hours: Int, now: Date) {
+    public init(_ snapshot: StatusSnapshot?, hours: Int, now: Date) {
         window = GlucoseWindow(snapshot, hours: hours, now: now)
         note = StatusReports.publisherNote(snapshot, now: now)
         guard window.known else {
@@ -576,7 +576,7 @@ public struct StatusSummaryReport: SpokenReport, Sendable, Hashable {
     public var text: String
     public var note: String?
 
-    public init(_ snapshot: WidgetSnapshot?, now: Date) {
+    public init(_ snapshot: StatusSnapshot?, now: Date) {
         glucose = GlucoseReport(snapshot, now: now)
         insulinOnBoard = StatusReports.insulinOnBoard(snapshot, now: now)
         insulinRemaining = StatusReports.insulinRemaining(snapshot, now: now)
@@ -619,9 +619,9 @@ public enum FreshSnapshot {
     /// over, or no pump is paired), or at the limit: then whatever the snapshot holds, judged as always.
     @MainActor
     public static func load(
-        _ load: () -> WidgetSnapshot?, ready: (WidgetSnapshot) -> Bool, pending: () -> Bool,
+        _ load: () -> StatusSnapshot?, ready: (StatusSnapshot) -> Bool, pending: () -> Bool,
         sleep: (TimeInterval) async -> Void, limit: TimeInterval = limit, poll: TimeInterval = poll
-    ) async -> WidgetSnapshot? {
+    ) async -> StatusSnapshot? {
         var snapshot = load()
         var waited: TimeInterval = 0
         while waited < limit, pending(), snapshot.map(ready) != true {
@@ -634,12 +634,12 @@ public enum FreshSnapshot {
 
     /// The connection's first reads are in: connected, with active insulin current, which the pump reports
     /// first whether or not it has a CGM reading.
-    public static func firstReadsArrived(_ s: WidgetSnapshot, now: Date) -> Bool {
+    public static func firstReadsArrived(_ s: StatusSnapshot, now: Date) -> Bool {
         s.isConnected(asOf: now) && s.insulinOnBoardIfFresh(asOf: now) != nil
     }
 
     /// The glucose is current, or the pump has been read and has none current to give.
-    public static func glucoseReady(_ s: WidgetSnapshot, now: Date) -> Bool {
+    public static func glucoseReady(_ s: StatusSnapshot, now: Date) -> Bool {
         if case .current = s.glucosePresentation(asOf: now) { return true }
         return firstReadsArrived(s, now: now)
     }

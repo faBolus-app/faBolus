@@ -5,7 +5,7 @@ import HueLights
 import PumpSession
 import TandemBLE
 import WatchLink
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 /// Everything the app's state is built from. The app passes the real parts (`AppEnvironment.device`); tests
@@ -32,7 +32,7 @@ public struct AppEnvironment {
     /// because the transport reads the user's settings.
     public var makeWatchTransport: () -> (any WatchTransport)?
     public var watchClock: (any WatchLinkClock)?
-    public var widgetStore: WidgetStore
+    public var statusStore: StatusSnapshotStore
     /// Asks WidgetKit to re-read the snapshot.
     public var reloadWidgets: () -> Void
     public var liveActivity: (any LiveActivityHosting)?
@@ -53,7 +53,8 @@ public struct AppEnvironment {
         appGroupID: String?, dataDirectory: URL?, settingsDefaults: UserDefaults, historyStoreURL: URL? = nil,
         wipe: FirstLaunchWipe?, makeConnection: @escaping () -> PumpConnection, pairingSecrets: PairingSecrets,
         notifications: any NotificationScheduling, glucoseSources: GlucoseSourceRegistry,
-        watchTransport: (any WatchTransport)?, watchClock: (any WatchLinkClock)? = nil, widgetStore: WidgetStore,
+        watchTransport: (any WatchTransport)?, watchClock: (any WatchLinkClock)? = nil,
+        statusStore: StatusSnapshotStore,
         reloadWidgets: @escaping () -> Void, liveActivity: (any LiveActivityHosting)?
     ) {
         self.appGroupID = appGroupID
@@ -67,7 +68,7 @@ public struct AppEnvironment {
         self.glucoseSources = glucoseSources
         self.makeWatchTransport = { watchTransport }
         self.watchClock = watchClock
-        self.widgetStore = widgetStore
+        self.statusStore = statusStore
         self.reloadWidgets = reloadWidgets
         self.liveActivity = liveActivity
     }
@@ -77,7 +78,7 @@ public struct AppEnvironment {
         makeWatchTransport: @escaping () -> (any WatchTransport)?, reloadWidgets: @escaping () -> Void,
         liveActivity: (any LiveActivityHosting)?
     ) -> AppEnvironment {
-        let group = WidgetStore.appGroupID
+        let group = StatusSnapshotStore.appGroupID
         let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
         #if canImport(UIKit)
         let backgroundTime: (any LinkBackgroundTime)? = PumpBackgroundTime()
@@ -91,7 +92,7 @@ public struct AppEnvironment {
                 PumpConnection(restoreIdentifier: AppModel.pumpRestoreIdentifier, backgroundTime: backgroundTime)
             },
             pairingSecrets: PairingSecrets(), notifications: UserNotificationScheduler(),
-            glucoseSources: GlucoseSourceRegistry(), watchTransport: nil, widgetStore: WidgetStore(),
+            glucoseSources: GlucoseSourceRegistry(), watchTransport: nil, statusStore: StatusSnapshotStore(),
             reloadWidgets: reloadWidgets, liveActivity: liveActivity
         ).with { $0.makeWatchTransport = makeWatchTransport }
     }

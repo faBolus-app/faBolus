@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 @testable import Alerts
@@ -16,11 +16,11 @@ import faBolusCore
     func publish(
         _ pump: PumpState, history: [GlucoseReading] = [], paired: Bool = true, alerts: [ActiveAlert] = [],
         block: BolusBlock? = nil
-    ) throws -> WidgetSnapshot.Details {
+    ) throws -> StatusSnapshot.Details {
         let suite = "status-details-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let snapshot = WidgetPublisher.snapshot(
+        let snapshot = StatusPublisher.snapshot(
             display: pump, provenance: .pump, sourceName: nil, history: history, lastAutoCorrection: nil,
             settings: AppSettings(defaults: defaults), freshness: .standard, paired: paired, alerts: alerts,
             bolusBlock: block, now: t0)
@@ -64,7 +64,7 @@ import faBolusCore
             BolusMarker(date: t0.addingTimeInterval(-60), units: 2),
             BolusMarker(date: t0.addingTimeInterval(-1800), units: 3)
         ]
-        let snapshot = WidgetPublisher.snapshot(
+        let snapshot = StatusPublisher.snapshot(
             display: PumpState(), provenance: .pump, sourceName: nil, history: [], lastAutoCorrection: nil,
             settings: AppSettings(defaults: defaults), freshness: .standard, boluses: boluses, now: t0)
         #expect(snapshot.details?.historyBolus == RecordedBolus(at: t0.addingTimeInterval(-60), units: 2))
@@ -108,16 +108,16 @@ import faBolusCore
 @Suite struct LaunchCarryTests {
     @Test func theLastReadingsStayUntilThePumpIsRead() async throws {
         let phone = Phone()
-        let store = WidgetStore(defaults: phone.settings)
+        let store = StatusSnapshotStore(defaults: phone.settings)
         let then = phone.mock.clock.date.addingTimeInterval(-1800)
         let bolus = DoseEntry(startDate: then, programmedUnits: 2)
         store.save(
-            WidgetSnapshot(
+            StatusSnapshot(
                 glucose: Observed(PumpGlucose(mgdl: 142, trend: .flat), measuredAt: then, receivedAt: then),
                 insulinOnBoard: Observed(1.1, measuredAt: then, receivedAt: then),
                 lastBolus: Observed(
                     2, measuredAt: then, receivedAt: then), connected: true, publishedAt: then,
-                details: WidgetSnapshot.Details(
+                details: StatusSnapshot.Details(
                     link: .connected, paired: true, lastBolus: Observed(bolus, measuredAt: then, receivedAt: then))))
         phone.mock.pump.inRange = false
         let model = await phone.launch()
@@ -134,10 +134,10 @@ import faBolusCore
 
     @Test func nothingIsCarriedWithoutAPairing() async throws {
         let phone = Phone()
-        let store = WidgetStore(defaults: phone.settings)
+        let store = StatusSnapshotStore(defaults: phone.settings)
         let then = phone.mock.clock.date.addingTimeInterval(-1800)
         store.save(
-            WidgetSnapshot(
+            StatusSnapshot(
                 glucose: Observed(PumpGlucose(mgdl: 142, trend: .flat), measuredAt: then, receivedAt: then),
                 publishedAt: then))
         let model = await phone.launch(paired: false)
@@ -147,10 +147,10 @@ import faBolusCore
 
     @Test func aReadOfThePumpEndsTheCarry() async throws {
         let phone = Phone()
-        let store = WidgetStore(defaults: phone.settings)
+        let store = StatusSnapshotStore(defaults: phone.settings)
         let then = phone.mock.clock.date.addingTimeInterval(-1800)
         store.save(
-            WidgetSnapshot(
+            StatusSnapshot(
                 reservoirUnits: Observed(55, measuredAt: then, receivedAt: then), connected: true, publishedAt: then))
         let model = await phone.launch()
         #expect(await phone.until(model) { model.pump.reservoirUnits != nil })

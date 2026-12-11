@@ -2,7 +2,7 @@ import ActivityKit
 import Foundation
 import os
 import PhoneApp
-import WidgetContent
+import StatusContent
 
 /// The glucose Live Activity through ActivityKit. iOS lets an app start one only from the foreground, so a
 /// background update without one running waits for the next foreground. `LiveActivityPlan` decides which

@@ -5,7 +5,7 @@ import GlucoseSources
 import PumpSession
 import RemoteHost
 import WatchLink
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 // MARK: - Bolus
@@ -416,14 +416,14 @@ extension AppModel {
 
 extension AppModel {
     /// The snapshot the widgets and the Live Activity show, from what the app shows now.
-    public var widgetSnapshot: WidgetSnapshot {
-        let snapshot = WidgetPublisher.snapshot(
+    public var statusSnapshot: StatusSnapshot {
+        let snapshot = StatusPublisher.snapshot(
             display: display, provenance: glucoseProvenance,
             sourceName: backupSourceID.flatMap { glucoseSources.descriptor(id: $0)?.name },
             history: glucoseHistory, lastAutoCorrection: lastAutoCorrection, settings: settings,
             freshness: freshness, paired: pairing != nil, alerts: alertSnapshot?.active ?? [], bolusBlock: bolusBlock,
             boluses: bolusMarkers, now: now)
-        return carriedSnapshot.map { WidgetPublisher.carrying($0, into: snapshot) } ?? snapshot
+        return carriedSnapshot.map { StatusPublisher.carrying($0, into: snapshot) } ?? snapshot
     }
 
     /// The readers outside the alert and dose paths (`PhoneStatusReader`).
@@ -442,9 +442,9 @@ extension AppModel {
         guard started else { return }
         let status = phoneStatus
         for reader in statusReaders { reader.statusChanged(status) }
-        let snapshot = widgetSnapshot
-        environment.widgetStore.save(snapshot)
-        if WidgetPublisher.needsReload(snapshot, last: lastWidgetReload, now: now) {
+        let snapshot = statusSnapshot
+        environment.statusStore.save(snapshot)
+        if StatusPublisher.needsReload(snapshot, last: lastWidgetReload, now: now) {
             lastWidgetReload = (snapshot, now)
             environment.reloadWidgets()
         }
@@ -452,7 +452,7 @@ extension AppModel {
         if settings.liveActivityEnabled {
             let layout = settings.liveActivityLayout
             var plotted = snapshot
-            plotted.recent = WidgetPublisher.points(glucoseHistory, hours: layout.plotRangeHours, now: now)
+            plotted.recent = StatusPublisher.points(glucoseHistory, hours: layout.plotRangeHours, now: now)
             let flow = liveActivityFlow
             let content = LiveActivityContent.make(
                 from: plotted, layout: layout, panel: flow.panel, alerts: flow.alertSummary, now: now)
@@ -460,7 +460,7 @@ extension AppModel {
             // on the widgets' rule, so routine pump reads don't flood ActivityKit with identical updates.
             guard
                 !liveActivity.isRunning
-                    || WidgetPublisher.needsLiveActivityUpdate(content, last: lastLiveActivityUpdate, now: now)
+                    || StatusPublisher.needsLiveActivityUpdate(content, last: lastLiveActivityUpdate, now: now)
             else { return }
             liveActivity.show(
                 content, staleDate: content.staleDate(now: now), appActive: appActive ?? sceneActive ?? false)

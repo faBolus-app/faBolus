@@ -1,6 +1,6 @@
 import ActivityKit
 import SwiftUI
-import WidgetContent
+import StatusContent
 import WidgetKit
 import faBolusCore
 import faBolusDesign
@@ -123,7 +123,7 @@ struct LAView {
     /// snapshots that must render the same every run.
     var ticking = true
 
-    var snapshot: WidgetSnapshot { content.snapshot }
+    var snapshot: StatusSnapshot { content.snapshot }
 
     /// A bolus or alert screen, when one is open: it takes the card's place.
     var activePanel: LiveActivityPanel? {
@@ -188,7 +188,7 @@ struct LAView {
         }
     }
 
-    private var presentation: WidgetSnapshot.GlucosePresentation { snapshot.glucosePresentation(asOf: now) }
+    private var presentation: StatusSnapshot.GlucosePresentation { snapshot.glucosePresentation(asOf: now) }
 
     /// The system marked it stale, or the glucose has aged past the window since.
     var stale: Bool {
@@ -501,7 +501,7 @@ struct GlucoseCurve: View {
 /// The recent readings coloured by zone, as the Curve card draws them: low, in range, high. A stale
 /// reading is grey, never a current colour. Drawn in the phone's plot range and style (`GlucoseLine`).
 struct Sparkline: View {
-    let points: [WidgetSnapshot.Point]
+    let points: [StatusSnapshot.Point]
     var stale = false
     let floor: Int
     let ceiling: Int
@@ -555,7 +555,7 @@ enum GlucoseLine {
     }
 
     static func draw(
-        _ points: [WidgetSnapshot.Point], in context: GraphicsContext, size: CGSize, floor: Int, ceiling: Int,
+        _ points: [StatusSnapshot.Point], in context: GraphicsContext, size: CGSize, floor: Int, ceiling: Int,
         style: GlucosePlotStyle, stale: Bool, lineWidth: CGFloat, x: (Date) -> CGFloat
     ) {
         let vertices = points.map { p in

@@ -3,7 +3,7 @@ import PhoneApp
 import SwiftUI
 import UserNotifications
 import WatchLink
-import WidgetContent
+import StatusContent
 import WidgetKit
 import faBolusCore
 
@@ -78,7 +78,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             mock.runInRealTime()
             var env = mock.environment(
                 directory: DebugMock.directory, settings: .standard, paired: true,
-                notifications: UserNotificationScheduler(), widgetStore: WidgetStore(), reloadWidgets: reload,
+                notifications: UserNotificationScheduler(), statusStore: StatusSnapshotStore(), reloadWidgets: reload,
                 liveActivity: liveActivity, runsTimers: true)
             env.makeWatchTransport = makeWatch
             return env

@@ -1,18 +1,18 @@
 import AppIntents
 import Foundation
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 // Siri and Shortcuts actions that read what faBolus knows. Every one is read-only: it reads the widgets'
 // snapshot in the App Group and nothing else, so it answers the same whether or not the app is running, and
 // none can reach the pump, the bolus path, the settings or the stored history. The answers and their rules
-// (a stale value is given marked as stale with its age, never as current) are `WidgetContent`'s
+// (a stale value is given marked as stale with its age, never as current) are `StatusContent`'s
 // `StatusReports`; these only hand them to iOS.
 
 /// Where the actions read. Tests set their own.
 @MainActor
 enum StatusSource {
-    static var load: () -> WidgetSnapshot? = { WidgetStore().load() }
+    static var load: () -> StatusSnapshot? = { StatusSnapshotStore().load() }
     static var now: () -> Date = { Date() }
     /// faBolus has just started and hasn't read the pump yet (`AppModel.isAwaitingFirstPumpRead`).
     static var pumpReadPending: () -> Bool = { IntentHost.model?.isAwaitingFirstPumpRead ?? false }
@@ -21,7 +21,7 @@ enum StatusSource {
     /// The snapshot, after waiting a few seconds for the pump's first reads when faBolus has just started
     /// and `ready` doesn't yet hold (`FreshSnapshot`). Waiting re-reads the saved snapshot; it asks the pump
     /// for nothing.
-    static func snapshot(readyWhen ready: (WidgetSnapshot, Date) -> Bool) async -> WidgetSnapshot? {
+    static func snapshot(readyWhen ready: (StatusSnapshot, Date) -> Bool) async -> StatusSnapshot? {
         await FreshSnapshot.load(load, ready: { ready($0, now()) }, pending: pumpReadPending, sleep: sleep)
     }
 }
@@ -191,7 +191,7 @@ struct GlucosePointEntity: TransientAppEntity {
 
     init() {}
 
-    init(_ p: WidgetSnapshot.Point) {
+    init(_ p: StatusSnapshot.Point) {
         mgdl = p.mgdl
         date = p.t
     }
@@ -242,7 +242,7 @@ struct PhoneAlertEntity: TransientAppEntity {
 
     init() {}
 
-    init(_ a: WidgetSnapshot.Alert) {
+    init(_ a: StatusSnapshot.Alert) {
         title = a.title
         message = a.body
         severity = AlertSeverityAppEnum(a.severity)

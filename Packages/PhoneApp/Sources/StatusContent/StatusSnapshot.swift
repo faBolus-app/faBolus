@@ -1,11 +1,12 @@
 import Foundation
 import faBolusCore
 
-/// What the app publishes for its widgets, through the App Group. Widgets can't reach the pump, and they
-/// render ahead of time, so every value carries its measurement time and the snapshot carries the phone's
-/// freshness windows: a widget decides at its entry's date, exactly as the phone would at that moment,
-/// whether a value is still current. A value the pump never reported is absent, never zero.
-public struct WidgetSnapshot: Codable, Sendable, Hashable {
+/// What the app publishes through the App Group for its widgets, its Live Activity and its Siri and
+/// Shortcuts actions. None of them can reach the pump, and widgets render ahead of time, so every value
+/// carries its measurement time and the snapshot carries the phone's freshness windows: a widget decides at
+/// its entry's date, exactly as the phone would at that moment, whether a value is still current. A value the
+/// pump never reported is absent, never zero.
+public struct StatusSnapshot: Codable, Sendable, Hashable {
     public struct Point: Codable, Sendable, Hashable {
         public var t: Date
         public var mgdl: Int
@@ -172,8 +173,8 @@ public struct WidgetSnapshot: Codable, Sendable, Hashable {
     public func isConnected(asOf now: Date) -> Bool { connected && !isPublisherStale(asOf: now) }
 
     /// Sample data for the widget gallery.
-    public static func placeholder(now: Date = Date()) -> WidgetSnapshot {
-        WidgetSnapshot(
+    public static func placeholder(now: Date = Date()) -> StatusSnapshot {
+        StatusSnapshot(
             glucose: Observed(PumpGlucose(mgdl: 124, trend: .flat), measuredAt: now, receivedAt: now),
             insulinOnBoard: Observed(1.2, measuredAt: now, receivedAt: now),
             reservoirUnits: Observed(142, measuredAt: now, receivedAt: now),
@@ -192,7 +193,7 @@ public struct RunningBolus: Codable, Sendable, Hashable {
     public init(units: Double) { self.units = units }
 }
 
-extension WidgetSnapshot {
+extension StatusSnapshot {
     /// How long after it was read a running bolus is shown. While a bolus goes the phone reads the pump's
     /// bolus status at least every minute, so a read this old means the phone stopped hearing from the
     /// pump, and the bolus may have ended since.
@@ -205,10 +206,10 @@ extension WidgetSnapshot {
     }
 }
 
-extension WidgetSnapshot {
+extension StatusSnapshot {
     /// What a widget or the Live Activity draws from the snapshot: without the times values were received
     /// or the snapshot was published, so a re-read of an unchanged value isn't a change.
-    public var drawn: WidgetSnapshot {
+    public var drawn: StatusSnapshot {
         var s = self
         s.glucose = glucose?.withoutReceiveTime
         s.insulinOnBoard = insulinOnBoard?.withoutReceiveTime
@@ -234,7 +235,7 @@ extension Observed {
     }
 }
 
-extension WidgetSnapshot {
+extension StatusSnapshot {
     /// What the app knows besides what the widgets draw, so a Siri or Shortcuts action answers from the App
     /// Group alone, whether or not the app is running. Every reading keeps its measurement time, judged by the
     /// snapshot's windows like the rest. The Live Activity's updates leave it out (ActivityKit's 4 KB).
@@ -301,9 +302,10 @@ extension WidgetSnapshot {
     }
 }
 
-/// The widgets' copy of the snapshot in the App Group.
+/// The snapshot's copy in the App Group, which the widgets and the Siri and Shortcuts actions read. The key
+/// keeps its first name, so a snapshot saved before the rename still loads.
 /// `@unchecked Sendable`: UserDefaults is thread-safe.
-public struct WidgetStore: @unchecked Sendable {
+public struct StatusSnapshotStore: @unchecked Sendable {
     public static let snapshotKey = "widgetSnapshot.v2"
     /// The App Group, from the target's Info.plist (`AppGroupIdentifier`, set from the bundle ID), so a
     /// self-builder's own bundle ID needs no code change.
@@ -314,16 +316,18 @@ public struct WidgetStore: @unchecked Sendable {
 
     private let defaults: UserDefaults?
 
-    public init(defaults: UserDefaults? = UserDefaults(suiteName: WidgetStore.appGroupID)) { self.defaults = defaults }
+    public init(defaults: UserDefaults? = UserDefaults(suiteName: StatusSnapshotStore.appGroupID)) {
+        self.defaults = defaults
+    }
 
-    public func save(_ snapshot: WidgetSnapshot) {
+    public func save(_ snapshot: StatusSnapshot) {
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         defaults?.set(data, forKey: Self.snapshotKey)
     }
 
-    public func load() -> WidgetSnapshot? {
+    public func load() -> StatusSnapshot? {
         guard let data = defaults?.data(forKey: Self.snapshotKey) else { return nil }
-        return try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
+        return try? JSONDecoder().decode(StatusSnapshot.self, from: data)
     }
 }
 

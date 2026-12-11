@@ -1,6 +1,6 @@
 import PhoneApp
 import SwiftUI
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 /// The glucose Live Activity on the Lock Screen and in the Dynamic Island.

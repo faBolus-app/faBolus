@@ -6,7 +6,7 @@ import PumpScript
 import PumpSession
 import TandemBLE
 import WatchLink
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 /// A scripted t:slim X2 under the real session and link, for the simulator and the tests. Debug builds
@@ -37,7 +37,7 @@ public final class MockPump {
         directory: URL, settings: UserDefaults, paired: Bool, historyStoreURL: URL? = nil, wipe: FirstLaunchWipe? = nil,
         notifications: any NotificationScheduling = MemoryNotificationScheduler(),
         glucoseSources: GlucoseSourceRegistry? = nil, watchTransport: (any WatchTransport)? = nil,
-        watchClock: (any WatchLinkClock)? = nil, widgetStore: WidgetStore? = nil,
+        watchClock: (any WatchLinkClock)? = nil, statusStore: StatusSnapshotStore? = nil,
         reloadWidgets: @escaping () -> Void = {},
         liveActivity: (any LiveActivityHosting)? = nil, runsTimers: Bool = false
     ) -> AppEnvironment {
@@ -64,7 +64,7 @@ public final class MockPump {
                 ?? GlucoseSourceRegistry(
                     settings: GlucoseSourceSettings(defaults: settings), secrets: MemorySecretStore()),
             watchTransport: watchTransport, watchClock: watchClock,
-            widgetStore: widgetStore ?? WidgetStore(defaults: settings), reloadWidgets: reloadWidgets,
+            statusStore: statusStore ?? StatusSnapshotStore(defaults: settings), reloadWidgets: reloadWidgets,
             liveActivity: liveActivity)
         env.runsTimers = runsTimers
         env.clock = { clock.date }

@@ -11,7 +11,7 @@ Tandem t:slim X2. Companion map: [`llms.txt`](llms.txt). Branches: [`BRANCHES.md
   alert pipeline), the CGM sources (`GlucoseSources`, `DexcomBLE`, the vendored `ShareClient`),
   `RemoteProtocol` (the phone↔remote protocol, version 2, with its contract files in `contract/`),
   `WatchLink` (the link to the watch, the host that answers it, and the Connect IQ adapter), `PhoneApp`
-  (the app's model and wiring, and `WidgetContent`), `HueLights` (Hue lights from glucose and alerts,
+  (the app's model and wiring, and `StatusContent`), `HueLights` (Hue lights from glucose and alerts,
   informational only), `GlucoseEffects` (LoopAlgorithm's glucose, insulin and carb effect math, without
   its dose recommendations), `MealDetection` (Loop's missed meal detection on faBolus's inputs; advice
   only) and `faBolusDesign`.

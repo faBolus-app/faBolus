@@ -60,7 +60,7 @@ targets:
       - package: PhoneApp
         product: PhoneApp
       - package: PhoneApp
-        product: WidgetContent
+        product: StatusContent
       - package: faBolusCore
       - package: faBolusDesign
       - package: Alerts
@@ -155,7 +155,7 @@ targets:
       - ios/Shared
     dependencies:
       - package: PhoneApp
-        product: WidgetContent
+        product: StatusContent
       - package: faBolusCore
       - package: faBolusDesign
     info:
@@ -197,7 +197,7 @@ targets:
       - package: PhoneApp
         product: PhoneApp
       - package: PhoneApp
-        product: WidgetContent
+        product: StatusContent
       - package: faBolusCore
       - package: GlucoseSources
       - package: PumpSession

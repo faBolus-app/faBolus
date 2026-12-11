@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 @testable import PhoneApp
@@ -52,13 +52,13 @@ import faBolusCore
 @Suite struct RunningBolusPublishTests {
     let t0 = Date(timeIntervalSince1970: 1_000_000)
 
-    func publish(_ bolus: PumpBolusState?) throws -> WidgetSnapshot {
+    func publish(_ bolus: PumpBolusState?) throws -> StatusSnapshot {
         let suite = "running-bolus-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         var pump = PumpState()
         pump.bolusState = bolus.map { Observed($0, measuredAt: t0, receivedAt: t0) }
-        return WidgetPublisher.snapshot(
+        return StatusPublisher.snapshot(
             display: pump, provenance: .pump, sourceName: nil, history: [], lastAutoCorrection: nil,
             settings: AppSettings(defaults: defaults), freshness: .standard, now: t0)
     }
@@ -68,8 +68,8 @@ import faBolusCore
         let s = try publish(.inProgress(entry))
         #expect(s.runningBolus?.value == RunningBolus(units: 2.4))
         #expect(s.runningBolus?.measuredAt == t0)
-        #expect(s.runningBolus(asOf: t0.addingTimeInterval(WidgetSnapshot.runningBolusShownFor)) != nil)
-        #expect(s.runningBolus(asOf: t0.addingTimeInterval(WidgetSnapshot.runningBolusShownFor + 1)) == nil)
+        #expect(s.runningBolus(asOf: t0.addingTimeInterval(StatusSnapshot.runningBolusShownFor)) != nil)
+        #expect(s.runningBolus(asOf: t0.addingTimeInterval(StatusSnapshot.runningBolusShownFor + 1)) == nil)
         #expect(try publish(.noBolus).runningBolus == nil)
         #expect(try publish(nil).runningBolus == nil)
     }
@@ -80,11 +80,11 @@ import faBolusCore
         let entry = DoseEntry(startDate: t0, programmedUnits: 2.4, syncIdentifier: "7")
         let none = try publish(.noBolus)
         let going = try publish(.inProgress(entry))
-        #expect(WidgetPublisher.needsReload(going, last: (none, t0), now: t0.addingTimeInterval(5)))
-        #expect(WidgetPublisher.needsReload(none, last: (going, t0), now: t0.addingTimeInterval(5)))
+        #expect(StatusPublisher.needsReload(going, last: (none, t0), now: t0.addingTimeInterval(5)))
+        #expect(StatusPublisher.needsReload(none, last: (going, t0), now: t0.addingTimeInterval(5)))
         var reread = going
         reread.runningBolus?.measuredAt = t0.addingTimeInterval(30)
-        #expect(!WidgetPublisher.needsReload(reread, last: (going, t0), now: t0.addingTimeInterval(30)))
+        #expect(!StatusPublisher.needsReload(reread, last: (going, t0), now: t0.addingTimeInterval(30)))
     }
 
     /// A snapshot written before the field existed still reads, with no bolus.
@@ -93,7 +93,7 @@ import faBolusCore
         s.runningBolus = nil
         var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as? [String: Any])
         json.removeValue(forKey: "runningBolus")
-        let read = try JSONDecoder().decode(WidgetSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+        let read = try JSONDecoder().decode(StatusSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
         #expect(read.runningBolus == nil)
     }
 }
@@ -101,8 +101,8 @@ import faBolusCore
 @Suite struct WidgetReloadTests {
     let t0 = Date(timeIntervalSince1970: 1_000_000)
 
-    func snap(mgdl: Int, measured: Date, received: Date, iob: Double = 1) -> WidgetSnapshot {
-        WidgetSnapshot(
+    func snap(mgdl: Int, measured: Date, received: Date, iob: Double = 1) -> StatusSnapshot {
+        StatusSnapshot(
             glucose: Observed(PumpGlucose(mgdl: mgdl, trend: nil), measuredAt: measured, receivedAt: received),
             insulinOnBoard: Observed(iob, measuredAt: received, receivedAt: received), connected: true,
             publishedAt: received)
@@ -110,15 +110,15 @@ import faBolusCore
 
     @Test func aNewReadingReloadsAtOnceAndARereadDoesNot() {
         let first = snap(mgdl: 120, measured: t0, received: t0)
-        #expect(WidgetPublisher.needsReload(first, last: nil, now: t0))
+        #expect(StatusPublisher.needsReload(first, last: nil, now: t0))
         let reread = snap(mgdl: 120, measured: t0, received: t0.addingTimeInterval(30))
-        #expect(!WidgetPublisher.needsReload(reread, last: (first, t0), now: t0.addingTimeInterval(30)))
+        #expect(!StatusPublisher.needsReload(reread, last: (first, t0), now: t0.addingTimeInterval(30)))
         let next = snap(mgdl: 125, measured: t0.addingTimeInterval(300), received: t0.addingTimeInterval(300))
-        #expect(WidgetPublisher.needsReload(next, last: (first, t0), now: t0.addingTimeInterval(20)))
+        #expect(StatusPublisher.needsReload(next, last: (first, t0), now: t0.addingTimeInterval(20)))
         let iobChanged = snap(mgdl: 120, measured: t0, received: t0.addingTimeInterval(30), iob: 2)
-        #expect(!WidgetPublisher.needsReload(iobChanged, last: (first, t0), now: t0.addingTimeInterval(30)))
-        #expect(WidgetPublisher.needsReload(iobChanged, last: (first, t0), now: t0.addingTimeInterval(61)))
-        #expect(WidgetPublisher.needsReload(first, last: (first, t0), now: t0.addingTimeInterval(301)))
+        #expect(!StatusPublisher.needsReload(iobChanged, last: (first, t0), now: t0.addingTimeInterval(30)))
+        #expect(StatusPublisher.needsReload(iobChanged, last: (first, t0), now: t0.addingTimeInterval(61)))
+        #expect(StatusPublisher.needsReload(first, last: (first, t0), now: t0.addingTimeInterval(301)))
     }
 
     /// The pump re-reporting the reservoir unchanged moves the time the widget ages it from, so it reloads
@@ -129,9 +129,9 @@ import faBolusCore
         var reread = first
         reread.reservoirUnits = Observed(
             150, measuredAt: t0.addingTimeInterval(90), receivedAt: t0.addingTimeInterval(90))
-        #expect(WidgetPublisher.needsReload(reread, last: (first, t0), now: t0.addingTimeInterval(90)))
+        #expect(StatusPublisher.needsReload(reread, last: (first, t0), now: t0.addingTimeInterval(90)))
         var received = first
         received.reservoirUnits = Observed(150, measuredAt: t0, receivedAt: t0.addingTimeInterval(90))
-        #expect(!WidgetPublisher.needsReload(received, last: (first, t0), now: t0.addingTimeInterval(90)))
+        #expect(!StatusPublisher.needsReload(received, last: (first, t0), now: t0.addingTimeInterval(90)))
     }
 }

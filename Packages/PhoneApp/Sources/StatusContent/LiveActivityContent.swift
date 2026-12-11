@@ -114,7 +114,7 @@ public enum LiveActivityTopRight: String, Codable, Sendable, CaseIterable {
 /// carried windows, and the update's stale date makes the system re-render when the glucose goes stale, so a
 /// Live Activity whose updates stopped never shows its last reading as current.
 public struct LiveActivityContent: Codable, Sendable, Hashable {
-    public var snapshot: WidgetSnapshot
+    public var snapshot: StatusSnapshot
     public var layout: LiveActivityLayout
     /// The bolus and alert controls; `nil` draws the card alone.
     public var panel: LiveActivityPanel?
@@ -122,7 +122,7 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
     public var alerts: LiveActivityAlerts?
 
     public init(
-        snapshot: WidgetSnapshot, layout: LiveActivityLayout, panel: LiveActivityPanel? = nil,
+        snapshot: StatusSnapshot, layout: LiveActivityLayout, panel: LiveActivityPanel? = nil,
         alerts: LiveActivityAlerts? = nil
     ) {
         self.snapshot = snapshot
@@ -138,7 +138,7 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
 
     /// The update for `snapshot`, with the points inside the layout's window, thinned evenly.
     public static func make(
-        from snapshot: WidgetSnapshot, layout: LiveActivityLayout, panel: LiveActivityPanel? = nil,
+        from snapshot: StatusSnapshot, layout: LiveActivityLayout, panel: LiveActivityPanel? = nil,
         alerts: LiveActivityAlerts? = nil, now: Date
     ) -> LiveActivityContent {
         var trimmed = snapshot
@@ -155,7 +155,7 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
     /// stopping there would skip the later crossings, leaving IOB or the reservoir shown current for hours.
     public func staleDate(now: Date) -> Date? {
         if let glucose = snapshot.glucose, glucose.age(now: now) == nil { return now }
-        let publisherStale = snapshot.publishedAt.addingTimeInterval(WidgetSnapshot.publisherStaleAfter)
+        let publisherStale = snapshot.publishedAt.addingTimeInterval(StatusSnapshot.publisherStaleAfter)
         return (snapshot.decayCrossings(asOf: now) + [publisherStale]).min()
     }
 
@@ -165,7 +165,7 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
     /// The points in the window, at most `cap`, oldest first: the newest `wholeRecent` whole (thinned only
     /// when readings come more often than every few minutes, always keeping the one 30 minutes before the
     /// newest), and the older ones thinned evenly into the room left.
-    static func window(_ points: [WidgetSnapshot.Point], hours: Int, now: Date, cap: Int) -> [WidgetSnapshot.Point] {
+    static func window(_ points: [StatusSnapshot.Point], hours: Int, now: Date, cap: Int) -> [StatusSnapshot.Point] {
         let start = now.addingTimeInterval(-Double(max(hours, 1)) * 3600)
         let windowed = points.filter { $0.t >= start && $0.t <= now }
         guard windowed.count > cap, cap > 1 else { return windowed }
@@ -180,7 +180,7 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
     }
 
     /// `n` of `points` evenly spread, the first and last among them; all of them when there are no more.
-    static func evenly(_ points: [WidgetSnapshot.Point], _ n: Int) -> [WidgetSnapshot.Point] {
+    static func evenly(_ points: [StatusSnapshot.Point], _ n: Int) -> [StatusSnapshot.Point] {
         guard points.count > n else { return points }
         guard n > 1 else { return n == 1 ? [points[points.count - 1]] : [] }
         let last = points.count - 1
@@ -193,7 +193,7 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
 public enum LiveActivityMetrics {
     /// The change over the last 30 minutes, from the reading nearest 30 minutes before the newest. `nil`
     /// with less than 10 minutes of points or when the newest is more than 10 minutes old.
-    public static func delta(_ points: [WidgetSnapshot.Point], now: Date) -> Int? {
+    public static func delta(_ points: [StatusSnapshot.Point], now: Date) -> Int? {
         guard let first = points.first, let last = points.last, last.t.timeIntervalSince(first.t) >= 10 * 60,
             now.timeIntervalSince(last.t) <= 10 * 60
         else { return nil }
@@ -204,13 +204,13 @@ public enum LiveActivityMetrics {
         return last.mgdl - nearest.mgdl
     }
 
-    public static func deltaText(_ points: [WidgetSnapshot.Point], unit: GlucoseUnit, now: Date) -> String? {
+    public static func deltaText(_ points: [StatusSnapshot.Point], unit: GlucoseUnit, now: Date) -> String? {
         guard let d = delta(points, now: now) else { return nil }
         return "\(d > 0 ? "+" : d < 0 ? "−" : "±")\(unit.format(mgdl: abs(d))) 30m"
     }
 
     /// Percent of `points` in 70–180 mg/dL; `nil` with none.
-    public static func timeInRange(_ points: [WidgetSnapshot.Point]) -> Int? {
+    public static func timeInRange(_ points: [StatusSnapshot.Point]) -> Int? {
         guard !points.isEmpty else { return nil }
         let inRange = points.filter { $0.mgdl >= GlucoseThresholds.low && $0.mgdl <= GlucoseThresholds.high }.count
         return Int((Double(inRange) / Double(points.count) * 100).rounded())

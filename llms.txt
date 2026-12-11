@@ -25,7 +25,7 @@ write grant (`send(_:allowing:)`) → a signed message, byte-verified against th
 - `Packages/GlucoseSources/`, `Packages/DexcomBLE/`, `Packages/ShareClient/`: backup CGM.
 - `Packages/RemoteProtocol/`: protocol v2; `contract/` holds the schema, golden fixtures and calculator rows.
 - `Packages/WatchLink/`: `WatchLink` (state machine), `RemoteHost`, `GarminTransport`.
-- `Packages/PhoneApp/`: `AppModel`, `AppSettings`, `BolusFlow`, `WidgetContent`.
+- `Packages/PhoneApp/`: `AppModel`, `AppSettings`, `BolusFlow`, `StatusContent`.
 - `Packages/HueLights/`: Hue lights from the glucose band or alert conditions (informational only).
 - `Packages/GlucoseEffects/`: LoopAlgorithm's effect math (insulin, carbs, counteraction), no dose recommendations.
 - `Packages/MealDetection/`: Loop's missed meal detector and its rules; `MissedMealCheck` maps faBolus's inputs.

@@ -1,5 +1,5 @@
 import SwiftUI
-import WidgetContent
+import StatusContent
 import WidgetKit
 import faBolusCore
 import faBolusDesign
@@ -13,7 +13,7 @@ struct GlucoseText {
     let measuredAt: Date?
     let spoken: String
 
-    init(_ snapshot: WidgetSnapshot, now: Date) {
+    init(_ snapshot: StatusSnapshot, now: Date) {
         switch snapshot.glucosePresentation(asOf: now) {
         case .current(let g):
             value = snapshot.unit.format(mgdl: g.mgdl)
@@ -53,7 +53,7 @@ struct GlucoseWidget: Widget {
 
 struct GlucoseWidgetView: View {
     @Environment(\.widgetFamily) private var family
-    let snapshot: WidgetSnapshot
+    let snapshot: StatusSnapshot
     let now: Date
 
     var body: some View {
@@ -121,7 +121,7 @@ struct StatusWidget: Widget {
 }
 
 struct StatusWidgetView: View {
-    let snapshot: WidgetSnapshot
+    let snapshot: StatusSnapshot
     let now: Date
 
     var body: some View {

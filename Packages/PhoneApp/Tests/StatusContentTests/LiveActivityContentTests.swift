@@ -2,19 +2,19 @@ import Foundation
 import Testing
 import faBolusCore
 
-@testable import WidgetContent
+@testable import StatusContent
 
 @Suite struct LiveActivityContentTests {
     static let now = Date(timeIntervalSince1970: 1_000_000)
 
     static func snapshot(
         mgdl: Int = 120, age: TimeInterval = 60, iobAge: TimeInterval? = 30, points: Int = 30
-    ) -> WidgetSnapshot {
+    ) -> StatusSnapshot {
         let reading = Observed(
             PumpGlucose(mgdl: mgdl, trend: .flat), measuredAt: now.addingTimeInterval(-age),
             receivedAt: now.addingTimeInterval(-age))
         let at = { (s: TimeInterval) in Observed(1.0, measuredAt: now.addingTimeInterval(-s), receivedAt: now) }
-        return WidgetSnapshot(
+        return StatusSnapshot(
             glucose: reading, insulinOnBoard: iobAge.map(at),
             reservoirUnits: Observed(120, measuredAt: now, receivedAt: now),
             battery: Observed(PumpBattery(percent: 70, isCharging: true), measuredAt: now, receivedAt: now),
@@ -60,8 +60,8 @@ import faBolusCore
         #expect(content.staleDate(now: Self.now) == Self.now.addingTimeInterval(-30 + 300))
         #expect(content.snapshot.insulinOnBoardIfFresh(asOf: Self.now.addingTimeInterval(271)) == nil)
         let quiet = LiveActivityContent.make(
-            from: WidgetSnapshot(connected: true, publishedAt: Self.now), layout: LiveActivityLayout(), now: Self.now)
-        #expect(quiet.staleDate(now: Self.now) == Self.now.addingTimeInterval(WidgetSnapshot.publisherStaleAfter))
+            from: StatusSnapshot(connected: true, publishedAt: Self.now), layout: LiveActivityLayout(), now: Self.now)
+        #expect(quiet.staleDate(now: Self.now) == Self.now.addingTimeInterval(StatusSnapshot.publisherStaleAfter))
     }
 
     /// Content built from an already-stale reading draws the reading stale from the start, and its stale
@@ -96,7 +96,7 @@ import faBolusCore
 
     @Test func theThirtyMinuteChange() {
         let points = (0...6).map {
-            WidgetSnapshot.Point(t: Self.now.addingTimeInterval(Double($0 - 6) * 300), mgdl: 100 + $0 * 5)
+            StatusSnapshot.Point(t: Self.now.addingTimeInterval(Double($0 - 6) * 300), mgdl: 100 + $0 * 5)
         }
         #expect(LiveActivityMetrics.delta(points, now: Self.now) == 30)
         #expect(LiveActivityMetrics.deltaText(points, unit: .mgdl, now: Self.now) == "+30 30m")

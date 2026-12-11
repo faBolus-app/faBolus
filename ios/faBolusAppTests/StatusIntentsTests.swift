@@ -1,14 +1,14 @@
 import AppIntents
 import Foundation
 import Testing
-import WidgetContent
+import StatusContent
 import faBolusCore
 
 @testable import faBolus
 
 /// The Siri and Shortcuts status actions, run as iOS runs them, from a snapshot the test supplies: each
 /// hands Shortcuts the value its report judged, and a stale or missing value comes back empty, never as
-/// current. The wording is `WidgetContent`'s, tested there.
+/// current. The wording is `StatusContent`'s, tested there.
 @MainActor
 @Suite(.serialized) struct StatusIntentsTests {
     static let now = Date(timeIntervalSince1970: 1_000_000)
@@ -18,12 +18,12 @@ import faBolusCore
     }
 
     /// Runs `intent` against `snapshot` and returns the value it gives Shortcuts.
-    func run<I: AppIntent, V: _IntentValue>(_ intent: I, _ snapshot: WidgetSnapshot?, as: V.Type) async throws -> V? {
+    func run<I: AppIntent, V: _IntentValue>(_ intent: I, _ snapshot: StatusSnapshot?, as: V.Type) async throws -> V? {
         StatusSource.load = { snapshot }
         StatusSource.now = { Self.now }
         StatusSource.pumpReadPending = { false }
         defer {
-            StatusSource.load = { WidgetStore().load() }
+            StatusSource.load = { StatusSnapshotStore().load() }
             StatusSource.now = { Date() }
             StatusSource.pumpReadPending = { IntentHost.model?.isAwaitingFirstPumpRead ?? false }
         }
@@ -32,16 +32,16 @@ import faBolusCore
         return container.value
     }
 
-    static func snapshot(glucoseAge: TimeInterval) -> WidgetSnapshot {
-        var s = WidgetSnapshot(
+    static func snapshot(glucoseAge: TimeInterval) -> StatusSnapshot {
+        var s = StatusSnapshot(
             glucose: observed(PumpGlucose(mgdl: 124, trend: .falling), age: glucoseAge), connected: true,
             publishedAt: now,
-            details: WidgetSnapshot.Details(
+            details: StatusSnapshot.Details(
                 link: .connected, paired: true,
                 alerts: [
-                    WidgetSnapshot.Alert(title: "Low insulin", body: "20 U left", severity: .warning, fromPump: true)
+                    StatusSnapshot.Alert(title: "Low insulin", body: "20 U left", severity: .warning, fromPump: true)
                 ],
-                day: (0..<36).map { WidgetSnapshot.Point(t: now.addingTimeInterval(Double($0 - 35) * 300), mgdl: 150) })
+                day: (0..<36).map { StatusSnapshot.Point(t: now.addingTimeInterval(Double($0 - 35) * 300), mgdl: 150) })
         )
         s.insulinOnBoard = observed(1.5, age: 60)
         s.reservoirUnits = observed(120, age: 60)
@@ -90,7 +90,7 @@ import faBolusCore
         StatusSource.pumpReadPending = { true }
         StatusSource.sleep = { _ in }
         defer {
-            StatusSource.load = { WidgetStore().load() }
+            StatusSource.load = { StatusSnapshotStore().load() }
             StatusSource.now = { Date() }
             StatusSource.pumpReadPending = { IntentHost.model?.isAwaitingFirstPumpRead ?? false }
             StatusSource.sleep = { try? await Task.sleep(for: .seconds($0)) }
