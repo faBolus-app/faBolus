@@ -121,7 +121,6 @@ struct BolusEntryView: View {
                 }
                 // The user's own edits: the choice clears without an alert.
                 .onChange(of: flow.carbsText) { _, _ in flow.carbsEdited() }
-                .onChange(of: focus) { old, _ in if old == .carbs { flow.settleOddCarbs() } }
                 .onChange(of: flow.glucoseText) { _, _ in flow.entryEdited() }
                 recommendation(flow)
             }
@@ -201,7 +200,12 @@ struct BolusEntryView: View {
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
-                Button("Done") { focus = nil }
+                Button("Done") {
+                    // Tia mode: an even entry becomes the odd amount it's dosed as. Only here, while typing: a
+                    // card or Confirm also leaves the field, and rewriting it then would clear their answer.
+                    if focus == .carbs { flow.settleOddCarbs() }
+                    focus = nil
+                }
             }
         }
         .sheet(item: reviewBinding(flow)) { review in

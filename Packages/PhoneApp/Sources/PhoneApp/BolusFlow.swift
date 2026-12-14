@@ -99,7 +99,7 @@ public final class BolusFlow {
                 from: Int(typed.rounded(.down)), by: model.settings.carbIncrement, up: up, max: Self.maxCarbsGrams))
     }
 
-    /// Tia mode, once the user leaves the field: an even entry becomes the odd amount the dose is sized from.
+    /// Tia mode, when the user is done typing: an even entry becomes the odd amount the dose is sized from.
     public func settleOddCarbs() {
         guard oddCarbsDiffer, let grams = oddCarbsGrams else { return }
         carbsText = String(grams)

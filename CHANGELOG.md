@@ -13,7 +13,7 @@ experimental and demonstration use.
 - Tia mode (Settings → Bolus & entry, off by default): carbs are odd numbers of grams on the phone, the
   Live Activity and the watch. Where a step or an entry lands on an even amount it goes a gram down, or up
   if chosen there: with a 5 g step, 5, 9, 15, 19 g rounding down. An even amount typed on the phone is dosed
-  as the odd one, says so under the field, and becomes it when the field is left; the missed-meal pre-fill
+  as the odd one, says so under the field, and becomes it when the keyboard's Done is tapped; the missed-meal pre-fill
   starts odd. A dose with an even amount is refused from every surface, so a watch that hasn't had the
   setting yet can't send one. Zero (a correction only) and carbs entered on the pump are unchanged. The
   watch gets it as the config's `bolus.oddCarbs` (`down` or `up`, absent when off).
