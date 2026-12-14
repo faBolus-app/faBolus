@@ -227,6 +227,13 @@ import faBolusCore
         auto.glucoseText = "220"
         auto.entryChanged()
         check("auto-corrected", NavigationStack { BolusEntryView(model: autoModel, initialFlow: auto) })
+        // Tia mode: an even entry is dosed as the odd amount below it, and the screen says so.
+        let tiaModel = await SnapshotFixture.model()
+        tiaModel.settings.tiaMode = true
+        let tia = BolusFlow(model: tiaModel)
+        tia.carbsText = "44"
+        tia.entryChanged()
+        check("tiaMode", NavigationStack { BolusEntryView(model: tiaModel, initialFlow: tia) })
         // A CGM reading too old to include: the screen says carbs only, and Confirm asks nothing.
         let staleModel = await SnapshotFixture.model { $0.pump.glucose = (180, 30 * 60) }
         let stale = BolusFlow(model: staleModel)
@@ -353,6 +360,10 @@ import faBolusCore
         check("root", SettingsView(model: model))
         check("pump", NavigationStack { PumpSettingsView(model: model) })
         check("bolus", NavigationStack { BolusSettingsView(settings: model.settings) })
+        // Tia mode on: its rounding picker, and the footer naming what a 5 g step dials.
+        model.settings.tiaMode = true
+        check("bolus-tiaMode", NavigationStack { BolusSettingsView(settings: model.settings) }, height: 1100)
+        model.settings.tiaMode = false
         check("cgm", NavigationStack { CgmSettingsView(model: model) })
         check("freshness", NavigationStack { FreshnessSettingsView(settings: model.settings) })
         check("notifications", NavigationStack { NotificationSettingsView(model: model) }, height: 3000)

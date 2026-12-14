@@ -60,7 +60,7 @@ import Testing
             let prepared = try #require(await rig.run(upTo: 200) { await session.prepareDose() })
             let access = AccessPolicy.AccessContext(
                 phoneReadOnly: false, remotesReadOnly: false, capabilities: prepared.pump.capabilities)
-            let context = prepared.context(access: access, remoteSizeLimitUnits: nil)
+            let context = prepared.context(access: access, remoteSizeLimitUnits: nil, oddCarbs: nil)
             return DoseComposer.confirmations(units: 1, context: context).map(\.kind)
         }
         #expect(try await needed().contains(.bolusLimitsNotChecked))

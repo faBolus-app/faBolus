@@ -55,13 +55,15 @@ public struct SessionRemoteServices: RemoteHostServices {
     }
 
     public func compose(
-        _ request: RemoteDoseRequest, access: AccessPolicy.AccessContext, remoteSizeLimitUnits: Double?
+        _ request: RemoteDoseRequest, access: AccessPolicy.AccessContext, remoteSizeLimitUnits: Double?,
+        oddCarbs: OddCarbs?
     ) async -> RemoteDoseDecision {
         let preparation = await session.prepareDose()
         let (pump, _) = await merge(preparation.pump, freshness: preparation.freshness)
         return DoseComposer.composeRemote(
             request, ledger: preparation.ledger,
-            context: preparation.context(pump: pump, access: access, remoteSizeLimitUnits: remoteSizeLimitUnits))
+            context: preparation.context(
+                pump: pump, access: access, remoteSizeLimitUnits: remoteSizeLimitUnits, oddCarbs: oddCarbs))
     }
 
     public func deliver(_ dose: ComposedDose) async -> DeliveryResult { await session.deliver(dose) }

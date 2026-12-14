@@ -246,6 +246,34 @@ import Testing
         #expect(refused(message("config", p)))
     }
 
+    /// Tia mode is written only when on, so a config without it (every config before the field) reads, and
+    /// digests, as off. A rounding the watch doesn't know refuses the config.
+    @Test func tiaModeIsOffUnlessTheConfigTurnsItOn() {
+        guard case .message(.config(let off)) = RemoteMessage.receive(message("config", payload(of: "config"))),
+            case .message(.config(let on)) = RemoteMessage.receive(message("config", payload(of: "config-odd-carbs")))
+        else {
+            Issue.record("a golden config didn't read")
+            return
+        }
+        #expect(off.oddCarbs == nil)
+        #expect(on.oddCarbs == .up)
+        #expect(on.revision != off.revision)
+        #expect(off.revision == GoldenFixtures.config.revision)
+        guard case .object(let bolus)? = payload(of: "config")["bolus"],
+            case .object(let oddBolus)? = payload(of: "config-odd-carbs")["bolus"]
+        else {
+            Issue.record("a config has no bolus object")
+            return
+        }
+        #expect(bolus["oddCarbs"] == nil)
+        #expect(oddBolus["oddCarbs"] == .string("up"))
+        var p = payload(of: "config-odd-carbs")
+        guard case .object(var b)? = p["bolus"] else { return }
+        b["oddCarbs"] = .string("nearest")
+        p["bolus"] = .object(b)
+        #expect(refused(message("config", p)))
+    }
+
     @Test func aConfigWithAnImpossibleLayoutIsRefused() {
         var p = payload(of: "config")
         p["screens"] = .object(["order": .array([.string("glance")]), "default": .string("details")])

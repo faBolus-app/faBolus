@@ -24,6 +24,7 @@ extension AppSettings {
         p.glucosePlotStyle = glucosePlotStyle.rawValue
         p.autoAcceptCorrection = autoAcceptCorrection
         p.muteOneWayNotice = muteWatchOneWayNotice
+        p.oddCarbs = oddCarbs
         return p
     }
 

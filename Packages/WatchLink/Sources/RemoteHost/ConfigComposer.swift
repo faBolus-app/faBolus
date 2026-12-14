@@ -31,6 +31,8 @@ public struct WatchPreferences: Sendable, Hashable {
     public var autoAcceptCorrection = false
     /// The watch doesn't say when the phone can't hear it.
     public var muteOneWayNotice = false
+    /// Tia mode: odd carb amounts only, an even one rounded this way. Off when `nil`.
+    public var oddCarbs: OddCarbs?
 
     public init() {}
 }
@@ -70,7 +72,8 @@ public enum ConfigComposer {
             glucoseIncludableMinutes: minutes(freshness.maxIncludableGlucoseAge, max: 240),
             plotFloorMgdl: plot.floor, plotCeilingMgdl: plot.ceiling,
             plotStyle: PlotStyleToken(rawValue: p.glucosePlotStyle) ?? .dots,
-            autoAcceptCorrection: p.autoAcceptCorrection, muteOneWayNotice: p.muteOneWayNotice)
+            autoAcceptCorrection: p.autoAcceptCorrection, muteOneWayNotice: p.muteOneWayNotice,
+            oddCarbs: p.oddCarbs.flatMap { OddCarbsToken(rawValue: $0.rounding.rawValue) })
     }
 
     private static func unique<T: Hashable>(_ values: [T]) -> [T] {

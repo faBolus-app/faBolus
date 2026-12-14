@@ -181,7 +181,7 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
             phoneReadOnly: false, remotesReadOnly: false, capabilities: .tslimX2, garminBolusEnabled: true)
         let decision = DoseComposer.composePhone(
             PhoneDoseEntry(id: "phone-1", amount: .units(1)),
-            context: prepared.context(access: access, remoteSizeLimitUnits: nil))
+            context: prepared.context(access: access, remoteSizeLimitUnits: nil, oddCarbs: nil))
         #expect(decision == .refused(.unavailable(.noCartridge)))
         #expect(rig.pump.arrivals.filter { $0.characteristic == .control }.isEmpty)
     }
@@ -472,7 +472,8 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
             amount: .calculator(carbsGrams: carbs, estimateUnits: estimate), glucoseMgdl: glucose,
             includeStaleGlucose: includeStale)
         return DoseComposer.composeRemote(
-            request, ledger: prepared.ledger, context: prepared.context(access: access, remoteSizeLimitUnits: nil))
+            request, ledger: prepared.ledger,
+            context: prepared.context(access: access, remoteSizeLimitUnits: nil, oddCarbs: nil))
     }
 
     private func rig(glucoseAge: Double) async -> Rig {

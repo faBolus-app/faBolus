@@ -133,6 +133,7 @@ extension DoseComposer {
             if inputs.takes(food) == false {
                 return .refused(.carbEntryChanged(carbsOff: inputs.settings?.value.carbsOff == true))
             }
+            if let refusal = oddCarbsRefusal(food, context: context) { return .refused(refusal) }
             (correction, usedStale) = remoteCorrectionGlucose(request, context: context)
             if let mgdl = correction, !CalculatorGlucose.isValid(mgdl: mgdl) {
                 return .refused(.invalidGlucose(mgdl: mgdl))

@@ -304,6 +304,13 @@ import Testing
         let muted = ConfigComposer.compose(p, access: Self.access, freshness: .standard)
         #expect(muted.muteOneWayNotice)
         #expect(RemoteMessage.receive(RemoteMessage.config(muted).wire) == .message(.config(muted)))
+        #expect(muted.oddCarbs == nil)
+        p.oddCarbs = OddCarbs(rounding: .down)
+        let tia = ConfigComposer.compose(p, access: Self.access, freshness: .standard)
+        #expect(tia.oddCarbs == .down)
+        #expect(RemoteMessage.receive(RemoteMessage.config(tia).wire) == .message(.config(tia)))
+        p.oddCarbs = OddCarbs(rounding: .up)
+        #expect(ConfigComposer.compose(p, access: Self.access, freshness: .standard).oddCarbs == .up)
     }
 
     @Test func anEmptyLayoutFallsBackToTheDefault() {

@@ -42,6 +42,9 @@ public struct DoseContext: Sendable {
     /// The user's optional remote bolus size limit, units. Off when `nil`; a value that isn't a positive
     /// number refuses every remote dose. Never applied to the phone.
     public var remoteSizeLimitUnits: Double?
+    /// Tia mode (`OddCarbs`): a carb amount that isn't zero or odd is refused, from every surface. Off when
+    /// `nil`.
+    public var oddCarbs: OddCarbs?
     /// The windows glucose and the calculator inputs are judged on: the same ones the pump session uses
     /// to decide what it shows, so the screen and the dose can't disagree.
     public var freshness: FreshnessThresholds
@@ -50,7 +53,7 @@ public struct DoseContext: Sendable {
     public init(
         pump: PumpState, access: AccessPolicy.AccessContext, bolusBlock: BolusBlock?,
         inputsRequestedAt: Date, lastDeliveryAt: Date?, lastDeliveryPeerId: String? = nil,
-        remoteSizeLimitUnits: Double?, freshness: FreshnessThresholds, now: Date
+        remoteSizeLimitUnits: Double?, oddCarbs: OddCarbs? = nil, freshness: FreshnessThresholds, now: Date
     ) {
         self.pump = pump
         self.access = access
@@ -59,6 +62,7 @@ public struct DoseContext: Sendable {
         self.lastDeliveryAt = lastDeliveryAt
         self.lastDeliveryPeerId = lastDeliveryPeerId
         self.remoteSizeLimitUnits = remoteSizeLimitUnits
+        self.oddCarbs = oddCarbs
         self.freshness = freshness
         self.now = now
     }
@@ -340,6 +344,9 @@ public enum DoseRefusal: Sendable, Equatable {
     case nothingToDeliver
     /// Above the user's remote bolus size limit.
     case aboveRemoteLimit(Double)
+    /// Tia mode is on and the carbs aren't an odd number of grams (a remote that predates the setting, or one
+    /// that hasn't had the change yet).
+    case carbsNotOdd
     /// This remote request was refused before (the ledger's `RemoteRefusal`); the same answer again.
     case refusedBefore(String)
     /// A remote dose of `units` that needs these confirmations, not all of which the request carried. The
@@ -386,6 +393,8 @@ public enum DoseRefusal: Sendable, Equatable {
         case .nothingToDeliver: return "No insulin needed."
         case .aboveRemoteLimit(let limit):
             return String(format: "This dose is above your remote limit of %.2f U — lower it and try again.", limit)
+        case .carbsNotOdd:
+            return "Tia mode is on: carbs must be an odd number of grams. Change the carbs and try again."
         case .refusedBefore(let reason): return reason
         case .needsConfirmation(let needed, _):
             // A remote's screen is small: each in a few words. The remote's button names the dose.
@@ -473,5 +482,15 @@ extension DoseComposer {
                 now: context.now)
         else { return nil }
         return reading
+    }
+}
+
+extension DoseComposer {
+    /// Tia mode's refusal of a carb amount that isn't zero or a whole odd number. Food entered as insulin
+    /// (carbs off) has no grams to judge, and an amount that isn't a usable number is the other checks' to
+    /// refuse.
+    static func oddCarbsRefusal(_ food: CalculatorFood, context: DoseContext) -> DoseRefusal? {
+        guard context.oddCarbs != nil, case .carbs(let grams) = food, grams.isFinite, grams > 0 else { return nil }
+        return OddCarbs.accepts(grams) ? nil : .carbsNotOdd
     }
 }

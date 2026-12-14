@@ -72,15 +72,30 @@ struct BolusEntryView: View {
                             .frame(maxWidth: 70).focused($focus, equals: .carbs)
                             .accessibilityLabel(insulin ? "Food insulin, units" : "Carbs, grams")
                         Text(insulin ? "U" : "g").foregroundStyle(.secondary)
-                        Stepper(
-                            "", value: carbsStep(flow), in: 0...(insulin ? 100 : 999),
-                            step: insulin ? model.settings.bolusIncrement : Double(model.settings.carbIncrement)
-                        )
-                        .labelsHidden().accessibilityLabel(insulin ? "Food insulin" : "Carbs").padding(.leading, 6)
+                        if !insulin, model.settings.tiaMode {
+                            Stepper("") {
+                                flow.stepOddCarbs(up: true)
+                            } onDecrement: {
+                                flow.stepOddCarbs(up: false)
+                            }
+                            .labelsHidden().accessibilityLabel("Carbs").padding(.leading, 6)
+                        } else {
+                            Stepper(
+                                "", value: carbsStep(flow), in: 0...(insulin ? 100 : Double(BolusFlow.maxCarbsGrams)),
+                                step: insulin ? model.settings.bolusIncrement : Double(model.settings.carbIncrement)
+                            )
+                            .labelsHidden().accessibilityLabel(insulin ? "Food insulin" : "Carbs").padding(.leading, 6)
+                        }
                     }
                     if insulin {
                         Text("Carbs are off on the pump: enter food insulin.")
                             .font(.subheadline).foregroundStyle(.secondary)
+                    } else if model.settings.tiaMode {
+                        Text(
+                            flow.oddCarbsDiffer
+                                ? "Tia mode: dosed as \(flow.oddCarbsGrams ?? 0) g." : "Tia mode: odd grams only."
+                        )
+                        .font(.subheadline).foregroundStyle(.secondary)
                     }
                     // The CGM caption on its own line, the row's full width, so it fits with its unit.
                     VStack(alignment: .leading, spacing: 2) {
@@ -106,6 +121,7 @@ struct BolusEntryView: View {
                 }
                 // The user's own edits: the choice clears without an alert.
                 .onChange(of: flow.carbsText) { _, _ in flow.carbsEdited() }
+                .onChange(of: focus) { old, _ in if old == .carbs { flow.settleOddCarbs() } }
                 .onChange(of: flow.glucoseText) { _, _ in flow.entryEdited() }
                 recommendation(flow)
             }

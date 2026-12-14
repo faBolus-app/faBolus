@@ -49,7 +49,7 @@ extension AppModel {
             entry,
             context: preparation.context(
                 pump: merged, access: settings.access(capabilities: preparation.pump.capabilities),
-                remoteSizeLimitUnits: nil))
+                remoteSizeLimitUnits: nil, oddCarbs: settings.oddCarbs))
     }
 
     /// Reads the dose inputs fresh from the pump and composes a Live Activity dose as the remote it is: the
@@ -64,7 +64,7 @@ extension AppModel {
             request, ledger: preparation.ledger,
             context: preparation.context(
                 pump: merged, access: settings.access(capabilities: preparation.pump.capabilities),
-                remoteSizeLimitUnits: settings.remoteBolusLimitUnits))
+                remoteSizeLimitUnits: settings.remoteBolusLimitUnits, oddCarbs: settings.oddCarbs))
     }
 
     public func deliver(_ dose: ComposedDose) async -> DeliveryResult {

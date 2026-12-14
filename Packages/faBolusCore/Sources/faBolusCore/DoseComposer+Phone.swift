@@ -195,6 +195,7 @@ extension DoseComposer {
         if inputs.takes(food) == false {
             return .refused(.carbEntryChanged(carbsOff: inputs.settings?.value.carbsOff == true))
         }
+        if let refusal = oddCarbsRefusal(food, context: context) { return .refused(refusal) }
 
         func units(_ mgdl: Int?) -> Double? { inputs.units(food, glucoseMgdl: mgdl) }
         // The glucose the screen computed the entered dose from.

@@ -25,7 +25,8 @@ Tandem t:slim X2. Companion map: [`llms.txt`](llms.txt). Branches: [`BRANCHES.md
 - Every dose goes through one path: `DoseComposer` (which applies `AccessPolicy`), the durable bolus
   ledger, `PumpSession`, then TandemKit's per-call write grant (`PumpConnection.send(_:allowing:)`) and a
   signed message byte-verified against the TandemKit oracle. Never add a delivery path that skips a layer.
-- The pump's own limits govern; the app adds no limit of its own beyond the optional remote size limit.
+- The pump's own limits govern; the app adds no limit of its own beyond the optional remote size limit
+  and Tia mode (odd carb amounts only, off by default), both the user's own choice.
 - An unknown bolus outcome blocks new boluses, across restarts, until pump history settles it or the
   user confirms on the pump.
 - Stale glucose is shown marked, never as current, and never auto-fills a correction. Staleness comes

@@ -26,6 +26,24 @@ import faBolusCore
         #expect(request?.peerId == "garmin")
     }
 
+    /// Tia mode reaches the composer with the watch's request, so the phone refuses an even amount whatever
+    /// the watch dialed; off, nothing is passed.
+    @Test func tiaModeGoesToTheComposer() async {
+        var settings = HostRig.settings()
+        settings.preferences.oddCarbs = OddCarbs(rounding: .up)
+        let rig = HostRig(settings: settings)
+        await rig.services.set(decision: .refused(.carbsNotOdd))
+        await rig.start()
+        await rig.receive(bolus("b1"))
+        #expect(await rig.services.composedOddCarbs == [OddCarbs(rounding: .up)])
+
+        let off = HostRig()
+        await off.services.set(decision: .refused(.carbsNotOdd))
+        await off.start()
+        await off.receive(bolus("b1"))
+        #expect(await off.services.composedOddCarbs == [nil])
+    }
+
     /// A resend while the first is still being worked on is answered, not composed again.
     @Test func aDuplicateInFlightIsAnsweredNotDeliveredTwice() async {
         let rig = HostRig()
