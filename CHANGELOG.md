@@ -94,6 +94,11 @@ experimental and demonstration use.
 
 ### Fixed
 
+- "Can't hold a connection to this pump" came on the phone and the watch whenever the phone and pump were
+  apart for a minute or so, and after brief drops nearby, and again after every episode. It now comes only
+  when the pump connects and drops the link three times in a row without it holding (TandemKit 0.17.0
+  doesn't count a pump that's only out of reach; the Pump disconnected notices cover that), and at most once
+  every 4 hours.
 - A running CGM session showed as inactive, without when the sensor started or was last calibrated, and one
   still starting showed as active: TandemKit took the pump's session state 1 (start pending) for active.
   faBolus now uses TandemKit 0.16.1, which takes 2, as pumpX2 and t:connect do; the bedtime check's estimate
