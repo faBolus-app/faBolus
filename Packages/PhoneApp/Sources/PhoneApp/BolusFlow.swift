@@ -61,11 +61,25 @@ public final class BolusFlow {
     // MARK: Entry
 
     public var carbs: Double? { Self.parseNumber(carbsText) }
+    /// The most grams the field takes.
+    public static let maxCarbsGrams = 999
+    /// Tia mode's grams for what's typed: odd, or zero, an even entry a gram down or up. `nil` when Tia mode is
+    /// off, the field holds insulin units, or what's typed isn't a whole number of grams the field takes (the
+    /// composer refuses such an entry).
+    public var oddCarbsGrams: Int? {
+        guard let odd = model.settings.oddCarbs, !carbsTextIsInsulin, let c = carbs, c <= Double(Self.maxCarbsGrams),
+            c == c.rounded()
+        else { return nil }
+        return odd.apply(Int(c), max: Self.maxCarbsGrams)
+    }
+    /// The dose is sized from Tia mode's odd amount, not from what's typed: the screen says so.
+    public var oddCarbsDiffer: Bool { oddCarbsGrams.map { Double($0) != carbs } ?? false }
     /// Carbs are off on the pump, as last read: the food field takes insulin units.
     public var carbsOff: Bool { model.screenCarbsOff }
     /// What the food field holds, as it was typed.
     public var food: CalculatorFood {
-        carbsTextIsInsulin ? .insulin(units: carbs ?? 0) : .carbs(grams: carbs ?? 0)
+        carbsTextIsInsulin
+            ? .insulin(units: carbs ?? 0) : .carbs(grams: oddCarbsGrams.map(Double.init) ?? carbs ?? 0)
     }
     /// The food field was typed before carbs were turned on or off on the pump: no dose is sized from it.
     public var foodNeedsReentry: Bool { (carbs ?? 0) > 0 && carbsTextIsInsulin != carbsOff }
@@ -74,6 +88,22 @@ public final class BolusFlow {
     /// correction".
     public static func noCorrection(_ carbsOff: Bool) -> String { carbsOff ? "no correction" : "carbs only" }
     public static func noCorrectionTitle(_ carbsOff: Bool) -> String { carbsOff ? "No correction" : "Carbs only" }
+
+    /// Tia mode's stepper: one step of the carb increment up or down, onto the step's multiples made odd.
+    public func stepOddCarbs(up: Bool) {
+        guard let odd = model.settings.oddCarbs else { return }
+        // An entry of the other kind is no start for the new one, as for the plain stepper.
+        let typed = foodNeedsReentry ? 0 : min(carbs ?? 0, Double(Self.maxCarbsGrams))
+        carbsText = String(
+            odd.step(
+                from: Int(typed.rounded(.down)), by: model.settings.carbIncrement, up: up, max: Self.maxCarbsGrams))
+    }
+
+    /// Tia mode, when the user is done typing: an even entry becomes the odd amount the dose is sized from.
+    public func settleOddCarbs() {
+        guard oddCarbsDiffer, let grams = oddCarbsGrams else { return }
+        carbsText = String(grams)
+    }
 
     /// Call when the user edits the food field.
     public func carbsEdited() {

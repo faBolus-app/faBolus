@@ -25,6 +25,9 @@ public struct WatchConfig: Sendable, Hashable {
     /// The watch doesn't say when the phone can't hear it, nor hold its bolus button for it. Absent on the
     /// wire means off, so the notice shows.
     public var muteOneWayNotice: Bool
+    /// Tia mode: the watch dials only odd carb amounts (or none), an even one rounded this way. `nil` (absent
+    /// on the wire) is off. The phone refuses an even amount whatever the watch dialed.
+    public var oddCarbs: OddCarbsToken?
     public var screenOrder: [ScreenToken]
     public var defaultScreen: ScreenToken
     public var detailsOrder: [DetailToken]
@@ -64,7 +67,7 @@ public struct WatchConfig: Sendable, Hashable {
         iobStaleMinutes: Int, therapyStaleMinutes: Int, pumpStatusStaleMinutes: Int,
         glucoseHideDelayMinutes: Int?, glucoseIncludableMinutes: Int,
         plotFloorMgdl: Int, plotCeilingMgdl: Int, plotStyle: PlotStyleToken = .dots,
-        autoAcceptCorrection: Bool = false, muteOneWayNotice: Bool = false
+        autoAcceptCorrection: Bool = false, muteOneWayNotice: Bool = false, oddCarbs: OddCarbsToken? = nil
     ) {
         self.bolusEnabled = bolusEnabled
         self.readOnly = readOnly
@@ -89,6 +92,7 @@ public struct WatchConfig: Sendable, Hashable {
         self.plotStyle = plotStyle
         self.autoAcceptCorrection = autoAcceptCorrection
         self.muteOneWayNotice = muteOneWayNotice
+        self.oddCarbs = oddCarbs
     }
 
     /// Sixteen hex digits of the SHA-256 of the content's canonical JSON.
@@ -110,6 +114,8 @@ public struct WatchConfig: Sendable, Hashable {
         // predates the field.
         bolus.set("autoAcceptCorrection", autoAcceptCorrection ? true : nil)
         bolus.set("muteOneWayNotice", muteOneWayNotice ? true : nil)
+        // Written only when on, for the same reason.
+        bolus.set("oddCarbs", oddCarbs?.rawValue)
         w.set("bolus", bolus.value)
         var screens = FieldWriter()
         screens.set("order", strings: screenOrder.map(\.rawValue))
@@ -156,6 +162,7 @@ public struct WatchConfig: Sendable, Hashable {
         carbStepGrams = try bolus.int("carbStepG", in: 1...50)
         autoAcceptCorrection = try bolus.optionalBool("autoAcceptCorrection") ?? false
         muteOneWayNotice = try bolus.optionalBool("muteOneWayNotice") ?? false
+        oddCarbs = try bolus.optionalToken("oddCarbs", as: OddCarbsToken.self)
         let screens = try r.object("screens")
         screenOrder = try Self.tokens(screens, "order", as: ScreenToken.self)
         defaultScreen = try screens.token("default", as: ScreenToken.self)

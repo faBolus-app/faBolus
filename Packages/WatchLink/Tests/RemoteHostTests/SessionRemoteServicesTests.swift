@@ -28,7 +28,7 @@ import Testing
             RemoteDoseRequest(
                 id: "w1", peerId: "garmin", surface: .garmin, sentAt: phone.clock.date,
                 amount: .calculator(carbsGrams: 0, estimateUnits: 1.5)),
-            access: HostRig.settings().access, remoteSizeLimitUnits: nil)
+            access: HostRig.settings().access, remoteSizeLimitUnits: nil, oddCarbs: nil)
     }
 
     /// The pump has no reading, so a fresh backup reading is shown, marked as the failover, and a

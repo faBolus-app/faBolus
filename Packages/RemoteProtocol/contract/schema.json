@@ -731,6 +731,13 @@
             },
             "muteOneWayNotice": {
               "type": "boolean"
+            },
+            "oddCarbs": {
+              "type": "string",
+              "enum": [
+                "down",
+                "up"
+              ]
             }
           }
         },

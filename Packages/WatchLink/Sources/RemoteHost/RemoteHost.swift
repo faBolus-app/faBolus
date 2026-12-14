@@ -16,7 +16,8 @@ public protocol RemoteHostServices: Sendable {
     func ledgerEntry(_ key: RemoteBolusLedger.Key) async -> RemoteBolusLedger.Entry?
     /// Refresh the dose inputs and compose the request (`PumpSession.prepareDose`, `DoseComposer.composeRemote`).
     func compose(
-        _ request: RemoteDoseRequest, access: AccessPolicy.AccessContext, remoteSizeLimitUnits: Double?
+        _ request: RemoteDoseRequest, access: AccessPolicy.AccessContext, remoteSizeLimitUnits: Double?,
+        oddCarbs: OddCarbs?
     ) async -> RemoteDoseDecision
     func deliver(_ dose: ComposedDose) async -> DeliveryResult
     func cancelBolus() async -> CancelResult
@@ -330,7 +331,8 @@ public actor RemoteHost {
                 requestId: p.requestId, outcome: .received, requestedMilliunits: nil, deliveredMilliunits: nil,
                 message: nil, sentAt: now))
         let decision = await services.compose(
-            request, access: settings.access, remoteSizeLimitUnits: settings.remoteSizeLimitUnits)
+            request, access: settings.access, remoteSizeLimitUnits: settings.remoteSizeLimitUnits,
+            oddCarbs: settings.preferences.oddCarbs)
         switch decision {
         case .refused(.refusedBefore(let reason)):
             if let refusal = await services.ledgerRefusal(key(p.requestId)) {

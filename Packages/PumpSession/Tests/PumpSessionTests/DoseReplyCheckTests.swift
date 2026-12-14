@@ -71,7 +71,7 @@ private func snapshot(_ pump: ScriptedPump, first: UInt8, iobMilliunits: UInt32?
             context: preparation.context(
                 access: AccessPolicy.AccessContext(
                     phoneReadOnly: false, remotesReadOnly: false, capabilities: .tslimX2, garminBolusEnabled: true),
-                remoteSizeLimitUnits: nil))
+                remoteSizeLimitUnits: nil, oddCarbs: nil))
         #expect(!inputs.settingsVerified)
 
         // An acknowledged one is read as usual.

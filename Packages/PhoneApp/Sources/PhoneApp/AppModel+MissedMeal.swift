@@ -132,7 +132,11 @@ extension AppModel {
         guard settings.missedMealPrefill, let notice, notice.expiresAt > now, notice.estimatedCarbs > 0 else {
             return nil
         }
-        if !screenCarbsOff { return .carbs(grams: notice.estimatedCarbs) }
+        if !screenCarbsOff {
+            // Whole grams, as the screens dial them; odd in Tia mode, so the entry starts as one it can dose.
+            let grams = Int(notice.estimatedCarbs.rounded())
+            return .carbs(grams: Double(settings.oddCarbs?.apply(grams) ?? grams))
+        }
         guard let ratio = pump.profile?.value.segment(at: now)?.carbRatio, ratio > 0 else { return nil }
         return .foodUnits(notice.estimatedCarbs / ratio)
     }

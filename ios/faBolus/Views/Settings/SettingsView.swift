@@ -85,6 +85,23 @@ struct BolusSettingsView: View {
                 Text("The steps of the bolus screen, on the phone and the watch.")
             }
             Section {
+                Toggle("Tia mode", isOn: $settings.tiaMode)
+                if settings.tiaMode {
+                    Picker("Even amounts", selection: $settings.tiaModeRounding) {
+                        Text("Round down").tag(OddCarbs.Rounding.down)
+                        Text("Round up").tag(OddCarbs.Rounding.up)
+                    }
+                }
+            } footer: {
+                Text(
+                    "Carbs are odd numbers of grams on the phone, the Live Activity and the watch. Where a step or "
+                        + "an entry lands on an even amount, it goes a gram "
+                        + (settings.tiaModeRounding == .down ? "down" : "up")
+                        + ": with a 5 g step, "
+                        + (settings.tiaModeRounding == .down ? "5, 9, 15, 19 g" : "5, 11, 15, 21 g")
+                        + ". A dose with an even amount is refused. Carbs entered on the pump aren't changed.")
+            }
+            Section {
                 Toggle("Show the calculation", isOn: $settings.showBolusReasoning)
             } footer: {
                 Text("A breakdown under the suggested dose: carbs, correction and active insulin.")

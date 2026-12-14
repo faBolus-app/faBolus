@@ -207,7 +207,12 @@ final class LiveActivityFlow {
             // step. Choosing the dose sends nothing, and the review shows the dose before 1 → 2 → 3.
             guard drawn == entryView(entry).position else { return }
             let step = coarse ? coarseStep(entry) : fineStep(entry)
-            entry.value = min(max(0, entry.value + (up ? step : -step)), dialMax(entry))
+            if entry.mode == .carbs, !entry.foodIsInsulin, let odd = model.settings.oddCarbs {
+                // Tia mode: the step's multiples, each made odd.
+                entry.value = odd.step(from: entry.value, by: step, up: up, max: dialMax(entry))
+            } else {
+                entry.value = min(max(0, entry.value + (up ? step : -step)), dialMax(entry))
+            }
             replaceKeepingScreen(.entry(entry))
         case (.entry(let entry), .review):
             startReview(entry)

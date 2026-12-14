@@ -12,8 +12,9 @@ and what it leaves to the pump.
 
 - **The pump's own limits govern.** Its minimum bolus and the maximum bolus set on the pump apply to
   every dose. When faBolus knows your pump's maximum it checks against it first, so the error is clear;
-  either way, the pump refuses a dose over its limit. faBolus adds no limit of its own, apart from an
-  optional limit on bolus size from the watch that you can set.
+  either way, the pump refuses a dose over its limit. faBolus adds no limit of its own, apart from two
+  you can turn on: a limit on bolus size from the watch, and Tia mode, which takes carbs only in odd
+  numbers of grams.
 - **The pump alarms on its own.** Its alarms and alerts appear on its own screen whether or not a phone
   is paired. faBolus shows them too, as a convenience. When faBolus can't run, for example once a
   self-built app's signing has run out, its notifications, the watch and the widgets stop; the pump's

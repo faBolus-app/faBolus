@@ -32,6 +32,15 @@ public final class AppSettings {
     /// other prompt and the final confirmation are asked as before.
     public var autoAcceptCorrection: Bool { didSet { set(autoAcceptCorrection, .autoAcceptCorrection) } }
 
+    /// Tia mode: carb amounts are odd numbers of grams (or none) on the phone, the Live Activity and the watch,
+    /// and a dose with an even amount is refused. Off by default.
+    public var tiaMode: Bool { didSet { set(tiaMode, .tiaMode) } }
+    /// Which way Tia mode makes an even amount odd, where a step or an entry lands on one. Down by default.
+    public var tiaModeRounding: OddCarbs.Rounding { didSet { set(tiaModeRounding.rawValue, .tiaModeRounding) } }
+
+    /// Tia mode's rule, `nil` while it's off.
+    public var oddCarbs: OddCarbs? { tiaMode ? OddCarbs(rounding: tiaModeRounding) : nil }
+
     public static let bolusIncrements: [Double] = [0.05, 0.1, 0.5, 1, 2]
     public static let carbIncrements: [Int] = [1, 5, 10, 15]
 
@@ -156,6 +165,8 @@ public final class AppSettings {
         carbIncrement = value(.carbIncrement).flatMap { Self.carbIncrements.contains($0) ? $0 : nil } ?? 5
         showBolusReasoning = value(.showBolusReasoning) ?? true
         autoAcceptCorrection = value(.autoAcceptCorrection) ?? false
+        tiaMode = value(.tiaMode) ?? false
+        tiaModeRounding = value(.tiaModeRounding).flatMap(OddCarbs.Rounding.init(rawValue:)) ?? .down
 
         glucoseUnit = value(.glucoseUnit).flatMap(GlucoseUnit.init(rawValue:)) ?? .mgdl
         showGlucoseUnitLabels = value(.showGlucoseUnitLabels) ?? false
@@ -273,6 +284,7 @@ public final class AppSettings {
         case bedtimeCheck, quietNow, quietFollowsFocus
         case hasCompletedOnboarding, notificationDisclosureShown
         case missedMealPrefill
+        case tiaMode, tiaModeRounding
     }
 
     private func set(_ value: Any?, _ key: Key) {

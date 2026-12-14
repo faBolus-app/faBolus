@@ -89,6 +89,11 @@ public enum GlucoseUnitToken: String, Sendable, Hashable, CaseIterable {
     case mgdl, mmol
 }
 
+/// Tia mode's way with an even carb amount: a gram down or a gram up.
+public enum OddCarbsToken: String, Sendable, Hashable, CaseIterable {
+    case down, up
+}
+
 /// How the watch's chart draws its readings: a dot each, or a line through them.
 public enum PlotStyleToken: String, Sendable, Hashable, CaseIterable {
     case dots, line

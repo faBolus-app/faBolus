@@ -31,6 +31,8 @@ actor FakeServices: RemoteHostServices {
     var pumpScript: [(delay: Duration, state: PumpState)] = []
 
     var composed: [RemoteDoseRequest] = []
+    /// The Tia mode rule each compose was asked to apply.
+    var composedOddCarbs: [OddCarbs?] = []
     var delivered: [ComposedDose] = []
     var cancels = 0
     var dismissed: [PumpAlert] = []
@@ -70,9 +72,11 @@ actor FakeServices: RemoteHostServices {
         return entries[key]
     }
     func compose(
-        _ request: RemoteDoseRequest, access: AccessPolicy.AccessContext, remoteSizeLimitUnits: Double?
+        _ request: RemoteDoseRequest, access: AccessPolicy.AccessContext, remoteSizeLimitUnits: Double?,
+        oddCarbs: OddCarbs?
     ) async -> RemoteDoseDecision {
         composed.append(request)
+        composedOddCarbs.append(oddCarbs)
         if composeDelay != .zero { try? await Task.sleep(for: composeDelay) }
         if let gate = composeGate {
             composeGate = nil

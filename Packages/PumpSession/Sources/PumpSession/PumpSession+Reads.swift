@@ -150,12 +150,13 @@ public struct DosePreparation: Sendable {
     /// The composer's context, from this preparation.
     /// - Parameter pump: the state after `GlucoseArbiter.merge`, or `self.pump` when there's no backup.
     public func context(
-        pump: PumpState? = nil, access: AccessPolicy.AccessContext, remoteSizeLimitUnits: Double?
+        pump: PumpState? = nil, access: AccessPolicy.AccessContext, remoteSizeLimitUnits: Double?,
+        oddCarbs: OddCarbs?
     ) -> DoseContext {
         DoseContext(
             pump: pump ?? self.pump, access: access, bolusBlock: bolusBlock, inputsRequestedAt: inputsRequestedAt,
             lastDeliveryAt: lastDeliveryAt, lastDeliveryPeerId: lastDeliveryPeerId,
-            remoteSizeLimitUnits: remoteSizeLimitUnits, freshness: freshness, now: now)
+            remoteSizeLimitUnits: remoteSizeLimitUnits, oddCarbs: oddCarbs, freshness: freshness, now: now)
     }
 }
 

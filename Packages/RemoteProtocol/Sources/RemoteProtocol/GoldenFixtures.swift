@@ -45,6 +45,13 @@ public enum GoldenFixtures {
         return c
     }()
 
+    /// The same config in Tia mode, rounding even carb amounts up: odd carbs only.
+    public static let configOddCarbs: WatchConfig = {
+        var c = config
+        c.oddCarbs = .up
+        return c
+    }()
+
     public static let status = StatusPayload(
         sentAt: now, configRevision: config.revision, pumpLink: .connected,
         glucose: Timed(GlucoseReading(mgdl: 142, trend: .rising, backup: false), at: now - 80),
@@ -146,6 +153,7 @@ public enum GoldenFixtures {
         v2("config-line", .config(configLine)),
         v2("config-auto-correction", .config(configAutoCorrection)),
         v2("config-mute-one-way", .config(configMuteOneWay)),
+        v2("config-odd-carbs", .config(configOddCarbs)),
         v2("history", .history(history)),
         v2(
             "bolusOutcome-delivering",
