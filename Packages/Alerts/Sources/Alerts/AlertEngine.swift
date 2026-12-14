@@ -106,6 +106,9 @@ public struct AlertEngine: Sendable {
         /// requested disconnect that follows is not the user's choice and leaves the pump down.
         public internal(set) var closedAfterFailure = false
         public internal(set) var connectionUnstable = false
+        /// When the unstable-connection alert was last raised: it isn't raised again within
+        /// `connectionUnstableQuietPeriod`, so a link at the edge of range alerts once, not every few minutes.
+        public internal(set) var connectionUnstableRaisedAt: Date?
         public internal(set) var urgentLow = false
         public internal(set) var cgmLost = false
         public internal(set) var pumpAlerts: [PumpAlert] = []
@@ -137,7 +140,7 @@ public struct AlertEngine: Sendable {
         private enum CodingKeys: String, CodingKey {
             case boluses, ledgerUnreadable, linkDownSince, linkDownGrace, closedAfterFailure, connectionUnstable
             case urgentLow, cgmLost, pumpAlerts, clearFailed, posted, outbox, refused, recentlyAnnounced, nextSequence
-            case bedtime, quiet, missedMeal
+            case bedtime, quiet, missedMeal, connectionUnstableRaisedAt
         }
 
         public init(from decoder: Decoder) throws {
@@ -152,6 +155,7 @@ public struct AlertEngine: Sendable {
             closedAfterFailure = field(.closedAfterFailure, false)
             recentlyAnnounced = field(.recentlyAnnounced, [])
             connectionUnstable = field(.connectionUnstable, false)
+            connectionUnstableRaisedAt = (try? c.decodeIfPresent(Date.self, forKey: .connectionUnstableRaisedAt)) ?? nil
             urgentLow = field(.urgentLow, false)
             cgmLost = field(.cgmLost, false)
             pumpAlerts = field(.pumpAlerts, [])
@@ -182,6 +186,7 @@ public struct AlertEngine: Sendable {
     public mutating func phoneClockSet(by seconds: TimeInterval) {
         func move(_ request: inout AlertRequest) { request.fireDate?.addTimeInterval(seconds) }
         state.linkDownSince?.addTimeInterval(seconds)
+        state.connectionUnstableRaisedAt?.addTimeInterval(seconds)
         state.bedtime?.fireDate?.addTimeInterval(seconds)
         state.bedtime?.until.addTimeInterval(seconds)
         for id in state.posted.keys { move(&state.posted[id]!) }
@@ -214,6 +219,7 @@ public struct AlertEngine: Sendable {
             state.linkDownGrace = 0
             state.closedAfterFailure = false
             state.connectionUnstable = false
+            state.connectionUnstableRaisedAt = nil
             state.pumpAlerts = []
             state.clearFailed = []
         case .ledger(let ledger):
@@ -304,7 +310,16 @@ public struct AlertEngine: Sendable {
             linkWentDown(now, grace: 0)
             state.closedAfterFailure = true
         case .connectionUnstable:
+            // Once in the quiet period: the user already knows, and the disconnect notices still say when the
+            // pump can't be reached at all.
+            if let raised = state.connectionUnstableRaisedAt, now.timeIntervalSince(raised) >= 0,
+                now.timeIntervalSince(raised) < Self.connectionUnstableQuietPeriod
+            {
+                break
+            }
             state.connectionUnstable = true
+            // Only an alert that's shown starts the quiet period: with its switch off, the user heard nothing.
+            if policy.isOn(.pumpConnectionUnstable) { state.connectionUnstableRaisedAt = now }
         case .connectionRestored:
             state.connectionUnstable = false
         case .alertsChanged(let alerts):
@@ -470,6 +485,8 @@ public struct AlertEngine: Sendable {
     // MARK: - Deriving and committing
 
     public static let connectionUnstableId = "safety.pumpConnectionUnstable"
+    /// How long after the unstable-connection alert is raised it isn't raised again.
+    public static let connectionUnstableQuietPeriod: TimeInterval = 4 * 3600
     /// One identifier for every missed-meal notice, as Loop uses one: a newer notice replaces the one showing.
     public static let missedMealId = "advice.missedMeal"
     public static let missedMealTitle = "Possible missed meal"

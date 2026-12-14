@@ -161,6 +161,56 @@ import faBolusCore
         #expect(await h.scheduler.held[AlertEngine.connectionUnstableId] == nil)
     }
 
+    /// Raised once, it isn't raised again for four hours: a link at the edge of range comes and goes all day.
+    @Test func connectionUnstableIsNotRaisedAgainWithinTheQuietPeriod() async {
+        let h = await Harness.launch()
+        await h.send(.connectionUnstable)
+        await h.send(.connectionRestored)
+        h.clock.advance(AlertEngine.connectionUnstableQuietPeriod - 60)
+        await h.send(.connectionUnstable)
+        #expect(await h.scheduler.held[AlertEngine.connectionUnstableId] == nil)
+        #expect(await h.scheduler.adds.map(\.identifier) == [AlertEngine.connectionUnstableId])
+        h.clock.advance(60)
+        await h.send(.connectionUnstable)
+        #expect(await h.scheduler.held[AlertEngine.connectionUnstableId] != nil)
+        #expect(
+            await h.scheduler.adds.map(\.identifier) == [
+                AlertEngine.connectionUnstableId, AlertEngine.connectionUnstableId
+            ])
+    }
+
+    /// The quiet period outlives a relaunch, which forgets only whether the link is unstable now.
+    @Test func theQuietPeriodSurvivesARelaunch() {
+        var engine = AlertEngine()
+        let t0 = TestClock().now
+        engine.handle(.pump(.connectionUnstable), now: t0)
+        let saved = engine.state
+        var next = AlertEngine(state: saved)
+        next.handle(
+            .launched(LedgerView(entries: [], unreadable: false), pumpPaired: true), now: t0.addingTimeInterval(600))
+        next.handle(.pump(.connectionUnstable), now: t0.addingTimeInterval(900))
+        #expect(!next.state.connectionUnstable)
+    }
+
+    /// With its switch off, nothing was shown, so no quiet period starts.
+    @Test func anUnstableReportWithTheSwitchOffStartsNoQuietPeriod() {
+        var policy = AlertPolicy()
+        policy.setOn(false, for: .pumpConnectionUnstable)
+        var engine = AlertEngine(policy: policy)
+        engine.handle(.pump(.connectionUnstable), now: TestClock().now)
+        #expect(engine.state.connectionUnstableRaisedAt == nil)
+    }
+
+    /// A new pump starts with no quiet period.
+    @Test func unpairingEndsTheQuietPeriod() {
+        var engine = AlertEngine()
+        let t0 = TestClock().now
+        engine.handle(.pump(.connectionUnstable), now: t0)
+        engine.handle(.unpaired, now: t0.addingTimeInterval(60))
+        engine.handle(.pump(.connectionUnstable), now: t0.addingTimeInterval(120))
+        #expect(engine.state.connectionUnstable)
+    }
+
     @Test func turningConnectionUnstableOffWithdrawsItAndOnPostsItAgain() async {
         let h = await Harness.launch()
         await h.send(.connectionUnstable)

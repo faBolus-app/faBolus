@@ -19,7 +19,7 @@ let package = Package(
         .package(path: "../faBolusCore"),
         .package(path: "../HistoryStore"),
         .package(
-            url: "https://github.com/faBolus-app/TandemKit.git", exact: "0.16.1")
+            url: "https://github.com/faBolus-app/TandemKit.git", exact: "0.17.0")
     ],
     targets: [
         .target(

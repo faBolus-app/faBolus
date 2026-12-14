@@ -32,7 +32,7 @@ notifications are and aren't.
 | --- | --- |
 | **Bolus result** | A bolus finished, stopped, was refused, or its outcome is unknown. Can't be turned off. |
 | **Pump disconnected** | The pump stayed out of reach for the delay you choose (immediately up to 30 minutes, or never), with reminders 15 and 30 minutes after the drop. |
-| **Connection unstable** | The pump keeps dropping the link. |
+| **Connection unstable** | The pump connected and dropped the link three times in a row without it holding. Being out of range doesn't count: that's **Pump disconnected**. Shown at most once every 4 hours. |
 | **Urgent low (backup CGM)** | The [backup CGM](../setup/cgm.md) reads an urgent low while the pump's glucose is down. |
 | **Pump alerts & alarms** | The pump raised an alarm, alert, reminder or malfunction. |
 | **CGM alerts & errors** | The pump raised a CGM alert. |
