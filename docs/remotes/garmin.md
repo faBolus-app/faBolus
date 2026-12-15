@@ -37,9 +37,14 @@ Bolusing from the watch is **off** until you turn on **Allow bolusing from the w
 <li>Tap <strong>Deliver</strong>, then tap <strong>1 → 2 → 3</strong> in order. A wrong tap starts over.</li>
 </ol>
 
-The phone then checks the request and delivers it, or refuses it and says why. The watch shows the
-outcome: **Delivering…**, **Delivered**, **Stopped**, **Pump refused**, **Not delivered** or
-**Outcome unknown**.
+The phone then checks the request and delivers it, or refuses it and says why. Once the request reaches
+the phone, the watch goes back to the bolus screen. The line over the bolus button says what the bolus is
+doing, with its dose (**Sending 2.00 U**, **Starting 2.00 U**, **Delivering 2.00 U**), and the reading's
+age moves above the glucose number meanwhile. The button is **Cancel** until the bolus ends, then
+**Bolus** again; the line says how it ended (**Delivered 2.00 U**, **Stopped · 0.40 U delivered**) for a
+minute. If the phone refuses the request, asks you to confirm something, or the watch can't tell what
+happened (**Outcome unknown**, **No answer**), the request's screen comes back with a buzz, with the
+reason and, for a question, **Go on**.
 
 What the phone checks:
 
@@ -50,7 +55,8 @@ What the phone checks:
 - your remote bolus size limit, if you set one, and the pump's own limits;
 - everything the phone's own bolus checks, such as no unknown outcome waiting.
 
-While a bolus delivers, the watch offers **Cancel**. A cancel is never refused.
+While a bolus delivers, the watch offers **Cancel**. A cancel is never refused. If the pump hasn't
+stopped the bolus 5 seconds after Cancel, the button says **Not stopped yet. Use the pump**.
 
 If the phone isn't reachable, the watch says **Phone not connected. Nothing was sent.** If the phone
 doesn't answer after a request went out, it says **No answer from the phone. Check the pump before dosing
