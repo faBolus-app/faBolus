@@ -101,8 +101,8 @@ Changes reach the watch at once if it's connected, or the next time it connects.
 
 The watch's messages can stop reaching the phone while the phone's still reach the watch (it happened
 after installing the watch app over USB, until the watch was restarted). The watch notices when the phone
-doesn't answer what it always answers, holds its bolus button with "Phone can't hear watch. Restart watch.",
-and says to restart the watch under a bolus on its way. **Say when the phone can't hear the watch** off
+doesn't answer what it always answers, holds its bolus button with "Restart watch: phone can't hear", and
+says the same on the Cancel button of a bolus on its way. **Say when the phone can't hear the watch** off
 turns that notice and the hold off. A watch app older than this setting always shows it.
 
 ## Hue lights
