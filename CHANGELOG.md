@@ -13,8 +13,9 @@ experimental and demonstration use.
 - Alerts that repeat until acknowledged, for a pump without its own screen: pump alarms, malfunctions and
   the backup urgent low sound as an alarm through silent mode (a Critical Alert in a build with Apple's
   entitlement, else an iOS alarm on iOS 26 and later, else a sound the app plays while it runs), and pump
-  and CGM alerts and an unknown bolus outcome repeat every 5 minutes (or 2 or 10, your choice in Settings →
-  Notifications → Repeat every), until you tap or swipe the
+  and CGM alerts and an unknown bolus outcome repeat every 5 minutes (or 2, 10 or 30, or not at all, your
+  choice in Settings → Notifications → Repeat every; with Don't repeat an alarm rings once and an unknown
+  bolus outcome still repeats every 5 minutes until it's settled or cleared), until you tap or swipe the
   notification, stop the alarm or acknowledge it in the Alerts tab. Each kind's repeat and each alarm sound
   can be turned down or off. No pump uses it yet: a t:slim sounds its own alarms, so its alerts still come
   once. Settings → Notifications → Permissions shows notifications, Time Sensitive, Critical Alerts and

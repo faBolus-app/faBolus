@@ -64,7 +64,7 @@ bolus calculator settings after **15 minutes**.
 notification, all on by default, and a delay for **Pump disconnected**. The bolus result has no switch and
 always comes. **Permissions** shows what iOS allows (see [Permissions](../operate/alerts.md#permissions)). For a
 pump without its own screen, **Repeat until acknowledged** and **Alarm sounds** set how alerts repeat, how
-often (every 2, 5 or 10 minutes, 5 by default) and what sounds an alarm (see
+often (every 2, 5, 10 or 30 minutes, 5 by default, or not at all) and what sounds an alarm (see
 [Alerts that repeat until acknowledged](../operate/alerts.md#alerts-that-repeat-until-acknowledged)). See
 [Alerts and notifications](../operate/alerts.md#notifications).
 

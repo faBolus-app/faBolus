@@ -187,7 +187,8 @@ import faBolusCore
         #expect(AlertPolicy().repeatInterval == .fiveMinutes)
         let alertRepeat = AlertEngine.repeatIdentifier(AlertEngine.pumpAlertIdentifier(Self.alert))
         let cases: [(AlertPolicy.RepeatInterval?, TimeInterval)] = [
-            (nil, 5 * 60), (.twoMinutes, 2 * 60), (.fiveMinutes, 5 * 60), (.tenMinutes, 10 * 60)
+            (nil, 5 * 60), (.twoMinutes, 2 * 60), (.fiveMinutes, 5 * 60), (.tenMinutes, 10 * 60),
+            (.thirtyMinutes, 30 * 60)
         ]
         for (interval, spacing) in cases {
             var policy = AlertPolicy()
@@ -203,6 +204,62 @@ import faBolusCore
             let sounding = try #require(await h.alarms?.started.first { $0.identifier == Self.alarmRepeat })
             #expect(sounding.channel == .sound && sounding.repeatInterval == spacing)
         }
+    }
+
+    /// Don't repeat: each alert posts once and isn't posted again, on every channel. A Critical Alert rings
+    /// as its one notification; an iOS alarm rings once, until stopped; the app's own sound plays one burst.
+    /// The alert can still be acknowledged in the app, and acknowledging stops a ringing alarm.
+    @Test func dontRepeatPostsOnceOnEveryChannel() async throws {
+        var policy = AlertPolicy()
+        policy.repeatInterval = .never
+        let alertId = AlertEngine.pumpAlertIdentifier(Self.alert)
+        let cases: [(NotificationPermission.Setting, NotificationPermission.Alarms, Bool, AlarmChannel?)] = [
+            (.enabled, .authorized, true, .criticalAlert),
+            (.notSupported, .authorized, true, .alarm),
+            (.notSupported, .denied, true, .sound),
+            (.notSupported, .denied, false, nil)
+        ]
+        for (critical, alarms, sound, channel) in cases {
+            let h = await launch(critical: critical, alarms: alarms, sound: sound, policy: policy)
+            await h.send(.alertsChanged([Self.alarm, Self.alert]))
+            let held = await h.scheduler.held
+            #expect(Set(held.keys) == [Self.alarmId, alertId], "one notification each, no repeat: \(channel as Any)")
+            #expect(held[Self.alarmId]?.channel == channel)
+            let started = await h.alarms?.started ?? []
+            switch channel {
+            case .alarm?, .sound?:
+                #expect(started.map(\.identifier) == [Self.alarmRepeat])
+                #expect(started.first?.repeatInterval == nil, "rings once")
+            case .criticalAlert?, nil:
+                #expect(started.isEmpty)
+            }
+            let active = await h.coordinator.snapshot.active
+            #expect(
+                active.filter(\.repeatsUntilAcknowledged).map(\.identifier).sorted() == [Self.alarmId, alertId].sorted()
+            )
+            // Nothing comes back on a later tick, and acknowledging stops what rings.
+            await h.coordinator.tick()
+            #expect(Set(await h.scheduler.held.keys) == [Self.alarmId, alertId])
+            await h.coordinator.acknowledge(Self.alarmId)
+            #expect(await h.alarms?.sounding.isEmpty == true)
+        }
+    }
+
+    /// An unknown bolus outcome still repeats under Don't repeat, every 5 minutes: it blocks the next bolus,
+    /// and nothing silences it. Its own row is how the user stops it.
+    @Test func anUnknownOutcomeStillRepeatsUnderDontRepeat() async throws {
+        var policy = AlertPolicy()
+        policy.repeatInterval = .never
+        let h = await launch(policy: policy)
+        let request = Fixtures.request()
+        let key = request.ledgerKey
+        let repeatId = AlertEngine.repeatIdentifier(AlertEngine.bolusIdentifier(key))
+        _ = try await h.ledger.begin(request, now: h.clock.now)
+        _ = try await h.ledger.markAccepted(key, bolusId: 7, pumpKey: "pump", pumpClock: 100, now: h.clock.now)
+        await h.send(.bolusOutcome(key, .accepted))
+        _ = try await h.ledger.markUnknown(key, now: h.clock.now)
+        await h.send(.bolusOutcome(key, .unknown(since: h.clock.now)))
+        #expect(await h.scheduler.held[repeatId]?.repeatInterval == TimeInterval(5 * 60))
     }
 
     /// A repeat already sounding keeps its spacing when the interval changes, as it keeps its channel and
@@ -319,6 +376,18 @@ import faBolusCore
         await h.alarms?.clear()
         let again = await h.relaunch()
         #expect(await again.alarms?.started.map(\.identifier) == [Self.alarmRepeat])
+    }
+
+    /// Under Don't repeat the app's sound plays its one burst and doesn't come back, a relaunch included.
+    @Test func aSoundThatPlaysOnceDoesntStartAgainAfterARelaunch() async {
+        var policy = AlertPolicy()
+        policy.repeatInterval = .never
+        let h = await launch(alarms: .denied, policy: policy)
+        await h.send(.alertsChanged([Self.alarm]))
+        #expect(await h.alarms?.started.map(\.identifier) == [Self.alarmRepeat])
+        await h.alarms?.clear()
+        let again = await h.relaunch()
+        #expect(await again.alarms?.started.isEmpty == true)
     }
 
     /// Forgetting the pump forgets its ceiling.

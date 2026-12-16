@@ -77,7 +77,7 @@ alert once and uses no alarm or Critical Alert.
 
 A pump without a screen of its own (a Mobi, once faBolus supports one) can't sound its alarms where you
 see them, so the phone does. For such a pump, faBolus repeats an alert (every 5 minutes unless you
-choose 2 or 10) until you acknowledge it, and sounds the most serious ones as an alarm through silent mode and Focus. A t:slim
+choose otherwise) until you acknowledge it, and sounds the most serious ones as an alarm through silent mode and Focus. A t:slim
 never gets either: these settings don't appear for it.
 
 | Alert | What it does |
@@ -108,9 +108,15 @@ hold.
 In **Settings → Notifications**, for such a pump:
 
 - **Repeat until acknowledged** sets each kind to **Alarm**, **Repeat** or **Once**, and **Repeat every**
-  sets how often a repeating alert comes again: 2, 5 (the default) or 10 minutes. The app's own alarm
-  sound plays its 30-second burst at each repeat. An alert already repeating keeps its interval until
-  it's acknowledged; the next one uses the new interval.
+  sets how often a repeating alert comes again: 2, 5 (the default), 10 or 30 minutes, or **Don't
+  repeat**. The app's own alarm sound plays its 30-second burst at each repeat. An alert already
+  repeating keeps its interval until it's acknowledged; the next one uses the new interval.
+- **Don't repeat** sends each alert once. An alarm still rings once: a Critical Alert or an iOS alarm
+  rings until you stop it, and the app's own sound plays one 30-second burst. Nothing comes back, so an
+  alarm you miss or don't acknowledge isn't sounded again, and the pump has no screen to show it. You
+  can still acknowledge it in the **Alerts** tab. A bolus whose outcome is unknown still repeats every 5
+  minutes until it's settled or cleared, since it blocks the next bolus; set **Bolus result** to
+  **Once** to stop that too.
 - **Alarm sounds** turns each of the three on or off. Turning one off moves alarms to the next; an alarm
   already sounding moves at once.
 

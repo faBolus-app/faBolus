@@ -574,7 +574,7 @@ public struct AlertEngine: Sendable {
                 repeating.escalation = decision.escalation ?? escalation
                 repeating.channel = decision.channel
                 repeating.repeatsFor = id
-                repeating.repeatInterval = policy.repeatInterval.seconds
+                repeating.repeatInterval = policy.repeatSeconds(for: category)
                 out[repeatId] = repeating
             }
         }
@@ -856,9 +856,12 @@ extension AlertEngine {
 
     /// Forget the repeats sounding with the app's own sound: that sound ended with the process that played
     /// it, so the next run posts them again and a new player starts. An iOS alarm or a Critical Alert lives
-    /// in the system and is left as it is.
-    mutating func forgetSoundsOfAnEarlierProcess() {
-        for (id, request) in state.posted where request.repeatsFor != nil && request.channel == .sound {
+    /// in the system and is left as it is, and so is a sound set to play once that was due: its burst played.
+    mutating func forgetSoundsOfAnEarlierProcess(now: Date) {
+        for (id, request) in state.posted
+        where request.repeatsFor != nil && request.channel == .sound
+            && (request.repeatInterval != nil || !request.hasFired(by: now))
+        {
             state.posted[id] = nil
         }
     }

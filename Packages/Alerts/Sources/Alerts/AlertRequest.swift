@@ -17,7 +17,9 @@ public struct AlertRequest: Sendable, Hashable, Codable {
     /// repeats. It re-alerts every `repeatInterval` and carries the alarm, so acknowledging withdraws it and
     /// stops both, while the notification it repeats stays in the list.
     public var repeatsFor: String?
-    /// How often it re-alerts, for a request that repeats another.
+    /// How often it re-alerts, for a request that repeats another. `nil` on one is the user's "Don't repeat":
+    /// it posts no notification of its own, an alarm it carries rings once, and it stays held so the alert
+    /// can still be acknowledged.
     public var repeatInterval: TimeInterval?
     public var title: String
     public var body: String

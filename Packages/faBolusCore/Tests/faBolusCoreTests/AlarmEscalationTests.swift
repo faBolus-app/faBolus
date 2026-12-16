@@ -133,6 +133,19 @@ import Testing
         #expect(decide(.bolusReconciliation, .warning, policy: policy).escalation == .repeat)
     }
 
+    /// Don't repeat makes every repeating category come once, but the bolus result, which nothing silences,
+    /// keeps repeating at the standard interval; the other intervals apply to every category alike.
+    @Test func dontRepeatSparesTheBolusResult() {
+        var policy = AlertPolicy()
+        policy.repeatInterval = .never
+        for c in C.allCases where c.canEscalate && c.canBeTurnedOff {
+            #expect(policy.repeatSeconds(for: c) == nil, "\(c.rawValue)")
+        }
+        #expect(policy.repeatSeconds(for: .bolusReconciliation) == TimeInterval(5 * 60))
+        policy.repeatInterval = .thirtyMinutes
+        for c in C.allCases where c.canEscalate { #expect(policy.repeatSeconds(for: c) == TimeInterval(30 * 60)) }
+    }
+
     @Test func settingsRoundTripAndDecodeTolerantly() throws {
         var policy = AlertPolicy()
         policy.allAlertsOff = true
@@ -163,7 +176,7 @@ import Testing
             #expect(
                 try JSONDecoder().decode(AlertPolicy.self, from: JSONEncoder().encode(p)).repeatInterval == interval)
         }
-        #expect(AlertPolicy.RepeatInterval.allCases.map(\.seconds) == [120, 300, 600])
+        #expect(AlertPolicy.RepeatInterval.allCases.map(\.seconds) == [120, 300, 600, 1800, nil])
         // Setting a limit back to as-far-as-it-asks stores nothing, so the default policy compares equal.
         var reset = AlertPolicy()
         reset.setEscalationLimit(.none, for: .pumpAlert)

@@ -406,6 +406,13 @@ import faBolusCore
             "notifications-alarms-allOff",
             NavigationStack { NotificationSettingsView(model: model, policy: allOffTwoMinutes, ceiling: .critical) },
             height: 3000)
+        // Don't repeat: the footer says what the user gives up.
+        var once = AlertPolicy()
+        once.repeatInterval = .never
+        check(
+            "notifications-alarms-dontRepeat",
+            NavigationStack { NotificationSettingsView(model: model, policy: once, ceiling: .critical) },
+            height: 3000)
         let noEntitlement = NotificationPermission(
             authorization: .authorized, alerts: .enabled, timeSensitive: .enabled, criticalAlerts: .notSupported,
             alarms: .notDetermined, inAppSound: true)

@@ -134,9 +134,7 @@ struct NotificationSettingsView: View {
         } header: {
             Text("Repeat until acknowledged")
         } footer: {
-            Text(
-                "Your pump has no screen to sound its alarms, so faBolus repeats them at the interval you choose until you tap or swipe the notification, stop the alarm, or acknowledge it in the app. An alert already repeating keeps its interval until it’s acknowledged. Alarm also sounds through silent mode: pump alarms, malfunctions and the urgent low. Pump and CGM alerts and an unknown bolus outcome repeat; reminders come once. Once comes once, like any notification."
-            )
+            Text(repeatFooter)
         }
     }
 
@@ -222,6 +220,14 @@ struct NotificationSettingsView: View {
         }
     }
 
+    private var repeatFooter: String {
+        let base =
+            "Your pump has no screen to sound its alarms, so faBolus repeats them at the interval you choose until you tap or swipe the notification, stop the alarm, or acknowledge it in the app. An alert already repeating keeps its interval until it’s acknowledged. Alarm also sounds through silent mode: pump alarms, malfunctions and the urgent low. Pump and CGM alerts and an unknown bolus outcome repeat; reminders come once. Once comes once, like any notification."
+        guard policy.repeatInterval == .never else { return base }
+        return base
+            + "\n\nWith Don’t repeat, each alert comes once and an alarm rings once until you stop it. An alarm or alert you miss, or don’t acknowledge, doesn’t come back, and your pump has no screen to show it. A bolus whose outcome is unknown still repeats, every 5 minutes, until it’s settled or cleared; set Bolus result to Once to stop that too."
+    }
+
     private var interval: Binding<AlertPolicy.RepeatInterval> {
         Binding(
             get: { policy.repeatInterval },
@@ -236,6 +242,8 @@ struct NotificationSettingsView: View {
         case .twoMinutes: return "2 min"
         case .fiveMinutes: return "5 min"
         case .tenMinutes: return "10 min"
+        case .thirtyMinutes: return "30 min"
+        case .never: return "Don’t repeat"
         }
     }
 

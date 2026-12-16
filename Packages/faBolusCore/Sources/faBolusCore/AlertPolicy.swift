@@ -30,16 +30,20 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         public static let standard: PumpDisconnectDelay = .fifteenMinutes
     }
 
-    /// How often an alert that repeats until acknowledged comes again (owner decision 2026-12-16). iOS repeats
-    /// a notification no more often than once a minute, so every choice is above that.
+    /// How often an alert that repeats until acknowledged comes again, or `never` for once (owner decisions
+    /// 2026-12-16). iOS repeats a notification no more often than once a minute, so every interval is above that.
     public enum RepeatInterval: String, Sendable, Hashable, Codable, CaseIterable {
-        case twoMinutes, fiveMinutes, tenMinutes
+        case twoMinutes, fiveMinutes, tenMinutes, thirtyMinutes, never
 
-        public var seconds: TimeInterval {
+        /// The spacing in seconds, or `nil` for `never`: the alert comes once, an alarm rings once until
+        /// stopped, and nothing brings back one left unacknowledged.
+        public var seconds: TimeInterval? {
             switch self {
             case .twoMinutes: return 2 * 60
             case .fiveMinutes: return 5 * 60
             case .tenMinutes: return 10 * 60
+            case .thirtyMinutes: return 30 * 60
+            case .never: return nil
             }
         }
 
@@ -58,7 +62,7 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
     /// still posts (`notifies`). The app still shows everything, and an unknown bolus outcome still blocks
     /// the next bolus and shows its banner.
     public var allAlertsOff = false
-    /// How often an alert that repeats until acknowledged comes again.
+    /// How often an alert that repeats until acknowledged comes again. Read it through `repeatSeconds(for:)`.
     public var repeatInterval: RepeatInterval = .standard
     /// How far the user lets each category push past one notification; absent is as far as it asks.
     private var escalationLimits: [NotificationBroker.Category: AlertEscalation] = [:]
@@ -136,6 +140,15 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
 
     public mutating func setEscalationLimit(_ limit: AlertEscalation, for category: NotificationBroker.Category) {
         escalationLimits[category] = limit == .critical ? nil : limit
+    }
+
+    /// How often `category` comes again while it repeats until acknowledged, or `nil` for once. The bolus
+    /// result, which nothing silences, keeps repeating under `never`, at the standard interval: an unknown
+    /// outcome blocks the next bolus and a dose given blind could be a double dose, so one notice that's
+    /// missed shouldn't be all. Its own row ("Once") is how the user stops it repeating.
+    public func repeatSeconds(for category: NotificationBroker.Category) -> TimeInterval? {
+        if repeatInterval == .never && !category.canBeTurnedOff { return RepeatInterval.standard.seconds }
+        return repeatInterval.seconds
     }
 
     /// Whether an alarm may sound on `channel`. All are on until the user turns one off.
