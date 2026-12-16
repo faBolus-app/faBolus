@@ -574,7 +574,7 @@ public struct AlertEngine: Sendable {
                 repeating.escalation = decision.escalation ?? escalation
                 repeating.channel = decision.channel
                 repeating.repeatsFor = id
-                repeating.repeatInterval = Self.repeatInterval
+                repeating.repeatInterval = policy.repeatSeconds(for: category)
                 out[repeatId] = repeating
             }
         }
@@ -662,10 +662,6 @@ public struct AlertEngine: Sendable {
                 title: title, body: body)
         ]
     }
-
-    /// How often an alert that repeats until acknowledged re-alerts. iOS repeats a notification no more
-    /// often than once a minute.
-    public static let repeatInterval: TimeInterval = 5 * 60
 
     /// The identifier of the request that repeats `identifier` until acknowledged.
     public static func repeatIdentifier(_ identifier: String) -> String { identifier + repeatSuffix }
@@ -860,9 +856,12 @@ extension AlertEngine {
 
     /// Forget the repeats sounding with the app's own sound: that sound ended with the process that played
     /// it, so the next run posts them again and a new player starts. An iOS alarm or a Critical Alert lives
-    /// in the system and is left as it is.
-    mutating func forgetSoundsOfAnEarlierProcess() {
-        for (id, request) in state.posted where request.repeatsFor != nil && request.channel == .sound {
+    /// in the system and is left as it is, and so is a sound set to play once that was due: its burst played.
+    mutating func forgetSoundsOfAnEarlierProcess(now: Date) {
+        for (id, request) in state.posted
+        where request.repeatsFor != nil && request.channel == .sound
+            && (request.repeatInterval != nil || !request.hasFired(by: now))
+        {
             state.posted[id] = nil
         }
     }

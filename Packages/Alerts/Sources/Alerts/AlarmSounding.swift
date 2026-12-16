@@ -56,6 +56,11 @@ public struct AlarmingScheduler: NotificationScheduling {
         } else if request.repeatsFor != nil {
             await alarms.stop(identifiers: [request.identifier])
         }
+        // A repeat set not to repeat has no notification of its own: the one it repeats has already come.
+        if request.repeatsFor != nil, request.repeatInterval == nil {
+            await notifications.remove(identifiers: [request.identifier])
+            return
+        }
         try await notifications.add(request, now: now)
     }
 
@@ -185,7 +190,7 @@ final class AlarmPlayer {
         // An alarm iOS no longer allows (permission withdrawn since the alert was judged), or one it refused
         // to schedule, sounds in the app rather than not at all.
         sounding.insert(request.identifier)
-        sound.play(every: request.repeatInterval ?? AlertEngine.repeatInterval, from: request.fireDate ?? now)
+        sound.play(every: request.repeatInterval, from: request.fireDate ?? now)
     }
 
     func stop(identifiers: [String]) async {
@@ -266,7 +271,7 @@ public enum AlarmStopIntents {
 
 /// The app's own alarm sound, for a build or phone where neither a Critical Alert nor an iOS alarm is
 /// allowed. It plays through the mute switch and Focus, at the phone's volume, only while iOS lets the app
-/// run: a burst with vibration, again every repeat until stopped.
+/// run: a burst with vibration, again every repeat until stopped, or once when it doesn't repeat.
 @MainActor
 final class InAppAlarmSound {
     /// How long each burst lasts.
@@ -278,13 +283,17 @@ final class InAppAlarmSound {
     private var player: AVAudioPlayer?
     /// When the running loop started (or starts) sounding.
     private var startsAt: Date?
+    /// The running loop's spacing; `nil` while it plays its one burst.
+    private var interval: TimeInterval?
 
-    /// Sounds from `start`, then every `interval`. One already due by then keeps going as it is, so a later
-    /// alarm never holds back one already ringing.
-    func play(every interval: TimeInterval, from start: Date) {
-        if task != nil, let startsAt, startsAt <= start { return }
+    /// Sounds from `start`, then every `interval`, or once with none. One already due by then keeps going as
+    /// it is, so a later alarm never holds back one already ringing.
+    func play(every interval: TimeInterval?, from start: Date) {
+        // A loop that plays once doesn't stand in for one that repeats: the repeating one takes over.
+        if task != nil, let startsAt, startsAt <= start, self.interval != nil || interval == nil { return }
         stop()
         startsAt = start
+        self.interval = interval
         task = Task { [weak self] in
             let wait = start.timeIntervalSinceNow
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
@@ -297,8 +306,12 @@ final class InAppAlarmSound {
                     elapsed += Self.vibrationInterval
                 }
                 self?.stopPlayer()
+                guard let interval else { break }
                 try? await Task.sleep(for: .seconds(max(0, interval - Self.burst)))
             }
+            // Its one burst played: nothing is ringing, so the next alarm starts its own. A cancelled loop was
+            // already cleared by `stop`, and may have been replaced.
+            if !Task.isCancelled { self?.finished() }
         }
     }
 
@@ -306,7 +319,14 @@ final class InAppAlarmSound {
         task?.cancel()
         task = nil
         startsAt = nil
+        interval = nil
         stopPlayer()
+    }
+
+    private func finished() {
+        task = nil
+        startsAt = nil
+        interval = nil
     }
 
     private func startPlayer() {

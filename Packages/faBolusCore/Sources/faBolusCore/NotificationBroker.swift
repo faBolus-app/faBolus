@@ -163,7 +163,7 @@ public enum NotificationBroker {
         /// too, but it is advice the user asked for, not a safety alert.
         public var isSafetySet: Bool { level >= .timeSensitive && self != .bedtimeCheck }
 
-        /// Every category but the bolus result can be turned off.
+        /// Every category but the bolus result can be turned off, on its own or with all of faBolus's alerts.
         public var canBeTurnedOff: Bool { self != .bolusReconciliation }
 
         /// Whether the category ever becomes a notification. CGM loss is shown in the app only (owner
@@ -211,7 +211,7 @@ public enum NotificationBroker {
     // MARK: - Decision
 
     public enum SuppressionReason: String, Sendable, Hashable {
-        /// The user turned all of faBolus's alerts off.
+        /// The user turned all of faBolus's alerts off. Never the reason for the bolus result.
         case allAlertsOff
         /// The user turned the category off.
         case categoryOff
@@ -252,8 +252,9 @@ public enum NotificationBroker {
     }
 
     /// Whether a notification in `category` is posted, and how. A category that notifies and is on is
-    /// posted at its fixed level. Nothing else suppresses it: no count, snooze or rate limit. The bolus
-    /// result has no switch of its own; only turning all of faBolus's alerts off silences it.
+    /// posted at its fixed level. Nothing else suppresses it: no count, snooze or rate limit. Nothing
+    /// silences the bolus result, not even turning all of faBolus's alerts off: it answers the user's own
+    /// dose, and no other app can tell them how it ended.
     ///
     /// How hard it pushes past the first notification is the lowest of four: what the category asks for a
     /// message of `severity`, the pump's `ceiling` (`PumpCapabilities.maxAlertEscalation`, `.none` for a pump
@@ -270,7 +271,9 @@ public enum NotificationBroker {
         ceiling: AlertEscalation = .none, availability: AlarmAvailability = .none
     ) -> Decision {
         if !category.deliversAsNotification { return Decision(level: nil, escalation: nil, reason: .uiStateOnly) }
-        if policy.allAlertsOff { return Decision(level: nil, escalation: nil, reason: .allAlertsOff) }
+        if policy.allAlertsOff && category.canBeTurnedOff {
+            return Decision(level: nil, escalation: nil, reason: .allAlertsOff)
+        }
         if !policy.isOn(category) { return Decision(level: nil, escalation: nil, reason: .categoryOff) }
         let channel = alarmChannel(availability: availability, policy: policy)
         let iosAllows: AlertEscalation = channel == nil ? .repeat : .critical

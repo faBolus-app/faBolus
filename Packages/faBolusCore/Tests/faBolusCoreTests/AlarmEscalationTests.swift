@@ -110,18 +110,40 @@ import Testing
         #expect(policy.notifies(.pumpAlert))
         policy.allAlertsOff = true
         #expect(!policy.notifies(.pumpAlert) && policy.isOn(.pumpAlert))
+        #expect(policy.notifies(.bolusReconciliation), "all alerts off leaves the bolus result")
     }
 
-    /// Turning all alerts off silences everything, the bolus result included (the one category without a
-    /// switch of its own).
-    @Test func allAlertsOffSilencesEverything() {
+    /// Turning all alerts off silences everything but the bolus result, which answers the user's own dose and
+    /// can't come from another app: it posts as it would with alerts on, at its own level and repeat.
+    @Test func allAlertsOffSilencesEverythingButTheBolusResult() {
+        let on = AlertPolicy()
         var policy = AlertPolicy()
         policy.allAlertsOff = true
-        for c in C.allCases where c.deliversAsNotification {
+        for c in C.allCases where c.deliversAsNotification && c.canBeTurnedOff {
             let d = decide(c, policy: policy)
             #expect(!d.deliver && d.reason == .allAlertsOff, "\(c.rawValue)")
         }
-        #expect(policy.isOn(.bolusReconciliation), "the bolus result's own switch is still on")
+        for severity in AlertSeverity.allCases {
+            for quiet in [false, true] {
+                let off = decide(.bolusReconciliation, severity, policy: policy, quiet: quiet)
+                #expect(off.deliver && off == decide(.bolusReconciliation, severity, policy: on, quiet: quiet))
+            }
+        }
+        #expect(decide(.bolusReconciliation, .warning, policy: policy).level == .timeSensitive)
+        #expect(decide(.bolusReconciliation, .warning, policy: policy).escalation == .repeat)
+    }
+
+    /// Don't repeat makes every repeating category come once, but the bolus result, which nothing silences,
+    /// keeps repeating at the standard interval; the other intervals apply to every category alike.
+    @Test func dontRepeatSparesTheBolusResult() {
+        var policy = AlertPolicy()
+        policy.repeatInterval = .never
+        for c in C.allCases where c.canEscalate && c.canBeTurnedOff {
+            #expect(policy.repeatSeconds(for: c) == nil, "\(c.rawValue)")
+        }
+        #expect(policy.repeatSeconds(for: .bolusReconciliation) == TimeInterval(5 * 60))
+        policy.repeatInterval = .thirtyMinutes
+        for c in C.allCases where c.canEscalate { #expect(policy.repeatSeconds(for: c) == TimeInterval(30 * 60)) }
     }
 
     @Test func settingsRoundTripAndDecodeTolerantly() throws {
@@ -130,6 +152,7 @@ import Testing
         policy.setEscalationLimit(.repeat, for: .urgentLowGlucose)
         policy.setEscalationLimit(.none, for: .pumpAlert)
         policy.setChannel(.sound, on: false)
+        policy.repeatInterval = .tenMinutes
         let again = try JSONDecoder().decode(AlertPolicy.self, from: JSONEncoder().encode(policy))
         #expect(again == policy)
         // A limit for an unknown category or of an unknown level, and an unknown channel, are dropped.
@@ -141,6 +164,19 @@ import Testing
         #expect(decoded.escalationLimit(for: .pumpAlert) == .critical)
         #expect(!decoded.isChannelOn(.alarm) && decoded.isChannelOn(.sound))
         #expect(!decoded.allAlertsOff)
+        // A policy saved before the interval existed, or with one this build doesn't know, repeats every
+        // 5 minutes.
+        #expect(decoded.repeatInterval == .fiveMinutes)
+        let later = try JSONDecoder().decode(
+            AlertPolicy.self, from: #"{"repeatInterval":"thirtySeconds"}"#.data(using: .utf8)!)
+        #expect(later.repeatInterval == .fiveMinutes)
+        for interval in AlertPolicy.RepeatInterval.allCases {
+            var p = AlertPolicy()
+            p.repeatInterval = interval
+            #expect(
+                try JSONDecoder().decode(AlertPolicy.self, from: JSONEncoder().encode(p)).repeatInterval == interval)
+        }
+        #expect(AlertPolicy.RepeatInterval.allCases.map(\.seconds) == [120, 300, 600, 1800, nil])
         // Setting a limit back to as-far-as-it-asks stores nothing, so the default policy compares equal.
         var reset = AlertPolicy()
         reset.setEscalationLimit(.none, for: .pumpAlert)

@@ -3,9 +3,10 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// A switch for all of faBolus's alerts, then one per kind of notification, all on by default but the
-/// missed-meal advice. "Pump disconnected" is a delay instead, and the bolus result has no switch of its own.
-/// For a pump whose alarms the phone sounds, how far each kind repeats and which sounds an alarm may use.
+/// A switch for all of faBolus's alerts but the bolus result, then one per kind of notification, all on by
+/// default but the missed-meal advice. "Pump disconnected" is a delay instead, and the bolus result has no
+/// switch at all. For a pump whose alarms the phone sounds, how far each kind repeats, how often, and which
+/// sounds an alarm may use.
 struct NotificationSettingsView: View {
     @Bindable var model: AppModel
     @State private var policy: AlertPolicy
@@ -51,16 +52,14 @@ struct NotificationSettingsView: View {
             } footer: {
                 Text(
                     policy.allAlertsOff
-                        ? "faBolus sends no notification and sounds no alarm, not even for a bolus whose outcome is unknown, a pump alarm or an urgent low. The app still shows the pump’s status and alerts, and an unknown bolus outcome still blocks the next bolus until it’s settled; the watch shows no alerts."
-                        : "Turn off if another app (Dexcom’s, Tandem’s) already alerts you and you don’t want each alert twice."
+                        ? "faBolus sounds no alarm and sends no notification, not even for a pump alarm or an urgent low, except a bolus’s result: delivered, stopped early, or that it may not have been delivered. The app still shows the pump’s status and alerts, and an unknown bolus outcome still blocks the next bolus until it’s settled; the watch shows only bolus results."
+                        : "Turn off if another app (Dexcom’s, Tandem’s) already alerts you and you don’t want each alert twice. A bolus’s result still comes: no other app can tell you how your bolus ended."
                 )
             }
-            Group {
-                kindsSections
-                if ceiling > .none { repeatSection }
-                if ceiling == .critical { soundsSection }
-            }
-            .disabled(policy.allAlertsOff)
+            kindsSections.disabled(policy.allAlertsOff)
+            // Not greyed with all alerts off: the bolus result still repeats, at the interval chosen here.
+            if ceiling > .none { repeatSection }
+            if ceiling == .critical { soundsSection.disabled(policy.allAlertsOff) }
         }
         .navigationTitle("Notifications")
         .task {
@@ -89,7 +88,7 @@ struct NotificationSettingsView: View {
             LabeledContent("Bolus result", value: "Always on")
         } footer: {
             Text(
-                "A bolus's result, and the notice when its outcome is unknown, can't be turned off on their own, only with all of faBolus's alerts. Bolus results, pump disconnected, connection unstable, the backup urgent low and the bedtime check can break through Focus when iOS allows it."
+                "A bolus’s result, and the notice when its outcome is unknown, can’t be turned off, even with all of faBolus’s alerts. Bolus results, pump disconnected, connection unstable, the backup urgent low and the bedtime check can break through Focus when iOS allows it."
             )
         }
         Section {
@@ -126,14 +125,16 @@ struct NotificationSettingsView: View {
                         Text(label($0)).tag($0)
                     }
                 }
-                .disabled(!policy.isOn(category))
+                // With all alerts off only the bolus result still comes, so only its row stays live.
+                .disabled(!policy.notifies(category))
+            }
+            Picker("Repeat every", selection: interval) {
+                ForEach(AlertPolicy.RepeatInterval.allCases, id: \.self) { Text(label($0)).tag($0) }
             }
         } header: {
             Text("Repeat until acknowledged")
         } footer: {
-            Text(
-                "Your pump has no screen to sound its alarms, so faBolus repeats them every 5 minutes until you tap or swipe the notification, stop the alarm, or acknowledge it in the app. Alarm also sounds through silent mode: pump alarms, malfunctions and the urgent low. Pump and CGM alerts and an unknown bolus outcome repeat; reminders come once. Once comes once, like any notification."
-            )
+            Text(repeatFooter)
         }
     }
 
@@ -216,6 +217,33 @@ struct NotificationSettingsView: View {
         case .none: return "Once"
         case .repeat: return "Repeat"
         case .critical: return "Alarm"
+        }
+    }
+
+    private var repeatFooter: String {
+        let base =
+            "Your pump has no screen to sound its alarms, so faBolus repeats them at the interval you choose until you tap or swipe the notification, stop the alarm, or acknowledge it in the app. An alert already repeating keeps its interval until it’s acknowledged. Alarm also sounds through silent mode: pump alarms, malfunctions and the urgent low. Pump and CGM alerts and an unknown bolus outcome repeat; reminders come once. Once comes once, like any notification."
+        guard policy.repeatInterval == .never else { return base }
+        return base
+            + "\n\nWith Don’t repeat, each alert comes once and an alarm rings once until you stop it. An alarm or alert you miss, or don’t acknowledge, doesn’t come back, and your pump has no screen to show it. A bolus whose outcome is unknown still repeats, every 5 minutes, until it’s settled or cleared; set Bolus result to Once to stop that too."
+    }
+
+    private var interval: Binding<AlertPolicy.RepeatInterval> {
+        Binding(
+            get: { policy.repeatInterval },
+            set: {
+                policy.repeatInterval = $0
+                save()
+            })
+    }
+
+    private func label(_ interval: AlertPolicy.RepeatInterval) -> String {
+        switch interval {
+        case .twoMinutes: return "2 min"
+        case .fiveMinutes: return "5 min"
+        case .tenMinutes: return "10 min"
+        case .thirtyMinutes: return "30 min"
+        case .never: return "Don’t repeat"
         }
     }
 
