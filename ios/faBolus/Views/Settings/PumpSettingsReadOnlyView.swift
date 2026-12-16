@@ -33,6 +33,7 @@ struct PumpSettingsReadOnlyView: View {
             Section("Alerts and reminders") {
                 LabeledContent("Low insulin alert", value: display.lowInsulinAlert ?? PumpDisplay.unknown)
                 LabeledContent("Auto-Off", value: display.autoOff ?? PumpDisplay.unknown)
+                if let snooze = display.alertSnooze { LabeledContent("Alert snooze", value: snooze) }
                 LabeledContent("Sleep schedule", value: display.sleepSchedule ?? PumpDisplay.unknown)
             }
             Section {

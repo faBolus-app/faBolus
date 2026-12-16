@@ -9,7 +9,7 @@ public struct PumpReadPlan: Sendable, Hashable {
         /// t:connect's, for a t:slim.
         case tconnect
         /// Tandem's Mobi app's: no home-screen mirror, and reads for the malfunction (3), global settings
-        /// (24) and pumping-status (26) bits t:connect ignores.
+        /// (24), snooze (25) and pumping-status (26) bits t:connect ignores.
         case mobi
     }
 

@@ -220,6 +220,11 @@ public struct PumpDisplay: Sendable {
         return maxBolus.isKnown ? maxBolus.text : nil
     }
 
+    /// The pump's alert snooze ("Off", "20 min"), on a pump that reports it; a setting, shown while known.
+    public var alertSnooze: String? {
+        pump.alertSnooze.map { $0.value.enabled ? "\($0.value.minutes) min" : "Off" }
+    }
+
     /// The pump's max basal limit, shown while known at all (a setting).
     public var maxBasal: String? { pump.maxBasalUnitsPerHour.map { String(format: "%.2f U/hr", $0.value) } }
 

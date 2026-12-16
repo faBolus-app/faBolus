@@ -657,15 +657,15 @@ more.
 ## 52. The Mobi monitor's reads and what their fields mean
 
 - **The guess:** a Mobi is read as Tandem's Mobi app reads it, which no faBolus-driven Mobi has answered yet.
-  TempRateStatus (op 30) is its "TempRateStatusB", with the percent at byte 3 (jwoglom's driver reads it
-  there; TandemKit's reply doesn't name the byte yet). CurrentBasalStatus byte 8: bit 0 suspended by the
-  user, bit 1 a temp rate, bit 2 the algorithm. InsulinStatus byte 2 is the gauge's status (0 normal, 1 plus,
-  2 low, 3 empty), and "low" and "empty" come from it. Any nonzero charging byte is charging. The secondary
-  feature set's bit 9 turns the CGM status read to form C. faBolus adds reads the Mobi app's table doesn't
-  have: the basal status on a suspend or resume notice, the last bolus (form C) with the status reads and on
-  a bolus notice, and, until TandemKit has a PumpStatus message, the basal status, bolus status and load
-  status on the pumping-status bit (26). The snooze bit (25) reads nothing: the Mobi app reads op 116, which
-  pumpX2 reads as the saved G7 code, and TandemKit's Mobi policy refuses that op.
+  CurrentBasalStatus byte 8: bit 0 suspended by the user, bit 1 a temp rate, bit 2 the algorithm; the temp
+  rate's percent and end come from TempRateStatus. InsulinStatus byte 2 is the gauge's status (0 normal, 1
+  plus, 2 low, 3 empty), and "low" and "empty" come from it. Any nonzero charging byte is charging. The
+  secondary feature set's bit 9 turns the CGM status read to form C. PumpStatus (op 110) is read on its
+  notice bit (26), and a change in its delivering, basal, bolus, cartridge-installed or ready bits reads the
+  basal status, the bolus status and the load state, which faBolus shows from their own reads. The snooze
+  settings (op 116 on a Mobi) are read on bit 25 and once a connection; no real Mobi is on record answering
+  them. faBolus adds reads the Mobi app's table doesn't have: the basal status on a suspend or resume notice,
+  and the last bolus (form C) with the status reads and on a bolus notice.
 - **Where:** `Packages/faBolusCore/Sources/faBolusCore/PumpReadPlan.swift`,
   `Packages/PumpSession/Sources/PumpSession/PumpSession+Reads.swift` (`ReadGroup`, `NoticeReads`),
   `PumpReadings.swift`, `PumpSession+Monitor.swift`.
@@ -707,12 +707,11 @@ more.
 
 ## 55. The Mobi pairing steps
 
-- **The guess:** the manufacturer data's last byte is the pairing step (0x11 on the charging pad, 0x12 ready
-  for the code after the button is pressed twice), as real Mobis advertise it in jwoglom's field logs.
-  TandemKit reads the same byte's low nibble as its registration state and names 2 "registered", which
-  disagrees with the record; and TandemKit doesn't yet pass the byte on, so faBolus shows every step until it
-  does. The words follow Tandem's Mobi app's iOS flow (on the pad, pick it up and press its button twice,
-  the 6-digit code from inside the cartridge area) and say nothing more about the button.
+- **The guess:** the manufacturer data's type-and-state byte is the pairing step (0x11 on the charging pad,
+  0x12 ready for the code after the button is pressed twice), as real Mobis advertise it in jwoglom's field
+  logs; TandemKit decodes it and the session passes it on with each pump found. The words follow Tandem's
+  Mobi app's iOS flow (on the pad, pick it up and press its button twice, the 6-digit code from inside the
+  cartridge area) and say nothing more about the button.
 - **Where:** `Packages/faBolusCore/Sources/faBolusCore/PumpPairingStep.swift`, `PumpWording.swift`
   (`pairingSteps`, `pumpNotFoundHelp`), `ios/faBolus/Views/Pairing/PairingSheet.swift`.
 - **Risk:** pairing words only.

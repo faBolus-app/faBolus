@@ -402,6 +402,18 @@ public struct PumpTempRate: Sendable, Hashable, Codable {
     }
 }
 
+/// The pump's alert snooze setting, as a Mobi reports it (its snooze settings, op 116 on a Mobi).
+public struct PumpAlertSnooze: Sendable, Hashable, Codable {
+    public var enabled: Bool
+    /// The snooze's length, minutes (Tandem's Mobi app offers 10, 20 and 30).
+    public var minutes: Int
+
+    public init(enabled: Bool, minutes: Int) {
+        self.enabled = enabled
+        self.minutes = minutes
+    }
+}
+
 /// The pump's negotiated API version. Says nothing about the model: a t:slim X2 reports 4.0.
 public struct PumpAPIVersion: Sendable, Hashable, Codable, Comparable {
     public var major: Int
@@ -489,6 +501,8 @@ public struct PumpState: Sendable, Hashable, Codable {
     /// The pump's max bolus setting, units (GlobalMaxBolusSettings), on a pump whose read plan reads it.
     /// Display only: a dose takes the max bolus from the calculator's settings.
     public var maxBolusUnits: Observed<Double>?
+    /// The pump's alert snooze setting, on a pump whose plan reads it. Display only.
+    public var alertSnooze: Observed<PumpAlertSnooze>?
 
     /// - Parameter support: the models the build connects to and delivers to. One place gives it to the app
     ///   and the session alike (`PumpSession.support`), so an empty state never disagrees with the session's.
@@ -543,6 +557,7 @@ public struct PumpState: Sendable, Hashable, Codable {
         move(&tempRate)
         move(&pumpTime)
         move(&maxBolusUnits)
+        move(&alertSnooze)
         // Placed by the pump-clock anchor in the clock before the step, like the last bolus's times.
         if let rate = tempRate?.value, let ends = rate.endsAt {
             tempRate?.value = PumpTempRate(percent: rate.percent, endsAt: ends.addingTimeInterval(seconds))
@@ -564,7 +579,7 @@ public struct PumpState: Sendable, Hashable, Codable {
         case lastBolus, bolusCalculator, maxBasalUnitsPerHour, controlIQ, cartridge, cgmSessionActive, alerts
         case cgmHardwareInfo, cgmDisplay, statusIcons, insulinActionTimeLeft, cgmSessionTimes
         case insulinLowThresholdUnits, insulinPlus, cgmSession, pumpSettings, sleepSchedules, profile
-        case features, cartridgeGauge, tempRate, pumpTime, maxBolusUnits
+        case features, cartridgeGauge, tempRate, pumpTime, maxBolusUnits, alertSnooze
     }
 
     /// What the app does with this pump: its model (from the pairing) at the API version it reported, with

@@ -349,8 +349,7 @@ enum PumpReadings {
             guard plan.basal == .basalStatusFlags, m.cargo.count >= TempRateStatusResponse.props.size else {
                 return []
             }
-            // The percent is byte 3, which TandemKit's reply doesn't name yet (jwoglom's driver reads it there).
-            let percent = Int(m.cargo[3])
+            let percent = m.percentage
             let running = m.active && basal.flags.map { PumpBasalFlags($0.value).tempRate } != false
             let ends: Date? = {
                 guard m.startTimeRaw > 0, let anchor = context.anchor else { return nil }
@@ -437,6 +436,11 @@ enum PumpReadings {
             guard plan.recordsPumpClock else { return [] }
             state.pumpTime = observed(m.currentTime)
             return [.pumpTime]
+
+        case let m as SnoozeSettingsResponse:
+            guard plan.notices == .mobi, m.cargo.count >= SnoozeSettingsResponse.props.size else { return [] }
+            state.alertSnooze = observed(PumpAlertSnooze(enabled: m.enabled, minutes: m.minutes))
+            return [.alertSnooze]
 
         case let m as HighestAamResponse:
             guard plan.readsMalfunctionCode, m.cargo.count >= HighestAamResponse.props.size else { return [] }

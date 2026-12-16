@@ -98,11 +98,41 @@ import Testing
             .mobi, .globalPumpSettings, reads: [GlobalMaxBolusSettingsRequest.self, BasalLimitSettingsRequest.self])
     }
 
-    @Test func aPumpingStatusNoticeReadsTheDeliveryStatesOnlyOnAMobi() async {
+    @Test func aPumpingStatusNoticeReadsPumpStatusOnlyOnAMobi() async {
         await expectNotice(.tslim, .pumpingStatus, reads: [], notReads: [CurrentBolusStatusRequest.self])
-        await expectNotice(
-            .mobi, .pumpingStatus,
-            reads: [CurrentBasalStatusRequest.self, CurrentBolusStatusRequest.self, LoadStatusRequest.self])
+        await expectNotice(.mobi, .pumpingStatus, reads: [PumpStatusRequest.self])
+    }
+
+    /// A change in what PumpStatus says is delivering reads the states faBolus shows from their own reads.
+    @Test func aChangedPumpStatusReadsTheDeliveryStates() async {
+        // The status reads on connecting read PumpStatus, so the first notice is judged against them.
+        let rig = await heldRig(.mobi)
+        #expect(count(rig, PumpStatusRequest.self) >= 1)
+        let types: [any Message.Type] = [
+            CurrentBasalStatusRequest.self, CurrentBolusStatusRequest.self, LoadStatusRequest.self
+        ]
+        let before = types.map { rig.pump.arrivals(of: $0).count }
+        // Nothing changed: PumpStatus alone.
+        rig.transport.qualifyingEvents(.pumpingStatus)
+        await rig.settle()
+        #expect(types.map { rig.pump.arrivals(of: $0).count } == before)
+        // Suspended: the basal status, the bolus status and the load state follow.
+        rig.pump.suspended = true
+        rig.transport.qualifyingEvents(.pumpingStatus)
+        await rig.settle()
+        for (type, was) in zip(types, before) {
+            #expect(rig.pump.arrivals(of: type).count == was + 1, "\(type)")
+        }
+        #expect(await rig.session.state.basalDeliveryState?.value == .suspended)
+    }
+
+    @Test func aSnoozeNoticeReadsTheSnoozeSettingsOnlyOnAMobi() async {
+        await expectNotice(.tslim, .snoozeStatus, reads: [], notReads: [SnoozeSettingsRequest.self])
+        let rig = await heldRig(.mobi)
+        rig.pump.snooze = (true, 20)
+        rig.transport.qualifyingEvents(.snoozeStatus)
+        await rig.settle()
+        #expect(await rig.session.state.alertSnooze?.value == PumpAlertSnooze(enabled: true, minutes: 20))
     }
 
     @Test func aMalfunctionNoticeReadsTheMalfunctionsOnBoth() async {
@@ -367,6 +397,33 @@ import Testing
     }
 
     // MARK: - Pairing
+
+    /// The step a Mobi advertises reaches the pairing screen with each sighting, and again when it changes.
+    @Test func aMobisAdvertisedPairingStepReachesThePairingScreen() async {
+        let rig = Rig(model: .mobi, paired: false)
+        rig.pump.pairingStep = .onChargingPad
+        await rig.start()
+        await rig.session.scanForPairing()
+        await rig.settle()
+        rig.pump.pairingStep = .readyForCode
+        await rig.settle()
+        let steps = await rig.events.compactMap { e -> PumpPairingStep? in
+            if case .pumpFound(_, _, .mobi, _, let step) = e { return step }
+            return nil
+        }
+        #expect(steps == [.onChargingPad, .readyForCode])
+        // A t:slim advertises none.
+        let tslim = Rig(model: .tslim, paired: false)
+        await tslim.start()
+        await tslim.session.scanForPairing()
+        await tslim.settle()
+        let tslimSteps = await tslim.events.compactMap { e -> PumpPairingStep?? in
+            if case .pumpFound(_, _, _, _, let step) = e { return step }
+            return nil
+        }
+        #expect(!tslimSteps.isEmpty)
+        #expect(tslimSteps.allSatisfy { $0 == nil })
+    }
 
     /// A wrong code: a Mobi drops the link at key confirmation, and the words for a pump with no screen say
     /// the code was wrong.

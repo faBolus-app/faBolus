@@ -202,6 +202,8 @@ public actor PumpSession {
     /// When the bolus status is read again after a bolus's expected end, on a pump that never replays a notice
     /// it raised while the link was down (`PumpReadPlan.bolusRereadAfterExpectedEnd`).
     var bolusEndReread: (bolusId: Int, at: Uptime)?
+    /// The last PumpStatus bitmask read on this connection, on a pump whose plan reads it.
+    var lastPumpStatus: UInt32?
 
     // Delivery
     var delivery: DeliveryInProgress?
@@ -410,7 +412,7 @@ public actor PumpSession {
             LastBolusStatusV2Request.self, CancelBolusRequest.self, BolusPermissionRequest.self,
             BolusPermissionReleaseRequest.self, InitiateBolusRequest.self, RemoteBgEntryRequest.self,
             RemoteCarbEntryRequest.self, CgmStatusV2Request.self, CGMStatusCRequest.self, TempRateStatusRequest.self,
-            HighestAamRequest.self, LastBolusStatusV3Request.self
+            HighestAamRequest.self, LastBolusStatusV3Request.self, PumpStatusRequest.self, SnoozeSettingsRequest.self
         ]
         for type in others { names[MessageKey(type)] = String(describing: type) }
         return names
@@ -655,6 +657,7 @@ public actor PumpSession {
             context: .init(receivedAt: now, anchor: anchor, plan: plan))
         emitReadings(changed)
         readAfterBasalFlags(message, plan: plan)
+        readAfterPumpStatus(message)
         readMalfunctionsAfterAClear()
         readMalfunctionCode(after: message, plan: plan)
         // t:connect reads TempRate when the home screen shows a temp rate: its percent is shown with it. Only
@@ -731,8 +734,12 @@ public actor PumpSession {
         case .phase(let phase):
             await phaseChanged(phase)
         case .discovered(let id, let name, let model, let rssi):
-            // TandemKit keeps the advertisement's pairing-step byte to itself for now, so none is passed on.
-            emit(.pumpFound(peripheralID: id, name: name, model: Self.model(model), rssi: rssi, pairingStep: nil))
+            // The step a Mobi advertises, which the link keeps with the pump it listed.
+            let step = await connection.state.pairingCandidates[id]?.advertisement.pairingStep
+            emit(
+                .pumpFound(
+                    peripheralID: id, name: name, model: Self.model(model), rssi: rssi,
+                    pairingStep: step.flatMap { PumpPairingStep(rawValue: $0.rawValue) }))
         case .paired(let credentials):
             await paired(credentials)
         case .ready(let identity):
@@ -886,6 +893,7 @@ public actor PumpSession {
     private func disconnected(_ reason: DisconnectReason) {
         identity = nil
         bolusEndReread = nil
+        lastPumpStatus = nil
         // The code is read again for a malfunction showing on the next connection.
         alertLists.highestAam = nil
         identityTrusted = false

@@ -57,10 +57,13 @@ enum ReadGroup: CaseIterable, Hashable {
             case .mobi:
                 // No home-screen mirror: Tandem's Mobi app never sends one. The suspended and temp-rate states
                 // come from the basal status's flags, so it is read here at the status pace, and the last
-                // bolus is read for the dashboard, which a pump with no screen shows nowhere else.
+                // bolus is read for the dashboard, which a pump with no screen shows nowhere else. PumpStatus too,
+                // as Tandem's Mobi app reads it on connecting and refreshing: the baseline its notice is judged
+                // against (`readAfterPumpStatus`).
                 return [
                     InsulinStatusRequest(), CurrentBatteryV2Request(), LoadStatusRequest(),
-                    MalfunctionStatusRequest(), CurrentBasalStatusRequest(), LastBolusStatusV3Request()
+                    MalfunctionStatusRequest(), CurrentBasalStatusRequest(), LastBolusStatusV3Request(),
+                    PumpStatusRequest()
                 ]
             }
         case .settings:
@@ -78,7 +81,11 @@ enum ReadGroup: CaseIterable, Hashable {
                 ]
             }
         case .userSettings:
-            return [PumpSettingsRequest(), ControlIQSleepScheduleRequest()]
+            switch plan.notices {
+            case .tconnect: return [PumpSettingsRequest(), ControlIQSleepScheduleRequest()]
+            // The snooze settings too, which a pump with no screen shows nowhere else.
+            case .mobi: return [PumpSettingsRequest(), ControlIQSleepScheduleRequest(), SnoozeSettingsRequest()]
+            }
         case .cgmHardware:
             // op-96: answered on P1 with no sensor. GetG6TransmitterHardwareInfo is never sent: it drew
             // op-77 and a dropped link on P1.
@@ -171,11 +178,11 @@ enum NoticeReads {
         // Global settings: the max bolus and the basal limit. Its localization read isn't sent: faBolus shows
         // nothing from it.
         (.globalPumpSettings, [GlobalMaxBolusSettingsRequest(), BasalLimitSettingsRequest()]),
-        // Tandem's Mobi app reads PumpStatus for this bit, which TandemKit has no message for yet; until it
-        // does, the states faBolus shows from the pumping status are read in its place.
-        (.pumpingStatus, [CurrentBasalStatusRequest(), CurrentBolusStatusRequest(), LoadStatusRequest()])
-        // The snooze bit (25): Tandem's Mobi app reads its snooze settings with op 116, which pumpX2 reads as
-        // the saved G7 code; TandemKit's Mobi policy refuses the op until a reply settles which it is.
+        // PumpStatus, as Tandem's Mobi app reads it; a change in what it says is delivering reads the states
+        // faBolus shows from their own reads (`readAfterPumpStatus`).
+        (.pumpingStatus, [PumpStatusRequest()]),
+        // The Mobi's snooze settings, read on its snooze bit as Tandem's Mobi app reads them.
+        (.snoozeStatus, [SnoozeSettingsRequest()])
     ]
     private static let alertBits: QualifyingEvent = [.alert, .alarm, .reminder, .cgmAlert, .malfunction]
     /// The notices after which history is synced: Mobi's (a bolus, basal, extended bolus, BG, CGM reading

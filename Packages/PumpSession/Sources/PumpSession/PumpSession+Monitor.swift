@@ -44,6 +44,26 @@ extension PumpSession {
         enqueue([read], priority: isSuspected(read) ? .probe : .status)
     }
 
+    /// PumpStatus says something else is delivering than the last reply did (basal, a bolus, therapy at all, the
+    /// cartridge): the states faBolus shows from their own reads are read again, the basal status, the bolus
+    /// status and the cartridge's load state. The first reply of a connection, from the status reads on
+    /// connecting, reads nothing more: the connection's own reads cover it.
+    func readAfterPumpStatus(_ message: any TandemMessages.Message) {
+        guard let m = message as? PumpStatusResponse, m.cargo.count >= PumpStatusResponse.props.size else { return }
+        let watched: UInt32 = 0b1100_0000_0110_0001  // bits 0, 5, 6, 14, 15
+        let before = lastPumpStatus
+        lastPumpStatus = m.bitmask
+        guard let before, before & watched != m.bitmask & watched else { return }
+        var reads: [any TandemMessages.Message] = [CurrentBasalStatusRequest(), LoadStatusRequest()]
+        if tracked == nil { reads.append(CurrentBolusStatusRequest()) }
+        for read in reads
+        where !queue.contains(where: { MessageKey($0.message) == MessageKey(read) })
+            && !restingAfterNoAnswer(read, now: uptime())
+        {
+            enqueue([read], priority: isSuspected(read) ? .probe : .status)
+        }
+    }
+
     /// A notification went from its list on a pump that reports twins: the malfunctions are read again at once,
     /// so its twin, still in the list read before, can't stand as a malfunction of the pump's own.
     func readMalfunctionsAfterAClear() {
