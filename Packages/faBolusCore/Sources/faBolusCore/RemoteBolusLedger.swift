@@ -15,22 +15,23 @@ public enum BolusBlock: Sendable, Hashable {
     /// on the pump.
     case unknownOutcome(since: Date)
 
-    public var userMessage: String {
+    /// The message, in the words for a pump with its own screen.
+    public var userMessage: String { userMessage(.ownScreen) }
+
+    /// The message, in `wording`'s words for the pump.
+    public func userMessage(_ wording: PumpWording) -> String {
         switch self {
         case .noDurableStore:
             return "Delivery is locked: no durable safety store is available on this device. Delivery stays "
                 + "disabled until a storage location can be created."
         case .ledgerUnreadable:
-            return "Delivery is locked: the safety ledger is unreadable. Check the pump/t:connect for any "
-                + "unconfirmed bolus before dosing again."
+            return wording.ledgerUnreadable
         case .outcomeNotSaved:
-            return "Delivery is locked: the last bolus outcome could not be saved. Check the pump/t:connect; "
-                + "delivery resumes once the safety ledger is written."
+            return wording.outcomeNotSaved
         case .bolusInProgress:
             return "A bolus is already being delivered — wait for it to finish before sending another."
         case .unknownOutcome:
-            return "The last bolus's outcome isn't confirmed yet. Bolusing resumes once the app reads it "
-                + "from the pump's history, or once you check the pump and confirm."
+            return wording.unknownOutcomeBlock
         }
     }
 }

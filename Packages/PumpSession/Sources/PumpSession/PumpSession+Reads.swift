@@ -198,12 +198,13 @@ extension PumpSession {
             bolusBlock: await ledger.block, freshness: freshness, now: clock())
     }
 
-    /// The phone's bolus screen opened. t:connect then sends UserInteraction at API 3.0 or later, which
-    /// resets the pump's inactivity timer. A signed write that changes no delivery, sent behind any dose
+    /// The phone's bolus screen opened. t:connect then sends UserInteraction (at API 3.0 or later, as the
+    /// capabilities say), which resets the pump's inactivity timer. A signed write that changes no delivery, sent behind any dose
     /// step and waited on by nothing. Not sent while this pump's class is suspected of rejecting it: a
     /// rejection can draw op-77 and drop the link just as a dose's input reads are about to go.
     public func bolusScreenOpened() async {
-        guard state.link.isConnected, identityTrusted, let api = identity?.apiVersion, api >= .v3 else { return }
+        guard state.link.isConnected, identityTrusted, connectionCapabilities?.sendsUserInteractionOnBolusScreen == true
+        else { return }
         let write = UserInteractionRequest()
         guard !isSuspected(write) else { return }
         _ = await exchange(write, allowing: .settings, priority: .user)
@@ -291,14 +292,11 @@ extension PumpSession {
         }
     }
 
-    /// The read sent for `read` on this pump: CGM status B in place of A from API 3.2, as t:connect does,
-    /// unless this pump's class is suspected of rejecting B or it is resting after going unanswered. At API
-    /// 4.1 or later t:connect reads form C on a pump with dynamic CGM warm-up; TandemKit has it, but faBolus
-    /// doesn't read it yet, so form A stays.
+    /// The read sent for `read` on this pump: CGM status B in place of A where the capabilities name B, unless
+    /// this pump's class is suspected of rejecting B or it is resting after going unanswered. Where they name
+    /// C, faBolus doesn't read it yet, so form A stays.
     func onThisPump(_ read: any TandemMessages.Message, now: Uptime) -> any TandemMessages.Message {
-        guard read is CGMStatusRequest, let api = identity?.apiVersion, api >= .v3_2,
-            api < ApiVersion(major: 4, minor: 1)
-        else { return read }
+        guard read is CGMStatusRequest, connectionCapabilities?.cgmStatusForm == .b else { return read }
         let b = CgmStatusV2Request()
         return isSuspected(b) || restingAfterNoAnswer(b, now: now) ? read : b
     }

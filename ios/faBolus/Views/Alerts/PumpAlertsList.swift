@@ -28,7 +28,7 @@ struct PumpAlertsList: View {
     var body: some View {
         VStack(spacing: 8) {
             if let readAge, !alerts.isEmpty {
-                Text("Read from the pump \(readAge). Check the pump for its current alerts.")
+                Text("Read from the pump \(readAge). \(model.pumpWording.checkCurrentAlerts)")
                     .font(.caption).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
             }
             ForEach(alerts, id: \.key) { alert in row(alert) }
@@ -51,7 +51,7 @@ struct PumpAlertsList: View {
                     Button("Try clearing from phone") { clear(alert) }
                         .font(.caption).buttonStyle(.borderless).disabled(clearing.contains(alert.key) || !canClear)
                 case .clearOnPump:
-                    Text(AlertClearOffer.clearOnPumpText).font(.caption).foregroundStyle(.secondary)
+                    Text(model.pumpWording.clearOnPump).font(.caption).foregroundStyle(.secondary)
                 }
                 if let message = messages[alert.key] { Text(message).font(.caption).foregroundStyle(.orange) }
             }
@@ -78,7 +78,7 @@ struct PumpAlertsList: View {
         messages[alert.key] = nil
         Task {
             let outcome = await model.dismiss(alert)
-            messages[alert.key] = AlertClearOffer.message(after: outcome)
+            messages[alert.key] = AlertClearOffer.message(after: outcome, wording: model.pumpWording)
             clearing.remove(alert.key)
         }
     }

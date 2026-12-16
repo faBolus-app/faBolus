@@ -18,7 +18,7 @@
 write grant (`send(_:allowing:)`) → a signed message, byte-verified against the pumpX2 oracle.
 
 ## Layout
-- `Packages/faBolusCore/`: `PumpState`, `Observed<T>`, `PumpModel`/`PumpCapabilities`, `BolusOutcome`,
+- `Packages/faBolusCore/`: `PumpState`, `Observed<T>`, `PumpModel`/`PumpCapabilities`/`PumpWording`, `BolusOutcome`,
   `DurableBolusLedger`, `DoseComposer`, `AccessPolicy`, `GlucoseArbiter`, `PumpAlert`.
 - `Packages/PumpSession/`: the pump's one owner; `PumpScript` is the scripted pump.
 - `Packages/Alerts/`: the notification pipeline.

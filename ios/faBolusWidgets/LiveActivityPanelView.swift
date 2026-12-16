@@ -377,7 +377,11 @@ struct AlertScreen: View {
             Spacer(minLength: 0)
             HStack {
                 if alert.canClear {
-                    PanelButton(screen: screen, action: .clearAlert) { Pill(text: "Clear on pump") }
+                    // The panel carries no pump, so the words are those for a pump with its own screen, the
+                    // only kind this build connects to.
+                    PanelButton(screen: screen, action: .clearAlert) {
+                        Pill(text: PumpWording.ownScreen.clearOnPumpLabel)
+                    }
                 }
                 if let note = alert.note {
                     Text(note).font(.caption).foregroundStyle(AppTheme.urgentHigh).lineLimit(1)

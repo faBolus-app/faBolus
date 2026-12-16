@@ -20,7 +20,7 @@ TandemKit (pinned)
 
 | Package | What it owns |
 | --- | --- |
-| `faBolusCore` | The domain types every other package is written against: `PumpState` (each value an `Observed<T>` with its measurement time), `PumpModel` and `PumpCapabilities`, `BolusOutcome` and the durable bolus ledger, `PumpAlert`, `GlucoseArbiter`, and the dose code: `DoseComposer` and `AccessPolicy`. No UI, no pump library. |
+| `faBolusCore` | The domain types every other package is written against: `PumpState` (each value an `Observed<T>` with its measurement time), `PumpModel`, `PumpCapabilities` (what the app does with the pump, derived from its model, API version and feature bits, so no gate asks which model it is) and `PumpWording` (every phrase that sends the user to the pump, from those capabilities), `BolusOutcome` and the durable bolus ledger, `PumpAlert`, `GlucoseArbiter`, and the dose code: `DoseComposer` and `AccessPolicy`. No UI, no pump library. |
 | `PumpSession` | The one owner of the pump. It runs TandemKit's link, keeps the pump's state, reads it on a priority queue, delivers boluses through the ledger, syncs and searches history, handles the pump's alerts and the remote-clear decision, and reports all of it as `PumpEvent`s. `PumpScript` is a scripted pump under the same session, for tests and the debug-only mock. |
 | `HistoryStore` | The pump history and logbook on the phone (SwiftData). |
 | `Alerts` | The alert pipeline: a pure engine turns the session's events, the ledger and the glucose state into the notifications that should be showing, and a coordinator posts and withdraws them, persisting what it owes the OS across a relaunch. It also gives the in-app banners and the alerts the watch mirrors. |

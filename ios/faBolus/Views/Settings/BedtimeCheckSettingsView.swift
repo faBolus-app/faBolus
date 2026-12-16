@@ -69,7 +69,7 @@ struct BedtimeCheckSettingsView: View {
                     Text("Nothing looks likely to alert before morning.")
                 } else {
                     ForEach(Array(report.issues.enumerated()), id: \.offset) { _, issue in
-                        Text(BedtimeWording().line(issue))
+                        Text(BedtimeWording(pump: model.pumpWording).line(issue))
                     }
                 }
             } header: {

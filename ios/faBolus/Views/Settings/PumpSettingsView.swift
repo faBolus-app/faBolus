@@ -18,7 +18,8 @@ struct PumpSettingsView: View {
                         LabeledContent("API", value: "\(api.major).\(api.minor)")
                     }
                     if let failure = model.linkFailure {
-                        Text(PumpMessages.text(failure)).font(.footnote).foregroundStyle(.orange)
+                        Text(PumpMessages.text(failure, wording: model.pumpWording)).font(.footnote)
+                            .foregroundStyle(.orange)
                     } else if let reason = model.lastDisconnect, model.pump.link != .connected {
                         Text(PumpMessages.text(reason)).font(.footnote).foregroundStyle(.secondary)
                     }
@@ -44,7 +45,8 @@ struct PumpSettingsView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(
-                "faBolus disconnects and removes the pairing and the logbook. To use the pump again you pair with a new code. A bolus whose outcome is unknown still has to be confirmed on the pump."
+                "faBolus disconnects and removes the pairing and the logbook. \(model.pumpWording.pairingAgain) "
+                    + model.pumpWording.unknownOutcomeOutlivesForgetting
             )
         }
     }

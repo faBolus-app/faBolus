@@ -25,7 +25,10 @@ public enum StatusReports {
     /// The answer when the snapshot is from before the app published what an action needs.
     static let noDetails = "faBolus hasn't saved this yet. Open faBolus first."
 
-    static let outcomeUnconfirmed = "A bolus's outcome isn't confirmed yet. Check the pump before dosing again."
+    /// The saved snapshot names no pump, so this uses the words for a pump with its own screen, the only
+    /// kind this build connects to.
+    static let outcomeUnconfirmed =
+        "A bolus's outcome isn't confirmed yet. \(PumpWording.ownScreen.checkBeforeDosingAgain)"
 }
 
 /// A report's sentence and its note.

@@ -609,14 +609,14 @@ public final class BolusFlow {
 
     /// What the screen says for a result held in `.done`; `nil` only for a started dose still in flight,
     /// which the banner shows.
-    public static func resultText(_ result: DeliveryResult) -> String? {
+    public static func resultText(_ result: DeliveryResult, wording: PumpWording = .ownScreen) -> String? {
         switch result {
         case .started(_, let outcome) where outcome.isInFlight, .alreadyRecorded(let outcome) where outcome.isInFlight:
             return nil
         case .started(_, let outcome), .alreadyRecorded(let outcome):
-            let banner = BolusBanner.make(outcome, requestedUnits: nil)
+            let banner = BolusBanner.make(outcome, requestedUnits: nil, wording: wording)
             return banner.message.isEmpty ? banner.title : "\(banner.title). \(banner.message)"
-        case .notStarted(let refusal): return PumpMessages.text(refusal)
+        case .notStarted(let refusal): return PumpMessages.text(refusal, wording: wording)
         }
     }
 

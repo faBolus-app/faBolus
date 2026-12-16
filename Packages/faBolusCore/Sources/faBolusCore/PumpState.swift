@@ -380,13 +380,20 @@ public enum CartridgeReadiness: Sendable, Hashable {
 }
 
 /// The pump's negotiated API version. Says nothing about the model: a t:slim X2 reports 4.0.
-public struct PumpAPIVersion: Sendable, Hashable, Codable {
+public struct PumpAPIVersion: Sendable, Hashable, Codable, Comparable {
     public var major: Int
     public var minor: Int
     public init(major: Int, minor: Int) {
         self.major = major
         self.minor = minor
     }
+
+    public static func < (a: PumpAPIVersion, b: PumpAPIVersion) -> Bool { (a.major, a.minor) < (b.major, b.minor) }
+
+    static let v3_0 = PumpAPIVersion(major: 3, minor: 0)
+    static let v3_1 = PumpAPIVersion(major: 3, minor: 1)
+    static let v3_2 = PumpAPIVersion(major: 3, minor: 2)
+    static let v4_1 = PumpAPIVersion(major: 4, minor: 1)
 }
 
 /// Everything the app knows about the pump, each value with its measurement time, receipt time and
@@ -506,7 +513,11 @@ public struct PumpState: Sendable, Hashable, Codable {
         case insulinLowThresholdUnits, insulinPlus, cgmSession, pumpSettings, sleepSchedules, profile
     }
 
-    public var capabilities: PumpCapabilities { model.capabilities }
+    /// What the app does with this pump: its model (from the pairing) at the API version it reported. The
+    /// app doesn't read the pump's feature bits yet, so none is assumed.
+    public var capabilities: PumpCapabilities {
+        PumpCapabilities.derive(model: model, apiVersion: apiVersion?.value, features: [])
+    }
 
     // MARK: - Freshness
     //
