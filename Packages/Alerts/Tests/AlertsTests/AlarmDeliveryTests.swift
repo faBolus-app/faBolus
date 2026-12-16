@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UserNotifications
 import faBolusCore
 
 @testable import Alerts
@@ -76,7 +77,7 @@ import faBolusCore
             let repeating = await h.scheduler.held[Self.alarmRepeat]
             #expect(base?.channel == expected, "\(critical) \(alarms) \(sound)")
             #expect(repeating?.repeatsFor == Self.alarmId)
-            #expect(repeating?.repeatInterval == AlertEngine.repeatInterval)
+            #expect(repeating?.repeatInterval == TimeInterval(5 * 60), "the standard interval")
             #expect(base?.escalation == (expected == nil ? .repeat : .critical))
             // Only a Critical Alert is shown as one; anything else comes time-sensitive.
             #expect(base?.presentedLevel == (expected == .criticalAlert ? .critical : .timeSensitive))
@@ -178,6 +179,44 @@ import faBolusCore
         #expect(await h.alarms?.sounding[Self.alarmRepeat] == .alarm)
         await h.send(.alertsChanged([]))
         #expect(await h.alarms?.sounding.isEmpty == true)
+    }
+
+    /// A repeat comes again at the interval the user chose, as a notification and as the app's own sound;
+    /// the standard is 5 minutes.
+    @Test func eachIntervalSchedulesRepeatsAtThatSpacing() async throws {
+        #expect(AlertPolicy().repeatInterval == .fiveMinutes)
+        let alertRepeat = AlertEngine.repeatIdentifier(AlertEngine.pumpAlertIdentifier(Self.alert))
+        let cases: [(AlertPolicy.RepeatInterval?, TimeInterval)] = [
+            (nil, 5 * 60), (.twoMinutes, 2 * 60), (.fiveMinutes, 5 * 60), (.tenMinutes, 10 * 60)
+        ]
+        for (interval, spacing) in cases {
+            var policy = AlertPolicy()
+            if let interval { policy.repeatInterval = interval }
+            let h = await launch(alarms: .denied, policy: policy)
+            await h.send(.alertsChanged([Self.alarm, Self.alert]))
+            let repeating = try #require(await h.scheduler.held[alertRepeat])
+            #expect(repeating.escalation == .repeat && repeating.level == .timeSensitive)
+            #expect(repeating.repeatInterval == spacing, "\(String(describing: interval))")
+            let trigger = try #require(AlertNotificationCategories.trigger(for: repeating, now: h.clock.now))
+            #expect(trigger.repeats && trigger.timeInterval == spacing)
+            // The alarm sounding with the app's own sound bursts at the same spacing.
+            let sounding = try #require(await h.alarms?.started.first { $0.identifier == Self.alarmRepeat })
+            #expect(sounding.channel == .sound && sounding.repeatInterval == spacing)
+        }
+    }
+
+    /// A repeat already sounding keeps its spacing when the interval changes, as it keeps its channel and
+    /// level, so changing the setting never stops and restarts an alarm; the next one takes the new interval.
+    @Test func changingTheIntervalAppliesToTheNextRepeat() async throws {
+        let h = await launch()
+        await h.send(.alertsChanged([Self.alarm]))
+        var policy = await h.coordinator.policy
+        policy.repeatInterval = .twoMinutes
+        await h.coordinator.setPolicy(policy)
+        #expect(await h.scheduler.held[Self.alarmRepeat]?.repeatInterval == TimeInterval(5 * 60))
+        await h.send(.alertsChanged([]))
+        await h.send(.alertsChanged([Self.alarm]))
+        #expect(await h.scheduler.held[Self.alarmRepeat]?.repeatInterval == TimeInterval(2 * 60))
     }
 
     /// Turning the category, the repeat or every alert off stops the alarm at once.

@@ -185,7 +185,8 @@ final class AlarmPlayer {
         // An alarm iOS no longer allows (permission withdrawn since the alert was judged), or one it refused
         // to schedule, sounds in the app rather than not at all.
         sounding.insert(request.identifier)
-        sound.play(every: request.repeatInterval ?? AlertEngine.repeatInterval, from: request.fireDate ?? now)
+        sound.play(
+            every: request.repeatInterval ?? AlertPolicy.RepeatInterval.standard.seconds, from: request.fireDate ?? now)
     }
 
     func stop(identifiers: [String]) async {

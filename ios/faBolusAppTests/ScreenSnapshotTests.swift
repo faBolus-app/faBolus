@@ -398,6 +398,14 @@ import faBolusCore
         check(
             "notifications-allOff", NavigationStack { NotificationSettingsView(model: model, policy: allOff) },
             height: 3000)
+        // All alerts off for a pump without a screen: the bolus result still repeats, so its repeat and the
+        // interval stay live, with a 2-minute interval chosen.
+        var allOffTwoMinutes = allOff
+        allOffTwoMinutes.repeatInterval = .twoMinutes
+        check(
+            "notifications-alarms-allOff",
+            NavigationStack { NotificationSettingsView(model: model, policy: allOffTwoMinutes, ceiling: .critical) },
+            height: 3000)
         let noEntitlement = NotificationPermission(
             authorization: .authorized, alerts: .enabled, timeSensitive: .enabled, criticalAlerts: .notSupported,
             alarms: .notDetermined, inAppSound: true)

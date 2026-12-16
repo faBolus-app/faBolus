@@ -59,12 +59,12 @@ bolus calculator settings after **15 minutes**.
 
 ## Notifications
 
-**faBolus alerts** turns every faBolus notification and alarm off at once (see
+**faBolus alerts** turns every faBolus notification and alarm off at once, except the bolus result (see
 [Turning all alerts off](../operate/alerts.md#turning-all-alerts-off)). Below it, one switch per kind of
-notification, all on by default, and a delay for **Pump disconnected**. The bolus result has no switch of
-its own. **Permissions** shows what iOS allows (see [Permissions](../operate/alerts.md#permissions)). For a
-pump without its own screen, **Repeat until acknowledged** and **Alarm sounds** set how alerts repeat and
-what sounds an alarm (see
+notification, all on by default, and a delay for **Pump disconnected**. The bolus result has no switch and
+always comes. **Permissions** shows what iOS allows (see [Permissions](../operate/alerts.md#permissions)). For a
+pump without its own screen, **Repeat until acknowledged** and **Alarm sounds** set how alerts repeat, how
+often (every 2, 5 or 10 minutes, 5 by default) and what sounds an alarm (see
 [Alerts that repeat until acknowledged](../operate/alerts.md#alerts-that-repeat-until-acknowledged)). See
 [Alerts and notifications](../operate/alerts.md#notifications).
 

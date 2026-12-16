@@ -574,7 +574,7 @@ public struct AlertEngine: Sendable {
                 repeating.escalation = decision.escalation ?? escalation
                 repeating.channel = decision.channel
                 repeating.repeatsFor = id
-                repeating.repeatInterval = Self.repeatInterval
+                repeating.repeatInterval = policy.repeatInterval.seconds
                 out[repeatId] = repeating
             }
         }
@@ -662,10 +662,6 @@ public struct AlertEngine: Sendable {
                 title: title, body: body)
         ]
     }
-
-    /// How often an alert that repeats until acknowledged re-alerts. iOS repeats a notification no more
-    /// often than once a minute.
-    public static let repeatInterval: TimeInterval = 5 * 60
 
     /// The identifier of the request that repeats `identifier` until acknowledged.
     public static func repeatIdentifier(_ identifier: String) -> String { identifier + repeatSuffix }

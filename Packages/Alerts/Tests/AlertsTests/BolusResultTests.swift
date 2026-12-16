@@ -57,6 +57,39 @@ import faBolusCore
         #expect(posted.allSatisfy { $0.category == .bolusReconciliation && $0.level == .timeSensitive })
     }
 
+    /// Turning all of faBolus's alerts off leaves the bolus result alone: it answers the user's own dose, and
+    /// no other app can report it. The unknown notice and how it settled both post at their own level, while
+    /// a pump alert under the same switch doesn't, and the watch mirrors only the bolus result.
+    @Test func theBolusResultIsPostedWithAllAlertsOff() async throws {
+        let h = await Harness.launch()
+        var policy = AlertPolicy()
+        policy.allAlertsOff = true
+        await h.coordinator.setPolicy(policy)
+        await h.send(.alertsChanged([PumpAlert(id: 5, kind: .alert, title: "Low insulin", detail: "20 U left")]))
+        try await goUnknown(h)
+        #expect(await h.scheduler.held[id]?.title == "Bolus outcome unknown")
+        #expect(await h.coordinator.snapshot.active.map(\.identifier) == [id])
+        _ = try await h.ledger.markDeliveredFromHistory(key, units: 2, historyPumpKey: "pump", now: h.clock.now)
+        await h.send(.bolusOutcome(key, .delivered(units: 2)))
+        let posted = await h.scheduler.adds
+        #expect(posted.map(\.identifier) == [id, id])
+        #expect(posted.map(\.title) == ["Bolus outcome unknown", "Bolus delivered"])
+        #expect(posted.allSatisfy { $0.category == .bolusReconciliation && $0.level == .timeSensitive })
+    }
+
+    /// A bolus whose outcome was unknown and turns out to have stopped early is announced with all of
+    /// faBolus's alerts off.
+    @Test func aStoppedBolusIsAnnouncedWithAllAlertsOff() async throws {
+        let h = await Harness.launch()
+        var policy = AlertPolicy()
+        policy.allAlertsOff = true
+        await h.coordinator.setPolicy(policy)
+        try await goUnknown(h)
+        _ = try await h.ledger.markDeliveredFromHistory(key, units: 0.5, historyPumpKey: "pump", now: h.clock.now)
+        await h.send(.bolusOutcome(key, .stopped(delivered: 0.5, requested: 2)))
+        #expect(await h.scheduler.held[id]?.title == "Bolus stopped early")
+    }
+
     /// Turning every category off, or changing the policy at all, never withdraws an open notice.
     @Test func noPolicyChangeWithdrawsAnOpenNotice() async throws {
         let h = await Harness.launch()

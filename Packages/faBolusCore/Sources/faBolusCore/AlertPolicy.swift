@@ -1,8 +1,8 @@
 import Foundation
 
 /// The user's alert settings: all of faBolus's alerts on or off, each category on or off, how far each may
-/// repeat, which alarm channels may sound, and how long the pump may be unreachable before "Pump
-/// disconnected" notifies. Urgency isn't a setting; it is fixed per category.
+/// repeat and how often, which alarm channels may sound, and how long the pump may be unreachable before
+/// "Pump disconnected" notifies. Urgency isn't a setting; it is fixed per category.
 ///
 /// Absent from a stored blob means on, so a fresh install, a category added later and a blob that
 /// fails to decode all land on "on", never on silence. The advisory categories in `offByDefault` are the
@@ -30,6 +30,22 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         public static let standard: PumpDisconnectDelay = .fifteenMinutes
     }
 
+    /// How often an alert that repeats until acknowledged comes again (owner decision 2026-12-16). iOS repeats
+    /// a notification no more often than once a minute, so every choice is above that.
+    public enum RepeatInterval: String, Sendable, Hashable, Codable, CaseIterable {
+        case twoMinutes, fiveMinutes, tenMinutes
+
+        public var seconds: TimeInterval {
+            switch self {
+            case .twoMinutes: return 2 * 60
+            case .fiveMinutes: return 5 * 60
+            case .tenMinutes: return 10 * 60
+            }
+        }
+
+        public static let standard: RepeatInterval = .fiveMinutes
+    }
+
     public var pumpDisconnectDelay: PumpDisconnectDelay
     private var off: Set<NotificationBroker.Category>
     /// The categories that still alert while faBolus's quiet mode is on: while quiet, every other
@@ -37,10 +53,13 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
     private var alertWhileQuiet: Set<NotificationBroker.Category>
     /// The `offByDefault` categories the user turned on.
     private var on: Set<NotificationBroker.Category> = []
-    /// Every one of faBolus's notifications is off, the bolus result included: for someone who gets the
-    /// same alerts from another app. The app still shows everything, and an unknown bolus outcome still
-    /// blocks the next bolus and shows its banner.
+    /// Every one of faBolus's notifications is off but the bolus result: for someone who gets the same alerts
+    /// from another app. The bolus result answers the user's own dose, which no other app can report, so it
+    /// still posts (`notifies`). The app still shows everything, and an unknown bolus outcome still blocks
+    /// the next bolus and shows its banner.
     public var allAlertsOff = false
+    /// How often an alert that repeats until acknowledged comes again.
+    public var repeatInterval: RepeatInterval = .standard
     /// How far the user lets each category push past one notification; absent is as far as it asks.
     private var escalationLimits: [NotificationBroker.Category: AlertEscalation] = [:]
     /// The alarm channels the user turned off.
@@ -103,8 +122,11 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         }
     }
 
-    /// Whether `category` is posted at all: all alerts on, and the category on.
-    public func notifies(_ category: NotificationBroker.Category) -> Bool { !allAlertsOff && isOn(category) }
+    /// Whether `category` is posted at all: the category on, and all alerts on unless it is the bolus result,
+    /// which turning all alerts off leaves alone.
+    public func notifies(_ category: NotificationBroker.Category) -> Bool {
+        (!allAlertsOff || !category.canBeTurnedOff) && isOn(category)
+    }
 
     /// How far `category` may push past one notification: `.critical` (as far as it asks) unless the user
     /// lowered it.
@@ -131,7 +153,8 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
     // Categories are stored by raw value so an unknown one (written by a later build, or renamed) is
     // dropped instead of failing the whole decode, which would turn every category back on unnoticed.
     private enum CodingKeys: String, CodingKey {
-        case pumpDisconnectDelay, off, on, alertWhileQuiet, allAlertsOff, escalationLimits, channelsOff
+        case pumpDisconnectDelay, off, on, alertWhileQuiet, allAlertsOff, escalationLimits, channelsOff,
+            repeatInterval
     }
 
     public init(from decoder: Decoder) throws {
@@ -166,6 +189,10 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         }
         let channels = (try? c.decodeIfPresent([String].self, forKey: .channelsOff)) ?? []
         channelsOff = Set(channels.compactMap(AlarmChannel.init(rawValue:)))
+        // A policy saved before the setting existed, or with an interval a later build added, repeats at the
+        // standard interval.
+        let interval = try? c.decodeIfPresent(String.self, forKey: .repeatInterval)
+        repeatInterval = interval.flatMap(RepeatInterval.init(rawValue:)) ?? .standard
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -179,5 +206,6 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
             Dictionary(uniqueKeysWithValues: escalationLimits.map { ($0.key.rawValue, $0.value.rawValue) }),
             forKey: .escalationLimits)
         try c.encode(channelsOff.map(\.rawValue).sorted(), forKey: .channelsOff)
+        try c.encode(repeatInterval.rawValue, forKey: .repeatInterval)
     }
 }

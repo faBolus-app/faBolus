@@ -44,15 +44,17 @@ Turn each one on or off in **Settings → Notifications**. All are on by default
 
 ## Turning all alerts off
 
-**Settings → Notifications → faBolus alerts** turns off every faBolus notification and alarm at once,
-the bolus result included, for when another app (Dexcom's, Tandem's) already alerts you and you don't
-want each alert twice. With it off:
+**Settings → Notifications → faBolus alerts** turns off every faBolus notification and alarm at once
+but the bolus result, for when another app (Dexcom's, Tandem's) already alerts you and you don't want
+each alert twice. With it off:
 
-- faBolus sends no notification and sounds no alarm: not for a bolus whose outcome is unknown, a pump
-  alarm, a disconnect or an urgent low.
+- faBolus sounds no alarm and sends no notification for a pump alarm, a disconnect or an urgent low.
+- The bolus result still comes, as it would with alerts on: a bolus delivered, stopped early or not
+  delivered once its outcome was unknown, and the notice that a bolus may not have been delivered. It
+  answers a bolus you gave, and no other app can tell you how it ended.
 - The app and the watch still show the pump's status and glucose, and the **Alerts** tab still lists the
   pump's alerts. faBolus's own notices (a disconnect, an urgent low) aren't listed anywhere, and the watch
-  shows no alerts.
+  shows only bolus results.
 - A bolus whose outcome is unknown still blocks the next bolus, with its banner in the app, until pump
   history settles it or you confirm it on the pump.
 
@@ -74,14 +76,14 @@ alert once and uses no alarm or Critical Alert.
 ## Alerts that repeat until acknowledged
 
 A pump without a screen of its own (a Mobi, once faBolus supports one) can't sound its alarms where you
-see them, so the phone does. For such a pump, faBolus repeats an alert every 5 minutes until you
-acknowledge it, and sounds the most serious ones as an alarm through silent mode and Focus. A t:slim
+see them, so the phone does. For such a pump, faBolus repeats an alert (every 5 minutes unless you
+choose 2 or 10) until you acknowledge it, and sounds the most serious ones as an alarm through silent mode and Focus. A t:slim
 never gets either: these settings don't appear for it.
 
 | Alert | What it does |
 | --- | --- |
 | Pump alarm or malfunction, urgent low (backup CGM) | **Alarm**: repeats, and sounds through silent mode |
-| Pump alert, CGM alert, bolus outcome unknown | **Repeat**: the notification comes again every 5 minutes, Time Sensitive |
+| Pump alert, CGM alert, bolus outcome unknown | **Repeat**: the notification comes again at the repeat interval, Time Sensitive |
 | Pump reminder, everything else | **Once** |
 
 To acknowledge, tap or swipe away the notification, stop the alarm, or tap **Acknowledge** in the
@@ -105,7 +107,10 @@ hold.
 
 In **Settings → Notifications**, for such a pump:
 
-- **Repeat until acknowledged** sets each kind to **Alarm**, **Repeat** or **Once**.
+- **Repeat until acknowledged** sets each kind to **Alarm**, **Repeat** or **Once**, and **Repeat every**
+  sets how often a repeating alert comes again: 2, 5 (the default) or 10 minutes. The app's own alarm
+  sound plays its 30-second burst at each repeat. An alert already repeating keeps its interval until
+  it's acknowledged; the next one uses the new interval.
 - **Alarm sounds** turns each of the three on or off. Turning one off moves alarms to the next; an alarm
   already sounding moves at once.
 
