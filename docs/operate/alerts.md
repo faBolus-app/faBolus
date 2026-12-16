@@ -50,7 +50,9 @@ want each alert twice. With it off:
 
 - faBolus sends no notification and sounds no alarm: not for a bolus whose outcome is unknown, a pump
   alarm, a disconnect or an urgent low.
-- The app and the watch still show everything, and the **Alerts** tab still lists the pump's alerts.
+- The app and the watch still show the pump's status and glucose, and the **Alerts** tab still lists the
+  pump's alerts. faBolus's own notices (a disconnect, an urgent low) aren't listed anywhere, and the watch
+  shows no alerts.
 - A bolus whose outcome is unknown still blocks the next bolus, with its banner in the app, until pump
   history settles it or you confirm it on the pump.
 
@@ -85,7 +87,8 @@ never gets either: these settings don't appear for it.
 To acknowledge, tap or swipe away the notification, stop the alarm, or tap **Acknowledge** in the
 **Alerts** tab. That stops the repeat and the alarm; the alert itself stays listed until it ends (a pump
 alarm still needs dealing with). If it ends and comes back, it repeats again. While faBolus's quiet mode
-silences an alert, it doesn't repeat.
+silences an alert, it doesn't repeat. An alarm still sounds in quiet mode, since quiet mode follows a Focus
+such as Sleep; set its kind to **Repeat** or **Once** to let quiet mode take it.
 
 An alarm sounds on the first of these that iOS allows and you left on:
 

@@ -127,7 +127,8 @@ public actor AlertCoordinator {
         }
         permission = await scheduler.permission()
         // Before the launch run, so an alarm the last process left sounding is judged with the channels iOS
-        // allows now, not as if none were.
+        // allows now, not as if none were, and one it was sounding itself starts again here.
+        engine.forgetSoundsOfAnEarlierProcess()
         await run(.alarmAvailability(permission.alarmAvailability))
         // Only now may effects reach the OS: an input that arrived during the clean-up above is owed, and
         // the launch run below performs it after the clean-up, never before.

@@ -52,7 +52,7 @@ extension AppModel {
     /// Runs the check: after each history sync, each pump event that may change its answer, and every minute.
     /// Cheap when the alert is off.
     func checkMissedMeal() async {
-        let policyOn = await alerts.policy.isOn(.missedMeal)
+        let policyOn = await alerts.policy.notifies(.missedMeal)
         guard policyOn else {
             missedMealState = .off
             return

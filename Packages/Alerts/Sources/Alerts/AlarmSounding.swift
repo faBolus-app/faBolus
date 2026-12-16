@@ -1,7 +1,7 @@
 // The AlarmKit alarm, its Stop button handed back to the alert pipeline, and the in-app sound fallback are
 // adapted from Loop's CriticalAlertAlarmScheduler and CriticalAlertAudioPlayer (LoopKit/Loop `66a153d`,
-// Loop/Managers/Alerts/CriticalAlertAlarmScheduler.swift and CriticalAlertAudioPlayer.swift, with the
-// fixes of LoopKit/Loop #2520), Copyright © LoopKit Authors, MIT License.
+// Loop/Managers/Alerts/CriticalAlertAlarmScheduler.swift and CriticalAlertAudioPlayer.swift), Copyright ©
+// LoopKit Authors, MIT License.
 
 import CryptoKit
 import Foundation
@@ -276,9 +276,15 @@ final class InAppAlarmSound {
 
     private var task: Task<Void, Never>?
     private var player: AVAudioPlayer?
+    /// When the running loop started (or starts) sounding.
+    private var startsAt: Date?
 
+    /// Sounds from `start`, then every `interval`. One already due by then keeps going as it is, so a later
+    /// alarm never holds back one already ringing.
     func play(every interval: TimeInterval, from start: Date) {
+        if task != nil, let startsAt, startsAt <= start { return }
         stop()
+        startsAt = start
         task = Task { [weak self] in
             let wait = start.timeIntervalSinceNow
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
@@ -299,6 +305,7 @@ final class InAppAlarmSound {
     func stop() {
         task?.cancel()
         task = nil
+        startsAt = nil
         stopPlayer()
     }
 

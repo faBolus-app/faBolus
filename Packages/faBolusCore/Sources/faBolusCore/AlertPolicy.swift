@@ -103,6 +103,9 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         }
     }
 
+    /// Whether `category` is posted at all: all alerts on, and the category on.
+    public func notifies(_ category: NotificationBroker.Category) -> Bool { !allAlertsOff && isOn(category) }
+
     /// How far `category` may push past one notification: `.critical` (as far as it asks) unless the user
     /// lowered it.
     public func escalationLimit(for category: NotificationBroker.Category) -> AlertEscalation {

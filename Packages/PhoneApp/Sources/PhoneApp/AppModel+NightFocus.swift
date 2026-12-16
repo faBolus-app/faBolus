@@ -35,7 +35,7 @@ extension AppModel {
     /// bedtime check a trigger is on too. Where it can't, whether it alerts while quiet doesn't matter, and the
     /// Alert while quiet switch is shown greyed out (its saved choice kept).
     public func sends(_ category: NotificationBroker.Category, policy: AlertPolicy) -> Bool {
-        guard policy.isOn(category) else { return false }
+        guard policy.notifies(category) else { return false }
         return category != .bedtimeCheck || settings.bedtimeCheck.isOn
     }
 

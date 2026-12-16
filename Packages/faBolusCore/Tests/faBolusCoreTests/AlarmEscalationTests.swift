@@ -89,13 +89,27 @@ import Testing
         #expect(low.escalation == .repeat && low.channel == nil)
     }
 
-    /// Quiet mode is the user's choice to hear nothing: a quieted category posts passive and doesn't repeat.
-    @Test func quietModeNeverEscalates() {
-        let d = decide(.urgentLowGlucose, quiet: true)
-        #expect(d.level == .passive && d.escalation == AlertEscalation.none && d.channel == nil)
+    /// Quiet mode quiets what would only repeat: posted passive, no repeat. What would sound as an alarm
+    /// still does, since quiet mode follows a Focus such as Sleep; lowering the kind lets quiet mode take it.
+    @Test func quietModeQuietsRepeatsButNotAlarms() {
+        let alert = decide(.pumpAlert, .warning, quiet: true)
+        #expect(alert.level == .passive && alert.escalation == AlertEscalation.none && alert.channel == nil)
+        #expect(decide(.urgentLowGlucose, quiet: true).channel == .criticalAlert)
+        var lowered = AlertPolicy()
+        lowered.setEscalationLimit(.repeat, for: .urgentLowGlucose)
+        #expect(decide(.urgentLowGlucose, policy: lowered, quiet: true).level == .passive)
+        // Under a t:slim's ceiling nothing is an alarm, so quiet mode quiets everything as before.
+        #expect(decide(.urgentLowGlucose, ceiling: AlertEscalation.none, quiet: true).level == .passive)
+        var whileQuiet = AlertPolicy()
+        whileQuiet.setAlertsWhileQuiet(true, for: .pumpAlert)
+        #expect(decide(.pumpAlert, .warning, policy: whileQuiet, quiet: true).escalation == .repeat)
+    }
+
+    @Test func notifiesNeedsAllAlertsAndTheCategory() {
         var policy = AlertPolicy()
-        policy.setAlertsWhileQuiet(true, for: .urgentLowGlucose)
-        #expect(decide(.urgentLowGlucose, policy: policy, quiet: true).channel == .criticalAlert)
+        #expect(policy.notifies(.pumpAlert))
+        policy.allAlertsOff = true
+        #expect(!policy.notifies(.pumpAlert) && policy.isOn(.pumpAlert))
     }
 
     /// Turning all alerts off silences everything, the bolus result included (the one category without a

@@ -260,13 +260,26 @@ import faBolusCore
         #expect(await h.scheduler.held[id]?.title == "Bolus delivered")
     }
 
-    /// Quiet mode posts a quieted alarm silently and doesn't repeat it.
-    @Test func quietModeDoesntRepeat() async {
+    /// Quiet mode posts a quieted alert silently and doesn't repeat it; an alarm still sounds.
+    @Test func quietModeQuietsAlertsButNotAlarms() async {
         let h = await launch()
         await h.coordinator.quietChanged(true)
+        await h.send(.alertsChanged([Self.alarm, Self.alert]))
+        let alertId = AlertEngine.pumpAlertIdentifier(Self.alert)
+        #expect(await h.scheduler.held[alertId]?.level == .passive)
+        #expect(await h.scheduler.held[AlertEngine.repeatIdentifier(alertId)] == nil)
+        #expect(await h.alarms?.sounding[Self.alarmRepeat] == .alarm)
+    }
+
+    /// An alarm sounding with the app's own sound starts again after a relaunch, since its player ended with
+    /// the process; an iOS alarm, which lives in the system, isn't touched.
+    @Test func theAppsOwnSoundStartsAgainAfterARelaunch() async {
+        let h = await launch(alarms: .denied)
         await h.send(.alertsChanged([Self.alarm]))
-        #expect(await h.scheduler.held[Self.alarmId]?.level == .passive)
-        #expect(await h.scheduler.held[Self.alarmRepeat] == nil)
+        #expect(await h.alarms?.sounding[Self.alarmRepeat] == .sound)
+        await h.alarms?.clear()
+        let again = await h.relaunch()
+        #expect(await again.alarms?.started.map(\.identifier) == [Self.alarmRepeat])
     }
 
     /// Forgetting the pump forgets its ceiling.

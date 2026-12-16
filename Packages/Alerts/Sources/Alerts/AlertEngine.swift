@@ -255,7 +255,7 @@ public struct AlertEngine: Sendable {
         case .policy(let next):
             policy = next
             // A notice held while the alert is off would come back when it's turned on again, out of date.
-            if !next.isOn(.missedMeal) { state.missedMeal = nil }
+            if !next.notifies(.missedMeal) { state.missedMeal = nil }
         case .remoteBolusRefused(let peerId, let requestId, let reason):
             // A remote resends the same request after a reconnect; it is announced once.
             let id = "remoteBolusRejected-\(peerId)-\(requestId)"
@@ -350,7 +350,7 @@ public struct AlertEngine: Sendable {
             }
             state.connectionUnstable = true
             // Only an alert that's shown starts the quiet period: with its switch off, the user heard nothing.
-            if policy.isOn(.pumpConnectionUnstable) { state.connectionUnstableRaisedAt = now }
+            if policy.notifies(.pumpConnectionUnstable) { state.connectionUnstableRaisedAt = now }
         case .connectionRestored:
             state.connectionUnstable = false
         case .alertsChanged(let alerts):
@@ -854,6 +854,15 @@ extension AlertEngine {
         for id in current.state.recentlyAnnounced { fresh.remember(id) }
         fresh.handle(.ledger(ledger), now: now)
         return fresh
+    }
+
+    /// Forget the repeats sounding with the app's own sound: that sound ended with the process that played
+    /// it, so the next run posts them again and a new player starts. An iOS alarm or a Critical Alert lives
+    /// in the system and is left as it is.
+    mutating func forgetSoundsOfAnEarlierProcess() {
+        for (id, request) in state.posted where request.repeatsFor != nil && request.channel == .sound {
+            state.posted[id] = nil
+        }
     }
 
     /// The OS was told to remove everything: nothing is held, so the next run posts all that holds.

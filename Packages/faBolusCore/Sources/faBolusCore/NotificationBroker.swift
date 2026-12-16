@@ -263,7 +263,8 @@ public enum NotificationBroker {
     ///
     /// While faBolus's quiet mode is on (`quiet`), a category the user hasn't let alert while quiet is posted
     /// passive: to the list without lighting the screen or sounding, and the watch doesn't vibrate. It is
-    /// still posted, never dropped, and it doesn't repeat; the bolus result always alerts.
+    /// still posted, never dropped, and it doesn't repeat; the bolus result always alerts, and so does an
+    /// alarm.
     public static func decide(
         _ category: Category, severity: AlertSeverity = .warning, policy: AlertPolicy, quiet: Bool = false,
         ceiling: AlertEscalation = .none, availability: AlarmAvailability = .none
@@ -271,14 +272,17 @@ public enum NotificationBroker {
         if !category.deliversAsNotification { return Decision(level: nil, escalation: nil, reason: .uiStateOnly) }
         if policy.allAlertsOff { return Decision(level: nil, escalation: nil, reason: .allAlertsOff) }
         if !policy.isOn(category) { return Decision(level: nil, escalation: nil, reason: .categoryOff) }
-        if quiet && !policy.alertsWhileQuiet(category) {
-            return Decision(level: .passive, escalation: AlertEscalation.none, reason: nil)
-        }
         let channel = alarmChannel(availability: availability, policy: policy)
         let iosAllows: AlertEscalation = channel == nil ? .repeat : .critical
         let escalation =
             [category.escalation(for: severity), ceiling, policy.escalationLimit(for: category), iosAllows].min()
             ?? AlertEscalation.none
+        // Quiet mode follows a Focus such as Sleep, and a pump without a screen has nothing else to wake the
+        // user for an occlusion: what would sound as an alarm still does. Lowering the kind to Repeat or Once
+        // lets quiet mode take it.
+        if quiet && !policy.alertsWhileQuiet(category) && escalation < .critical {
+            return Decision(level: .passive, escalation: AlertEscalation.none, reason: nil)
+        }
         // What repeats is what nothing else annunciates, so it comes through a Focus that allows
         // time-sensitive notifications, like the app's own safety alerts.
         let level =
