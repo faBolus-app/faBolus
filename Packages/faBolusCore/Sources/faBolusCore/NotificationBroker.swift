@@ -18,9 +18,58 @@ public enum AlertInterruptionLevel: Int, Sendable, Hashable, Codable, CaseIterab
 
     public static func < (a: AlertInterruptionLevel, b: AlertInterruptionLevel) -> Bool { a.rawValue < b.rawValue }
 
-    /// The loudest level this release posts. The Critical Alerts entitlement isn't requested, so
-    /// nothing goes above time-sensitive; the critical level exists for a pump without its own screen.
+    /// The loudest level the alert policy gives a notification. Only an alarm sounded as a Critical Alert
+    /// (`AlarmChannel.criticalAlert`) goes above it, and only in a build that has Apple's entitlement.
     public static let releaseCeiling: AlertInterruptionLevel = .timeSensitive
+}
+
+/// A way an alarm sounds past its notification, strongest first. An alarm uses the first one iOS allows and
+/// the user hasn't turned off; with none, its notification repeats, time-sensitive, until acknowledged.
+public enum AlarmChannel: String, Sendable, Hashable, Codable, CaseIterable {
+    /// The notification itself, as a Critical Alert: it sounds through the mute switch and Focus. Needs Apple's
+    /// entitlement in the build and the user's permission.
+    case criticalAlert
+    /// An iOS alarm (AlarmKit, iOS 26 and later): it rings through the mute switch and Focus until stopped.
+    /// Needs the user's permission.
+    case alarm
+    /// A sound the app plays itself, through the mute switch. Only while iOS lets the app run.
+    case sound
+
+    /// The settings label.
+    public var label: String {
+        switch self {
+        case .criticalAlert: return "Critical Alerts"
+        case .alarm: return "Alarms"
+        case .sound: return "Sound in the app"
+        }
+    }
+}
+
+/// Which alarm channels iOS allows right now, read from the notification settings, AlarmKit and the device.
+public struct AlarmAvailability: Sendable, Hashable, Codable {
+    /// The build has the Critical Alerts entitlement and the user allowed Critical Alerts.
+    public var criticalAlerts: Bool
+    /// AlarmKit is there (iOS 26 and later) and the user allowed alarms.
+    public var alarms: Bool
+    /// The app can play a sound itself (a phone; never a test host).
+    public var sound: Bool
+
+    public init(criticalAlerts: Bool = false, alarms: Bool = false, sound: Bool = false) {
+        self.criticalAlerts = criticalAlerts
+        self.alarms = alarms
+        self.sound = sound
+    }
+
+    /// Nothing but notifications.
+    public static let none = AlarmAvailability()
+
+    public func allows(_ channel: AlarmChannel) -> Bool {
+        switch channel {
+        case .criticalAlert: return criticalAlerts
+        case .alarm: return alarms
+        case .sound: return sound
+        }
+    }
 }
 
 /// The alert policy core: which categories exist, how loud each one is (fixed per category), and
@@ -72,10 +121,43 @@ public enum NotificationBroker {
             }
         }
 
-        /// How hard the app pushes past the first notification. Nothing repeats this release; a pump
-        /// without its own screen needs alarms that repeat until acknowledged, and a category gets that by
-        /// changing this alone.
-        public var escalation: AlertEscalation { .none }
+        /// How hard the category would push past the first notification for a message of `severity`, before
+        /// the pump's ceiling, the user's settings and iOS lower it. A pump with its own screen sounds its own
+        /// alarms, so its ceiling (`PumpCapabilities.maxAlertEscalation`) is `.none` and nothing here applies;
+        /// a pump without one relies on the phone to keep sounding until someone acknowledges.
+        ///
+        /// What stops or threatens delivery (a pump alarm or malfunction) and an urgent low sound as alarms;
+        /// a pump or CGM alert, and a bolus whose outcome is unknown, repeat until acknowledged; a reminder
+        /// and everything else notifies once. A CGM alert the pump mirrors repeats, whatever its severity: the
+        /// app's own urgent low is the alarm for glucose.
+        public func escalation(for severity: AlertSeverity) -> AlertEscalation {
+            switch self {
+            case .urgentLowGlucose:
+                return .critical
+            case .pumpAlert:
+                switch severity {
+                case .critical: return .critical
+                case .warning: return .repeat
+                case .info: return .none
+                }
+            case .pumpCgmAlert:
+                return severity == .info ? .none : .repeat
+            case .bolusReconciliation:
+                return .repeat
+            case .pumpDisconnect, .pumpConnectionUnstable, .cgmDataLoss, .bolusDeliveryFailed, .remoteBolusRejected,
+                .bedtimeCheck, .missedMeal:
+                return .none
+            }
+        }
+
+        /// The most any message in this category asks for: how far its repeat setting goes.
+        public var maxEscalation: AlertEscalation {
+            AlertSeverity.allCases.map(escalation(for:)).max() ?? .none
+        }
+
+        /// Whether a message in this category ever repeats or sounds an alarm, for some pump: the categories
+        /// settings offers a repeat setting for.
+        public var canEscalate: Bool { maxEscalation > .none }
 
         /// The app's own safety categories, posted time-sensitive. The bedtime check is posted time-sensitive
         /// too, but it is advice the user asked for, not a safety alert.
@@ -129,6 +211,8 @@ public enum NotificationBroker {
     // MARK: - Decision
 
     public enum SuppressionReason: String, Sendable, Hashable {
+        /// The user turned all of faBolus's alerts off.
+        case allAlertsOff
         /// The user turned the category off.
         case categoryOff
         /// The category is shown in the app only and never notifies.
@@ -140,32 +224,73 @@ public enum NotificationBroker {
         public let level: AlertInterruptionLevel?
         /// How hard to push past the first notification, when posted.
         public let escalation: AlertEscalation?
+        /// How an alarm (`escalation == .critical`) sounds; `nil` for anything less, and for an alarm with no
+        /// channel allowed, whose notification repeats instead.
+        public let channel: AlarmChannel?
         public let reason: SuppressionReason?
         public var deliver: Bool { level != nil }
+
+        init(
+            level: AlertInterruptionLevel?, escalation: AlertEscalation?, channel: AlarmChannel? = nil,
+            reason: SuppressionReason?
+        ) {
+            self.level = level
+            self.escalation = escalation
+            self.channel = channel
+            self.reason = reason
+        }
     }
 
-    /// Whether `message` is posted, and how. Only its category counts: see `decide(_:policy:quiet:)` for a
-    /// category.
-    public static func decide(_ message: Message, policy: AlertPolicy, quiet: Bool = false) -> Decision {
-        decide(message.category, policy: policy, quiet: quiet)
+    /// Whether `message` is posted, and how. Its category and severity count: see `decide(_:severity:...)`.
+    public static func decide(
+        _ message: Message, policy: AlertPolicy, quiet: Bool = false, ceiling: AlertEscalation = .none,
+        availability: AlarmAvailability = .none
+    ) -> Decision {
+        decide(
+            message.category, severity: message.severity, policy: policy, quiet: quiet, ceiling: ceiling,
+            availability: availability)
     }
 
     /// Whether a notification in `category` is posted, and how. A category that notifies and is on is
-    /// posted at its fixed level and escalation, capped at this release's ceilings. Nothing else
-    /// suppresses it: no count, snooze or rate limit. The bolus result is always on, whatever the policy
-    /// says.
+    /// posted at its fixed level. Nothing else suppresses it: no count, snooze or rate limit. The bolus
+    /// result has no switch of its own; only turning all of faBolus's alerts off silences it.
+    ///
+    /// How hard it pushes past the first notification is the lowest of four: what the category asks for a
+    /// message of `severity`, the pump's `ceiling` (`PumpCapabilities.maxAlertEscalation`, `.none` for a pump
+    /// with its own screen), the user's setting for the category, and what iOS allows (`availability` and
+    /// the channels the user left on): an alarm needs a channel to sound on, and without one it repeats
+    /// as a notification.
     ///
     /// While faBolus's quiet mode is on (`quiet`), a category the user hasn't let alert while quiet is posted
     /// passive: to the list without lighting the screen or sounding, and the watch doesn't vibrate. It is
-    /// still posted, never dropped; the bolus result always alerts.
-    public static func decide(_ category: Category, policy: AlertPolicy, quiet: Bool = false) -> Decision {
+    /// still posted, never dropped, and it doesn't repeat; the bolus result always alerts.
+    public static func decide(
+        _ category: Category, severity: AlertSeverity = .warning, policy: AlertPolicy, quiet: Bool = false,
+        ceiling: AlertEscalation = .none, availability: AlarmAvailability = .none
+    ) -> Decision {
         if !category.deliversAsNotification { return Decision(level: nil, escalation: nil, reason: .uiStateOnly) }
+        if policy.allAlertsOff { return Decision(level: nil, escalation: nil, reason: .allAlertsOff) }
         if !policy.isOn(category) { return Decision(level: nil, escalation: nil, reason: .categoryOff) }
+        if quiet && !policy.alertsWhileQuiet(category) {
+            return Decision(level: .passive, escalation: AlertEscalation.none, reason: nil)
+        }
+        let channel = alarmChannel(availability: availability, policy: policy)
+        let iosAllows: AlertEscalation = channel == nil ? .repeat : .critical
+        let escalation =
+            [category.escalation(for: severity), ceiling, policy.escalationLimit(for: category), iosAllows].min()
+            ?? AlertEscalation.none
+        // What repeats is what nothing else annunciates, so it comes through a Focus that allows
+        // time-sensitive notifications, like the app's own safety alerts.
         let level =
-            quiet && !policy.alertsWhileQuiet(category)
-            ? AlertInterruptionLevel.passive : Swift.min(category.level, AlertInterruptionLevel.releaseCeiling)
+            escalation >= .repeat
+            ? AlertInterruptionLevel.releaseCeiling : Swift.min(category.level, AlertInterruptionLevel.releaseCeiling)
         return Decision(
-            level: level, escalation: Swift.min(category.escalation, AlertEscalation.releaseCeiling), reason: nil)
+            level: level, escalation: escalation, channel: escalation == .critical ? channel : nil, reason: nil)
+    }
+
+    /// The strongest channel iOS allows that the user left on, or `nil` when there is none.
+    public static func alarmChannel(availability: AlarmAvailability, policy: AlertPolicy) -> AlarmChannel? {
+        AlarmChannel.allCases.first { availability.allows($0) && policy.isChannelOn($0) }
     }
 }
 

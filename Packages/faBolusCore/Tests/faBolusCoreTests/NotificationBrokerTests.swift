@@ -61,13 +61,21 @@ import Foundation
         }
     }
 
-    /// Room for a pump without its own screen: every category carries an escalation, and nothing escalates
-    /// past one notification this release.
-    @Test func nothingEscalatesPastOneNotificationThisRelease() {
-        #expect(AlertEscalation.releaseCeiling == AlertEscalation.none)
+    /// Changed: the release-wide escalation ceiling is gone, and the pump's capability ceiling takes its
+    /// place. Under a t:slim's (`.none`, also the default) nothing escalates past one notification, whatever
+    /// iOS allows and whatever the category asks.
+    @Test func nothingEscalatesPastOneNotificationForAPumpWithItsOwnScreen() {
+        let everything = AlarmAvailability(criticalAlerts: true, alarms: true, sound: true)
         for c in C.allCases {
-            let d = B.decide(c, policy: AlertPolicy())
-            if d.deliver { #expect(d.escalation == AlertEscalation.none, "\(c.rawValue)") }
+            for severity in AlertSeverity.allCases {
+                for ceiling in [PumpCapabilities.tslimX2.maxAlertEscalation, AlertEscalation.none] {
+                    let d = B.decide(
+                        c, severity: severity, policy: AlertPolicy(), ceiling: ceiling, availability: everything)
+                    if d.deliver {
+                        #expect(d.escalation == AlertEscalation.none && d.channel == nil, "\(c.rawValue)")
+                    }
+                }
+            }
         }
     }
 

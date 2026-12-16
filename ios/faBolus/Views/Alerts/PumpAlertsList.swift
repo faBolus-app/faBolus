@@ -116,10 +116,20 @@ struct AlertsScreenView: View {
         }
     }
 
+    /// The alerts repeating until acknowledged (a pump without its own screen), to acknowledge here.
+    private var repeating: [RepeatingAlertsCard.Row] {
+        (model.alertSnapshot?.active ?? []).filter(\.repeatsUntilAcknowledged).map {
+            RepeatingAlertsCard.Row(identifier: $0.identifier, title: $0.title)
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
+                    if !repeating.isEmpty {
+                        RepeatingAlertsCard(rows: repeating) { id in Task { await model.acknowledgeAlert(id) } }
+                    }
                     if (model.display.alerts?.value ?? []).isEmpty && phoneAlerts.isEmpty {
                         ContentUnavailableView(
                             "No active alerts", systemImage: "checkmark.circle",
@@ -142,6 +152,33 @@ struct AlertsScreenView: View {
                 .padding()
             }
             .navigationTitle("Alerts")
+        }
+    }
+}
+
+/// The alerts that repeat until acknowledged, each with a button that stops its repeat and its alarm. The
+/// alert itself stays listed below while it holds: a pump alarm still needs dealing with on the pump.
+struct RepeatingAlertsCard: View {
+    struct Row: Hashable {
+        let identifier: String
+        let title: String
+    }
+
+    let rows: [Row]
+    let acknowledge: (String) -> Void
+
+    var body: some View {
+        Card(icon: "alarm.waves.left.and.right.fill", tint: AppTheme.low, title: "Repeating until acknowledged") {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(rows, id: \.self) { row in
+                    HStack {
+                        Text(row.title).font(.subheadline)
+                        Spacer(minLength: 8)
+                        Button("Acknowledge") { acknowledge(row.identifier) }
+                            .font(.caption).fontWeight(.semibold).buttonStyle(.bordered)
+                    }
+                }
+            }
         }
     }
 }

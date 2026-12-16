@@ -8,8 +8,17 @@ public struct AlertRequest: Sendable, Hashable, Codable {
     public var category: NotificationBroker.Category
     public var severity: AlertSeverity
     public var level: AlertInterruptionLevel
-    /// How hard to push past the first notification. `.none` for everything this release.
+    /// How hard to push past the first notification. `.none` for everything a pump with its own screen
+    /// raises.
     public var escalation: AlertEscalation
+    /// How the alarm sounds, for an alarm (`escalation == .critical`) with a channel iOS allows.
+    public var channel: AlarmChannel?
+    /// Set on the request that repeats another until it is acknowledged: the identifier of the one it
+    /// repeats. It re-alerts every `repeatInterval` and carries the alarm, so acknowledging withdraws it and
+    /// stops both, while the notification it repeats stays in the list.
+    public var repeatsFor: String?
+    /// How often it re-alerts, for a request that repeats another.
+    public var repeatInterval: TimeInterval?
     public var title: String
     public var body: String
     /// A shorter body for the watch, whose screen can't show `body` whole; `nil` sends `body`.
@@ -22,14 +31,18 @@ public struct AlertRequest: Sendable, Hashable, Codable {
 
     public init(
         identifier: String, category: NotificationBroker.Category, severity: AlertSeverity,
-        level: AlertInterruptionLevel, escalation: AlertEscalation = .none, title: String, body: String,
-        watchBody: String? = nil, fireDate: Date? = nil, pumpAlert: PumpAlert? = nil
+        level: AlertInterruptionLevel, escalation: AlertEscalation = .none, channel: AlarmChannel? = nil,
+        title: String, body: String, watchBody: String? = nil, fireDate: Date? = nil, pumpAlert: PumpAlert? = nil,
+        repeatsFor: String? = nil, repeatInterval: TimeInterval? = nil
     ) {
         self.identifier = identifier
         self.category = category
         self.severity = severity
         self.level = level
         self.escalation = escalation
+        self.channel = channel
+        self.repeatsFor = repeatsFor
+        self.repeatInterval = repeatInterval
         self.title = title
         self.body = body
         self.watchBody = watchBody
@@ -40,6 +53,7 @@ public struct AlertRequest: Sendable, Hashable, Codable {
     // Tolerant of a later build's additions: the fields that may be absent decode to their defaults.
     private enum CodingKeys: String, CodingKey {
         case identifier, category, severity, level, escalation, title, body, watchBody, fireDate, pumpAlert
+        case channel, repeatsFor, repeatInterval
     }
 
     public init(from decoder: Decoder) throws {
@@ -54,6 +68,9 @@ public struct AlertRequest: Sendable, Hashable, Codable {
         watchBody = try c.decodeIfPresent(String.self, forKey: .watchBody)
         fireDate = try c.decodeIfPresent(Date.self, forKey: .fireDate)
         pumpAlert = try c.decodeIfPresent(PumpAlert.self, forKey: .pumpAlert)
+        channel = (try? c.decodeIfPresent(AlarmChannel.self, forKey: .channel)) ?? nil
+        repeatsFor = try c.decodeIfPresent(String.self, forKey: .repeatsFor)
+        repeatInterval = try c.decodeIfPresent(TimeInterval.self, forKey: .repeatInterval)
     }
 
     /// Whether posting `self` where `other` is held would change what the OS shows. A change to the pump
@@ -64,6 +81,11 @@ public struct AlertRequest: Sendable, Hashable, Codable {
         guard var other else { return false }
         if let alert = pumpAlert, other.pumpAlert != nil { other.pumpAlert?.remoteClear = alert.remoteClear }
         return self == other
+    }
+
+    /// The level iOS shows it at: a Critical Alert only for an alarm sounded that way.
+    public var presentedLevel: AlertInterruptionLevel {
+        channel == .criticalAlert && level != .passive ? .critical : level
     }
 
     /// Whether it has fired (or fires at once) by `now`.

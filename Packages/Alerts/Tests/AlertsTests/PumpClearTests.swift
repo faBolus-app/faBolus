@@ -7,8 +7,8 @@ import faBolusCore
 /// A pump notification that leaves the pump's list (cleared on the pump, or from the phone or a remote
 /// once the pump confirms it) leaves everything the phone shows: its notification is withdrawn, pending or
 /// delivered, and it is gone from the snapshot the in-app list, the Live Activity, the widgets, the Hue
-/// lights and the watch read. This release posts one notification per alert, with no repeat and no
-/// escalation (`AlertEscalation.releaseCeiling`), so its identifier is all there is to withdraw.
+/// lights and the watch read. A t:slim's alerts post one notification each, with no repeat and no escalation
+/// (its `maxAlertEscalation` is `.none`), so its identifier is all there is to withdraw.
 @Suite struct PumpClearTests {
     static let lowInsulin = PumpAlert(id: 0, kind: .alert, title: "Low insulin", detail: "20 U left")
     static let occlusion = PumpAlert(id: 2, kind: .alarm, title: "Occlusion", isDismissable: false)

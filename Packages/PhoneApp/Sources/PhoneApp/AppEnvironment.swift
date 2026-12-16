@@ -91,10 +91,20 @@ public struct AppEnvironment {
             makeConnection: {
                 PumpConnection(restoreIdentifier: AppModel.pumpRestoreIdentifier, backgroundTime: backgroundTime)
             },
-            pairingSecrets: PairingSecrets(), notifications: UserNotificationScheduler(),
+            pairingSecrets: PairingSecrets(), notifications: Self.deviceNotifications(),
             glucoseSources: GlucoseSourceRegistry(), watchTransport: nil, statusStore: StatusSnapshotStore(),
             reloadWidgets: reloadWidgets, liveActivity: liveActivity
         ).with { $0.makeWatchTransport = makeWatchTransport }
+    }
+
+    /// The notification center with the alarms that sound past it on a phone (an iOS alarm, the app's own
+    /// sound). A Critical Alert needs nothing more: it is the notification itself.
+    public static func deviceNotifications() -> any NotificationScheduling {
+        #if os(iOS)
+        return AlarmingScheduler(notifications: UserNotificationScheduler(), alarms: PhoneAlarms())
+        #else
+        return UserNotificationScheduler()
+        #endif
     }
 
     private func with(_ change: (inout AppEnvironment) -> Void) -> AppEnvironment {

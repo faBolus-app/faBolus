@@ -1,7 +1,8 @@
 import Foundation
 
-/// The user's alert settings: each category on or off, and how long the pump may be unreachable before
-/// "Pump disconnected" notifies. Urgency isn't a setting; it is fixed per category.
+/// The user's alert settings: all of faBolus's alerts on or off, each category on or off, how far each may
+/// repeat, which alarm channels may sound, and how long the pump may be unreachable before "Pump
+/// disconnected" notifies. Urgency isn't a setting; it is fixed per category.
 ///
 /// Absent from a stored blob means on, so a fresh install, a category added later and a blob that
 /// fails to decode all land on "on", never on silence. The advisory categories in `offByDefault` are the
@@ -36,6 +37,14 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
     private var alertWhileQuiet: Set<NotificationBroker.Category>
     /// The `offByDefault` categories the user turned on.
     private var on: Set<NotificationBroker.Category> = []
+    /// Every one of faBolus's notifications is off, the bolus result included: for someone who gets the
+    /// same alerts from another app. The app still shows everything, and an unknown bolus outcome still
+    /// blocks the next bolus and shows its banner.
+    public var allAlertsOff = false
+    /// How far the user lets each category push past one notification; absent is as far as it asks.
+    private var escalationLimits: [NotificationBroker.Category: AlertEscalation] = [:]
+    /// The alarm channels the user turned off.
+    private var channelsOff: Set<AlarmChannel> = []
 
     /// Categories that start off: advice rather than safety, which the user asks for (owner, 2026-12-10).
     public static let offByDefault: Set<NotificationBroker.Category> = [.missedMeal]
@@ -94,6 +103,23 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         }
     }
 
+    /// How far `category` may push past one notification: `.critical` (as far as it asks) unless the user
+    /// lowered it.
+    public func escalationLimit(for category: NotificationBroker.Category) -> AlertEscalation {
+        escalationLimits[category] ?? .critical
+    }
+
+    public mutating func setEscalationLimit(_ limit: AlertEscalation, for category: NotificationBroker.Category) {
+        escalationLimits[category] = limit == .critical ? nil : limit
+    }
+
+    /// Whether an alarm may sound on `channel`. All are on until the user turns one off.
+    public func isChannelOn(_ channel: AlarmChannel) -> Bool { !channelsOff.contains(channel) }
+
+    public mutating func setChannel(_ channel: AlarmChannel, on: Bool) {
+        if on { channelsOff.remove(channel) } else { channelsOff.insert(channel) }
+    }
+
     /// The categories settings shows a switch for, in settings order.
     public static var switchableCategories: [NotificationBroker.Category] {
         NotificationBroker.Category.allCases.filter { $0.canBeTurnedOff && $0.deliversAsNotification }
@@ -101,7 +127,9 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
 
     // Categories are stored by raw value so an unknown one (written by a later build, or renamed) is
     // dropped instead of failing the whole decode, which would turn every category back on unnoticed.
-    private enum CodingKeys: String, CodingKey { case pumpDisconnectDelay, off, on, alertWhileQuiet }
+    private enum CodingKeys: String, CodingKey {
+        case pumpDisconnectDelay, off, on, alertWhileQuiet, allAlertsOff, escalationLimits, channelsOff
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -122,6 +150,19 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         } else {
             alertWhileQuiet = Self.defaultAlertWhileQuiet
         }
+        allAlertsOff = (try? c.decodeIfPresent(Bool.self, forKey: .allAlertsOff)) ?? false
+        // A limit for an unknown category or of an unknown level is dropped: that category asks as far as it
+        // does, the safe side of a setting that can't be read.
+        let limits = (try? c.decodeIfPresent([String: Int].self, forKey: .escalationLimits)) ?? [:]
+        for (raw, level) in limits {
+            if let category = NotificationBroker.Category(rawValue: raw), let limit = AlertEscalation(rawValue: level),
+                limit != .critical
+            {
+                escalationLimits[category] = limit
+            }
+        }
+        let channels = (try? c.decodeIfPresent([String].self, forKey: .channelsOff)) ?? []
+        channelsOff = Set(channels.compactMap(AlarmChannel.init(rawValue:)))
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -130,5 +171,10 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         try c.encode(off.map(\.rawValue).sorted(), forKey: .off)
         try c.encode(on.map(\.rawValue).sorted(), forKey: .on)
         try c.encode(alertWhileQuiet.map(\.rawValue).sorted(), forKey: .alertWhileQuiet)
+        try c.encode(allAlertsOff, forKey: .allAlertsOff)
+        try c.encode(
+            Dictionary(uniqueKeysWithValues: escalationLimits.map { ($0.key.rawValue, $0.value.rawValue) }),
+            forKey: .escalationLimits)
+        try c.encode(channelsOff.map(\.rawValue).sorted(), forKey: .channelsOff)
     }
 }

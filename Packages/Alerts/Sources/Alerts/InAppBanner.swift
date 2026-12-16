@@ -14,21 +14,53 @@ public struct NotificationPermission: Sendable, Hashable {
         case enabled
     }
 
+    /// Whether faBolus may schedule iOS alarms (AlarmKit).
+    public enum Alarms: Sendable, Hashable {
+        /// This iOS has no AlarmKit (before iOS 26).
+        case unavailable
+        case notDetermined, denied, authorized
+    }
+
     public var authorization: Authorization
     /// Banners, Lock Screen and Notification Center as a whole (`alertSetting`).
     public var alerts: Setting
     public var timeSensitive: Setting
+    /// Critical Alerts: `.notSupported` in a build without Apple's entitlement (every self-build today).
+    public var criticalAlerts: Setting
+    public var alarms: Alarms
+    /// The app can play a sound itself while it runs (on a phone, never on a test host).
+    public var inAppSound: Bool
 
-    public init(authorization: Authorization, alerts: Setting, timeSensitive: Setting) {
+    public init(
+        authorization: Authorization, alerts: Setting, timeSensitive: Setting, criticalAlerts: Setting = .notSupported,
+        alarms: Alarms = .unavailable, inAppSound: Bool = false
+    ) {
         self.authorization = authorization
         self.alerts = alerts
         self.timeSensitive = timeSensitive
+        self.criticalAlerts = criticalAlerts
+        self.alarms = alarms
+        self.inAppSound = inAppSound
     }
 
     /// Not asked yet. Treated as allowed: the app asks at launch, and nothing in Settings can be turned on
     /// before it has.
     public static let notDetermined = NotificationPermission(
         authorization: .notDetermined, alerts: .notSupported, timeSensitive: .notSupported)
+
+    /// The alarm channels these permissions allow. A Critical Alert is a notification, so it needs
+    /// notifications allowed too; an iOS alarm and the app's own sound don't.
+    public var alarmAvailability: AlarmAvailability {
+        AlarmAvailability(
+            criticalAlerts: criticalAlerts == .enabled && authorization == .authorized, alarms: alarms == .authorized,
+            sound: inAppSound)
+    }
+
+    /// No channel can sound an alarm past a notification that Focus or the mute switch can silence, for the
+    /// channels `policy` leaves on.
+    public func noAudibleChannel(policy: AlertPolicy) -> Bool {
+        NotificationBroker.alarmChannel(availability: alarmAvailability, policy: policy) == nil
+    }
 
     /// The app's alerts can't reach the user: denied, quiet-only (provisional or ephemeral delivers to
     /// Notification Center without a banner or sound), alerts turned off, or time-sensitive turned off

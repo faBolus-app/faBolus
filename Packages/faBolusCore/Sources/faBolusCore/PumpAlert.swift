@@ -14,20 +14,18 @@ public enum AlertSeverity: Int, Sendable, Hashable, Codable, CaseIterable, Compa
 }
 
 /// How hard the app pushes an alert past the first notification. A pump without its own screen needs
-/// alarms that repeat until acknowledged and, with Apple's entitlement, Critical Alerts; this release
-/// asks for neither, so everything is `.none`. The level exists so that can be added without a redesign.
+/// alarms that repeat until acknowledged and sound through silent mode; a pump with one sounds its own, and
+/// its ceiling (`PumpCapabilities.maxAlertEscalation`) keeps every alert at `.none`.
 public enum AlertEscalation: Int, Sendable, Hashable, Codable, CaseIterable, Comparable {
     /// One notification.
     case none = 0
     /// Repeats until acknowledged.
     case `repeat` = 1
-    /// Repeats and breaks through silent mode and Focus (Critical Alerts).
+    /// Repeats and sounds as an alarm through silent mode and Focus: a Critical Alert, an iOS alarm or the
+    /// app's own sound (`AlarmChannel`).
     case critical = 2
 
     public static func < (a: AlertEscalation, b: AlertEscalation) -> Bool { a.rawValue < b.rawValue }
-
-    /// The most this release does: one notification. No repeat, and no Critical Alerts entitlement.
-    public static let releaseCeiling: AlertEscalation = .none
 }
 
 /// Whether an alert can be cleared from the phone or a remote (DismissNotification). The pump session decides

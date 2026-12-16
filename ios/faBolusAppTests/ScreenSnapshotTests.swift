@@ -1,3 +1,4 @@
+import Alerts
 import PhoneApp
 import PumpScript
 import SnapshotTesting
@@ -383,6 +384,40 @@ import faBolusCore
         check("about", NavigationStack { AboutSettingsView(model: model, version: "1.2.3 (45)", build: "0123456789+") })
         check("privacy", NavigationStack { PrivacyDataView(model: model) })
         check("hue", NavigationStack { HueLightsSettingsView(hue: model.hueLights) })
+    }
+
+    /// The alarm settings for a pump without its own screen, under a test's own ceiling: no pump raises it yet.
+    /// The fixture's notifications allow no alarm channel, so the permissions screen warns.
+    @Test func alarmSettings() async {
+        let model = await SnapshotFixture.model()
+        check(
+            "notifications-alarms", NavigationStack { NotificationSettingsView(model: model, ceiling: .critical) },
+            height: 2800)
+        var allOff = AlertPolicy()
+        allOff.allAlertsOff = true
+        check(
+            "notifications-allOff", NavigationStack { NotificationSettingsView(model: model, policy: allOff) },
+            height: 3000)
+        let noEntitlement = NotificationPermission(
+            authorization: .authorized, alerts: .enabled, timeSensitive: .enabled, criticalAlerts: .notSupported,
+            alarms: .notDetermined, inAppSound: true)
+        check(
+            "permissions",
+            NavigationStack { AlertPermissionsView(model: model, permission: noEntitlement, ceiling: .critical) },
+            height: 1100)
+        let tslim = NotificationPermission(
+            authorization: .authorized, alerts: .enabled, timeSensitive: .disabled, criticalAlerts: .notSupported,
+            alarms: .unavailable, inAppSound: true)
+        check(
+            "permissions-tslim", NavigationStack { AlertPermissionsView(model: model, permission: tslim) },
+            height: 1100)
+        check(
+            "repeating",
+            RepeatingAlertsCard(rows: [
+                .init(identifier: "a", title: "Occlusion"), .init(identifier: "b", title: "Urgent low")
+            ]) { _ in }
+            .padding(),
+            height: 260)
     }
 
     @Test func liveActivitySettings() async {

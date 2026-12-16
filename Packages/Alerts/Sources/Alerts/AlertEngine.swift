@@ -54,6 +54,14 @@ public enum AlertInput: Sendable {
     case bedtime(BedtimeNotice?)
     /// faBolus's quiet mode turned on or off (a Focus asking for it, or the user's switch).
     case quiet(Bool)
+    /// The user acknowledged the alert with this identifier (a tap or swipe on its notification, Stop on its
+    /// alarm, or Acknowledge in the app): it stops repeating and its alarm stops. Its notification stays
+    /// while the condition holds.
+    case acknowledged(String)
+    /// The most the paired pump lets alerts escalate (`PumpCapabilities.maxAlertEscalation`).
+    case escalationCeiling(AlertEscalation)
+    /// The alarm channels iOS allows changed.
+    case alarmAvailability(AlarmAvailability)
 }
 
 /// The alert state machine. Pure: it holds the conditions that matter for alerts, works out from them
@@ -130,6 +138,12 @@ public struct AlertEngine: Sendable {
         public internal(set) var quiet = false
         /// The missed meal announced and not yet addressed or expired.
         public internal(set) var missedMeal: MissedMealNotice?
+        /// The alerts (by identifier) the user acknowledged while they still hold: they don't repeat. One
+        /// that ends is forgotten, so it repeats again if it comes back.
+        public internal(set) var acknowledged: Set<String> = []
+        /// The most the paired pump lets alerts escalate. Saved, so a relaunch doesn't stop and restart an
+        /// alarm that is sounding before the pump is known again.
+        public internal(set) var escalationCeiling: AlertEscalation = .none
         var nextSequence: UInt64 = 1
 
         public init() {}
@@ -140,7 +154,7 @@ public struct AlertEngine: Sendable {
         private enum CodingKeys: String, CodingKey {
             case boluses, ledgerUnreadable, linkDownSince, linkDownGrace, closedAfterFailure, connectionUnstable
             case urgentLow, cgmLost, pumpAlerts, clearFailed, posted, outbox, refused, recentlyAnnounced, nextSequence
-            case bedtime, quiet, missedMeal, connectionUnstableRaisedAt
+            case bedtime, quiet, missedMeal, connectionUnstableRaisedAt, acknowledged, escalationCeiling
         }
 
         public init(from decoder: Decoder) throws {
@@ -166,6 +180,8 @@ public struct AlertEngine: Sendable {
             bedtime = (try? c.decodeIfPresent(BedtimeNotice.self, forKey: .bedtime)) ?? nil
             quiet = field(.quiet, false)
             missedMeal = (try? c.decodeIfPresent(MissedMealNotice.self, forKey: .missedMeal)) ?? nil
+            acknowledged = field(.acknowledged, [])
+            escalationCeiling = field(.escalationCeiling, .none)
             // Never reuse a sequence number still in the outbox.
             nextSequence = max(field(.nextSequence, 1), (outbox.map(\.sequence).max() ?? 0) + 1)
         }
@@ -173,10 +189,15 @@ public struct AlertEngine: Sendable {
 
     public private(set) var state: State
     public private(set) var policy: AlertPolicy
+    /// The alarm channels iOS allows, as last read. Not saved: the coordinator reads it before its first run.
+    public private(set) var availability: AlarmAvailability
 
-    public init(state: State = State(), policy: AlertPolicy = AlertPolicy()) {
+    public init(
+        state: State = State(), policy: AlertPolicy = AlertPolicy(), availability: AlarmAvailability = .none
+    ) {
         self.state = state
         self.policy = policy
+        self.availability = availability
     }
 
     /// The phone's clock was set by `seconds` (back when negative) while the app ran. The link-down time and
@@ -222,6 +243,8 @@ public struct AlertEngine: Sendable {
             state.connectionUnstableRaisedAt = nil
             state.pumpAlerts = []
             state.clearFailed = []
+            // The next pump sets its own.
+            state.escalationCeiling = .none
         case .ledger(let ledger):
             reconcile(ledger, afterRelaunch: false, into: &announcements)
         case .pump(let event):
@@ -254,6 +277,14 @@ public struct AlertEngine: Sendable {
             state.quiet = quiet
         case .missedMeal(let notice):
             state.missedMeal = notice.flatMap { $0.expiresAt > now ? $0 : nil }
+        case .acknowledged(let identifier):
+            // Only an alert that is showing; acknowledging its repeat is acknowledging it.
+            let base = Self.repeatedIdentifier(identifier)
+            if state.posted[base] != nil { state.acknowledged.insert(base) }
+        case .escalationCeiling(let ceiling):
+            state.escalationCeiling = ceiling
+        case .alarmAvailability(let next):
+            availability = next
         case .notificationsAllowed:
             // A refused condition comes off `posted`, so the diff posts it again if it still holds; a refused
             // announcement is posted again as it was.
@@ -502,16 +533,47 @@ public struct AlertEngine: Sendable {
             _ category: NotificationBroker.Category, _ severity: AlertSeverity, id: String, title: String,
             body: String, watchBody: String? = nil, fireDate: Date? = nil, pumpAlert: PumpAlert? = nil
         ) {
-            let decision = NotificationBroker.decide(category, policy: policy, quiet: state.quiet)
+            let decision = NotificationBroker.decide(
+                category, severity: severity, policy: policy, quiet: state.quiet, ceiling: state.escalationCeiling,
+                availability: availability)
             guard var level = decision.level else { return }
-            // One the OS has shown keeps the level it was posted at: quiet mode turning on or off decides only
-            // what is shown from then on, so it neither alerts again for what is showing nor reposts it
+            var escalation = decision.escalation ?? .none
+            var channel = decision.channel
+            // One the OS has shown keeps how it was posted: quiet mode or iOS's permissions changing decides
+            // only what is shown from then on, so it neither alerts again for what is showing nor reposts it
             // silently. One still waiting to fire takes the level of now: it hasn't been shown yet.
-            if let held = state.posted[id], held.category == category, held.hasFired(by: now) { level = held.level }
-            out[id] = AlertRequest(
-                identifier: id, category: category, severity: severity, level: level,
-                escalation: decision.escalation ?? .none, title: title, body: body, watchBody: watchBody,
-                fireDate: fireDate, pumpAlert: pumpAlert)
+            if let held = state.posted[id], held.category == category, held.hasFired(by: now) {
+                level = held.level
+                escalation = held.escalation
+                channel = held.channel
+            }
+            let request = AlertRequest(
+                identifier: id, category: category, severity: severity, level: level, escalation: escalation,
+                channel: channel, title: title, body: body, watchBody: watchBody, fireDate: fireDate,
+                pumpAlert: pumpAlert)
+            out[id] = request
+            // It repeats while the user's settings, the pump and the category still call for it, until
+            // acknowledged. A repeat already sounding keeps going as it was, so re-judging (a new reading, a
+            // permission read) can't stop an alarm and start it again.
+            guard (decision.escalation ?? .none) >= .repeat, escalation >= .repeat, !state.acknowledged.contains(id)
+            else { return }
+            let repeatId = Self.repeatIdentifier(id)
+            // Unless the user turned off the channel it sounds on: then it goes on, from now, on the next one.
+            if let held = state.posted[repeatId], held.repeatsFor == id, held.hasFired(by: now),
+                held.channel.map(policy.isChannelOn) ?? true
+            {
+                out[repeatId] = held
+            } else {
+                // A new repeat sounds as things are now, whatever the notification it repeats was posted as.
+                var repeating = request
+                repeating.identifier = repeatId
+                repeating.level = decision.level ?? level
+                repeating.escalation = decision.escalation ?? escalation
+                repeating.channel = decision.channel
+                repeating.repeatsFor = id
+                repeating.repeatInterval = Self.repeatInterval
+                out[repeatId] = repeating
+            }
         }
         for bolus in state.boluses.values where bolus.phase == .unknown {
             add(
@@ -586,17 +648,32 @@ public struct AlertEngine: Sendable {
         return out
     }
 
+    /// A one-off announcement: it isn't a condition anyone acknowledges, so it never repeats.
     private func announce(
         _ category: NotificationBroker.Category, _ severity: AlertSeverity, id: String, title: String, body: String
     ) -> [AlertRequest] {
-        let decision = NotificationBroker.decide(category, policy: policy, quiet: state.quiet)
+        let decision = NotificationBroker.decide(category, severity: severity, policy: policy, quiet: state.quiet)
         guard let level = decision.level else { return [] }
         return [
             AlertRequest(
-                identifier: id, category: category, severity: severity, level: level,
-                escalation: decision.escalation ?? .none, title: title, body: body)
+                identifier: id, category: category, severity: severity, level: level, escalation: .none,
+                title: title, body: body)
         ]
     }
+
+    /// How often an alert that repeats until acknowledged re-alerts. iOS repeats a notification no more
+    /// often than once a minute.
+    public static let repeatInterval: TimeInterval = 5 * 60
+
+    /// The identifier of the request that repeats `identifier` until acknowledged.
+    public static func repeatIdentifier(_ identifier: String) -> String { identifier + repeatSuffix }
+
+    /// The alert a repeat's identifier repeats; any other identifier is its own.
+    public static func repeatedIdentifier(_ identifier: String) -> String {
+        identifier.hasSuffix(repeatSuffix) ? String(identifier.dropLast(repeatSuffix.count)) : identifier
+    }
+
+    static let repeatSuffix = "#repeat"
 
     /// Diff what should be held against what was handed to the OS, then queue the withdrawals, the changed
     /// posts and the announcements, in that order. An announcement that reuses a withdrawn identifier (a
@@ -613,6 +690,8 @@ public struct AlertEngine: Sendable {
             if let request = desired[id], !request.presentsLike(state.posted[id]) { effects.append(.post(request)) }
         }
         state.posted = desired
+        // An acknowledgement lasts only while its alert holds.
+        state.acknowledged.formIntersection(desired.keys)
         effects += announcements.map(AlertEffect.post)
         var pending: [Pending] = []
         for effect in effects {
@@ -661,8 +740,9 @@ public struct AlertEngine: Sendable {
     /// The notifications showing at `now`: those held and already fired, most severe first. What the watch
     /// mirrors (R12): a category that is off on the phone is absent here too.
     public func active(now: Date) -> [ActiveAlert] {
-        state.posted.values.filter { $0.hasFired(by: now) }
-            .map(ActiveAlert.init)
+        let repeating = Set(state.posted.values.compactMap(\.repeatsFor))
+        return state.posted.values.filter { $0.hasFired(by: now) && $0.repeatsFor == nil }
+            .map { ActiveAlert($0, repeating: repeating.contains($0.identifier)) }
             .sorted { ($0.severity, $1.identifier) > ($1.severity, $0.identifier) }
     }
 }
@@ -682,8 +762,11 @@ public struct ActiveAlert: Sendable, Hashable {
     /// vibrating rung.
     public var phoneIntent: NotificationRules.Intent
     public var watchIntent: NotificationRules.Intent
+    /// It repeats until acknowledged (and may be sounding an alarm): the app offers to acknowledge it.
+    public var repeatsUntilAcknowledged = false
 
-    init(_ request: AlertRequest) {
+    init(_ request: AlertRequest, repeating: Bool = false) {
+        repeatsUntilAcknowledged = repeating
         identifier = request.identifier
         category = request.category
         severity = request.severity
@@ -717,7 +800,7 @@ extension AlertEngine {
         saved: State, policy: AlertPolicy, held: [HeldInput], over current: AlertEngine, ledger: LedgerView,
         now: Date
     ) -> AlertEngine {
-        var adopted = AlertEngine(state: saved, policy: policy)
+        var adopted = AlertEngine(state: saved, policy: policy, availability: current.availability)
         for h in held { adopted.handle(h.input, now: h.at) }
         let conditions = Set(adopted.state.posted.keys)
         let announcedHere = Set(current.state.recentlyAnnounced)
@@ -766,7 +849,7 @@ extension AlertEngine {
     ) -> AlertEngine {
         var state = State()
         state.nextSequence = current.state.nextSequence
-        var fresh = AlertEngine(state: state, policy: policy)
+        var fresh = AlertEngine(state: state, policy: policy, availability: current.availability)
         for h in held { fresh.handle(h.input, now: h.at) }
         for id in current.state.recentlyAnnounced { fresh.remember(id) }
         fresh.handle(.ledger(ledger), now: now)

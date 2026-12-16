@@ -10,6 +10,17 @@ experimental and demonstration use.
 
 ### Added
 
+- Alerts that repeat until acknowledged, for a pump without its own screen: pump alarms, malfunctions and
+  the backup urgent low sound as an alarm through silent mode (a Critical Alert in a build with Apple's
+  entitlement, else an iOS alarm on iOS 26 and later, else a sound the app plays while it runs), and pump
+  and CGM alerts and an unknown bolus outcome repeat every 5 minutes, until you tap or swipe the
+  notification, stop the alarm or acknowledge it in the Alerts tab. Each kind's repeat and each alarm sound
+  can be turned down or off. No pump uses it yet: a t:slim sounds its own alarms, so its alerts still come
+  once. Settings → Notifications → Permissions shows notifications, Time Sensitive, Critical Alerts and
+  Alarms, and warns when nothing would sound an alarm with the app closed.
+- Settings → Notifications → faBolus alerts turns every notification and alarm off at once, the bolus
+  result included, for someone who gets the same alerts from another app. The app still shows everything
+  and an unknown bolus outcome still blocks the next bolus.
 - Tia mode (Settings → Bolus & entry, off by default): carbs are odd numbers of grams on the phone, the
   Live Activity and the watch. Where a step or an entry lands on an even amount it goes a gram down, or up
   if chosen there: with a 5 g step, 5, 9, 15, 19 g rounding down. An even amount typed on the phone is dosed

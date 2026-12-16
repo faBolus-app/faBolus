@@ -47,6 +47,8 @@
 	<array>
 		<string>gcm-ciq</string>
 	</array>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>faBolus sounds your pump's alarms and urgent lows as alarms, so they ring through silent mode and Focus until you stop them.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

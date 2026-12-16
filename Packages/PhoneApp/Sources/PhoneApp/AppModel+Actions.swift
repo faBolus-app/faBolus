@@ -158,6 +158,28 @@ extension AppModel {
         await alerts.setPolicy(policy)
         await checkMissedMeal()
     }
+
+    /// The user acknowledged an alert (its notification, its alarm's Stop, or the app): it stops repeating and
+    /// sounding. `identifier` may be the alert's or its repeat's.
+    public func acknowledgeAlert(_ identifier: String) async { await alerts.acknowledge(identifier) }
+
+    /// Ask iOS to let faBolus sound alarms (AlarmKit), if it hasn't asked.
+    public func requestAlarmPermission() async { await alerts.requestAlarmAuthorization() }
+
+    /// The most the paired pump lets alerts escalate. A t:slim sounds its own alarms, so it is `.none` and
+    /// nothing repeats; settings show the repeat and alarm settings only above that.
+    public var alertEscalationCeiling: AlertEscalation { pump.capabilities.maxAlertEscalation }
+
+    /// Tells the alerts the paired pump's ceiling once its model is known. An unknown model (a launch before
+    /// the first read) says nothing: the alerts keep the ceiling they saved, so an alarm sounding when the
+    /// app relaunched isn't stopped and started again. A pump that may sound alarms asks for alarm
+    /// permission once.
+    func alertCeilingChanged() async {
+        guard pump.model != .unknown else { return }
+        let ceiling = alertEscalationCeiling
+        await alerts.escalationCeilingChanged(ceiling)
+        if ceiling == .critical { await alerts.requestAlarmAuthorization() }
+    }
 }
 
 // MARK: - Pairing

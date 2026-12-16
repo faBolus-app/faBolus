@@ -118,6 +118,46 @@ actor FakeScheduler: NotificationScheduling {
     }
 }
 
+/// The alarms past notifications, recorded: what is sounding, by identifier and channel.
+actor FakeAlarms: AlarmSounding {
+    nonisolated let canPlaySound: Bool
+    private(set) var sounding: [String: AlarmChannel] = [:]
+    private(set) var stopped: [String] = []
+    private(set) var started: [AlertRequest] = []
+    var alarmAuthorization: NotificationPermission.Alarms
+    private(set) var requests = 0
+
+    init(canPlaySound: Bool = true, authorization: NotificationPermission.Alarms = .authorized) {
+        self.canPlaySound = canPlaySound
+        alarmAuthorization = authorization
+    }
+
+    func authorization() async -> NotificationPermission.Alarms { alarmAuthorization }
+    func setAuthorization(_ value: NotificationPermission.Alarms) { alarmAuthorization = value }
+    func requestAuthorization() async {
+        requests += 1
+        if alarmAuthorization == .notDetermined { alarmAuthorization = .authorized }
+    }
+    func start(_ request: AlertRequest, now: Date) async {
+        started.append(request)
+        sounding[request.identifier] = request.channel
+    }
+    func stop(identifiers: [String]) async {
+        for id in identifiers where sounding[id] != nil {
+            sounding[id] = nil
+            stopped.append(id)
+        }
+    }
+    func stopAll() async {
+        stopped += sounding.keys.sorted()
+        sounding = [:]
+    }
+    func clear() {
+        started = []
+        stopped = []
+    }
+}
+
 /// A clock the test moves.
 final class TestClock: @unchecked Sendable {
     // @unchecked Sendable: guarded by `lock`.
@@ -182,19 +222,24 @@ struct Harness {
     let ledgerStore: MemoryLedgerStore
     let ledger: DurableBolusLedger
     let scheduler: FakeScheduler
+    let alarms: FakeAlarms?
     let clock: TestClock
     let coordinator: AlertCoordinator
     let events: AsyncStream<PumpEvent>.Continuation
 
     /// Launch: a new coordinator over `store` and `ledgerStore`, as a relaunched process builds it.
+    ///   - alarms: the alarms that sound past notifications; with them the coordinator posts through an
+    ///     `AlarmingScheduler` over `scheduler`.
     static func launch(
         store: MemoryAlertStore = MemoryAlertStore(), ledgerStore: MemoryLedgerStore = MemoryLedgerStore(),
-        scheduler: FakeScheduler = FakeScheduler(), clock: TestClock = TestClock(), pumpPaired: Bool = false,
-        reportNoBackup: Bool = true, before: (AlertCoordinator) async -> Void = { _ in }
+        scheduler: FakeScheduler = FakeScheduler(), alarms: FakeAlarms? = nil, clock: TestClock = TestClock(),
+        pumpPaired: Bool = false, reportNoBackup: Bool = true, before: (AlertCoordinator) async -> Void = { _ in }
     ) async -> Harness {
         let ledger = DurableBolusLedger(store: ledgerStore, now: clock.now)
+        let posting: any NotificationScheduling =
+            alarms.map { AlarmingScheduler(notifications: scheduler, alarms: $0) } ?? scheduler
         let coordinator = AlertCoordinator(
-            store: store, scheduler: scheduler, ledger: ledger, tickInterval: nil, clock: { clock.now },
+            store: store, scheduler: posting, ledger: ledger, tickInterval: nil, clock: { clock.now },
             uptime: { clock.uptime })
         let (stream, continuation) = AsyncStream<PumpEvent>.makeStream()
         await before(coordinator)
@@ -202,7 +247,7 @@ struct Harness {
         // As the app does at launch when no backup source is configured.
         if reportNoBackup { await coordinator.backupGlucoseChanged(nil) }
         return Harness(
-            store: store, ledgerStore: ledgerStore, ledger: ledger, scheduler: scheduler, clock: clock,
+            store: store, ledgerStore: ledgerStore, ledger: ledger, scheduler: scheduler, alarms: alarms, clock: clock,
             coordinator: coordinator, events: continuation)
     }
 
@@ -216,6 +261,7 @@ struct Harness {
         events.finish()
         await coordinator.stop()
         return await Harness.launch(
-            store: store, ledgerStore: ledgerStore, scheduler: scheduler, clock: clock, reportNoBackup: reportNoBackup)
+            store: store, ledgerStore: ledgerStore, scheduler: scheduler, alarms: alarms, clock: clock,
+            reportNoBackup: reportNoBackup)
     }
 }
