@@ -9,32 +9,40 @@ import Testing
 
 @MainActor
 @Suite struct PairingTests {
-    @Test func pairsAndStoresThePairingOnceThePumpIdentifiesItself() async throws {
-        let rig = Rig(paired: false, configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func pairsAndStoresThePairingOnceThePumpIdentifiesItself(_ model: TestPump)
+        async throws
+    {
+        let rig = Rig(model: model, paired: false, configure: { $0.unsupportedReads = [] })
         await rig.start()
         await rig.session.scanForPairing()
         await rig.settle()
         let found = await rig.events.compactMap { e -> (UUID, String?)? in
-            if case .pumpFound(let id, let name, .tslimX2, _) = e { return (id, name) }
+            if case .pumpFound(let id, let name, model.model, _) = e { return (id, name) }
             return nil
         }
         let pump = try #require(found.first)
         #expect(rig.store.load()?.pairing == nil)
-        try await rig.session.pair(peripheralID: pump.0, advertisedName: pump.1, code: "ABCD-EFGH-IJKL-MNOP")
+        let code = model == .tslim ? "ABCD-EFGH-IJKL-MNOP" : "246-810"
+        try await rig.session.pair(peripheralID: pump.0, advertisedName: pump.1, code: code)
         await rig.settle()
         let pairing = try #require(rig.store.load()?.pairing)
         #expect(pairing.peripheralID == ScriptedPump.peripheralID)
-        #expect(pairing.model == .tslimX2)
-        #expect(pairing.scheme == .legacy)
+        #expect(pairing.model == model.model)
+        #expect(pairing.scheme == model.pairing.scheme)
         #expect(pairing.trustedSerial == 1693)
-        #expect(PairingSecrets(store: rig.secrets).credentials(for: .legacy) == .legacy(code: ScriptedPump.code))
+        let stored: PairingCredentials? =
+            model == .tslim
+            ? .legacy(code: ScriptedPump.code) : rig.pump.jpakeSecret.map { .jpakeResume(derivedSecret: $0) }
+        #expect(PairingSecrets(store: rig.secrets).credentials(for: pairing.scheme) == stored)
         #expect(await rig.session.state.link == .connected)
     }
 
     /// Looking for a new pump closes the link to the paired one; leaving without pairing, or the scan
     /// finding nothing, goes back to it.
-    @Test func aPairingScanThatEndsWithoutPairingReconnectsThePairedPump() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aPairingScanThatEndsWithoutPairingReconnectsThePairedPump(
+        _ model: TestPump
+    ) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.start()
         await rig.settle()
         #expect(await rig.session.state.link == .connected)
@@ -54,9 +62,11 @@ import Testing
         let before = rig.store.load()?.pairing
         await rig.session.scanForPairing()
         await rig.settle()
-        // A 6-digit code: the scripted pump only knows the long one, so this pairing stays under way.
+        // A code the scripted pump doesn't take (a t:slim knows only the long one), so this pairing stays
+        // under way.
         try? await rig.session.pair(
-            peripheralID: ScriptedPump.peripheralID, advertisedName: "tslim X2 ***693", code: "123456")
+            peripheralID: ScriptedPump.peripheralID, advertisedName: model.advertisedName,
+            code: model == .tslim ? "123456" : "135791")
         await rig.session.endPairingScan()
         await rig.settle()
         #expect(rig.store.load()?.pairing == before)
@@ -76,8 +86,8 @@ import Testing
         #expect(rig.store.load()?.pairing == nil)
     }
 
-    @Test func aPumpThatDoesntNameItsModelIsRefused() async {
-        let rig = Rig(paired: false)
+    @Test(arguments: TestPump.allCases) func aPumpThatDoesntNameItsModelIsRefused(_ model: TestPump) async {
+        let rig = Rig(model: model, paired: false)
         await rig.start()
         await #expect(throws: PumpSession.PairingRefusal.unknownModel) {
             try await rig.session.pair(peripheralID: ScriptedPump.peripheralID, advertisedName: "pump", code: "123456")
@@ -95,11 +105,12 @@ import Testing
         #expect(rig.secrets.secret(for: PairingSecrets.account) == nil)
     }
 
-    @Test func forgettingThePumpClosesTheLinkAndRemovesThePairing() async {
+    @Test(arguments: TestPump.allCases) func forgettingThePumpClosesTheLinkAndRemovesThePairing(_ model: TestPump) async
+    {
         var saved = RemoteBolusLedger()
         _ = saved.begin(DoseRequest(id: "a", origin: .phone, shape: .now(units: 1)))
         saved.markAccepted(.init(peerId: "phone", requestId: "a"), bolusId: 5, pumpKey: "tandem|1693")
-        let rig = Rig(ledger: saved, configure: { $0.unsupportedReads = [] })
+        let rig = Rig(model: model, ledger: saved, configure: { $0.unsupportedReads = [] })
         await rig.start()
         await rig.session.forgetPairing()
         await rig.settle()
@@ -111,7 +122,7 @@ import Testing
         #expect(await rig.ledger.ledger.unknownOutcomes.count == 1)
     }
 
-    @Test func pairingCodesOfEitherKindAreRecognized() {
+    @Test(arguments: TestPump.allCases) func pairingCodesOfEitherKindAreRecognized(_ model: TestPump) {
         for code in ["123456", "123-456", "123 456"] {
             #expect(PumpPairingCode.scheme(code) == .jpake, "\(code)")
         }
@@ -125,7 +136,7 @@ import Testing
 
     /// One account holds the secret, so a new pairing of either kind replaces the old one; a stored secret
     /// of the other kind is never used.
-    @Test func theStoredSecretIsOneKindAndOnlyThatKindIsUsed() throws {
+    @Test(arguments: TestPump.allCases) func theStoredSecretIsOneKindAndOnlyThatKindIsUsed(_ model: TestPump) throws {
         let store = MemorySecrets()
         let secrets = PairingSecrets(store: store)
         try secrets.store(.legacy(code: "ABCDEFGHIJKLMNOP"))
@@ -159,8 +170,8 @@ import Testing
         }
     }
 
-    @Test func nothingIsDeliveredBeforeThePumpIsConnected() async {
-        let rig = Rig(paired: false)
+    @Test(arguments: TestPump.allCases) func nothingIsDeliveredBeforeThePumpIsConnected(_ model: TestPump) async {
+        let rig = Rig(model: model, paired: false)
         await rig.start()
         #expect(await rig.session.deliver(composed(1.0)) == .notStarted(.notConnected))
         #expect(await rig.ledger.ledger.allEntries.isEmpty)
@@ -168,8 +179,8 @@ import Testing
 
     /// A different pump answering for the pairing (another serial) is never read or dosed: the link is
     /// closed.
-    @Test func aDifferentSerialUnderThePairingClosesTheLink() async {
-        let rig = Rig(configure: { $0.serialNumber = 9999 })
+    @Test(arguments: TestPump.allCases) func aDifferentSerialUnderThePairingClosesTheLink(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.serialNumber = 9999 })
         await rig.start()
         #expect(await rig.events.contains(.linkFailed(.identityMismatch)))
         #expect(rig.connection.state.phase == .idle)
@@ -178,10 +189,11 @@ import Testing
     }
 
     /// A pairing stored before the serial was known trusts the first serial it sees.
-    @Test func aPairingWithoutASerialTrustsTheFirstOneSeen() async {
-        var pairing = Rig.pairing
+    @Test(arguments: TestPump.allCases) func aPairingWithoutASerialTrustsTheFirstOneSeen(_ model: TestPump) async {
+        var pairing = model.pairing
         pairing.trustedSerial = nil
-        let rig = Rig(record: PumpSessionRecord(pairing: pairing), configure: { $0.unsupportedReads = [] })
+        let rig = Rig(
+            model: model, record: PumpSessionRecord(pairing: pairing), configure: { $0.unsupportedReads = [] })
         await rig.start()
         #expect(rig.store.load()?.pairing?.trustedSerial == 1693)
         #expect(await rig.session.identityTrusted)
@@ -620,8 +632,8 @@ import Testing
 @MainActor
 @Suite struct PairingRecoveryTests {
     /// A pairing that fails leaves the pump paired before as it was, and the session goes back to it.
-    @Test func aFailedPairingReconnectsToTheStoredPump() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aFailedPairingReconnectsToTheStoredPump(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.start()
         // Pairing another pump; it rejects the code.
         try? await rig.session.pair(
@@ -629,18 +641,20 @@ import Testing
         await rig.session.handle(.phase(.failed(.authenticationRejected)))
         await rig.settle()
         #expect(await rig.events.contains(.linkFailed(.pairingRejected)))
-        #expect(rig.connection.state.target?.credentials == .legacy(code: ScriptedPump.code))
+        #expect(rig.connection.state.target?.credentials == model.credentials)
         #expect(await rig.session.state.link == .connected)
-        #expect(rig.store.load()?.pairing == Rig.pairing)
+        #expect(rig.store.load()?.pairing == model.pairing)
     }
 
     /// A JPAKE pairing stores the derived secret and the pairing it belongs to together, the moment the
     /// pump reports it; the next launch reconnects with the secret, and the serial is trusted when seen.
-    @Test func aJpakePairingStoresTheSecretAndThePairingTogether() async throws {
-        let rig = Rig(paired: false)
+    @Test(arguments: TestPump.allCases) func aJpakePairingStoresTheSecretAndThePairingTogether(_ model: TestPump)
+        async throws
+    {
+        let rig = Rig(model: model, paired: false)
         await rig.start()
         try await rig.session.pair(
-            peripheralID: ScriptedPump.peripheralID, advertisedName: "tslim X2 ***693", code: "123-456")
+            peripheralID: ScriptedPump.peripheralID, advertisedName: model.advertisedName, code: "123-456")
         await rig.session.handle(.paired(.jpakeResume(derivedSecret: [1, 2, 3])))
         let pairing = try #require(rig.store.load()?.pairing)
         #expect(pairing.scheme == .jpake)
@@ -648,7 +662,7 @@ import Testing
         #expect(PairingSecrets(store: rig.secrets).credentials(for: .jpake) == .jpakeResume(derivedSecret: [1, 2, 3]))
         await rig.stop()
 
-        let next = Rig(paired: false, record: rig.store.load())
+        let next = Rig(model: model, paired: false, record: rig.store.load())
         try PairingSecrets(store: next.secrets).store(.jpakeResume(derivedSecret: [1, 2, 3]))
         await next.start()
         #expect(next.connection.state.target?.credentials == .jpakeResume(derivedSecret: [1, 2, 3]))

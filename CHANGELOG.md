@@ -86,6 +86,12 @@ experimental and demonstration use.
 
 ### Changed
 
+- TandemKit 0.18.0. The link checks the pump's model number and, for a Mobi, its API version and pairing
+  code kind; the app says which it was when it refuses one ("The pump didn't report a Mobi's model
+  number…", "faBolus doesn't connect to this Mobi at its firmware's API version 3.6.", "A Mobi pairs only
+  with a 6-digit code…"). A t:slim connects as before. A signed reply whose signature doesn't verify
+  (possible only on a Mobi) is taken as no answer, never as the pump's success or refusal: a bolus whose
+  start it answers has an unknown outcome. This build still connects only to a t:slim X2.
 - faBolus reads the pump much less often, to save the pump's battery. As in Tandem's apps, it waits for
   the pump to say what changed instead of reading on a timer: alerts every 15 s and the rest every minute
   were about 2,000 exchanges an hour, now about 400. Status is read every 4 minutes (inside the shortest

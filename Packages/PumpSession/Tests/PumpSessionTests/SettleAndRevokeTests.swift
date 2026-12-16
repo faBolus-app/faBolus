@@ -79,8 +79,8 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
 @MainActor
 @Suite struct PermissionRevokedTests {
     /// Before InitiateBolus is queued, the delivery stops there: no InitiateBolus, the permission released.
-    @Test func aRevokedPermissionStopsADeliveryBeforeItStarts() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aRevokedPermissionStopsADeliveryBeforeItStarts(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         rig.pump.answers[MessageKey(RemoteBgEntryRequest.self)] = .silent
         let session = rig.session
@@ -95,8 +95,10 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
     }
 
     /// Once InitiateBolus is out, the bolus is the pump's: bit 31 changes nothing here.
-    @Test func aRevokedPermissionAfterInitiateLeavesTheBolusToThePump() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aRevokedPermissionAfterInitiateLeavesTheBolusToThePump(_ model: TestPump)
+        async
+    {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         _ = await rig.session.deliver(composed(1.0))
         rig.transport.qualifyingEvents(.bolusPermissionRevoked)

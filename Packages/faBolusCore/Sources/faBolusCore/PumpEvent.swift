@@ -28,6 +28,13 @@ public enum PumpLinkFailure: Sendable, Hashable, Codable {
     case pumpNotFound
     /// The pump closed the link twice while pairing: the code may be wrong, or the pump not on Pair Device.
     case pairingDropped
+    /// The model number the pump reported isn't its model's (the one its name or the pairing gives).
+    case modelNumberMismatch(PumpModel)
+    /// The pump's API version (`nil` when it reported none) is outside the versions faBolus connects to
+    /// for its model.
+    case unsupportedAPI(PumpModel, PumpAPIVersion?)
+    /// The pairing code's kind isn't one the model pairs with: a 16-character code for a Mobi.
+    case pairingSchemeNotAllowed(PumpModel)
 }
 
 /// The typed event stream `PumpSession` emits. Consumers react to events rather than diffing state:

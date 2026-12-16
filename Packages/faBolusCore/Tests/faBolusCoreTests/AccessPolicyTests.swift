@@ -18,7 +18,7 @@ import Testing
     /// Fully permissive: no read-only, a model that can take every kind of dose. No real model offers
     /// an extended bolus in this release, so the set is built here.
     private static var everyDose: PumpCapabilities {
-        var caps = PumpCapabilities.tslimX2
+        var caps = DoseFixtures.under.capabilities
         caps.supportsExtendedBolus = true
         return caps
     }
@@ -33,114 +33,134 @@ import Testing
 
     /// The Live Activity is a remote with its own opt-in: off by default, closed by either read-only switch,
     /// and not opened by the watch's opt-in. Cancel and dismiss stay open.
-    @Test func theLiveActivityIsARemoteWithItsOwnOptIn() {
-        #expect(S.liveActivity.isRemote)
-        let watchOnly = P.AccessContext(
-            phoneReadOnly: false, remotesReadOnly: false, capabilities: Self.everyDose, garminBolusEnabled: true)
-        #expect(P.evaluate(.deliverBolus, surface: .liveActivity, context: watchOnly).reason == .remoteBolusDisabled)
-        #expect(
-            P.evaluate(.deliverExtendedBolus, surface: .liveActivity, context: watchOnly).reason
-                == .remoteBolusDisabled)
-        #expect(P.evaluate(.cancelBolus, surface: .liveActivity, context: watchOnly).allowed)
-        #expect(P.evaluate(.dismissNotification, surface: .liveActivity, context: watchOnly).allowed)
-        let liveActivityOnly = P.AccessContext(
-            phoneReadOnly: false, remotesReadOnly: false, capabilities: Self.everyDose,
-            liveActivityBolusEnabled: true)
-        #expect(P.evaluate(.deliverBolus, surface: .liveActivity, context: liveActivityOnly).allowed)
-        #expect(P.evaluate(.deliverBolus, surface: .garmin, context: liveActivityOnly).reason == .remoteBolusDisabled)
-        var readOnly = openCtx()
-        readOnly.remotesReadOnly = true
-        #expect(P.evaluate(.deliverBolus, surface: .liveActivity, context: readOnly).reason == .remotesReadOnly)
-        var phoneReadOnly = openCtx()
-        phoneReadOnly.phoneReadOnly = true
-        #expect(P.evaluate(.deliverBolus, surface: .liveActivity, context: phoneReadOnly).reason == .phoneReadOnly)
-        #expect(P.evaluate(.deliverBolus, surface: .garmin, context: phoneReadOnly).allowed)
+    @Test(arguments: FixturePump.allCases) func theLiveActivityIsARemoteWithItsOwnOptIn(_ pump: FixturePump) {
+        DoseFixtures.$under.withValue(pump) {
+            #expect(S.liveActivity.isRemote)
+            let watchOnly = P.AccessContext(
+                phoneReadOnly: false, remotesReadOnly: false, capabilities: Self.everyDose, garminBolusEnabled: true)
+            #expect(
+                P.evaluate(.deliverBolus, surface: .liveActivity, context: watchOnly).reason == .remoteBolusDisabled)
+            #expect(
+                P.evaluate(.deliverExtendedBolus, surface: .liveActivity, context: watchOnly).reason
+                    == .remoteBolusDisabled)
+            #expect(P.evaluate(.cancelBolus, surface: .liveActivity, context: watchOnly).allowed)
+            #expect(P.evaluate(.dismissNotification, surface: .liveActivity, context: watchOnly).allowed)
+            let liveActivityOnly = P.AccessContext(
+                phoneReadOnly: false, remotesReadOnly: false, capabilities: Self.everyDose,
+                liveActivityBolusEnabled: true)
+            #expect(P.evaluate(.deliverBolus, surface: .liveActivity, context: liveActivityOnly).allowed)
+            #expect(
+                P.evaluate(.deliverBolus, surface: .garmin, context: liveActivityOnly).reason == .remoteBolusDisabled)
+            var readOnly = openCtx()
+            readOnly.remotesReadOnly = true
+            #expect(P.evaluate(.deliverBolus, surface: .liveActivity, context: readOnly).reason == .remotesReadOnly)
+            var phoneReadOnly = openCtx()
+            phoneReadOnly.phoneReadOnly = true
+            #expect(P.evaluate(.deliverBolus, surface: .liveActivity, context: phoneReadOnly).reason == .phoneReadOnly)
+            #expect(P.evaluate(.deliverBolus, surface: .garmin, context: phoneReadOnly).allowed)
+        }
     }
 
     /// An otherwise-permissive host still refuses a Garmin `deliverBolus` when that surface's bolus
     /// enable is OFF — and ONLY that surface + that action.
-    @Test func perSurfaceBolusEnableGatesGarminDeliverOnly() {
-        let off = P.AccessContext(
-            phoneReadOnly: false, remotesReadOnly: false,
-            capabilities: Self.everyDose,
-            garminBolusEnabled: false)
-        #expect(P.evaluate(.deliverBolus, surface: .garmin, context: off).reason == .remoteBolusDisabled)
-        // Not this surface — the phone is unaffected by the per-surface remote flag.
-        #expect(P.evaluate(.deliverBolus, surface: .phoneUI, context: off).allowed)
-        // Not this action — a safety STOP (cancel) from the same remote is never blocked by this gate.
-        #expect(P.evaluate(.cancelBolus, surface: .garmin, context: off).reason != .remoteBolusDisabled)
-        // Enabled ⇒ the deliver is allowed (openCtx defaults the flag to true).
-        #expect(P.evaluate(.deliverBolus, surface: .garmin, context: openCtx()).allowed)
+    @Test(arguments: FixturePump.allCases) func perSurfaceBolusEnableGatesGarminDeliverOnly(_ pump: FixturePump) {
+        DoseFixtures.$under.withValue(pump) {
+            let off = P.AccessContext(
+                phoneReadOnly: false, remotesReadOnly: false,
+                capabilities: Self.everyDose,
+                garminBolusEnabled: false)
+            #expect(P.evaluate(.deliverBolus, surface: .garmin, context: off).reason == .remoteBolusDisabled)
+            // Not this surface — the phone is unaffected by the per-surface remote flag.
+            #expect(P.evaluate(.deliverBolus, surface: .phoneUI, context: off).allowed)
+            // Not this action — a safety STOP (cancel) from the same remote is never blocked by this gate.
+            #expect(P.evaluate(.cancelBolus, surface: .garmin, context: off).reason != .remoteBolusDisabled)
+            // Enabled ⇒ the deliver is allowed (openCtx defaults the flag to true).
+            #expect(P.evaluate(.deliverBolus, surface: .garmin, context: openCtx()).allowed)
+        }
     }
 
     /// The per-surface remote-bolus enable gate must cover `.deliverExtendedBolus`, not only
     /// `.deliverBolus` — otherwise an extended bolus from a paired remote would bypass it.
-    @Test func extendedBolusIsGatedLikeNormalBolusOnRemotes() {
-        let off = P.AccessContext(
-            phoneReadOnly: false, remotesReadOnly: false,
-            capabilities: Self.everyDose,
-            garminBolusEnabled: false)
-        // Enable OFF ⇒ extended deliver denied on Garmin, exactly like a normal bolus.
-        #expect(P.evaluate(.deliverExtendedBolus, surface: .garmin, context: off).reason == .remoteBolusDisabled)
-        // Enabled ⇒ allowed (parity with normal bolus).
-        #expect(P.evaluate(.deliverExtendedBolus, surface: .garmin, context: openCtx()).allowed)
+    @Test(arguments: FixturePump.allCases) func extendedBolusIsGatedLikeNormalBolusOnRemotes(_ pump: FixturePump) {
+        DoseFixtures.$under.withValue(pump) {
+            let off = P.AccessContext(
+                phoneReadOnly: false, remotesReadOnly: false,
+                capabilities: Self.everyDose,
+                garminBolusEnabled: false)
+            // Enable OFF ⇒ extended deliver denied on Garmin, exactly like a normal bolus.
+            #expect(P.evaluate(.deliverExtendedBolus, surface: .garmin, context: off).reason == .remoteBolusDisabled)
+            // Enabled ⇒ allowed (parity with normal bolus).
+            #expect(P.evaluate(.deliverExtendedBolus, surface: .garmin, context: openCtx()).allowed)
+        }
     }
 
     /// A context built WITHOUT the per-surface remote-bolus flag must default it fail-closed, so a
     /// future call site that forgets to thread it cannot silently arm Garmin bolusing.
-    @Test func accessContextDefaultsFailClosedForRemoteBolus() {
-        let c = P.AccessContext(
-            phoneReadOnly: false, remotesReadOnly: false,
-            capabilities: .tslimX2)  // remote-bolus flag OMITTED
-        #expect(P.evaluate(.deliverBolus, surface: .garmin, context: c).reason == .remoteBolusDisabled)
-        #expect(P.evaluate(.deliverBolus, surface: .phoneUI, context: c).allowed)  // phone unaffected
+    @Test(arguments: FixturePump.allCases) func accessContextDefaultsFailClosedForRemoteBolus(_ pump: FixturePump) {
+        DoseFixtures.$under.withValue(pump) {
+            let c = P.AccessContext(
+                phoneReadOnly: false, remotesReadOnly: false,
+                capabilities: DoseFixtures.under.capabilities)  // remote-bolus flag OMITTED
+            #expect(P.evaluate(.deliverBolus, surface: .garmin, context: c).reason == .remoteBolusDisabled)
+            #expect(P.evaluate(.deliverBolus, surface: .phoneUI, context: c).allowed)  // phone unaffected
+        }
     }
 
-    @Test func fullyLockedDeniesEveryDeliveryOnEverySurface() {
-        for a in A.allCases where a.gate == .ledgeredDelivery {
-            for s in S.allCases {
-                #expect(
-                    !P.evaluate(a, surface: s, context: locked).allowed,
-                    "\(a.rawValue) on \(s.rawValue) must be denied when fully locked")
+    @Test(arguments: FixturePump.allCases) func fullyLockedDeniesEveryDeliveryOnEverySurface(_ pump: FixturePump) {
+        DoseFixtures.$under.withValue(pump) {
+            for a in A.allCases where a.gate == .ledgeredDelivery {
+                for s in S.allCases {
+                    #expect(
+                        !P.evaluate(a, surface: s, context: locked).allowed,
+                        "\(a.rawValue) on \(s.rawValue) must be denied when fully locked")
+                }
             }
         }
     }
 
     /// Cancel is never blocked by a gate, and clearing an alert is low-risk, so even a fully
     /// locked context allows both everywhere.
-    @Test func fullyLockedStillAllowsCancelAndDismissOnEverySurface() {
-        for a in A.allCases where a.gate == .alwaysAllowed {
-            for s in S.allCases {
-                #expect(
-                    P.evaluate(a, surface: s, context: locked).allowed,
-                    "\(a.rawValue) on \(s.rawValue) must stay available when fully locked")
+    @Test(arguments: FixturePump.allCases) func fullyLockedStillAllowsCancelAndDismissOnEverySurface(
+        _ pump: FixturePump
+    ) {
+        DoseFixtures.$under.withValue(pump) {
+            for a in A.allCases where a.gate == .alwaysAllowed {
+                for s in S.allCases {
+                    #expect(
+                        P.evaluate(a, surface: s, context: locked).allowed,
+                        "\(a.rawValue) on \(s.rawValue) must stay available when fully locked")
+                }
             }
         }
     }
 
-    @Test func fullyOpenAllowsEveryActionOnItsLocalSurface() {
-        // Sanity: not an always-deny. Every action passes from the phone UI when everything is permitted.
-        for a in A.allCases {
-            #expect(
-                P.evaluate(a, surface: .phoneUI, context: openCtx()).allowed,
-                "\(a.rawValue) should be allowed on phoneUI when fully open")
+    @Test(arguments: FixturePump.allCases) func fullyOpenAllowsEveryActionOnItsLocalSurface(_ pump: FixturePump) {
+        DoseFixtures.$under.withValue(pump) {
+            // Sanity: not an always-deny. Every action passes from the phone UI when everything is permitted.
+            for a in A.allCases {
+                #expect(
+                    P.evaluate(a, surface: .phoneUI, context: openCtx()).allowed,
+                    "\(a.rawValue) should be allowed on phoneUI when fully open")
+            }
         }
     }
 
-    @Test func cancelAndDismissBypassReadOnlyOnEverySurface() {
-        var ctx = openCtx()
-        ctx.phoneReadOnly = true
-        ctx.remotesReadOnly = true
-        for a in [A.cancelBolus, A.dismissNotification] {
-            for s in S.allCases {
-                #expect(
-                    P.evaluate(a, surface: s, context: ctx).allowed,
-                    "\(a.rawValue) (safety STOP / clear) must stay available under read-only on \(s.rawValue)")
+    @Test(arguments: FixturePump.allCases) func cancelAndDismissBypassReadOnlyOnEverySurface(_ pump: FixturePump) {
+        DoseFixtures.$under.withValue(pump) {
+            var ctx = openCtx()
+            ctx.phoneReadOnly = true
+            ctx.remotesReadOnly = true
+            for a in [A.cancelBolus, A.dismissNotification] {
+                for s in S.allCases {
+                    #expect(
+                        P.evaluate(a, surface: s, context: ctx).allowed,
+                        "\(a.rawValue) (safety STOP / clear) must stay available under read-only on \(s.rawValue)")
+                }
             }
+            // …but a real delivery IS blocked by the same read-only, per surface — including Garmin.
+            #expect(P.evaluate(.deliverBolus, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
+            #expect(P.evaluate(.deliverBolus, surface: .garmin, context: ctx).reason == .remotesReadOnly)
         }
-        // …but a real delivery IS blocked by the same read-only, per surface — including Garmin.
-        #expect(P.evaluate(.deliverBolus, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
-        #expect(P.evaluate(.deliverBolus, surface: .garmin, context: ctx).reason == .remotesReadOnly)
     }
 
     /// Only a model that can take a dose receives one: a Mobi or an unknown pump is refused at

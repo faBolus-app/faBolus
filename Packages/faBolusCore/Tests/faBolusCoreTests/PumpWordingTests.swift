@@ -131,6 +131,26 @@ struct PumpWordingTests {
         }
     }
 
+    /// The link's refusals by model number, API version and pairing scheme say what was seen, name the
+    /// model, and invent nothing about the pump.
+    @Test func theLinksModelRefusalsSayWhatWasSeen() {
+        #expect(
+            PumpWording.modelNumberMismatch(.mobi)
+                == "The pump didn't report a Mobi's model number, so faBolus disconnected.")
+        #expect(
+            PumpWording.modelNumberMismatch(.unknown)
+                == "The pump didn't report its model's model number, so faBolus disconnected.")
+        #expect(
+            PumpWording.unsupportedAPI(.mobi, PumpAPIVersion(major: 3, minor: 6))
+                == "faBolus doesn't connect to this Mobi at its firmware's API version 3.6.")
+        #expect(
+            PumpWording.unsupportedAPI(.mobi, nil)
+                == "faBolus couldn't read this Mobi's API version, so it disconnected.")
+        #expect(
+            PumpWording.pairingSchemeNotAllowed(.mobi)
+                == "A Mobi pairs only with a 6-digit code, so nothing was sent. Enter the 6-digit code.")
+    }
+
     /// The words naming the models this build takes come from its support, and read as before.
     @Test func theBuildsModelsAreNamedAsBefore() {
         #expect(PumpWording.connectsOnly() == "faBolus connects only to a t:slim X2.")

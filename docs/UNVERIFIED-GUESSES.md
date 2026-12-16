@@ -636,3 +636,20 @@ more.
   itself.
 - **Verify:** compare its announcements with real meals over a few days of a user's history, carb entry on
   and off.
+
+## 51. What the scripted Mobi does where no record says
+
+- **The guess:** the test pump's Mobi profile fills what no real Mobi is on record doing with stated defaults:
+  its fixed code and name suffix; no Device Information model number; LastBolusStatus C's type bits are the
+  request's (the one capture shows 9); ChargingStarted and ChargingStopped records have an empty body and
+  raise no notice; the request records written on accepting a bolus stay after a cancel during `requesting`
+  (the record says only that the pump keeps no completed record and LastBolusStatus names the bolus before);
+  a granted permission refuses another for 60 s; bit 19's clearing notice carries the heartbeat bit; a Mobi
+  not yet ready for its code doesn't answer J-PAKE round 1. Signatures verify, no other app answers and no
+  read draws an op-77 unless a test sets those knobs.
+- **Where:** `Packages/PumpSession/Sources/PumpScript/ScriptedPump.swift` (`Profile.mobi` and the Mobi knobs).
+- **Risk:** tests only: a Mobi path that passes against the script may meet another answer on a real Mobi. No
+  app code reads these values.
+- **Verify:** on the Mobi bench, read LastBolusStatus C after a bolus, the history after charging and after a
+  cancel during `requesting`, a second BolusPermission a minute after an unused one, and the notices around a
+  suspension.

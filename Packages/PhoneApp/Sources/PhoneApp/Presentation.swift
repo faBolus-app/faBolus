@@ -80,6 +80,9 @@ public enum PumpMessages {
             return
                 "A different pump answered under this pairing, so faBolus disconnected. Forget the pump and pair again."
         case .pumpNotFound: return "No pump found. Put the pump in pairing mode and keep it close to the phone."
+        case .modelNumberMismatch(let model): return PumpWording.modelNumberMismatch(model)
+        case .unsupportedAPI(let model, let api): return PumpWording.unsupportedAPI(model, api)
+        case .pairingSchemeNotAllowed(let model): return PumpWording.pairingSchemeNotAllowed(model)
         }
     }
 

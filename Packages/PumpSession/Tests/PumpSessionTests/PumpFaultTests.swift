@@ -14,11 +14,13 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
 @MainActor
 @Suite struct DamagedReplyTests {
     /// A reading whose reply fails its CRC isn't taken.
-    @Test func aReadingWithABadCRCIsNotTaken() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.answers[MessageKey(InsulinStatusRequest.self)] = .badCRC
-        })
+    @Test(arguments: TestPump.allCases) func aReadingWithABadCRCIsNotTaken(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.answers[MessageKey(InsulinStatusRequest.self)] = .badCRC
+            })
         await rig.startHeld()
         #expect(!rig.pump.arrivals(of: InsulinStatusRequest.self).isEmpty)
         #expect(await rig.session.state.reservoirUnits == nil)
@@ -27,11 +29,13 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
 
     /// The pump starts the bolus but its signed answer fails the signature check: the outcome is unknown
     /// and blocks, never failed, until the pump's own status or history settles it.
-    @Test func anInitiateAnswerWithABadSignatureIsUnknown() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.answers[MessageKey(InitiateBolusRequest.self)] = .badSignature
-        })
+    @Test(arguments: TestPump.allCases) func anInitiateAnswerWithABadSignatureIsUnknown(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.answers[MessageKey(InitiateBolusRequest.self)] = .badSignature
+            })
         await rig.startHeld()
         guard case .started(_, .unknown) = await rig.session.deliver(composed(1.0)) else {
             Issue.record("expected unknown")
@@ -43,11 +47,13 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
 
     /// A permission answer carrying another request's txId isn't taken as the grant: no InitiateBolus goes
     /// out.
-    @Test func aPermissionAnswerWithTheWrongTxIdStartsNothing() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.answers[MessageKey(BolusPermissionRequest.self)] = .wrongTxId
-        })
+    @Test(arguments: TestPump.allCases) func aPermissionAnswerWithTheWrongTxIdStartsNothing(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.answers[MessageKey(BolusPermissionRequest.self)] = .wrongTxId
+            })
         await rig.startHeld()
         let session = rig.session
         let delivery = Task { await session.deliver(composed(1.0)) }
@@ -59,11 +65,13 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
     }
 
     /// An InitiateBolus answer that arrives twice starts one bolus, followed once to its end.
-    @Test func aDuplicatedInitiateAnswerStartsOneBolus() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.answers[MessageKey(InitiateBolusRequest.self)] = .duplicate
-        })
+    @Test(arguments: TestPump.allCases) func aDuplicatedInitiateAnswerStartsOneBolus(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.answers[MessageKey(InitiateBolusRequest.self)] = .duplicate
+            })
         await rig.startHeld()
         #expect(await rig.session.deliver(composed(1.0)) == .started(key, .delivering))
         await rig.run(for: rig.pump.deliverySeconds(milliunits: 1000) + 5)

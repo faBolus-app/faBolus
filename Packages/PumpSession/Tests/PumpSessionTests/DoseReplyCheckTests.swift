@@ -38,7 +38,8 @@ private func snapshot(_ pump: ScriptedPump, first: UInt8, iobMilliunits: UInt32?
 @MainActor
 @Suite struct DoseReplyCheckTests {
     /// A last-bolus reply for this bolus that its first byte doesn't mark valid says nothing about what
-    /// went in: the outcome comes from history, never from the amount the reply carries.
+    /// went in: the outcome comes from history, never from the amount the reply carries. Form B, so a t:slim
+    /// only: a Mobi reads form C.
     @Test func aLastBolusReplyNotMarkedValidIsNotUsed() async throws {
         let rig = Rig(configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
@@ -57,8 +58,8 @@ private func snapshot(_ pump: ScriptedPump, first: UInt8, iobMilliunits: UInt32?
 
     /// A snapshot whose first byte isn't the ACK (0) changes nothing: the settings and IOB stay as they
     /// were, so the dose path sees them as not read for this attempt.
-    @Test func aSnapshotThePumpDidNotAcknowledgeIsNoReading() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aSnapshotThePumpDidNotAcknowledgeIsNoReading(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         let before = await rig.session.state.bolusCalculator
         #expect(before?.value.targetMgdl == 110)
@@ -115,11 +116,13 @@ private func snapshot(_ pump: ScriptedPump, first: UInt8, iobMilliunits: UInt32?
 
     /// The two IOB readings agreed within a step at preparation (0.50 and 0.55), and the calculator
     /// subtracted the lower. A rise smaller than a step over the higher one is no new bolus: it delivers.
-    @Test func aRiseWithinAStepOfEitherReadingStillDelivers() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.calculatorInsulinOnBoardMilliunits = 550
-        })
+    @Test(arguments: TestPump.allCases) func aRiseWithinAStepOfEitherReadingStillDelivers(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.calculatorInsulinOnBoardMilliunits = 550
+            })
         await rig.startHeld()
         _ = await rig.session.prepareDose()
         rig.pump.calculatorInsulinOnBoardMilliunits = 590
@@ -129,8 +132,10 @@ private func snapshot(_ pump: ScriptedPump, first: UInt8, iobMilliunits: UInt32?
 
     /// The pump answers the snapshot read once permission is held with an error: the IOB can't be checked,
     /// so the permission is released and nothing is delivered.
-    @Test func anErrorToTheSnapshotOncePermissionIsHeldStopsTheDose() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func anErrorToTheSnapshotOncePermissionIsHeldStopsTheDose(_ model: TestPump)
+        async
+    {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         _ = await rig.session.prepareDose()
         rig.pump.answers[MessageKey(BolusCalcDataSnapshotRequest.self)] = .error(code: 0, drops: false)
@@ -145,8 +150,10 @@ private func snapshot(_ pump: ScriptedPump, first: UInt8, iobMilliunits: UInt32?
 
     /// The snapshot read again once permission is held isn't acknowledged: the IOB can't be checked, so
     /// the permission is released and nothing is delivered.
-    @Test func anUnacknowledgedSnapshotOncePermissionIsHeldStopsTheDose() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func anUnacknowledgedSnapshotOncePermissionIsHeldStopsTheDose(_ model: TestPump)
+        async
+    {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         _ = await rig.session.prepareDose()
         rig.pump.answers[MessageKey(BolusCalcDataSnapshotRequest.self)] = .cargo(snapshot(rig.pump, first: 1))
@@ -161,8 +168,8 @@ private func snapshot(_ pump: ScriptedPump, first: UInt8, iobMilliunits: UInt32?
 
     /// The pump answers the cancel with an error: it didn't take the request, which says nothing about the
     /// bolus, so the cancel is unconfirmed (check the pump, cancel there), not "didn't cancel".
-    @Test func aCancelThePumpAnswersWithAnErrorIsUnconfirmed() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aCancelThePumpAnswersWithAnErrorIsUnconfirmed(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         #expect(await deliver(rig, composed(2.0)) == .started(key, .delivering))
         rig.pump.answers[MessageKey(CancelBolusRequest.self)] = .error(code: 7, drops: false)

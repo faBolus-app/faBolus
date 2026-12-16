@@ -69,6 +69,79 @@ actor EventLog {
     func append(_ e: PumpEvent) { events.append(e) }
 }
 
+/// The pump a suite runs against. The Mobi runs with a test-only support that connects to and delivers to
+/// it, in the session and in the link, so its paths run end to end while the app's build stays t:slim only.
+enum TestPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    case tslim, mobi
+
+    var testDescription: String { rawValue }
+
+    var profile: ScriptedPump.Profile {
+        switch self {
+        case .tslim: return .tslimX2()
+        case .mobi: return .mobi()
+        }
+    }
+
+    var model: faBolusCore.PumpModel {
+        switch self {
+        case .tslim: return .tslimX2
+        case .mobi: return .mobi
+        }
+    }
+
+    var advertisedName: String {
+        switch self {
+        case .tslim: return "tslim X2 ***693"
+        case .mobi: return "Tandem Mobi 693"
+        }
+    }
+
+    /// The code the pump pairs with: the t:slim's legacy code, the Mobi's fixed 6-digit one.
+    var code: String {
+        switch self {
+        case .tslim: return ScriptedPump.code
+        case .mobi: return ScriptedPump.mobiCode
+        }
+    }
+
+    /// The secret a Mobi pairing keeps, the scripted Mobi's from the pairing that made it.
+    static let mobiSecret = [UInt8](repeating: 0x42, count: 32)
+
+    var pairing: StoredPairing {
+        StoredPairing(
+            peripheralID: ScriptedPump.peripheralID, model: model, scheme: self == .mobi ? .jpake : .legacy,
+            advertisedName: advertisedName, trustedSerial: 1693, pairedAt: Date(timeIntervalSince1970: 1_700_000_000))
+    }
+
+    var credentials: PairingCredentials {
+        switch self {
+        case .tslim: return .legacy(code: ScriptedPump.code)
+        case .mobi: return .jpakeResume(derivedSecret: Self.mobiSecret)
+        }
+    }
+
+    /// What the session connects to and delivers to: this build's, or a Mobi as well.
+    var support: PumpSupport {
+        switch self {
+        case .tslim: return .thisBuild
+        case .mobi: return PumpSupport(connects: [.tslimX2, .mobi], delivers: [.tslimX2, .mobi])
+        }
+    }
+
+    /// The link's configuration: TandemKit's default, which connects to a t:slim only, or with a Mobi too.
+    var linkConfiguration: LinkConfiguration {
+        var config = LinkConfiguration()
+        if self == .mobi { config.supportedModels.insert(.mobi) }
+        return config
+    }
+
+    /// How long a connection takes to hold, and a little more: the link sends untested commands only then.
+    var holdSeconds: Double {
+        LinkConfiguration().policy(for: self == .mobi ? .mobi : .tslim).holdWindow + 1
+    }
+}
+
 /// The real session and link over the scripted pump.
 @MainActor
 final class Rig {
@@ -87,6 +160,7 @@ final class Rig {
         return sink
     }
     let session: PumpSession
+    let model: TestPump
     let log = EventLog()
     private var listener: Task<Void, Never>?
 
@@ -95,27 +169,35 @@ final class Rig {
         trustedSerial: 1693, pairedAt: Date(timeIntervalSince1970: 1_700_000_000))
 
     /// - Parameters:
+    ///   - model: the pump: a t:slim unless a suite runs over both.
+    ///   - asShipped: the app's own support and link configuration, whatever the pump: a Mobi is refused.
     ///   - paired: start with the scripted pump's pairing stored.
     ///   - ledger: the ledger saved before this launch.
     init(
-        paired: Bool = true, ledger saved: RemoteBolusLedger? = nil, ledgerStore: MemoryLedgerStore? = nil,
-        record: PumpSessionRecord? = nil, sink: (any PumpHistorySink)? = nil,
+        model: TestPump = .tslim, asShipped: Bool = false, paired: Bool = true, ledger saved: RemoteBolusLedger? = nil,
+        ledgerStore: MemoryLedgerStore? = nil, record: PumpSessionRecord? = nil, sink: (any PumpHistorySink)? = nil,
         configure: (ScriptedPump) -> Void = { _ in },
         configuration: PumpSession.Configuration = PumpSession.Configuration()
     ) {
+        self.model = model
         historySink = sink ?? RecordingSink()
         clock = ScriptClock()
-        pump = ScriptedPump(clock: clock)
+        pump = ScriptedPump(clock: clock, profile: model.profile)
+        // A paired Mobi keeps the secret of the pairing the stored one came from.
+        if model == .mobi, paired || record?.pairing != nil { pump.jpakeSecret = TestPump.mobiSecret }
         configure(pump)
         transport = ScriptedTransport(pump: pump)
-        connection = PumpConnection(transport: transport, clock: clock)
+        connection = PumpConnection(
+            transport: transport, clock: clock, config: asShipped ? LinkConfiguration() : model.linkConfiguration)
         self.ledgerStore = ledgerStore ?? MemoryLedgerStore(saved)
         let clock = self.clock
         let sessionClock = SessionClock(now: { clock.date }, uptime: { clock.elapsed })
         ledger = DurableBolusLedger(store: self.ledgerStore, now: clock.date, clock: sessionClock)
-        store = MemoryPumpSessionStore(record ?? (paired ? PumpSessionRecord(pairing: Self.pairing) : nil))
+        store = MemoryPumpSessionStore(record ?? (paired ? PumpSessionRecord(pairing: model.pairing) : nil))
         let pairingSecrets = PairingSecrets(store: secrets)
-        if paired { try? pairingSecrets.store(.legacy(code: ScriptedPump.code)) }
+        if paired { try? pairingSecrets.store(model.credentials) }
+        var configuration = configuration
+        configuration.support = asShipped ? .thisBuild : model.support
         session = PumpSession(
             connection: connection, ledger: ledger, store: store, secrets: pairingSecrets, historySink: historySink,
             configuration: configuration, clock: sessionClock)
@@ -138,9 +220,12 @@ final class Rig {
     /// reads) costs a cooldown and a reconnect, which this waits out.
     func startHeld() async {
         await start()
-        await run(for: 11, step: 1)
+        await run(for: model.holdSeconds, step: 1)
         await untilConnected()
     }
+
+    /// The pump's pairing code, for `pair`.
+    var code: String { model.code }
 
     /// Moves time on in 0.5 s steps until the link is connected again, for up to `limit` seconds: a drop
     /// waits its cooldown before the link reconnects.

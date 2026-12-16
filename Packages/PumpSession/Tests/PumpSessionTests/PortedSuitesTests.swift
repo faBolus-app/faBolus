@@ -19,8 +19,8 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 /// noted where they apply.
 @MainActor
 @Suite struct TandemDeliveryOutcomeTests {
-    @Test func aDoseThePumpCantBeToldWritesNothing() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aDoseThePumpCantBeToldWritesNothing(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         let extended = ComposedDose(
             request: DoseRequest(id: "x", origin: .phone, shape: .extended(nowUnits: 1, laterUnits: 1, duration: 600)),
@@ -31,11 +31,13 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
         #expect(await rig.ledger.ledger.allEntries.isEmpty)
     }
 
-    @Test func noAnswerToInitiateIsUnknown() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.answers[MessageKey(InitiateBolusRequest.self)] = .silent
-        })
+    @Test(arguments: TestPump.allCases) func noAnswerToInitiateIsUnknown(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.answers[MessageKey(InitiateBolusRequest.self)] = .silent
+            })
         await rig.startHeld()
         guard case .started(_, .unknown) = await deliver(rig, composed(1.0), for: 62) else {
             Issue.record("expected unknown")
@@ -46,11 +48,13 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// Changed from the old app: an InitiateBolus NACK is now always HMAC-verified (the link refuses an
     /// unverified one as unknown), so it is a definite refusal, not an unknown outcome.
-    @Test func anAuthenticatedInitiateNackIsRefused() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.answers[MessageKey(InitiateBolusRequest.self)] = .cargo([0x01, 0x9a, 0x29, 0x00, 0x00, 0x01])
-        })
+    @Test(arguments: TestPump.allCases) func anAuthenticatedInitiateNackIsRefused(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.answers[MessageKey(InitiateBolusRequest.self)] = .cargo([0x01, 0x9a, 0x29, 0x00, 0x00, 0x01])
+            })
         await rig.startHeld()
         guard case .started(_, .refused) = await deliver(rig, composed(1.0)) else {
             Issue.record("expected refused")
@@ -59,11 +63,13 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
         #expect(await rig.ledger.block == nil)
     }
 
-    @Test func anInitiateReplyNamingAnotherBolusIsUnknown() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.answers[MessageKey(InitiateBolusRequest.self)] = .cargo([0x00, 0x0f, 0x27, 0x00, 0x00, 0x00])
-        })
+    @Test(arguments: TestPump.allCases) func anInitiateReplyNamingAnotherBolusIsUnknown(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.answers[MessageKey(InitiateBolusRequest.self)] = .cargo([0x00, 0x0f, 0x27, 0x00, 0x00, 0x00])
+            })
         await rig.startHeld()
         guard case .started(_, .unknown) = await deliver(rig, composed(1.0)) else {
             Issue.record("expected unknown")
@@ -71,8 +77,8 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
         }
     }
 
-    @Test func aBolusWhoseStatusGoesSilentBecomesUnknown() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aBolusWhoseStatusGoesSilentBecomesUnknown(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         _ = await deliver(rig, composed(2.0))
         rig.pump.answers[MessageKey(CurrentBolusStatusRequest.self)] = .silent
@@ -80,8 +86,9 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
         #expect(await rig.outcomes(key).contains { $0.isUnknown })
     }
 
-    @Test func aDropWhileDeliveringIsUnknownUntilHistorySettlesIt() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aDropWhileDeliveringIsUnknownUntilHistorySettlesIt(_ model: TestPump) async
+    {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         _ = await deliver(rig, composed(2.0))
         rig.transport.drop()
@@ -91,8 +98,8 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
         #expect(await rig.ledger.ledger.outcome(key) == .delivered(units: 2.0))
     }
 
-    @Test func aFullCompletionDeliversTheAmountThePumpReports() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aFullCompletionDeliversTheAmountThePumpReports(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         _ = await deliver(rig, composed(2.0))
         await rig.run(for: rig.pump.deliverySeconds(milliunits: 2000) + 5)
@@ -100,11 +107,13 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
     }
 
     /// One pump answers LastBolusStatusV2 with op-77: the amount comes from history instead.
-    @Test func aLastBolusThePumpWontReadIsSettledFromHistory() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.answers[MessageKey(LastBolusStatusV2Request.self)] = .error(code: 6, drops: false)
-        })
+    @Test(arguments: TestPump.allCases) func aLastBolusThePumpWontReadIsSettledFromHistory(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.answers[MessageKey(LastBolusStatusV2Request.self)] = .error(code: 6, drops: false)
+            })
         await rig.startHeld()
         _ = await deliver(rig, composed(2.0))
         await rig.run(for: rig.pump.deliverySeconds(milliunits: 2000) + 10)
@@ -113,14 +122,16 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// Changed from the old app (which called it unknown): a last-bolus record naming another bolus means
     /// it can't speak for this one, so history settles it.
-    @Test func aLastBolusNamingAnotherBolusIsSettledFromHistory() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            var v = [UInt8](repeating: 0, count: 24)
-            v[1] = 0x0f
-            v[2] = 0x27
-            $0.answers[MessageKey(LastBolusStatusV2Request.self)] = .cargo(v)
-        })
+    @Test(arguments: TestPump.allCases) func aLastBolusNamingAnotherBolusIsSettledFromHistory(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                var v = [UInt8](repeating: 0, count: 24)
+                v[1] = 0x0f
+                v[2] = 0x27
+                $0.answers[MessageKey(LastBolusStatusV2Request.self)] = .cargo(v)
+            })
         await rig.startHeld()
         _ = await deliver(rig, composed(2.0))
         await rig.run(for: rig.pump.deliverySeconds(milliunits: 2000) + 10)
@@ -129,8 +140,8 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// The InitiateBolus sent carries the dose and inputs the composer approved, and the BG entry goes
     /// before the carb entry.
-    @Test func theSentBolusCarriesTheApprovedInputs() async throws {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func theSentBolusCarriesTheApprovedInputs(_ model: TestPump) async throws {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         _ = await deliver(rig, composed(2.0, carbs: 45, bg: 180, iob: 0.5, carbUnits: 2.0))
         let sent = try #require(rig.pump.arrivals(of: InitiateBolusRequest.self).first)
@@ -153,12 +164,14 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// Changed from the old app: a refused permission reports the pump's own reason. The old guess that
     /// reason 1 with a low reservoir reading meant "out of insulin" is gone.
-    @Test func aRefusedPermissionReportsThePumpsReason() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.cartridgeLoaded = false
-            $0.reservoirUnits = 0
-        })
+    @Test(arguments: TestPump.allCases) func aRefusedPermissionReportsThePumpsReason(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.cartridgeLoaded = false
+                $0.reservoirUnits = 0
+            })
         await rig.startHeld()
         guard case .started(_, .refused(let reason)) = await deliver(rig, composed(1.0)) else {
             Issue.record("expected refused")
@@ -169,11 +182,13 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
     }
 
     /// A cartridge the pump reports mid-change refuses the dose in the composer, before anything is sent.
-    @Test func aCartridgeMidChangeRefusesBeforeAnySignedFrame() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.cartridgeLoaded = false
-        })
+    @Test(arguments: TestPump.allCases) func aCartridgeMidChangeRefusesBeforeAnySignedFrame(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.cartridgeLoaded = false
+            })
         await rig.startHeld()
         let prepared = await rig.session.prepareDose()
         #expect(prepared.pump.cartridgeReadiness == .notReady)
@@ -188,11 +203,13 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// An InitiateBolus reply too short to read says nothing about what the pump did: unknown, and new
     /// boluses wait until history settles it.
-    @Test func aMalformedInitiateReplyIsUnknownAndBlocks() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.answers[MessageKey(InitiateBolusRequest.self)] = .cargo([0x00])
-        })
+    @Test(arguments: TestPump.allCases) func aMalformedInitiateReplyIsUnknownAndBlocks(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.answers[MessageKey(InitiateBolusRequest.self)] = .cargo([0x00])
+            })
         await rig.startHeld()
         guard case .started(_, .unknown) = await deliver(rig, composed(1.0), for: 12) else {
             Issue.record("expected unknown")
@@ -206,13 +223,15 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// A cancel that reaches the pump as the bolus finishes: the pump says it didn't cancel, and the
     /// outcome is the full amount it reports, never "stopped".
-    @Test func aCancelRacingTheCompletionIsDelivered() async {
+    @Test(arguments: TestPump.allCases) func aCancelRacingTheCompletionIsDelivered(_ model: TestPump) async {
         // A fast pump: the bolus finishes in 20 s, inside the session's status-silence limit.
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.deliveryMilliunitsPerSecond = 100
-            $0.pendingSeconds = 0
-        })
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.deliveryMilliunitsPerSecond = 100
+                $0.pendingSeconds = 0
+            })
         await rig.startHeld()
         _ = await deliver(rig, composed(2.0))
         await rig.run(for: 18, step: 1)
@@ -232,22 +251,31 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// The pump confirms a cancel, then stops answering the bolus status: the amount that went in isn't
     /// known, so the outcome is unknown and blocks until history settles it as stopped.
-    @Test func aCancelFollowedByASilentStatusIsUnknownUntilHistorySettlesIt() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aCancelFollowedByASilentStatusIsUnknownUntilHistorySettlesIt(
+        _ model: TestPump
+    ) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         _ = await deliver(rig, composed(2.0))
         await rig.run(for: rig.pump.pendingSeconds + 5)
         rig.pump.answers[MessageKey(CurrentBolusStatusRequest.self)] = .silent
         #expect(await rig.session.cancelBolus() == .cancelled)
-        var blockedWhileUnknown = false
-        for _ in 0..<100 where await rig.ledger.ledger.outcome(key)?.isUnknown != true {
+        func isStopped(_ o: BolusOutcome) -> Bool { if case .stopped = o { true } else { false } }
+        for _ in 0..<100 where !(await rig.outcomes(key)).contains(where: \.isUnknown) {
             await rig.run(for: 2, step: 2)
         }
-        #expect(await rig.ledger.ledger.outcome(key)?.isUnknown == true)
-        if case .unknownOutcome = await rig.ledger.block { blockedWhileUnknown = true }
-        #expect(blockedWhileUnknown)
-        // Never settled from a guess: the status reads said nothing, so the cancel isn't taken as the amount.
-        #expect(!(await rig.outcomes(key)).contains { if case .stopped = $0 { return true } else { return false } })
+        // Never settled from a guess: the status reads said nothing, so the cancel isn't taken as the amount
+        // before the outcome is unknown. (A Mobi's history can settle it within the same step.)
+        let seen = await rig.outcomes(key)
+        let unknownAt = seen.firstIndex(where: \.isUnknown)
+        #expect(unknownAt != nil)
+        #expect(
+            seen.firstIndex(where: isStopped).map { stoppedAt in unknownAt.map { $0 < stoppedAt } ?? false } ?? true)
+        if await rig.ledger.ledger.outcome(key)?.isUnknown == true {
+            var blockedWhileUnknown = false
+            if case .unknownOutcome = await rig.ledger.block { blockedWhileUnknown = true }
+            #expect(blockedWhileUnknown)
+        }
         await rig.run(for: 240, step: 2)
         guard case .stopped(let delivered, let requested) = await rig.ledger.ledger.outcome(key) else {
             Issue.record("expected stopped, from history")
@@ -260,11 +288,13 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// A cancel with no answer from the pump doesn't stop the bolus as far as the app knows: the cancel is
     /// unconfirmed, and the outcome is whatever the pump reports, here the full amount.
-    @Test func aCancelThatFailsLeavesTheDoseToItsOutcome() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.answers[MessageKey(CancelBolusRequest.self)] = .silent
-        })
+    @Test(arguments: TestPump.allCases) func aCancelThatFailsLeavesTheDoseToItsOutcome(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.answers[MessageKey(CancelBolusRequest.self)] = .silent
+            })
         await rig.startHeld()
         _ = await deliver(rig, composed(2.0))
         await rig.run(for: 3)
@@ -279,8 +309,8 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// A cancel that never goes out (the link drops while it waits behind a status read) says so, and the
     /// bolus runs on: its outcome is the full amount the pump reports once it's back.
-    @Test func aCancelThatIsNeverSentSaysNotConnected() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aCancelThatIsNeverSentSaysNotConnected(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         _ = await deliver(rig, composed(2.0))
         rig.pump.answers[MessageKey(CurrentBolusStatusRequest.self)] = .silent
@@ -298,8 +328,9 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// The pump acts on a cancel and the link drops before its answer: the cancel is unconfirmed, and the
     /// dose is never taken as delivered. It ends stopped, from what the pump reports once it's back.
-    @Test func aCancelThePumpActedOnWithTheAnswerLostEndsStopped() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aCancelThePumpActedOnWithTheAnswerLostEndsStopped(_ model: TestPump) async
+    {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         _ = await deliver(rig, composed(2.0))
         await rig.run(for: rig.pump.pendingSeconds + 5)
@@ -350,7 +381,7 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
         return rig
     }
 
-    @Test func aNewerBolusSinceDoesntHideTheOneSought() async {
+    @Test(arguments: TestPump.allCases) func aNewerBolusSinceDoesntHideTheOneSought(_ model: TestPump) async {
         let rig = await settled(unknown(500, units: 1.5)) {
             completed($0, id: 500, delivered: 1.5, requested: 1.5)
             completed($0, id: 900, delivered: 3, requested: 3)
@@ -358,7 +389,7 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
         #expect(await rig.ledger.ledger.outcome(key) == .delivered(units: 1.5))
     }
 
-    @Test func aCompleteDeliveryWithinAFloatStepIsDelivered() async {
+    @Test(arguments: TestPump.allCases) func aCompleteDeliveryWithinAFloatStepIsDelivered(_ model: TestPump) async {
         let rig = await settled(unknown(500, units: 2.0)) {
             completed($0, id: 500, delivered: 2.0, requested: 2.000001)
         }
@@ -367,21 +398,21 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// Changed from the old app: a short delivery is `stopped(delivered, requested)`, whatever its
     /// completion status. pumpx2 doesn't name the status, so "cancelled" isn't claimed.
-    @Test func aShortDeliveryIsStopped() async {
+    @Test(arguments: TestPump.allCases) func aShortDeliveryIsStopped(_ model: TestPump) async {
         let rig = await settled(unknown(500, units: 2.0)) {
             completed($0, id: 500, delivered: 1.0, requested: 2.0, status: 0)
         }
         #expect(await rig.ledger.ledger.outcome(key) == .stopped(delivered: 1.0, requested: 2.0))
     }
 
-    @Test func aZeroUnitRecordStillSettles() async {
+    @Test(arguments: TestPump.allCases) func aZeroUnitRecordStillSettles(_ model: TestPump) async {
         let rig = await settled(unknown(500, units: 1.0)) {
             completed($0, id: 500, delivered: 0, requested: 1.0, status: 0)
         }
         #expect(await rig.ledger.ledger.outcome(key) == .stopped(delivered: 0, requested: 1.0))
     }
 
-    @Test func theLaterOfTwoRecordsForOneBolusWins() async {
+    @Test(arguments: TestPump.allCases) func theLaterOfTwoRecordsForOneBolusWins(_ model: TestPump) async {
         let rig = await settled(unknown(505, units: 2.5)) {
             completed($0, id: 505, delivered: 1.0, requested: 2.5)
             completed($0, id: 505, delivered: 2.5, requested: 2.5)
@@ -390,25 +421,25 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
     }
 
     /// New: a record whose own requested amount isn't this request's is a different bolus.
-    @Test func aRecordForADifferentAmountDoesntSettleIt() async {
+    @Test(arguments: TestPump.allCases) func aRecordForADifferentAmountDoesntSettleIt(_ model: TestPump) async {
         let rig = await settled(unknown(500, units: 1.0)) { completed($0, id: 500, delivered: 3, requested: 3) }
         #expect(await rig.ledger.ledger.outcome(key)?.isUnknown == true)
     }
 
-    @Test func anotherPumpsHistoryIsNeverUsed() async {
+    @Test(arguments: TestPump.allCases) func anotherPumpsHistoryIsNeverUsed(_ model: TestPump) async {
         let rig = await settled(unknown(500, units: 1.5, pumpKey: "tandem|42")) {
             completed($0, id: 500, delivered: 1.5, requested: 1.5)
         }
         #expect(await rig.ledger.ledger.outcome(key)?.isUnknown == true)
     }
 
-    @Test func aSearchWithNoMatchStaysUnknown() async {
+    @Test(arguments: TestPump.allCases) func aSearchWithNoMatchStaysUnknown(_ model: TestPump) async {
         let rig = await settled(unknown(500, units: 1.0)) { completed($0, id: 400, delivered: 1, requested: 1) }
         #expect(await rig.ledger.ledger.outcome(key)?.isUnknown == true)
     }
 
     /// A long history is searched a bounded number of pages, never walked to the start.
-    @Test func theSearchStopsAtItsPageLimit() async {
+    @Test(arguments: TestPump.allCases) func theSearchStopsAtItsPageLimit(_ model: TestPump) async {
         let rig = await settled(unknown(500, units: 1.0)) { pump in
             for i in 0..<3000 {
                 pump.appendHistory(typeId: 16, at: pump.wallClockAtStart - UInt32(3000 - i), body: [0, 0])
@@ -429,7 +460,7 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// Routine syncs, every minute, bring no search while the pump's log stays the same: the tries keep
     /// their own interval, and one goes after a sync that saved records.
-    @Test func aSyncWithNothingNewBringsNoSearch() async {
+    @Test(arguments: TestPump.allCases) func aSyncWithNothingNewBringsNoSearch(_ model: TestPump) async {
         let rig = await settled(unknown(500, units: 1.0)) { _ in }
         let tries = await rig.session.reconcileAttempts
         // Two routine syncs fall in this time; the tries' own interval is 2 minutes.
@@ -443,7 +474,7 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
     }
 
     /// Tries are bounded each connection and start again on the next.
-    @Test func triesAreBoundedPerConnection() async {
+    @Test(arguments: TestPump.allCases) func triesAreBoundedPerConnection(_ model: TestPump) async {
         let rig = await settled(unknown(500, units: 1.0)) { _ in }
         await rig.run(for: 15 * 60, step: 30)
         #expect(await rig.session.reconcileAttempts == PumpSession.Configuration().reconcileAttemptsPerConnection)
@@ -548,28 +579,30 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 /// The ledger's storage rules, seen from the session.
 @MainActor
 @Suite struct DeliveryLedgerCoordinatorTests {
-    @Test func anUnreadableLedgerBlocksEveryBolus() async {
+    @Test(arguments: TestPump.allCases) func anUnreadableLedgerBlocksEveryBolus(_ model: TestPump) async {
         let store = MemoryLedgerStore()
         store.corrupt = true
-        let rig = Rig(ledgerStore: store, configure: { $0.unsupportedReads = [] })
+        let rig = Rig(model: model, ledgerStore: store, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         #expect(await rig.session.deliver(composed(1.0)) == .notStarted(.blocked(.ledgerUnreadable)))
         #expect(rig.pump.arrivals.filter { $0.characteristic == .control }.isEmpty)
     }
 
-    @Test func aReadableEmptyLedgerDoesntBlock() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aReadableEmptyLedgerDoesntBlock(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         #expect(await rig.ledger.block == nil)
     }
 
     /// Confirming on the pump lifts the block, the outcome stays unknown, and history can still settle it.
-    @Test func confirmingOnThePumpLiftsTheBlockAndHistoryStillSettles() async throws {
+    @Test(arguments: TestPump.allCases) func confirmingOnThePumpLiftsTheBlockAndHistoryStillSettles(_ model: TestPump)
+        async throws
+    {
         var saved = RemoteBolusLedger()
         _ = saved.begin(DoseRequest(id: "phone-1", origin: .phone, shape: .now(units: 1.0)))
         saved.markAccepted(key, bolusId: 10650, pumpKey: "tandem|1693")
         saved.markUnknown(key)
-        let rig = Rig(ledger: saved, configure: { $0.unsupportedReads = [] })
+        let rig = Rig(model: model, ledger: saved, configure: { $0.unsupportedReads = [] })
         try await rig.ledger.confirmOnPump(await rig.ledger.ledger.unresolved.map(\.key))
         #expect(await rig.ledger.block == nil)
         rig.pump.appendHistory(
@@ -581,9 +614,9 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
     }
 
     /// A move after the request that can't be saved stays in memory and blocks until a save succeeds.
-    @Test func anOutcomeThatCantBeSavedBlocks() async {
+    @Test(arguments: TestPump.allCases) func anOutcomeThatCantBeSavedBlocks(_ model: TestPump) async {
         let store = MemoryLedgerStore()
-        let rig = Rig(ledgerStore: store, configure: { $0.unsupportedReads = [] })
+        let rig = Rig(model: model, ledgerStore: store, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         store.failFromSave = 3
         _ = await deliver(rig, composed(1.0), for: rig.pump.deliverySeconds(milliunits: 1000) + 5)
@@ -595,9 +628,9 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// The session saves it again on its own: once storage recovers, the block lifts within the retry
     /// interval and the session says so, with no relaunch and nothing for the user to do.
-    @Test func anOutcomeThatCantBeSavedIsSavedAgainOnItsOwn() async {
+    @Test(arguments: TestPump.allCases) func anOutcomeThatCantBeSavedIsSavedAgainOnItsOwn(_ model: TestPump) async {
         let store = MemoryLedgerStore()
-        let rig = Rig(ledgerStore: store, configure: { $0.unsupportedReads = [] })
+        let rig = Rig(model: model, ledgerStore: store, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         store.failFromSave = 3
         _ = await deliver(rig, composed(1.0), for: rig.pump.deliverySeconds(milliunits: 1000) + 5)

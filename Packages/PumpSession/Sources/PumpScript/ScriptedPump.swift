@@ -4,9 +4,9 @@ import TandemBLE
 import TandemLink
 import TandemMessages
 
-/// A t:slim X2 and its radio, as CoreBluetooth would report them, for running the real session and link
-/// with no pump. It pairs with the legacy 16-character code, or with J-PAKE on a 6-digit code
-/// (`jpakeCode`), answers the handshake, the status reads the
+/// A t:slim X2 or a Mobi (`Profile`) and its radio, as CoreBluetooth would report them, for running the
+/// real session and link with no pump. A t:slim pairs with the legacy 16-character code, or with J-PAKE on a
+/// 6-digit code (`jpakeCode`); a Mobi with J-PAKE only. It answers the handshake, the status reads the
 /// session makes, the signed bolus writes and the history log, and keeps a bolus engine: a granted
 /// permission, an initiated bolus that waits `pendingSeconds` and then delivers at
 /// `deliveryMilliunitsPerSecond` of clock time, cancel, a stop on the pump, release, and the history
@@ -17,18 +17,57 @@ import TandemMessages
 /// or without a drop, silence, a drop before or after the pump acts on the request, or a damaged reply (a
 /// bad CRC or signature, another request's txId, or the reply twice). With `raisesNotices` the pump also
 /// sends a qualifying-events notice for each of its own changes.
+///
+/// The Mobi profile plays what real Mobis are on record doing: its name and PumpVersion model number, the
+/// pairing-step byte, J-PAKE only on a fixed code with the link dropped at key confirmation on a wrong one,
+/// API 3.8, the 15 s `requesting` phase and its delivery rates, a cancel during `requesting` that leaves no
+/// record of the bolus, a second BolusPermission refused while a bolus starts, LastBolusStatus C in the
+/// captured layout, the charging byte with its history records, and notices lost while the link is down.
+/// What no record shows is a knob with a stated default (`repliesVerify`, `otherAppReplies`, bit 19,
+/// `unsupportedReads`, `pairingBeforeReady`), never taken as how a Mobi behaves.
 @MainActor
 public final class ScriptedPump {
-    public static let peripheralID = UUID(uuidString: "00000000-0000-0000-0000-00000000C0DE")!
+    public nonisolated static let peripheralID = UUID(uuidString: "00000000-0000-0000-0000-00000000C0DE")!
     /// The legacy pairing code. The signing key is its bytes.
-    public static let code = "ABCDEFGHIJKLMNOP"
+    public nonisolated static let code = "ABCDEFGHIJKLMNOP"
+    /// The Mobi's pairing code. A Mobi's code is fixed (printed by its cartridge area), so a pairing again
+    /// takes the same one.
+    public nonisolated static let mobiCode = "246810"
 
-    public var name = "tslim X2 ***693"
+    /// Which pump the script plays, at which API version.
+    public enum Profile: Sendable, Hashable {
+        /// A t:slim X2: API 2.5 unless given, as P1.
+        case tslimX2(api: ApiVersion = .v2_5)
+        /// A Mobi: API 3.8 unless given, firmware 7.9.0.1 and 7.9.0.2 as captured, inside Tandem's window.
+        case mobi(api: ApiVersion = ApiVersion(major: 3, minor: 8))
+
+        public var api: ApiVersion {
+            switch self {
+            case .tslimX2(let api), .mobi(let api): return api
+            }
+        }
+
+        public var isMobi: Bool {
+            if case .mobi = self { return true }
+            return false
+        }
+    }
+
+    public let profile: Profile
+    public var isMobi: Bool { profile.isMobi }
+
+    public var name: String
     public var serialNumber: UInt32 = 1693
     /// The ARM and MSP software versions PumpVersion reports: with the serial, the unit a support record
     /// is kept for.
     public var softwareVersion: UInt32 = 7
-    public var apiVersion = (major: 2, minor: 5)
+    public var apiVersion: (major: Int, minor: Int)
+    /// PumpVersion's model number (byte 44): 1000354 for a t:slim X2 and 1004000 for a Mobi, as pumpX2
+    /// captured each. Nil reports 0, a number no model has.
+    public var modelNumber: UInt32?
+    /// The Device Information Service's model number string. A t:slim's is its model number; a Mobi's isn't
+    /// on record, so it reports none.
+    public var deviceInformationModelNumber: String?
     public var inRange = true
     public var poweredOn = true
     public var linked = false
@@ -51,7 +90,15 @@ public final class ScriptedPump {
     public var insulinOnBoardMilliunits: UInt32 = 500
     public var reservoirUnits = 150 { didSet { if reservoirUnits != oldValue { notice(.remainingInsulin) } } }
     public var batteryPercent = 80 { didSet { if batteryPercent != oldValue { notice(.battery) } } }
-    public var charging = false
+    /// CurrentBattery's charging byte. A Mobi also logs ChargingStarted or ChargingStopped as it toggles, as
+    /// its history logs show; which notice it raises, if any, isn't on record, so none is sent.
+    public var charging = false {
+        didSet {
+            guard isMobi, charging != oldValue else { return }
+            appendHistory(
+                typeId: charging ? ChargingStartedHistoryLog.typeId : ChargingStoppedHistoryLog.typeId, body: [])
+        }
+    }
     public var carbRatioMilli: UInt32 = 10_000
     public var correctionFactor = 40
     /// The insulin delivery profiles, slot 0 the active one. Each segment's fields all set unless `unset` says.
@@ -186,6 +233,56 @@ public final class ScriptedPump {
     /// Stop answering anything.
     public var silent = false
 
+    // MARK: Mobi knobs
+
+    /// The pairing step a Mobi advertises in its manufacturer data's last byte: on the charging pad (0x11),
+    /// then ready for the code once its button is double-pressed (0x12).
+    public enum PairingStep: UInt8, Sendable {
+        case onChargingPad = 0x11
+        case readyForCode = 0x12
+    }
+    public var pairingStep: PairingStep = .readyForCode
+    /// The bytes before the pairing step. Only the last byte is on record, so these are a placeholder.
+    public var manufacturerDataPrefix: [UInt8] = []
+    /// The manufacturer data a Mobi advertises (nil for a t:slim). TandemKit's discovery passes on only the
+    /// name and signal, so the link never sees it: it is here for the pairing screens to be built against.
+    public var manufacturerData: [UInt8]? { isMobi ? manufacturerDataPrefix + [pairingStep.rawValue] : nil }
+    /// How a Mobi not yet ready for its code answers a first J-PAKE round. Not on record; silence, the
+    /// worst case for the pairing's timeout, unless a test says otherwise.
+    public var pairingBeforeReady: Answer = .silent
+    /// Signed replies verify under the session key. No one has verified a Mobi's reply signature, so this
+    /// is a knob: true by default; false signs every signed reply (op-77s included) with another key, which
+    /// the link takes on a Mobi as an unverified reply.
+    public var repliesVerify = true
+
+    /// Another app's reply to its own request on the same characteristic: iOS sends every subscribed app's
+    /// replies to each, and two apps' txIds can meet. Signed with that app's key, so on CONTROL it can't
+    /// verify under this session's; on CURRENT_STATUS nothing tells it apart.
+    public enum OtherAppReply: Sendable {
+        /// Arrives before the pump's reply to this request, with this cargo (nil: the pump's reply's).
+        case before(cargo: [UInt8]? = nil)
+        /// Arrives after it.
+        case after(cargo: [UInt8]? = nil)
+    }
+    /// Another app's reply with each arrival of a request, by request. How often this happens on a real
+    /// Mobi isn't on record; none by default.
+    public var otherAppReplies: [MessageKey: OtherAppReply] = [:]
+    /// The key another app's replies are signed with.
+    public nonisolated static let otherAppKey = [UInt8](repeating: 0x5A, count: 32)
+
+    /// Bit 19 (`pumpCommunicationsSuspended`) is set: `suspendCommunications()` raises it in a notice and
+    /// `resumeCommunications()` sends the notice without it. What sets it on a Mobi and for how long isn't
+    /// on record.
+    public internal(set) var communicationsSuspended = false
+    /// How the pump answers a request that reaches it while bit 19 is set (one already written when it was
+    /// raised). Not on record; the scripted reply unless a test says otherwise.
+    public var answerWhileSuspended: Answer = .normal
+
+    /// Reads no Mobi is on record answering, which a Mobi's read plan won't send. No Mobi op-77 is on
+    /// record either, so how it answers one is a guess: put these in `unsupportedReads` to answer them as P1
+    /// does (op-77, then a drop). Off by default, so the session's read plan runs as written.
+    public nonisolated static let readsNotOnRecordForMobi: Set<MessageKey> = [MessageKey(HomeScreenMirrorRequest.self)]
+
     // MARK: Notices
 
     /// Send a qualifying-events notice for each of the pump's own changes: an alert, alarm, reminder,
@@ -199,6 +296,8 @@ public final class ScriptedPump {
     public var raisesNotices = false
     /// The notices sent because of `raisesNotices`, in order.
     public private(set) var noticesSent: [QualifyingEvent] = []
+    /// The notices a Mobi raised while the link was down, which it never sends later.
+    public private(set) var noticesMissed: [QualifyingEvent] = []
     /// Keep each notice's bits set until the phone clears them (writes the qualifying-events
     /// characteristic), and send no notice for a bit that is still set. Off by default: whether a t:slim
     /// holds its bits until cleared is unconfirmed, though t:connect's clear after authenticating and after
@@ -212,8 +311,28 @@ public final class ScriptedPump {
 
     func notice(_ events: QualifyingEvent) {
         guard raisesNotices, let transport else { return }
+        // A Mobi never replays a notice raised during a drop: a third-party driver showed a bolus "running"
+        // for two hours until it added a timed read.
+        if isMobi, !linked {
+            noticesMissed.append(events)
+            return
+        }
         noticesSent.append(events)
         transport.qualifyingEvents(events)
+    }
+
+    /// Raises bit 19 in a notice, whatever `raisesNotices` says.
+    public func suspendCommunications() {
+        communicationsSuspended = true
+        transport?.sendNotice(.pumpCommunicationsSuspended)
+    }
+
+    /// Clears bit 19: a notice without it, carrying `events`. An empty bitmap is no notice at all (the link
+    /// ignores one), and which bits a Mobi sends as it clears isn't on record, so the heartbeat stands in.
+    public func resumeCommunications(with events: QualifyingEvent = .heartbeat) {
+        precondition(!events.isEmpty && !events.contains(.pumpCommunicationsSuspended))
+        communicationsSuspended = false
+        transport?.sendNotice(events)
     }
 
     // MARK: Bolus engine
@@ -260,8 +379,18 @@ public final class ScriptedPump {
 
     public var nextBolusId = 10650
     /// 1 U per 40 s, the rate of the one recorded t:slim bolus (bolus 3: activated at pump time
-    /// 0x1A8E638A, completed 40 s later). A test that doesn't time delivery can raise it.
-    public var deliveryMilliunitsPerSecond: Double = 25
+    /// 0x1A8E638A, completed 40 s later). A Mobi's is 1 U per 28.75 s below 10 U, measured by a third-party
+    /// Mobi driver across three days of pump logs. A test that doesn't time delivery can raise it.
+    public var deliveryMilliunitsPerSecond: Double
+    /// A Mobi delivers a bolus of 10 U or more faster, the whole bolus at 1 U per 11.2 s (the same logs). Nil
+    /// for a t:slim, whose one recorded bolus was 1 U.
+    public var largeBolusMilliunitsPerSecond: Double?
+
+    /// The rate a bolus of `milliunits` delivers at.
+    public func deliveryRate(milliunits: UInt32) -> Double {
+        if let large = largeBolusMilliunitsPerSecond, milliunits >= 10_000 { return large }
+        return deliveryMilliunitsPerSecond
+    }
     /// How long an accepted remote bolus stays pending (CurrentBolusStatus 2) before it delivers: 15 s in
     /// the capture of bolus 3, between its initiate records and its activated record.
     public var pendingSeconds: Double = 15
@@ -272,13 +401,24 @@ public final class ScriptedPump {
     /// How long a remote bolus of `milliunits` takes from acceptance to its end: the pending phase, then
     /// delivery at the current rate.
     public func deliverySeconds(milliunits: UInt32) -> Double {
-        pendingSeconds + Double(milliunits) / deliveryMilliunitsPerSecond
+        pendingSeconds + Double(milliunits) / deliveryRate(milliunits: milliunits)
     }
-    public internal(set) var grantedPermission: Int?
+    public internal(set) var grantedPermission: Int? {
+        didSet { grantedPermissionAt = grantedPermission.map { _ in clock.now } }
+    }
+    /// When the permission held now was granted.
+    public private(set) var grantedPermissionAt: LinkTime?
+    /// How long a granted permission a Mobi holds keeps refusing another (status 1). On record only for a
+    /// second request a second after the first; how long a Mobi holds a permission no bolus or release
+    /// follows isn't, so after this a new request is granted and replaces it. Nil refuses until it's used or
+    /// released.
+    public var heldPermissionRefusesFor: Double? = 60
     public internal(set) var activeBolus: Bolus?
     public private(set) var completed: [Bolus] = []
     /// Permissions released without a bolus.
     public internal(set) var released: [Int] = []
+    /// Boluses a Mobi dropped on a cancel during `requesting`: it keeps no record of them.
+    public internal(set) var cancelledWhileRequesting: [Bolus] = []
 
     // MARK: History
 
@@ -305,7 +445,26 @@ public final class ScriptedPump {
     weak var transport: ScriptedTransport?
     let clock: ScriptClock
 
-    public init(clock: ScriptClock) { self.clock = clock }
+    public init(clock: ScriptClock, profile: Profile = .tslimX2()) {
+        self.clock = clock
+        self.profile = profile
+        apiVersion = (profile.api.major, profile.api.minor)
+        switch profile {
+        case .tslimX2:
+            name = "tslim X2 ***693"
+            modelNumber = 1_000_354
+            deviceInformationModelNumber = "1000354"
+            deliveryMilliunitsPerSecond = 25
+        case .mobi:
+            name = "Tandem Mobi 693"
+            modelNumber = 1_004_000
+            jpakeCode = Self.mobiCode
+            // P1's unsupported reads are a t:slim's; a Mobi's answers to them aren't on record.
+            unsupportedReads = []
+            deliveryMilliunitsPerSecond = 1000 / 28.745858684009523
+            largeBolusMilliunitsPerSecond = 1000 / 11.200233479381131
+        }
+    }
 
     public var wallClock: UInt32 { wallClockAtStart &+ UInt32(clock.now) }
     public var uptime: UInt32 { uptimeAtStart &+ UInt32(clock.now) }
@@ -395,7 +554,8 @@ public final class ScriptedPump {
     /// so its notices go out then rather than on the next request.
     private func scheduleBolusSteps() {
         guard raisesNotices, let bolus = activeBolus else { return }
-        let fullEnd = bolus.deliversFrom + Double(bolus.requestedMilliunits) / deliveryMilliunitsPerSecond
+        let fullEnd =
+            bolus.deliversFrom + Double(bolus.requestedMilliunits) / deliveryRate(milliunits: bolus.requestedMilliunits)
         for due in [bolus.deliversFrom, fullEnd] where due > clock.now {
             _ = clock.schedule(after: due - clock.now) { [weak self] in self?.settleBolus() }
         }
@@ -405,7 +565,8 @@ public final class ScriptedPump {
     /// moves to `completed`.
     func settleBolus() {
         guard var bolus = activeBolus else { return }
-        let fullEnd = bolus.deliversFrom + Double(bolus.requestedMilliunits) / deliveryMilliunitsPerSecond
+        let fullEnd =
+            bolus.deliversFrom + Double(bolus.requestedMilliunits) / deliveryRate(milliunits: bolus.requestedMilliunits)
         let end = min(bolus.stop?.at ?? fullEnd, fullEnd)
         if !bolus.deliveryRecorded, clock.now >= bolus.deliversFrom, end > bolus.deliversFrom {
             bolus.deliveryRecorded = true
@@ -438,7 +599,11 @@ public final class ScriptedPump {
 
     public func deliveredMilliunits(_ bolus: Bolus, at time: LinkTime? = nil) -> UInt32 {
         let t = min(time ?? clock.now, bolus.stop?.at ?? .infinity)
-        let delivered = max(0, t - bolus.deliversFrom) * deliveryMilliunitsPerSecond
+        let rate = deliveryRate(milliunits: bolus.requestedMilliunits)
+        // Past its full time the whole bolus went in: rate × time can fall a hair short of the amount at a
+        // rate that isn't a whole number of milliunits a second (a Mobi's).
+        if t >= bolus.deliversFrom + Double(bolus.requestedMilliunits) / rate { return bolus.requestedMilliunits }
+        let delivered = max(0, t - bolus.deliversFrom) * rate
         return min(bolus.requestedMilliunits, UInt32(delivered.rounded(.down)))
     }
 
@@ -517,8 +682,12 @@ public final class ScriptedTransport: LinkTransport {
     private var reassembly: [Characteristic: PacketReassembler] = [:]
     /// The signing key: the legacy code's bytes, or the key the connection's J-PAKE handshake derived.
     private var key: [UInt8] { sessionKey ?? Array(ScriptedPump.code.utf8) }
+    /// The key signed replies carry: the signing key, or another when `repliesVerify` is off.
+    private var replyKey: [UInt8] { pump.repliesVerify ? key : key.reversed() }
     private var sessionKey: [UInt8]?
     private var jpake: JpakeExchange?
+    /// The J-PAKE request being answered ends in a drop instead of its reply (a Mobi's failed confirmation).
+    private var dropsAfterThisRequest = false
 
     public init(pump: ScriptedPump) {
         self.pump = pump
@@ -573,7 +742,7 @@ public final class ScriptedTransport: LinkTransport {
         case .subscribe(let c):
             report?(.subscription(c, isNotifying: true, failed: false))
         case .readDeviceInformation:
-            report?(.deviceInformation(modelNumber: "1000354"))
+            report?(.deviceInformation(modelNumber: pump.deviceInformationModelNumber))
         case .write(let c, let packets):
             receive(c, packets)
         default:
@@ -586,6 +755,8 @@ public final class ScriptedTransport: LinkTransport {
         pump.linked = false
         sessionKey = nil
         jpake = nil
+        // A Mobi never replays a notice after a drop, so no bit it raised outlives the link.
+        if pump.isMobi { pump.heldNotices = [] }
     }
 
     private func clearStartDelay() {
@@ -655,6 +826,28 @@ public final class ScriptedTransport: LinkTransport {
         report?(.notified(.qualifyingEvents, le32(pump.heldNotices.rawValue)))
     }
 
+    /// Sends a notice carrying exactly `events`, whatever the pump's notice settings say (bit 19).
+    func sendNotice(_ events: QualifyingEvent) {
+        guard pump.linked else { return }
+        report?(.notified(.qualifyingEvents, le32(events.rawValue)))
+    }
+
+    /// Another app's reply on the same characteristic, signed with that app's key, as iOS delivers it to
+    /// every subscribed app. Unsolicited: `txId` is whatever the other app used.
+    public func otherAppReply(_ message: any ResponseMessage, txId: UInt8) {
+        send(message, txId: txId, key: ScriptedPump.otherAppKey)
+    }
+
+    /// The other app's reply `otherAppReplies` sets for this request, if it goes on this side of the pump's.
+    private func otherAppReply(before: Bool, to reply: any ResponseMessage, key: MessageKey, txId: UInt8) {
+        switch pump.otherAppReplies[key] {
+        case .before(let cargo) where before, .after(let cargo) where !before:
+            otherAppReply(type(of: reply).init(cargo: cargo ?? reply.cargo), txId: txId)
+        default:
+            break
+        }
+    }
+
     // MARK: Requests
 
     private func receive(_ characteristic: Characteristic, _ packets: [[UInt8]]) {
@@ -695,6 +888,12 @@ public final class ScriptedTransport: LinkTransport {
             answer = fixed
         } else if pump.unsupportedReads.contains(key) {
             answer = .error(code: 0, drops: true)
+        } else if pump.communicationsSuspended {
+            answer = pump.answerWhileSuspended
+        } else if pump.isMobi, pump.pairingStep != .readyForCode, characteristic == .authorization,
+            opCode == Jpake1aRequest.props.opCode
+        {
+            answer = pump.pairingBeforeReady
         } else {
             answer = .normal
         }
@@ -715,16 +914,24 @@ public final class ScriptedTransport: LinkTransport {
             if drops { _ = clock.schedule(after: 0.09) { [weak self] in self?.drop() } }
         case .cargo(let captured):
             guard let reply = respond(characteristic, opCode, cargo) else { return }
+            otherAppReply(before: true, to: reply, key: key, txId: txId)
             send(type(of: reply).init(cargo: captured), txId: txId)
+            otherAppReply(before: false, to: reply, key: key, txId: txId)
         case .late(let seconds):
             guard let reply = respond(characteristic, opCode, cargo) else { return }
-            _ = clock.schedule(after: seconds) { [weak self] in self?.send(reply, txId: txId) }
+            otherAppReply(before: true, to: reply, key: key, txId: txId)
+            _ = clock.schedule(after: seconds) { [weak self] in
+                self?.send(reply, txId: txId)
+                self?.otherAppReply(before: false, to: reply, key: key, txId: txId)
+            }
         case .normal, .notice, .badCRC, .badSignature, .wrongTxId, .duplicate:
             // A request the pump doesn't know gets BAD_OPCODE, as a real pump's does.
             guard let reply = respond(characteristic, opCode, cargo) else {
                 return sendError(characteristic, request: opCode, code: 6, txId: txId)
             }
+            otherAppReply(before: true, to: reply, key: key, txId: txId)
             send(reply, txId: txId, fault: answer)
+            otherAppReply(before: false, to: reply, key: key, txId: txId)
             if characteristic == .currentStatus, opCode == HistoryLogRequest.props.opCode {
                 streamHistory(start: readU32(cargo, 0), count: Int(cargo[4]))
             }
@@ -750,6 +957,7 @@ public final class ScriptedTransport: LinkTransport {
             v.replaceSubrange(0..<4, with: le32(pump.softwareVersion))
             v.replaceSubrange(4..<8, with: le32(pump.softwareVersion))
             v.replaceSubrange(16..<20, with: le32(pump.serialNumber))
+            v.replaceSubrange(44..<48, with: le32(pump.modelNumber ?? 0))
             return PumpVersionResponse(cargo: v)
         case (.currentStatus, TimeSinceResetRequest.props.opCode):
             return TimeSinceResetResponse(cargo: le32(pump.wallClock) + le32(pump.uptime))
@@ -904,6 +1112,13 @@ public final class ScriptedTransport: LinkTransport {
                     }
                 v[15] = b.source
                 v.replaceSubrange(17..<21, with: le32(b.requestedMilliunits))
+                if pump.isMobi {
+                    // The rest of the layout captured from a Mobi: the bolus's type bits, its end in seconds
+                    // since the pump's reset, and an extended half with no bolus (its reset time all ones).
+                    v[16] = UInt8(b.typeBitmask & 0xFF)
+                    v.replaceSubrange(21..<25, with: le32(pump.uptimeAtStart &+ UInt32(ended.at)))
+                    v.replaceSubrange(45..<49, with: le32(.max))
+                }
             }
             return LastBolusStatusV3Response(cargo: v)
         case (.currentStatus, HistoryLogStatusRequest.props.opCode):
@@ -914,7 +1129,14 @@ public final class ScriptedTransport: LinkTransport {
             return HistoryLogResponse(cargo: [0, 1])
 
         case (.control, BolusPermissionRequest.props.opCode):
-            guard pump.cartridgeLoaded, pump.activeBolus == nil else {
+            // A Mobi refuses a second permission while a bolus starts (status 1), as a third-party driver
+            // found when its pump's refusal was the only thing that stopped two boluses a second apart.
+            let starting =
+                pump.isMobi
+                && pump.grantedPermissionAt.map { at in
+                    pump.heldPermissionRefusesFor.map { clock.now - at < $0 } ?? true
+                } == true
+            guard pump.cartridgeLoaded, pump.activeBolus == nil, !starting else {
                 return BolusPermissionResponse(cargo: [1, 0, 0, 0, 0, 1])
             }
             let id = pump.nextBolusId
@@ -951,6 +1173,16 @@ public final class ScriptedTransport: LinkTransport {
             let id = readU16(cargo, 0)
             guard var b = pump.activeBolus, b.id == id else {
                 return CancelBolusResponse(cargo: [1] + le16(id) + [2, 0])
+            }
+            if pump.isMobi, clock.now < b.deliversFrom {
+                // A Mobi takes a cancel while it still answers `requesting` and then keeps nothing of that
+                // bolus: no completed record, and LastBolusStatus goes on naming the bolus before it. The
+                // request records it wrote on accepting the bolus stay; whether a Mobi keeps them isn't on
+                // record.
+                pump.activeBolus = nil
+                pump.cancelledWhileRequesting.append(b)
+                pump.notice(.bolusChange)
+                return CancelBolusResponse(cargo: [0] + le16(id) + [0, 0])
             }
             b.stop = ScriptedPump.Stop(
                 at: clock.now, completionStatus: ScriptedPump.CompletionStatus.cancelled)
@@ -1008,13 +1240,16 @@ public final class ScriptedTransport: LinkTransport {
     }
 
     /// Frames, signs and reports a reply, damaged as `fault` says.
-    private func send(_ message: any ResponseMessage, txId: UInt8, fault: ScriptedPump.Answer = .normal) {
-        var signingKey = message.signed ? key : []
+    private func send(
+        _ message: any ResponseMessage, txId: UInt8, fault: ScriptedPump.Answer = .normal, key otherKey: [UInt8]? = nil
+    ) {
+        var signingKey = message.signed ? otherKey ?? replyKey : []
         var replyTxId = txId
         switch fault {
         case .badSignature:
             precondition(message.signed, "badSignature is for a request whose reply is signed")
-            signingKey = signingKey.reversed()
+            // Neither the session key nor the other key `repliesVerify` signs with.
+            signingKey = signingKey.map { ~$0 }
         case .wrongTxId: replyTxId = txId ^ 0x80
         default: break
         }
@@ -1072,6 +1307,10 @@ public final class ScriptedTransport: LinkTransport {
             guard let (replyOpCode, payload) = jpakeReply(opCode, cargo) else {
                 return sendError(.authorization, request: opCode, code: 6, txId: txId)
             }
+            if dropsAfterThisRequest {
+                dropsAfterThisRequest = false
+                return drop()
+            }
             sendFrame(.authorization, opCode: replyOpCode, txId: txId, cargo: [0, 0] + payload)
         }
     }
@@ -1120,10 +1359,13 @@ public final class ScriptedTransport: LinkTransport {
                 let nonce4 = Self.randomBytes(8)
                 let reserved = [UInt8](repeating: 0, count: 8)
                 guard let secret = exchange.derivedSecret ?? pump.jpakeSecret else {
+                    if pump.isMobi { dropsAfterThisRequest = true }
                     return (41, nonce4 + reserved + [UInt8](repeating: 0, count: 32))
                 }
                 let key = Crypto.hkdf(nonce: serverNonce, keyMaterial: secret)
                 guard Crypto.isValidHmacSha256(mac: clientHash, data: clientNonce, key: key) else {
+                    // A Mobi drops the link at a failed key confirmation (a field log of a wrong code).
+                    if pump.isMobi { dropsAfterThisRequest = true }
                     return (41, nonce4 + reserved + [UInt8](repeating: 0, count: 32))
                 }
                 pump.jpakeSecret = secret
@@ -1167,7 +1409,7 @@ public final class ScriptedTransport: LinkTransport {
         let cargo: [UInt8] = [request, code]
         let header: [UInt8] = [ErrorResponse.props.opCode, txId, UInt8(cargo.count + 24)]
         let time = le32(pump.wallClock)
-        let hmac = Packetize.doHmacSha1(header + cargo + time, key: key)
+        let hmac = Packetize.doHmacSha1(header + cargo + time, key: replyKey)
         sendFrame(c, opCode: ErrorResponse.props.opCode, txId: txId, cargo: cargo + time + hmac)
     }
 }

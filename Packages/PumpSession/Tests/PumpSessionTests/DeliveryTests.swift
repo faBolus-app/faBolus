@@ -68,8 +68,8 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
 
     /// The pump refuses permission (P1 has no cartridge): refused, nothing that delivers is sent, and new
     /// boluses aren't blocked.
-    @Test func aRefusedPermissionSendsNothingThatDelivers() async {
-        let rig = Rig(configure: { $0.cartridgeLoaded = false })
+    @Test(arguments: TestPump.allCases) func aRefusedPermissionSendsNothingThatDelivers(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.cartridgeLoaded = false })
         await rig.startHeld()
         let result = await rig.session.deliver(composed(1.0))
         guard case .started(_, .refused) = result else {
@@ -82,8 +82,8 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
 
     /// The link drops with InitiateBolus out and the pump delivering it: unknown, blocking, until history
     /// on the next connection shows how much went in.
-    @Test func aDropMidDeliveryIsUnknownThenSettledFromHistory() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aDropMidDeliveryIsUnknownThenSettledFromHistory(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         rig.pump.nextAnswers[MessageKey(InitiateBolusRequest.self)] = [.drop(acted: true)]
         let result = await rig.session.deliver(composed(1.0))
@@ -103,11 +103,13 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
 
     /// The link drops with InitiateBolus out and the pump never got it: unknown until history, reaching
     /// back past the acceptance, shows no such bolus; then failed, and bolusing is free again.
-    @Test func aDropBeforeThePumpActedIsSettledAsNeverDelivered() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            addOldHistory($0)
-        })
+    @Test(arguments: TestPump.allCases) func aDropBeforeThePumpActedIsSettledAsNeverDelivered(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                addOldHistory($0)
+            })
         await rig.startHeld()
         rig.pump.nextAnswers[MessageKey(InitiateBolusRequest.self)] = [.drop(acted: false)]
         _ = await rig.session.deliver(composed(1.0))
@@ -120,11 +122,13 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
 
     /// The pump records granting the permission (a type-297 record naming the bolus, as in the capture of
     /// bolus 3). That isn't the bolus starting: with nothing else naming it, it never started.
-    @Test func aPermissionRecordAloneDoesntMakeTheBolusPresent() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            addOldHistory($0)
-        })
+    @Test(arguments: TestPump.allCases) func aPermissionRecordAloneDoesntMakeTheBolusPresent(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                addOldHistory($0)
+            })
         await rig.startHeld()
         rig.pump.nextAnswers[MessageKey(InitiateBolusRequest.self)] = [.drop(acted: false)]
         // The record the pump would write for bolus 10650, the next ID it grants.
@@ -139,11 +143,13 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
     }
 
     /// A record showing the pump started the bolus keeps it from being called absent.
-    @Test func anInitiateRecordKeepsItFromBeingAbsent() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            addOldHistory($0)
-        })
+    @Test(arguments: TestPump.allCases) func anInitiateRecordKeepsItFromBeingAbsent(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                addOldHistory($0)
+            })
         await rig.startHeld()
         rig.pump.nextAnswers[MessageKey(InitiateBolusRequest.self)] = [.drop(acted: false)]
         // The record the pump would write for bolus 10650, the next ID it grants.
@@ -157,8 +163,8 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
     }
 
     /// History that doesn't reach back past the acceptance can't show a bolus absent: it stays unknown.
-    @Test func historyThatDoesntReachBackLeavesItUnknown() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func historyThatDoesntReachBackLeavesItUnknown(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         rig.pump.nextAnswers[MessageKey(InitiateBolusRequest.self)] = [.drop(acted: false)]
         _ = await rig.session.deliver(composed(1.0))
@@ -170,10 +176,10 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
 /// A crash or a failed save between recording the bolus and InitiateBolus never delivers unrecorded.
 @MainActor
 @Suite struct ReservationTests {
-    @Test func aRequestThatCantBeSavedSendsNothing() async {
+    @Test(arguments: TestPump.allCases) func aRequestThatCantBeSavedSendsNothing(_ model: TestPump) async {
         let store = MemoryLedgerStore()
         store.failSaves = [1]
-        let rig = Rig(ledgerStore: store)
+        let rig = Rig(model: model, ledgerStore: store)
         await rig.startHeld()
         #expect(await rig.session.deliver(composed(1.0)) == .notStarted(.notRecorded))
         #expect(rig.pump.arrivals.filter { $0.characteristic == .control }.isEmpty)
@@ -181,10 +187,10 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
 
     /// The bolus ID couldn't be saved after the pump granted it: InitiateBolus is never sent, and the
     /// permission is released.
-    @Test func anAcceptanceThatCantBeSavedNeverSendsInitiate() async {
+    @Test(arguments: TestPump.allCases) func anAcceptanceThatCantBeSavedNeverSendsInitiate(_ model: TestPump) async {
         let store = MemoryLedgerStore()
         store.failSaves = [2]
-        let rig = Rig(ledgerStore: store)
+        let rig = Rig(model: model, ledgerStore: store)
         await rig.startHeld()
         // The release is an untested write: it waits for the connection to hold, so time has to move.
         let session = rig.session
@@ -202,7 +208,9 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
 
     /// The app died after saving the bolus ID and before InitiateBolus went out. On relaunch the bolus is
     /// unknown and blocks; nothing is resent; history shows it never started, and only then is it failed.
-    @Test func aCrashAfterTheReservationRestartsBlockedAndNeverResends() async {
+    @Test(arguments: TestPump.allCases) func aCrashAfterTheReservationRestartsBlockedAndNeverResends(_ model: TestPump)
+        async
+    {
         var saved = RemoteBolusLedger()
         let request = DoseRequest(id: "phone-1", origin: .phone, shape: .now(units: 1.0))
         _ = saved.begin(request, now: Date(timeIntervalSince1970: 1_800_000_000))
@@ -210,6 +218,7 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
             key, bolusId: 10650, pumpKey: "tandem|1693", pumpClock: 512_442_842,
             now: Date(timeIntervalSince1970: 1_800_000_000))
         let rig = Rig(
+            model: model,
             ledger: saved,
             configure: {
                 $0.unsupportedReads = []
@@ -231,16 +240,17 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
     /// The same crash, but the pump's log has restarted since (its newest record is older than one the phone
     /// holds): the new log reaching back past the acceptance can't show the bolus never started, so it stays
     /// unknown, across a relaunch too.
-    @Test func aCrashBeforeThePumpsLogRestartedStaysUnknown() async {
+    @Test(arguments: TestPump.allCases) func aCrashBeforeThePumpsLogRestartedStaysUnknown(_ model: TestPump) async {
         var saved = RemoteBolusLedger()
         let request = DoseRequest(id: "phone-1", origin: .phone, shape: .now(units: 1.0))
         _ = saved.begin(request, now: Date(timeIntervalSince1970: 1_800_000_000))
         saved.markAccepted(
             key, bolusId: 10650, pumpKey: "tandem|1693", pumpClock: 512_442_842,
             now: Date(timeIntervalSince1970: 1_800_000_000))
-        var held = PumpSessionRecord(pairing: Rig.pairing)
+        var held = PumpSessionRecord(pairing: model.pairing)
         held.coverage = HistoryCoverage(ranges: [1000...5000])
         let rig = Rig(
+            model: model,
             ledger: saved, record: held,
             configure: {
                 $0.unsupportedReads = []
@@ -257,14 +267,14 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
     }
 
     /// The same crash with history that can't settle it: it stays unknown and keeps blocking.
-    @Test func aCrashHistoryCantSettleKeepsBlocking() async {
+    @Test(arguments: TestPump.allCases) func aCrashHistoryCantSettleKeepsBlocking(_ model: TestPump) async {
         var saved = RemoteBolusLedger()
         let request = DoseRequest(id: "phone-1", origin: .phone, shape: .now(units: 1.0))
         _ = saved.begin(request, now: Date(timeIntervalSince1970: 1_800_000_000))
         saved.markAccepted(
             key, bolusId: 10650, pumpKey: "tandem|1693", pumpClock: 512_442_842,
             now: Date(timeIntervalSince1970: 1_800_000_000))
-        let rig = Rig(ledger: saved, configure: { $0.unsupportedReads = [] })
+        let rig = Rig(model: model, ledger: saved, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         let other = await rig.session.deliver(composed(0.5, id: "phone-2"))
         guard case .notStarted(.blocked(.unknownOutcome)) = other else {
@@ -275,7 +285,7 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
     }
 
     /// The same crash, but the pump did get InitiateBolus: history shows it delivered, with the amount.
-    @Test func aCrashAfterThePumpGotTheBolusIsSettledDelivered() async {
+    @Test(arguments: TestPump.allCases) func aCrashAfterThePumpGotTheBolusIsSettledDelivered(_ model: TestPump) async {
         var saved = RemoteBolusLedger()
         let request = DoseRequest(id: "phone-1", origin: .phone, shape: .now(units: 1.0))
         _ = saved.begin(request, now: Date(timeIntervalSince1970: 1_800_000_000))
@@ -283,6 +293,7 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
             key, bolusId: 10650, pumpKey: "tandem|1693", pumpClock: 512_442_842,
             now: Date(timeIntervalSince1970: 1_800_000_000))
         let rig = Rig(
+            model: model,
             ledger: saved,
             configure: { p in
                 p.unsupportedReads = []
@@ -300,8 +311,10 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
 /// Cancel is never blocked.
 @MainActor
 @Suite struct CancelTests {
-    @Test func cancelStopsADeliveringBolusAndTheOutcomeIsWhatWentIn() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func cancelStopsADeliveringBolusAndTheOutcomeIsWhatWentIn(_ model: TestPump)
+        async
+    {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         _ = await rig.session.deliver(composed(2.0))
         await rig.run(for: rig.pump.pendingSeconds + 5)
@@ -316,8 +329,8 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
     }
 
     /// A cancel before InitiateBolus is sent stops the delivery: no InitiateBolus, the permission released.
-    @Test func cancelBeforeInitiateStopsTheDelivery() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func cancelBeforeInitiateStopsTheDelivery(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         rig.pump.answers[MessageKey(RemoteBgEntryRequest.self)] = .silent
         let session = rig.session
@@ -332,8 +345,8 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
     }
 
     /// A cancel made while InitiateBolus is out reaches the pump after it, never before.
-    @Test func aCancelNeverOvertakesTheInitiateItStops() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aCancelNeverOvertakesTheInitiateItStops(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         rig.pump.answers[MessageKey(InitiateBolusRequest.self)] = .silent
         let session = rig.session
@@ -352,12 +365,15 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
 
     /// After a relaunch the app has no bolus of its own in hand, and an unknown outcome blocks new boluses:
     /// the cancel still reads the pump's active bolus and stops it.
-    @Test func cancelWorksWithNoTrackedBolusAndWhileBolusingIsBlocked() async {
+    @Test(arguments: TestPump.allCases) func cancelWorksWithNoTrackedBolusAndWhileBolusingIsBlocked(_ model: TestPump)
+        async
+    {
         var saved = RemoteBolusLedger()
         let request = DoseRequest(id: "old", origin: .phone, shape: .now(units: 1.0))
         _ = saved.begin(request)
         saved.markAccepted(request.ledgerKey, bolusId: 77, pumpKey: "tandem|1693")
         let rig = Rig(
+            model: model,
             ledger: saved,
             configure: {
                 $0.unsupportedReads = []
@@ -374,7 +390,7 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
     }
 
     /// An untested command (DismissNotification on P1) waiting for the connection to hold doesn't hold up a
-    /// cancel behind it.
+    /// cancel behind it. A t:slim only: a Mobi's DismissNotification is on record, so it doesn't wait.
     @Test func anUntestedDismissWaitingForTheHoldDoesntDelayACancel() async throws {
         let rig = Rig(configure: {
             $0.unsupportedReads = []
@@ -395,8 +411,8 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
         #expect(await rig.value(of: dismiss) == .cleared)
     }
 
-    @Test func cancelWithNoBolusSaysSo() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func cancelWithNoBolusSaysSo(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         #expect(await rig.session.cancelBolus() == .noBolus)
         #expect(rig.pump.arrivals(of: CancelBolusRequest.self).isEmpty)
