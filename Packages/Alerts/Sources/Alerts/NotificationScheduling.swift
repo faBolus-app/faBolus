@@ -19,8 +19,14 @@ public protocol NotificationScheduling: Sendable {
     func remove(identifiers: [String]) async
     /// Remove every notification the app has, pending and delivered.
     func removeAll() async
-    /// The current notification settings.
+    /// The current notification settings, with the alarm channels iOS allows.
     func permission() async -> NotificationPermission
+    /// Ask iOS to let the app sound alarms (AlarmKit), if it hasn't been asked.
+    func requestAlarmAuthorization() async
+}
+
+extension NotificationScheduling {
+    public func requestAlarmAuthorization() async {}
 }
 
 /// The notification categories and actions, by name, shared by the registration and the response handler.
@@ -35,6 +41,9 @@ public enum AlertNotificationCategories {
     /// The userInfo keys every request carries.
     public static let categoryKey = "alertCategory"
     public static let pumpAlertKey = "pumpAlert"
+    /// Carried by a request that repeats until acknowledged, and by the alert it repeats: the alert any
+    /// response to the notification acknowledges.
+    public static let acknowledgeKey = "acknowledges"
 
     /// The notification category identifier for `request`. Only a pump notification the phone may clear (its
     /// `remoteClear`, the session's one decision) has an action; nothing has a snooze, and the bolus result
@@ -72,9 +81,17 @@ public enum AlertNotificationCategories {
         return try? JSONDecoder().decode(PumpAlert.self, from: data)
     }
 
-    /// The userInfo for `request`: its category, and the pump notification it mirrors as JSON.
+    /// The alert a response to a notification acknowledges: any response (a tap, a swipe-away, an action) to
+    /// one that repeats until acknowledged. A response to anything else acknowledges nothing.
+    public static func alertToAcknowledge(userInfo: [AnyHashable: Any]) -> String? {
+        userInfo[acknowledgeKey] as? String
+    }
+
+    /// The userInfo for `request`: its category, the pump notification it mirrors as JSON, and for an alert
+    /// that repeats, the alert to acknowledge.
     public static func userInfo(for request: AlertRequest) -> [String: String] {
         var info = [categoryKey: request.category.rawValue]
+        if request.escalation >= .repeat { info[acknowledgeKey] = request.repeatsFor ?? request.identifier }
         if let alert = request.pumpAlert, let data = try? JSONEncoder().encode(alert),
             let json = String(data: data, encoding: .utf8)
         {
@@ -121,17 +138,32 @@ extension AlertNotificationCategories {
         return categories
     }
 
-    /// The content for `request`, at its level, with its category and userInfo.
+    /// The content for `request`, at its level, with its category and userInfo. An alarm sounded as a
+    /// Critical Alert plays the alarm sound at full volume through the mute switch.
     public static func content(for request: AlertRequest) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = request.title
         content.body = request.body
-        content.interruptionLevel = request.level.userNotificationLevel
-        content.sound = request.level == .passive ? nil : .default
+        content.interruptionLevel = request.presentedLevel.userNotificationLevel
+        switch request.presentedLevel {
+        case .passive: content.sound = nil
+        case .critical:
+            content.sound = .criticalSoundNamed(UNNotificationSoundName(AlarmSound.fileName), withAudioVolume: 1)
+        case .active, .timeSensitive: content.sound = .default
+        }
         content.categoryIdentifier = identifier(for: request)
         content.threadIdentifier = request.category.rawValue
         content.userInfo = userInfo(for: request)
         return content
+    }
+
+    /// The trigger for `request`: a repeat re-alerts every interval (iOS's least is a minute) from when it is
+    /// added; anything else fires at its date.
+    public static func trigger(for request: AlertRequest, now: Date) -> UNTimeIntervalNotificationTrigger? {
+        if let interval = request.repeatInterval {
+            return UNTimeIntervalNotificationTrigger(timeInterval: Swift.max(60, interval), repeats: true)
+        }
+        return trigger(fireDate: request.fireDate, now: now)
     }
 
     /// The trigger for a request fired at `fireDate`: none (at once) when it has passed or is under a
@@ -153,7 +185,7 @@ public struct UserNotificationScheduler: NotificationScheduling {
         try await center.add(
             UNNotificationRequest(
                 identifier: request.identifier, content: AlertNotificationCategories.content(for: request),
-                trigger: AlertNotificationCategories.trigger(fireDate: request.fireDate, now: now)))
+                trigger: AlertNotificationCategories.trigger(for: request, now: now)))
     }
 
     public func remove(identifiers: [String]) async {
@@ -166,11 +198,14 @@ public struct UserNotificationScheduler: NotificationScheduling {
         center.removeAllDeliveredNotifications()
     }
 
+    /// The notification settings. `criticalAlertSetting` reads "not supported" in a build without Apple's
+    /// entitlement, so such a build never counts Critical Alerts as allowed.
     public func permission() async -> NotificationPermission {
         let settings = await center.notificationSettings()
         return NotificationPermission(
             authorization: Self.authorization(settings.authorizationStatus),
-            alerts: Self.setting(settings.alertSetting), timeSensitive: Self.setting(settings.timeSensitiveSetting))
+            alerts: Self.setting(settings.alertSetting), timeSensitive: Self.setting(settings.timeSensitiveSetting),
+            criticalAlerts: Self.setting(settings.criticalAlertSetting))
     }
 
     static func authorization(_ status: UNAuthorizationStatus) -> NotificationPermission.Authorization {

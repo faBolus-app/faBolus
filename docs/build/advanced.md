@@ -44,6 +44,24 @@ from it. Plain `xcodegen generate` would need everything below present.
 It also writes `ios/faBolus/Generated/AppRevision.swift`, the commit the build came from, shown in
 **Settings → About & help**.
 
+### Critical Alerts, once Apple grants them
+
+No build has the Critical Alerts entitlement yet: Apple grants it per app on request. Without it, iOS
+reports Critical Alerts as not supported and an alarm falls back to an iOS alarm or the app's own sound,
+so nothing needs changing until it is granted. Then:
+
+1. In `project.yml`, add a block the way `TIME_SENSITIVE` is done, under the `faBolus` target:
+   `com.apple.developer.usernotifications.critical-alerts: true` in `entitlements.properties`, and
+   `FaBolusCriticalAlerts: true` in `info.properties`, both between `# >>> CRITICAL_ALERTS` and
+   `# <<< CRITICAL_ALERTS`.
+2. In `scripts/generate-project.sh`, strip that block unless `FABOLUS_CRITICAL_ALERTS=1`, and add the
+   variable to the table above. A build signed by someone without the grant then still signs.
+3. Enable the capability on the App ID in your Apple Developer account and build with
+   `FABOLUS_CRITICAL_ALERTS=1`.
+
+`FaBolusCriticalAlerts` makes the app ask for Critical Alerts with its notification permission. Once the
+user allows them, iOS reports them enabled and alarms use them first; nothing else changes.
+
 ### Your settings
 
 `LocalConfig.xcconfig` (git-ignored) overrides `Config.xcconfig`:

@@ -220,6 +220,7 @@ public final class AppModel {
         // A pump paired already (by an earlier launch) means onboarding is behind the user.
         if pairing != nil { settings.hasCompletedOnboarding = true }
         pump = await session.state
+        await alertCeilingChanged()
         logbook = await session.historyEvents
         historySync = await session.historySync
         if case .idle(let synced?) = historySync { lastHistorySyncedAt = synced }
@@ -348,6 +349,7 @@ public final class AppModel {
             logbook = await session.historyEvents
             // The pump's model decides what the watch may do: the session set it without a reading change.
             pump = await session.state
+            await alertCeilingChanged()
             recompute()
             await settingsChanged()
         case .alertsChanged:

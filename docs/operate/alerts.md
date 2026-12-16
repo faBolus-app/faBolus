@@ -42,6 +42,22 @@ notifications are and aren't.
 
 Turn each one on or off in **Settings → Notifications**. All are on by default.
 
+## Turning all alerts off
+
+**Settings → Notifications → faBolus alerts** turns off every faBolus notification and alarm at once,
+the bolus result included, for when another app (Dexcom's, Tandem's) already alerts you and you don't
+want each alert twice. With it off:
+
+- faBolus sends no notification and sounds no alarm: not for a bolus whose outcome is unknown, a pump
+  alarm, a disconnect or an urgent low.
+- The app and the watch still show the pump's status and glucose, and the **Alerts** tab still lists the
+  pump's alerts. faBolus's own notices (a disconnect, an urgent low) aren't listed anywhere, and the watch
+  shows no alerts.
+- A bolus whose outcome is unknown still blocks the next bolus, with its banner in the app, until pump
+  history settles it or you confirm it on the pump.
+
+Turn it back on and what is still true is notified again.
+
 A pump-alert notification has a **Clear** action when the phone may clear that alert (the same rule as
 in the app, so not for an alert to clear on the pump, and never for a malfunction). From the Lock Screen
 it clears the alert on the pump, even if faBolus wasn't running; it waits up to 20 seconds for the pump
@@ -52,7 +68,70 @@ to connect. If the pump doesn't clear it, the notification comes back saying to 
 The bolus result, pump disconnected, connection unstable, the backup urgent low and the bedtime check
 are sent as **Time Sensitive**, so they can come through a Focus, when the app was built with that capability (a
 paid account, see [the build guide](../build/build-app.md#step-4-make-the-xcode-project)). Otherwise
-they arrive as normal notifications. faBolus doesn't use Critical Alerts.
+they arrive as normal notifications. A t:slim sounds its own alarms, so for a t:slim faBolus sends each
+alert once and uses no alarm or Critical Alert.
+
+## Alerts that repeat until acknowledged
+
+A pump without a screen of its own (a Mobi, once faBolus supports one) can't sound its alarms where you
+see them, so the phone does. For such a pump, faBolus repeats an alert every 5 minutes until you
+acknowledge it, and sounds the most serious ones as an alarm through silent mode and Focus. A t:slim
+never gets either: these settings don't appear for it.
+
+| Alert | What it does |
+| --- | --- |
+| Pump alarm or malfunction, urgent low (backup CGM) | **Alarm**: repeats, and sounds through silent mode |
+| Pump alert, CGM alert, bolus outcome unknown | **Repeat**: the notification comes again every 5 minutes, Time Sensitive |
+| Pump reminder, everything else | **Once** |
+
+To acknowledge, tap or swipe away the notification, stop the alarm, or tap **Acknowledge** in the
+**Alerts** tab. That stops the repeat and the alarm; the alert itself stays listed until it ends (a pump
+alarm still needs dealing with). If it ends and comes back, it repeats again. While faBolus's quiet mode
+silences an alert, it doesn't repeat. An alarm still sounds in quiet mode, since quiet mode follows a Focus
+such as Sleep; set its kind to **Repeat** or **Once** to let quiet mode take it.
+
+An alarm sounds on the first of these that iOS allows and you left on:
+
+1. **Critical Alerts**: the notification itself sounds at full volume through the mute switch and
+   Focus. This needs Apple's permission for the app, which faBolus has applied for and doesn't have yet,
+   so no build uses it today.
+2. **Alarms**: an iOS alarm (iOS 26 and later) that rings through the mute switch and Focus until you
+   stop it, even with faBolus closed. faBolus asks for this when a pump that needs it is paired.
+3. **Sound in the app**: faBolus plays the alarm sound itself, through the mute switch, at the phone's
+   volume, for 30 seconds each time it repeats, and vibrates. Only while iOS lets faBolus run.
+
+With none of them, the alert repeats as a Time Sensitive notification, which silent mode and a Focus can
+hold.
+
+In **Settings → Notifications**, for such a pump:
+
+- **Repeat until acknowledged** sets each kind to **Alarm**, **Repeat** or **Once**.
+- **Alarm sounds** turns each of the three on or off. Turning one off moves alarms to the next; an alarm
+  already sounding moves at once.
+
+Turning a kind or all alerts off stops an alarm that is sounding.
+
+## Permissions {#permissions}
+
+**Settings → Notifications → Permissions** shows what iOS lets faBolus do:
+
+| Row | What it means |
+| --- | --- |
+| **Notifications** | On, Off, or delivered quietly (no banner or sound). Without it, faBolus can't notify at all. |
+| **Time Sensitive** | Lets the safety alerts through a Focus. "Not available in this build" without the capability. |
+| **Critical Alerts** | "Not available in this build" until Apple grants faBolus the permission. |
+| **Alarms** | Whether faBolus may set iOS alarms. "Needs iOS 26" on an older iPhone. **Allow alarms** asks. |
+| **Sound in the app** | Whether faBolus can play its alarm sound itself. |
+
+A warning shows when an alarm has nothing that rings with faBolus closed, for a pump whose alarms the
+phone sounds, and the **Permissions** row in Notifications shows a warning sign.
+
+To turn them on, open **iOS Settings → Apps → faBolus**:
+
+- **Notifications**: **Allow Notifications** on, and **Time Sensitive Notifications** on.
+- **Alarms** (iOS 26 and later): **Allow Alarms** on. If you declined when asked, this is the only place to
+  turn it back on.
+- **Critical Alerts**: under Notifications, once a build has the permission.
 
 If notifications or Time Sensitive notifications are turned off for faBolus in iOS Settings, a banner in
 the app says so, with a button to open Settings.

@@ -53,16 +53,26 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // judges each tap from its own state, whatever that is when it arrives.
         LiveActivityActions.handler = { tap, unlocked in await model.liveActivityTapped(tap, unlocked: unlocked) }
         IntentHost.model = model
+        // Stop on one of faBolus's alarms acknowledges its alert, as a tap on its notification does.
+        AlarmStopIntents.make = { AlarmStopIntent(alertIdentifier: $0) }
+        AlarmAcknowledgements.shared.setHandler { await model.acknowledgeAlert($0) }
         // `.inactive` during a launch the user opened, `.background` for a relaunch with no view (Bluetooth
         // restoration). The scene's own phase follows and wins.
         let active = application.applicationState != .background
         Task {
             await model.launch(appActive: active)
-            // After the alert pipeline has started, so a first-launch prompt can't race its clean-up. No
-            // critical alerts in this release.
-            _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
+            // After the alert pipeline has started, so a first-launch prompt can't race its clean-up.
+            _ = try? await center.requestAuthorization(options: Self.notificationOptions)
         }
         return true
+    }
+
+    /// What the app asks to notify with. Critical Alerts only in a build with Apple's entitlement, which marks
+    /// itself with `FaBolusCriticalAlerts` in its Info.plist (docs/build/advanced.md says how): asking without
+    /// it gets nothing, and the alarm falls back to an iOS alarm or the app's own sound either way.
+    static var notificationOptions: UNAuthorizationOptions {
+        let entitled = Bundle.main.object(forInfoDictionaryKey: "FaBolusCriticalAlerts") as? Bool == true
+        return entitled ? [.alert, .sound, .badge, .criticalAlert] : [.alert, .sound, .badge]
     }
 
     private func environment() -> AppEnvironment {
@@ -78,7 +88,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             mock.runInRealTime()
             var env = mock.environment(
                 directory: DebugMock.directory, settings: .standard, paired: true,
-                notifications: UserNotificationScheduler(), statusStore: StatusSnapshotStore(), reloadWidgets: reload,
+                notifications: AppEnvironment.deviceNotifications(), statusStore: StatusSnapshotStore(),
+                reloadWidgets: reload,
                 liveActivity: liveActivity, runsTimers: true)
             env.makeWatchTransport = makeWatch
             return env
@@ -106,6 +117,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         [.banner, .list, .sound]
     }
 
+    /// Any response to an alert that repeats until acknowledged (a tap, a swipe-away, an action) acknowledges it.
     /// "Clear" on a pump alert's notification clears it on the pump. The missed-meal notice's "Bolus" (or a tap)
     /// opens the bolus screen and "Dismiss" (or a swipe) sets it aside; either withdraws it from the watch too.
     nonisolated func userNotificationCenter(
@@ -116,6 +128,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let action = response.actionIdentifier
         let info = response.notification.request.content.userInfo
         let category = response.notification.request.content.categoryIdentifier
+        if let acknowledged = AlertNotificationCategories.alertToAcknowledge(userInfo: info),
+            let model = await MainActor.run(body: { [weak self] in self?.model })
+        {
+            await model.acknowledgeAlert(acknowledged)
+        }
         if let answer = AlertNotificationCategories.missedMealResponse(
             actionIdentifier: action, categoryIdentifier: category)
         {

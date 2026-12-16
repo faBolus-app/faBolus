@@ -126,6 +126,10 @@ public actor AlertCoordinator {
             await scheduler.removeAll()
         }
         permission = await scheduler.permission()
+        // Before the launch run, so an alarm the last process left sounding is judged with the channels iOS
+        // allows now, not as if none were, and one it was sounding itself starts again here.
+        engine.forgetSoundsOfAnEarlierProcess()
+        await run(.alarmAvailability(permission.alarmAvailability))
         // Only now may effects reach the OS: an input that arrived during the clean-up above is owed, and
         // the launch run below performs it after the clean-up, never before.
         started = true
@@ -228,6 +232,30 @@ public actor AlertCoordinator {
         await run(.remoteBolusRefused(peerId: peerId, requestId: requestId, reason: reason))
     }
 
+    /// The user acknowledged an alert: from its notification (a tap, a swipe or an action), Stop on its alarm,
+    /// or the app. It stops repeating and its alarm stops; the notification stays while the alert holds.
+    /// `identifier` may be the alert's or its repeat's.
+    public func acknowledge(_ identifier: String) async {
+        await run(.acknowledged(identifier))
+    }
+
+    /// The paired pump's alert escalation ceiling (`PumpCapabilities.maxAlertEscalation`), when it is known
+    /// or changes. A pump with its own screen keeps it at `.none`, so nothing repeats.
+    public func escalationCeilingChanged(_ ceiling: AlertEscalation) async {
+        guard ceiling != engine.state.escalationCeiling else { return }
+        await run(.escalationCeiling(ceiling))
+    }
+
+    /// Ask iOS to let faBolus sound alarms (AlarmKit), when it hasn't been asked. The answer shows in the next
+    /// snapshot's permission.
+    public func requestAlarmAuthorization() async {
+        await scheduler.requestAlarmAuthorization()
+        await tick()
+    }
+
+    /// The escalation ceiling in force.
+    public var escalationCeiling: AlertEscalation { engine.state.escalationCeiling }
+
     /// A clear from a pump alert's notification didn't clear it; the user is told to clear it on the pump.
     public func pumpClearFailed(_ alert: PumpAlert) async {
         await run(.pumpClearFailed(alert))
@@ -243,6 +271,9 @@ public actor AlertCoordinator {
 
     public func tick() async {
         permission = await scheduler.permission()
+        if permission.alarmAvailability != engine.availability {
+            await run(.alarmAvailability(permission.alarmAvailability))
+        }
         await retryRefused()
         // Notices come due and readings age with no event: the engine runs whether or not glucose can be
         // judged yet.
@@ -376,7 +407,9 @@ public actor AlertCoordinator {
         case .pump(.alertsChanged): "pumpAlerts"
         case .bedtime: "bedtime"
         case .quiet: "quiet"
-        case .launched, .unpaired, .pump, .remoteBolusRefused, .pumpClearFailed, .tick: nil
+        case .escalationCeiling: "escalationCeiling"
+        case .alarmAvailability: "alarmAvailability"
+        case .launched, .unpaired, .pump, .remoteBolusRefused, .pumpClearFailed, .tick, .acknowledged: nil
         }
     }
 
