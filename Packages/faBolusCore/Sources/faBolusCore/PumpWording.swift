@@ -276,9 +276,34 @@ public struct PumpWording: Sendable, Hashable {
                 + "first — only one connection at a time.\n\nMost pumps show a 6-digit code. Older pumps (firmware "
                 + "before v7.7) show a longer 16-character code with letters and numbers — enter it exactly as "
                 + "shown (it is case-sensitive); faBolus pairs either way automatically.",
-            phone: "Enter the pump's 6-digit pairing code. Unpair any other app first — only one connection at a "
-                + "time.")
+            phone: "Enter the pump's 6-digit pairing code, printed inside its cartridge area. Unpair the pump "
+                + "from any other app first — only one connection at a time.")
     }
+
+    /// The steps of pairing, in order, for a pump that walks the user through them (no screen of its own), as
+    /// Tandem's Mobi app does: on the charging pad, then picked up and its button pressed twice, then the
+    /// code. `nil` for a pump with its own screen, whose pairing screen shows the code. Nothing more about the
+    /// button is said than the records show.
+    public var pairingSteps: [MobiPairingPhase: String]? {
+        guard !ownScreen else { return nil }
+        return [
+            .placeOnChargingPad: "Put the pump on its charging pad.",
+            .pressButtonTwice: "Pick up the pump and press its button twice.",
+            .enterCode: "Enter the 6-digit pairing code from inside the pump's cartridge area."
+        ]
+    }
+
+    /// What to do when no pump is found, for a pump that takes one app at a time and pairs from its charging
+    /// pad. `nil` for a pump with its own screen.
+    public var pumpNotFoundHelp: String? {
+        guard !ownScreen else { return nil }
+        return "Can't find the pump? Unpair it from any other app, such as Tandem's Mobi app, and close that app. "
+            + "Then in the iPhone's Settings → Bluetooth, tap ⓘ beside the pump and choose Forget This Device. Put "
+            + "the pump back on its charging pad and search again."
+    }
+
+    /// Offering to keep the pump's fixed code on this phone, for a pump whose code doesn't change.
+    public var saveCodeLabel: String { "Save this code on this iPhone" }
 
     /// The code field's prompt.
     public var codePrompt: String { pick("6-digit or 16-character code", phone: "6-digit code") }
@@ -304,7 +329,11 @@ public struct PumpWording: Sendable, Hashable {
         pick(
             "The pump closed the connection while pairing. The code may be wrong, or the pump may not be on its "
                 + "Pair Device screen: open Pair Device on the pump and pair again with the code it shows.",
-            phone: "The pump closed the connection while pairing. The code may be wrong: check it and pair again.")
+            // A Mobi drops the link at key confirmation on a wrong code (on record), and Tandem's Mobi app takes
+            // the drop as a wrong code.
+            // Another app still on the pump shows as a drop just after the key exchange too, so it is named.
+            phone: "Incorrect pairing code, or another app is still connected to the pump. Check the 6-digit code "
+                + "from inside the pump's cartridge area, unpair the pump from any other app, and try again.")
     }
 
     /// What pairing again after forgetting the pump takes.

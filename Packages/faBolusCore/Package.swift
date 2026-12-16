@@ -11,7 +11,7 @@ let package = Package(
         .library(name: "faBolusCore", targets: ["faBolusCore"])
     ],
     targets: [
-        .target(name: "faBolusCore"),
+        .target(name: "faBolusCore", resources: [.copy("Resources/fda_recalled_devices.tsv")]),
         .testTarget(
             name: "faBolusCoreTests", dependencies: ["faBolusCore"],
             resources: [.process("Fixtures")])

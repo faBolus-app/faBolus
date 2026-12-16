@@ -172,6 +172,11 @@ struct ObservedTests {
                     .init(startMinute: 0, basalUnitsPerHour: 1, carbRatio: 10, targetMgdl: 110, insulinSensitivity: 40)
                 ],
                 wallClockOffset: 0))
+        state.features = o([.dynamicCGMWarmUp])
+        state.cartridgeGauge = o(.low)
+        state.tempRate = o(PumpTempRate(percent: 150, endsAt: at))
+        state.pumpTime = o(1000)
+        state.maxBolusUnits = o(25)
         state.phoneClockSet(by: -240)
         var readings = 0
         for child in Mirror(reflecting: state).children where "\(type(of: child.value))".contains("Observed<") {
@@ -187,6 +192,7 @@ struct ObservedTests {
         #expect(state.lastBolus?.value.endDate == at.addingTimeInterval(-240))
         #expect(state.cgmSessionTimes?.value.sensorStarted == at.addingTimeInterval(-240))
         #expect(state.cgmSessionTimes?.value.lastCalibration == at.addingTimeInterval(-240))
+        #expect(state.tempRate?.value?.endsAt == at.addingTimeInterval(-240))
     }
 }
 

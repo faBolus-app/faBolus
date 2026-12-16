@@ -114,6 +114,8 @@ public final class AppModel {
     public internal(set) var launched = false
     public internal(set) var lowPowerMode = false
     public internal(set) var lowPowerDismissed = false
+    /// Bumped when the recall acknowledgement is saved, so the views reading `recallWarning` update.
+    var recallAcknowledgement = 0
     /// Set by a widget or Live Activity link to the bolus screen; the tab view clears it.
     public var openBolusRequested = false
     /// A food entry for the bolus screen to take once (the missed-meal alert's estimate, with pre-fill on).
@@ -135,7 +137,16 @@ public final class AppModel {
         public let peripheralID: UUID
         public let name: String?
         public let model: PumpModel
+        /// The pairing step it last advertised (a Mobi's), when the link passes it on.
+        public var pairingStep: PumpPairingStep?
         public var id: UUID { peripheralID }
+
+        public init(peripheralID: UUID, name: String?, model: PumpModel, pairingStep: PumpPairingStep? = nil) {
+            self.peripheralID = peripheralID
+            self.name = name
+            self.model = model
+            self.pairingStep = pairingStep
+        }
     }
 
     /// Builds everything in launch order, after the first-launch wipe. Nothing talks to the pump until
@@ -178,6 +189,9 @@ public final class AppModel {
         alerts = AlertCoordinator(
             store: FileAlertStore(directory: alertDirectory), scheduler: environment.notifications, ledger: ledger,
             tickInterval: environment.runsTimers ? 30 : nil, clock: clock, uptime: environment.uptime)
+        // The session's support, so the screens before the first event judge the pump as the session does.
+        pump = PumpState(support: session.support)
+        display = PumpState(support: session.support)
     }
 
     /// No directory means no durable place to record a bolus, and the ledger blocks every one.
@@ -364,11 +378,14 @@ public final class AppModel {
             liveActivityFlowStorage?.outcomeChanged(key, outcome)
         case .bolusOutcomesSaved:
             await refreshBolusBlock()
-        case .pumpFound(let id, let name, let model, let rssi):
+        case .pumpFound(let id, let name, let model, let rssi, let step):
             // 127 is CoreBluetooth's "unknown": listed, after every pump with a reading.
             pumpSignal[id] = rssi == 127 ? Int.min : rssi
-            if !pumpsFound.contains(where: { $0.peripheralID == id }) {
-                pumpsFound.append(FoundPump(peripheralID: id, name: name, model: model))
+            if let index = pumpsFound.firstIndex(where: { $0.peripheralID == id }) {
+                // An advertisement with no step says nothing about it; one with a step moves it.
+                if let step, pumpsFound[index].pairingStep != step { pumpsFound[index].pairingStep = step }
+            } else {
+                pumpsFound.append(FoundPump(peripheralID: id, name: name, model: model, pairingStep: step))
             }
             // Equal signals keep the order they were found in.
             let signal = pumpSignal

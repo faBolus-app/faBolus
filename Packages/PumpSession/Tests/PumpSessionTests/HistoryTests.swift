@@ -423,7 +423,7 @@ private func addGlucoseHistory(_ pump: ScriptedPump, count: Int) {
         await rig.session.scanForPairing()
         await rig.settle()
         let found = await rig.events.compactMap { e -> (UUID, String?)? in
-            if case .pumpFound(let id, let name, .tslimX2, _) = e { return (id, name) }
+            if case .pumpFound(let id, let name, .tslimX2, _, _) = e { return (id, name) }
             return nil
         }
         let pump = try #require(found.first)

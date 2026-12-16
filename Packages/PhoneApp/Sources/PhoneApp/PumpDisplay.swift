@@ -88,20 +88,50 @@ public struct PumpDisplay: Sendable {
         value(pump.insulinOnBoard, window: freshness.insulinOnBoardStaleAfter) { formatUnits($0) }
     }
 
-    /// The cartridge's units, with the "+" the pump's home screen shows before them.
+    /// The cartridge's units, with the "+" the pump's home screen shows before them. On a pump whose gauge
+    /// says empty, "0 U" whatever the level, as Tandem's Mobi app shows it.
     public var reservoir: Value {
         let plus = pump.insulinPlus?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now) == true
+        let empty = gauge == .empty
         return value(pump.reservoirUnits, window: freshness.pumpStatusStaleAfter) {
-            (plus ? "+" : "") + String(format: "%.0f U", $0)
+            empty ? "0 U" : (plus ? "+" : "") + String(format: "%.0f U", $0)
         }
     }
 
-    /// The cartridge is below the pump's low-insulin level, as t:connect marks it.
+    private var readPlan: PumpReadPlan { pump.capabilities.readPlan }
+
+    /// The cartridge gauge's status while current, on a pump whose plan reads it.
+    private var gauge: CartridgeGauge? {
+        guard readPlan.cartridgeLow == .gauge else { return nil }
+        return pump.cartridgeGauge?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
+    }
+
+    /// The cartridge is low: below the pump's low-insulin level, as t:connect marks it, or low or empty by the
+    /// gauge's own status on a pump whose plan takes it from there, as Tandem's Mobi app does.
     public var reservoirIsLow: Bool {
+        if readPlan.cartridgeLow == .gauge { return gauge == .low || gauge == .empty }
         guard let units = pump.reservoirUnits?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now),
             let low = pump.insulinLowThresholdUnits?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
         else { return false }
         return units < low
+    }
+
+    /// The gauge's word for the cartridge ("Low", "Empty"), or nil while it says neither.
+    public var cartridgeStatus: String? {
+        switch gauge {
+        case .low: return "Low"
+        case .empty: return "Empty"
+        case .normal, .plus, nil: return nil
+        }
+    }
+
+    /// How full the cartridge is, 0 to 1, for drawing a gauge: on a model whose cartridge size is known, while
+    /// the level is current. Only for drawing; low and empty come from the pump.
+    public var cartridgeFill: Double? {
+        guard let full = pump.capabilities.cartridgeFullScaleUnits, full > 0,
+            let units = pump.reservoirUnits?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
+        else { return nil }
+        return gauge == .empty ? 0 : min(1, max(0, units / full))
     }
 
     public var battery: PumpBattery? { pump.battery?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now) }
@@ -134,6 +164,64 @@ public struct PumpDisplay: Sendable {
         else { return nil }
         return percent.map { "Temp rate \($0)%" } ?? "Temp rate"
     }
+
+    /// A temp rate's time left ("25 min left"), when the pump reports its end and it hasn't passed.
+    public var tempRateTimeLeft: String? {
+        guard tempRate != nil,
+            let rate = pump.tempRate?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now),
+            let ends = rate?.endsAt
+        else { return nil }
+        let minutes = Int((ends.timeIntervalSince(now) / 60).rounded(.up))
+        guard minutes > 0 else { return nil }
+        return minutes < 60 ? "\(minutes) min left" : "\(minutes / 60) h \(minutes % 60) min left"
+    }
+
+    /// The pump's own clock as it reads now ("10:42 AM"), with how far it is from the phone's when that's a
+    /// minute or more, on a pump whose plan keeps it. Its clock keeps local time with no time zone, so it is
+    /// shown as the pump would show it, not converted. `timeZone` is the phone's, as the screen shows times.
+    public func pumpClock(in timeZone: TimeZone) -> String? {
+        guard readPlan.recordsPumpClock,
+            let read = pump.pumpTime, !read.isStale(after: freshness.settingsStatusStaleAfter, now: now),
+            let age = read.age(now: now)
+        else { return nil }
+        let pumpNow = TimeInterval(read.value) + age
+        let utc = TimeZone(identifier: "UTC") ?? .gmt
+        let shown = Self.tandemEpoch.addingTimeInterval(pumpNow).formatted(
+            Date.FormatStyle(date: .omitted, time: .shortened, timeZone: utc))
+        let phoneLocal = now.timeIntervalSince(Self.tandemEpoch) + TimeInterval(timeZone.secondsFromGMT(for: now))
+        let minutes = Int(((pumpNow - phoneLocal) / 60).rounded())
+        guard abs(minutes) >= 1 else { return shown }
+        let off = abs(minutes)
+        let amount =
+            off < 60 ? "\(off) min" : off < 24 * 60 ? "\(off / 60) h \(off % 60) min" : "\(off / (24 * 60)) days"
+        return "\(shown) · \(amount) \(minutes < 0 ? "behind" : "ahead of") the phone"
+    }
+
+    /// The pump's clock starts at 2008-01-01 00:00, in its own local time.
+    static let tandemEpoch = Date(timeIntervalSince1970: 1_199_145_600)
+
+    /// The CGM session on a pump with no screen: its sensor, and its time left where Tandem's apps show it.
+    public var cgmSession: String? {
+        guard let active = cgmSessionActive else { return nil }
+        guard active else { return "No session" }
+        let sensor: String? =
+            switch pump.cgmSession?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)?.sensor {
+            case .g6?: "Dexcom G6"
+            case .g7?: "Dexcom G7"
+            case .libre2?: "Libre 2"
+            default: nil
+            }
+        return [sensor ?? "Active", sensorTimeRemaining.map { "\($0) left" }].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// The pump's max bolus setting: its own read where the plan reads it, else the calculator's.
+    public var maxBolusSetting: String? {
+        if let units = pump.maxBolusUnits?.value { return String(format: "%.1f U", units) }
+        return maxBolus.isKnown ? maxBolus.text : nil
+    }
+
+    /// The pump's max basal limit, shown while known at all (a setting).
+    public var maxBasal: String? { pump.maxBasalUnitsPerHour.map { String(format: "%.2f U/hr", $0.value) } }
 
     /// On the settings reads' window: Control-IQ is read every 10 minutes when no notice brings it.
     public var controlIQ: ControlIQStatus? {

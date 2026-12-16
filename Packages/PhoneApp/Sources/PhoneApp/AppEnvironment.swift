@@ -89,7 +89,11 @@ public struct AppEnvironment {
             appGroupID: group, dataDirectory: directory, settingsDefaults: .standard,
             wipe: FirstLaunchWipe(appGroupID: group, appGroupDirectory: directory),
             makeConnection: {
-                PumpConnection(restoreIdentifier: AppModel.pumpRestoreIdentifier, backgroundTime: backgroundTime)
+                // The models the link may connect to come from the same support as the session's gates.
+                PumpConnection(
+                    restoreIdentifier: AppModel.pumpRestoreIdentifier,
+                    config: PumpSession.linkConfiguration(for: PumpSession.Configuration().support),
+                    backgroundTime: backgroundTime)
             },
             pairingSecrets: PairingSecrets(), notifications: Self.deviceNotifications(),
             glucoseSources: GlucoseSourceRegistry(), watchTransport: nil, statusStore: StatusSnapshotStore(),

@@ -35,6 +35,9 @@ public struct PumpClockAnchor: Sendable, Equatable {
 /// doesn't end the suspension, and the rate is there again when the icon says delivery is back.
 struct PumpBasalParts: Sendable, Equatable {
     var rate: Observed<Double>?
+    /// CurrentBasalStatus's modified bits, on a pump whose read plan takes the basal state from them (no
+    /// home-screen mirror): read with the rate, in the same reply.
+    var flags: Observed<Int>?
     /// `nil` inside for an icon id TandemKit doesn't name.
     var icon: Observed<HomeScreenMirrorResponse.BasalStatusIcon?>?
     /// The running temp rate's percent, `nil` inside when TempRate says none is running. Dropped when the
@@ -54,6 +57,18 @@ struct PumpBasalParts: Sendable, Equatable {
             }
         if let icon, let byIcon { return Observed(byIcon, measuredAt: icon.measuredAt, receivedAt: icon.receivedAt) }
         guard let rate else { return nil }
+        if icon == nil, let flags {
+            // Tandem's Mobi app's reading: suspended by the user first, then a temp rate. The algorithm's bit
+            // changes only the rate, which the rate already shows.
+            let bits = PumpBasalFlags(flags.value)
+            let value: BasalDeliveryState =
+                bits.suspended
+                ? .suspended
+                : bits.tempRate
+                    ? .tempRate(unitsPerHour: rate.value, percent: tempPercent?.value ?? nil)
+                    : .active(unitsPerHour: rate.value)
+            return Observed(value, measuredAt: rate.measuredAt, receivedAt: rate.receivedAt)
+        }
         let value: BasalDeliveryState =
             icon?.value == .tempRate
             ? .tempRate(unitsPerHour: rate.value, percent: tempPercent?.value ?? nil)
@@ -76,6 +91,7 @@ struct PumpBasalParts: Sendable, Equatable {
             reading?.receivedAt.addTimeInterval(seconds)
         }
         move(&rate)
+        move(&flags)
         move(&icon)
         move(&tempPercent)
     }
@@ -92,6 +108,25 @@ struct PumpAlertLists: Sendable, Equatable {
     /// the latest alert reply, from which the time left is counted.
     var graceEndsAt: Date?
     var asOf: Date?
+    /// The read plan in force at the last reply: whether malfunction twins are left out, and whether
+    /// malfunctions get Tandem's table and code.
+    var plan: PumpReadPlan = .tconnect
+    /// The highest alarm, alert or malfunction the pump reported (HighestAAM), for a malfunction's code.
+    var highestAam: (id: Int, fault: Int)?
+    /// Ids of notifications that went from their list since the malfunctions were last read. Their twins may
+    /// still be in the malfunction list read before, so they stay out until the malfunctions are read again
+    /// (which the session asks for at once, `needsMalfunctionRead`).
+    var clearedSinceMalfunctionRead: Set<Int> = []
+
+    /// A notification went on a pump that reports twins: the malfunctions read before may hold its twin.
+    var needsMalfunctionRead: Bool { plan.filtersMalfunctionTwins && !clearedSinceMalfunctionRead.isEmpty }
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.byKind == b.byKind && a.malfunctions == b.malfunctions && a.classClears == b.classClears
+            && a.unitClears == b.unitClears && a.graceEndsAt == b.graceEndsAt && a.asOf == b.asOf
+            && a.plan == b.plan && a.highestAam?.id == b.highestAam?.id && a.highestAam?.fault == b.highestAam?.fault
+            && a.clearedSinceMalfunctionRead == b.clearedSinceMalfunctionRead
+    }
 
     /// Moves the grace period's times with the phone's clock, as `PumpState.phoneClockSet(by:)` moves the
     /// state's: both are phone-clock times, so the next alert reply, stamped on the clock as set, counts the
@@ -110,8 +145,28 @@ struct PumpAlertLists: Sendable, Equatable {
     /// CGM alert 32, the grace period ending soon.
     static let graceEndingAlertId = 32
 
+    /// The malfunctions that are the pump's own: on a pump that reports a twin beside each notification, a
+    /// malfunction whose bit is the id of an alarm, alert, reminder or CGM alert showing is that twin, and is
+    /// left out, as jwoglom's driver leaves it out.
+    var realMalfunctions: [PumpAlert] {
+        guard plan.filtersMalfunctionTwins else { return malfunctions }
+        let notificationIds = Set(PumpAlertKind.allCases.flatMap { byKind[$0] ?? [] }.map(\.id))
+            .union(clearedSinceMalfunctionRead)
+        return malfunctions.filter { !notificationIds.contains($0.id) }.map(describedMalfunction)
+    }
+
+    /// Tandem's table and code for a malfunction, on a pump whose plan reads its code; otherwise as decoded.
+    private func describedMalfunction(_ alert: PumpAlert) -> PumpAlert {
+        guard plan.readsMalfunctionCode else { return alert }
+        let code = highestAam.flatMap { $0.id == alert.id ? PumpMalfunctionCopy.code(id: $0.id, fault: $0.fault) : nil }
+        return PumpAlert(
+            id: alert.id, kind: alert.kind, title: PumpMalfunctionCopy.title,
+            detail: PumpMalfunctionCopy.detail(bit: alert.id, code: code), isDismissable: false,
+            malfunctionCode: alert.malfunctionCode, escalation: alert.escalation)
+    }
+
     var merged: [PumpAlert] {
-        (PumpAlertKind.allCases.flatMap { byKind[$0] ?? [] } + malfunctions).map {
+        (PumpAlertKind.allCases.flatMap { byKind[$0] ?? [] } + realMalfunctions).map {
             var alert = $0
             if alert.kind == .cgmAlert, alert.id == Self.graceEndingAlertId,
                 let detail = Self.graceDetail(secondsLeft: graceSecondsLeft)
@@ -161,6 +216,8 @@ enum PumpReadings {
     struct Context {
         let receivedAt: Date
         let anchor: PumpClockAnchor?
+        /// The read plan of the pump that sent the reply: what its replies mean where models differ.
+        var plan: PumpReadPlan = .tconnect
     }
 
     /// Applies `message` to `state` (and `alerts` and `basal`), returning the readings that changed.
@@ -172,6 +229,8 @@ enum PumpReadings {
         func observed<T: Sendable>(_ value: T, measuredAt: Date? = nil) -> Observed<T> {
             Observed(value, measuredAt: measuredAt ?? at, receivedAt: at)
         }
+        let plan = context.plan
+        alerts.plan = plan
         switch message {
         case let m as ControlIQIOBResponse:
             state.insulinOnBoard = observed(Double(displayedIOB(m)) / 1000)
@@ -215,7 +274,11 @@ enum PumpReadings {
             state.reservoirUnits = observed(Double(m.currentInsulinAmount))
             // Byte 3, the level t:connect marks the cartridge low below.
             state.insulinLowThresholdUnits = observed(Double(m.insulinLowAmount))
-            return [.reservoirUnits, .insulinLowThresholdUnits]
+            guard plan.cartridgeLow == .gauge else { return [.reservoirUnits, .insulinLowThresholdUnits] }
+            // Byte 2, the gauge's own status, which Tandem's Mobi app takes "low" and "empty" from. A status it
+            // doesn't name says nothing, so the last one goes rather than stand as current.
+            state.cartridgeGauge = m.fillStatus.map { observed(Self.gauge($0)) }
+            return [.reservoirUnits, .insulinLowThresholdUnits, .cartridgeGauge]
 
         case let m as CurrentBatteryV2Response:
             // Any value but 0 is on the charger, as Mobi reads the byte (t:connect doesn't read it).
@@ -265,8 +328,38 @@ enum PumpReadings {
 
         case let m as CurrentBasalStatusResponse:
             basal.rate = observed(m.currentBasalUnitsPerHour)
+            guard plan.basal == .basalStatusFlags, m.cargo.count >= CurrentBasalStatusResponse.props.size else {
+                state.basalDeliveryState = basal.state
+                return [.basalDeliveryState]
+            }
+            basal.flags = observed(m.basalModifiedBitmask)
+            var read: Set<PumpState.Reading> = [.basalDeliveryState]
+            // No temp rate: the last one's percent and end go, so the next one's are read again.
+            if !PumpBasalFlags(m.basalModifiedBitmask).tempRate {
+                basal.tempPercent = nil
+                state.tempRate = observed(nil)
+                read.insert(.tempRate)
+            }
             state.basalDeliveryState = basal.state
-            return [.basalDeliveryState]
+            return read
+
+        case let m as TempRateStatusResponse:
+            // Read when the flags show a temp rate, and on a basal notice; a reply after the flags stopped
+            // showing one says only that none runs.
+            guard plan.basal == .basalStatusFlags, m.cargo.count >= TempRateStatusResponse.props.size else {
+                return []
+            }
+            // The percent is byte 3, which TandemKit's reply doesn't name yet (jwoglom's driver reads it there).
+            let percent = Int(m.cargo[3])
+            let running = m.active && basal.flags.map { PumpBasalFlags($0.value).tempRate } != false
+            let ends: Date? = {
+                guard m.startTimeRaw > 0, let anchor = context.anchor else { return nil }
+                return anchor.date(forPumpTime: m.startTimeRaw &+ m.durationSeconds)
+            }()
+            basal.tempPercent = observed(running ? percent : nil)
+            state.tempRate = observed(running ? PumpTempRate(percent: percent, endsAt: ends) : nil)
+            state.basalDeliveryState = basal.state
+            return [.basalDeliveryState, .tempRate]
 
         case let m as TempRateResponse:
             // Read when the icon shows a temp rate; a reply after the icon stopped showing one is too late.
@@ -294,6 +387,65 @@ enum PumpReadings {
             state.cgmSessionTimes = observed(
                 sessionTimes(m.sensorStartedTimestamp, m.lastCalibrationTimestamp, context))
             return [.cgmSessionActive, .cgmSessionTimes]
+
+        case let m as CGMStatusCResponse:
+            // Form C: form B's fields at form B's offsets, with the warm-up after, read where Tandem's Mobi app
+            // reads it. Its grace period isn't asked of a pump that reads C (the capabilities name no form for
+            // it), so only the session is taken.
+            guard m.cargo.count >= CGMStatusCResponse.props.size else { return [] }
+            state.cgmSessionActive = observed(m.sessionActive)
+            state.cgmSessionTimes = observed(
+                sessionTimes(m.sensorStartedTimestamp, m.lastCalibrationTimestamp, context))
+            state.cgmSession = observed(
+                PumpCGMSession(
+                    sensor: PumpCGMSession.Sensor(id: m.cgmSensorTypeId),
+                    secondsRemaining: m.sessionTimeRemainingSeconds, durationSeconds: m.sessionDurationSeconds,
+                    gracePeriod: m.gracePeriod,
+                    transmitterBattery: PumpCGMSession.TransmitterBattery(id: m.transmitterBatteryStatusId)))
+            return [.cgmSessionActive, .cgmSessionTimes, .cgmSession]
+
+        case let m as PumpFeaturesV2Response:
+            // Only the secondary set's reply (index 6) carries the bit the plan decides from; status 0 is
+            // the pump answering.
+            guard m.cargo.count >= PumpFeaturesV2Response.props.size, m.status == 0,
+                let warmUp = m.dynamicCGMWarmupSupported
+            else { return [] }
+            state.features = observed(warmUp ? [.dynamicCGMWarmUp] : [])
+            return [.features]
+
+        case let m as GlobalMaxBolusSettingsResponse:
+            guard m.cargo.count >= GlobalMaxBolusSettingsResponse.props.size, m.maxBolus > 0 else { return [] }
+            state.maxBolusUnits = observed(m.maxBolusUnits)
+            return [.maxBolusUnits]
+
+        case let m as LastBolusStatusV3Response:
+            // The dashboard's last bolus on a pump whose plan reads it with the status. Only a finished record:
+            // one stopping may not have its final amount, and status 0 is no record. A t:slim reads it only to
+            // settle a bolus it sent, and history gives its dashboard the last bolus.
+            guard plan.readsLastBolusWithStatus, m.standardBolusStatus == .finished, m.standardBolusId > 0,
+                let anchor = context.anchor
+            else { return [] }
+            let entry = DoseEntry(
+                startDate: anchor.date(forPumpTime: UInt32(truncatingIfNeeded: m.standardBolusTimestamp)),
+                programmedUnits: Double(m.standardBolusRequestedVolume) / 1000,
+                deliveredUnits: Double(m.standardBolusDeliveredVolume) / 1000,
+                syncIdentifier: "\(m.standardBolusId)")
+            state.lastBolus = observed(entry, measuredAt: entry.startDate)
+            return [.lastBolus]
+
+        case let m as TimeSinceResetResponse:
+            guard plan.recordsPumpClock else { return [] }
+            state.pumpTime = observed(m.currentTime)
+            return [.pumpTime]
+
+        case let m as HighestAamResponse:
+            guard plan.readsMalfunctionCode, m.cargo.count >= HighestAamResponse.props.size else { return [] }
+            let before = alerts.merged
+            alerts.highestAam =
+                PumpMalfunctionCopy.ignorableCodes.contains([m.aamId, m.faultId]) ? nil : (m.aamId, m.faultId)
+            guard before != alerts.merged else { return [] }
+            state.alerts = observed(alerts.merged)
+            return [.alerts]
 
         case let m as CGMHardwareInfoResponse:
             let info = m.hardwareInfoString.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
@@ -386,6 +538,9 @@ enum PumpReadings {
         case let m as MalfunctionBitmaskStatusResponse:
             let before = alerts.merged
             alerts.malfunctions = m.notifications.map(PumpAlertLists.malfunction)
+            alerts.clearedSinceMalfunctionRead = []
+            // A code read for a malfunction that has gone says nothing about the next one.
+            if !alerts.realMalfunctions.contains(where: { $0.id == alerts.highestAam?.id }) { alerts.highestAam = nil }
             state.alerts = observed(alerts.merged)
             return before == alerts.merged ? [] : [.alerts]
 
@@ -446,6 +601,15 @@ enum PumpReadings {
         return PumpCGMSessionTimes(sensorStarted: place(started), lastCalibration: place(calibrated))
     }
 
+    static func gauge(_ status: InsulinStatusResponse.FillStatus) -> CartridgeGauge {
+        switch status {
+        case .normal: return .normal
+        case .plus: return .plus
+        case .low: return .low
+        case .empty: return .empty
+        }
+    }
+
     static func displayedIOB(_ m: ControlIQIOBResponse) -> UInt32 {
         switch m.iobType {
         case 0: return m.mudaliarIOB
@@ -464,7 +628,11 @@ enum PumpReadings {
         alerts: inout PumpAlertLists, at: Date
     ) -> Set<PumpState.Reading> {
         let before = alerts.merged
+        let was = Set((alerts.byKind[kind] ?? []).map(\.id))
         alerts.byKind[kind] = notifications.map(PumpAlertLists.alert)
+        if alerts.plan.filtersMalfunctionTwins {
+            alerts.clearedSinceMalfunctionRead.formUnion(was.subtracting(notifications.map(\.id)))
+        }
         alerts.asOf = at
         state.alerts = Observed(alerts.merged, measuredAt: at, receivedAt: at)
         return before == alerts.merged ? [] : [.alerts]

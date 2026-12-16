@@ -11,13 +11,43 @@ struct PairingSheet: View {
     @State private var selected: AppModel.FoundPump?
     @State private var pairing = false
     @State private var error: String?
+    /// Keep the code of a pump whose code doesn't change, to fill in next time.
+    @State private var saveCode = false
+    @State private var showRecall = false
+    @Environment(\.openURL) private var openURL
 
     /// The words for the pump picked, or the generic ones before one is.
     private var wording: PumpWording { PumpWording(selected?.model.capabilities ?? .unknown) }
 
+    /// The words of a pump that walks the user through pairing (no screen of its own): the one picked, or
+    /// before one is, the first model this build connects to that pairs that way. `nil` keeps the sheet as a
+    /// pump with its own screen has it.
+    private var stepsModel: PumpModel? {
+        if let selected { return PumpWording(selected.model.capabilities).pairingSteps == nil ? nil : selected.model }
+        return PumpModel.allCases.first {
+            model.pump.support.connects.contains($0) && PumpWording($0.capabilities).pairingSteps != nil
+        }
+    }
+
+    private var stepsWording: PumpWording? { stepsModel.map { PumpWording($0.capabilities) } }
+
+    /// The step the pumps heard put the user in, from the step they advertise (`nil` while none says).
+    private var phase: MobiPairingPhase? {
+        MobiPairingPhase.current(steps: model.pumpsFound.map(\.pairingStep))
+    }
+
+    private var savesCode: Bool { selected?.model.capabilities.hasReusablePairingCode == true }
+
     var body: some View {
         NavigationStack {
             Form {
+                if let steps = stepsWording?.pairingSteps {
+                    Section("Pairing a \(stepsModel?.displayName ?? "pump")") {
+                        ForEach(Array(MobiPairingPhase.allCases.enumerated()), id: \.offset) { index, step in
+                            stepRow(index + 1, steps[step] ?? "", step: step)
+                        }
+                    }
+                }
                 Section {
                     if model.linkFailure == .pumpNotFound {
                         // The scan stops after a while; the paired pump, if any, has reconnected meanwhile.
@@ -50,12 +80,17 @@ struct PairingSheet: View {
                         .compactMap({ PumpWording.notConnectedYet($0.model) }).first
                     {
                         Text(note)
+                    } else if model.linkFailure == .pumpNotFound || model.pumpsFound.isEmpty,
+                        let help = stepsWording?.pumpNotFoundHelp
+                    {
+                        Text(help)
                     }
                 }
                 Section {
                     TextField(wording.codePrompt, text: $code)
                         .keyboardType(.asciiCapable).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .font(.title2.monospaced())
+                    if savesCode { Toggle(wording.saveCodeLabel, isOn: $saveCode) }
                 } header: {
                     Text("Pairing code")
                 } footer: {
@@ -84,6 +119,14 @@ struct PairingSheet: View {
             .onChange(of: model.pumpsFound) { _, found in
                 if selected == nil, found.count == 1, found[0].model.capabilities.canConnect { selected = found[0] }
             }
+            .onChange(of: selected) { _, pump in
+                // A pump whose code doesn't change gets the saved one, if the user kept it.
+                guard pump?.model.capabilities.hasReusablePairingCode == true, let saved = model.savedPairingCode else {
+                    return
+                }
+                saveCode = true
+                if code.isEmpty { code = saved }
+            }
             .onChange(of: model.linkFailure) { _, failure in
                 if let failure {
                     error = PumpMessages.text(failure, wording: wording)
@@ -91,9 +134,43 @@ struct PairingSheet: View {
                 }
             }
             .onChange(of: model.pump.link) { _, link in
-                if link == .connected, pairing { onDone() }
+                guard link == .connected, pairing else { return }
+                if savesCode { model.savePairingCode(saveCode ? code.trimmingCharacters(in: .whitespaces) : nil) }
+                // A pump on the FDA's recall list is warned about before the sheet closes; the user goes on.
+                if model.recallWarning != nil { showRecall = true } else { onDone() }
+            }
+            .alert(model.recallWarning?.title ?? "", isPresented: $showRecall) {
+                Button("Read the FDA's notice") {
+                    if let url = model.recallWarning?.url { openURL(url) }
+                    model.acknowledgeRecall()
+                    onDone()
+                }
+                Button("Continue with this pump", role: .cancel) {
+                    model.acknowledgeRecall()
+                    onDone()
+                }
+            } message: {
+                Text(model.recallWarning?.message ?? "")
             }
         }
+    }
+
+    /// One pairing step: done before the current one, emphasised at it, plain after; all plain while no
+    /// pump has said which step it is at.
+    private func stepRow(_ number: Int, _ text: String, step: MobiPairingPhase) -> some View {
+        let order = MobiPairingPhase.allCases
+        let current = phase.flatMap { order.firstIndex(of: $0) }
+        let index = order.firstIndex(of: step) ?? 0
+        let done = current.map { index < $0 } ?? false
+        let now = current == index
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: done ? "checkmark.circle.fill" : "\(number).circle\(now ? ".fill" : "")")
+                .foregroundStyle(done ? AnyShapeStyle(.green) : now ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .accessibilityHidden(true)
+            Text(text).fontWeight(now ? .semibold : .regular).foregroundStyle(done ? .secondary : .primary)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(done ? "Done" : now ? "Current step" : "")
     }
 
     private func pair() {

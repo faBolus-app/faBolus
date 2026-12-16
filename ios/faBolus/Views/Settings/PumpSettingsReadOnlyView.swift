@@ -1,0 +1,68 @@
+import PhoneApp
+import SwiftUI
+import faBolusCore
+
+/// The pump's own settings, read from it and shown as they are: for a pump with no screen, the phone is the
+/// only place to see them. Nothing here changes the pump.
+struct PumpSettingsReadOnlyView: View {
+    let display: PumpDisplay
+    @Environment(\.timeZone) private var timeZone
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(profileRows, id: \.0) { row in LabeledContent(row.0, value: row.1) }
+                if let profile {
+                    ForEach(Array(profile.segments.enumerated()), id: \.offset) { _, segment in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(time(segment.startMinute)).font(.subheadline.weight(.semibold))
+                            Text(segmentText(segment, carbEntry: profile.carbEntryEnabled)).font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } header: {
+                Text("Active profile")
+            } footer: {
+                if profile == nil { Text("Read from the pump once it connects.") }
+            }
+            Section("Limits") {
+                LabeledContent("Max bolus", value: display.maxBolusSetting ?? PumpDisplay.unknown)
+                LabeledContent("Max basal", value: display.maxBasal ?? PumpDisplay.unknown)
+            }
+            Section("Alerts and reminders") {
+                LabeledContent("Low insulin alert", value: display.lowInsulinAlert ?? PumpDisplay.unknown)
+                LabeledContent("Auto-Off", value: display.autoOff ?? PumpDisplay.unknown)
+                LabeledContent("Sleep schedule", value: display.sleepSchedule ?? PumpDisplay.unknown)
+            }
+            Section {
+                LabeledContent("Pump time", value: display.pumpClock(in: timeZone) ?? PumpDisplay.unknown)
+            } footer: {
+                Text("These are the pump's own settings, as it last reported them. faBolus doesn't change them.")
+            }
+        }
+        .navigationTitle("Pump settings")
+    }
+
+    private var profile: InsulinDeliveryProfile? { display.pump.profile?.value }
+
+    private var profileRows: [(String, String)] {
+        guard let profile else { return [] }
+        return [
+            ("Name", profile.name.isEmpty ? "—" : profile.name),
+            ("Insulin duration", "\(profile.insulinDurationMinutes / 60) h \(profile.insulinDurationMinutes % 60) m"),
+            ("Carbs", profile.carbEntryEnabled ? "On" : "Off")
+        ]
+    }
+
+    private func time(_ minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
+
+    private func segmentText(_ s: InsulinDeliveryProfile.Segment, carbEntry: Bool) -> String {
+        var parts: [String] = []
+        if let basal = s.basalUnitsPerHour { parts.append(String(format: "Basal %.2f U/hr", basal)) }
+        if carbEntry, let ratio = s.carbRatio { parts.append(String(format: "1 U : %.0f g", ratio)) }
+        if let isf = s.insulinSensitivity { parts.append("ISF \(display.unit.format(mgdl: isf))") }
+        if let target = s.targetMgdl { parts.append("Target \(display.unit.format(mgdl: target))") }
+        return parts.joined(separator: " · ")
+    }
+}

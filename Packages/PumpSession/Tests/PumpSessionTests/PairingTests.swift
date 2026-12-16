@@ -17,7 +17,7 @@ import Testing
         await rig.session.scanForPairing()
         await rig.settle()
         let found = await rig.events.compactMap { e -> (UUID, String?)? in
-            if case .pumpFound(let id, let name, model.model, _) = e { return (id, name) }
+            if case .pumpFound(let id, let name, model.model, _, _) = e { return (id, name) }
             return nil
         }
         let pump = try #require(found.first)
@@ -158,7 +158,10 @@ import Testing
     /// No read the session sends is restricted to a model, so none is ever held up or refused for an
     /// identity the pump hasn't reported yet.
     @Test func noReadTheSessionSendsIsModelRestricted() {
-        var reads = ReadGroup.allCases.flatMap(\.reads)
+        var reads = [PumpReadPlan.tconnect, .mobi].flatMap { plan in
+            ReadGroup.allCases.flatMap { $0.reads(plan) } + NoticeReads.table(plan).flatMap(\.1)
+        }
+        reads += [CGMStatusCRequest(), TempRateStatusRequest(), HighestAamRequest(), LastBolusStatusV3Request()]
         reads += [
             TimeSinceResetRequest(), HistoryLogStatusRequest(), HistoryLogRequest(startLog: 0, numberOfLogs: 1),
             LastBolusStatusV2Request(), CurrentBolusStatusRequest()

@@ -199,4 +199,15 @@ public struct PairingSecrets: Sendable {
     }
 
     public func clear() throws { try store.setSecret(nil, for: Self.account) }
+
+    /// The account of a pump's fixed pairing code, kept only when the user asks, for a pump whose code doesn't
+    /// change (a Mobi's is printed inside its cartridge area). Apart from the pairing's own secret: forgetting
+    /// the pump leaves it, so pairing that pump again needs no hunt for the code.
+    public static let savedCodeAccount = "pumpPairingCode"
+
+    /// The pairing code the user saved, if any.
+    public var savedCode: String? { store.secret(for: Self.savedCodeAccount) }
+
+    /// Saves the pairing code, or removes it with `nil`.
+    public func saveCode(_ code: String?) throws { try store.setSecret(code, for: Self.savedCodeAccount) }
 }
