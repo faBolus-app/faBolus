@@ -600,19 +600,15 @@ public actor RemoteHost {
     public static let cancelledMessage = "Cancelled before it started. Nothing was delivered."
     /// A reused request ID whose entry can't be read: it may have delivered, so never "nothing was".
     /// A request while the bolus record can't be read: its ID may be one whose dose went in.
-    public static let ledgerUnreadableMessage =
-        "The phone can't read its bolus record, so it can't tell whether this request was delivered — check the "
-        + "pump and the phone before dosing again."
+    public static let ledgerUnreadableMessage = PumpWording.ownScreen.ledgerUnreadableOnRemote
     /// A request under an ID already used for another dose: that one may have gone in, and this one wasn't sent.
-    public static let reusedIdMessage =
-        "This request's ID was already used for another bolus, so this one wasn't sent — check the pump and the "
-        + "phone before dosing again."
+    public static let reusedIdMessage = PumpWording.ownScreen.requestIdReusedOnRemote
 
     /// The session's refusal in the words a remote shows.
     public static func message(_ refusal: DeliveryRefusal) -> String {
         switch refusal {
         case .notConnected: return "Pump not connected."
-        case .pumpNotTrusted: return "The connected pump isn't the paired t:slim X2."
+        case .pumpNotTrusted: return PumpWording.notThePairedPump() + "."
         case .blocked(let block): return block.userMessage
         case .requestIdReused: return DoseRefusal.requestIdReused.userMessage
         case .notRecorded: return "The phone couldn't record the bolus, so it wasn't started."

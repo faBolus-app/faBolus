@@ -192,7 +192,8 @@ public struct BedtimePlanner: Sendable, Hashable, Codable {
         {
             notice = BedtimeNotice(
                 kind: .couldNotCheck, title: BedtimeWording.couldNotCheckTitle,
-                body: BedtimeWording.couldNotCheckBody(settings), watchBody: BedtimeWording.couldNotCheckWatchBody,
+                body: BedtimeWording.couldNotCheckBody(settings, pump: wording.pump),
+                watchBody: wording.pump.bedtimeCouldNotCheckOnWatch,
                 fireDate: fallbackFires, until: night.wake)
         } else if pendingFallback, !timeTriggerOn || isChecked(at: night.bedtime) {
             notice = nil

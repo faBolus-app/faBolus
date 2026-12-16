@@ -79,10 +79,10 @@ extension PumpSession {
     static let cancelledBeforeStartReason = "Cancelled before the bolus was sent to the pump."
     static let permissionRevokedReason = "The pump took back the bolus permission, so nothing was delivered."
 
-    static func iobRoseReason(from before: Double, to now: Double) -> String {
+    static func iobRoseReason(from before: Double, to now: Double, wording: PumpWording = .ownScreen) -> String {
         let f = { (u: Double) in String(format: "%.2f", u) }
         return "Active insulin rose from \(f(before)) to \(f(now)) U while the bolus was starting, so it wasn't "
-            + "started. Check the pump's last bolus, then review the dose again."
+            + "started. \(wording.checkLastBolusThenReview)"
     }
 
     /// Delivers a composed dose: records it, asks the pump for permission, records the bolus ID durably,
@@ -200,7 +200,8 @@ extension PumpSession {
             else { return await abandon("The pump's active insulin couldn't be read again. Nothing was delivered.") }
             let iob = Double(snapshot.iob) / 1000
             if iob > sizedFrom + BolusVolume.stepUnits + 1e-9 {
-                return await abandon(Self.iobRoseReason(from: sizedFrom, to: iob))
+                return await abandon(
+                    Self.iobRoseReason(from: sizedFrom, to: iob, wording: PumpWording(state.capabilities)))
             }
         }
 
@@ -345,12 +346,12 @@ extension PumpSession {
         await settle(bolus.key, .unknown)
     }
 
-    /// The units the pump's last-bolus record says went in for `bolusId`, in the form t:connect asks a t:slim
-    /// for: C at API 3.1 or later, B from 2.2 (A, which it asks when the version is unknown, faBolus doesn't
-    /// send: history settles it). `nil` when the record doesn't settle it.
+    /// The units the pump's last-bolus record says went in for `bolusId`, in the form the pump's capabilities
+    /// name (none before its API version is known: history settles it). `nil` when the record doesn't
+    /// settle it.
     private func lastBolusDelivered(_ bolusId: Int) async -> Double? {
-        guard let api = identity?.apiVersion else { return nil }
-        if api >= .v3_1 {
+        guard let form = connectionCapabilities?.lastBolusForm else { return nil }
+        if form == .c {
             // Sent by t:connect's table, not bench evidence; a pump that refused it before is asked as a probe.
             // Only a finished record naming this bolus: one still stopping may not have its final amount, and
             // status 0 is no record at all.

@@ -123,7 +123,7 @@ struct DashboardBanners: View {
                 }
             } else if let failure = model.linkFailure {
                 Card(icon: "exclamationmark.triangle.fill", tint: .orange, title: "Pump not connected") {
-                    Text(PumpMessages.text(failure)).font(.subheadline)
+                    Text(PumpMessages.text(failure, wording: model.pumpWording)).font(.subheadline)
                 }
             } else if model.connectionUnstable {
                 Card(icon: "antenna.radiowaves.left.and.right.slash", tint: .orange, title: "Connection unstable") {
@@ -148,7 +148,7 @@ struct DashboardBanners: View {
                         .buttonStyle(.bordered)
                     }
                     if banner == .unknownBolusOutcome {
-                        Button("I checked the pump") {
+                        Button(model.pumpWording.checkedThePump) {
                             Task {
                                 shownOutcomes = await model.unresolvedOutcomes().map(\.key)
                                 if !shownOutcomes.isEmpty {
@@ -166,12 +166,14 @@ struct DashboardBanners: View {
                         .buttonStyle(.bordered)
                     }
                     if banner == .bolusRecordUnreadable {
-                        Button("I checked the pump") { confirmingUnreadable = true }.buttonStyle(.bordered)
+                        Button(model.pumpWording.checkedThePump) { confirmingUnreadable = true }.buttonStyle(.bordered)
                     }
                 }
             }
             if let status = model.latestOutcome, shows(status) {
-                BolusBannerView(banner: BolusBanner.make(status.outcome, requestedUnits: status.requestedUnits))
+                BolusBannerView(
+                    banner: BolusBanner.make(
+                        status.outcome, requestedUnits: status.requestedUnits, wording: model.pumpWording))
             }
             if bolusInProgress {
                 Button(role: .destructive) {
@@ -179,13 +181,13 @@ struct DashboardBanners: View {
                     let tap = cancelTaps
                     cancelMessage = PumpMessages.cancelSent
                     Task {
-                        let text = PumpMessages.text(await model.cancelBolus())
+                        let text = PumpMessages.text(await model.cancelBolus(), wording: model.pumpWording)
                         if tap == cancelTaps { cancelMessage = text }
                     }
                     Task {
                         try? await Task.sleep(for: PumpMessages.cancelSlowAfter)
                         if tap == cancelTaps, cancelMessage == PumpMessages.cancelSent {
-                            cancelMessage = PumpMessages.cancelSlow
+                            cancelMessage = model.pumpWording.cancelSlow
                         }
                     }
                 } label: {
@@ -201,10 +203,10 @@ struct DashboardBanners: View {
         .padding(.horizontal)
         .sheet(isPresented: $showPairing) { PairingSheet(model: model) { showPairing = false } }
         .confirmationDialog(
-            "Did you check the pump's history for this bolus?", isPresented: $confirmingOnPump,
+            model.pumpWording.checkedThisBolusQuestion, isPresented: $confirmingOnPump,
             titleVisibility: .visible
         ) {
-            Button("Yes, I checked the pump") {
+            Button(model.pumpWording.yesCheckedThePump) {
                 let shown = shownOutcomes
                 Task { await model.confirmUnknownOutcomesOnPump(shown) }
             }
@@ -215,10 +217,10 @@ struct DashboardBanners: View {
                     + "outcome stays unknown until the pump's history settles it.")
         }
         .confirmationDialog(
-            "Did you check the pump's history for every recent bolus?", isPresented: $confirmingUnreadable,
+            model.pumpWording.checkedEveryBolusQuestion, isPresented: $confirmingUnreadable,
             titleVisibility: .visible
         ) {
-            Button("Yes, I checked the pump") { Task { await model.confirmUnreadableRecordOnPump() } }
+            Button(model.pumpWording.yesCheckedThePump) { Task { await model.confirmUnreadableRecordOnPump() } }
             Button("Not yet", role: .cancel) {}
         } message: {
             Text(
@@ -235,7 +237,7 @@ struct DashboardBanners: View {
 
     /// A cancel was tapped and the pump hasn't answered it yet.
     private var cancelInHand: Bool {
-        cancelMessage == PumpMessages.cancelSent || cancelMessage == PumpMessages.cancelSlow
+        cancelMessage == PumpMessages.cancelSent || cancelMessage == model.pumpWording.cancelSlow
     }
 
     /// An outcome stays up while it's in flight and for two minutes after it settles; an unknown one

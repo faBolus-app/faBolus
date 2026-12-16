@@ -28,35 +28,31 @@ struct BolusEntryView: View {
             // Once per opening of the screen, as t:connect sends it on the bolus tab's tap.
             Task { await model.bolusScreenOpened() }
             let made = initialFlow ?? BolusFlow(model: model)
-            // A paired pump that takes no carbs has no mode picker, so the screen is in units for it.
-            if !takesCarbs { made.mode = .units }
             flow = made
             takePrefill(into: made)
         }
         // The missed-meal alert's Bolus, with pre-fill on: the estimate starts the food entry once.
         .onChange(of: model.bolusPrefill) { _, _ in if let flow { takePrefill(into: flow) } }
-        .onChange(of: takesCarbs) { _, carbs in flow?.mode = carbs ? model.settings.defaultBolusMode : .units }
     }
 
     private func takePrefill(into flow: BolusFlow) {
         guard model.bolusPrefill != nil, let prefill = model.takeBolusPrefill() else { return }
-        if takesCarbs { flow.prefill(prefill) }
+        flow.prefill(prefill)
     }
 
     @ViewBuilder private func form(_ flow: BolusFlow) -> some View {
         @Bindable var flow = flow
         Form {
-            if takesCarbs {
-                Picker("Mode", selection: $flow.mode) {
-                    // With carbs off the calculator still corrects from the glucose; its food entry is units.
-                    Text(flow.carbsOff ? "Calculator" : "Carbs").tag(BolusEntryMode.carbs)
-                    Text("Units").tag(BolusEntryMode.units)
-                }
-                .pickerStyle(.segmented)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-                .onChange(of: flow.mode) { _, _ in flow.entryEdited() }
+            // Carbs on or off is the pump's own setting, read with its calculator settings.
+            Picker("Mode", selection: $flow.mode) {
+                // With carbs off the calculator still corrects from the glucose; its food entry is units.
+                Text(flow.carbsOff ? "Calculator" : "Carbs").tag(BolusEntryMode.carbs)
+                Text("Units").tag(BolusEntryMode.units)
             }
+            .pickerStyle(.segmented)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+            .onChange(of: flow.mode) { _, _ in flow.entryEdited() }
             if flow.mode == .carbs {
                 Section {
                     // Each entry row the same way: its name, then the value with its unit right after it, then
@@ -178,7 +174,9 @@ struct BolusEntryView: View {
                 status.outcome.isInFlight || model.now.timeIntervalSince(status.at) < 120
             {
                 Section {
-                    BolusBannerView(banner: BolusBanner.make(status.outcome, requestedUnits: status.requestedUnits))
+                    BolusBannerView(
+                        banner: BolusBanner.make(
+                            status.outcome, requestedUnits: status.requestedUnits, wording: model.pumpWording))
                 }
             }
             if case .refused(let message) = flow.phase {
@@ -187,7 +185,9 @@ struct BolusEntryView: View {
                     Button("OK") { flow.dismissResult() }
                 }
             }
-            if case .done(let result) = flow.phase, let message = BolusFlow.resultText(result) {
+            if case .done(let result) = flow.phase,
+                let message = BolusFlow.resultText(result, wording: model.pumpWording)
+            {
                 Section {
                     Text(message)
                     Button("OK") { flow.dismissResult() }
@@ -307,8 +307,6 @@ struct BolusEntryView: View {
         }
     }
 
-    private var takesCarbs: Bool { model.display.capabilities.supportsCarbEntry || model.pairing == nil }
-
     /// The glucose field's hint: the CGM value while typing (drawn plainly otherwise, by
     /// `cgmValueShown`), or a dash when there's no reading.
     private func placeholder(_ flow: BolusFlow) -> Text {
@@ -384,8 +382,8 @@ struct BolusEntryView: View {
                 .font(.callout).foregroundStyle(.orange)
             } else if r.settingsUnusable {
                 Label(
-                    "The pump's correction factor or target can't be used, so no dose is calculated. Check them "
-                        + "on the pump.",
+                    "The pump's correction factor or target can't be used, so no dose is calculated. "
+                        + model.pumpWording.checkThemOnPump,
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(.callout).foregroundStyle(.orange)

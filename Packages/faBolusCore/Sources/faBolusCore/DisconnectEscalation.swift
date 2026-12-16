@@ -30,9 +30,9 @@ public enum DisconnectEscalation {
         }
     }
 
-    /// The instruction every notice carries.
-    public static let pumpButtonsInstruction =
-        "Use the pump's own buttons to bolus or check status until it reconnects."
+    /// The instruction every notice carries. The notices are scheduled ahead with no pump at hand, so they use
+    /// the words for a pump with its own screen, the only kind this build connects to.
+    public static let pumpButtonsInstruction = PumpWording.ownScreen.whileDisconnected
 
     /// The first notice's identifier.
     public static let firstNoticeId = "safety.pumpDisconnect"
@@ -55,7 +55,7 @@ public enum DisconnectEscalation {
         Step(
             id: "safety.pumpDisconnect.escalation.30m",
             afterSeconds: 30 * 60,
-            title: "Pump disconnected — act on the pump",
+            title: PumpWording.ownScreen.disconnectedActTitle,
             body: "faBolus has been unable to reach your pump for 30 minutes. \(pumpButtonsInstruction)")
     ]
 

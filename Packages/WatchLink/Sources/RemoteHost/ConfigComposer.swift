@@ -179,5 +179,5 @@ extension BolusOutcomePayload {
             sentAt: sentAt)
     }
 
-    public static let unknownMessage = "Bolus sent but outcome is unknown — check the pump before dosing again."
+    public static let unknownMessage = PumpWording.ownScreen.unknownOutcomeOnRemote
 }

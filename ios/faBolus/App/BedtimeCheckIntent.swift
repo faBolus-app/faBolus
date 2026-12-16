@@ -64,7 +64,7 @@ struct BedtimeCheckIntent: AppIntent {
             try? await Task.sleep(for: .seconds(1))
             report = model.bedtimeReport()
         }
-        let result = BedtimeCheckResult(report)
+        let result = BedtimeCheckResult(report, wording: BedtimeWording(pump: model.pumpWording))
         return .result(value: result, dialog: "\(result.summary)")
     }
 

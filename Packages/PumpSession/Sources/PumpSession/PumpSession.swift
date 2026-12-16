@@ -674,7 +674,7 @@ public actor PumpSession {
     }
 
     /// When CGM alert 32 (the G7 grace period ending) is raised, t:connect reads the CGM status for the time
-    /// left: form C at API 4.1 or later, else B. TandemKit has no form C, so above 4.1 the alert keeps its
+    /// left, in the form the capabilities name. faBolus reads only B, so where they name C the alert keeps its
     /// own text. Once per raising.
     private func readGracePeriodIfRaised(after message: any TandemMessages.Message) {
         guard let m = message as? CGMAlertStatusResponse else { return }
@@ -685,7 +685,7 @@ public actor PumpSession {
         let read = CgmStatusV2Request()
         // Asked, and lost: its last try went unanswered and nothing is waiting to ask it again.
         let lost = unanswered[MessageKey(read)] != nil && !isQueued(CgmStatusV2Request.self)
-        guard !graceReadAsked || lost, let api = identity?.apiVersion, api < ApiVersion(major: 4, minor: 1),
+        guard !graceReadAsked || lost, connectionCapabilities?.gracePeriodStatusForm == .b,
             !restingAfterNoAnswer(read, now: uptime())
         else { return }
         graceReadAsked = true
@@ -928,11 +928,11 @@ public actor PumpSession {
     }
 
     public enum PairingRefusal: Error, Sendable, Equatable {
-        /// The code is neither a 6-digit nor a 16-character pairing code.
+        /// The code is neither kind of pairing code the pump takes.
         case invalidCode
-        /// The pump's name says it's a Mobi, which this release doesn't pair with.
+        /// The pump's name says it's a model this release identifies but doesn't pair with (a Mobi).
         case mobiNotSupported
-        /// The pump's name doesn't say it's a t:slim X2, so the app won't pair with it.
+        /// The pump's name doesn't name a model, so the app won't pair with it.
         case unknownModel
     }
 
@@ -941,11 +941,11 @@ public actor PumpSession {
     public func pair(peripheralID: UUID, advertisedName: String?, code: String) async throws(PairingRefusal) {
         guard let credentials = PumpPairingCode.credentials(for: code) else { throw .invalidCode }
         let model = advertisedName.map(faBolusCore.PumpModel.init(advertisedName:)) ?? .unknown
-        switch model {
-        case .tslimX2: break
-        case .mobi: throw .mobiNotSupported
-        case .unknown: throw .unknownModel
+        let capabilities = model.capabilities
+        guard capabilities.canConnect, let linkModel = Self.linkModel(model) else {
+            throw model == .unknown ? .unknownModel : .mobiNotSupported
         }
+        guard capabilities.pairingCodes.contains(PumpPairingCode.kind(of: credentials)) else { throw .invalidCode }
         pendingPairing = PendingPairing(
             peripheralID: peripheralID, model: model, advertisedName: advertisedName, credentials: credentials)
         state = PumpState()
@@ -954,7 +954,7 @@ public actor PumpSession {
         graceReadAsked = false
         basalParts = PumpBasalParts()
         await connection.connect(
-            to: PumpTarget(peripheralID: peripheralID, model: .tslim, credentials: credentials),
+            to: PumpTarget(peripheralID: peripheralID, model: linkModel, credentials: credentials),
             support: SupportMatrix())
     }
 
@@ -996,12 +996,26 @@ public actor PumpSession {
         await connectToStoredPairing()
     }
 
+    /// Connects to the stored pairing when it is a model this build connects to. The link is told the model
+    /// the pairing was made with.
     private func connectToStoredPairing() async {
         guard let pairing = record.pairing, let credentials = secrets.credentials(for: pairing.scheme) else { return }
-        guard pairing.model == .tslimX2 else { return }
+        guard pairing.model.capabilities.canConnect, let linkModel = Self.linkModel(pairing.model) else { return }
         await connection.connect(
-            to: PumpTarget(peripheralID: pairing.peripheralID, model: .tslim, credentials: credentials),
+            to: PumpTarget(peripheralID: pairing.peripheralID, model: linkModel, credentials: credentials),
             support: record.support)
+    }
+
+    /// What the app does with the pump on this connection: the paired model at the API version this
+    /// connection reported, or `nil` while none is ready. The read plan follows it; the version comes from
+    /// the connection itself, not the last one, so a read queued while `ready` is still running asks the
+    /// right form.
+    var connectionCapabilities: PumpCapabilities? {
+        guard let identity else { return nil }
+        return PumpCapabilities.derive(
+            model: state.model,
+            apiVersion: identity.apiVersion.map { PumpAPIVersion(major: $0.major, minor: $0.minor) },
+            features: [])
     }
 
     // MARK: - Mapping the link's vocabulary
@@ -1011,6 +1025,15 @@ public actor PumpSession {
         case .tslim: return .tslimX2
         case .mobi: return .mobi
         case nil: return .unknown
+        }
+    }
+
+    /// The link's name for a model, or `nil` for one it has none for.
+    static func linkModel(_ model: faBolusCore.PumpModel) -> TandemMessages.PumpModel? {
+        switch model {
+        case .tslimX2: return .tslim
+        case .mobi: return .mobi
+        case .unknown: return nil
         }
     }
 
@@ -1047,11 +1070,17 @@ public actor PumpSession {
         }
     }
 
-    /// A connection may deliver only to a t:slim X2 that identified itself by its advertised name, with
-    /// the serial the pairing trusts. Until then nothing that could deliver is sent.
+    /// A connection is trusted only for a model this build connects to, that identified itself as the model
+    /// the pairing was made with, at an API version the model takes, with the serial the pairing trusts.
+    /// Until then nothing that could deliver is sent, and delivery also needs the model to take a dose.
     static func isTrusted(_ identity: TandemLink.PumpIdentity, pairing: StoredPairing?) -> Bool {
-        guard identity.model == .tslim, let pairing, pairing.model == .tslimX2, let serial = identity.unit?.serialNumber
-        else { return false }
+        guard let pairing, let serial = identity.unit?.serialNumber, model(identity.model) == pairing.model else {
+            return false
+        }
+        let api = identity.apiVersion.map { PumpAPIVersion(major: $0.major, minor: $0.minor) }
+        guard PumpCapabilities.derive(model: pairing.model, apiVersion: api, features: []).canConnect else {
+            return false
+        }
         return pairing.trustedSerial == serial
     }
 }

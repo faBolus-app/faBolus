@@ -12,6 +12,9 @@ struct PairingSheet: View {
     @State private var pairing = false
     @State private var error: String?
 
+    /// The words for the pump picked, or the generic ones before one is.
+    private var wording: PumpWording { PumpWording(selected?.model.capabilities ?? .unknown) }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -38,25 +41,25 @@ struct PairingSheet: View {
                                 if selected == pump { Image(systemName: "checkmark").foregroundStyle(.tint) }
                             }
                         }
-                        .disabled(pump.model != .tslimX2)
+                        .disabled(!pump.model.capabilities.canConnect)
                     }
                 } header: {
                     Text("Pump")
                 } footer: {
-                    if model.pumpsFound.contains(where: { $0.model == .mobi }) {
-                        Text("faBolus doesn't connect to a Mobi yet.")
+                    if let note = model.pumpsFound.lazy.filter({ !$0.model.capabilities.canConnect })
+                        .compactMap({ PumpWording.notConnectedYet($0.model) }).first
+                    {
+                        Text(note)
                     }
                 }
                 Section {
-                    TextField("6-digit or 16-character code", text: $code)
+                    TextField(wording.codePrompt, text: $code)
                         .keyboardType(.asciiCapable).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .font(.title2.monospaced())
                 } header: {
                     Text("Pairing code")
                 } footer: {
-                    Text(
-                        "On the pump: Options → Device Settings → Bluetooth → Pair Device. Unpair the official t:connect app first — only one connection at a time.\n\nMost pumps show a 6-digit code. Older pumps (firmware before v7.7) show a longer 16-character code with letters and numbers — enter it exactly as shown (it is case-sensitive); faBolus pairs either way automatically."
-                    )
+                    Text(wording.pairingInstructions)
                 }
                 if let error { Section { Text(error).foregroundStyle(.red) } }
                 Section {
@@ -79,11 +82,11 @@ struct PairingSheet: View {
             // Leaving without pairing (Cancel, a swipe) brings the paired pump back.
             .onDisappear { Task { await model.endPairingScan() } }
             .onChange(of: model.pumpsFound) { _, found in
-                if selected == nil, found.count == 1, found[0].model == .tslimX2 { selected = found[0] }
+                if selected == nil, found.count == 1, found[0].model.capabilities.canConnect { selected = found[0] }
             }
             .onChange(of: model.linkFailure) { _, failure in
                 if let failure {
-                    error = PumpMessages.text(failure)
+                    error = PumpMessages.text(failure, wording: wording)
                     pairing = false
                 }
             }
@@ -101,7 +104,7 @@ struct PairingSheet: View {
             do {
                 try await model.pair(selected, code: code.trimmingCharacters(in: .whitespaces))
             } catch let refusal as PumpSession.PairingRefusal {
-                self.error = Self.text(refusal)
+                self.error = Self.text(refusal, model: selected.model, wording: wording)
                 pairing = false
             } catch {
                 pairing = false
@@ -109,11 +112,11 @@ struct PairingSheet: View {
         }
     }
 
-    static func text(_ refusal: PumpSession.PairingRefusal) -> String {
+    static func text(_ refusal: PumpSession.PairingRefusal, model: PumpModel, wording: PumpWording) -> String {
         switch refusal {
-        case .invalidCode: return "That isn't a pairing code. Enter the 6-digit or 16-character code the pump shows."
-        case .mobiNotSupported: return "faBolus doesn't connect to a Mobi yet."
-        case .unknownModel: return "faBolus connects only to a t:slim X2."
+        case .invalidCode: return wording.invalidCode
+        case .mobiNotSupported: return PumpWording.notConnectedYet(model) ?? PumpWording.connectsOnly()
+        case .unknownModel: return PumpWording.connectsOnly()
         }
     }
 }

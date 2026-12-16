@@ -1,6 +1,7 @@
 import Foundation
 import TandemAuth
 import TandemLink
+import faBolusCore
 
 /// A pump pairing code as the user typed it. Either a 6-digit code (JPAKE, newer firmware) or a
 /// 16-character code (legacy pairing, older firmware); separators and spaces are ignored. The scheme
@@ -13,6 +14,12 @@ public enum PumpPairingCode {
         guard let credentials = credentials(for: code) else { return nil }
         if case .legacy = credentials { return .legacy }
         return .jpake
+    }
+
+    /// The kind of code `credentials` were made from.
+    public static func kind(of credentials: PairingCredentials) -> PairingCodeKind {
+        if case .legacy = credentials { return .legacy16 }
+        return .jpake6
     }
 
     /// The credentials the link pairs with, or `nil` for a code that is neither kind.

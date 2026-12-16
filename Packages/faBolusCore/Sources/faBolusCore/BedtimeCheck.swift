@@ -480,9 +480,14 @@ extension Double {
 /// How the check's findings read, in the notification and on the settings screen.
 public struct BedtimeWording: Sendable {
     public var calendar: Calendar
+    /// The words that send the user to the pump.
+    public var pump: PumpWording
 
     /// `calendar` carries the time zone and locale times are written in.
-    public init(calendar: Calendar = .autoupdatingCurrent) { self.calendar = calendar }
+    public init(calendar: Calendar = .autoupdatingCurrent, pump: PumpWording = .ownScreen) {
+        self.calendar = calendar
+        self.pump = pump
+    }
 
     /// A time, rounded down to the quarter hour: a prediction is never later than it says.
     func time(_ date: Date, rounded: Bool = true) -> String {
@@ -509,7 +514,7 @@ public struct BedtimeWording: Sendable {
             let parts = [insulin ? "insulin" : nil, battery ? "battery" : nil, cgm ? "CGM sensor" : nil]
             let what = "its " + Self.joined(parts.compactMap { $0 })
             let when = since.map { "since \(time($0, rounded: false))" } ?? "yet"
-            return "faBolus hasn’t read the pump \(when), so it can’t check \(what). Check on the pump before bed."
+            return "faBolus hasn’t read the pump \(when), so it can’t check \(what). \(pump.bedtimeCheckOnPump)"
         case .cartridgeEmpty:
             return "The cartridge reads empty. Fill it before bed."
         case .insulinLow(let units, let lowLevel):
@@ -541,7 +546,7 @@ public struct BedtimeWording: Sendable {
                 + "if you can."
         case .autoOff(let hours):
             return "The pump’s Auto-Off is set to \(hours) h: it alarms if no button is pressed for that long, "
-                + "before morning. Change the setting or press a button on the pump before bed."
+                + "before morning. \(pump.bedtimeAutoOffAction)"
         }
     }
 
@@ -584,8 +589,7 @@ public struct BedtimeWording: Sendable {
     public func watchLine(_ issue: BedtimeIssue) -> String {
         switch issue {
         case .notRead(_, _, _, let since):
-            return since.map { "Not read since \(time($0, rounded: false)): check the pump" }
-                ?? "Pump not read yet: check it"
+            return since.map { pump.bedtimeNotReadSince(time($0, rounded: false)) } ?? pump.bedtimeNotReadYet
         case .cartridgeEmpty: return "Cartridge empty: fill it"
         case .insulinLow(let units, _): return "Insulin ~\(self.units(units)), low: fill the cartridge"
         case .insulinWillGoLow(_, _, let at, _): return "Insulin low ~\(time(at)): fill the cartridge"
@@ -626,15 +630,15 @@ public struct BedtimeWording: Sendable {
     public static let allClearBody = "Nothing on the pump or CGM looks likely to alert before morning."
     public static let couldNotCheckTitle = "Bedtime check didn’t run"
     /// The fallback on the watch: its title already says the check didn't run.
-    public static let couldNotCheckWatchBody = "Pump not read at bedtime: check it before you sleep"
+    public static let couldNotCheckWatchBody = PumpWording.ownScreen.bedtimeCouldNotCheckOnWatch
 
     /// What the fallback says when faBolus wasn't running at bedtime to check.
-    public static func couldNotCheckBody(_ settings: BedtimeCheckSettings) -> String {
+    public static func couldNotCheckBody(_ settings: BedtimeCheckSettings, pump: PumpWording = .ownScreen) -> String {
         var what: [String] = []
         if settings.checksInsulin { what.append("insulin") }
         if settings.checksBattery { what.append("battery") }
         if settings.checksCGM { what.append("CGM sensor") }
         let list = what.isEmpty ? "pump and CGM" : joined(what)
-        return "faBolus couldn’t read your pump at bedtime. Check its \(list) before you sleep."
+        return pump.bedtimeCouldNotCheck(list)
     }
 }

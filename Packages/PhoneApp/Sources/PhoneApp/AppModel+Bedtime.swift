@@ -31,7 +31,7 @@ extension AppModel {
         let saved = bedtimePlanner
         let before = bedtimePlanner.notice
         let now = now
-        bedtimePlanner.handle(event, settings: bedtimeSettings, now: now, wording: BedtimeWording()) {
+        bedtimePlanner.handle(event, settings: bedtimeSettings, now: now, wording: BedtimeWording(pump: pumpWording)) {
             wake, _ in
             bedtimeReport(now: now, wake: wake)
         }

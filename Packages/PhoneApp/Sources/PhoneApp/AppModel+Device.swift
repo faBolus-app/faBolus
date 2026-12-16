@@ -39,6 +39,9 @@ extension AppModel {
     public var showsBolusTab: Bool {
         !settings.phoneReadOnly && (pairing == nil || display.capabilities.canDeliverBolus)
     }
+
+    /// The words that send the user to the pump, for the paired pump's capabilities.
+    public var pumpWording: PumpWording { PumpWording(display.capabilities) }
 }
 
 // MARK: - Erasing on-device data
@@ -49,14 +52,11 @@ extension AppModel {
         case refused(String)
     }
 
-    static let eraseRefusal =
-        "A bolus is in progress or its outcome is unknown. Resolve it (check the pump, then confirm in faBolus) before deleting data."
-
     /// While a bolus is in flight or unresolved, nothing is erased.
     private func eraseBlocked() async -> String? {
-        if case .inProgress = display.bolusState?.value { return Self.eraseRefusal }
+        if case .inProgress = display.bolusState?.value { return pumpWording.eraseRefusal }
         switch await ledger.block {
-        case .bolusInProgress, .unknownOutcome: return Self.eraseRefusal
+        case .bolusInProgress, .unknownOutcome: return pumpWording.eraseRefusal
         default: return nil
         }
     }

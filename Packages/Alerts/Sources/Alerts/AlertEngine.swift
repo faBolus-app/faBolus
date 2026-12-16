@@ -469,14 +469,17 @@ public struct AlertEngine: Sendable {
 
     /// The gentle copy for an unknown outcome (R11): never "failed", and what to do.
     public static let unknownOutcomeTitle = "Bolus outcome unknown"
-    public static let unknownOutcomeBody = "Bolus sent but outcome is unknown — verify on the pump before retrying."
+    /// Scheduled with no pump at hand, so in the words for a pump with its own screen, the only kind this build
+    /// connects to.
+    public static let unknownOutcomeBody = PumpWording.ownScreen.unknownOutcome
 
     // MARK: - Pump notifications
 
+    /// What a pump notification says once a clear from the phone failed.
+    public static let clearFailedBody = PumpWording.ownScreen.clearFailedNotification
+
     /// A pump notification's identifier. A malfunction is keyed by its code, because an alarm and a
     /// malfunction on the same bit are two notifications.
-    public static let clearFailedBody = "faBolus couldn't clear this from the phone. Clear it on the pump."
-
     public static func pumpAlertIdentifier(_ alert: PumpAlert) -> String {
         if let code = alert.malfunctionCode { return "pumpalert-malfunction-\(code)" }
         return "pumpalert-\(alert.kind.rawValue)-\(alert.id)"
@@ -522,8 +525,7 @@ public struct AlertEngine: Sendable {
             add(
                 .bolusReconciliation, .warning, id: RemoteBolusLedger.unreadableLedgerReconciliationDedupeKey,
                 title: Self.unknownOutcomeTitle,
-                body: "A previous bolus can’t be reconciled — the safety record is unreadable. Verify on the "
-                    + "pump/t:connect before dosing again.")
+                body: PumpWording.ownScreen.ledgerUnreadableNotification)
         }
         if let down = state.linkDownSince {
             let schedule = DisconnectEscalation.schedule(delay: policy.pumpDisconnectDelay)

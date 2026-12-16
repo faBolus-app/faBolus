@@ -441,11 +441,11 @@ final class LiveActivityFlow {
         guard availability == nil else { return false }
         switch entry.mode {
         case .units:
-            return entry.value >= Int((BolusVolume.minimumUnits * 1000).rounded())
+            return entry.value >= Int((model.display.capabilities.bolusMinimumUnits * 1000).rounded())
         case .carbs:
             let p = known ?? preview(entry)
             if p.question != nil { return true }
-            guard let units = p.units, units >= BolusVolume.minimumUnits else { return false }
+            guard let units = p.units, units >= model.display.capabilities.bolusMinimumUnits else { return false }
             return doseLimitMilliunits.map { units * 1000 <= Double($0) + 1e-6 } ?? true
         }
     }
@@ -618,7 +618,7 @@ final class LiveActivityFlow {
             hiddenAlerts[id] = model.now.addingTimeInterval(Self.clearedAlertHide)
             state = alerts.isEmpty ? .idle : .alert(index: min(index, alerts.count - 1))
         case .refused: clearNote = (id, "Pump didn't clear it")
-        case .unsupported, .notCleared: clearNote = (id, "Clear it on the pump")
+        case .unsupported, .notCleared: clearNote = (id, model.pumpWording.clearOnPumpShort)
         case .unconfirmed: clearNote = (id, "No answer from pump")
         }
     }
@@ -762,7 +762,7 @@ final class LiveActivityFlow {
         let note =
             cancelling.flatMap { c in
                 c.answered || now.timeIntervalSince(c.since) >= Self.cancelSlowAfter
-                    ? "No answer yet. To stop it now, use the pump." : nil
+                    ? model.pumpWording.cancelSlowShort : nil
             }
         let cancelButton: LiveActivityPanel.Result.Button = cancelButtonHeld ? .cancelling : .cancel
         let units = r.units.map { formatUnits($0) } ?? ""
@@ -798,7 +798,7 @@ final class LiveActivityFlow {
                 return .init(headline: "Not delivered", tone: .bad, line: reason, button: .done, compact: "Not sent")
             case .unknown:
                 return .init(
-                    headline: "Outcome unknown", tone: .caution, line: "Check the pump before dosing again.",
+                    headline: "Outcome unknown", tone: .caution, line: model.pumpWording.checkBeforeDosingAgain,
                     button: .done, compact: "Check")
             }
         }

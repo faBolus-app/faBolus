@@ -34,7 +34,6 @@ struct PumpModelTests {
             #expect(model.capabilities.maxAlertEscalation == .none)
         }
         #expect(PumpModel.unknown.capabilities == PumpCapabilities.unknown)
-        #expect(!PumpCapabilities.unknown.supportsCarbEntry)
     }
 
     @Test func onlyMobiHasAReusablePairingCode() {

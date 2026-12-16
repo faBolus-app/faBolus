@@ -1,5 +1,6 @@
 import PhoneApp
 import SwiftUI
+import faBolusCore
 
 /// Deleting what faBolus keeps on this phone. Refused while a bolus is in progress or its outcome is
 /// unknown; the bolus record itself is never deleted, because it's what keeps an unknown outcome blocking.
@@ -22,7 +23,8 @@ struct PrivacyDataView: View {
                 Button("Full reset", role: .destructive) { confirmReset = true }
             } footer: {
                 Text(
-                    "Deletes the history, forgets the pump and removes the Dexcom Share account. Your settings are kept. To use the pump again you pair with a new code."
+                    "Deletes the history, forgets the pump and removes the Dexcom Share account. Your settings are kept. "
+                        + model.pumpWording.pairingAgain
                 )
             }
             if let message { Section { Text(message).font(.footnote) } }

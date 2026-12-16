@@ -91,6 +91,8 @@ public struct CalculatorInputs: Sendable, Equatable {
     /// a bolus the IOB reading can still be low, so neither is trusted: IOB isn't verified, and a dose is
     /// sized from the larger of the two, which never subtracts less insulin than either implies.
     public var insulinOnBoardReadingsDisagree: Bool
+    /// The pump's step, which a calculated dose is rounded down to.
+    public var stepUnits: Double
 
     /// One pump step: two IOB readings closer than this agree.
     static let insulinOnBoardAgreementUnits = BolusVolume.stepUnits
@@ -111,6 +113,7 @@ public struct CalculatorInputs: Sendable, Equatable {
 
     public init(context: DoseContext) {
         let pump = context.pump
+        stepUnits = pump.capabilities.bolusStepUnits
         settings = pump.bolusCalculator.flatMap { $0.value.isUsable ? $0 : nil }
         insulinOnBoard = pump.insulinOnBoard.flatMap { $0.value.isFinite ? $0 : nil }
         if let reading = insulinOnBoard?.value, let reported = settings?.value.insulinOnBoardUnits,
@@ -158,7 +161,7 @@ public struct CalculatorInputs: Sendable, Equatable {
     /// no part.
     func carbPart(of units: Double, food: CalculatorFood, glucoseMgdl: Int?) -> Double? {
         guard food.amount > 0, let result = calculate(food, glucoseMgdl: glucoseMgdl), !result.sanityFailed,
-            abs(BolusVolume.roundedDown(result.totalUnits) - units) <= DoseComposer.mismatchSlack
+            abs(BolusVolume.roundedDown(result.totalUnits, step: stepUnits) - units) <= DoseComposer.mismatchSlack
         else { return nil }
         return min(result.fromCarbs, units)
     }
@@ -166,7 +169,7 @@ public struct CalculatorInputs: Sendable, Equatable {
     /// The calculated dose rounded down to the pump's step, or `nil` when it can't be sized.
     func units(_ food: CalculatorFood, glucoseMgdl: Int?) -> Double? {
         guard let result = calculate(food, glucoseMgdl: glucoseMgdl), !result.sanityFailed else { return nil }
-        return BolusVolume.roundedDown(result.totalUnits)
+        return BolusVolume.roundedDown(result.totalUnits, step: stepUnits)
     }
 
     /// Whether the pump's carbs setting, as last read, takes `food` as entered: grams with carbs on, units
@@ -254,7 +257,7 @@ extension DoseComposer {
         let food = food.sanitized
         let calculation = inputs.calculate(food, glucoseMgdl: glucoseMgdl)
         let sized = calculation.map { !$0.sanityFailed } == true && inputs.takes(food) != false
-        let units = sized ? calculation.map { BolusVolume.roundedDown($0.totalUnits) } ?? 0 : 0
+        let units = sized ? calculation.map { BolusVolume.roundedDown($0.totalUnits, step: inputs.stepUnits) } ?? 0 : 0
         return DoseRecommendation(
             units: units, calculation: calculation, inputs: inputs, glucoseMgdl: glucoseMgdl, food: food)
     }
@@ -359,10 +362,14 @@ public enum DoseRefusal: Sendable, Equatable {
         return needed.map(\.kind)
     }
 
-    public var userMessage: String {
+    /// The message, in the words for a pump with its own screen.
+    public var userMessage: String { userMessage(.ownScreen) }
+
+    /// The message, in `wording`'s words for the pump.
+    public func userMessage(_ wording: PumpWording) -> String {
         switch self {
         case .unavailable(let reason): return reason.userMessage
-        case .blocked(let block): return block.userMessage
+        case .blocked(let block): return block.userMessage(wording)
         case .requestTooOld: return RemoteRequestFreshness.rejectionMessage
         case .supersededByDelivery:
             return "A bolus was just delivered — reopen the remote and try again."
@@ -379,7 +386,7 @@ public enum DoseRefusal: Sendable, Equatable {
         case .pumpSettingsNotVerified:
             return "Pump settings not verified yet — open faBolus on the phone to confirm this dose."
         case .pumpSettingsUnusable:
-            return "The pump's bolus calculator can't use its current settings. Check the target on the pump."
+            return "The pump's bolus calculator can't use its current settings. \(wording.checkTargetOnPump)"
         case .carbEntryChanged(let carbsOff):
             return carbsOff
                 ? "Carbs are now off on the pump. Enter the food insulin in units."
@@ -430,11 +437,14 @@ extension DoseComposer {
         return nil
     }
 
-    /// The pump's bounds on a sized dose: its minimum and, when known, its max.
+    /// The pump's bounds on a sized dose: its minimum and, when known, its max (the lower of the model's own
+    /// and the one set on the pump).
     static func bounds(_ units: Double, context: DoseContext) -> DoseRefusal? {
         guard units.isFinite else { return .invalidAmount }
         guard units > 0 else { return .nothingToDeliver }
-        return BolusGate.amountCheck(units, minimum: BolusVolume.minimumUnits, maximum: context.pumpMaxBolusUnits)
+        let caps = context.pump.capabilities
+        let maximum = [context.pumpMaxBolusUnits, caps.bolusMaximumUnits].compactMap { $0 }.min()
+        return BolusGate.amountCheck(units, minimum: caps.bolusMinimumUnits, maximum: maximum)
             .map { .unavailable($0) }
     }
 
