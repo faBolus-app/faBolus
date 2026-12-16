@@ -42,7 +42,7 @@ public enum PumpModel: String, Sendable, Hashable, Codable, CaseIterable {
 
 /// The models this build connects to and delivers to. Kept apart from what each model can do, so turning
 /// a model on is one change here, and every gate that asks the capability value follows it.
-public struct PumpSupport: Sendable, Hashable {
+public struct PumpSupport: Sendable, Hashable, Codable {
     /// The models this build pairs with and connects to.
     public var connects: Set<PumpModel>
     /// The models this build may deliver a bolus to. Never wider than `connects`.
@@ -51,6 +51,16 @@ public struct PumpSupport: Sendable, Hashable {
     public init(connects: Set<PumpModel>, delivers: Set<PumpModel>) {
         self.connects = connects
         self.delivers = delivers.intersection(connects)
+    }
+
+    private enum CodingKeys: String, CodingKey { case connects, delivers }
+
+    /// Decoded through the initializer, so `delivers` is never wider than `connects`.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            connects: try c.decode(Set<PumpModel>.self, forKey: .connects),
+            delivers: try c.decode(Set<PumpModel>.self, forKey: .delivers))
     }
 
     /// This build: a t:slim X2 only. A Mobi is identified, and refused.

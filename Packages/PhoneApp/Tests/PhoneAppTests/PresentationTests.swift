@@ -135,3 +135,23 @@ import faBolusCore
         #expect(!StatusPublisher.needsReload(received, last: (first, t0), now: t0.addingTimeInterval(90)))
     }
 }
+
+/// What the phone says when the link refuses a pump by its model number, API version or pairing scheme.
+@Suite struct LinkFailureTextTests {
+    @Test func theLinksModelRefusalsHaveTheirOwnWords() {
+        #expect(PumpMessages.text(.modelNumberMismatch(.mobi)) == PumpWording.modelNumberMismatch(.mobi))
+        #expect(
+            PumpMessages.text(.unsupportedAPI(.mobi, PumpAPIVersion(major: 3, minor: 6)))
+                == "faBolus doesn't connect to this Mobi at its firmware's API version 3.6.")
+        #expect(PumpMessages.text(.pairingSchemeNotAllowed(.mobi)) == PumpWording.pairingSchemeNotAllowed(.mobi))
+        // Each is its own message, not one of the older failures' words.
+        let older = [PumpLinkFailure.pairingRejected, .pairingDropped, .identityMismatch, .pumpNotFound].map {
+            PumpMessages.text($0)
+        }
+        for failure in [
+            PumpLinkFailure.modelNumberMismatch(.mobi), .unsupportedAPI(.mobi, nil), .pairingSchemeNotAllowed(.mobi)
+        ] {
+            #expect(!older.contains(PumpMessages.text(failure)))
+        }
+    }
+}

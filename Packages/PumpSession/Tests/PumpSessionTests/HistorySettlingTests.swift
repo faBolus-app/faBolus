@@ -111,7 +111,7 @@ extension PumpSession {
 
     /// A completed bolus the phone already holds settles an unknown outcome without searching the pump's
     /// log.
-    @Test func aRecordThePhoneHoldsSettlesWithoutASearch() async {
+    @Test(arguments: TestPump.allCases) func aRecordThePhoneHoldsSettlesWithoutASearch(_ model: TestPump) async {
         let sink = RecordingSink()
         var held = PumpHistoryBatch()
         held.completedBoluses = [
@@ -119,6 +119,7 @@ extension PumpSession {
         ]
         try? await sink.record(held)
         let rig = Rig(
+            model: model,
             ledger: unknownLedger(confirmed: true), sink: sink,
             configure: {
                 $0.unsupportedReads = []
@@ -132,7 +133,7 @@ extension PumpSession {
     }
 
     /// One the phone holds from before the bolus's acceptance is another bolus's, and the log is searched.
-    @Test func anOlderRecordThePhoneHoldsDoesntSettle() async {
+    @Test(arguments: TestPump.allCases) func anOlderRecordThePhoneHoldsDoesntSettle(_ model: TestPump) async {
         let sink = RecordingSink()
         var held = PumpHistoryBatch()
         held.completedBoluses = [
@@ -140,6 +141,7 @@ extension PumpSession {
         ]
         try? await sink.record(held)
         let rig = Rig(
+            model: model,
             ledger: unknownLedger(confirmed: true), sink: sink,
             configure: {
                 $0.unsupportedReads = []
@@ -154,7 +156,9 @@ extension PumpSession {
 
     /// The pump's log is searched for one unknown outcome a bounded number of times in all, across
     /// connections and launches: a bolus confirmed on the pump isn't searched for after every connection.
-    @Test func theSearchesForAnOutcomeAreCappedAcrossConnectionsAndLaunches() async {
+    @Test(arguments: TestPump.allCases) func theSearchesForAnOutcomeAreCappedAcrossConnectionsAndLaunches(
+        _ model: TestPump
+    ) async {
         var configuration = PumpSession.Configuration()
         configuration.reconcileSearchesPerEntry = 2
         configuration.reconcileInterval = 20
@@ -163,7 +167,8 @@ extension PumpSession {
             $0.wallClockAtStart = pumpStart
             filler($0, count: 40)
         }
-        let rig = Rig(ledger: unknownLedger(confirmed: true), configure: configure, configuration: configuration)
+        let rig = Rig(
+            model: model, ledger: unknownLedger(confirmed: true), configure: configure, configuration: configuration)
         await rig.startHeld()
         await rig.run(for: 200, step: 2)
         #expect(pages(rig.pump, count: 40) == 2)
@@ -174,6 +179,7 @@ extension PumpSession {
         #expect(await rig.ledger.ledger.outcome(key)?.isUnknown == true)
 
         let relaunched = Rig(
+            model: model,
             ledger: rig.ledgerStore.saved, record: rig.store.load(), configure: configure,
             configuration: configuration)
         await relaunched.startHeld()
@@ -183,10 +189,13 @@ extension PumpSession {
 
     /// A confirmed outcome whose record a sync already read (while the bolus was still delivering) is
     /// settled by a search, as no sync reads that record again.
-    @Test func aConfirmedOutcomeWhoseRecordWasAlreadySyncedIsSettledByASearch() async {
+    @Test(arguments: TestPump.allCases) func aConfirmedOutcomeWhoseRecordWasAlreadySyncedIsSettledByASearch(
+        _ model: TestPump
+    ) async {
         let rig = Rig(
+            model: model,
             ledger: unknownLedger(confirmed: true),
-            record: PumpSessionRecord(pairing: Rig.pairing, coverage: HistoryCoverage().inserting(1000...1010)),
+            record: PumpSessionRecord(pairing: model.pairing, coverage: HistoryCoverage().inserting(1000...1010)),
             configure: {
                 $0.unsupportedReads = []
                 $0.wallClockAtStart = pumpStart
@@ -199,8 +208,9 @@ extension PumpSession {
     }
 
     /// A sync page that holds a confirmed outcome's record still fills in what went in.
-    @Test func aSyncPageSettlesAConfirmedOutcome() async {
+    @Test(arguments: TestPump.allCases) func aSyncPageSettlesAConfirmedOutcome(_ model: TestPump) async {
         let rig = Rig(
+            model: model,
             ledger: unknownLedger(confirmed: true),
             configure: {
                 $0.unsupportedReads = []
@@ -214,8 +224,9 @@ extension PumpSession {
 
     /// A search asked for while another runs (a bolus that just became unknown) isn't lost: it runs as soon
     /// as the running one ends, not at the next routine try two minutes on.
-    @Test func aSearchAskedForDuringAnotherRunsAfterIt() async {
+    @Test(arguments: TestPump.allCases) func aSearchAskedForDuringAnotherRunsAfterIt(_ model: TestPump) async {
         let rig = Rig(
+            model: model,
             configure: {
                 $0.unsupportedReads = []
                 $0.wallClockAtStart = pumpStart
@@ -256,14 +267,16 @@ extension PumpSession {
     }
 
     /// A page cut short doesn't end the search: it goes on from below what arrived and finds the record.
-    @Test func aShortPageDoesntEndTheSearch() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.wallClockAtStart = pumpStart
-            completedRecord($0)
-            filler($0, count: 150)
-            $0.historyRecordsPerRequest = 100
-        })
+    @Test(arguments: TestPump.allCases) func aShortPageDoesntEndTheSearch(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.wallClockAtStart = pumpStart
+                completedRecord($0)
+                filler($0, count: 150)
+                $0.historyRecordsPerRequest = 100
+            })
         await rig.startHeld()
         let session = rig.session
         let result = await rig.run(upTo: 120) {
@@ -278,12 +291,14 @@ extension PumpSession {
 
     /// A sync whose requests come back with no record isn't a sync: the last sync's time stands, and it's
     /// asked again soon. Once the pump sends the records, the sync completes.
-    @Test func aSyncAnsweredWithNoRecordIsntSynced() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            filler($0, count: 20)
-            $0.historyRecordsPerRequest = 0
-        })
+    @Test(arguments: TestPump.allCases) func aSyncAnsweredWithNoRecordIsntSynced(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                filler($0, count: 20)
+                $0.historyRecordsPerRequest = 0
+            })
         await rig.startHeld()
         await rig.run(for: 20, step: 1)
         #expect(rig.store.load()?.lastHistorySync == nil)
@@ -298,8 +313,9 @@ extension PumpSession {
 
     /// A part of the log the pump never sends doesn't stop syncs finishing: after a few quick retries the
     /// sync finishes with that window still missing, to be asked for at the next routine sync.
-    @Test func aWindowThePumpNeverSendsStillLetsTheSyncFinish() async {
+    @Test(arguments: TestPump.allCases) func aWindowThePumpNeverSendsStillLetsTheSyncFinish(_ model: TestPump) async {
         let rig = Rig(
+            model: model,
             configure: {
                 $0.unsupportedReads = []
                 filler($0, count: 20)

@@ -42,11 +42,11 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
 @Suite struct CancelFallbackTests {
     /// The pump can't be asked which bolus it is delivering: the newest bolus that may still be delivering
     /// is cancelled by its recorded ID, never reported as "no bolus".
-    @Test func aFailedStatusReadFallsBackToTheRecordedBolus() async {
+    @Test(arguments: TestPump.allCases) func aFailedStatusReadFallsBackToTheRecordedBolus(_ model: TestPump) async {
         var saved = RemoteBolusLedger()
         _ = saved.begin(DoseRequest(id: "phone-1", origin: .phone, shape: .now(units: 5)))
         saved.markAccepted(key, bolusId: 10650, pumpKey: "tandem|1693")
-        let rig = Rig(ledger: saved, configure: { $0.unsupportedReads = [] })
+        let rig = Rig(model: model, ledger: saved, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         // The bolus starts once the pump has stopped answering, so no status this connection names it.
         rig.pump.answers[MessageKey(CurrentBolusStatusRequest.self)] = .silent
@@ -60,11 +60,13 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
 
     /// Like Mobi, a cancel goes by the bolus this connection's bolus status reported active, without asking
     /// the pump first.
-    @Test func aCancelGoesByTheBolusTheStatusReported() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.startBolus(id: 10650, milliunits: 5000)
-        })
+    @Test(arguments: TestPump.allCases) func aCancelGoesByTheBolusTheStatusReported(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.startBolus(id: 10650, milliunits: 5000)
+            })
         await rig.startHeld()
         let reads = rig.pump.arrivals(of: CurrentBolusStatusRequest.self).count
         rig.pump.answers[MessageKey(CurrentBolusStatusRequest.self)] = .silent
@@ -78,11 +80,13 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
     }
 
     /// A bolus an earlier connection's status reported may have ended since: the cancel asks the pump.
-    @Test func aBolusReportedBeforeADropIsAskedAboutAgain() async {
-        let rig = Rig(configure: {
-            $0.unsupportedReads = []
-            $0.startBolus(id: 10650, milliunits: 5000)
-        })
+    @Test(arguments: TestPump.allCases) func aBolusReportedBeforeADropIsAskedAboutAgain(_ model: TestPump) async {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.startBolus(id: 10650, milliunits: 5000)
+            })
         await rig.startHeld()
         rig.pump.answers[MessageKey(CurrentBolusStatusRequest.self)] = .silent
         rig.transport.drop()
@@ -100,11 +104,12 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
     /// The cancel goes as soon as its status read has failed: a routine read queued meanwhile waits for it.
     /// Requests go one at a time, so a silent routine read that took the wire first would hold the cancel for
     /// that read's own deadline too.
-    @Test func theFallbackCancelGoesRightAfterItsFailedStatusRead() async {
+    @Test(arguments: TestPump.allCases) func theFallbackCancelGoesRightAfterItsFailedStatusRead(_ model: TestPump) async
+    {
         var saved = RemoteBolusLedger()
         _ = saved.begin(DoseRequest(id: "phone-1", origin: .phone, shape: .now(units: 5)))
         saved.markAccepted(key, bolusId: 10650, pumpKey: "tandem|1693")
-        let rig = Rig(ledger: saved, configure: { $0.unsupportedReads = [] })
+        let rig = Rig(model: model, ledger: saved, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         // The bolus starts once the pump has stopped answering, so no status this connection names it.
         rig.pump.answers[MessageKey(CurrentBolusStatusRequest.self)] = .silent
@@ -127,8 +132,9 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
         #expect(await rig.value(of: cancel) == .cancelled)
     }
 
-    @Test func aFailedStatusReadWithNothingRecordedIsUnconfirmed() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aFailedStatusReadWithNothingRecordedIsUnconfirmed(_ model: TestPump) async
+    {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         rig.pump.answers[MessageKey(CurrentBolusStatusRequest.self)] = .silent
         let session = rig.session
@@ -142,8 +148,8 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
 @Suite struct ConcurrentDeliveryTests {
     /// A second request while one is being delivered is refused outright, so it can't share or clear the
     /// first one's state, and the first one's cancel still works.
-    @Test func aSecondDeliveryWhileOneRunsIsRefused() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func aSecondDeliveryWhileOneRunsIsRefused(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         rig.pump.answers[MessageKey(RemoteBgEntryRequest.self)] = .silent
         let session = rig.session
@@ -162,8 +168,8 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
     /// The InitiateBolus reply names another bolus while the pump delivers this one: unknown, and settled
     /// from history soon after the bolus ends, on the same connection. A routine sync, every minute, may
     /// hold the history stream a few seconds ahead of the search.
-    @Test func anUnknownOutcomeIsSearchedForSoon() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func anUnknownOutcomeIsSearchedForSoon(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         rig.pump.nextAnswers[MessageKey(InitiateBolusRequest.self)] = [.cargo([0x00, 0x0f, 0x27, 0x00, 0x00, 0x00])]
         guard case .started(_, .unknown) = await rig.session.deliver(composed(1.0)) else {
@@ -246,15 +252,15 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
         return await rig.value(of: delivery)
     }
 
-    @Test func justUnderTwoMinutesAfterConfirmTheBolusStarts() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func justUnderTwoMinutesAfterConfirmTheBolusStarts(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         #expect(await deliver(after: 119, rig: rig) == .started(key, .delivering))
         #expect(rig.pump.arrivals(of: RemoteCarbEntryRequest.self).count == 1)
         #expect(rig.pump.arrivals(of: InitiateBolusRequest.self).count == 1)
     }
 
-    @Test func justOverTwoMinutesAfterConfirmNothingIsStarted() async {
-        let rig = Rig(configure: { $0.unsupportedReads = [] })
+    @Test(arguments: TestPump.allCases) func justOverTwoMinutesAfterConfirmNothingIsStarted(_ model: TestPump) async {
+        let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         let result = await deliver(after: 121, rig: rig)
         #expect(
             result

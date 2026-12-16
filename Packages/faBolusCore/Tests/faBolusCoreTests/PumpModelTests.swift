@@ -1,9 +1,20 @@
+import Foundation
 import Testing
+
 @testable import faBolusCore
 
 /// The pump model and its per-model capability set. The model comes from the advertised name,
 /// never the API version, and only a t:slim X2 can receive a dose.
 struct PumpModelTests {
+
+    /// A decoded support is never wider for delivery than for connecting.
+    @Test func aDecodedSupportDeliversOnlyToWhatItConnects() throws {
+        let json = Data(#"{"connects":["tslimX2"],"delivers":["tslimX2","mobi"]}"#.utf8)
+        let support = try JSONDecoder().decode(PumpSupport.self, from: json)
+        #expect(support.delivers == [.tslimX2])
+        let thisBuild = try JSONDecoder().decode(PumpSupport.self, from: JSONEncoder().encode(PumpSupport.thisBuild))
+        #expect(thisBuild == .thisBuild)
+    }
 
     @Test func modelComesFromTheAdvertisedNamePrefix() {
         #expect(PumpModel(advertisedName: "tslim X2 ***693") == .tslimX2)

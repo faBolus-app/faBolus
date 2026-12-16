@@ -1,11 +1,37 @@
 import Foundation
+import Testing
 
 @testable import faBolusCore
 
-/// A connected t:slim with every input read fresh for the attempt: carb ratio 10 g/U, correction factor
+/// The pump a fixture is for. The Mobi comes with a test-only support that delivers to it at API 3.8, so
+/// the dose rules run on it while the app's build stays t:slim only.
+enum FixturePump: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    case tslim, mobi
+
+    var testDescription: String { rawValue }
+
+    var model: PumpModel { self == .mobi ? .mobi : .tslimX2 }
+
+    var support: PumpSupport {
+        self == .mobi ? PumpSupport(connects: [.tslimX2, .mobi], delivers: [.tslimX2, .mobi]) : .thisBuild
+    }
+
+    /// The API version the pump reports: a Mobi inside Tandem's window, a t:slim none (as the fixtures
+    /// always had).
+    var apiVersion: PumpAPIVersion? { self == .mobi ? PumpAPIVersion(major: 3, minor: 8) : nil }
+
+    var capabilities: PumpCapabilities {
+        PumpCapabilities.derive(model: model, apiVersion: apiVersion, features: [], support: support)
+    }
+}
+
+/// A connected t:slim (or Mobi, `under`) with every input read fresh for the attempt: carb ratio 10 g/U, correction factor
 /// 40 mg/dL/U, target 110, max 25 U, IOB 0.5 U, CGM 180 mg/dL. 60 g at 180 mg/dL comes to
 /// 6.00 + (70 / 40 = 1.75) − 0.50 = 7.25 U.
 enum DoseFixtures {
+    /// The pump the fixtures describe: a t:slim unless a test runs over both.
+    @TaskLocal static var under = FixturePump.tslim
+
     static let now = Date(timeIntervalSince1970: 1_800_000_000)
     /// When the attempt asked the pump for fresh inputs.
     static let requestedAt = now.addingTimeInterval(-5)
@@ -27,7 +53,9 @@ enum DoseFixtures {
     static func pump(glucose: Int? = 180, glucoseAge: TimeInterval = 60) -> PumpState {
         var pump = PumpState()
         pump.link = .connected
-        pump.model = .tslimX2
+        pump.model = under.model
+        pump.support = under.support
+        pump.apiVersion = under.apiVersion.map { observed($0, age: 2) }
         pump.bolusCalculator = observed(settings, age: 2)
         pump.insulinOnBoard = observed(0.5, age: 2)
         pump.cgm = glucose.map { observed(PumpGlucose(mgdl: $0, trend: nil), age: glucoseAge) }
@@ -38,8 +66,10 @@ enum DoseFixtures {
         return pump
     }
 
-    static let openAccess = AccessPolicy.AccessContext(
-        phoneReadOnly: false, remotesReadOnly: false, capabilities: .tslimX2, garminBolusEnabled: true)
+    static var openAccess: AccessPolicy.AccessContext {
+        AccessPolicy.AccessContext(
+            phoneReadOnly: false, remotesReadOnly: false, capabilities: under.capabilities, garminBolusEnabled: true)
+    }
 
     static func context(
         pump: PumpState = pump(), access: AccessPolicy.AccessContext = openAccess, bolusBlock: BolusBlock? = nil,

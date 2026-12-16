@@ -407,6 +407,10 @@ public struct PumpState: Sendable, Hashable, Codable {
     /// From the stored pairing, so a reconnect without an advertisement still knows it.
     public var model: PumpModel = .unknown
     public var apiVersion: Observed<PumpAPIVersion>?
+    /// The models the build connects to and delivers to, which `capabilities` applies. The session sets it
+    /// from its configuration: `.thisBuild` in the app; wider only in tests that drive a pump this build
+    /// doesn't take.
+    public var support: PumpSupport = .thisBuild
 
     public var glucose: Observed<PumpGlucose>?
     /// The pump's CGM state from its home screen, read with the glucose.
@@ -516,7 +520,7 @@ public struct PumpState: Sendable, Hashable, Codable {
     /// What the app does with this pump: its model (from the pairing) at the API version it reported. The
     /// app doesn't read the pump's feature bits yet, so none is assumed.
     public var capabilities: PumpCapabilities {
-        PumpCapabilities.derive(model: model, apiVersion: apiVersion?.value, features: [])
+        PumpCapabilities.derive(model: model, apiVersion: apiVersion?.value, features: [], support: support)
     }
 
     // MARK: - Freshness

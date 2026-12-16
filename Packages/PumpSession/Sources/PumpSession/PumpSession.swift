@@ -97,6 +97,9 @@ public actor PumpSession {
         /// is on the wire at a time, so a cancel queued behind a request the pump doesn't answer waits up to
         /// this long.
         public var requestDeadline: TimeInterval = 60
+        /// The models the session connects to and delivers to. The app keeps `.thisBuild`; a test that drives
+        /// a pump this build doesn't take widens it, together with the link's `supportedModels`.
+        public var support: PumpSupport = .thisBuild
 
         public init() {}
     }
@@ -259,6 +262,7 @@ public actor PumpSession {
         self.clock = clock.now
         monotonic = clock.uptime
         record = store.load() ?? PumpSessionRecord()
+        state.support = configuration.support
         if let pairing = record.pairing { state.model = pairing.model }
         historySync = .idle(lastSynced: record.lastHistorySync)
     }
@@ -519,8 +523,9 @@ public actor PumpSession {
         }
     }
 
-    private func finished(_ job: Job, _ result: RequestResult) {
+    private func finished(_ job: Job, _ linkResult: RequestResult) {
         sending = false
+        let result = Self.authenticated(linkResult)
         if case .reply(let reply) = result {
             unanswered[MessageKey(job.message)] = nil
             applyReply(reply.message)
@@ -541,6 +546,15 @@ public actor PumpSession {
         if case .reply = result {} else { profileRequestFailed(job.message) }
         job.continuation?.resume(returning: result)
         runQueue()
+    }
+
+    /// A signed reply whose signature didn't verify could be another app's reply on the same characteristic
+    /// (possible only on a pump whose policy takes such replies, a Mobi), so nothing in it is the pump's word.
+    /// It ends the request as unanswered: a dose request's outcome is then unknown, never a success or a
+    /// refusal, and no other signed write is read as done or refused from it either.
+    static func authenticated(_ result: RequestResult) -> RequestResult {
+        guard case .reply(let reply) = result, reply.unverifiedSignature else { return result }
+        return .unknown(.invalidReply)
     }
 
     /// While a delivery holds the link only its own steps and a cancel go; otherwise the highest priority,
@@ -822,7 +836,7 @@ public actor PumpSession {
             saveRecord()
         }
         retriedRejectedPairing = false
-        identityTrusted = Self.isTrusted(identity, pairing: record.pairing)
+        identityTrusted = Self.isTrusted(identity, pairing: record.pairing, support: config.support)
         if let serial = identity.unit?.serialNumber, let trusted = record.pairing?.trustedSerial, serial != trusted {
             // A different pump answers for this pairing: its readings aren't the user's pump, so the link
             // is closed rather than shown or dosed.
@@ -837,7 +851,8 @@ public actor PumpSession {
                 PumpAPIVersion(major: api.major, minor: api.minor), measuredAt: now, receivedAt: now)
         }
         pumpClock = await handshakeClock()
-        holdWindow = await connection.state.config.holdWindow
+        // The hold window is the identified model's, not the configuration's t:slim default.
+        holdWindow = await connection.state.holdWindow
         emit(.identified(state.model))
         resumeLinkWaiters()
     }
@@ -941,14 +956,14 @@ public actor PumpSession {
     public func pair(peripheralID: UUID, advertisedName: String?, code: String) async throws(PairingRefusal) {
         guard let credentials = PumpPairingCode.credentials(for: code) else { throw .invalidCode }
         let model = advertisedName.map(faBolusCore.PumpModel.init(advertisedName:)) ?? .unknown
-        let capabilities = model.capabilities
+        let capabilities = capabilities(model)
         guard capabilities.canConnect, let linkModel = Self.linkModel(model) else {
             throw model == .unknown ? .unknownModel : .mobiNotSupported
         }
         guard capabilities.pairingCodes.contains(PumpPairingCode.kind(of: credentials)) else { throw .invalidCode }
         pendingPairing = PendingPairing(
             peripheralID: peripheralID, model: model, advertisedName: advertisedName, credentials: credentials)
-        state = PumpState()
+        state = freshState()
         state.model = model
         alertLists = PumpAlertLists()
         graceReadAsked = false
@@ -972,7 +987,7 @@ public actor PumpSession {
         }
         record = PumpSessionRecord()
         saveRecord()
-        state = PumpState()
+        state = freshState()
         alertLists = PumpAlertLists()
         graceReadAsked = false
         basalParts = PumpBasalParts()
@@ -1000,7 +1015,7 @@ public actor PumpSession {
     /// the pairing was made with.
     private func connectToStoredPairing() async {
         guard let pairing = record.pairing, let credentials = secrets.credentials(for: pairing.scheme) else { return }
-        guard pairing.model.capabilities.canConnect, let linkModel = Self.linkModel(pairing.model) else { return }
+        guard capabilities(pairing.model).canConnect, let linkModel = Self.linkModel(pairing.model) else { return }
         await connection.connect(
             to: PumpTarget(peripheralID: pairing.peripheralID, model: linkModel, credentials: credentials),
             support: record.support)
@@ -1015,7 +1030,19 @@ public actor PumpSession {
         return PumpCapabilities.derive(
             model: state.model,
             apiVersion: identity.apiVersion.map { PumpAPIVersion(major: $0.major, minor: $0.minor) },
-            features: [])
+            features: [], support: config.support)
+    }
+
+    /// What the app does with a `model` pump before its API version is known, in this session's support.
+    func capabilities(_ model: faBolusCore.PumpModel) -> PumpCapabilities {
+        PumpCapabilities.derive(model: model, apiVersion: nil, features: [], support: config.support)
+    }
+
+    /// An empty state that applies this session's support.
+    func freshState() -> PumpState {
+        var fresh = PumpState()
+        fresh.support = config.support
+        return fresh
     }
 
     // MARK: - Mapping the link's vocabulary
@@ -1067,18 +1094,25 @@ public actor PumpSession {
         case .identityMismatch: return .identityMismatch
         case .pumpNotFound: return .pumpNotFound
         case .pairingDropped: return .pairingDropped
+        case .modelNumberMismatch(let model, _): return .modelNumberMismatch(Self.model(model))
+        case .unsupportedAPI(let model, let api):
+            return .unsupportedAPI(Self.model(model), api.map { PumpAPIVersion(major: $0.major, minor: $0.minor) })
+        case .pairingSchemeNotAllowed(let model): return .pairingSchemeNotAllowed(Self.model(model))
         }
     }
 
     /// A connection is trusted only for a model this build connects to, that identified itself as the model
     /// the pairing was made with, at an API version the model takes, with the serial the pairing trusts.
     /// Until then nothing that could deliver is sent, and delivery also needs the model to take a dose.
-    static func isTrusted(_ identity: TandemLink.PumpIdentity, pairing: StoredPairing?) -> Bool {
+    static func isTrusted(
+        _ identity: TandemLink.PumpIdentity, pairing: StoredPairing?, support: PumpSupport = .thisBuild
+    ) -> Bool {
         guard let pairing, let serial = identity.unit?.serialNumber, model(identity.model) == pairing.model else {
             return false
         }
         let api = identity.apiVersion.map { PumpAPIVersion(major: $0.major, minor: $0.minor) }
-        guard PumpCapabilities.derive(model: pairing.model, apiVersion: api, features: []).canConnect else {
+        guard PumpCapabilities.derive(model: pairing.model, apiVersion: api, features: [], support: support).canConnect
+        else {
             return false
         }
         return pairing.trustedSerial == serial

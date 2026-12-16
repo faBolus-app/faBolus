@@ -332,6 +332,27 @@ public struct PumpWording: Sendable, Hashable {
             : "This is a \(model.displayName), which faBolus doesn't connect to yet."
     }
 
+    /// A pump whose reported model number (another model's, or none where its model must report one)
+    /// contradicts the model its name or the pairing gives. It says only what was seen: the model number
+    /// alone can't tell which of the two is wrong.
+    public static func modelNumberMismatch(_ model: PumpModel) -> String {
+        let named = model.displayName.isEmpty ? "its model" : "a \(model.displayName)"
+        return "The pump didn't report \(named)'s model number, so faBolus disconnected."
+    }
+
+    /// A pump whose firmware's API version is outside the ones faBolus connects to for its model.
+    public static func unsupportedAPI(_ model: PumpModel, _ api: PumpAPIVersion?) -> String {
+        let pump = model.displayName.isEmpty ? "this pump" : "this \(model.displayName)"
+        guard let api else { return "faBolus couldn't read \(pump)'s API version, so it disconnected." }
+        return "faBolus doesn't connect to \(pump) at its firmware's API version \(api.major).\(api.minor)."
+    }
+
+    /// A pairing code of a kind the model doesn't pair with.
+    public static func pairingSchemeNotAllowed(_ model: PumpModel) -> String {
+        let pump = model.displayName.isEmpty ? "This pump" : "A \(model.displayName)"
+        return "\(pump) pairs only with a 6-digit code, so nothing was sent. Enter the 6-digit code."
+    }
+
     /// A model this build identifies but doesn't connect to, or `nil` for one it can't name.
     public static func notConnectedYet(_ model: PumpModel) -> String? {
         model.displayName.isEmpty ? nil : "faBolus doesn't connect to a \(model.displayName) yet."
