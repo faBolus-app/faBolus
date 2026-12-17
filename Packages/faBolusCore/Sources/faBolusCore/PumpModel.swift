@@ -63,7 +63,9 @@ public struct PumpSupport: Sendable, Hashable, Codable {
             delivers: try c.decode(Set<PumpModel>.self, forKey: .delivers))
     }
 
-    /// This build: a t:slim X2 only. A Mobi is identified, and refused.
+    /// This build: a t:slim X2 only. A Mobi is identified, and refused. Turning the Mobi monitor on is
+    /// `connects: [.tslimX2, .mobi]` here (delivery stays `[.tslimX2]`), with TandemKit's
+    /// `LinkConfiguration.supportedModels` taking `.mobi` where the app builds its link.
     public static let thisBuild = PumpSupport(connects: [.tslimX2], delivers: [.tslimX2])
 
     /// The names of the models this build delivers to, for the words that name the paired pump.
@@ -73,7 +75,7 @@ public struct PumpSupport: Sendable, Hashable, Codable {
 }
 
 /// Feature bits the pump reports (PumpFeatures), as far as the app decides anything from them.
-public struct PumpFeatures: OptionSet, Sendable, Hashable {
+public struct PumpFeatures: OptionSet, Sendable, Hashable, Codable {
     public let rawValue: Int
     public init(rawValue: Int) { self.rawValue = rawValue }
 
@@ -114,7 +116,7 @@ public enum CGMStatusForm: Sendable, Hashable {
     case a
     /// CgmStatusV2 (B).
     case b
-    /// CGMStatusC: B with the sensor warm-up appended. The app doesn't read it yet.
+    /// CGMStatusC: B with the sensor warm-up appended. Read only where Tandem's Mobi app reads it.
     case c
 }
 
@@ -167,6 +169,13 @@ public struct PumpCapabilities: Sendable, Hashable {
     public var maxAlertEscalation: AlertEscalation
     /// The management actions the app owns for this pump. None in this release.
     public var managementActions: Set<PumpManagementAction>
+    /// How the pump is read, and what its replies mean.
+    public var readPlan: PumpReadPlan
+    /// The cartridge's full scale, units, for drawing a gauge, when the model's cartridge size is known.
+    /// Only for drawing: low and empty come from the pump (`PumpReadPlan.cartridgeLow`).
+    public var cartridgeFullScaleUnits: Double?
+    /// The pump's serial is checked against the FDA's recall list for the model when it is paired.
+    public var checksRecallList: Bool
 
     /// The pump has its own screen. A pump without one relies on the app to show every state and
     /// setting, so screens follow this rather than assuming the pump shows things itself.
@@ -177,7 +186,8 @@ public struct PumpCapabilities: Sendable, Hashable {
         bolusMaximumUnits: Double?, supportsExtendedBolus: Bool, lastBolusForm: LastBolusForm?,
         cgmStatusForm: CGMStatusForm, gracePeriodStatusForm: CGMStatusForm?, sendsUserInteractionOnBolusScreen: Bool,
         pairingCodes: Set<PairingCodeKind>, hasReusablePairingCode: Bool, repairNeedsChargingPad: Bool,
-        controls: PumpControls, maxAlertEscalation: AlertEscalation, managementActions: Set<PumpManagementAction>
+        controls: PumpControls, maxAlertEscalation: AlertEscalation, managementActions: Set<PumpManagementAction>,
+        readPlan: PumpReadPlan = .tconnect, cartridgeFullScaleUnits: Double? = nil, checksRecallList: Bool = false
     ) {
         self.canConnect = canConnect
         self.canDeliverBolus = canDeliverBolus
@@ -195,6 +205,9 @@ public struct PumpCapabilities: Sendable, Hashable {
         self.controls = controls
         self.maxAlertEscalation = maxAlertEscalation
         self.managementActions = managementActions
+        self.readPlan = readPlan
+        self.cartridgeFullScaleUnits = cartridgeFullScaleUnits
+        self.checksRecallList = checksRecallList
     }
 
     /// What the app does with a `model` pump that reported `apiVersion` (`nil` before it has) and
@@ -253,7 +266,9 @@ public struct PumpCapabilities: Sendable, Hashable {
             // doesn't do yet.
             sendsUserInteractionOnBolusScreen: false,
             pairingCodes: [.jpake6], hasReusablePairingCode: true, repairNeedsChargingPad: true,
-            controls: .phoneIsDisplay, maxAlertEscalation: .none, managementActions: [])
+            controls: .phoneIsDisplay, maxAlertEscalation: .none, managementActions: [], readPlan: .mobi,
+            // A Mobi cartridge holds 200 U (the owner's figure; no Tandem document we have states it).
+            cartridgeFullScaleUnits: 200, checksRecallList: true)
     }
 
     /// Nothing is offered until the model is known. The bolus sizes are the Tandem ones, so an amount

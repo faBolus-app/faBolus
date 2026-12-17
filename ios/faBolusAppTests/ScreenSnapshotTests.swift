@@ -446,4 +446,64 @@ import faBolusCore
         check("onboarding", ConnectPumpOnboardingView(model: model))
         check("disclosure", NotificationDisclosureView {})
     }
+
+    // MARK: - A Mobi, under the mock's test-only support
+
+    /// The scripted Mobi's clock 3 minutes behind the phone's local time (the fixture's Los Angeles, in winter),
+    /// in its seconds since 2008.
+    static let mobiClock = UInt32(SnapshotFixture.origin.timeIntervalSince1970 - 8 * 3600 - 1_199_145_600 - 180)
+
+    /// The dashboard of a pump with no screen: its card shows everything the pump would, a temp rate with its
+    /// percent and time left, a low cartridge by the gauge on the 200 U scale, charging and the pump's clock.
+    @Test func mobiDashboard() async {
+        let model = await SnapshotFixture.model(profile: .mobi()) { mock in
+            let pump = mock.pump
+            pump.wallClockAtStart = Self.mobiClock
+            pump.raisesNotices = true
+            pump.tempRatePercent = 130
+            pump.basalMilliunitsPerHour = 1040
+            pump.cartridgeFillStatus = 2
+            pump.reservoirUnits = 35
+            pump.charging = true
+            pump.batteryPercent = 62
+            pump.cgmSessionState = 2
+            pump.cgmSensorType = 3
+            pump.cgmSessionSeconds = 864_000
+            pump.cgmSessionSecondsLeft = 400_000
+            pump.alertBitmap = 0
+        }
+        check("mobi", DashboardView(model: model), height: 1950)
+        check(
+            "mobi-settings", NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now)) },
+            height: 1150)
+    }
+
+    /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.
+    @Test func mobiMalfunction() async {
+        let model = await SnapshotFixture.model(profile: .mobi()) { mock in
+            let pump = mock.pump
+            pump.alertBitmap = 0
+            pump.alarmBitmap = 1 << 5
+            pump.highestAam = (9, 0x1234)
+            pump.malfunctionBitmap = (1 << 5) | (1 << 9)
+        }
+        check("mobi-malfunction", AlertsScreenView(model: model), height: 1400)
+    }
+
+    /// A paired Mobi on the FDA's recall list: the warning, and the way on.
+    @Test func mobiRecall() async {
+        let model = await SnapshotFixture.model(profile: .mobi()) { mock in
+            mock.pump.serialNumber = 1_283_512
+            mock.pump.alertBitmap = 0
+            mock.pump.wallClockAtStart = Self.mobiClock
+        }
+        check("mobi-recall", DashboardView(model: model), height: 2150)
+    }
+
+    /// Pairing where the build connects to a Mobi: Tandem's Mobi app's steps, and the help to unpair other
+    /// apps and forget the pump in the iPhone's Bluetooth settings while none is found.
+    @Test func mobiPairing() async {
+        let model = await SnapshotFixture.model(paired: false, profile: .mobi())
+        check("mobi-pairing", PairingSheet(model: model) {}, height: 1300)
+    }
 }

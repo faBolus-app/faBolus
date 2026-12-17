@@ -29,6 +29,12 @@ Format per row: component · version/revision · SPDX license · source · how f
 | DexcomBLE (G6) | LoopKit/CGMBLEKit @ `c9e6c84` | MIT | `Packages/DexcomBLE/G6` (LICENSE incl.); the shared `Data.swift`, `BluetoothServices.swift` and `AuthChallengeRxMessage.swift` in `Packages/DexcomBLE/Sources/DexcomBLE` (CGMBLEKit's LICENSE at the package root) | Passive-mode G5/G6/ONE decoding. Copied with their headers: `Opcode`, `CalibrationState`, `TransmitterStatus`, `NSData+CRC`, `TransmitterMessage`, `TransmitterTimeRxMessage`, `GlucoseRxMessage`, `GlucoseBackfillMessage`, `Common/Data`, `BluetoothServices`, `AuthChallengeRxMessage`. Edits: the Tx side and LoopKit/HealthKit-only members removed (`TransmitterTxMessage`, `RespondableMessage`, `GlucoseBackfillTxMessage`, `Data.init(for:)`, `TransmitterStatus.localizedDescription`, unused byte helpers and UUID enums, `PeripheralManager.Configuration`); `Sendable` and `package` access added; `Data.to(_:)` assembles bytes instead of loading through a rebound pointer; one `AuthChallengeRxMessage` shared by G6 and G7. `G6Observer` and `DexcomCentral` are new code following `Transmitter`'s passive mode and `BluetoothManager`'s connect rules. `Data(hexadecimalString:)` in `Data.swift` is adapted from Stack Overflow answer 40278391 by Martin R (CC-BY-SA-3.0), as CGMBLEKit carries it. Tests: `G6/Tests/G6MessageTests.swift` ports CGMBLEKit's `GlucoseRxMessageTests`, `TransmitterTimeRxMessageTests` and `GlucoseBackfillMessageTests` with their fixtures, and `G6/Tests/Fixtures/*.log` replay those recorded messages. |
 | DexcomBLE (G7) | LoopKit/G7SensorKit @ `aeaec95` | MIT | `Packages/DexcomBLE/G7` (LICENSE incl.) | G7/ONE+ decoding. Copied with their headers: `G7Opcode`, `G7GlucoseMessage`, `G7BackfillMessage`, `AlgorithmState`, `SensorMessage`. Edits: LoopKit `trendType` and `condition` removed; `Sendable` added; `glucoseTimestamp` is optional, `nil` where upstream's `UInt32` subtraction would trap. `G7Observer` is new code following `G7Sensor` and `G7BluetoothManager`. Tests: `G7/Tests/G7Tests.swift` ports G7SensorKit's `G7GlucoseMessageTests` with their fixtures, and `G7/Tests/Fixtures/g7-session.log` replays G7SensorKit's recorded G7 log. |
 
+## Ported source (copied in from jwoglom's TandemKit)
+
+| Component | Upstream | License (SPDX) | Source | Usage |
+|---|---|---|---|---|
+| Mobi recall check | jwoglom/TandemKit @ `6046258b` | MIT | `Packages/faBolusCore/Sources/faBolusCore/RecalledPumps.swift` (adapted from `RecalledPumpSerials.swift`), `Packages/faBolusCore/Sources/faBolusCore/Resources/fda_recalled_devices.tsv` (copied unchanged), `LICENSES/jwoglom-TandemKit.txt` | The FDA's Class 1 recall list of Tandem Mobi serials, checked when a Mobi is paired. Edits: `Bundle.module` only, a count, and a check that asks the capabilities whether the model is checked. The malfunction names in `PumpMalfunctionCopy.swift` are the ones its `MalfunctionStatus.swift` carries. |
+
 ## Ported source (copied in from LoopKit, kept general)
 
 | Component | Upstream | License (SPDX) | Source | Usage |
@@ -49,7 +55,7 @@ Format per row: component · version/revision · SPDX license · source · how f
 
 | Component | Version | License (SPDX) | Source | Usage |
 |---|---|---|---|---|
-| TandemKit | 0.18.0, `exact:` (`Packages/PumpSession` and `Packages/PhoneApp` `Package.swift`) | MIT | github.com/faBolus-app/TandemKit | Tandem BLE protocol / auth / messages |
+| TandemKit | 0.19.0, `exact:` (`Packages/PumpSession` and `Packages/PhoneApp` `Package.swift`) | MIT | github.com/faBolus-app/TandemKit | Tandem BLE protocol / auth / messages |
 
 TandemKit in turn vendors (see its own `NOTICE`):
 

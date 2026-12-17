@@ -1,0 +1,37 @@
+import Foundation
+
+/// What the app says about a pump malfunction on a pump that has no screen to say it: Tandem's malfunction
+/// table (each bit of the malfunction status names the part that failed), the code Tandem's support asks
+/// for, and the number to call. A pump with its own screen shows its malfunction there, and keeps the
+/// generic text.
+public enum PumpMalfunctionCopy {
+    /// Tandem's names for the malfunction bits, as Tandem's Mobi app has them (the same table as jwoglom's
+    /// MIT-licensed TandemKit).
+    public static let names: [Int: String] = [
+        0: "Software", 1: "CPU Core", 2: "ARM MSP", 3: "Sensor", 4: "Lipo", 5: "Touchscreen", 6: "NVM",
+        7: "Display", 8: "MSP", 9: "Motor", 10: "External Binaries", 11: "Software init", 12: "Vibe",
+        13: "Peripheral Power", 14: "P2", 15: "Datalog", 16: "Speaker", 17: "MSP Supply", 18: "CalData",
+        19: "BTLE", 20: "AP", 21: "RTC", 22: "ARM BLE", 23: "Overtravel Stall", 24: "Undertravel Stall",
+        25: "Pushoff Stall", 26: "Hardware crypto failure"
+    ]
+
+    /// Tandem Diabetes Care's technical support line in the US.
+    public static let supportPhone = "1-877-801-6901"
+
+    /// The code pairs the pump reports with no malfunction behind them (an empty reply and three codes
+    /// jwoglom's driver found raised beside ordinary notifications).
+    public static let ignorableCodes: Set<[Int]> = [[0, 0], [3, 0x2026], [18, 0x2077], [26, 0x2082]]
+
+    public static let title = "Pump malfunction"
+
+    /// Tandem's code for it, "id-0xfault" (lowercase hex), as Tandem's Mobi app shows it.
+    public static func code(id: Int, fault: Int) -> String { "\(id)-0x\(String(fault, radix: 16))" }
+
+    /// The text for malfunction `bit`. Its code isn't in it: the app shows the code beside it
+    /// (`PumpAlert.faultCode`), and a notification's text stays the same when the code arrives.
+    public static func detail(bit: Int) -> String {
+        let part = names[bit].map { "\($0) malfunction" } ?? "Malfunction \(bit)"
+        return "The pump has stopped and can't deliver insulin or show CGM readings (\(part)). Call Tandem Diabetes "
+            + "Care Technical Support at \(supportPhone), and use your backup plan for insulin."
+    }
+}

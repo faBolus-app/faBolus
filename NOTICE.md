@@ -23,6 +23,14 @@ The protocol, pairing and Bluetooth core lives in the separate **TandemKit** pac
 **Mbed TLS** (Apache-2.0 OR GPL-2.0-or-later) for its EC-JPAKE implementation; see TandemKit's own `NOTICE.md` for
 that attribution.
 
+## jwoglom's TandemKit
+
+The Mobi recall check in `Packages/faBolusCore/Sources/faBolusCore/RecalledPumps.swift` is adapted from
+**[jwoglom/TandemKit](https://github.com/jwoglom/TandemKit)** `6046258b` (MIT, © 2024 James Woglom), and
+`Packages/faBolusCore/Sources/faBolusCore/Resources/fda_recalled_devices.tsv` is that repository's copy of the
+device list the FDA published with its Class 1 recall of Tandem Mobi pumps. The malfunction names in
+`PumpMalfunctionCopy.swift` are the ones that driver carries. None of its Tandem artwork is used.
+
 ## ShareClient (Dexcom Share follower)
 
 The Dexcom Share follower core in `Packages/ShareClient` is vendored from
@@ -78,7 +86,8 @@ affiliated with, or endorsed by, the Loop / LoopKit projects.
 ## License texts
 
 The license notices that go with the code ported or adapted from these projects are in `LICENSES/`:
-`pumpx2.txt` (pumpX2), `LoopKit.txt` (LoopKit) and `Loop.txt` (Loop). CGMBLEKit's, G7SensorKit's and
+`pumpx2.txt` (pumpX2), `jwoglom-TandemKit.txt` (jwoglom's TandemKit), `LoopKit.txt` (LoopKit) and `Loop.txt`
+(Loop). CGMBLEKit's, G7SensorKit's and
 ShareClient's are the `LICENSE` files in their package folders.
 
 See `docs/SBOM.md` for the full component inventory, checked by `scripts/check-sbom.sh`.

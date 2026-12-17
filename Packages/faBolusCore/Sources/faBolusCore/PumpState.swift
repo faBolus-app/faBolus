@@ -379,6 +379,41 @@ public enum CartridgeReadiness: Sendable, Hashable {
     case unknown
 }
 
+/// The cartridge gauge's own fill status (InsulinStatus byte 2), as Tandem's Mobi app reads it: its "low"
+/// and "empty" come from here rather than from comparing the level with a threshold.
+public enum CartridgeGauge: String, Sendable, Hashable, Codable {
+    case normal
+    /// More insulin than the gauge shows.
+    case plus
+    case low
+    case empty
+}
+
+/// A temp rate as TempRateStatus reports it: its percent of the profile's rate and when it ends.
+public struct PumpTempRate: Sendable, Hashable, Codable {
+    public var percent: Int
+    /// When it ends, placed in phone time from the pump's start time and duration; `nil` when it can't be
+    /// placed.
+    public var endsAt: Date?
+
+    public init(percent: Int, endsAt: Date?) {
+        self.percent = percent
+        self.endsAt = endsAt
+    }
+}
+
+/// The pump's alert snooze setting, as a Mobi reports it (its snooze settings, op 116 on a Mobi).
+public struct PumpAlertSnooze: Sendable, Hashable, Codable {
+    public var enabled: Bool
+    /// The snooze's length, minutes (Tandem's Mobi app offers 10, 20 and 30).
+    public var minutes: Int
+
+    public init(enabled: Bool, minutes: Int) {
+        self.enabled = enabled
+        self.minutes = minutes
+    }
+}
+
 /// The pump's negotiated API version. Says nothing about the model: a t:slim X2 reports 4.0.
 public struct PumpAPIVersion: Sendable, Hashable, Codable, Comparable {
     public var major: Int
@@ -453,8 +488,27 @@ public struct PumpState: Sendable, Hashable, Codable {
     public var sleepSchedules: Observed<[ControlIQSleepSchedule]>?
     /// The active insulin delivery profile, read whole. Informational: never read by the dose path.
     public var profile: Observed<InsulinDeliveryProfile>?
+    /// The feature bits read from the pump, as far as the app decides anything from them.
+    public var features: Observed<PumpFeatures>?
+    /// The cartridge gauge's fill status, on a pump whose read plan takes low and empty from it.
+    public var cartridgeGauge: Observed<CartridgeGauge>?
+    /// The running temp rate's percent and end, on a pump whose read plan reads TempRateStatus; `nil` inside
+    /// when none runs.
+    public var tempRate: Observed<PumpTempRate?>?
+    /// The pump's own clock when read: its local seconds since 2008, as it keeps them (set by hand, no time
+    /// zone). Display only.
+    public var pumpTime: Observed<UInt32>?
+    /// The pump's max bolus setting, units (GlobalMaxBolusSettings), on a pump whose read plan reads it.
+    /// Display only: a dose takes the max bolus from the calculator's settings.
+    public var maxBolusUnits: Observed<Double>?
+    /// The pump's alert snooze setting, on a pump whose plan reads it. Display only.
+    public var alertSnooze: Observed<PumpAlertSnooze>?
 
-    public init() {}
+    /// - Parameter support: the models the build connects to and delivers to. One place gives it to the app
+    ///   and the session alike (`PumpSession.support`), so an empty state never disagrees with the session's.
+    public init(support: PumpSupport = .thisBuild) {
+        self.support = support
+    }
 
     /// The phone's clock was set by `seconds` (back when negative) since these readings were taken: their
     /// stamps move with it, so each reading's age stays the time that really passed since it, and one read
@@ -498,6 +552,16 @@ public struct PumpState: Sendable, Hashable, Codable {
         move(&pumpSettings)
         move(&sleepSchedules)
         move(&profile)
+        move(&features)
+        move(&cartridgeGauge)
+        move(&tempRate)
+        move(&pumpTime)
+        move(&maxBolusUnits)
+        move(&alertSnooze)
+        // Placed by the pump-clock anchor in the clock before the step, like the last bolus's times.
+        if let rate = tempRate?.value, let ends = rate.endsAt {
+            tempRate?.value = PumpTempRate(percent: rate.percent, endsAt: ends.addingTimeInterval(seconds))
+        }
         // The pump's clock didn't move, so the phone's lead over it changed by the step.
         profile?.value.wallClockOffset -= seconds
         // Like the last bolus's, these times were placed by the pump-clock anchor in the clock before the step.
@@ -515,12 +579,14 @@ public struct PumpState: Sendable, Hashable, Codable {
         case lastBolus, bolusCalculator, maxBasalUnitsPerHour, controlIQ, cartridge, cgmSessionActive, alerts
         case cgmHardwareInfo, cgmDisplay, statusIcons, insulinActionTimeLeft, cgmSessionTimes
         case insulinLowThresholdUnits, insulinPlus, cgmSession, pumpSettings, sleepSchedules, profile
+        case features, cartridgeGauge, tempRate, pumpTime, maxBolusUnits, alertSnooze
     }
 
-    /// What the app does with this pump: its model (from the pairing) at the API version it reported. The
-    /// app doesn't read the pump's feature bits yet, so none is assumed.
+    /// What the app does with this pump: its model (from the pairing) at the API version it reported, with
+    /// the feature bits read from it (none assumed before they are).
     public var capabilities: PumpCapabilities {
-        PumpCapabilities.derive(model: model, apiVersion: apiVersion?.value, features: [], support: support)
+        PumpCapabilities.derive(
+            model: model, apiVersion: apiVersion?.value, features: features?.value ?? [], support: support)
     }
 
     // MARK: - Freshness

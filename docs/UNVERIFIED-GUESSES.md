@@ -653,3 +653,90 @@ more.
 - **Verify:** on the Mobi bench, read LastBolusStatus C after a bolus, the history after charging and after a
   cancel during `requesting`, a second BolusPermission a minute after an unused one, and the notices around a
   suspension.
+
+## 52. The Mobi monitor's reads and what their fields mean
+
+- **The guess:** a Mobi is read as Tandem's Mobi app reads it, which no faBolus-driven Mobi has answered yet.
+  CurrentBasalStatus byte 8: bit 0 suspended by the user, bit 1 a temp rate, bit 2 the algorithm; the temp
+  rate's percent and end come from TempRateStatus. InsulinStatus byte 2 is the gauge's status (0 normal, 1
+  plus, 2 low, 3 empty), and "low" and "empty" come from it. Any nonzero charging byte is charging. The
+  secondary feature set's bit 9 turns the CGM status read to form C. PumpStatus (op 110) is read on its
+  notice bit (26), and a change in its delivering, basal, bolus, cartridge-installed or ready bits reads the
+  basal status, the bolus status and the load state, which faBolus shows from their own reads. The snooze
+  settings (op 116 on a Mobi) are read on bit 25 and once a connection; no real Mobi is on record answering
+  them. faBolus adds reads the Mobi app's table doesn't have: the basal status on a suspend or resume notice,
+  and the last bolus (form C) with the status reads and on a bolus notice.
+  A gap, not a guess: with no home-screen mirror, only the basal status's bit 0 (suspended by the user) shows
+  delivery stopped. An occlusion, a malfunction or the cartridge mode shows as delivering at its rate (its
+  alarm or malfunction shows on its own). Tandem's Mobi app's readable code uses PumpStatus only to refuse a
+  resume (cartridge installed, ready for therapy), not to show delivery stopped, so faBolus doesn't read
+  "not delivering" from PumpStatus's bit 0 or 5 either.
+- **Where:** `Packages/faBolusCore/Sources/faBolusCore/PumpReadPlan.swift`,
+  `Packages/PumpSession/Sources/PumpSession/PumpSession+Reads.swift` (`ReadGroup`, `NoticeReads`),
+  `PumpReadings.swift`, `PumpSession+Monitor.swift`.
+- **Risk:** display only in this release: a wrong field shows a wrong state (a temp rate's percent, the
+  cartridge marked low or not), never a dose. A read a Mobi refuses costs a link drop until the support matrix
+  rests it.
+- **Verify:** on the Mobi bench, read each with a temp rate running, suspended, a low and an empty cartridge,
+  on and off the charger, and with a G7 (the CGM status form); raise each notice and record what follows.
+
+## 53. When a Mobi's bolus should have ended
+
+- **The guess:** a bolus first seen requesting ends 15 s plus its delivery time after that read, and one
+  first seen delivering ends its whole delivery time after; delivery takes 28.75 s a unit below 10 U and
+  11.2 s a unit from 10 U. The bolus status is read again 30 s after that. The timing is a Mobi's own logs'
+  (on record); timing one first seen while delivering from that read is faBolus's, and reads late, never
+  early.
+- **Where:** `PumpReadPlan.mobi.bolusTiming`, `PumpSession+Monitor.swift` (`planBolusEndReread`).
+- **Risk:** a late read leaves a finished bolus shown as running a little longer; the timed reads and the
+  read on every reconnect still catch it.
+- **Verify:** on the Mobi bench, time a bolus of 2 U and one of 12 U from the first `requesting` reply to the
+  status reading no bolus.
+
+## 54. A Mobi's malfunction twins, codes and support number
+
+- **The guess:** a malfunction bit equal to the id of any alarm, alert, reminder or CGM alert showing is that
+  notification's twin, and is left out (jwoglom's driver's rule, which matches HighestAAM's id against the
+  other notifications'); any other is the pump's own. Its code is HighestAAM's id and fault, shown
+  "id-0xfault" as Tandem's Mobi app shows it, and the pairs (0, 0), (3, 0x2026), (18, 0x2077) and (26, 0x2082)
+  are no malfunction. The names are Tandem's table as jwoglom's driver carries it. The support number
+  (1-877-801-6901) is Tandem Diabetes Care's US technical support line, written from Tandem's public pages,
+  not from a document in this project.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpReadings.swift` (`PumpAlertLists`),
+  `Packages/faBolusCore/Sources/faBolusCore/PumpMalfunctionCopy.swift`.
+- **Risk:** a real malfunction that happens to share a showing notification's id would be hidden while that
+  notification shows; the notification itself still shows and notifies. A wrong number sends the user to
+  the wrong line.
+- **Verify:** on the Mobi bench, raise an alarm and a reminder and read the malfunction status beside them;
+  check the number against Tandem's current support page before a Mobi release.
+
+## 55. The Mobi pairing steps
+
+- **The guess:** the manufacturer data's type-and-state byte is the pairing step (0x11 on the charging pad,
+  0x12 ready for the code after the button is pressed twice), as real Mobis advertise it in jwoglom's field
+  logs; TandemKit decodes it and the session passes it on with each pump found. The words follow Tandem's
+  Mobi app's iOS flow (on the pad, pick it up and press its button twice, the 6-digit code from inside the
+  cartridge area) and say nothing more about the button.
+- **Where:** `Packages/faBolusCore/Sources/faBolusCore/PumpPairingStep.swift`, `PumpWording.swift`
+  (`pairingSteps`, `pumpNotFoundHelp`), `ios/faBolus/Views/Pairing/PairingSheet.swift`.
+- **Risk:** pairing words only.
+- **Verify:** on the Mobi bench, log the manufacturer data on the pad, after the double press and after
+  pairing.
+
+## 56. The pump's clock on the dashboard
+
+- **The guess:** TimeSinceReset's current time is the pump's local time in seconds since 2008-01-01, with no
+  time zone, so the dashboard shows it as that wall time, and how far it is from the phone's local time.
+- **Where:** `Packages/PhoneApp/Sources/PhoneApp/PumpDisplay.swift` (`pumpClock`).
+- **Risk:** display only.
+- **Verify:** on the Mobi bench, compare the shown time with the time Tandem's Mobi app shows for the pump.
+
+## 57. The FDA recall list is a copy
+
+- **The guess:** the bundled list is jwoglom's copy (his file of 2026-12-03) of the device list the FDA
+  published with its Class 1 recall of Tandem Mobi pumps, and a serial is the PumpVersion serial the pairing
+  trusts. The FDA's list may grow.
+- **Where:** `Packages/faBolusCore/Sources/faBolusCore/Resources/fda_recalled_devices.tsv`, `RecalledPumps.swift`.
+- **Risk:** a pump recalled after the copy isn't warned about; one on the list is warned about and the user may
+  go on (owner decision).
+- **Verify:** compare the list with the FDA's page before each Mobi release.

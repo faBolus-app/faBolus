@@ -249,19 +249,27 @@ private func isRefused(_ outcome: BolusOutcome) -> Bool {
         #expect(!rig.pump.noticesSent.contains(.alert))
     }
 
-    /// The reads no Mobi is on record answering are a knob: off, they're answered; on, each draws an op-77
-    /// and a drop.
-    @Test func readsNotOnRecordAreAKnob() async {
-        let quiet = Rig(model: .mobi)
-        await quiet.startHeld()
-        #expect(!quiet.pump.arrivals(of: HomeScreenMirrorRequest.self).isEmpty)
-        #expect(await quiet.session.state.statusIcons != nil)
-
-        let strict = Rig(model: .mobi, configure: { $0.unsupportedReads = ScriptedPump.readsNotOnRecordForMobi })
-        await strict.startHeld()
-        #expect(await strict.session.state.statusIcons == nil)
-        #expect(!strict.pump.arrivals(of: HomeScreenMirrorRequest.self).isEmpty)
-        #expect(await strict.events.contains { if case .disconnected = $0 { true } else { false } })
+    /// The scripted Mobi is strict by default about the reads Tandem's Mobi app never sends (each draws an op-77
+    /// and a drop), and the Mobi read plan sends none of them: not on connecting, not over a quarter hour of
+    /// timed reads and notices, and not when the glucose is refreshed or a dose's inputs are read.
+    @Test func theMobiReadPlanSendsNoReadTheMobiAppNeverSends() async {
+        let rig = Rig(model: .mobi, configure: { $0.raisesNotices = true })
+        #expect(rig.pump.unsupportedReads == ScriptedPump.readsNotOnRecordForMobi)
+        await rig.startHeld()
+        rig.pump.tempRatePercent = 150
+        rig.pump.basalMilliunitsPerHour = 1200
+        rig.pump.glucose = (140, 30)
+        rig.pump.alertBitmap = 1 << 7
+        rig.transport.qualifyingEvents([.basalChange, .homeScreenChange, .cgmChange, .timeChange, .bolusChange])
+        await rig.run(for: 15 * 60, step: 5)
+        await rig.session.refreshGlucose()
+        _ = await rig.session.prepareDose()
+        for key in ScriptedPump.readsNotOnRecordForMobi {
+            #expect(
+                !rig.pump.arrivals.contains { MessageKey(characteristic: $0.characteristic, opCode: $0.opCode) == key })
+        }
+        #expect(!(await rig.events.contains { if case .disconnected = $0 { true } else { false } }))
+        #expect(await rig.session.state.link == .connected)
     }
 
     /// Bit 19: the link holds every request not yet written until a notice without it, and then sends it.

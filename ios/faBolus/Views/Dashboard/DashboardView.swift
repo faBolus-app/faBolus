@@ -29,6 +29,14 @@ struct DashboardView: View {
                             display: display, failoverSource: model.failoverSourceName,
                             bolusInProgress: bolusInProgress)
                         DashboardBanners(model: model, cancelMessage: initialCancelMessage)
+                        // A pump with no screen of its own: the phone shows everything it would.
+                        if let pairing = model.pairing, model.showsPumpStateCard {
+                            ScreenlessPumpCard(
+                                display: display, pumpName: pairing.advertisedName ?? pairing.model.displayName,
+                                wording: model.pumpWording
+                            )
+                            .padding(.horizontal)
+                        }
                         StatusPillsView(display: display, order: model.settings.pillsOrder).padding(.horizontal)
                         chart(now: now).padding(.horizontal)
                         if model.settings.showStats {
@@ -128,6 +136,13 @@ struct DashboardBanners: View {
             } else if model.connectionUnstable {
                 Card(icon: "antenna.radiowaves.left.and.right.slash", tint: .orange, title: "Connection unstable") {
                     Text("The pump keeps dropping the link. Keep the phone close to the pump.").font(.subheadline)
+                }
+            }
+            if let recall = model.recallWarning {
+                Card(icon: "exclamationmark.octagon.fill", tint: .red, title: recall.title) {
+                    Text(recall.message).font(.subheadline)
+                    Link("The FDA's recall notice", destination: recall.url).font(.subheadline)
+                    Button("Continue with this pump") { model.acknowledgeRecall() }.buttonStyle(.bordered)
                 }
             }
             if model.showsLowPowerAdvisory {

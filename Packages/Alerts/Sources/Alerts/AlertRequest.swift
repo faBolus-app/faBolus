@@ -81,7 +81,11 @@ public struct AlertRequest: Sendable, Hashable, Codable {
     /// on the pump".
     func presentsLike(_ other: AlertRequest?) -> Bool {
         guard var other else { return false }
-        if let alert = pumpAlert, other.pumpAlert != nil { other.pumpAlert?.remoteClear = alert.remoteClear }
+        if let alert = pumpAlert, other.pumpAlert != nil {
+            other.pumpAlert?.remoteClear = alert.remoteClear
+            // A malfunction's code arrives after the malfunction and is shown only in the app.
+            other.pumpAlert?.faultCode = alert.faultCode
+        }
         return self == other
     }
 

@@ -145,6 +145,25 @@ public final class ScriptedPump {
     /// InsulinStatus's low-insulin level (byte 3), units, and the home screen's "+" (mirror byte 7).
     public var insulinLowThreshold = 20
     public var insulinPlusIcon = false
+    /// InsulinStatus's fill status (byte 2): 0 normal, 1 plus, 2 low, 3 empty, as Tandem's Mobi app reads it.
+    /// What a Mobi sends at each level isn't on record.
+    public var cartridgeFillStatus: UInt8 = 0
+    /// CurrentBasalStatus's modified bits (byte 8): suspended by the user (bit 0), from `suspended`; a temp
+    /// rate (bit 1), from `tempRatePercent`; the algorithm (bit 2), from `algorithmAdjusting`. The bits are
+    /// Tandem's Mobi app's; which a pump sets when isn't on record.
+    public var suspended = false
+    public var algorithmAdjusting = false
+    /// When the running temp rate ends, seconds from its start, for TempRateStatus (byte 12).
+    public var tempRateDurationSeconds: UInt32 = 30 * 60
+    /// The secondary feature set's dynamic CGM warm-up bit (PumpFeaturesV2 index 6, bit 9), which turns a
+    /// Mobi's CGM status read to form C.
+    public var dynamicCGMWarmUp = false
+    /// The pump's max bolus setting (GlobalMaxBolusSettings), milliunits.
+    public var maxBolusSettingMilliunits = 25_000
+    /// HighestAAM's id and fault id, for a malfunction's code. Not on record from a Mobi.
+    public var highestAam: (id: UInt32, fault: UInt32) = (0, 0)
+    /// The Mobi's snooze settings (op 116): on, and its minutes. Not on record from a Mobi.
+    public var snooze: (enabled: Bool, minutes: Int) = (false, 10)
     public var statusIcon0 = 200
     public var statusIcon1 = 200
     public var bolusIcon = 200
@@ -241,11 +260,13 @@ public final class ScriptedPump {
         case onChargingPad = 0x11
         case readyForCode = 0x12
     }
-    public var pairingStep: PairingStep = .readyForCode
-    /// The bytes before the pairing step. Only the last byte is on record, so these are a placeholder.
-    public var manufacturerDataPrefix: [UInt8] = []
-    /// The manufacturer data a Mobi advertises (nil for a t:slim). TandemKit's discovery passes on only the
-    /// name and signal, so the link never sees it: it is here for the pairing screens to be built against.
+    public var pairingStep: PairingStep = .readyForCode {
+        didSet { if pairingStep != oldValue { transport?.advertise() } }
+    }
+    /// The bytes before the pairing step, in Tandem's layout: company 0x059D, format 0, then the
+    /// authentication method. Only the last byte is on record from a Mobi, so the method byte is a placeholder.
+    public var manufacturerDataPrefix: [UInt8] = [0x9D, 0x05, 0x00, 0x01]
+    /// The manufacturer data a Mobi advertises with each sighting during a scan (nil for a t:slim).
     public var manufacturerData: [UInt8]? { isMobi ? manufacturerDataPrefix + [pairingStep.rawValue] : nil }
     /// How a Mobi not yet ready for its code answers a first J-PAKE round. Not on record; silence, the
     /// worst case for the pairing's timeout, unless a test says otherwise.
@@ -278,10 +299,15 @@ public final class ScriptedPump {
     /// raised). Not on record; the scripted reply unless a test says otherwise.
     public var answerWhileSuspended: Answer = .normal
 
-    /// Reads no Mobi is on record answering, which a Mobi's read plan won't send. No Mobi op-77 is on
-    /// record either, so how it answers one is a guess: put these in `unsupportedReads` to answer them as P1
-    /// does (op-77, then a drop). Off by default, so the session's read plan runs as written.
-    public nonisolated static let readsNotOnRecordForMobi: Set<MessageKey> = [MessageKey(HomeScreenMirrorRequest.self)]
+    /// Reads Tandem's Mobi app never sends, which a Mobi's read plan mustn't send either: the home-screen mirror,
+    /// TempRate (op 43), and the first forms of the CGM status and the last bolus, where the Mobi app asks only
+    /// B or C. How a Mobi answers one isn't on record (nor is any Mobi op-77); the Mobi profile answers them as
+    /// P1 does (op-77, then a drop) by default, so a suite fails if the read plan sends one. Take them out of
+    /// `unsupportedReads` to answer them as written.
+    public nonisolated static let readsNotOnRecordForMobi: Set<MessageKey> = [
+        MessageKey(HomeScreenMirrorRequest.self), MessageKey(TempRateRequest.self), MessageKey(CGMStatusRequest.self),
+        MessageKey(LastBolusStatusV2Request.self)
+    ]
 
     // MARK: Notices
 
@@ -459,8 +485,9 @@ public final class ScriptedPump {
             name = "Tandem Mobi 693"
             modelNumber = 1_004_000
             jpakeCode = Self.mobiCode
-            // P1's unsupported reads are a t:slim's; a Mobi's answers to them aren't on record.
-            unsupportedReads = []
+            // P1's unsupported reads are a t:slim's; a Mobi's answers to them aren't on record. Strict about
+            // what Tandem's Mobi app never sends, so a read plan that sends one draws a drop in the suites.
+            unsupportedReads = Self.readsNotOnRecordForMobi
             deliveryMilliunitsPerSecond = 1000 / 28.745858684009523
             largeBolusMilliunitsPerSecond = 1000 / 11.200233479381131
         }
@@ -712,9 +739,10 @@ public final class ScriptedTransport: LinkTransport {
         commands.append(command)
         switch command {
         case .scan:
-            if pump.inRange && pump.poweredOn {
-                report?(.discovered(peripheralID: ScriptedPump.peripheralID, name: pump.name, rssi: -60))
-            }
+            scanning = true
+            advertise()
+        case .stopScan:
+            scanning = false
         case .connect(let id) where id == ScriptedPump.peripheralID:
             pendingConnect = true
             clearStartDelay()
@@ -771,7 +799,20 @@ public final class ScriptedTransport: LinkTransport {
         pendingConnect = false
         clearStartDelay()
         pump.linked = true
+        scanning = false
         report?(.connected(peripheralID: ScriptedPump.peripheralID, name: pump.name))
+    }
+
+    /// Whether the link has asked for a scan since the last connection; a pump advertises to it meanwhile.
+    private var scanning = false
+
+    /// One sighting of the pump, with its manufacturer data, while a scan runs.
+    func advertise() {
+        guard scanning, pump.inRange, pump.poweredOn, !pump.linked else { return }
+        report?(
+            .discovered(
+                peripheralID: ScriptedPump.peripheralID, name: pump.name, rssi: -60,
+                manufacturerData: pump.manufacturerData))
     }
 
     // MARK: Events a test injects
@@ -991,7 +1032,8 @@ public final class ScriptedTransport: LinkTransport {
             v[37] = pump.glucoseAutoFillAllowed ? 1 : 0
             return BolusCalcDataSnapshotResponse(cargo: v)
         case (.currentStatus, InsulinStatusRequest.props.opCode):
-            return InsulinStatusResponse(cargo: le16(pump.reservoirUnits) + [0, UInt8(pump.insulinLowThreshold)])
+            return InsulinStatusResponse(
+                cargo: le16(pump.reservoirUnits) + [pump.cartridgeFillStatus, UInt8(pump.insulinLowThreshold)])
         case (.currentStatus, CurrentBatteryV2Request.props.opCode):
             var v = [UInt8](repeating: 0, count: 11)
             v[0] = UInt8(pump.batteryPercent)
@@ -1013,8 +1055,49 @@ public final class ScriptedTransport: LinkTransport {
             v[7] = pump.insulinPlusIcon ? 1 : 0
             return HomeScreenMirrorResponse(cargo: v)
         case (.currentStatus, CurrentBasalStatusRequest.props.opCode):
-            return CurrentBasalStatusResponse(
-                cargo: le32(pump.basalMilliunitsPerHour) + le32(pump.basalMilliunitsPerHour) + [0])
+            let bits: UInt8 =
+                (pump.suspended ? 1 : 0) | (pump.tempRatePercent != nil ? 2 : 0) | (pump.algorithmAdjusting ? 4 : 0)
+            let current = pump.suspended ? 0 : pump.basalMilliunitsPerHour
+            return CurrentBasalStatusResponse(cargo: le32(pump.basalMilliunitsPerHour) + le32(current) + [bits])
+        case (.currentStatus, TempRateStatusRequest.props.opCode):
+            // jwoglom's layout: active, the temp rate's id, its percent at 3, its start by the pump clock, the
+            // time since reset and its duration.
+            let percent = pump.tempRatePercent
+            let start = percent == nil ? 0 : pump.wallClock &- 60
+            return TempRateStatusResponse(
+                cargo: [percent == nil ? 0 : 1] + le16(percent == nil ? 0 : 7) + [UInt8(percent ?? 0)] + le32(start)
+                    + le32(percent == nil ? 0 : pump.uptime &- 60)
+                    + le32(percent == nil ? 0 : pump.tempRateDurationSeconds))
+        case (.currentStatus, CGMStatusCRequest.props.opCode):
+            // Form B's bytes, then the warm-up's length and time left (none here).
+            var v = [pump.cgmSessionState] + le32(pump.cgmLastCalibrationAt) + le32(pump.cgmSensorStartedAt)
+            v += [UInt8(truncatingIfNeeded: pump.cgmTransmitterBattery)] + le32(pump.cgmSessionSeconds)
+            v += le32(pump.cgmSessionSecondsLeft) + [UInt8(truncatingIfNeeded: pump.cgmSensorType), 0]
+            return CGMStatusCResponse(cargo: v + le16(0) + le16(0))
+        case (.currentStatus, PumpFeaturesV2Request.props.opCode):
+            // The secondary set (index 6) carries the warm-up bit; any other set answers with no bits.
+            let index = cargo.first ?? 2
+            let bits: UInt32 = index == 6 && pump.dynamicCGMWarmUp ? 0x200 : 0
+            return PumpFeaturesV2Response(cargo: [0, index] + le32(bits))
+        case (.currentStatus, GlobalMaxBolusSettingsRequest.props.opCode):
+            return GlobalMaxBolusSettingsResponse(cargo: le16(pump.maxBolusSettingMilliunits) + le16(25_000))
+        case (.currentStatus, PumpStatusRequest.props.opCode) where pump.isMobi:
+            // Tandem's Mobi app's bits: delivering therapy (0), bolus allowed (3), delivering basal (5) and a bolus
+            // (6), cartridge installed (14), ready for therapy (15). Which a Mobi sets when isn't on record beyond
+            // the captures with 14 and 15 set.
+            let delivering = !pump.suspended
+            var bits: UInt32 = 0
+            if delivering { bits |= 1 | (1 << 5) }
+            if pump.activeBolus != nil { bits |= 1 << 6 }
+            if pump.cartridgeLoaded && delivering && pump.activeBolus == nil { bits |= 1 << 3 }
+            if pump.cartridgeLoaded { bits |= 1 << 14 }
+            if pump.cartridgeLoaded && delivering { bits |= 1 << 15 }
+            return PumpStatusResponse(cargo: le32(bits))
+        case (.currentStatus, SnoozeSettingsRequest.props.opCode) where pump.isMobi:
+            // Op 116 on a Mobi is its snooze settings: on, then minutes. Not on record from a Mobi.
+            return SnoozeSettingsResponse(cargo: [pump.snooze.enabled ? 1 : 0, UInt8(pump.snooze.minutes)])
+        case (.currentStatus, HighestAamRequest.props.opCode):
+            return HighestAamResponse(cargo: le32(pump.highestAam.id) + le32(pump.highestAam.fault) + [0, 0, 0])
         case (.currentStatus, TempRateRequest.props.opCode):
             let percent = pump.tempRatePercent
             return TempRateResponse(

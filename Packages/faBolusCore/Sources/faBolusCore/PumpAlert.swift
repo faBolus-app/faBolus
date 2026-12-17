@@ -58,10 +58,14 @@ public struct PumpAlert: Identifiable, Sendable, Hashable, Codable {
     /// Whether it can be cleared from the phone or a remote. Set by the pump session, from this alert and
     /// what's known about the pump; nothing else decides it.
     public var remoteClear: RemoteClear
+    /// Tandem's code for a malfunction ("9-0x1234"), once read, on a pump with no screen to show it. Shown in
+    /// the app beside the alert, never in a notification's text.
+    public var faultCode: String?
 
     public init(
         id: Int, kind: PumpAlertKind, title: String, detail: String = "", isDismissable: Bool = true,
-        malfunctionCode: Int? = nil, escalation: AlertEscalation = .none, remoteClear: RemoteClear = .unavailable
+        malfunctionCode: Int? = nil, escalation: AlertEscalation = .none, remoteClear: RemoteClear = .unavailable,
+        faultCode: String? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -71,10 +75,11 @@ public struct PumpAlert: Identifiable, Sendable, Hashable, Codable {
         self.malfunctionCode = malfunctionCode
         self.escalation = escalation
         self.remoteClear = remoteClear
+        self.faultCode = faultCode
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, title, detail, isDismissable, malfunctionCode, escalation, remoteClear
+        case id, kind, title, detail, isDismissable, malfunctionCode, escalation, remoteClear, faultCode
     }
 
     /// An alert saved before `remoteClear` existed reads as not clearable remotely until the session sets it.
@@ -88,6 +93,7 @@ public struct PumpAlert: Identifiable, Sendable, Hashable, Codable {
         malfunctionCode = try c.decodeIfPresent(Int.self, forKey: .malfunctionCode)
         escalation = try c.decode(AlertEscalation.self, forKey: .escalation)
         remoteClear = try c.decodeIfPresent(RemoteClear.self, forKey: .remoteClear) ?? .unavailable
+        faultCode = try c.decodeIfPresent(String.self, forKey: .faultCode)
     }
 
     public var isMalfunction: Bool { malfunctionCode != nil }

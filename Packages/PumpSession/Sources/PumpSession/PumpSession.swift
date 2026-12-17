@@ -132,6 +132,9 @@ public actor PumpSession {
     let clock: @Sendable () -> Date
     private let monotonic: @Sendable () -> Double
     let config: Configuration
+    /// The models this session connects to and delivers to: the one place the app's state takes them from
+    /// too, so an empty `PumpState` made before the first event never disagrees with the session's.
+    public nonisolated let support: PumpSupport
 
     // MARK: State
 
@@ -196,6 +199,19 @@ public actor PumpSession {
     var holdWindow: TimeInterval = 10
     var onceThisConnection: Set<ReadGroup> = []
 
+    /// When the bolus status is read again after a bolus's expected end, on a pump that never replays a notice
+    /// it raised while the link was down (`PumpReadPlan.bolusRereadAfterExpectedEnd`).
+    var bolusEndReread: (bolusId: Int, at: Uptime)?
+    /// The last PumpStatus bitmask read on this connection, on a pump whose plan reads it.
+    var lastPumpStatus: UInt32?
+    /// The malfunction read after a cleared notification isn't asked again before this, after it ended without
+    /// an answer.
+    var malfunctionRereadNotBefore: Uptime?
+    /// The malfunctions standing when their code was last asked for, this connection.
+    var malfunctionCodeAskedFor: Set<Int>?
+    /// When new malfunction bits started waiting for the lists to be read (`readListsForPendingMalfunctions`).
+    var pendingMalfunctionsSince: Uptime?
+
     // Delivery
     var delivery: DeliveryInProgress?
     var tracked: TrackedBolus?
@@ -259,10 +275,11 @@ public actor PumpSession {
         self.historySink = historySink
         self.freshness = freshness
         self.config = configuration
+        support = configuration.support
         self.clock = clock.now
         monotonic = clock.uptime
         record = store.load() ?? PumpSessionRecord()
-        state.support = configuration.support
+        state = PumpState(support: configuration.support)
         if let pairing = record.pairing { state.model = pairing.model }
         historySync = .idle(lastSynced: record.lastHistorySync)
     }
@@ -392,14 +409,17 @@ public actor PumpSession {
     /// Every command the session sends, by name.
     static let commandNames: [MessageKey: String] = {
         var names: [MessageKey: String] = [:]
-        for read in ReadGroup.allCases.flatMap(\.reads) {
-            names[MessageKey(read)] = String(describing: type(of: read))
+        for plan in [PumpReadPlan.tconnect, .mobi] {
+            for read in ReadGroup.allCases.flatMap({ $0.reads(plan) }) + NoticeReads.table(plan).flatMap(\.1) {
+                names[MessageKey(read)] = String(describing: type(of: read))
+            }
         }
         let others: [any TandemMessages.Message.Type] = [
             DismissNotificationRequest.self, HistoryLogRequest.self, HistoryLogStatusRequest.self,
             LastBolusStatusV2Request.self, CancelBolusRequest.self, BolusPermissionRequest.self,
             BolusPermissionReleaseRequest.self, InitiateBolusRequest.self, RemoteBgEntryRequest.self,
-            RemoteCarbEntryRequest.self, CgmStatusV2Request.self
+            RemoteCarbEntryRequest.self, CgmStatusV2Request.self, CGMStatusCRequest.self, TempRateStatusRequest.self,
+            HighestAamRequest.self, LastBolusStatusV3Request.self, PumpStatusRequest.self, SnoozeSettingsRequest.self
         ]
         for type in others { names[MessageKey(type)] = String(describing: type) }
         return names
@@ -534,7 +554,7 @@ public actor PumpSession {
             let misses = (unanswered[key]?.count ?? 0) + 1
             unanswered[key] = (misses, uptime())
             // Alerts have no routine read to try again: one the pump left unanswered is asked again soon.
-            if due[.alerts] == nil, ReadGroup.alerts.reads.contains(where: { MessageKey($0) == key }) {
+            if due[.alerts] == nil, ReadGroup.alerts.reads(readPlan).contains(where: { MessageKey($0) == key }) {
                 due[.alerts] = uptime().addingTimeInterval(config.alertIntervalWhileBolusing)
             }
             // A copy queued while this one waited (its group came due meanwhile) rests too.
@@ -544,6 +564,14 @@ public actor PumpSession {
         }
         // Any end but an answer, an op-77 or a refusal included, ends a profile read's chain.
         if case .reply = result {} else { profileRequestFailed(job.message) }
+        if job.message is MalfunctionStatusRequest {
+            if case .reply = result {
+                malfunctionRereadNotBefore = nil
+            } else {
+                malfunctionRereadNotBefore = uptime().addingTimeInterval(config.requestDeadline)
+            }
+        }
+        releasePendingMalfunctions(after: job, result: result, now: uptime())
         job.continuation?.resume(returning: result)
         runQueue()
     }
@@ -634,15 +662,24 @@ public actor PumpSession {
         let now = clock()
         if let time = message as? TimeSinceResetResponse { pumpClock = (time.currentTime, uptime()) }
         if let status = message as? CurrentBolusStatusResponse {
+            let before = activeBolusSeen?.bolusId
             activeBolusSeen = status.isActive && status.bolusId > 0 ? (status.bolusId, uptime()) : nil
+            planBolusEndReread(status, firstSeen: before != status.bolusId)
         }
+        let plan = readPlan
         let changed = PumpReadings.apply(
             message, to: &state, alerts: &alertLists, basal: &basalParts,
-            context: .init(receivedAt: now, anchor: anchor))
+            context: .init(receivedAt: now, anchor: anchor, plan: plan))
         emitReadings(changed)
+        readAfterBasalFlags(message, plan: plan)
+        readAfterPumpStatus(message)
+        readMalfunctionsAfterAClear()
+        readListsForPendingMalfunctions()
+        readMalfunctionCode()
         // t:connect reads TempRate when the home screen shows a temp rate: its percent is shown with it. Only
         // after a mirror: a TempRate the pump refuses would otherwise go again after every other reply.
-        if message is HomeScreenMirrorResponse, basalParts.needsTempPercent, !isQueued(TempRateRequest.self),
+        if plan.basal == .homeScreenMirror, message is HomeScreenMirrorResponse, basalParts.needsTempPercent,
+            !isQueued(TempRateRequest.self),
             !restingAfterNoAnswer(TempRateRequest(), now: uptime())
         {
             let read = TempRateRequest()
@@ -713,7 +750,12 @@ public actor PumpSession {
         case .phase(let phase):
             await phaseChanged(phase)
         case .discovered(let id, let name, let model, let rssi):
-            emit(.pumpFound(peripheralID: id, name: name, model: Self.model(model), rssi: rssi))
+            // The step a Mobi advertises, which the link keeps with the pump it listed.
+            let step = await connection.state.pairingCandidates[id]?.advertisement.pairingStep
+            emit(
+                .pumpFound(
+                    peripheralID: id, name: name, model: Self.model(model), rssi: rssi,
+                    pairingStep: step.flatMap { PumpPairingStep(rawValue: $0.rawValue) }))
         case .paired(let credentials):
             await paired(credentials)
         case .ready(let identity):
@@ -866,6 +908,11 @@ public actor PumpSession {
 
     private func disconnected(_ reason: DisconnectReason) {
         identity = nil
+        bolusEndReread = nil
+        lastPumpStatus = nil
+        malfunctionCodeAskedFor = nil
+        // `pendingMalfunctionsSince` stays: the wait for the lists keeps its time across a drop, so a real
+        // malfunction held back can't stay hidden while the link is down.
         identityTrusted = false
         connectedAt = nil
         pendingTrial = nil
@@ -898,7 +945,9 @@ public actor PumpSession {
         // The same filters as the timed reads: not one already waiting, not one resting after the pump left
         // it unanswered (each would hold the wire a whole deadline ahead of a cancel or a dose step), and no
         // routine bolus status while a bolus is followed, whose own polls read it every second.
-        for (read, priority) in NoticeReads.reads(for: events).map({ (onThisPump($0.0, now: now), $0.1) })
+        for (read, priority) in NoticeReads.reads(for: events, plan: readPlan).map({
+            (onThisPump($0.0, now: now), $0.1)
+        })
         where !queue.contains(where: { MessageKey($0.message) == MessageKey(read) })
             && !restingAfterNoAnswer(read, now: now) && !(tracked != nil && read is CurrentBolusStatusRequest)
         {
@@ -1030,7 +1079,7 @@ public actor PumpSession {
         return PumpCapabilities.derive(
             model: state.model,
             apiVersion: identity.apiVersion.map { PumpAPIVersion(major: $0.major, minor: $0.minor) },
-            features: [], support: config.support)
+            features: state.features?.value ?? [], support: config.support)
     }
 
     /// What the app does with a `model` pump before its API version is known, in this session's support.
@@ -1039,10 +1088,15 @@ public actor PumpSession {
     }
 
     /// An empty state that applies this session's support.
-    func freshState() -> PumpState {
-        var fresh = PumpState()
-        fresh.support = config.support
-        return fresh
+    func freshState() -> PumpState { PumpState(support: support) }
+
+    /// The link's configuration for a build that connects to `support`'s models: TandemKit's defaults, with the
+    /// models it may connect to taken from the same value the session's gates read, so turning a model on is
+    /// one change (`PumpSupport.thisBuild`).
+    public static func linkConfiguration(for support: PumpSupport) -> LinkConfiguration {
+        var config = LinkConfiguration()
+        config.supportedModels = Set(support.connects.compactMap(linkModel))
+        return config
     }
 
     // MARK: - Mapping the link's vocabulary

@@ -62,8 +62,8 @@ public enum PumpEvent: Sendable, Hashable {
     /// Outcomes the ledger couldn't save before are saved now, so they no longer block a new bolus.
     case bolusOutcomesSaved
     /// A pairing scan found a pump, or its signal moved. `model` is from its advertised name; `rssi` is in
-    /// dBm (127 when unknown).
-    case pumpFound(peripheralID: UUID, name: String?, model: PumpModel, rssi: Int)
+    /// dBm (127 when unknown); `pairingStep` is the step a Mobi advertises, when the link passes it on.
+    case pumpFound(peripheralID: UUID, name: String?, model: PumpModel, rssi: Int, pairingStep: PumpPairingStep? = nil)
     /// The link stopped trying on its own.
     case linkFailed(PumpLinkFailure)
     /// Pump history sync moved.

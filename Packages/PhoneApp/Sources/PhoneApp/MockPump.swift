@@ -9,8 +9,9 @@ import WatchLink
 import StatusContent
 import faBolusCore
 
-/// A scripted t:slim X2 under the real session and link, for the simulator and the tests. Debug builds
-/// only: a release build has no mock pump.
+/// A scripted t:slim X2, or a scripted Mobi, under the real session and link, for the simulator and the tests.
+/// Debug builds only: a release build has no mock pump. The Mobi runs with a test-only support that connects
+/// to it, in the session and the link; the app's own build stays t:slim only.
 @MainActor
 public final class MockPump {
     public let clock: ScriptClock
@@ -23,11 +24,28 @@ public final class MockPump {
         peripheralID: ScriptedPump.peripheralID, model: .tslimX2, scheme: .legacy, advertisedName: "tslim X2 ***693",
         trustedSerial: 1693, pairedAt: Date(timeIntervalSince1970: 1_800_000_000))
 
-    public init(origin: Date = Date()) {
+    /// A Mobi's pairing, and the secret its J-PAKE pairing derived. Its serial is trusted from the first
+    /// connection, so a test can give the scripted Mobi any serial (one on the recall list, say).
+    public static let mobiPairing = StoredPairing(
+        peripheralID: ScriptedPump.peripheralID, model: .mobi, scheme: .jpake, advertisedName: "Tandem Mobi 693",
+        pairedAt: Date(timeIntervalSince1970: 1_800_000_000))
+    static let mobiSecret = [UInt8](repeating: 0x42, count: 32)
+
+    /// What a session over the mock connects to: this build's for a t:slim, a Mobi as well for the Mobi.
+    public var support: PumpSupport {
+        pump.isMobi ? PumpSupport(connects: [.tslimX2, .mobi], delivers: [.tslimX2]) : .thisBuild
+    }
+
+    public init(origin: Date = Date(), profile: ScriptedPump.Profile = .tslimX2()) {
         clock = ScriptClock(origin: origin)
-        pump = ScriptedPump(clock: clock)
-        // Reads the scripted pump answers, as an API 2.5 pump would.
-        pump.unsupportedReads = []
+        pump = ScriptedPump(clock: clock, profile: profile)
+        if profile.isMobi {
+            // Stays strict about what Tandem's Mobi app never sends, as the session's suites run it.
+            pump.jpakeSecret = Self.mobiSecret
+        } else {
+            // Reads the scripted pump answers, as an API 2.5 pump would.
+            pump.unsupportedReads = []
+        }
         transport = ScriptedTransport(pump: pump)
     }
 
@@ -42,10 +60,15 @@ public final class MockPump {
         liveActivity: (any LiveActivityHosting)? = nil, runsTimers: Bool = false
     ) -> AppEnvironment {
         let pairingSecrets = PairingSecrets(store: secrets)
+        let mobi = pump.isMobi
         if paired {
             let store = FilePumpSessionStore(url: directory.appendingPathComponent("pump-session.json"))
-            if store.load()?.pairing == nil { try? store.save(PumpSessionRecord(pairing: Self.pairing)) }
-            if pairingSecrets.credentials(for: .legacy) == nil {
+            if store.load()?.pairing == nil {
+                try? store.save(PumpSessionRecord(pairing: mobi ? Self.mobiPairing : Self.pairing))
+            }
+            if mobi, pairingSecrets.credentials(for: .jpake) == nil {
+                try? pairingSecrets.store(.jpakeResume(derivedSecret: Self.mobiSecret))
+            } else if !mobi, pairingSecrets.credentials(for: .legacy) == nil {
                 try? pairingSecrets.store(.legacy(code: ScriptedPump.code))
             }
         }
@@ -54,8 +77,9 @@ public final class MockPump {
         var env = AppEnvironment(
             appGroupID: nil, dataDirectory: directory, settingsDefaults: settings, historyStoreURL: historyStoreURL,
             wipe: wipe,
-            makeConnection: {
-                let connection = PumpConnection(transport: transport, clock: clock)
+            makeConnection: { support in
+                let connection = PumpConnection(
+                    transport: transport, clock: clock, config: PumpSession.linkConfiguration(for: support))
                 transport.start()
                 return connection
             },
@@ -67,6 +91,7 @@ public final class MockPump {
             statusStore: statusStore ?? StatusSnapshotStore(defaults: settings), reloadWidgets: reloadWidgets,
             liveActivity: liveActivity)
         env.runsTimers = runsTimers
+        env.sessionConfiguration.support = support
         env.clock = { clock.date }
         env.uptime = { clock.elapsed }
         env.wait = { seconds in

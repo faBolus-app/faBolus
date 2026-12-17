@@ -13,10 +13,13 @@ enum SnapshotFixture {
 
     static let timeZone = TimeZone(identifier: "America/Los_Angeles")!
 
-    static func model(paired: Bool = true, configure: (MockPump) -> Void = { _ in }) async -> AppModel {
+    /// - Parameter profile: the scripted pump: a t:slim, or a Mobi under the mock's test-only support.
+    static func model(
+        paired: Bool = true, profile: ScriptedPump.Profile = .tslimX2(), configure: (MockPump) -> Void = { _ in }
+    ) async -> AppModel {
         // Times and numbers render the same on any machine, CI's UTC included.
         NSTimeZone.default = timeZone
-        let mock = MockPump(origin: origin)
+        let mock = MockPump(origin: origin, profile: profile)
         mock.pump.alertBitmap = 1 << 4
         configure(mock)
         let pump = mock.pump

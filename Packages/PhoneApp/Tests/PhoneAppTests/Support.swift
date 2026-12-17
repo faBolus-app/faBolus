@@ -16,13 +16,14 @@ final class Phone {
     let directory: URL
     let suiteName = "phoneapp-tests-\(UUID().uuidString)"
     let settings: UserDefaults
-    let mock = MockPump(origin: Date(timeIntervalSince1970: 1_800_000_000))
+    let mock: MockPump
     let notifications = MemoryNotificationScheduler()
     let cgmSecrets = MemorySecretStore()
     let watch = WatchTransportStub()
     var reloads = 0
 
-    init() {
+    init(profile: ScriptedPump.Profile = .tslimX2()) {
+        mock = MockPump(origin: Date(timeIntervalSince1970: 1_800_000_000), profile: profile)
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("phoneapp-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         settings = UserDefaults(suiteName: suiteName)!
