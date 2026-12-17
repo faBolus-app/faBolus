@@ -121,7 +121,8 @@ import Testing
         await rig.run(for: 3)
     }
 
-    /// Each move to the foreground with a Mobi connected sends one; staying in the foreground sends no more.
+    /// Each move to the foreground with a Mobi connected sends one; staying in the foreground sends no more,
+    /// and nor does coming back within a minute (Notification Center, Control Center, the app switcher).
     @Test func aMobiGetsUserInteractionOnEachMoveToTheForeground() async {
         let rig = await heldRig()
         let before = interactions(rig)
@@ -130,6 +131,9 @@ import Testing
         await rig.session.setAppActive(true)
         await rig.run(for: 3)
         #expect(interactions(rig) == before + 1, "already in the foreground")
+        await foreground(rig)
+        #expect(interactions(rig) == before + 1, "back within the minute")
+        await rig.run(for: PumpSession.foregroundAlertReadGap, step: 5)
         await foreground(rig)
         #expect(interactions(rig) == before + 2)
     }

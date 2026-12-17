@@ -239,6 +239,22 @@ import faBolusCore
         #expect(PumpMalfunctionCopy.watchDetail.contains(PumpMalfunctionCopy.supportPhone))
     }
 
+    /// The watch's text isn't shown by the OS: a pump notification held without it isn't posted again (and
+    /// doesn't alert again) when it gains one.
+    @Test func aPumpNotificationGainingAWatchTextIsntPostedAgain() {
+        let alert = PumpAlert(
+            id: 9, kind: .alarm, title: PumpMalfunctionCopy.title, detail: "Text", isDismissable: false,
+            malfunctionCode: 9)
+        let held = AlertRequest(
+            identifier: "m", category: .pumpAlert, severity: .critical, level: .active, title: "T", body: "B",
+            pumpAlert: alert)
+        var next = held
+        next.watchBody = PumpMalfunctionCopy.watchDetail
+        #expect(next.presentsLike(held))
+        next.body = "Other"
+        #expect(!next.presentsLike(held))
+    }
+
     /// Pump notifications: one notification each, under its switch, withdrawn when the pump clears it.
     @Test func pumpNotificationsFollowThePumpsList() async {
         let h = await Harness.launch()

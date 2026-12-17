@@ -76,7 +76,7 @@ public struct AlertRequest: Sendable, Hashable, Codable {
     }
 
     /// Whether posting `self` where `other` is held would change what the OS shows. A change to the pump
-    /// notification's `remoteClear` alone doesn't: posting again would alert again for nothing new, so a
+    /// notification's `remoteClear` or its watch text alone doesn't: posting again would alert again for nothing new, so a
     /// notification already showing keeps its actions, and a Clear it can no longer do is answered "clear it
     /// on the pump".
     func presentsLike(_ other: AlertRequest?) -> Bool {
@@ -85,6 +85,8 @@ public struct AlertRequest: Sendable, Hashable, Codable {
             other.pumpAlert?.remoteClear = alert.remoteClear
             // A malfunction's code arrives after the malfunction and is shown only in the app.
             other.pumpAlert?.faultCode = alert.faultCode
+            // The watch's text isn't shown by the OS: one that changes reaches the watch with the next status.
+            other.watchBody = watchBody
         }
         return self == other
     }

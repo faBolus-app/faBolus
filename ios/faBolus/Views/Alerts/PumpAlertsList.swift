@@ -128,6 +128,8 @@ extension PumpAlert {
 /// The Alerts tab: the pump's alerts, then the phone's own notifications that are showing.
 struct AlertsScreenView: View {
     @Bindable var model: AppModel
+    /// What the pump answered to an Acknowledge that dismissed its alert, when it didn't clear it.
+    @State private var acknowledgeMessage: String?
 
     private var phoneAlerts: [ActiveAlertRow] {
         (model.alertSnapshot?.active ?? []).filter { $0.pumpAlert == nil }.map {
@@ -147,7 +149,20 @@ struct AlertsScreenView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     if !repeating.isEmpty {
-                        RepeatingAlertsCard(rows: repeating) { id in Task { _ = await model.acknowledgeFromApp(id) } }
+                        RepeatingAlertsCard(rows: repeating) { id in
+                            Task {
+                                acknowledgeMessage = nil
+                                let outcome = await model.acknowledgeFromApp(id)
+                                acknowledgeMessage = outcome.flatMap {
+                                    AlertClearOffer.message(after: $0, wording: model.pumpWording)
+                                }
+                            }
+                        }
+                    }
+                    // Shown apart from the card, which goes once its alert no longer repeats.
+                    if let acknowledgeMessage {
+                        Text(acknowledgeMessage).font(.caption).foregroundStyle(.orange)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if (model.display.alerts?.value ?? []).isEmpty && phoneAlerts.isEmpty {
                         ContentUnavailableView(

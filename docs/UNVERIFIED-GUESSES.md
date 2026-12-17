@@ -741,7 +741,7 @@ more.
   go on (owner decision).
 - **Verify:** compare the list with the FDA's page before each Mobi release.
 
-## 58. A Mobi takes the acknowledgement of every kind of notification
+## 61. A Mobi takes the acknowledgement of every kind of notification
 
 - **The guess:** dismissing a Mobi's reminder, alert, alarm or CGM alert in faBolus, on the phone or the
   watch, sends DismissNotification (op 184, Tandem's AcknowledgeAAM) with its kind (0 to 3) and id and the
@@ -764,7 +764,7 @@ more.
   clear raises its bit). A malfunction can't be raised safely (D2): add kind 4 to TandemKit's request, with an
   oracle test, only if Tandem's cargo for it can be read.
 
-## 59. UserInteraction and Auto-Off on a Mobi
+## 62. UserInteraction and Auto-Off on a Mobi
 
 - **The guess:** a Mobi takes UserInteraction, which resets its Auto-Off timer. faBolus sends it each time the
   app comes to the foreground with the pump connected (not again on a reconnect while it stays there), as

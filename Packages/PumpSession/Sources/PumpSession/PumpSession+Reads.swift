@@ -293,10 +293,17 @@ extension PumpSession {
     /// The app came to the foreground. On a pump whose capabilities say so, Tandem's Mobi app then sends
     /// UserInteraction if the pump is connected, which resets the pump's inactivity (Auto-Off) timer, and once
     /// the pump takes it acknowledges an Auto-Off alert that is showing: the user is plainly there. Not again on
-    /// a reconnect while the app stays in the foreground, as Tandem's app does.
+    /// a reconnect while the app stays in the foreground, as Tandem's app does. Not again within a minute of the
+    /// last, like the foreground's alert read: the app goes in and out of the foreground many times a minute
+    /// (Notification Center, Control Center, the app switcher), and each is a signed exchange the pump's battery
+    /// pays for, while its Auto-Off timer counts in hours.
     func foregroundInteraction() {
         guard state.link.isConnected, identityTrusted, connectionCapabilities?.sendsUserInteractionOnForeground == true
         else { return }
+        if let last = lastForegroundInteraction, uptime().timeIntervalSince(last) < Self.foregroundAlertReadGap {
+            return
+        }
+        lastForegroundInteraction = uptime()
         Task { await self.sendUserInteraction(acknowledgingAutoOff: true) }
     }
 

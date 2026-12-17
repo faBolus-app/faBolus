@@ -196,6 +196,8 @@ public actor PumpSession {
     var lastForegroundAlertRead: Uptime?
     /// When a remote's deliberate action last sent UserInteraction.
     var lastRemoteInteraction: Uptime?
+    /// When the app coming to the foreground last sent UserInteraction.
+    var lastForegroundInteraction: Uptime?
     static let foregroundAlertReadGap: TimeInterval = 60
     /// The link's hold window: until a connection has held this long, it holds back untested commands.
     var holdWindow: TimeInterval = 10
