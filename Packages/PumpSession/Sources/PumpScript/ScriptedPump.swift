@@ -677,8 +677,8 @@ public final class ScriptedPump {
     }
 
     /// Stops every bolus running, an extended bolus's later part too, as a suspend is taken here to do: Tandem's
-    /// Mobi app sends one without checking for a bolus, and its alarm after a long one reads "All deliveries
-    /// stopped". What a real Mobi does to a running bolus on a suspend is a guess (docs/UNVERIFIED-GUESSES.md).
+    /// Mobi app sends one without checking for a bolus, and its alarm after a long one says every delivery has
+    /// stopped. What a real Mobi does to a running bolus on a suspend is a guess (docs/UNVERIFIED-GUESSES.md).
     func stopDeliveries() {
         if var part = activeExtended {
             part.stop = Stop(at: clock.now, completionStatus: CompletionStatus.cancelled)

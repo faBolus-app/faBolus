@@ -6,7 +6,7 @@ import faBolusCore
 
 @testable import PhoneApp
 
-/// Stopping and resuming insulin and the cartridge steps through the app, in Tandem's Mobi app's words. A
+/// Stopping and resuming insulin and the cartridge steps through the app, with the meaning of Tandem's Mobi app's texts. A
 /// t:slim is offered neither.
 @MainActor
 @Suite struct MobiTherapyAppTests {
@@ -40,7 +40,7 @@ import faBolusCore
         }
         var resumed: (title: String?, message: String) = (nil, "")
         await phone.driving(model) { resumed = await model.resumeInsulin() }
-        #expect(resumed.title == "Cartridge Not Installed")
+        #expect(resumed.title == ResumeRefusal.cartridgeNotInstalled.title)
         #expect(phone.mock.pump.arrivals(of: ResumePumpingRequest.self).isEmpty)
     }
 
@@ -53,7 +53,7 @@ import faBolusCore
         #expect(await phone.until(model) { model.cartridgeProgress.contains(.readyForCartridge) })
     }
 
-    /// The pump's prime-limit pause during a tubing fill brings up Tandem's "Release the Pump Button"; its OK
+    /// The pump's prime-limit pause during a tubing fill brings up the "let go of the button" modal; its OK
     /// acknowledges the alert with the same bytes Tandem's app sends, and the modal goes once the pump has taken
     /// it. An incomplete tubing fill comes after it.
     @Test func theFillModalsAreAcknowledgedOnThePhone() async throws {
@@ -67,7 +67,7 @@ import faBolusCore
         #expect(await phone.until(model) { model.fillAlert != nil })
         let alert = try #require(model.fillAlert)
         #expect(FillAlert(alert) == .primeLimit)
-        #expect(FillAlert(alert)?.title == "Release the Pump Button")
+        #expect(FillAlert(alert)?.title == "Let go of the button")
         var acknowledged = false
         await phone.driving(model) { acknowledged = await model.acknowledgeFillAlert(alert) }
         #expect(acknowledged)

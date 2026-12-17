@@ -55,7 +55,7 @@ struct InsulinSection: View {
     }
 }
 
-/// Tandem's Mobi app's Load Cartridge menu and its steps: change the cartridge, fill the tubing, fill the cannula,
+/// The cartridge menu and its steps, as Tandem's Mobi app runs them: change the cartridge, fill the tubing, fill the cannula,
 /// each only with insulin stopped, then the offer to resume.
 struct LoadCartridgeView: View {
     @Bindable var model: AppModel
@@ -84,7 +84,7 @@ struct LoadCartridgeView: View {
                     Button {
                         Task { await open(which) }
                     } label: {
-                        LabeledContent(which.title, value: PumpTherapyCopy.tapToStart)
+                        LabeledContent(which.title, value: PumpTherapyCopy.start)
                     }
                 }
             }
@@ -279,7 +279,7 @@ private struct CartridgeStepsView: View {
     }
 }
 
-/// Tandem's Fill Tubing modals: the pump's prime-limit pause ("Release the Pump Button") and an incomplete tubing
+/// The fill's two modals, as Tandem's app has them: the pump's prime-limit pause and an incomplete tubing
 /// fill, each acknowledged on the phone by its OK. One the pump doesn't take says so and comes back, as Tandem's
 /// does.
 private struct FillAlertModal: ViewModifier {

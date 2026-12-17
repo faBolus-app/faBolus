@@ -11,9 +11,9 @@ experimental and demonstration use.
 ### Added
 
 - A pump with no screen of its own is stopped, resumed and loaded from Settings → Pump, as Tandem's Mobi app
-  does (built against the simulated Mobi; a Mobi stays off in this build): Stop Insulin and Resume Insulin
-  (refused without a cartridge or with its tubing unfilled), and Load Cartridge, which changes the cartridge,
-  fills the tubing while you hold the pump button and fills the cannula (0.1 to 1.0 U), each only with insulin
+  does (built against the simulated Mobi; a Mobi stays off in this build): stopping and restarting insulin
+  (refused without a cartridge or with its tubing unprimed), and "Cartridge and priming", which replaces the
+  cartridge, primes the tubing while you hold the pump button and primes the cannula (0.1 to 1.0 U), each only with insulin
   stopped, following what the pump reports at every step, then offers to resume. A t:slim is still loaded on the
   pump.
 - A pump with no screen of its own has its Dexcom sensor managed from Settings → CGM & backup → Pump CGM, as

@@ -987,20 +987,19 @@ more.
   PrimeTubingSuspend (op 238, empty cargo) unless the fill is already paused (byte 2 = 4), then SuspendPumping,
   then the change. No capture shows a Mobi answering op 238: TandemKit allows it as an untested write because
   Tandem's app sends it (the owner's rule), so it waits for the link to hold. The fill's two pump alerts get
-  Tandem's modals, "Release the Pump Button" (alert 49, the prime-limit pause) and "Incomplete Fill Tubing" (alert
-  14), each acknowledged by its OK as an ordinary alert dismissal (kind 1, the alert's id), as Tandem's app sends
-  it; Tandem's own 180 s incomplete timers aren't built. Nothing records these writes beyond the pump's own
-  history: faBolus's durable ledger is for boluses.
+  modals with the meaning of Tandem's: one for alert 49 (the prime-limit pause) and one for alert 14 (an
+  incomplete tubing fill), each acknowledged by its OK as an ordinary alert dismissal (kind 1, the alert's id), as
+  Tandem's app sends it; Tandem's own 180 s incomplete timers aren't built. Nothing records these writes beyond
+  the pump's own history: faBolus's durable ledger is for boluses.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+Therapy.swift`; `PumpTherapy.swift` in
   faBolusCore; `LoadCartridgeView` and `InsulinSection`.
 - **Risk:** a Mobi that refuses a step answers status 1 or op-77, and faBolus says the step didn't take. Stream
-  messages that never come leave the step waiting; the user can cancel it. What a suspend does to a running
-  bolus or temp rate is the pump's (Tandem's app doesn't check either, and its alarm after a long suspend reads
-  "All deliveries stopped"): faBolus sends Stop Insulin during an extended bolus's later part too, and the
-  scripted pump guesses that it ends every bolus running, which faBolus then settles with what it delivered. A
-  cartridge step waits for therapy to stop, so none goes while a later part runs. Stop Insulin takes its turn
-  like the user's other writes: while a bolus's own steps hold the link, it goes once they are answered (a
-  cancel goes first).
+  messages that never come leave the step waiting; the user can cancel it. What a suspend does to a running bolus
+  or temp rate is the pump's (Tandem's app doesn't check either, and its alarm after a long suspend says every
+  delivery has stopped): faBolus sends the stop during an extended bolus's later part too, and the scripted pump
+  guesses that it ends every bolus running, which faBolus then settles with what it delivered. A cartridge step
+  waits for therapy to stop, so none goes while a later part runs. The stop takes its turn like the user's
+  other writes: while a bolus's own steps hold the link, it goes once they are answered (a cancel goes first).
 - **Verify:** Mobi bench (saline): stop and resume; change a cartridge, fill the tubing and a 0.3 U cannula,
   watching each stream message; a resume with no cartridge; a cartridge change while a tubing fill is under way
   (op 238 and its reply); hold the button until the prime-limit pause and acknowledge it.
