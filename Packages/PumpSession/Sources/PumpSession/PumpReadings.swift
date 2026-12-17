@@ -550,6 +550,22 @@ enum PumpReadings {
                     autoOffHours: m.autoShutdownDuration))
             return [.pumpSettings]
 
+        case let m as RemindersResponse:
+            // Only read where faBolus sets reminders; too short a reply has none of its nine reminders.
+            guard m.cargo.count >= RemindersResponse.props.size, m.reminders.count == 9 else { return [] }
+            func reminder(_ r: RemindersResponse.Reminder) -> PumpReminders.Reminder {
+                PumpReminders.Reminder(
+                    enabled: r.enabled, frequency: Int(r.frequency), startMinute: r.startMinutes,
+                    endMinute: r.endMinutes, days: r.activeDays)
+            }
+            state.reminders = observed(
+                PumpReminders(
+                    lowGlucose: reminder(m.reminders[0]), highGlucose: reminder(m.reminders[1]),
+                    siteChange: reminder(m.reminders[2]), mealBolus: m.missedMealReminders.map(reminder),
+                    afterBolus: reminder(m.reminders[7]), lowGlucoseMgdl: m.lowBGThreshold,
+                    highGlucoseMgdl: m.highBGThreshold, siteChangeDays: m.siteChangeDays))
+            return [.reminders]
+
         case let m as ControlIQSleepScheduleResponse:
             guard m.schedules.count == 4 else { return [] }
             state.sleepSchedules = observed(
