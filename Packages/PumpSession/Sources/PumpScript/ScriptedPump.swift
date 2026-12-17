@@ -239,6 +239,11 @@ public final class ScriptedPump {
     /// Each step's control-stream messages follow it a second later (`holdPumpButton` sends the tubing's).
     public var cartridgeChangeCompleted = true
     public var tubingFilled = true
+    /// While a tubing fill is under way, LoadStatus's prime-tubing status (byte 2: 2 entered, 4 paused by
+    /// PrimeTubingSuspend); nil with no fill.
+    public var fillTubingStatus: UInt8?
+    /// What PrimeTubingSuspend answers.
+    public var primeTubingSuspendStatus: UInt8 = 0
     public var therapyWriteStatus: UInt8 = 0
     public var cannulaFills: [Int] = []
     /// The user holds the pump button down (true) or lets it go during a tubing fill: the pump reports it.
@@ -1248,6 +1253,9 @@ public final class ScriptedTransport: LinkTransport {
             return CGMStatusResponse(
                 cargo: [pump.cgmSessionState] + le32(pump.cgmLastCalibrationAt) + le32(pump.cgmSensorStartedAt) + [0])
         case (.currentStatus, LoadStatusRequest.props.opCode):
+            if let fill = pump.fillTubingStatus {
+                return LoadStatusResponse(cargo: [1, UInt8(LoadStatusResponse.primeTubingLoadState), fill])
+            }
             return LoadStatusResponse(cargo: [0, pump.cartridgeLoaded ? 6 : 0, 0])
         case (.currentStatus, AlertStatusRequest.props.opCode):
             return AlertStatusResponse(cargo: le64(pump.alertBitmap))
@@ -1498,6 +1506,7 @@ public final class ScriptedTransport: LinkTransport {
             return ResumePumpingResponse(cargo: [pump.therapyWriteStatus])
         case (.control, EnterChangeCartridgeModeRequest.props.opCode) where pump.isMobi:
             guard pump.therapyWriteStatus == 0 else { return EnterChangeCartridgeModeResponse(cargo: [1]) }
+            pump.fillTubingStatus = nil
             pump.cartridgeChangeCompleted = false
             pump.cartridgeLoaded = false
             pump.tubingFilled = false
@@ -1511,10 +1520,19 @@ public final class ScriptedTransport: LinkTransport {
             laterStream(DetectingCartridgeStateStreamResponse(cargo: [100, 0]), after: 2)
             return ExitChangeCartridgeModeResponse(cargo: [0])
         case (.control, EnterFillTubingModeRequest.props.opCode) where pump.isMobi:
+            if pump.therapyWriteStatus == 0 { pump.fillTubingStatus = 2 }
             return EnterFillTubingModeResponse(cargo: [pump.therapyWriteStatus])
         case (.control, ExitFillTubingModeRequest.props.opCode) where pump.isMobi:
-            if pump.therapyWriteStatus == 0 { pump.tubingFilled = true }
+            if pump.therapyWriteStatus == 0 {
+                pump.tubingFilled = true
+                pump.fillTubingStatus = nil
+            }
             return ExitFillTubingModeResponse(cargo: [pump.therapyWriteStatus])
+        case (.control, PrimeTubingSuspendRequest.props.opCode) where pump.isMobi:
+            if pump.primeTubingSuspendStatus == 0, pump.fillTubingStatus != nil {
+                pump.fillTubingStatus = UInt8(LoadStatusResponse.primeTubingSuspendedStatus)
+            }
+            return PrimeTubingSuspendResponse(cargo: [pump.primeTubingSuspendStatus, 0, 0])
         case (.control, FillCannulaRequest.props.opCode) where pump.isMobi:
             guard pump.therapyWriteStatus == 0 else { return FillCannulaResponse(cargo: [1]) }
             pump.cannulaFills.append(Int(cargo[0]) | Int(cargo[1]) << 8)

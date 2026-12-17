@@ -997,20 +997,24 @@ more.
 ## 70. Stopping and resuming insulin and loading a cartridge on a Mobi
 
 - **The guess:** a Mobi takes SuspendPumping (op 156) and ResumePumping (op 154), and the cartridge procedure as
-  Tandem's Mobi app sends it: ChangeCartridge (op 144, TandemKit's EnterChangeCartridgeMode), LoadCartridge
-  (146, ExitChangeCartridgeMode), PrimeTubing (148, EnterFillTubingMode), PrimeTubingComplete (150,
-  ExitFillTubingMode) and PrimeCannula (152, FillCannula, 100 to 1000 mU), each answering 0 when it does. A
-  real Mobi's history logs show suspend, resume and the cartridge, tubing and cannula sequence under a
-  third-party iOS app, and captures show Tandem's app sending each with status 0. faBolus follows the pump's
-  control-stream messages as Tandem's app does: 225 state 2 (ready for the old cartridge to come out), 227's
-  percent (100: the new one detected), 229 (the pump button held, 1, or let go, 0), 231 state 2 (cannula
-  filled); a stream message whose signature doesn't verify is ignored. faBolus refuses a resume itself only for
-  PumpStatus bits 14 (cartridge in) and 15 (ready for therapy), and sends no cartridge step while bit 0
-  (delivering therapy) is set or, for a fill, before bit 4 (change completed); Tandem's other refusals (no
-  profile, battery, temperature, a stuck button, an invalid date) read alarm bits whose numbering faBolus can't
-  confirm, so the pump's own refusal stands for them. Tandem's PrimeTubingSuspend (op 238), sent before a
-  change when a tubing fill is under way, isn't among the Mobi's allowed writes and isn't sent; nor is its
-  prime-limit alert acknowledged from the fill screen. Nothing records these writes beyond the pump's own
+  Tandem's Mobi app sends it: ChangeCartridge (op 144, TandemKit's EnterChangeCartridgeMode), LoadCartridge (146,
+  ExitChangeCartridgeMode), PrimeTubing (148, EnterFillTubingMode), PrimeTubingComplete (150, ExitFillTubingMode)
+  and PrimeCannula (152, FillCannula, 100 to 1000 mU), each answering 0 when it does. A real Mobi's history logs
+  show suspend, resume and the cartridge, tubing and cannula sequence under a third-party iOS app, and captures
+  show Tandem's app sending each with status 0. faBolus follows the pump's control-stream messages as Tandem's app
+  does: 225 state 2 (ready for the old cartridge to come out), 227's percent (100: the new one detected), 229 (the
+  pump button held, 1, or let go, 0), 231 state 2 (cannula filled); a stream message whose signature doesn't
+  verify is ignored. faBolus refuses a resume itself only for PumpStatus bits 14 (cartridge in) and 15 (ready for
+  therapy), and sends no cartridge step while bit 0 (delivering therapy) is set or, for a fill, before bit 4
+  (change completed); Tandem's other refusals (no profile, battery, temperature, a stuck button, an invalid date)
+  read alarm bits whose numbering faBolus can't confirm, so the pump's own refusal stands for them. As Tandem's
+  app does, a change reads LoadStatus first and, with a tubing fill under way (byte 1 = 2), sends
+  PrimeTubingSuspend (op 238, empty cargo) unless the fill is already paused (byte 2 = 4), then SuspendPumping,
+  then the change. No capture shows a Mobi answering op 238: TandemKit allows it as an untested write because
+  Tandem's app sends it (the owner's rule), so it waits for the link to hold. The fill's two pump alerts get
+  Tandem's modals, "Release the Pump Button" (alert 49, the prime-limit pause) and "Incomplete Fill Tubing" (alert
+  14), each acknowledged by its OK as an ordinary alert dismissal (kind 1, the alert's id), as Tandem's app sends
+  it; Tandem's own 180 s incomplete timers aren't built. Nothing records these writes beyond the pump's own
   history: faBolus's durable ledger is for boluses.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+Therapy.swift`; `PumpTherapy.swift` in
   faBolusCore; `LoadCartridgeView` and `InsulinSection`.
@@ -1023,7 +1027,8 @@ more.
   like the user's other writes: while a bolus's own steps hold the link, it goes once they are answered (a
   cancel goes first).
 - **Verify:** Mobi bench (saline): stop and resume; change a cartridge, fill the tubing and a 0.3 U cannula,
-  watching each stream message; a resume with no cartridge.
+  watching each stream message; a resume with no cartridge; a cartridge change while a tubing fill is under way
+  (op 238 and its reply); hold the button until the prime-limit pause and acknowledge it.
 
 ## 78. A history page read while a bolus is followed, before the pump has answered one
 

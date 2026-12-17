@@ -345,6 +345,16 @@ extension AppModel {
             }
         return outcome == .accepted
     }
+
+    /// The fill alert the pump shows now, which Tandem's Mobi app answers with a modal: the prime limit first.
+    public var fillAlert: PumpAlert? {
+        guard managesCartridge else { return nil }
+        let showing = (display.alerts?.value ?? []).filter { FillAlert($0) != nil }
+        return showing.first { FillAlert($0) == .primeLimit } ?? showing.first
+    }
+
+    /// The modal's OK: acknowledges the alert, an ordinary dismissal. True once the pump no longer shows it.
+    public func acknowledgeFillAlert(_ alert: PumpAlert) async -> Bool { await dismiss(alert) == .cleared }
 }
 
 /// A step of the cartridge procedure the app sends.

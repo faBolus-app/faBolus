@@ -121,6 +121,56 @@ import Testing
         #expect(await progress(rig).last == .cannulaFilled)
         #expect(rig.pump.cannulaFills == [300, 500])
         #expect(await rig.run(upTo: 30) { await session.resumeInsulin() } == .sent(.accepted))
+        // With no fill under way, a change is sent on its own.
+        #expect(rig.pump.arrivals(of: PrimeTubingSuspendRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: SuspendPumpingRequest.self).isEmpty)
+    }
+
+    /// A change while a tubing fill is under way ends the fill first, as Tandem's Mobi app does: PrimeTubingSuspend,
+    /// then SuspendPumping, then ChangeCartridge. A fill already paused isn't paused again.
+    @Test func aChangeDuringAFillEndsTheFillFirst() async {
+        let rig = await heldRig { $0.suspended = true }
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.startFillTubing() } == .accepted)
+        #expect(await rig.run(upTo: 30) { await session.startCartridgeChange() } == .accepted)
+        let ops = rig.pump.arrivals.filter { $0.characteristic == .control }.map(\.opCode).filter {
+            [
+                PrimeTubingSuspendRequest.props.opCode, SuspendPumpingRequest.props.opCode,
+                EnterChangeCartridgeModeRequest.props.opCode
+            ].contains($0)
+        }
+        #expect(
+            ops == [
+                PrimeTubingSuspendRequest.props.opCode, SuspendPumpingRequest.props.opCode,
+                EnterChangeCartridgeModeRequest.props.opCode
+            ])
+        #expect(rig.pump.arrivals(of: PrimeTubingSuspendRequest.self).map(\.cargo) == [[]])
+
+        let paused = await heldRig {
+            $0.suspended = true
+            $0.fillTubingStatus = UInt8(LoadStatusResponse.primeTubingSuspendedStatus)
+        }
+        #expect(await paused.run(upTo: 30) { await paused.session.startCartridgeChange() } == .accepted)
+        #expect(paused.pump.arrivals(of: PrimeTubingSuspendRequest.self).isEmpty)
+        #expect(paused.pump.arrivals(of: SuspendPumpingRequest.self).count == 1)
+    }
+
+    /// A PrimeTubingSuspend the pump refuses stops the sequence: no suspend and no change follow.
+    @Test func aRefusedPrimeTubingSuspendStopsTheChange() async {
+        let rig = await heldRig {
+            $0.suspended = true
+            $0.fillTubingStatus = 2
+            $0.primeTubingSuspendStatus = 1
+        }
+        #expect(await rig.run(upTo: 30) { await rig.session.startCartridgeChange() } == .refused)
+        #expect(rig.pump.arrivals(of: SuspendPumpingRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: EnterChangeCartridgeModeRequest.self).isEmpty)
+    }
+
+    /// The fill alerts' ids are the pump's AlertStatus bits.
+    @Test func theFillAlertsAreThePumpsBits() {
+        #expect(FillAlert.primeLimit.alertId == AlertStatusResponse.primeLimitBit)
+        #expect(FillAlert.incompleteTubing.alertId == AlertStatusResponse.incompleteTubingBit)
     }
 
     /// A cannula fill outside 0.1 to 1.0 U is never sent.
