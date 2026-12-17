@@ -7,9 +7,8 @@ import faBolusCore
 
 @testable import PhoneApp
 
-/// The phone's bolus flow over the scripted Mobi, under a test-only support that delivers to it: the
-/// extended bolus the review offers (confirmed twice), and an unknown outcome cleared in the app beside a
-/// fresh read of the pump.
+/// The phone's bolus flow over the scripted Mobi, which the app's build delivers to: the extended bolus the
+/// review offers (confirmed twice), and an unknown outcome cleared in the app beside a fresh read of the pump.
 @MainActor
 @Suite struct MobiBolusAppTests {
     private func connected(_ profile: ScriptedPump.Profile) async -> (Phone, AppModel) {

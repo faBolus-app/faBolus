@@ -59,7 +59,6 @@ import faBolusCore
     /// app can stop that bolus. Once it is cancelled, the Mobi is unpaired.
     @Test func aMobiIsNotUnpairedWhileABolusRuns() async throws {
         let phone = Phone(profile: .mobi())
-        phone.mock.deliversToMobi = true
         let model = await phone.launch()
         _ = await phone.until(model) { model.pump.link == .connected }
         await phone.run(model, for: 25)
