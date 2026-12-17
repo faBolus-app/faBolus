@@ -506,6 +506,10 @@ public struct PumpState: Sendable, Hashable, Codable {
     public var maxBolusUnits: Observed<Double>?
     /// The pump's alert snooze setting, on a pump whose plan reads it. Display only.
     public var alertSnooze: Observed<PumpAlertSnooze>?
+    /// Every personal profile on the pump, in its slot order (the active one first), read only while the profiles
+    /// screens are open or a profile notice comes then, on a pump whose profiles are edited from the phone. Never
+    /// read by the dose path.
+    public var personalProfiles: Observed<[PersonalProfile]>?
 
     /// - Parameter support: the models the build connects to and delivers to. One place gives it to the app
     ///   and the session alike (`PumpSession.support`), so an empty state never disagrees with the session's.
@@ -561,6 +565,7 @@ public struct PumpState: Sendable, Hashable, Codable {
         move(&pumpTime)
         move(&maxBolusUnits)
         move(&alertSnooze)
+        move(&personalProfiles)
         // Placed by the pump-clock anchor in the clock before the step, like the last bolus's times.
         if let rate = tempRate?.value, let ends = rate.endsAt {
             tempRate?.value = PumpTempRate(percent: rate.percent, endsAt: ends.addingTimeInterval(seconds))
@@ -582,7 +587,7 @@ public struct PumpState: Sendable, Hashable, Codable {
         case lastBolus, bolusCalculator, maxBasalUnitsPerHour, controlIQ, cartridge, cgmSessionActive, alerts
         case cgmHardwareInfo, cgmDisplay, statusIcons, insulinActionTimeLeft, cgmSessionTimes
         case insulinLowThresholdUnits, insulinPlus, cgmSession, pumpSettings, sleepSchedules, profile
-        case features, cartridgeGauge, tempRate, pumpTime, maxBolusUnits, alertSnooze
+        case features, cartridgeGauge, tempRate, pumpTime, maxBolusUnits, alertSnooze, personalProfiles
     }
 
     /// What the app does with this pump: its model (from the pairing) at the API version it reported, with
