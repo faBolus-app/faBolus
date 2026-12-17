@@ -10,15 +10,6 @@ public enum DeliveryLimits {
     /// Milliunits an hour: 0.2 to 15 U/hr, in steps of 0.001.
     public static let basalLimitMilliunitsRange: ClosedRange<Int> = 200...15_000
 
-    /// A max bolus typed in units, or nil when it isn't one the screen takes: a whole number from 1 to 25.
-    public static func maxBolusUnits(_ text: String) -> Int? {
-        let typed = text.trimmingCharacters(in: .whitespaces)
-        guard !typed.isEmpty, typed.count <= 3, typed.allSatisfy({ $0.isASCII && $0.isNumber }),
-            let units = Int(typed), maxBolusUnitsRange.contains(units)
-        else { return nil }
-        return units
-    }
-
     /// A basal limit typed in units an hour, as milliunits, or nil when it isn't one the screen takes: 0.2 to 15
     /// with up to three decimals, worked out on the digits so nothing is lost to floating point.
     public static func basalLimitMilliunits(_ text: String) -> Int? {

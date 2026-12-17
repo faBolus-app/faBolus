@@ -16,14 +16,6 @@ import Testing
             })
     }
 
-    @Test func theMaxBolusIsAWholeNumberOfUnitsFrom1To25() {
-        #expect(DeliveryLimits.maxBolusUnits("1") == 1)
-        #expect(DeliveryLimits.maxBolusUnits(" 25 ") == 25)
-        for text in ["0", "26", "12.5", "12,0", "", "-3", "1e1"] {
-            #expect(DeliveryLimits.maxBolusUnits(text) == nil, "\(text)")
-        }
-    }
-
     /// 0.251 U/hr is 251 mU/hr, where Tandem's app's float math would send 250.
     @Test func theBasalLimitIsTakenOnItsDigits() {
         #expect(DeliveryLimits.basalLimitMilliunits("0.2") == 200)
