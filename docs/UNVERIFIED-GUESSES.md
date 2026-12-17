@@ -1150,7 +1150,7 @@ more.
 - **Bolus settings' duration:** SetIDPSettings' u16 is read as minutes, as IDPSettings reports the duration (the
   conversion in Tandem's app is in native code). With Control-IQ on, faBolus, like Tandem's app, saves no bolus
   settings and sends a new segment the fixed target of 110 mg/dL that its screen shows; whether Tandem's app sends
-  110 there or leaves the target unset isn't certain from its code.
+  110 there or leaves the target unset isn't certain from its code. Sending 110 marked as set is the owner's decision (2026-12-17).
 - **Activating:** with Control-IQ on, only a profile with carbs on and every segment's four values set, as Tandem's
   app checks (it lets a profile with no segments through; faBolus doesn't). Neither checks a running bolus or temp
   rate: the pump answers for itself. The order of the other slots after an activation isn't known; faBolus shows
@@ -1160,6 +1160,9 @@ more.
   hours, up to 16 segments, up to 6 profiles, names of up to 16 ASCII letters, digits and single spaces, each
   unique. These are Tandem's app's limits; whether the pump enforces the same isn't known. faBolus converts typed
   values on their digits, so 0.251 U/hr is sent as 251 mU/hr, where Tandem's app sends 250.
+- **During a bolus:** no profile write goes while a bolus is followed or being prepared, nor beside another
+  profile write, as for a temp rate: activating a profile or changing the active one's basal changes delivery
+  at once. Tandem's app has no such check on record; the pump may refuse such a write itself.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+Profiles.swift`; `PersonalProfiles.swift` in
   faBolusCore; `AppModel+Profiles.swift`; the views in `ios/faBolus/Views/Settings/Profiles`.
 - **Risk:** a refusal or op-77 shows as not saved, and the read after it shows what the pump has. An unanswered
