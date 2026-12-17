@@ -20,7 +20,7 @@ public enum PumpDisconnectReason: Sendable, Hashable, Codable {
 public enum PumpLinkFailure: Sendable, Hashable, Codable {
     /// The pump rejected the pairing code.
     case pairingRejected
-    /// The pump's Bluetooth name names a model this release doesn't connect to (a Mobi).
+    /// The pump's Bluetooth name names a model this release doesn't connect to.
     case unsupportedModel(PumpModel)
     /// The pump's Bluetooth name contradicts the model stored with the pairing.
     case identityMismatch

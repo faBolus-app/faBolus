@@ -539,7 +539,7 @@ import faBolusCore
         check("disclosure", NotificationDisclosureView {})
     }
 
-    // MARK: - A Mobi, under the mock's test-only support
+    // MARK: - A Mobi
 
     /// The scripted Mobi's clock 3 minutes behind the phone's local time (the fixture's Los Angeles, in winter),
     /// in its seconds since 2008. faBolus sets it to the phone's as the link settles, so the card shows it in step.
