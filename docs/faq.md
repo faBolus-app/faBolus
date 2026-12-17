@@ -9,12 +9,15 @@
     pumpX2, the reverse-engineering controlX2 also builds on.
 
 ??? question "Which pumps work?"
-    The Tandem t:slim X2, with either the 6-digit or the 16-character pairing code. faBolus doesn't
-    connect to a Mobi.
+    The Tandem t:slim X2, with either the 6-digit or the 16-character pairing code, and the Tandem Mobi
+    (firmware API 3.8 up to below 4.0, as Tandem's Mobi app takes it). The Mobi's support is new and hasn't been
+    tested on a real Mobi yet; bolusing a Mobi from the watch or the Live Activity comes later.
 
 ??? question "Does it change my pump's settings?"
-    No. It reads them. The only commands it sends that change anything are a bolus, a cancel, the carbs
-    and glucose that go with a bolus, and clearing an alert you choose to clear.
+    No. It reads them. On a t:slim, the only commands it sends that change anything are a bolus, a cancel,
+    the carbs and glucose that go with a bolus, and clearing an alert you choose to clear. A Mobi has no
+    screen of its own, so faBolus also does there what Tandem's Mobi app does: it keeps the pump's clock on the
+    phone's time, manages the Dexcom sensor, stops and resumes insulin, and changes and fills the cartridge.
 
 ??? question "Can I use faBolus and t:connect at the same time?"
     No. The pump pairs with one app at a time, and switching needs a new code from the pump each time. See

@@ -12,6 +12,6 @@ FDA-cleared; for anything urgent about your therapy contact your healthcare prov
 
 **What did you do, and what did you expect vs. what happened?**
 
-**Your setup** (pump: t:slim X2 · iOS/Garmin version · CGM):
+**Your setup** (pump: t:slim X2 or Mobi · iOS/Garmin version · CGM):
 
 **Screenshot or on-screen error text (if any):**

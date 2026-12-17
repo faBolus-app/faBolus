@@ -153,10 +153,13 @@ struct PumpWordingTests {
 
     /// The words naming the models this build takes come from its support, and read as before.
     @Test func theBuildsModelsAreNamedAsBefore() {
-        #expect(PumpWording.connectsOnly() == "faBolus connects only to a t:slim X2.")
+        #expect(PumpWording.connectsOnly() == "faBolus connects only to a t:slim X2 or Mobi.")
         #expect(
             PumpWording.notThePairedPump() + ", so nothing was sent."
-                == "The connected pump isn't the paired t:slim X2, so nothing was sent.")
+                == "The connected pump isn't the paired pump, so nothing was sent.")
+        let tslimOnly = PumpSupport(connects: [.tslimX2], delivers: [.tslimX2])
+        #expect(PumpWording.connectsOnly(tslimOnly) == "faBolus connects only to a t:slim X2.")
+        #expect(PumpWording.notThePairedPump(tslimOnly) == "The connected pump isn't the paired t:slim X2")
         #expect(PumpWording.notConnectedYet(.mobi) == "faBolus doesn't connect to a Mobi yet.")
         #expect(PumpWording.notConnectedYet(.unknown) == nil)
         #expect(PumpWording.unsupportedModel(.mobi) == "This is a Mobi, which faBolus doesn't connect to yet.")

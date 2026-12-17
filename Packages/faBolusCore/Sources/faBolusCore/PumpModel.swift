@@ -72,13 +72,11 @@ public struct PumpSupport: Sendable, Hashable, Codable {
         }
     }
 
-    /// This build: a t:slim X2 only. A Mobi is identified, and refused. Turning the Mobi monitor on is
-    /// `connects: [.tslimX2, .mobi]` here (delivery stays `[.tslimX2]`), with TandemKit's
-    /// `LinkConfiguration.supportedModels` taking `.mobi` where the app builds its link. The remotes take
-    /// both models: a Mobi's watch flow (its words, its CGM caution, the extended bolus, clearing an unknown
-    /// outcome from the watch) is built, so the watch and the Live Activity bolus a Mobi once `delivers` has it.
+    /// This build: a t:slim X2 and a Mobi, each connected to and delivered to (the owner's decision, 2026-12-16,
+    /// taken before the Mobi's saline bench), from the phone and from the remotes: a Mobi's watch flow (its
+    /// words, its CGM caution, the extended bolus, clearing an unknown outcome from the watch) is built.
     public static let thisBuild = PumpSupport(
-        connects: [.tslimX2], delivers: [.tslimX2], remoteDelivers: [.tslimX2, .mobi])
+        connects: [.tslimX2, .mobi], delivers: [.tslimX2, .mobi], remoteDelivers: [.tslimX2, .mobi])
 
     /// The names of the models this build delivers to, for the words that name the paired pump.
     public var deliverableNames: String {
@@ -168,8 +166,8 @@ public enum PumpManagementAction: String, Sendable, Hashable, CaseIterable {
 public struct PumpCapabilities: Sendable, Hashable {
     /// This build pairs with and connects to the pump.
     public var canConnect: Bool
-    /// The app may deliver a bolus to the pump. Only a t:slim X2 can: an unknown pump or a Mobi never
-    /// receives a dose.
+    /// The app may deliver a bolus to the pump: a model the build delivers to, and for a Mobi an API version
+    /// inside Tandem's window. An unknown pump never receives a dose.
     public var canDeliverBolus: Bool
     /// The pump's smallest bolus, units.
     public var bolusMinimumUnits: Double
@@ -308,7 +306,7 @@ public struct PumpCapabilities: Sendable, Hashable {
     /// Mobi app has it.
     static let mobiAPIWindow = PumpAPIVersion(major: 3, minor: 8)..<PumpAPIVersion(major: 4, minor: 0)
 
-    /// The Mobi, as Tandem's Mobi app treats it. This build neither connects nor delivers to one.
+    /// The Mobi, as Tandem's Mobi app treats it.
     private static func mobi(
         apiVersion api: PumpAPIVersion?, features: PumpFeatures, support: PumpSupport
     ) -> PumpCapabilities {

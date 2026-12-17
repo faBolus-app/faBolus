@@ -39,9 +39,13 @@ import Testing
         #expect(!PumpSession.isTrusted(Self.identity(.tslim), pairing: nil))
     }
 
-    @Test func noMobiIsTrusted() {
-        for api in [nil, ApiVersion(major: 3, minor: 8), ApiVersion(major: 3, minor: 11)] {
-            #expect(!PumpSession.isTrusted(Self.identity(.mobi, api: api), pairing: Self.pairing(.mobi)))
+    /// The app's build takes a Mobi (the owner's decision of 2026-12-16), inside Tandem's window only.
+    @Test func aMobiIsTrustedInsideTandemsWindow() {
+        for api in [ApiVersion(major: 3, minor: 8), ApiVersion(major: 3, minor: 11)] {
+            #expect(PumpSession.isTrusted(Self.identity(.mobi, api: api), pairing: Self.pairing(.mobi)), "\(api)")
+        }
+        for api in [ApiVersion(major: 3, minor: 5), ApiVersion(major: 4, minor: 0)] {
+            #expect(!PumpSession.isTrusted(Self.identity(.mobi, api: api), pairing: Self.pairing(.mobi)), "\(api)")
         }
     }
 
@@ -53,15 +57,14 @@ import Testing
         #expect(!PumpSession.isTrusted(Self.identity(nil), pairing: Self.pairing(.unknown)))
     }
 
-    /// A stored Mobi pairing isn't connected to: nothing is sent to the pump.
-    @Test func aStoredMobiPairingIsNotConnectedTo() async throws {
+    /// A stored Mobi pairing is connected to in the app's build, the link told it's a Mobi.
+    @Test func aStoredMobiPairingIsConnectedTo() async throws {
         let rig = Rig(paired: false, record: PumpSessionRecord(pairing: Self.pairing(.mobi)))
         try PairingSecrets(store: rig.secrets).store(.jpakeResume(derivedSecret: [1, 2, 3]))
         await rig.start()
         await rig.settle()
-        #expect(!rig.transport.commands.contains(.connect(ScriptedPump.peripheralID)))
-        #expect(await rig.session.state.link != .connected)
-        #expect(await !rig.session.state.capabilities.canDeliverBolus)
+        #expect(rig.transport.commands.contains(.connect(ScriptedPump.peripheralID)))
+        #expect(rig.connection.state.target?.model == .mobi)
     }
 
     /// The link is told the model the pairing was made with.

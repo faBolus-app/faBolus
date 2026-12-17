@@ -121,7 +121,8 @@ enum TestPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
         }
     }
 
-    /// What the session connects to and delivers to: this build's, or a Mobi as well.
+    /// What the session connects to and delivers to: this build's (a t:slim and a Mobi), or a Mobi's test-only
+    /// support, the same models.
     var support: PumpSupport {
         switch self {
         case .tslim: return .thisBuild
@@ -129,12 +130,8 @@ enum TestPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
         }
     }
 
-    /// The link's configuration: TandemKit's default, which connects to a t:slim only, or with a Mobi too.
-    var linkConfiguration: LinkConfiguration {
-        var config = LinkConfiguration()
-        if self == .mobi { config.supportedModels.insert(.mobi) }
-        return config
-    }
+    /// The link's configuration, as the app builds it for the support.
+    var linkConfiguration: LinkConfiguration { PumpSession.linkConfiguration(for: support) }
 
     /// How long a connection takes to hold, and a little more: the link sends untested commands only then.
     var holdSeconds: Double {
@@ -170,7 +167,7 @@ final class Rig {
 
     /// - Parameters:
     ///   - model: the pump: a t:slim unless a suite runs over both.
-    ///   - asShipped: the app's own support and link configuration, whatever the pump: a Mobi is refused.
+    ///   - asShipped: the app's own support and link configuration, whatever the pump.
     ///   - paired: start with the scripted pump's pairing stored.
     ///   - ledger: the ledger saved before this launch.
     init(
@@ -188,7 +185,8 @@ final class Rig {
         configure(pump)
         transport = ScriptedTransport(pump: pump)
         connection = PumpConnection(
-            transport: transport, clock: clock, config: asShipped ? LinkConfiguration() : model.linkConfiguration)
+            transport: transport, clock: clock,
+            config: asShipped ? PumpSession.linkConfiguration(for: .thisBuild) : model.linkConfiguration)
         self.ledgerStore = ledgerStore ?? MemoryLedgerStore(saved)
         let clock = self.clock
         let sessionClock = SessionClock(now: { clock.date }, uptime: { clock.elapsed })
