@@ -24,17 +24,19 @@ extension PumpSession {
     /// both fields marked changed). The pump's settings are read again either way, so the screen shows what the
     /// pump holds.
     public func savePumpAlarms(_ change: PumpAlarmsChange) async -> PumpAlarmsSave {
-        guard managesPumpAlerts else { return .notSent }
-        let lowInsulin = await signedWrite(SetLowInsulinAlertRequest(insulinThreshold: change.lowInsulinUnits)) {
-            ($0 as? SetLowInsulinAlertResponse)?.status
-        }
+        guard managesPumpAlerts,
+            let lowInsulinRequest = built(
+                SetLowInsulinAlertRequest(insulinThreshold: change.lowInsulinUnits), "SetLowInsulinAlert"),
+            // Built before anything is sent, so a change TandemKit won't build sends neither.
+            let autoOffRequest = built(
+                SetAutoOffAlertRequest(
+                    enableAutoOff: change.autoOffEnabled, autoOffDuration: change.autoOffHours,
+                    bitmask: change.autoOffChanges), "SetAutoOffAlert")
+        else { return .notSent }
+        let lowInsulin = await signedWrite(lowInsulinRequest) { ($0 as? SetLowInsulinAlertResponse)?.status }
         var autoOff = PumpWriteOutcome.notSent
         if lowInsulin == .accepted {
-            // The duration is bounded by `PumpAlarmsChange`: TandemKit's encoder truncates it unchecked.
-            let request = SetAutoOffAlertRequest(
-                enableAutoOff: change.autoOffEnabled, autoOffDuration: change.autoOffHours,
-                bitmask: change.autoOffChanges)
-            autoOff = await signedWrite(request) { ($0 as? SetAutoOffAlertResponse)?.status }
+            autoOff = await signedWrite(autoOffRequest) { ($0 as? SetAutoOffAlertResponse)?.status }
         }
         readAfterAlertWrite([PumpSettingsRequest()])
         return PumpAlarmsSave(lowInsulin: lowInsulin, autoOff: autoOff)
@@ -43,10 +45,13 @@ extension PumpSession {
     /// Saves a glucose reminder (SetBGReminder), then reads the reminders again. Tandem's Mobi app reads them
     /// again only after the after-bolus one; faBolus reads after each, so the screen shows what the pump holds.
     public func saveGlucoseReminder(_ change: PumpGlucoseReminderChange) async -> PumpWriteOutcome {
-        guard managesPumpAlerts else { return .notSent }
-        let request = SetBgReminderRequest(
-            reminderType: change.kind.rawValue, enabledBGReminder: change.enabled,
-            reminderThreshold: change.thresholdMgdl, reminderMinutes: UInt32(change.minutes), bitmask: change.changes)
+        guard managesPumpAlerts,
+            let request = built(
+                SetBgReminderRequest(
+                    reminderType: change.kind.rawValue, enabledBGReminder: change.enabled,
+                    reminderThreshold: change.thresholdMgdl, reminderMinutes: UInt32(change.minutes),
+                    bitmask: change.changes), "SetBgReminder")
+        else { return .notSent }
         let outcome = await signedWrite(request) { message in
             guard let reply = message as? SetBgReminderResponse else { return nil }
             return Self.status(reply.status, cargo: reply.cargo)
@@ -58,10 +63,13 @@ extension PumpSession {
     /// Saves one of the pump's four meal-bolus reminders (SetMissedMealBolusReminder), then reads the reminders
     /// again.
     public func saveMealReminder(_ change: PumpMealReminderChange) async -> PumpWriteOutcome {
-        guard managesPumpAlerts else { return .notSent }
-        let request = SetMissedMealBolusReminderRequest(
-            reminderIndex: change.index, enabledReminder: change.enabled, startTime: change.startMinute,
-            endTime: change.endMinute, selectedDays: change.days, bitmask: change.changes)
+        guard managesPumpAlerts,
+            let request = built(
+                SetMissedMealBolusReminderRequest(
+                    reminderIndex: change.index, enabledReminder: change.enabled, startTime: change.startMinute,
+                    endTime: change.endMinute, selectedDays: change.days, bitmask: change.changes),
+                "SetMissedMealBolusReminder")
+        else { return .notSent }
         let outcome = await signedWrite(request) { message in
             guard let reply = message as? SetMissedMealBolusReminderResponse else { return nil }
             return Self.status(reply.status, cargo: reply.cargo)
@@ -73,10 +81,12 @@ extension PumpSession {
     /// Saves the site change reminder (SetSiteChangeReminder), then reads the reminders and the pump's clock
     /// again, as Tandem's Mobi app does.
     public func saveSiteReminder(_ change: PumpSiteReminderChange) async -> PumpWriteOutcome {
-        guard managesPumpAlerts else { return .notSent }
-        let request = SetSiteChangeReminderRequest(
-            enable: change.enabled, dayCount: change.days, timeOfDayMinutes: UInt32(change.minuteOfDay),
-            bitmask: change.changes)
+        guard managesPumpAlerts,
+            let request = built(
+                SetSiteChangeReminderRequest(
+                    enable: change.enabled, dayCount: change.days, timeOfDayMinutes: UInt32(change.minuteOfDay),
+                    bitmask: change.changes), "SetSiteChangeReminder")
+        else { return .notSent }
         let outcome = await signedWrite(request) { message in
             guard let reply = message as? SetSiteChangeReminderResponse else { return nil }
             return Self.status(reply.status, cargo: reply.cargo)

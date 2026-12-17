@@ -33,6 +33,16 @@ extension PumpSession {
     /// How long an unpair waits for the pump's answer before forgetting it anyway: the answer changes nothing.
     static let unpairWait: TimeInterval = 10
 
+    /// A request TandemKit builds only from values in its own ranges (nil otherwise). faBolus checks every value
+    /// first, so a nil here means faBolus's range and TandemKit's disagree: the write fails closed, nothing is sent,
+    /// and the log says which request it was.
+    func built<Request>(_ request: Request?, _ name: StaticString) -> Request? {
+        if request == nil {
+            sessionLog.error("\(String(describing: name), privacy: .public) not built from its values; not sent")
+        }
+        return request
+    }
+
     /// Sends one signed management write with the grant its own risk needs, after reading the pump's clock
     /// (a signed request is checked against it), and reads its status: 0 is the pump taking it.
     func signedWrite(
