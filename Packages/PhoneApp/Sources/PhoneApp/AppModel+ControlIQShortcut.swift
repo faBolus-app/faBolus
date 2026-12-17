@@ -28,7 +28,11 @@ extension AppModel {
             connected: pump.link == .connected, closed: controlIQActivitiesClosed, allowed: allowed)
         {
             outcome = .notSent(why)
-        } else if ControlIQShortcut.already(activity, on: on, reported: before) {
+        } else if ControlIQShortcut.already(
+            activity, on: on,
+            // Only a recent report may stand in for a write: an old one may miss a schedule or the pump ending it.
+            reported: pump.controlIQ?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)?.activity)
+        {
             outcome = .already
         } else {
             let change = await sendControlIQActivity(activity, on: on)
