@@ -602,6 +602,11 @@ import faBolusCore
         check("mobi-sleep-schedule", NavigationStack { SleepScheduleDetailView(model: model, slot: 0) })
     }
 
+    /// The Settings guide to faBolus's Exercise and Sleep actions and an Apple Watch workout automation.
+    @Test func mobiShortcutsGuide() {
+        check("mobi-shortcuts-guide", NavigationStack { ShortcutsGuideView() })
+    }
+
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.
     @Test func mobiMalfunction() async {
         let model = await SnapshotFixture.model(profile: .mobi()) { mock in

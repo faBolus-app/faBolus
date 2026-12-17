@@ -2,7 +2,8 @@ import AppIntents
 
 /// The actions Siri and Shortcuts offer without any setup, with their phrases. iOS takes at most 10, so the
 /// other read-only actions (battery, basal, Control-IQ, the pump connection, the CGM, the readings) are in
-/// the Shortcuts app without a phrase of their own.
+/// the Shortcuts app without a phrase of their own. So are the actions that start and stop Exercise and Sleep,
+/// which also keeps a write to the pump from running off a phrase nobody set up.
 struct FaBolusShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
