@@ -50,7 +50,8 @@ import Testing
     }
 
     @Test func everyMealReminderBuildsAtEveryEnd() {
-        let windows = [PumpAlertRules.mealWindowMinutesRange.lowerBound, PumpAlertRules.mealWindowMinutesRange.upperBound]
+        let window = PumpAlertRules.mealWindowMinutesRange
+        let windows = [window.lowerBound, window.upperBound]
         for index in 0..<PumpAlertRules.mealReminderCount {
             for start in [0, 1439] {
                 for minutes in windows {
@@ -113,7 +114,9 @@ import Testing
             for duration in durations {
                 for carbs in [true, false] {
                     writes.append(
-                        .create(name: longestName, firstSegment: values, insulinDurationMinutes: duration, carbEntry: carbs))
+                        .create(
+                            name: longestName, firstSegment: values, insulinDurationMinutes: duration,
+                            carbEntry: carbs))
                 }
             }
         }
