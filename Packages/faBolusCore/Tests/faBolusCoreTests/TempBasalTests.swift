@@ -72,10 +72,22 @@ import Testing
         #expect(result.percent == 120 && result.adjustment == .none)
     }
 
+    /// A percent the floor or the limit would move to exactly 100% changes nothing, so no percent fits.
+    @Test func aPercentMovedToOneHundredFitsNone() {
+        // 0.1 U/hr: anything under 100% would go below the floor.
+        let low = TempBasal.affectedSegments([segment(0, 0.1)], startMinute: 0, minutes: 60, percent: 50)
+        #expect(TempBasal.adjust(percent: 50, over: low, basalLimitUnitsPerHour: 3).adjustment == .noPercentFits)
+        // 2 U/hr under a 2 U/hr limit: anything over 100% would pass it.
+        let high = TempBasal.affectedSegments([segment(0, 2.0)], startMinute: 0, minutes: 60, percent: 150)
+        #expect(TempBasal.adjust(percent: 150, over: high, basalLimitUnitsPerHour: 2).adjustment == .noPercentFits)
+    }
+
     @Test func theWordsSayWhatThePumpAnswered() {
-        #expect(TempBasalCopy.started(percent: 50, minutes: 90) == "Temp rate of 50% started for 1 h 30 min.")
-        #expect(TempBasalCopy.notStarted(.alreadyRunning) == "A temp rate is already running.")
-        #expect(TempBasalCopy.notStarted(nil) == "The temp rate didn't start.")
-        #expect(TempBasalCopy.stopDetail(percent: 80, timeLeft: "25 min left") == "80%, 25 min left.")
+        #expect(TempBasalCopy.started(percent: 50, minutes: 90) == "Temporary basal of 50% started for 1 h 30 min.")
+        #expect(TempBasalCopy.notStarted(.alreadyRunning) == "A temporary basal is already running.")
+        #expect(TempBasalCopy.notStarted(nil) == "The temporary basal didn't start.")
+        #expect(TempBasalCopy.stopDetail(percent: 80, timeLeft: "25 min left") == "80% now, 25 min left.")
+        // The floor is faBolus following Tandem's app, not a fact stated about the pump.
+        #expect(TempBasalCopy.raised(to: 20).hasPrefix("Following Tandem's Mobi app, faBolus keeps"))
     }
 }

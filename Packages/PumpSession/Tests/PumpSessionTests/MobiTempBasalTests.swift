@@ -78,6 +78,65 @@ import Testing
         #expect((await rig.session.state.tempRate?.value ?? nil) == nil)
     }
 
+    /// Status 0 with no result byte, or one Tandem's app doesn't name, says nothing sure: unconfirmed, not
+    /// "didn't start".
+    @Test func aShortOrUnknownResultIsUnconfirmed() async {
+        let short = await heldRig { $0.tempRateReplyShort = true }
+        #expect(await start(short, percent: 120, minutes: 30) == TempBasalStart(outcome: .unconfirmed))
+        let unknown = await heldRig { $0.tempRateResult = 4 }
+        #expect(await start(unknown, percent: 120, minutes: 30) == TempBasalStart(outcome: .unconfirmed))
+    }
+
+    /// A second write while one is out isn't sent: one goes, the other comes back not sent.
+    @Test func aSecondStartWhileOneIsOutIsntSent() async {
+        let rig = await heldRig()
+        let session = rig.session
+        let outcomes = await rig.run(upTo: 30) {
+            async let first = session.setTempBasal(percent: 50, minutes: 30)
+            async let second = session.setTempBasal(percent: 60, minutes: 30)
+            return await [first.outcome, second.outcome]
+        }
+        #expect(outcomes.map { Set($0) } == [.accepted, .notSent])
+        #expect(rig.pump.arrivals(of: SetTempRateRequest.self).count == 1)
+    }
+
+    /// While an extended bolus's later part is followed an untested write would wait for hours: none is sent.
+    @Test func nothingIsSentWhileABolusIsFollowed() async {
+        let rig = Rig(model: .mobi, configure: { $0.unsupportedReads = [] })
+        await rig.startHeld()
+        let dose = ComposedDose(
+            request: DoseRequest(
+                id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 2, duration: 1800)),
+            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+            usedIncludedStaleGlucose: false, notices: [])
+        guard case .started = await rig.session.deliver(dose) else {
+            Issue.record("the extended bolus must start")
+            return
+        }
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        #expect(await start(rig, percent: 50, minutes: 30) == TempBasalStart(outcome: .notSent))
+        #expect(await stop(rig) == .notSent)
+        #expect(rig.pump.arrivals(of: SetTempRateRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: StopTempRateRequest.self).isEmpty)
+    }
+
+    /// After a write the basal's flags are read before the temp rate, so the temp rate is never judged against
+    /// the flags from before it.
+    @Test func theFlagsAreReadBeforeTheTempRate() async {
+        let rig = await heldRig()
+        _ = await start(rig, percent: 50, minutes: 90)
+        await rig.settle()
+        let arrivals = rig.pump.arrivals
+        guard let write = arrivals.lastIndex(where: { $0.opCode == SetTempRateRequest.props.opCode }) else {
+            Issue.record("no SetTempRate")
+            return
+        }
+        let after = arrivals[(write + 1)...]
+        let flags = after.firstIndex { $0.opCode == CurrentBasalStatusRequest.props.opCode }
+        let rate = after.firstIndex { $0.opCode == TempRateStatusRequest.props.opCode }
+        #expect(flags != nil && rate != nil && flags! < rate!)
+    }
+
     /// A t:slim changes its temp rate on its own screen: faBolus sends it neither write.
     @Test func aTslimIsSentNeither() async {
         let rig = await heldRig(.tslim)

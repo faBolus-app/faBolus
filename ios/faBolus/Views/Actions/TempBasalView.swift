@@ -2,16 +2,17 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// Setting and stopping a temp rate, following Tandem's Mobi app's Temp Rate screen: a percent and a duration,
-/// the profile's basal over that time, then Start; while one runs, its percent and time left, and Stop after a
-/// question. What shows is what the pump reports, read again after each write.
+/// Setting and ending a temporary basal, following Tandem's Mobi app's temp rate screen: a percent and a
+/// duration, the profile's basal over that time, then Start; while one runs, its percent and time left, and an
+/// end after a question. What shows is what the pump reports in recent reads, read again after each write; one
+/// not known from a recent read is shown marked, with Start closed.
 struct TempBasalView: View {
     @Bindable var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     @State private var percent = TempBasal.defaultPercent
     @State private var minutes = TempBasal.defaultMinutes
     @State private var note: String?
     @State private var message: String?
-    @State private var working = false
     @State private var confirmingStop = false
     @State private var stoppedHere = false
     /// The percent `applyPlan` just set, so its own change doesn't count as the user's.
@@ -19,11 +20,12 @@ struct TempBasalView: View {
 
     var body: some View {
         Form {
-            if let running = model.runningTempRate {
-                runningSection(running)
-            } else {
+            switch model.tempRateState {
+            case .running(let running): runningSection(running)
+            case .none:
                 setSection
                 stretchesSection
+            case .unknown(let last): unknownSection(last)
             }
             if let message {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
@@ -44,6 +46,15 @@ struct TempBasalView: View {
             if !stoppedHere { message = TempBasalCopy.ended }
             stoppedHere = false
         }
+        // An end that went unanswered, with a read after it showing the temp rate still on, didn't end it.
+        .onChange(of: model.tempBasalWriteSettled) { _, settled in
+            if settled, model.runningTempRate != nil { stoppedHere = false }
+        }
+        // Insulin stopped, a malfunction or the profile gone: the screen closes, as its entry does. A dropped link
+        // keeps it open, with its buttons off, so what the last write said stays shown.
+        .onChange(of: model.canOpenTempBasal) { _, open in
+            if !open, model.pump.link == .connected { dismiss() }
+        }
     }
 
     private var plan: TempBasalPlan { model.tempBasalPlan(percent: percent, minutes: minutes) }
@@ -55,7 +66,19 @@ struct TempBasalView: View {
             LabeledContent(TempBasalCopy.percent, value: "\(running.percent)%")
             if let timeLeft { Text(timeLeft).foregroundStyle(.secondary) }
             Button(TempBasalCopy.stop, role: .destructive) { confirmingStop = true }
-                .disabled(working || model.pump.link != .connected)
+                .disabled(!model.canStopTempBasal)
+        } footer: {
+            if let why = model.tempBasalWriteClosed, model.pump.link == .connected { Text(why) }
+        }
+    }
+
+    /// No recent read says whether a temp rate runs: the last one known shows marked as old, and nothing can be
+    /// started or ended until a read says.
+    private func unknownSection(_ last: PumpTempRate?) -> some View {
+        Section {
+            LabeledContent(TempBasalCopy.percent, value: TempBasalCopy.old(last?.percent))
+        } footer: {
+            Text(TempBasalCopy.notKnown)
         }
     }
 
@@ -68,9 +91,15 @@ struct TempBasalView: View {
             DurationPicker(minutes: $minutes)
                 .onChange(of: minutes) { _, _ in applyPlan(percent) }
             Button(TempBasalCopy.start) { start() }
-                .disabled(working || !plan.canStart || model.pump.link != .connected)
+                .disabled(!plan.canStart || !model.canStartTempBasal)
         } footer: {
-            if let note { Text(note) }
+            if let note {
+                Text(note)
+            } else if !plan.canStart, let planNote = plan.note {
+                Text(planNote)
+            } else if let why = model.tempBasalWriteClosed, model.pump.link == .connected {
+                Text(why)
+            }
         }
     }
 
@@ -101,24 +130,20 @@ struct TempBasalView: View {
     }
 
     private func start() {
-        working = true
         message = nil
-        Task {
-            let result = await model.startTempBasal(percent: percent, minutes: minutes)
-            message = result.message
-            working = false
-        }
+        Task { message = await model.startTempBasal(percent: percent, minutes: minutes).message }
     }
 
     private func stop() {
-        working = true
         stoppedHere = true
         Task {
             let result = await model.stopTempBasal()
             message = result.message
-            // Unconfirmed may still have stopped it: only a refusal means the temp rate goes on.
-            if !result.succeeded && result.message != TempBasalCopy.unconfirmed { stoppedHere = false }
-            working = false
+            // Unanswered may still have ended it; refused or never sent means it goes on.
+            switch result.outcome {
+            case .accepted, .unconfirmed: break
+            case .refused, .notSent: stoppedHere = false
+            }
         }
     }
 

@@ -38,7 +38,12 @@ struct ActionsView: View {
         return nil
     }
 
+    /// What the entry says: on with its percent, off, or the last one known marked as old.
     private var tempRateValue: String {
-        model.runningTempRate.map { "\(TempBasalCopy.running), \($0.percent)%" } ?? TempBasalCopy.off
+        switch model.tempRateState {
+        case .running(let rate): return "\(TempBasalCopy.running), \(rate.percent)%"
+        case .none: return TempBasalCopy.off
+        case .unknown(let last): return TempBasalCopy.old(last?.percent)
+        }
     }
 }

@@ -10,7 +10,8 @@ public enum TempBasal {
     public static let minutesRange: ClosedRange<Int> = 15...(72 * 60)
     public static let defaultPercent = 100
     public static let defaultMinutes = 15
-    /// The lowest basal the pump delivers above zero, milliunits an hour.
+    /// The lowest rate above zero any part of a temp rate may ask for, milliunits an hour: Tandem's Mobi app's
+    /// floor, kept as an owner decision (whether the pump itself takes less isn't known).
     static let lowestDeliveredMilliunits = 100
 
     /// A temp rate may be started: both values in range, and not 100 %, which would change nothing (Tandem's
@@ -77,17 +78,17 @@ public enum TempBasal {
         case none
         /// 0 %: no basal for the whole time, which the user is told.
         case zero
-        /// Raised so no covered stretch with a basal falls below the pump's lowest rate.
+        /// Raised so no covered stretch with a basal falls below the 0.1 U/hr floor Tandem's Mobi app keeps.
         case raisedToLowest
         /// Lowered so no covered stretch goes over the pump's basal limit.
         case loweredToLimit
-        /// No percent keeps every covered stretch between the lowest rate and the limit.
+        /// No percent but 100 (which changes nothing) keeps every covered stretch between the floor and the limit.
         case noPercentFits
     }
 
     /// The percent to offer for `percent` over the covered stretches' rates, and what was done to it. Tandem's
     /// Mobi app checks only the first stretch; faBolus checks every one, so no part of the temp rate asks the
-    /// pump for a rate below its lowest or above the user's basal limit.
+    /// pump for a rate below the floor or above the user's basal limit.
     public static func adjust(
         percent: Int, over stretches: [AffectedSegment], basalLimitUnitsPerHour: Double?
     ) -> (percent: Int, adjustment: Adjustment) {
@@ -103,8 +104,9 @@ public enum TempBasal {
         let floor = max(lowest, percentRange.lowerBound + 1)
         let ceiling = min(highest, percentRange.upperBound)
         if floor > ceiling { return (percent, .noPercentFits) }
-        if percent < floor { return (floor, .raisedToLowest) }
-        if percent > ceiling { return (ceiling, .loweredToLimit) }
+        // Moved to 100 %, it would change nothing, and Start stays off there: no percent fits.
+        if percent < floor { return floor == 100 ? (percent, .noPercentFits) : (floor, .raisedToLowest) }
+        if percent > ceiling { return ceiling == 100 ? (percent, .noPercentFits) : (ceiling, .loweredToLimit) }
         return (percent, .none)
     }
 }
@@ -130,49 +132,56 @@ public struct TempBasalStart: Sendable, Hashable {
 
 /// faBolus's words for a temp rate.
 public enum TempBasalCopy {
-    public static let title = "Temp Rate"
+    public static let title = "Temporary basal"
     public static let percent = "Rate"
     public static let duration = "Duration"
     public static let affected = "Basal over this time"
     public static let start = "Start"
-    public static let stop = "Stop Temp Rate"
+    public static let stop = "End temporary basal"
     public static let running = "On"
     public static let off = "Off"
+    /// Shown marked when the temp rate isn't known from a recent read.
+    public static func old(_ percent: Int?) -> String { percent.map { "\($0)% (old)" } ?? "Not known" }
 
-    public static let zero = "At 0% the pump gives no basal insulin until the temp rate ends."
+    public static let zero = "At 0% the pump gives no basal insulin until the temporary basal ends."
     public static func raised(to percent: Int) -> String {
-        "The pump's lowest basal is 0.1 U/hr, and that rate would go under it for part of this time. Set to "
-            + "\(percent)%."
+        "Following Tandem's Mobi app, faBolus keeps every part of a temporary basal at 0.1 U/hr or more, and "
+            + "that rate would go under it for part of this time. Set to \(percent)%."
     }
     public static func lowered(to percent: Int, limitUnitsPerHour: Double) -> String {
         "That rate would go over your basal limit of \(formatUnits(limitUnitsPerHour))/hr for part of "
             + "this time. Set to \(percent)%."
     }
     public static let noPercentFits =
-        "No rate keeps every part of this time between the pump's lowest basal and your basal limit. Try a "
-        + "shorter time."
+        "No rate but 100% keeps every part of this time between faBolus's 0.1 U/hr floor and your basal limit. "
+        + "Try a shorter time."
+    public static let limitNotRead = "faBolus is reading your basal limit from the pump. Start opens once it has."
     public static let needsProfile = "The pump's active profile hasn't been read yet."
-    public static let malfunction = "No temp rate while the pump reports a malfunction."
-    public static let resumeFirst = "Resume insulin to set a temp rate."
+    public static let malfunction = "No temporary basal while the pump reports a malfunction."
+    public static let resumeFirst = "Resume insulin to set a temporary basal."
+    public static let closed = "This can't be changed right now."
+    public static let waitingForPump = "Waiting for the pump to report the last change."
+    public static let bolusGoing = "Not while a bolus is being delivered."
+    public static let notKnown = "faBolus is reading the temporary basal from the pump."
 
     public static func started(percent: Int, minutes: Int) -> String {
-        "Temp rate of \(percent)% started for \(formatDuration(TimeInterval(minutes * 60)))."
+        "Temporary basal of \(percent)% started for \(formatDuration(TimeInterval(minutes * 60)))."
     }
     public static func notStarted(_ refusal: TempBasalRefusal?) -> String {
         switch refusal {
         case .invalidValues: return "The pump didn't take that rate or duration."
-        case .pumpCannotStartNow: return "The pump can't start a temp rate right now."
-        case .alreadyRunning: return "A temp rate is already running."
-        case nil: return "The temp rate didn't start."
+        case .pumpCannotStartNow: return "The pump can't start a temporary basal right now."
+        case .alreadyRunning: return "A temporary basal is already running."
+        case nil: return "The temporary basal didn't start."
         }
     }
     public static let unconfirmed = "The pump didn't answer. faBolus is reading it again to see what it's doing."
 
-    public static let stopQuestion = "Stop the temp rate?"
+    public static let stopQuestion = "End the temporary basal?"
     public static func stopDetail(percent: Int, timeLeft: String?) -> String {
-        timeLeft.map { "\(percent)%, \($0)." } ?? "\(percent)%."
+        timeLeft.map { "\(percent)% now, \($0)." } ?? "\(percent)% now."
     }
-    public static let stopped = "Temp rate stopped."
-    public static let notStopped = "The temp rate didn't stop."
-    public static let ended = "The temp rate has ended."
+    public static let stopped = "Temporary basal ended."
+    public static let notStopped = "The temporary basal didn't end."
+    public static let ended = "The temporary basal has ended."
 }

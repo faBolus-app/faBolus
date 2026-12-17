@@ -1012,18 +1012,25 @@ more.
   status 0, in the same bytes. SetTempRate's reply byte 3 is read as Tandem's Mobi app names it (0 set, 1 a value
   out of range, 2 the pump can't now, 3 one already running), from its readable code: no reply on record has a
   value other than 0, and Tandem's app never looks at it. faBolus counts a temp rate as started only on status 0
-  and result 0, and reads TempRateStatus and CurrentBasalStatus after every write either way.
+  and result 0, takes only codes 1 to 3 as refusals (status 0 with no byte 3, or another code, is unconfirmed),
+  and after every write reads CurrentBasalStatus, then TempRateStatus when its flags show a temp rate.
 - **Control-IQ on:** pumpX2 and TandemKit say the pump wants Control-IQ off for a temp rate. Tandem's Mobi app
   offers one with Control-IQ on and checks nothing, so faBolus sends it as Tandem's app does and shows the
   pump's refusal if it comes (most likely as result 2).
 - **The screen's limits:** 0–250 % in steps of 1, 15 minutes to 72 hours, never 100 %, and every covered stretch
   of the active profile kept between 0.1 U/hr and the basal limit (Tandem's app checks only the first stretch).
-  The 0.1 U/hr floor is Tandem's app's rule; whether the pump itself takes less isn't known.
+  The 0.1 U/hr floor and the 100 % refusal are Tandem's app's rules, kept as owner decisions; whether the pump
+  itself takes less than 0.1 U/hr isn't known.
+- **Over the basal limit:** what a Mobi does with a temp rate that would pass its basal limit (refuse it, most
+  likely as result 1, or deliver it capped) isn't known. faBolus never sends one: Start stays closed until a
+  basal limit read within the settings window is in, and the percent is kept under it.
+- **During a bolus:** faBolus sends neither write while a bolus goes or is followed (an extended bolus's later
+  part included), since an untested write would wait behind it for hours.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+TempBasal.swift`; `TempBasal.swift` in
   faBolusCore; `AppModel+TempBasal.swift`; `TempBasalView` and `ActionsView`.
 - **Risk:** a refusal or op-77 shows as not started, and the basal read shows what runs. An unanswered write
   shows as unconfirmed until the read says what the pump did. A pump that refuses a temp rate while suspended
   or during a bolus answers for itself (Tandem's app checks neither; faBolus closes the entry while insulin is
   stopped, as Tandem's card does).
-- **Verify:** Mobi bench (saline): a temp rate with Control-IQ off and on; one while another runs; a stop; the
-  reply's byte 3 in each case.
+- **Verify:** Mobi bench (saline): a temp rate with Control-IQ off and on; one while another runs; one that
+  would pass the basal limit; a stop; the reply's byte 3 and its length in each case.

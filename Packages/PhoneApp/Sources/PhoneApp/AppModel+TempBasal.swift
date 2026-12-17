@@ -14,10 +14,34 @@ public struct TempBasalPlan: Sendable, Hashable {
     public let canStart: Bool
 }
 
-/// How a temp rate write went, in faBolus's words.
+/// How a temp rate write went: the outcome, and faBolus's words for it.
 public struct TempBasalResult: Sendable, Hashable {
-    public let succeeded: Bool
+    public let outcome: PumpWriteOutcome
     public let message: String
+    public var succeeded: Bool { outcome == .accepted }
+
+    public init(outcome: PumpWriteOutcome, message: String) {
+        self.outcome = outcome
+        self.message = message
+    }
+}
+
+/// A temp rate write sent from the phone: when it went, and once answered, when, and when the session's
+/// read-back after it came in (nil when it didn't).
+public struct TempBasalWrite: Sendable, Hashable {
+    public let sentAt: Date
+    public var answeredAt: Date?
+    public var readBackAt: Date?
+    public var answered: Bool { answeredAt != nil }
+}
+
+/// The temp rate as the pump reports it, from reads recent enough to show as current.
+public enum TempRateState: Sendable, Hashable {
+    case running(PumpTempRate)
+    case none
+    /// Not read, read too long ago, or the basal's flags show a temp rate whose percent hasn't been read since.
+    /// `last` is the last one read, to show marked as old.
+    case unknown(last: PumpTempRate?)
 }
 
 // MARK: - Temp rate and the Actions tab
@@ -32,16 +56,75 @@ extension AppModel {
         pairing != nil && display.capabilities.managementActions.contains(.tempBasal)
     }
 
-    /// The temp rate running, as the pump last reported it.
-    public var runningTempRate: PumpTempRate? { pump.tempRate?.value ?? nil }
+    /// The temp rate from fresh reads: the basal's flags say whether one runs, and the temp rate's own read,
+    /// once those flags show one, its percent. Anything older than the status window is unknown, never current.
+    public var tempRateState: TempRateState {
+        let window = freshness.pumpStatusStaleAfter
+        let last = pump.tempRate?.value ?? nil
+        guard let basal = pump.basalDeliveryState?.valueIfFresh(within: window, now: now) else {
+            return .unknown(last: last)
+        }
+        guard case .tempRate = basal else { return .none }
+        guard let read = pump.tempRate?.valueIfFresh(within: window, now: now), let rate = read else {
+            return .unknown(last: last)
+        }
+        return .running(rate)
+    }
+
+    /// The temp rate running, from fresh reads; nil when none runs or it isn't known.
+    public var runningTempRate: PumpTempRate? {
+        if case .running(let rate) = tempRateState { return rate }
+        return nil
+    }
+
+    /// The last temp rate write is answered and a read after it shows what the pump runs: the session's own
+    /// read-back once this copy of the state has caught up with it, or else a later read.
+    public var tempBasalWriteSettled: Bool {
+        guard let write = tempBasalWrite else { return true }
+        guard let answeredAt = write.answeredAt, let basal = pump.basalDeliveryState else { return false }
+        func after(_ received: Date?) -> Bool {
+            guard let received else { return false }
+            return write.readBackAt.map { received >= $0 } ?? (received > answeredAt)
+        }
+        guard after(basal.receivedAt) else { return false }
+        switch tempRateState {
+        case .unknown: return false
+        case .none: return true
+        case .running: return after(pump.tempRate?.receivedAt)
+        }
+    }
+
+    /// A bolus is going or may be: an untested write waits behind it, so a temp rate pressed now could reach the
+    /// pump hours later.
+    var bolusHoldsTempBasal: Bool {
+        if case .inProgress = display.bolusState?.value { return true }
+        if latestOutcome?.outcome.isInFlight == true { return true }
+        return !cancellableBoluses.isEmpty
+    }
+
+    private var pumpMalfunctioning: Bool { (pump.alerts?.value ?? []).contains(where: \.isMalfunction) }
 
     /// The Temp Rate entry may be opened, as Tandem's Mobi app enables its card: connected, no malfunction, the
     /// active profile read, and insulin running or a temp rate already on (to stop it).
     public var canOpenTempBasal: Bool {
-        offersTempBasal && pump.link == .connected && pump.profile != nil
-            && !(pump.alerts?.value ?? []).contains(where: \.isMalfunction)
+        offersTempBasal && pump.link == .connected && pump.profile != nil && !pumpMalfunctioning
             && (!insulinStopped || runningTempRate != nil)
     }
+
+    /// Why a temp rate can't be started or stopped now, with the screen open; nil when it can.
+    public var tempBasalWriteClosed: String? {
+        if !canOpenTempBasal { return TempBasalCopy.closed }
+        if !tempBasalWriteSettled { return TempBasalCopy.waitingForPump }
+        if bolusHoldsTempBasal { return TempBasalCopy.bolusGoing }
+        if case .unknown = tempRateState { return TempBasalCopy.notKnown }
+        return nil
+    }
+
+    /// Start may be pressed: the screen's checks pass and no temp rate runs.
+    public var canStartTempBasal: Bool { tempBasalWriteClosed == nil && tempRateState == .none && !insulinStopped }
+
+    /// Stop may be pressed: the screen's checks pass and a temp rate runs.
+    public var canStopTempBasal: Bool { tempBasalWriteClosed == nil && runningTempRate != nil }
 
     /// The plan for a temp rate of `percent` for `minutes` from now: the active profile's stretches it covers,
     /// by the pump's clock (the phone's local time until the pump's is read), and the percent kept between the
@@ -53,7 +136,8 @@ extension AppModel {
                 canStart: false)
         }
         let start = pumpDisplay(now: now).pumpMinuteOfDay ?? phoneMinuteOfDay
-        // A limit read too long ago isn't trusted to cap the percent; the pump enforces its own.
+        // A limit read too long ago isn't trusted: Start waits for a fresh one rather than send a percent nothing
+        // checked against it.
         let limit = pump.maxBasalUnitsPerHour?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
         let asked = TempBasal.affectedSegments(profile.segments, startMinute: start, minutes: minutes, percent: percent)
         let adjusted = TempBasal.adjust(percent: percent, over: asked, basalLimitUnitsPerHour: limit)
@@ -62,6 +146,11 @@ extension AppModel {
             ? asked
             : TempBasal.affectedSegments(
                 profile.segments, startMinute: start, minutes: minutes, percent: adjusted.percent)
+        guard limit != nil else {
+            return TempBasalPlan(
+                percent: percent, minutes: minutes, adjustment: .none, stretches: asked,
+                note: TempBasalCopy.limitNotRead, canStart: false)
+        }
         let note: String? =
             switch adjusted.adjustment {
             case .none: nil
@@ -82,36 +171,60 @@ extension AppModel {
         return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }
 
-    /// Starts a temp rate, only one the plan keeps as asked (the screen shows a changed percent before Start).
+    /// Starts a temp rate, only one the plan keeps as asked (the screen shows a changed percent before Start), and
+    /// only while the screen's checks pass on the state as it is now.
     public func startTempBasal(percent: Int, minutes: Int) async -> TempBasalResult {
+        guard canStartTempBasal else {
+            return TempBasalResult(outcome: .notSent, message: tempBasalWriteClosed ?? TempBasalCopy.notStarted(nil))
+        }
         let plan = tempBasalPlan(percent: percent, minutes: minutes)
         // The time covered may have moved on since the screen drew it: say why rather than refuse silently.
         guard plan.canStart, plan.percent == percent else {
-            return TempBasalResult(succeeded: false, message: plan.note ?? TempBasalCopy.notStarted(nil))
+            return TempBasalResult(outcome: .notSent, message: plan.note ?? TempBasalCopy.notStarted(nil))
         }
         guard AccessPolicy.evaluate(.setTempBasal, surface: .phoneUI, context: access).allowed else {
-            return TempBasalResult(succeeded: false, message: TempBasalCopy.notStarted(nil))
+            return TempBasalResult(outcome: .notSent, message: TempBasalCopy.notStarted(nil))
         }
+        let sentAt = now
+        tempBasalWrite = TempBasalWrite(sentAt: sentAt)
         let start = await session.setTempBasal(percent: percent, minutes: minutes)
+        await settleTempBasalWrite(sentAt: sentAt, outcome: start.outcome)
         switch start.outcome {
         case .accepted:
             return TempBasalResult(
-                succeeded: true, message: TempBasalCopy.started(percent: percent, minutes: minutes))
-        case .unconfirmed: return TempBasalResult(succeeded: false, message: TempBasalCopy.unconfirmed)
+                outcome: .accepted, message: TempBasalCopy.started(percent: percent, minutes: minutes))
+        case .unconfirmed: return TempBasalResult(outcome: .unconfirmed, message: TempBasalCopy.unconfirmed)
         case .refused, .notSent:
-            return TempBasalResult(succeeded: false, message: TempBasalCopy.notStarted(start.refusal))
+            return TempBasalResult(outcome: start.outcome, message: TempBasalCopy.notStarted(start.refusal))
         }
     }
 
-    /// Stops the running temp rate.
+    /// Stops the running temp rate, only while the screen's checks pass on the state as it is now.
     public func stopTempBasal() async -> TempBasalResult {
-        guard AccessPolicy.evaluate(.stopTempBasal, surface: .phoneUI, context: access).allowed else {
-            return TempBasalResult(succeeded: false, message: TempBasalCopy.notStopped)
+        guard canStopTempBasal,
+            AccessPolicy.evaluate(.stopTempBasal, surface: .phoneUI, context: access).allowed
+        else { return TempBasalResult(outcome: .notSent, message: tempBasalWriteClosed ?? TempBasalCopy.notStopped) }
+        let sentAt = now
+        tempBasalWrite = TempBasalWrite(sentAt: sentAt)
+        let outcome = await session.stopTempBasal()
+        await settleTempBasalWrite(sentAt: sentAt, outcome: outcome)
+        switch outcome {
+        case .accepted: return TempBasalResult(outcome: .accepted, message: TempBasalCopy.stopped)
+        case .unconfirmed: return TempBasalResult(outcome: .unconfirmed, message: TempBasalCopy.unconfirmed)
+        case .refused, .notSent: return TempBasalResult(outcome: outcome, message: TempBasalCopy.notStopped)
         }
-        switch await session.stopTempBasal() {
-        case .accepted: return TempBasalResult(succeeded: true, message: TempBasalCopy.stopped)
-        case .unconfirmed: return TempBasalResult(succeeded: false, message: TempBasalCopy.unconfirmed)
-        case .refused, .notSent: return TempBasalResult(succeeded: false, message: TempBasalCopy.notStopped)
+    }
+
+    /// A write that reached the pump, or may have, holds the next one until a read after it; one that surely
+    /// didn't (refused, or never sent) holds nothing.
+    private func settleTempBasalWrite(sentAt: Date, outcome: PumpWriteOutcome) async {
+        let readBackAt = await session.tempRateReadBackAt
+        guard tempBasalWrite?.sentAt == sentAt else { return }
+        switch outcome {
+        case .accepted, .unconfirmed:
+            tempBasalWrite?.answeredAt = now
+            tempBasalWrite?.readBackAt = readBackAt
+        case .refused, .notSent: tempBasalWrite = nil
         }
     }
 }
