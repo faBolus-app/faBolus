@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+@testable import faBolusCore
+
+/// The Temp Rate screen's rules: the ranges Tandem's Mobi app offers, the stretches of the profile a temp rate
+/// covers, and the percent kept between the pump's lowest basal and the basal limit over all of them.
+@Suite struct TempBasalTests {
+    private func segment(_ minute: Int, _ basal: Double?) -> InsulinDeliveryProfile.Segment {
+        .init(startMinute: minute, basalUnitsPerHour: basal, carbRatio: nil, targetMgdl: nil, insulinSensitivity: nil)
+    }
+
+    @Test func startNeedsAChangeInsideTheRanges() {
+        #expect(TempBasal.canStart(percent: 0, minutes: 15))
+        #expect(TempBasal.canStart(percent: 250, minutes: 72 * 60))
+        #expect(!TempBasal.canStart(percent: 100, minutes: 60))
+        #expect(!TempBasal.canStart(percent: 251, minutes: 60))
+        #expect(!TempBasal.canStart(percent: 50, minutes: 14))
+        #expect(!TempBasal.canStart(percent: 50, minutes: 72 * 60 + 1))
+        #expect(TempBasal.defaultPercent == 100 && TempBasal.defaultMinutes == 15)
+    }
+
+    @Test func theStretchesFollowTheSegmentsAcrossMidnight() {
+        let profile = [segment(0, 0.8), segment(6 * 60, 1.2), segment(22 * 60, 0.5)]
+        // 9 PM for 10 hours: the rest of the 6 AM segment, the 10 PM one through midnight, then tomorrow's first
+        // two.
+        let stretches = TempBasal.affectedSegments(profile, startMinute: 21 * 60, minutes: 10 * 60, percent: 50)
+        #expect(
+            stretches.map { [$0.day, $0.startMinute, $0.endMinute] } == [
+                [0, 21 * 60, 22 * 60], [0, 22 * 60, 1440], [1, 0, 6 * 60], [1, 6 * 60, 7 * 60]
+            ])
+        #expect(stretches.map(\.adjustedUnitsPerHour) == [0.6, 0.25, 0.4, 0.6])
+    }
+
+    @Test func aProfileWithoutAMidnightSegmentRunsItsLastOneUntilItsFirst() {
+        let profile = [segment(8 * 60, 1.0), segment(20 * 60, 2.0)]
+        let stretches = TempBasal.affectedSegments(profile, startMinute: 7 * 60, minutes: 120, percent: 100)
+        #expect(stretches.map(\.basalUnitsPerHour) == [2.0, 1.0])
+        #expect(stretches.map(\.startMinute) == [7 * 60, 8 * 60])
+    }
+
+    @Test func zeroIsKeptAndTold() {
+        let stretches = TempBasal.affectedSegments([segment(0, 1.0)], startMinute: 0, minutes: 60, percent: 0)
+        #expect(TempBasal.adjust(percent: 0, over: stretches, basalLimitUnitsPerHour: 3).adjustment == .zero)
+    }
+
+    /// Every covered stretch counts, not only the first, as Tandem's app checks it.
+    @Test func everyStretchIsKeptAboveThePumpsLowest() {
+        let profile = [segment(0, 2.0), segment(60, 0.2)]
+        let stretches = TempBasal.affectedSegments(profile, startMinute: 0, minutes: 120, percent: 10)
+        let result = TempBasal.adjust(percent: 10, over: stretches, basalLimitUnitsPerHour: 15)
+        #expect(result.percent == 50 && result.adjustment == .raisedToLowest)
+    }
+
+    @Test func everyStretchIsKeptUnderTheBasalLimit() {
+        let profile = [segment(0, 1.0), segment(60, 2.0)]
+        let stretches = TempBasal.affectedSegments(profile, startMinute: 0, minutes: 120, percent: 250)
+        let result = TempBasal.adjust(percent: 250, over: stretches, basalLimitUnitsPerHour: 3)
+        #expect(result.percent == 150 && result.adjustment == .loweredToLimit)
+    }
+
+    @Test func noPercentFitsIsSaid() {
+        let profile = [segment(0, 0.15), segment(60, 3.0)]
+        let stretches = TempBasal.affectedSegments(profile, startMinute: 0, minutes: 120, percent: 50)
+        // 0.15 needs at least 67 %; 3.0 under a 1.5 limit needs at most 50 %.
+        #expect(
+            TempBasal.adjust(percent: 50, over: stretches, basalLimitUnitsPerHour: 1.5).adjustment == .noPercentFits)
+    }
+
+    @Test func aRateThatFitsIsLeftAlone() {
+        let stretches = TempBasal.affectedSegments([segment(0, 1.0)], startMinute: 0, minutes: 60, percent: 120)
+        let result = TempBasal.adjust(percent: 120, over: stretches, basalLimitUnitsPerHour: nil)
+        #expect(result.percent == 120 && result.adjustment == .none)
+    }
+
+    @Test func theWordsSayWhatThePumpAnswered() {
+        #expect(TempBasalCopy.started(percent: 50, minutes: 90) == "Temp rate of 50% started for 1 h 30 min.")
+        #expect(TempBasalCopy.notStarted(.alreadyRunning) == "A temp rate is already running.")
+        #expect(TempBasalCopy.notStarted(nil) == "The temp rate didn't start.")
+        #expect(TempBasalCopy.stopDetail(percent: 80, timeLeft: "25 min left") == "80%, 25 min left.")
+    }
+}

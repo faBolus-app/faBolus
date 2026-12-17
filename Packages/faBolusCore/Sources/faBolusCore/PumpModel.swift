@@ -155,6 +155,8 @@ public enum PumpManagementAction: String, Sendable, Hashable, CaseIterable {
     case unpairOnPump
     /// A button that makes the pump beep and vibrate so the user can find it.
     case findMyPump
+    /// A temp rate set and stopped from the phone.
+    case tempBasal
 }
 
 /// What the app does with the connected pump. One value, derived from the model, its API version and its
@@ -329,9 +331,12 @@ public struct PumpCapabilities: Sendable, Hashable {
             // No screen: its alarms repeat until acknowledged and may sound through silent mode.
             // Unpairing tells the pump, and Find My Pump shows on every Mobi, as in Tandem's Mobi app (which
             // reads no feature bit for it). Its clock, its Dexcom sensor, stopping and resuming insulin and its
-            // cartridge are managed from the phone: it has no screen to do any of them on.
+            // cartridge are managed from the phone: it has no screen to do any of them on. So is a temp rate, as
+            // Tandem's Mobi app sets one from its Actions screen.
             controls: .phoneIsDisplay, maxAlertEscalation: .critical,
-            managementActions: [.unpairOnPump, .findMyPump, .setClock, .cgmSession, .suspendResume, .cartridgeChange],
+            managementActions: [
+                .unpairOnPump, .findMyPump, .setClock, .cgmSession, .suspendResume, .cartridgeChange, .tempBasal
+            ],
             readPlan: .mobi,
             // A Mobi cartridge holds 200 U (the owner's figure; no Tandem document we have states it).
             cartridgeFullScaleUnits: 200, checksRecallList: true, unknownOutcome: .pumpRecordsThenClearInApp,

@@ -1,0 +1,44 @@
+import PhoneApp
+import SwiftUI
+import faBolusCore
+
+/// The Actions tab, for a pump with no screen of its own, as Tandem's Mobi app has one: stopping and resuming
+/// insulin, loading a cartridge, and a temp rate. A t:slim does these on its own screen and gets no tab.
+struct ActionsView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if model.managesInsulin { InsulinSection(model: model) }
+                if model.offersTempBasal {
+                    Section {
+                        NavigationLink {
+                            TempBasalView(model: model)
+                        } label: {
+                            LabeledContent(TempBasalCopy.title, value: tempRateValue)
+                        }
+                        .disabled(!model.canOpenTempBasal)
+                    } footer: {
+                        if model.pump.link == .connected, !model.canOpenTempBasal, let why = tempRateClosed {
+                            Text(why)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Actions")
+        }
+    }
+
+    /// Why the Temp Rate entry is closed while connected.
+    private var tempRateClosed: String? {
+        if model.pump.profile == nil { return TempBasalCopy.needsProfile }
+        if (model.pump.alerts?.value ?? []).contains(where: \.isMalfunction) { return TempBasalCopy.malfunction }
+        if model.insulinStopped { return TempBasalCopy.resumeFirst }
+        return nil
+    }
+
+    private var tempRateValue: String {
+        model.runningTempRate.map { "\(TempBasalCopy.running), \($0.percent)%" } ?? TempBasalCopy.off
+    }
+}
