@@ -42,75 +42,68 @@ public enum DexcomSensorEntry {
             && !invalidG7PairingCodes.contains(text)
     }
 
-    /// The 240 pairing codes Tandem's Mobi app refuses (its `getInvalidPairingCodes`), each of the digits 0, 6,
-    /// 8 and 9 only.
-    public static let invalidG7PairingCodes: Set<String> = [
-        "0006", "0008", "0009", "0060", "0066", "0068", "0069", "0080", "0086", "0088", "0089", "0090",
-        "0096", "0098", "0099", "0600", "0606", "0608", "0609", "0660", "0666", "0668", "0669", "0680",
-        "0686", "0688", "0689", "0696", "0698", "0699", "0800", "0806", "0808", "0809", "0860", "0866",
-        "0868", "0869", "0886", "0888", "0889", "0890", "0896", "0898", "0899", "0900", "0906", "0908",
-        "0909", "0966", "0968", "0969", "0980", "0986", "0988", "0989", "0990", "0996", "0998", "0999",
-        "6000", "6006", "6008", "6060", "6066", "6068", "6069", "6080", "6086", "6088", "6089", "6090",
-        "6096", "6098", "6099", "6600", "6606", "6608", "6609", "6660", "6666", "6668", "6669", "6680",
-        "6686", "6688", "6689", "6690", "6696", "6698", "6800", "6806", "6808", "6809", "6860", "6866",
-        "6868", "6869", "6880", "6886", "6888", "6890", "6896", "6898", "6899", "6900", "6906", "6908",
-        "6909", "6960", "6966", "6968", "6980", "6986", "6988", "6989", "6990", "6996", "6998", "6999",
-        "8000", "8006", "8009", "8060", "8066", "8068", "8069", "8080", "8086", "8088", "8089", "8090",
-        "8096", "8098", "8099", "8600", "8606", "8608", "8609", "8660", "8666", "8668", "8669", "8680",
-        "8686", "8688", "8689", "8690", "8696", "8699", "8800", "8806", "8808", "8809", "8860", "8866",
-        "8868", "8869", "8880", "8886", "8889", "8890", "8896", "8898", "8899", "8900", "8906", "8908",
-        "8909", "8960", "8966", "8969", "8980", "8986", "8988", "8989", "8990", "8996", "8998", "8999",
-        "9000", "9008", "9009", "9060", "9066", "9068", "9069", "9080", "9086", "9088", "9089", "9090",
-        "9096", "9098", "9099", "9600", "9606", "9608", "9609", "9660", "9666", "9668", "9669", "9680",
-        "9686", "9688", "9689", "9690", "9698", "9699", "9800", "9806", "9808", "9809", "9860", "9866",
-        "9868", "9869", "9880", "9888", "9889", "9890", "9896", "9898", "9899", "9900", "9906", "9908",
-        "9909", "9960", "9968", "9969", "9980", "9986", "9988", "9989", "9990", "9996", "9998", "9999"
-    ]
+    /// The pairing codes refused because they read as a different code upside down, so a code on an applicator
+    /// held the wrong way up can't be mistaken for another: four digits drawn only from 0, 6, 8 and 9 (the digits
+    /// that read as digits when turned over: 6 and 9 swap) that aren't the same turned over. All 240 of them,
+    /// which is the set Tandem's Mobi app refuses.
+    public static let invalidG7PairingCodes: Set<String> = {
+        let turned: [Character: Character] = ["0": "0", "6": "9", "8": "8", "9": "6"]
+        let digits = Array(turned.keys)
+        var codes = Set<String>()
+        for a in digits {
+            for b in digits {
+                for c in digits {
+                    for d in digits {
+                        let code = [a, b, c, d]
+                        let upsideDown = code.reversed().compactMap { turned[$0] }
+                        if code != upsideDown { codes.insert(String(code)) }
+                    }
+                }
+            }
+        }
+        return codes
+    }()
 }
 
-/// The words for managing a Dexcom sensor from the phone, Tandem's Mobi app's.
+/// The words for managing a Dexcom sensor from the phone: what Tandem's Mobi app says, in faBolus's own words.
 public enum DexcomCopy {
     public static let transmitterTitle = "Transmitter ID"
-    public static let transmitterVerify = "Verify Transmitter ID"
-    public static let transmitterMismatch =
-        "The Transmitter IDs you entered don't match. Please re-enter and try again."
-    public static let transmitterSaved = "Transmitter ID saved."
-    public static let transmitterNotSaved = "Unable to save transmitter ID"
+    public static let transmitterVerify = "Transmitter ID again"
+    public static let transmitterMismatch = "The two transmitter IDs are different. Type them again."
+    public static let transmitterSaved = "The pump has the new transmitter ID."
+    public static let transmitterNotSaved = "The pump didn't save the transmitter ID"
 
-    public static let startTitle = "Start Sensor"
+    public static let startTitle = "Start a G6 sensor"
     public static let sensorCodeInfo =
-        "If you have a Sensor Code, enter it now.\n\nIf you do not have a Sensor Code, or have already started your "
-        + "CGM session on a Dexcom app, tap “Skip”."
-    public static let sensorCodeHint = "Sensor Code"
-    public static let sensorCodeInvalid =
-        "The Sensor Code you have entered is not valid. Please enter a valid Sensor Code."
+        "Type the sensor code if you have one.\n\nIf there's no code, or a Dexcom app already started this sensor, "
+        + "tap “Skip”."
+    public static let sensorCodeHint = "Sensor code"
+    public static let sensorCodeInvalid = "That isn't a valid sensor code. Check it and type it again."
     public static let readyToStart =
-        "You are ready to start your CGM session. New sensor readings will display on your dashboard."
-    public static let started = "Sensor session started."
-    public static let unableToStartTitle = "Unable to Start Sensor"
+        "The pump is ready to start the sensor. Its readings show on the dashboard once they come in."
+    public static let started = "The sensor has started."
+    public static let unableToStartTitle = "The sensor didn't start"
     public static let unableToStart =
-        "To connect the CGM sensor, mobile connection to the pump must be turned on. Make sure you are in range and "
-        + "Bluetooth is on."
+        "The pump has to be connected to this phone to start a sensor. Keep the phone near the pump, with "
+        + "Bluetooth on."
 
-    public static let stopTitle = "Stop Sensor"
+    public static let stopTitle = "Stop the sensor"
     public static let stopConfirm =
-        "This will stop your CGM session. Once stopped, you cannot restart the sensor.\n\nPast sensor readings will "
-        + "remain on the Dashboard.\n\nStop Sensor?"
-    public static let stopConfirmAgain = "Are you sure? You cannot restart the sensor once it is stopped."
-    public static let stopped = "Sensor session stopped."
-    public static let notStopped = "Unable to stop sensor session."
+        "Stopping ends this sensor's session, and it can't be started again.\n\nReadings already taken stay on the "
+        + "dashboard.\n\nStop the sensor?"
+    public static let stopConfirmAgain = "Stop it for good? A stopped sensor can't be restarted."
+    public static let stopped = "The sensor has stopped."
+    public static let notStopped = "The pump didn't stop the sensor."
 
-    public static let g7Title = "Start G7 Pairing"
-    public static let g7Info =
-        "Find and enter the 4-digit pairing code on the applicator you used to insert the G7 sensor"
-    public static let g7Code = "Pairing Code"
-    public static let g7Verify = "Verify Pairing Code"
-    public static let g7Invalid = "The Pairing Code you have entered is not valid. Please enter a valid Pairing Code."
-    public static let g7Pairing = "Pairing pump with sensor"
-    public static let g7Paired = "Dexcom G7 CGM Paired"
-    public static let g7NotStartedTitle = "Sensor Session Not Started"
-    public static let g7NotStarted =
-        "Your sensor has been activated but there was a problem connecting the pump to the sensor."
-    public static let timeOutTitle = "Time Out"
-    public static let timeOut = "An error has occurred due to unstable Bluetooth connection."
+    public static let g7Title = "Pair a G7 sensor"
+    public static let g7Info = "Type the 4-digit pairing code printed on the applicator of the G7 sensor you put on."
+    public static let g7Code = "Pairing code"
+    public static let g7Verify = "Pairing code again"
+    public static let g7Invalid = "That isn't a valid pairing code. Check it and type it again."
+    public static let g7Pairing = "Connecting the pump to the sensor…"
+    public static let g7Paired = "The pump is paired with the G7 sensor."
+    public static let g7NotStartedTitle = "The sensor session didn't start"
+    public static let g7NotStarted = "The sensor is on, but the pump couldn't connect to it."
+    public static let timeOutTitle = "No answer"
+    public static let timeOut = "The Bluetooth connection failed before the pump answered."
 }

@@ -92,5 +92,8 @@ import Testing
         #expect(!DexcomSensorEntry.isG7PairingCode("6666"))
         #expect(!DexcomSensorEntry.isG7PairingCode("123"))
         #expect(DexcomSensorEntry.invalidG7PairingCodes.allSatisfy { $0.allSatisfy("0689".contains) })
+        // A code that reads the same upside down can't be mistaken for another, so it is taken.
+        #expect(DexcomSensorEntry.isG7PairingCode("0690") && DexcomSensorEntry.isG7PairingCode("8888"))
+        #expect(!DexcomSensorEntry.isG7PairingCode("0686"))
     }
 }

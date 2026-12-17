@@ -6,7 +6,7 @@ import faBolusCore
 
 @testable import PhoneApp
 
-/// A Mobi's Dexcom sensor through the app, in Tandem's Mobi app's words. A t:slim's is never offered.
+/// A Mobi's Dexcom sensor through the app. A t:slim's is never offered.
 @MainActor
 @Suite struct MobiDexcomAppTests {
     func connected(_ profile: ScriptedPump.Profile, configure: (ScriptedPump) -> Void = { _ in }) async
