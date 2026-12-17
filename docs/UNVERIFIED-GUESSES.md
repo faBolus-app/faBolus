@@ -1384,3 +1384,36 @@ more.
   250 with a 2-hour repeat read back as 250 and 120; the out-of-range alert turned off and on; a held 90-minute
   repeat left as it is when only the switch changes; a held 90 written with 60 in the repeat field and bit 0x04
   clear, then read back (90 if the pump ignores the field, 60 if not); an empty reply.
+
+## 80. The delivery limits set on a Mobi from the phone
+
+- **The guess:** a Mobi takes SetMaxBasalLimit (op 136: milliunits an hour, u32) and SetMaxBolusLimit (op 134:
+  milliunits, u16) from faBolus as it takes them from Tandem's Mobi app, in the same bytes. Captures show Tandem's
+  app sending each with a status-0 reply. Neither reply has a result field, so faBolus counts a write done on
+  status 0 alone, and reads BasalLimitSettings or GlobalMaxBolusSettings after it either way, as Tandem's app
+  does, and shows the value that read reports.
+- **The order:** the basal limit goes first and the max bolus only once the pump has taken it, as Tandem's app
+  sends them; faBolus also holds the max bolus back after an unanswered basal limit. When the basal limit is taken
+  and the max bolus isn't, faBolus says so (Tandem's app shows only a failure).
+- **The floor:** no basal limit below the highest basal of any segment of any profile is sent, as Tandem's app
+  checks. faBolus reads every profile again just before sending, where Tandem's app uses the profiles it last
+  streamed; a read that doesn't come back whole sends nothing, and a profile segment with no basal counts for
+  nothing. Whether the pump itself refuses a limit below a profile's rate isn't known; the scripted pump takes it.
+- **Values:** a max bolus of 1 to 25 whole units, and a basal limit of 0.2 to 15 U/hr to three decimals, as
+  Tandem's app offers them. Whether the pump takes other values (a max bolus with a fraction, a basal limit
+  below 0.2) isn't known; TandemKit's floor for the basal limit is Tandem's app's 0.2, below pumpX2's 1.0. faBolus
+  converts a typed limit on its digits, so 0.251 U/hr is sent as 251, where Tandem's app sends 250. A pump max
+  bolus that isn't a whole number of units shows unpicked, and none is sent until the user picks one.
+- **The calculator's max bolus:** faBolus reads the calculator's settings again after a max bolus write, taking
+  them to carry the same max bolus (on the scripted pump they do). A dose reads them fresh in any case.
+- **A short reply:** BasalLimitSettings is now read only from a whole reply with a limit above 0; a short one read
+  as a 0 limit before.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+DeliveryLimits.swift`; `DeliveryLimits.swift`
+  in faBolusCore; `AppModel+DeliveryLimits.swift`; `DeliveryLimitsView` and `PumpSettingsReadOnlyView`.
+- **Risk:** a refusal or op-77 shows as not saved, and the read after it shows what the pump has. An unanswered
+  write shows as unconfirmed until the read says what the pump has. Both limits bound every later bolus and basal
+  rate, so both go through the read-only switch. The Mobi's 25 U ceiling here is the pump's own setting's range,
+  the same number as the Mobi bolus maximum faBolus already follows.
+- **Verify:** Mobi bench (saline): each limit alone and both together; a basal limit below 1.0 U/hr; a basal limit
+  below a profile's rate sent anyway from a test build, to see whether the pump refuses it; the calculator
+  settings' max bolus after a max bolus write.
