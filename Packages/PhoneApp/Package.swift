@@ -28,7 +28,7 @@ let package = Package(
         .package(path: "../HueLights"),
         .package(path: "../MealDetection"),
         .package(
-            url: "https://github.com/faBolus-app/TandemKit.git", revision: "4385d5ad5e82a17ce3821d9c304cae2078e75dfe")
+            url: "https://github.com/faBolus-app/TandemKit.git", revision: "559b765942bc89e8fec12a21c5f340f43be3bd50")
     ],
     targets: [
         .target(name: "StatusContent", dependencies: ["faBolusCore"]),
