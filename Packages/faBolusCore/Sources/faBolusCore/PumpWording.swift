@@ -374,6 +374,12 @@ public struct PumpWording: Sendable, Hashable {
                 + "pump is paired again. faBolus removes the pairing and the logbook.")
     }
 
+    /// Why a pump with no screen isn't unpaired while a bolus is in flight: only this app can stop it.
+    public var forgetRefusal: String {
+        "A bolus is being delivered. Cancel it or wait for it to finish before unpairing the pump: only faBolus "
+            + "can stop it."
+    }
+
     /// The second question Tandem's Mobi app asks before unpairing, or nil where the first is the only one.
     public var forgetSecondQuestion: (title: String, body: String, confirm: String)? {
         ownScreen

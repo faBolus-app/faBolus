@@ -55,6 +55,40 @@ import faBolusCore
         #expect(model.pairing == nil)
     }
 
+    /// While an extended bolus's later part runs, which blocks no bolus all now, a Mobi isn't unpaired: only the
+    /// app can stop that bolus. Once it is cancelled, the Mobi is unpaired.
+    @Test func aMobiIsNotUnpairedWhileABolusRuns() async throws {
+        let phone = Phone(profile: .mobi())
+        phone.mock.deliversToMobi = true
+        let model = await phone.launch()
+        _ = await phone.until(model) { model.pump.link == .connected }
+        await phone.run(model, for: 25)
+        let flow = BolusFlow(model: model)
+        flow.mode = .units
+        flow.unitsTyped("2")
+        await phone.driving(model) { await flow.confirm() }
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.run(model, for: phone.mock.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        #expect(phone.mock.pump.activeExtended != nil && phone.mock.pump.activeBolus == nil)
+        await model.refreshBolusBlock()
+        #expect(model.bolusBlock == nil, "the later part blocks no bolus all now")
+
+        #expect(await model.forgetPump() == model.pumpWording.forgetRefusal)
+        #expect(model.pairing != nil)
+        #expect(!phone.mock.pump.toldToUnpair)
+
+        let extended = try #require(model.cancellableBoluses.first)
+        #expect(await model.cancelBolus(bolusId: extended.bolusId) == .cancelled)
+        await phone.run(model, for: 30, step: 1)
+        var refusal: String? = "not run"
+        await phone.driving(model) { refusal = await model.forgetPump() }
+        #expect(refusal == nil)
+        #expect(phone.mock.pump.toldToUnpair)
+        #expect(model.pairing == nil)
+        await model.shutdown()
+    }
+
     /// A t:slim offers no Find My Pump, and forgetting it sends nothing.
     @Test func aTslimHasNeither() async {
         let (phone, model) = await connected(.tslimX2())

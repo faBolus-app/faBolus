@@ -6,8 +6,8 @@ import faBolusCore
 extension PumpSession {
     /// Makes the pump beep and vibrate so the user can find it (Find My Pump: PlaySound, op 244), as Tandem's
     /// Mobi app does from its Paired Pump card. Only to a pump whose capabilities offer it; a t:slim gets
-    /// nothing. No real Mobi is on record answering it. Not while a bolus goes: an untested write waits for the
-    /// bolus to end, and the press would sit unanswered for its length.
+    /// nothing. No real Mobi is on record answering it. Not while a bolus goes, an extended bolus's later part
+    /// included: an untested write waits while a bolus is followed, and the press would sit unanswered for hours.
     public func findMyPump() async -> PumpWriteOutcome {
         guard connectionCapabilities?.managementActions.contains(.findMyPump) == true, state.link.isConnected,
             !bolusUnderway
