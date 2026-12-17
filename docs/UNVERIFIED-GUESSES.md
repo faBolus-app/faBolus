@@ -1207,7 +1207,7 @@ more.
 - **Verify:** Mobi bench (saline): each write with status and the reread; Auto-Off set to 5 h and read back as 5;
   a meal-bolus window across midnight; a site change reminder from the end of a cartridge load; an empty reply.
 
-## 73. A Mobi's CGM alerts set from the phone
+## 77. A Mobi's CGM alerts set from the phone
 
 - **The guess:** a Mobi takes its high and low glucose alerts (op 194: the level in mg/dL, u16; the repeat in
   minutes, u16, 0 for never; type 0 high, 1 low; on; a mask with bit 0 on or off, bit 1 the level, bit 2 the

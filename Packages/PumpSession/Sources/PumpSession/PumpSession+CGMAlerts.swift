@@ -24,9 +24,11 @@ extension PumpSession {
     /// Tandem's Mobi app does.
     public func saveCGMGlucoseAlert(_ change: PumpCGMGlucoseAlertChange) async -> PumpWriteOutcome {
         guard managesPumpCGMAlerts,
-            let request = CgmHighLowAlertRequest(
-                alertType: change.kind.rawValue, threshold: change.thresholdMgdl,
-                repeatDurationMinutes: change.repeatMinutes, enableAlert: change.enabled, bitmask: change.changes)
+            let request = built(
+                CgmHighLowAlertRequest(
+                    alertType: change.kind.rawValue, threshold: change.thresholdMgdl,
+                    repeatDurationMinutes: change.repeatMinutes, enableAlert: change.enabled, bitmask: change.changes),
+                "CgmHighLowAlert")
         else { return .notSent }
         let outcome = await signedWrite(request) { ($0 as? CgmHighLowAlertResponse)?.status }
         readCGMAlert([CGMGlucoseAlertSettingsRequest()])
@@ -36,9 +38,10 @@ extension PumpSession {
     /// Saves the rise or fall alert (CGMRiseFallAlert), then reads the pair again.
     public func saveCGMRateAlert(_ change: PumpCGMRateAlertChange) async -> PumpWriteOutcome {
         guard managesPumpCGMAlerts,
-            let request = CgmRiseFallAlertRequest(
-                alertType: change.kind.rawValue, enable: change.enabled, mgPerDl: change.mgdlPerMinute,
-                bitmask: change.changes)
+            let request = built(
+                CgmRiseFallAlertRequest(
+                    alertType: change.kind.rawValue, enable: change.enabled, mgPerDl: change.mgdlPerMinute,
+                    bitmask: change.changes), "CgmRiseFallAlert")
         else { return .notSent }
         let outcome = await signedWrite(request) { ($0 as? CgmRiseFallAlertResponse)?.status }
         readCGMAlert([CGMRateAlertSettingsRequest()])
@@ -48,8 +51,9 @@ extension PumpSession {
     /// Saves the out-of-range alert (CGMOutOfRangeAlert), then reads it again.
     public func saveCGMOutOfRangeAlert(_ change: PumpCGMOutOfRangeChange) async -> PumpWriteOutcome {
         guard managesPumpCGMAlerts,
-            let request = CgmOutOfRangeAlertRequest(
-                enable: change.enabled, alertDelay: change.minutes, bitmask: change.changes)
+            let request = built(
+                CgmOutOfRangeAlertRequest(enable: change.enabled, alertDelay: change.minutes, bitmask: change.changes),
+                "CgmOutOfRangeAlert")
         else { return .notSent }
         let outcome = await signedWrite(request) { ($0 as? CgmOutOfRangeAlertResponse)?.status }
         readCGMAlert([CGMOORAlertSettingsRequest()])

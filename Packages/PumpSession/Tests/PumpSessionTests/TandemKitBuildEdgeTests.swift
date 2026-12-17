@@ -93,6 +93,64 @@ import Testing
         }
     }
 
+    @Test(arguments: PumpCGMGlucoseAlertKind.allCases)
+    func everyCGMGlucoseAlertBuildsAtEveryEnd(_ kind: PumpCGMGlucoseAlertKind) {
+        for threshold in [kind.thresholdRange.lowerBound, kind.thresholdRange.upperBound] {
+            for repeatMinutes in PumpCGMAlertRules.repeatChoices {
+                for enabled in [true, false] {
+                    guard
+                        let change = PumpCGMGlucoseAlertChange(
+                            kind: kind, enabled: enabled, thresholdMgdl: threshold, repeatMinutes: repeatMinutes,
+                            current: nil)
+                    else {
+                        Issue.record("faBolus refused the \(kind) alert at \(threshold), repeat \(repeatMinutes)")
+                        continue
+                    }
+                    #expect(
+                        CgmHighLowAlertRequest(
+                            alertType: change.kind.rawValue, threshold: change.thresholdMgdl,
+                            repeatDurationMinutes: change.repeatMinutes, enableAlert: change.enabled,
+                            bitmask: change.changes) != nil,
+                        "\(kind) alert at \(threshold), repeat \(repeatMinutes)")
+                }
+            }
+        }
+    }
+
+    @Test(arguments: PumpCGMRateAlertKind.allCases)
+    func everyCGMRateAlertBuilds(_ kind: PumpCGMRateAlertKind) {
+        for rate in PumpCGMAlertRules.rateChoices {
+            for enabled in [true, false] {
+                guard
+                    let change = PumpCGMRateAlertChange(kind: kind, enabled: enabled, mgdlPerMinute: rate, current: nil)
+                else {
+                    Issue.record("faBolus refused the \(kind) alert at \(rate)")
+                    continue
+                }
+                #expect(
+                    CgmRiseFallAlertRequest(
+                        alertType: change.kind.rawValue, enable: change.enabled, mgPerDl: change.mgdlPerMinute,
+                        bitmask: change.changes) != nil, "\(kind) alert at \(rate)")
+            }
+        }
+    }
+
+    @Test func theNoReadingsAlertBuildsAtEveryEnd() {
+        let range = PumpCGMAlertRules.outOfRangeMinutesRange
+        for minutes in [range.lowerBound, range.upperBound] {
+            for enabled in [true, false] {
+                guard let change = PumpCGMOutOfRangeChange(enabled: enabled, minutes: minutes, current: nil) else {
+                    Issue.record("faBolus refused the no readings alert at \(minutes), on \(enabled)")
+                    continue
+                }
+                #expect(
+                    CgmOutOfRangeAlertRequest(
+                        enable: change.enabled, alertDelay: change.minutes, bitmask: change.changes) != nil,
+                    "no readings alert at \(minutes), on \(enabled)")
+            }
+        }
+    }
+
     /// Every profile write, with each value at the ends faBolus's checks allow.
     @Test func everyProfileWriteBuildsAtEveryEnd() {
         let P = PersonalProfiles.self
