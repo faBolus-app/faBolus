@@ -51,7 +51,7 @@ struct TempBasalView: View {
     private func runningSection(_ running: PumpTempRate) -> some View {
         Section {
             LabeledContent(TempBasalCopy.percent, value: "\(running.percent)%")
-            if let timeLeft { LabeledContent(TempBasalCopy.timeLeft, value: timeLeft) }
+            if let timeLeft { Text(timeLeft).foregroundStyle(.secondary) }
             Button(TempBasalCopy.stop, role: .destructive) { confirmingStop = true }
                 .disabled(working || model.pump.link != .connected)
         }
