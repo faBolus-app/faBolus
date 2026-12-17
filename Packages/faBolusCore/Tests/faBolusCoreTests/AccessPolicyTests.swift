@@ -155,6 +155,7 @@ import Testing
         }
         ctx.phoneReadOnly = true
         #expect(P.evaluate(.findMyPump, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
+        #expect(P.evaluate(.setPumpClock, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
         #expect(P.evaluate(.unpairOnPump, surface: .phoneUI, context: ctx).allowed)
         #expect(P.evaluate(.acknowledgeMalfunction, surface: .phoneUI, context: ctx).allowed)
     }
@@ -164,12 +165,12 @@ import Testing
         var ctx = openCtx()
         for caps in [PumpCapabilities.tslimX2, .unknown] {
             ctx.capabilities = caps
-            for a in [A.findMyPump, .unpairOnPump, .acknowledgeMalfunction] {
+            for a in [A.findMyPump, .unpairOnPump, .acknowledgeMalfunction, .setPumpClock] {
                 #expect(P.evaluate(a, surface: .phoneUI, context: ctx).reason == .capabilityUnavailable, "\(a)")
             }
         }
         ctx.capabilities = .mobi
-        for a in [A.findMyPump, .unpairOnPump, .acknowledgeMalfunction] {
+        for a in [A.findMyPump, .unpairOnPump, .acknowledgeMalfunction, .setPumpClock] {
             #expect(P.evaluate(a, surface: .phoneUI, context: ctx).allowed, "\(a)")
         }
     }

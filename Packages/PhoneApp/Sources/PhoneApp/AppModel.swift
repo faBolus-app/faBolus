@@ -256,6 +256,7 @@ public final class AppModel {
         await startBackupSource()
         if backupSource == nil { await alerts.backupGlucoseChanged(nil) }
         applyFreshness()
+        await shareAccessWithSession()
         await session.start(runTicker: environment.runsTimers)
         await session.setAppActive(sceneActive ?? appActive)
         pairing = await session.pairing
@@ -404,6 +405,9 @@ public final class AppModel {
             break
         case .alertDismissed(let alert, let outcome):
             lastDismiss = (alert, outcome)
+        case .pumpClockSet:
+            // The change's logbook entry; the alerts post its notice.
+            logbook = await session.historyEvents
         case .bolusOutcome(let key, let outcome):
             let entry = await ledger.ledger.entry(key)
             latestOutcome = BolusStatus(key: key, outcome: outcome, requestedUnits: entry?.request.totalUnits, at: now)
@@ -544,6 +548,7 @@ public final class AppModel {
     }
 
     func settingsChanged() async {
+        await shareAccessWithSession()
         await host?.settingsChanged(settings.remoteSettings(capabilities: display.capabilities, freshness: freshness))
         // The watch's missed-meal pre-fill follows the setting.
         if let snapshot = alertSnapshot {
