@@ -27,8 +27,8 @@ import faBolusCore
         #expect(model.offersActionsTab && model.offersTempBasal && model.canOpenTempBasal)
     }
 
-    /// The scripted profile is one 0.8 U/hr segment: 10 % would be 0.08 U/hr, under the pump's lowest, so the
-    /// plan raises it; 100 % can't start.
+    /// The scripted profile is one 0.8 U/hr segment: 10 % would be 0.08 U/hr, under the 0.1 U/hr floor faBolus keeps
+    /// after Tandem's app, so the plan raises it; 100 % can't start.
     @Test func thePlanKeepsThePercentInsideThePumpsRates() async {
         let (_, model) = await connected(.mobi())
         let low = model.tempBasalPlan(percent: 10, minutes: 60)
@@ -41,9 +41,9 @@ import faBolusCore
 
     @Test func startAndStop() async {
         let (phone, model) = await connected(.mobi())
-        var result = TempBasalResult(succeeded: false, message: "")
+        var result = TempBasalResult(outcome: .notSent, message: "")
         await phone.driving(model) { result = await model.startTempBasal(percent: 50, minutes: 30) }
-        #expect(result == TempBasalResult(succeeded: true, message: TempBasalCopy.started(percent: 50, minutes: 30)))
+        #expect(result == TempBasalResult(outcome: .accepted, message: TempBasalCopy.started(percent: 50, minutes: 30)))
         #expect(await phone.until(model) { model.runningTempRate?.percent == 50 })
         await phone.driving(model) { result = await model.stopTempBasal() }
         #expect(result.succeeded && result.message == TempBasalCopy.stopped)
@@ -53,7 +53,7 @@ import faBolusCore
     /// A percent the plan would change isn't sent as it is: the screen shows the change first.
     @Test func aPercentThePlanChangesIsNotSent() async {
         let (phone, model) = await connected(.mobi())
-        var result = TempBasalResult(succeeded: true, message: "")
+        var result = TempBasalResult(outcome: .accepted, message: "")
         await phone.driving(model) { result = await model.startTempBasal(percent: 10, minutes: 30) }
         #expect(!result.succeeded)
         #expect(phone.mock.pump.arrivals(of: SetTempRateRequest.self).isEmpty)
@@ -61,15 +61,68 @@ import faBolusCore
 
     @Test func thePumpsReasonIsSaid() async {
         let (phone, model) = await connected(.mobi()) { $0.tempRateResult = 2 }
-        var result = TempBasalResult(succeeded: true, message: "")
+        var result = TempBasalResult(outcome: .accepted, message: "")
         await phone.driving(model) { result = await model.startTempBasal(percent: 50, minutes: 30) }
-        #expect(result == TempBasalResult(succeeded: false, message: TempBasalCopy.notStarted(.pumpCannotStartNow)))
+        #expect(result == TempBasalResult(outcome: .refused, message: TempBasalCopy.notStarted(.pumpCannotStartNow)))
+    }
+
+    /// After a link loss longer than the status window, the last temp rate shows marked as old, never as
+    /// current, and nothing can be started or ended; the basal limit is old too, so the plan won't start.
+    @Test func aTempRateNotReadLatelyIsShownOldAndClosed() async {
+        let (phone, model) = await connected(.mobi()) { $0.tempRatePercent = 150 }
+        #expect(await phone.until(model) { model.runningTempRate?.percent == 150 })
+        // Time passes with nothing read, as on a long link loss.
+        phone.mock.clock.advance(
+            by: max(model.freshness.pumpStatusStaleAfter, model.freshness.settingsStatusStaleAfter) + 60)
+        guard case .unknown(let last) = model.tempRateState else {
+            Issue.record("expected an unknown temp rate, got \(model.tempRateState)")
+            return
+        }
+        #expect(last?.percent == 150)
+        #expect(model.runningTempRate == nil && !model.canStartTempBasal && !model.canStopTempBasal)
+        let plan = model.tempBasalPlan(percent: 50, minutes: 30)
+        #expect(!plan.canStart && plan.note == TempBasalCopy.limitNotRead)
+    }
+
+    /// A start the pump took holds Start closed until a read after it shows the temp rate; a refusal holds
+    /// nothing.
+    @Test func aTakenStartHoldsStartUntilARead() async {
+        let (phone, model) = await connected(.mobi())
+        var result = TempBasalResult(outcome: .notSent, message: "")
+        await phone.driving(model) { result = await model.startTempBasal(percent: 50, minutes: 30) }
+        #expect(result.outcome == .accepted)
+        #expect(model.tempBasalWrite?.answered == true)
+        #expect(await phone.until(model) { model.tempBasalWriteSettled && model.runningTempRate?.percent == 50 })
+        // A second start while one runs isn't offered, and isn't sent.
+        #expect(!model.canStartTempBasal)
+        await phone.driving(model) { result = await model.startTempBasal(percent: 60, minutes: 30) }
+        #expect(result.outcome == .notSent)
+        #expect(phone.mock.pump.arrivals(of: SetTempRateRequest.self).count == 1)
+    }
+
+    @Test func aRefusedStartHoldsNothing() async {
+        let (phone, model) = await connected(.mobi()) { $0.tempRateWriteStatus = 1 }
+        var result = TempBasalResult(outcome: .accepted, message: "")
+        await phone.driving(model) { result = await model.startTempBasal(percent: 50, minutes: 30) }
+        #expect(result.outcome == .refused)
+        #expect(model.tempBasalWrite == nil && model.canStartTempBasal)
+    }
+
+    /// Insulin stopped after the screen opened: Start is checked again on the state as it is, and isn't sent.
+    @Test func startIsCheckedAgainWhenPressed() async {
+        let (phone, model) = await connected(.mobi())
+        await phone.driving(model) { _ = await model.stopInsulin() }
+        #expect(await phone.until(model) { model.insulinStopped })
+        var result = TempBasalResult(outcome: .accepted, message: "")
+        await phone.driving(model) { result = await model.startTempBasal(percent: 50, minutes: 30) }
+        #expect(result.outcome == .notSent)
+        #expect(phone.mock.pump.arrivals(of: SetTempRateRequest.self).isEmpty)
     }
 
     @Test func readOnlyStopsBoth() async {
         let (phone, model) = await connected(.mobi()) { $0.tempRatePercent = 150 }
         model.settings.phoneReadOnly = true
-        var result = TempBasalResult(succeeded: true, message: "")
+        var result = TempBasalResult(outcome: .accepted, message: "")
         await phone.driving(model) { result = await model.startTempBasal(percent: 50, minutes: 30) }
         #expect(!result.succeeded)
         await phone.driving(model) { result = await model.stopTempBasal() }

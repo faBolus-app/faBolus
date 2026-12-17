@@ -257,6 +257,8 @@ public final class ScriptedPump {
     /// 1 bad values, 2 can't now, 3 one already running), and each temp rate taken as (minutes, percent).
     public var tempRateWriteStatus: UInt8 = 0
     public var tempRateResult: UInt8 = 0
+    /// SetTempRate's reply leaves out the result byte (taken all the same).
+    public var tempRateReplyShort = false
     public var tempRatesSet: [(minutes: Int, percent: Int)] = []
     public var tempRatesStopped = 0
 
@@ -1555,7 +1557,8 @@ public final class ScriptedTransport: LinkTransport {
                 pump.tempRateDurationSeconds = UInt32(minutes * 60)
                 pump.notice(.basalChange)
             }
-            return SetTempRateResponse(cargo: [pump.tempRateWriteStatus] + le16(7) + [pump.tempRateResult])
+            let result: [UInt8] = pump.tempRateReplyShort ? [] : [pump.tempRateResult]
+            return SetTempRateResponse(cargo: [pump.tempRateWriteStatus] + le16(7) + result)
         case (.control, StopTempRateRequest.props.opCode) where pump.isMobi:
             if pump.tempRateWriteStatus == 0, pump.tempRatePercent != nil {
                 pump.tempRatePercent = nil

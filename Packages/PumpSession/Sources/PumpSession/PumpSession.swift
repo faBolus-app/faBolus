@@ -292,6 +292,11 @@ public actor PumpSession {
     /// Dose preparations under way: each reads the snapshot again itself when its CGM read brings a new
     /// reading, so none is queued behind it meanwhile.
     var preparingDose = 0
+    /// A temp rate start or stop is out, with its read-back: a second one isn't sent until both are in.
+    var tempRateWriteUnderway = false
+    /// When the last temp rate write's read-back came in whole (the basal's flags, and the temp rate when they
+    /// show one); nil when it didn't. What the app shows from then on is what the pump runs.
+    public internal(set) var tempRateReadBackAt: Date?
     /// The profile read: what is wanted, and the chain under way.
     var profileReading = ProfileReading()
     /// The pump's clock is being set to the phone's (`followPhoneTime`).
