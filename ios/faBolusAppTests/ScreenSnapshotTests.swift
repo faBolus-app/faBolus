@@ -653,6 +653,22 @@ import faBolusCore
         check("mobi-site-reminder", NavigationStack { SiteReminderView(model: model) })
     }
 
+    /// The pump's CGM alerts: the list with its word on faBolus's own alerts, and one screen of each kind.
+    @Test func mobiPumpCGMAlerts() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            let pump = mock.pump
+            pump.wallClockAtStart = Self.mobiClock
+            pump.cgmLowAlert = (enabled: true, mgdl: 70, repeatMinutes: 30)
+            pump.cgmFallAlert = (enabled: true, rate: 2)
+        }
+        await model.refreshPumpCGMAlerts()
+        await mock.run(model, for: 3)
+        check("mobi-cgm-alerts", NavigationStack { PumpCGMAlertsView(model: model) })
+        check("mobi-cgm-low-alert", NavigationStack { CGMGlucoseAlertView(model: model, kind: .low) })
+        check("mobi-cgm-fall-alert", NavigationStack { CGMRateAlertView(model: model, kind: .fall) })
+        check("mobi-cgm-out-of-range-alert", NavigationStack { CGMOutOfRangeAlertView(model: model) })
+    }
+
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.
     @Test func mobiMalfunction() async {
         let model = await SnapshotFixture.model(profile: .mobi()) { mock in
