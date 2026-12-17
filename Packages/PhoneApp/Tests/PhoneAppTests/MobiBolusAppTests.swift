@@ -14,7 +14,6 @@ import faBolusCore
 @Suite struct MobiBolusAppTests {
     private func connected(_ profile: ScriptedPump.Profile) async -> (Phone, AppModel) {
         let phone = Phone(profile: profile)
-        phone.mock.deliversToMobi = true
         let model = await phone.launch()
         _ = await phone.until(model) { model.pump.link == .connected }
         // The link has held (a Mobi's hold is 20 s), so the delivery's untested commands may go out.
@@ -207,7 +206,6 @@ import faBolusCore
     @Test func anUnreadableRecordOffersCancelOnlyForAPumpWithNoScreen() async throws {
         for profile in [ScriptedPump.Profile.mobi(), .tslimX2()] {
             let phone = Phone(profile: profile)
-            phone.mock.deliversToMobi = true
             try Data("unreadable".utf8).write(to: phone.directory.appendingPathComponent("bolus-ledger.json"))
             let model = await phone.launch()
             _ = await phone.until(model) { model.pump.link == .connected }

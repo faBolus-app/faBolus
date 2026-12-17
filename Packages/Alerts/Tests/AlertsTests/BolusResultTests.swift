@@ -31,6 +31,20 @@ import faBolusCore
         await h.send(.bolusOutcome(key, .unknown(since: h.clock.now)))
     }
 
+    /// The notice is in the paired pump's words: a pump with its own screen is checked there; one whose alarms
+    /// the phone sounds (no screen of its own) is checked in faBolus.
+    @Test func anUnknownOutcomeIsInThePumpsWords() async throws {
+        let tslim = await Harness.launch()
+        try await goUnknown(tslim)
+        #expect(await tslim.scheduler.adds.first?.body == PumpWording(.tslimX2).unknownOutcome)
+        let mobi = await Harness.launch()
+        await mobi.coordinator.escalationCeilingChanged(.critical)
+        try await goUnknown(mobi)
+        let body = await mobi.scheduler.adds.first { $0.category == .bolusReconciliation }?.body
+        #expect(body == PumpWording(.mobi).unknownOutcome)
+        #expect(body != PumpWording(.tslimX2).unknownOutcome)
+    }
+
     @Test func anUnknownOutcomeIsAnnouncedRightAwayTimeSensitive() async throws {
         let h = await Harness.launch()
         try await goUnknown(h)

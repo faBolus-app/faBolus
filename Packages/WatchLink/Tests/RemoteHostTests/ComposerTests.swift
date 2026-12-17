@@ -250,7 +250,8 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
             var readOnly = Self.access
             readOnly.remotesReadOnly = true
             #expect(compose(connected, access: readOnly).bolusBlock == .readOnly)
-            // The app's build can't bolus a Mobi, whatever pump the test runs over.
+            // The app's build takes no remote bolus for a Mobi (remotes bolus a t:slim only), whatever pump the
+            // test runs over.
             var mobi = connected
             mobi.model = .mobi
             mobi.support = .thisBuild

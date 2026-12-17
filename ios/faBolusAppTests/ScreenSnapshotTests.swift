@@ -337,7 +337,7 @@ import faBolusCore
 
     /// A Mobi's review with the extended bolus chosen: the split above, the switch with its share and duration.
     @Test func bolusReviewExtended() async throws {
-        let model = await SnapshotFixture.model(profile: .mobi()) { $0.deliversToMobi = true }
+        let model = await SnapshotFixture.model(profile: .mobi())
         let context = DoseContext(
             pump: model.display, access: model.access, bolusBlock: nil, inputsRequestedAt: .distantPast,
             lastDeliveryAt: nil, remoteSizeLimitUnits: nil, freshness: model.freshness, now: model.now)

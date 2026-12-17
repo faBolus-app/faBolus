@@ -380,15 +380,14 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         #expect(rig.pump.arrivals(of: InitiateBolusRequest.self).isEmpty)
     }
 
-    /// Nor is a Mobi in the app's build.
-    @Test func theAppsBuildSendsAMobiNoExtendedBolus() async throws {
-        let rig = Rig(model: .mobi, asShipped: true)
-        await rig.start()
-        await rig.run(for: 5, step: 0.5)
-        guard case .notStarted = await rig.session.deliver(extended(now: 0.5, later: 0.5, over: 900)) else {
-            Issue.record("expected nothing started")
+    /// The app's build delivers a Mobi a bolus, and an extended one (the owner's decision of 2026-12-16).
+    @Test func theAppsBuildDeliversToAMobi() async {
+        let rig = Rig(model: .mobi, asShipped: true, configure: { $0.unsupportedReads = [] })
+        await rig.startHeld()
+        guard case .started = await rig.session.deliver(extended(now: 0.5, later: 0.5, over: 900)) else {
+            Issue.record("expected the extended bolus started")
             return
         }
-        #expect(rig.pump.arrivals(of: InitiateBolusRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: InitiateBolusRequest.self).count == 1)
     }
 }

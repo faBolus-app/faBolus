@@ -75,7 +75,7 @@ alert once and uses no alarm or Critical Alert.
 
 ## Alerts that repeat until acknowledged
 
-A pump without a screen of its own (a Mobi, once faBolus supports one) can't sound its alarms where you
+A pump without a screen of its own (a Mobi) can't sound its alarms where you
 see them, so the phone does. For such a pump, faBolus repeats an alert (every 5 minutes unless you
 choose otherwise) until you acknowledge it, and sounds the most serious ones as an alarm through silent mode and Focus. A t:slim
 never gets either: these settings don't appear for it.

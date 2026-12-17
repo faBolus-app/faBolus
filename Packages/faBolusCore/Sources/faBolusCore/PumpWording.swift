@@ -15,9 +15,9 @@ public struct PumpWording: Sendable, Hashable {
         }
     }
 
-    /// The words for a pump with its own screen and buttons: the t:slim's. Used where no pump is at hand,
-    /// such as notifications scheduled ahead and the saved status snapshot, while this build connects only
-    /// to such a pump.
+    /// The words for a pump with its own screen and buttons: the t:slim's. Used where no pump is at hand and
+    /// nothing says which kind it is (the saved status snapshot), and for what only a t:slim reaches (a remote's
+    /// bolus).
     public static let ownScreen = PumpWording(.tslimX2)
 
     private func pick(_ screen: String, phone: String) -> String { ownScreen ? screen : phone }
@@ -393,9 +393,12 @@ public struct PumpWording: Sendable, Hashable {
 
     // MARK: - Naming pumps this build doesn't take
 
-    /// The connected pump isn't the paired one this build delivers to.
+    /// The connected pump isn't the paired one this build delivers to. With more than one model it doesn't say
+    /// which was paired: it isn't known here.
     public static func notThePairedPump(_ support: PumpSupport = .thisBuild) -> String {
-        "The connected pump isn't the paired \(support.deliverableNames)"
+        support.delivers.count > 1
+            ? "The connected pump isn't the paired pump"
+            : "The connected pump isn't the paired \(support.deliverableNames)"
     }
 
     /// The models this build connects to.
