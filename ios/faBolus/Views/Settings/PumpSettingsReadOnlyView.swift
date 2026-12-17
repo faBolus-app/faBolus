@@ -61,8 +61,18 @@ struct PumpSettingsReadOnlyView: View {
             LabeledContent("Max basal", value: display.maxBasal ?? PumpDisplay.unknown)
         }
         Section("Alerts and reminders") {
-            LabeledContent("Low insulin alert", value: display.lowInsulinAlert ?? PumpDisplay.unknown)
-            LabeledContent("Auto-Off", value: display.autoOff ?? PumpDisplay.unknown)
+            if let model, model.offersPumpAlerts {
+                // A pump whose alerts are set from the phone keeps them here with its other settings; their screens
+                // show the low insulin alert and Auto-Off, so they aren't shown twice.
+                NavigationLink {
+                    PumpAlertsView(model: model)
+                } label: {
+                    Text(PumpAlertsCopy.title)
+                }
+            } else {
+                LabeledContent("Low insulin alert", value: display.lowInsulinAlert ?? PumpDisplay.unknown)
+                LabeledContent("Auto-Off", value: display.autoOff ?? PumpDisplay.unknown)
+            }
             if let snooze = display.alertSnooze { LabeledContent("Alert snooze", value: snooze) }
             if let model, model.offersSleepSchedules {
                 NavigationLink {
@@ -77,7 +87,11 @@ struct PumpSettingsReadOnlyView: View {
         Section {
             LabeledContent("Pump time", value: display.pumpClock(in: timeZone) ?? PumpDisplay.unknown)
         } footer: {
-            if model?.offersProfiles == true {
+            if model?.offersPumpAlerts == true {
+                Text(
+                    "These are the pump's own settings, as it last reported them. The personal profiles, the "
+                        + "alerts and reminders and the sleep schedules change here; the limits don't.")
+            } else if model?.offersProfiles == true {
                 Text(
                     "These are the pump's own settings, as it last reported them. Only the personal profiles "
                         + "and the sleep schedules change here.")
