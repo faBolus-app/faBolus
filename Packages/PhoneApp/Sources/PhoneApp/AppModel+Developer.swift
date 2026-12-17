@@ -38,11 +38,18 @@ public struct DebugOverrides: Sendable, Hashable, Codable {
         configuration.requestDelay = requestDelay
     }
 
+    /// A refusal the fake sensor-type reply can carry.
+    public struct SensorTypeAcknowledgement: Sendable, Hashable, Identifiable {
+        public let code: Int
+        public let label: String
+        public var id: Int { code }
+    }
+
     /// The acknowledgements Tandem's Mobi app names for a sensor-type change, which the fake reply offers.
-    public static let sensorTypeAcknowledgements: [(code: Int, label: String)] = [
+    public static let sensorTypeAcknowledgements = [
         (1, "A session is running"), (2, "Not a sensor type"), (3, "Pump malfunction"), (4, "No support package"),
         (5, "Wrong screen state")
-    ]
+    ].map { SensorTypeAcknowledgement(code: $0.0, label: $0.1) }
 }
 
 /// DEBUG builds only: how a developer write went, in faBolus's words.
