@@ -92,7 +92,7 @@ public enum ControlIQActivityCopy {
     public static func result(
         _ activity: ControlIQSwitch, on: Bool, change: ControlIQActivityChange, before: ControlIQActivity?
     ) -> String {
-        let name = name(activity)
+        let name = Self.name(activity)
         switch change.outcome {
         case .accepted:
             guard let after = change.after?.activity else {

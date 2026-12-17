@@ -261,6 +261,16 @@ public final class ScriptedPump {
     public var tempRateReplyShort = false
     public var tempRatesSet: [(minutes: Int, percent: Int)] = []
     public var tempRatesStopped = 0
+    /// A Mobi's Control-IQ activity writes: the status SetModes answers, and each mode command it took (1 sleep on,
+    /// 2 sleep off, 3 exercise on, 4 exercise off). A taken start ends the other activity, as Tandem's Mobi app
+    /// expects (unverified on a pump); a taken stop of an activity that isn't on changes nothing.
+    public var setModesStatus: UInt8 = 0
+    public var modesSet: [Int] = []
+    /// A Mobi's sleep schedule writes: the status SetSleepSchedule answers, and each one it took as (slot, the
+    /// change mask). A taken write applies every field it carries, the mask aside (what the pump does with a
+    /// clear bit is unknown).
+    public var sleepScheduleWriteStatus: UInt8 = 0
+    public var sleepSchedulesSet: [(slot: Int, mask: Int)] = []
 
     // MARK: Faults
 
@@ -1565,6 +1575,29 @@ public final class ScriptedTransport: LinkTransport {
                 pump.notice(.basalChange)
             }
             return StopTempRateResponse(cargo: [pump.tempRateWriteStatus] + le16(7))
+        case (.control, SetModesRequest.props.opCode) where pump.isMobi:
+            let status = pump.setModesStatus
+            guard status == 0, let command = cargo.first else { return SetModesResponse(cargo: [status]) }
+            pump.modesSet.append(Int(command))
+            switch command {
+            case 1: pump.controlIQUserMode = 1
+            case 3: pump.controlIQUserMode = 2
+            case 2 where pump.controlIQUserMode == 1, 4 where pump.controlIQUserMode == 2: pump.controlIQUserMode = 0
+            default: break
+            }
+            return SetModesResponse(cargo: [0])
+        case (.control, SetSleepScheduleRequest.props.opCode) where pump.isMobi:
+            let status = pump.sleepScheduleWriteStatus
+            guard status == 0, cargo.count >= 8, Int(cargo[0]) < pump.sleepSchedules.count else {
+                return SetSleepScheduleResponse(cargo: [status])
+            }
+            let slot = Int(cargo[0])
+            pump.sleepSchedules[slot] = (
+                cargo[1] != 0, Int(cargo[2]), Int(cargo[3]) | Int(cargo[4]) << 8, Int(cargo[5]) | Int(cargo[6]) << 8
+            )
+            pump.sleepSchedulesSet.append((slot, Int(cargo[7])))
+            pump.notice(.controlIQSleep)
+            return SetSleepScheduleResponse(cargo: [0])
         case (.control, DisconnectPumpRequest.props.opCode) where pump.isMobi:
             pump.toldToUnpair = true
             return DisconnectPumpResponse(cargo: [0])
