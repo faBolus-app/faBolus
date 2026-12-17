@@ -53,9 +53,12 @@ extension PumpSession {
         guard !alert.isMalfunction, (current ?? alert).remoteClear != .unavailable else { return .unsupported }
         guard state.link.isConnected else { return .unconfirmed }
         guard let kind = NotificationKind(rawValue: alert.kind.rawValue) else { return .unsupported }
+        // An ID TandemKit can't send (outside a u32; it returns nil from 0.23.0) can't be cleared remotely, and
+        // nothing goes to the pump for it.
+        let built: DismissNotificationRequest? = DismissNotificationRequest(kind: kind, notificationId: alert.id)
+        guard let request = built else { return .unsupported }
         // A signed request is checked against the pump's clock, so it is read first.
         _ = await exchange(TimeSinceResetRequest(), priority: .user)
-        let request = DismissNotificationRequest(kind: kind, notificationId: alert.id)
         switch await exchange(request, allowing: request.operationRisk, priority: .user) {
         case .reply(let reply):
             guard (reply.message as? DismissNotificationResponse)?.status == 0 else { return .refused }

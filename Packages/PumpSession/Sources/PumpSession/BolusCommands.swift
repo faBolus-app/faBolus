@@ -93,17 +93,25 @@ struct BolusCommands: Sendable {
         } catch {
             throw .rejected(String(describing: error))
         }
-        return BolusCommands(
-            initiate: initiate,
-            bgEntry: bg > 0
-                ? RemoteBgEntryRequest(
-                    bg: bg, useForCgmCalibration: false, entryTypeId: 0, sourceId: 1, pumpTimeSecondsSinceBoot: uptime,
-                    bolusId: bolusId)
-                : nil,
-            carbEntry: carbs > 0
-                ? RemoteCarbEntryRequest(carbs: carbs, unknown: 1, pumpTimeSecondsSinceBoot: uptime, bolusId: bolusId)
-                : nil,
-            totalMilliunits: total)
+        // TandemKit builds an entry only when its values fit their fields (from 0.23.0 its inits return nil
+        // rather than wrapping a value). The optional binding compiles against either form. A value that doesn't
+        // fit refuses the bolus, so the pump's record never shows a different BG or carbs than were dosed for.
+        var bgEntry: RemoteBgEntryRequest?
+        if bg > 0 {
+            let entry: RemoteBgEntryRequest? = RemoteBgEntryRequest(
+                bg: bg, useForCgmCalibration: false, entryTypeId: 0, sourceId: 1, pumpTimeSecondsSinceBoot: uptime,
+                bolusId: bolusId)
+            guard let entry else { throw .rejected("The BG entry doesn't fit the pump's record.") }
+            bgEntry = entry
+        }
+        var carbEntry: RemoteCarbEntryRequest?
+        if carbs > 0 {
+            let entry: RemoteCarbEntryRequest? = RemoteCarbEntryRequest(
+                carbs: carbs, unknown: 1, pumpTimeSecondsSinceBoot: uptime, bolusId: bolusId)
+            guard let entry else { throw .rejected("The carb entry doesn't fit the pump's record.") }
+            carbEntry = entry
+        }
+        return BolusCommands(initiate: initiate, bgEntry: bgEntry, carbEntry: carbEntry, totalMilliunits: total)
     }
 
     /// Whole grams, as the pump records them. A dose entered in units has none.
