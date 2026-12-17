@@ -6,7 +6,7 @@
         "actions": [
           "acknowledge"
         ],
-        "body": "The pump has stopped and can't deliver insulin or show CGM readings.",
+        "body": "Pump stopped. Call Tandem: 1-877-801-6901",
         "dismissable": false,
         "id": "pumpalert-malfunction-9",
         "intent": "alert",

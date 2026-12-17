@@ -92,7 +92,7 @@ public enum GoldenFixtures {
         alerts: [
             AlertItem(
                 id: "pumpalert-malfunction-9", title: "Pump malfunction",
-                body: "The pump has stopped and can't deliver insulin or show CGM readings.", severity: .critical,
+                body: "Pump stopped. Call Tandem: 1-877-801-6901", severity: .critical,
                 intent: .alert, dismissable: false, actions: [.acknowledge]),
             AlertItem(
                 id: "pumpalert-2-3", title: "Occlusion", body: "Insulin flow is blocked.", severity: .critical,
