@@ -461,6 +461,8 @@ import faBolusCore
             return
         }
         await r.tap(.cancelBolus, unlocked: false)
+        // Shown as cancelling while the compose finishes.
+        if case .result(let held) = r.view, held.headline == "Sending…" { #expect(held.button == .cancelling) }
         r.pump.answers[MessageKey(BolusCalcDataSnapshotRequest.self)] = nil
         for _ in 0..<120 where !done { await r.phone.run(model, for: 1) }
         #expect(await r.result("Not delivered"))

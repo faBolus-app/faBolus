@@ -561,6 +561,8 @@ final class LiveActivityFlow {
         // cancel naming no bolus would stop another one: an extended bolus's later part the dose was going beside.
         if composing {
             cancelledBeforeStart = true
+            // Held until the compose returns, which says it wasn't sent: nothing more to tap meanwhile.
+            model.publishSurfaces()
             return
         }
         guard cancelling == nil || cancelling?.answered == true else {
@@ -788,8 +790,8 @@ final class LiveActivityFlow {
         switch r.stage {
         case .sending:
             return .init(
-                headline: "Sending…", tone: .working, line: units, button: cancelButton, note: note,
-                compact: units)
+                headline: "Sending…", tone: .working, line: units,
+                button: composing && cancelledBeforeStart ? .cancelling : cancelButton, note: note, compact: units)
         case .notSent(let headline, let reason):
             return .init(headline: headline, tone: .bad, line: reason, button: .done, compact: "Not sent")
         case .outcome(let outcome):

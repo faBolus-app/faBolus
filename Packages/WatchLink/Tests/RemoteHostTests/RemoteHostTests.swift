@@ -716,6 +716,29 @@ import faBolusCore
         #expect(await rig.services.cancels == 1)
     }
 
+    /// A request cancelled while it was composed that turns out to be one the pump already has (here an ID the
+    /// ledger holds for a bolus being delivered, as a resend after a relaunch can be) still gets its cancel, sent
+    /// to that bolus by its ID: the cancel is never lost for a bolus going in.
+    @Test func aCancelDuringComposeOfABolusAlreadyGoingStopsIt() async {
+        let rig = HostRig()
+        var ledger = RemoteBolusLedger()
+        let going = DoseRequest(
+            id: "b1", origin: .remote(peerId: "garmin", sentAt: HostRig.now), shape: .now(units: 3), carbsGrams: nil,
+            bgMgdl: nil)
+        _ = ledger.begin(going, usedIncludedStaleBG: false, now: HostRig.now)
+        _ = ledger.markAccepted(going.ledgerKey, bolusId: 7, pumpKey: "p", pumpClock: nil, now: HostRig.now)
+        _ = ledger.markDelivering(going.ledgerKey, now: HostRig.now)
+        await rig.services.set(entry: ledger.entry(going.ledgerKey)!)
+        await rig.services.set(decision: .alreadyRecorded(.delivering), delay: .milliseconds(300))
+        await rig.start()
+        rig.transport.handler?(.received(bolus("b1").wire))
+        await rig.settle()
+        await rig.receive(fixture: "cancel")
+        try? await Task.sleep(for: .milliseconds(600))
+        await rig.settle()
+        #expect(await rig.services.cancelTargets == [7])
+    }
+
     /// A request cancelled while it was composed and then refused by the composer for its own reason is
     /// answered as cancelled, as a copy after a relaunch would be, and isn't announced as refused. The
     /// compose is slow enough that the cancel reaches it, and the test waits for the answer rather than a

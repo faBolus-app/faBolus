@@ -358,11 +358,36 @@ public actor RemoteHost {
     }
 
     private func bolus(_ p: BolusRequestPayload) async {
-        defer {
-            boluses[p.requestId] = nil
-            composing.remove(p.requestId)
-            cancelledBeforeStart.remove(p.requestId)
+        await answer(p)
+        // A cancel that came while this was being composed stopped it before the hand-off, asking the pump
+        // nothing. But the request may have turned out to be one the pump already has (a resend after a
+        // relaunch, an ID in use) or may have (the record unreadable): then that bolus is the pump's to stop.
+        if cancelledBeforeStart.contains(p.requestId) { await cancelIfWithThePump(p.requestId) }
+        boluses[p.requestId] = nil
+        composing.remove(p.requestId)
+        cancelledBeforeStart.remove(p.requestId)
+    }
+
+    /// Sends the cancel a request stopped before the hand-off couldn't: to its ledger entry's bolus while that
+    /// may be going in, or to whatever runs when the record can't be read.
+    private func cancelIfWithThePump(_ requestId: String) async {
+        let target: Int?
+        if let entry = await services.ledgerEntry(key(requestId)) {
+            guard entry.outcome.isInFlight || entry.outcome.isUnknown else { return }
+            target = entry.bolusId
+        } else {
+            guard await services.bolusBlock() == .ledgerUnreadable else { return }
+            target = nil
         }
+        guard !cancelling else {
+            cancelAgain = true
+            return
+        }
+        cancelling = true
+        Task { await self.cancel(first: target) }
+    }
+
+    private func answer(_ p: BolusRequestPayload) async {
         let request = RemoteDoseRequest(v2: p, peerId: peerId, surface: .garmin)
         let wording = await wording()
         // A resend of a request the ledger has an entry for gets the entry's outcome at once, with no
@@ -569,7 +594,8 @@ public actor RemoteHost {
         await submit(.sendResult(.bolusOutcome(payload)))
     }
 
-    private func cancel() async {
+    /// - Parameter first: the bolus to stop, when the cancel is for one known by its ID.
+    private func cancel(first: Int? = nil) async {
         defer { cancelling = false }
         var retries = cancelRetries
         // The bolus this cancel is for is the one its first try named: every retry goes only to it. With two
@@ -577,7 +603,7 @@ public actor RemoteHost {
         // meanwhile keeps it too while its answer isn't definite; once it is (stopped, or already over), that press
         // is a cancel of its own and names none, as it would had it come after this pass: so a second press stops
         // the later part a first one left running.
-        var target: Int?
+        var target = first
         var definite = false
         repeat {
             if definite { target = nil }

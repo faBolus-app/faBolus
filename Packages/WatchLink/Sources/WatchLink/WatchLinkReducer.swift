@@ -525,6 +525,12 @@ private struct Step {
         state.resultOrder = []
         state.legacyOrder = []
         state.peerIsLegacy = false
+        // Another watch may be chosen, perhaps running an older app: it's shown a pump with no screen as bolused
+        // from the phone only until its own poll says otherwise.
+        if state.peerHandlesNoScreenPump {
+            state.peerHandlesNoScreenPump = false
+            effects.append(.host(.watchHandlesNoScreenPump(false)))
+        }
         state.inFlight = nil
         state.backoffUntil = nil
         state.backoffLevel = 0
