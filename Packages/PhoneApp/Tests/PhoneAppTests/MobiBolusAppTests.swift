@@ -136,6 +136,21 @@ import faBolusCore
         await relaunched.shutdown()
     }
 
+    /// On a pump with no screen a bolus record that can't be read may hide a bolus still running: Cancel is
+    /// offered. A t:slim's isn't, as before.
+    @Test func anUnreadableRecordOffersCancelOnlyForAPumpWithNoScreen() async throws {
+        for profile in [ScriptedPump.Profile.mobi(), .tslimX2()] {
+            let phone = Phone(profile: profile)
+            phone.mock.deliversToMobi = true
+            try Data("unreadable".utf8).write(to: phone.directory.appendingPathComponent("bolus-ledger.json"))
+            let model = await phone.launch()
+            _ = await phone.until(model) { model.pump.link == .connected }
+            #expect(model.bolusBlock == .ledgerUnreadable)
+            #expect(model.offersBolusCancel == profile.isMobi)
+            await model.shutdown()
+        }
+    }
+
     /// A t:slim offers Cancel only for a bolus it can see going, as before.
     @Test func aTslimOffersCancelOnlyForABolusGoing() async throws {
         let (phone, model) = await connected(.tslimX2())

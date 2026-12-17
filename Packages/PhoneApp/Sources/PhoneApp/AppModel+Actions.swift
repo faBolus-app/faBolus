@@ -33,16 +33,17 @@ extension AppModel {
     public var screenGlucoseCaution: PumpGlucoseCaution? { display.glucoseCaution() }
 
     /// Whether the dashboard offers to cancel a bolus: the pump reports one in progress, or the last one sent is
-    /// still in flight. On a pump with no screen, also whenever the ledger blocks for an unknown outcome or a
-    /// bolus in progress, since nothing else can stop it: after a relaunch, an extended bolus's later part runs
-    /// with no status the app follows, and nothing in memory says a bolus was sent.
+    /// still in flight. On a pump with no screen, also whenever the ledger blocks for anything but a missing
+    /// store, since nothing else can stop a bolus: after a relaunch, an extended bolus's later part runs with no
+    /// status the app follows, and nothing in memory says a bolus was sent; a record that can't be read or
+    /// saved may hide one. A cancel with nothing running says so.
     public var offersBolusCancel: Bool {
         if case .inProgress = display.bolusState?.value { return true }
         if let o = latestOutcome?.outcome, o.isInFlight { return true }
         guard display.capabilities.unknownOutcome == .pumpRecordsThenClearInApp else { return false }
         switch bolusBlock {
-        case .unknownOutcome?, .bolusInProgress?: return true
-        default: return false
+        case .unknownOutcome?, .bolusInProgress?, .ledgerUnreadable?, .outcomeNotSaved?: return true
+        case .noDurableStore?, nil: return false
         }
     }
 
@@ -142,7 +143,9 @@ extension AppModel {
     public func reviewUnknownOutcomes() async -> UnknownOutcomeReview? {
         guard display.capabilities.unknownOutcome == .pumpRecordsThenClearInApp else { return nil }
         let unresolved = await ledger.ledger.unresolved
-        guard !unresolved.isEmpty, let pump = await session.readForUnknownOutcomeReview() else { return nil }
+        let extended = unresolved.contains { if case .extended = $0.request.shape { true } else { false } }
+        guard !unresolved.isEmpty, let pump = await session.readForUnknownOutcomeReview(readingExtended: extended)
+        else { return nil }
         return UnknownOutcomeReview(outcomes: unresolved, pump: pump)
     }
 

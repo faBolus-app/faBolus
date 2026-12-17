@@ -770,7 +770,8 @@ more.
   pumpX2 calls V1, named after Tandem's Mobi app's `ExtendedBolusStatus`) reports it with any non-zero status and
   its bolus ID; when it ends, LastBolusStatus C's extended half (laid out as pumpX2 parses it) reads finished (4)
   with what went in, and the standard half the now part. "Running" is believed only until the bolus's acceptance
-  plus its duration plus the longest a bolus is followed (30 minutes); past that a cancel isn't aimed at it. The
+  plus its duration plus the longest a bolus is followed (30 minutes) for settling; a cancel goes to whatever it
+  names, and the in-app clear stays refused while it names the bolus. The
   scripted Mobi starts the later part when the now part's time is up, delivers it evenly, and stops both parts
   on a cancel naming the bolus.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/BolusCommands.swift`, `PumpSession+Delivery.swift`

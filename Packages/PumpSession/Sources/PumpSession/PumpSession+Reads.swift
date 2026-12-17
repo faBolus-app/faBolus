@@ -348,21 +348,28 @@ extension PumpSession {
     /// now, for the user to compare with an unknown outcome before they clear its block on a pump with no
     /// screen. `nil` unless all answered on this connection, so a review never shows an older reading as just
     /// read, nor misses a bolus still running.
-    public func readForUnknownOutcomeReview() async -> PumpRecordsReview? {
+    ///
+    /// - Parameter readingExtended: an outcome under review is an extended bolus, whose later part only
+    ///   ExtendedBolusStatus names. A bolus all now can't be in a later part, so its review doesn't need that
+    ///   read (one a pump may refuse with op-77).
+    public func readForUnknownOutcomeReview(readingExtended: Bool = true) async -> PumpRecordsReview? {
         guard state.link.isConnected, identityTrusted, connectionCapabilities?.lastBolusForm == .c else { return nil }
         let asked = clock()
         // What runs first, as the reconcile reads it: a bolus that ends between the reads is then in the record.
         guard case .reply(let currentReply) = await exchange(CurrentBolusStatusRequest(), priority: .user),
             let current = currentReply.message as? CurrentBolusStatusResponse,
-            current.cargo.count >= CurrentBolusStatusResponse.props.size,
-            case .reply(let extendedReply) = await exchange(ExtendedBolusStatusRequest(), priority: .user),
-            let extended = extendedReply.message as? ExtendedBolusStatusResponse,
-            extended.cargo.count >= ExtendedBolusStatusResponse.props.size
+            current.cargo.count >= CurrentBolusStatusResponse.props.size
         else { return nil }
         // Any status but "none" names a bolus that may run, a status not on record included.
         var running: Set<Int> = []
         if current.statusId != 0 { running.insert(current.bolusId) }
-        if extended.bolusStatus != 0 { running.insert(extended.bolusId) }
+        if readingExtended {
+            guard case .reply(let extendedReply) = await exchange(ExtendedBolusStatusRequest(), priority: .user),
+                let extended = extendedReply.message as? ExtendedBolusStatusResponse,
+                extended.cargo.count >= ExtendedBolusStatusResponse.props.size
+            else { return nil }
+            if extended.bolusStatus != 0 { running.insert(extended.bolusId) }
+        }
         guard case .reply(let lastReply) = await exchange(LastBolusStatusV3Request(), priority: .user),
             let last = lastReply.message as? LastBolusStatusV3Response,
             last.cargo.count >= LastBolusStatusV3Response.props.size,
