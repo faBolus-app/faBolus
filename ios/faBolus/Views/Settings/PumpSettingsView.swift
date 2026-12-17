@@ -32,6 +32,7 @@ struct PumpSettingsView: View {
                     Button("Connect a pump") { showPairing = true }
                 }
             }
+            if model.managesInsulin { InsulinSection(model: model) }
             if model.offersFindMyPump {
                 Section {
                     Button(model.findMyPumpLocked ? FindMyPumpCopy.playing : FindMyPumpCopy.title) {

@@ -129,6 +129,8 @@ public final class AppModel {
     public internal(set) var findMyPumpLocked = false
     /// A Find My Pump press is waiting for the pump's answer.
     public internal(set) var findMyPumpSending = false
+    /// What the pump has reported since the cartridge screen last started a step, oldest first.
+    public internal(set) var cartridgeProgress: [CartridgeProgress] = []
     /// What the last Find My Pump press got from the pump, for the line under its button.
     public internal(set) var findMyPumpResult: PumpWriteOutcome?
     /// Set by a widget or Live Activity link to the bolus screen; the tab view clears it.
@@ -408,6 +410,8 @@ public final class AppModel {
         case .pumpClockSet:
             // The change's logbook entry; the alerts post its notice.
             logbook = await session.historyEvents
+        case .cartridgeProgress(let progress):
+            cartridgeProgress.append(progress)
         case .bolusOutcome(let key, let outcome):
             let entry = await ledger.ledger.entry(key)
             latestOutcome = BolusStatus(key: key, outcome: outcome, requestedUnits: entry?.request.totalUnits, at: now)

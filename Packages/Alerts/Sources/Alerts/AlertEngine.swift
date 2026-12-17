@@ -366,7 +366,7 @@ public struct AlertEngine: Sendable {
                     .pumpClock, .info, id: id, title: PumpClockChange.logbookTitle, body: change.notice)
             }
         case .linkFailed, .identified, .readingsChanged, .alertDismissed, .pumpFound, .historySync,
-            .bolusOutcomesSaved, .bolusLaterPart:
+            .bolusOutcomesSaved, .bolusLaterPart, .cartridgeProgress:
             break
         }
     }

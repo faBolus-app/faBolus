@@ -455,7 +455,11 @@ public actor PumpSession {
             BolusPermissionReleaseRequest.self, InitiateBolusRequest.self, RemoteBgEntryRequest.self,
             RemoteCarbEntryRequest.self, CgmStatusV2Request.self, CGMStatusCRequest.self, TempRateStatusRequest.self,
             HighestAamRequest.self, LastBolusStatusV3Request.self, PumpStatusRequest.self, SnoozeSettingsRequest.self,
-            ActiveAamBitsRequest.self, FindMyPumpRequest.self, DisconnectPumpRequest.self
+            ActiveAamBitsRequest.self, FindMyPumpRequest.self, DisconnectPumpRequest.self, ChangeTimeDateRequest.self,
+            SetG6TransmitterIdRequest.self, StartDexcomG6SensorSessionRequest.self,
+            StopDexcomCGMSensorSessionRequest.self, SetDexcomG7PairingCodeRequest.self, SuspendPumpingRequest.self,
+            ResumePumpingRequest.self, EnterChangeCartridgeModeRequest.self, ExitChangeCartridgeModeRequest.self,
+            EnterFillTubingModeRequest.self, ExitFillTubingModeRequest.self, FillCannulaRequest.self
         ]
         for type in others { names[MessageKey(type)] = String(describing: type) }
         return names
@@ -827,7 +831,11 @@ public actor PumpSession {
             record.support = matrix
             saveRecord()
         case .unsolicited(let reply):
-            if let frame = reply.message as? HistoryLogStreamResponse { historyFrame(frame) }
+            if let frame = reply.message as? HistoryLogStreamResponse {
+                historyFrame(frame)
+            } else {
+                controlStream(reply)
+            }
         case .cancelledRequestAnswered:
             // The session never cancels a request it sent, so no answer can arrive for one.
             break
