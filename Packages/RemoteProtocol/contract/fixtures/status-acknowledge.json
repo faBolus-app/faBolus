@@ -14,6 +14,9 @@
         "title": "Pump malfunction"
       },
       {
+        "actions": [
+          "acknowledge"
+        ],
         "body": "Insulin flow is blocked.",
         "dismissable": true,
         "id": "pumpalert-2-3",

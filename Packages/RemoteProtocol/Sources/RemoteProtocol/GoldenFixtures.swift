@@ -86,7 +86,7 @@ public enum GoldenFixtures {
         ])
 
     /// A status from a pump with no screen of its own: a malfunction repeating until acknowledged, which the
-    /// remote can't clear on the pump and offers to acknowledge, and an alarm it may clear on the pump.
+    /// remote can't clear on the pump and offers to acknowledge, and a repeating alarm it may clear on the pump.
     public static let statusAcknowledge = StatusPayload(
         sentAt: now, configRevision: config.revision, pumpLink: .connected, bolusBlock: .pumpCannotBolus,
         alerts: [
@@ -96,7 +96,7 @@ public enum GoldenFixtures {
                 intent: .alert, dismissable: false, actions: [.acknowledge]),
             AlertItem(
                 id: "pumpalert-2-3", title: "Occlusion", body: "Insulin flow is blocked.", severity: .critical,
-                intent: .alert, dismissable: true)
+                intent: .alert, dismissable: true, actions: [.acknowledge])
         ])
 
     /// A status before anything has been read, with bolusing blocked.
