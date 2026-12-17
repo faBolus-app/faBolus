@@ -434,7 +434,8 @@ public actor PumpSession {
             LastBolusStatusV2Request.self, CancelBolusRequest.self, BolusPermissionRequest.self,
             BolusPermissionReleaseRequest.self, InitiateBolusRequest.self, RemoteBgEntryRequest.self,
             RemoteCarbEntryRequest.self, CgmStatusV2Request.self, CGMStatusCRequest.self, TempRateStatusRequest.self,
-            HighestAamRequest.self, LastBolusStatusV3Request.self, PumpStatusRequest.self, SnoozeSettingsRequest.self
+            HighestAamRequest.self, LastBolusStatusV3Request.self, PumpStatusRequest.self, SnoozeSettingsRequest.self,
+            ActiveAamBitsRequest.self, FindMyPumpRequest.self, DisconnectPumpRequest.self
         ]
         for type in others { names[MessageKey(type)] = String(describing: type) }
         return names
@@ -515,12 +516,12 @@ public actor PumpSession {
     /// priorities hold at each slot and a delivery's steps can't be interleaved.
     func exchange(
         _ message: any TandemMessages.Message, allowing: OperationRisk = .read, priority: Priority,
-        owner: UUID? = nil
+        owner: UUID? = nil, deadline: TimeInterval? = nil
     ) async -> RequestResult {
         await withCheckedContinuation { continuation in
             append(
-                message, allowing: allowing, priority: priority, owner: owner, deadline: config.requestDeadline,
-                continuation)
+                message, allowing: allowing, priority: priority, owner: owner,
+                deadline: deadline ?? config.requestDeadline, continuation)
         }
     }
 

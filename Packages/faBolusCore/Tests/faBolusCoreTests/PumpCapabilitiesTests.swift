@@ -100,7 +100,7 @@ struct PumpCapabilitiesTests {
         #expect(mobi.maxAlertEscalation == .critical, "no screen: its alarms repeat and sound until acknowledged")
         #expect(mobi.acknowledgesAlertsOnDismiss)
         #expect(mobi.sendsUserInteractionOnForeground)
-        #expect(mobi.managementActions.isEmpty)
+        #expect(mobi.managementActions == [.unpairOnPump, .findMyPump], "as in Tandem's Mobi app, no feature bit read")
         #expect(mobi.lastBolusForm == .c)
         #expect(caps(nil).lastBolusForm == nil)
         #expect(mobi.cgmStatusForm == .b)
