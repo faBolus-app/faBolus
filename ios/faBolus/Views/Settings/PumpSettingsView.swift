@@ -7,6 +7,7 @@ struct PumpSettingsView: View {
     @State private var showPairing = false
     @State private var confirmForget = false
     @State private var confirmForgetAgain = false
+    @State private var forgetRefusal: String?
 
     var body: some View {
         Form {
@@ -63,7 +64,7 @@ struct PumpSettingsView: View {
                 if model.pumpWording.forgetSecondQuestion != nil {
                     confirmForgetAgain = true
                 } else {
-                    Task { await model.forgetPump() }
+                    Task { forgetRefusal = await model.forgetPump() }
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -79,11 +80,18 @@ struct PumpSettingsView: View {
             titleVisibility: .visible
         ) {
             Button(model.pumpWording.forgetSecondQuestion?.confirm ?? "", role: .destructive) {
-                Task { await model.forgetPump() }
+                Task { forgetRefusal = await model.forgetPump() }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(model.pumpWording.forgetSecondQuestion?.body ?? "")
+        }
+        .alert(
+            "Not unpaired", isPresented: Binding(get: { forgetRefusal != nil }, set: { if !$0 { forgetRefusal = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(forgetRefusal ?? "")
         }
     }
 
