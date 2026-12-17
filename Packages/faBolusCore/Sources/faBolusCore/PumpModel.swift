@@ -144,6 +144,10 @@ public enum UnknownOutcomeRule: Sendable, Hashable {
 /// A pump-management action the app could own (rather than leaving it to the pump or Tandem's app).
 public enum PumpManagementAction: String, Sendable, Hashable, CaseIterable {
     case setClock, cgmSession, cartridgeChange, suspendResume
+    /// Unpairing tells the pump to forget the phone (DisconnectPump) before faBolus forgets the pump.
+    case unpairOnPump
+    /// A button that makes the pump beep and vibrate so the user can find it.
+    case findMyPump
 }
 
 /// What the app does with the connected pump. One value, derived from the model, its API version and its
@@ -198,7 +202,8 @@ public struct PumpCapabilities: Sendable, Hashable {
     /// alarms that repeat until acknowledged and sound through silent mode; a pump that sounds its own keeps
     /// every alert at one notification.
     public var maxAlertEscalation: AlertEscalation
-    /// The management actions the app owns for this pump. None in this release.
+    /// The management actions the app owns for this pump: none for a pump with its own screen, where they
+    /// are done.
     public var managementActions: Set<PumpManagementAction>
     /// How the pump is read, and what its replies mean.
     public var readPlan: PumpReadPlan
@@ -319,7 +324,10 @@ public struct PumpCapabilities: Sendable, Hashable {
             acknowledgesAlertsOnDismiss: true,
             pairingCodes: [.jpake6], hasReusablePairingCode: true, repairNeedsChargingPad: true,
             // No screen: its alarms repeat until acknowledged and may sound through silent mode.
-            controls: .phoneIsDisplay, maxAlertEscalation: .critical, managementActions: [], readPlan: .mobi,
+            // Unpairing tells the pump, and Find My Pump shows on every Mobi, as in Tandem's Mobi app (which
+            // reads no feature bit for it).
+            controls: .phoneIsDisplay, maxAlertEscalation: .critical, managementActions: [.unpairOnPump, .findMyPump],
+            readPlan: .mobi,
             // A Mobi cartridge holds 200 U (the owner's figure; no Tandem document we have states it).
             cartridgeFullScaleUnits: 200, checksRecallList: true, unknownOutcome: .pumpRecordsThenClearInApp,
             offersRemoteBolus: connects && support.remoteDelivers.contains(.mobi))
