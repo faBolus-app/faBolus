@@ -655,6 +655,25 @@ import faBolusCore
         check("mobi-profile-name", NavigationStack { ProfileNameView(model: model, mode: .new) })
     }
 
+    /// The pump's alerts and reminders as the pump reports them: the alerts with Auto-Off on, a reminder of each
+    /// kind, a meal-bolus pump reminder and the site change reminder.
+    @Test func mobiPumpAlerts() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            let pump = mock.pump
+            pump.wallClockAtStart = Self.mobiClock
+            pump.autoOffEnabled = true
+            pump.reminders[0] = (enabled: true, frequency: 15, start: 0, end: 0, days: 0)
+            pump.reminders[3] = (enabled: true, frequency: 0, start: 7 * 60, end: 9 * 60, days: 0x1F)
+            pump.reminders[2] = (enabled: true, frequency: 20 * 60, start: 0, end: 0, days: 0)
+        }
+        await model.refreshPumpAlerts()
+        await mock.run(model, for: 3)
+        check("mobi-pump-alerts", NavigationStack { PumpAlertsView(model: model) })
+        check("mobi-glucose-reminder", NavigationStack { GlucoseReminderView(model: model, kind: .low) })
+        check("mobi-meal-reminder", NavigationStack { MealReminderView(model: model, index: 0) })
+        check("mobi-site-reminder", NavigationStack { SiteReminderView(model: model) })
+    }
+
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.
     @Test func mobiMalfunction() async {
         let model = await SnapshotFixture.model(profile: .mobi()) { mock in

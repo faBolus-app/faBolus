@@ -292,6 +292,8 @@ public final class ScriptedPump {
     /// writes is on record from a Mobi.
     public var alertWriteStatus: UInt8 = 0
     public var alertWriteMasks: [Int] = []
+    /// What Auto-Off answers in place of `alertWriteStatus`, when set.
+    public var autoOffWriteStatus: UInt8?
 
     // MARK: Faults
 
@@ -1683,13 +1685,14 @@ public final class ScriptedTransport: LinkTransport {
             return SetLowInsulinAlertResponse(cargo: [pump.alertWriteStatus])
         case (.control, SetAutoOffAlertRequest.props.opCode) where pump.isMobi:
             // Hours, as Tandem's Mobi app writes them; bit 0 marks on or off, bit 1 the hours.
-            if pump.alertWriteStatus == 0, cargo.count >= 4 {
+            let status = pump.autoOffWriteStatus ?? pump.alertWriteStatus
+            if status == 0, cargo.count >= 4 {
                 let mask = Int(cargo[3])
                 pump.alertWriteMasks.append(mask)
                 if mask & 1 != 0 { pump.autoOffEnabled = cargo[0] != 0 }
                 if mask & 2 != 0 { pump.autoOffHours = readU16(cargo, 1) }
             }
-            return SetAutoOffAlertResponse(cargo: [pump.alertWriteStatus])
+            return SetAutoOffAlertResponse(cargo: [status])
         case (.control, SetBgReminderRequest.props.opCode) where pump.isMobi:
             // Type 0 high, 1 low, 2 after bolus; bit 0 marks on or off, bit 1 the level, bit 2 the minutes.
             let slots = [0: 1, 1: 0, 2: 7]

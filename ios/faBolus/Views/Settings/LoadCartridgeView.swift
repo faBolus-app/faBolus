@@ -280,6 +280,8 @@ private struct CartridgeStepsView: View {
             Button("Start") { send(.fillCannula(units: cannulaUnits), then: .cannulaFilling) }
                 .buttonStyle(.borderedProminent)
         case .cannulaFilled:
+            // Tandem's Mobi app offers the site change reminder here.
+            if model.offersPumpAlerts { NavigationLink(PumpAlertsCopy.siteOffer) { SiteReminderView(model: model) } }
             Button("Finish") { done(PumpTherapyCopy.cannulaFilledResume) }.buttonStyle(.borderedProminent)
         case .preparing, .detecting, .pressAndHold, .filling, .cannulaFilling: EmptyView()
         }
