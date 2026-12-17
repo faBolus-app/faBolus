@@ -14,6 +14,8 @@ struct TempBasalView: View {
     @State private var working = false
     @State private var confirmingStop = false
     @State private var stoppedHere = false
+    /// The percent `applyPlan` just set, so its own change doesn't count as the user's.
+    @State private var adjustedTo: Int?
 
     var body: some View {
         Form {
@@ -37,8 +39,8 @@ struct TempBasalView: View {
             }
         }
         // A temp rate that ends while the screen is open is said so, unless it was stopped here.
-        .onChange(of: model.runningTempRate == nil) { wasRunning, ended in
-            guard ended, !wasRunning else { return }
+        .onChange(of: model.runningTempRate == nil) { wasNil, isNil in
+            guard isNil, !wasNil else { return }
             if !stoppedHere { message = TempBasalCopy.ended }
             stoppedHere = false
         }
@@ -83,11 +85,19 @@ struct TempBasalView: View {
         }
     }
 
-    /// Moves the picked percent to the one the plan keeps, and says why when it changed it.
+    /// Moves the picked percent to the one the plan keeps, and says why when it changed it. The percent this sets
+    /// fires `onChange` again, which must leave the note alone.
     private func applyPlan(_ picked: Int) {
+        guard picked != adjustedTo else {
+            adjustedTo = nil
+            return
+        }
         let kept = model.tempBasalPlan(percent: picked, minutes: minutes)
         note = kept.note
-        if kept.percent != picked { percent = kept.percent }
+        if kept.percent != picked {
+            adjustedTo = kept.percent
+            percent = kept.percent
+        }
     }
 
     private func start() {
@@ -106,7 +116,8 @@ struct TempBasalView: View {
         Task {
             let result = await model.stopTempBasal()
             message = result.message
-            if !result.succeeded { stoppedHere = false }
+            // Unconfirmed may still have stopped it: only a refusal means the temp rate goes on.
+            if !result.succeeded && result.message != TempBasalCopy.unconfirmed { stoppedHere = false }
             working = false
         }
     }
