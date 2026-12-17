@@ -233,10 +233,12 @@ public struct DosePreparation: Sendable {
         pump: PumpState? = nil, access: AccessPolicy.AccessContext, remoteSizeLimitUnits: Double?,
         oddCarbs: OddCarbs?
     ) -> DoseContext {
-        DoseContext(
+        var context = DoseContext(
             pump: pump ?? self.pump, access: access, bolusBlock: bolusBlock, inputsRequestedAt: inputsRequestedAt,
             lastDeliveryAt: lastDeliveryAt, lastDeliveryPeerId: lastDeliveryPeerId,
             remoteSizeLimitUnits: remoteSizeLimitUnits, oddCarbs: oddCarbs, freshness: freshness, now: now)
+        context.extendedBolusRunning = ledger.extendedInFlight
+        return context
     }
 }
 
@@ -422,9 +424,9 @@ extension PumpSession {
     // MARK: - The tick
 
     var tickInterval: TimeInterval {
-        // An extended bolus's later part, polled every half minute for up to hours, doesn't need the busy pace.
-        let following = tracked.map { $0.extended?.laterOnly != true } ?? false
-        return following || page != nil || delivery != nil ? config.busyTick : config.idleTick
+        // An extended bolus's later part (`trackedLater`), polled every half minute for up to hours, doesn't
+        // need the busy pace.
+        tracked != nil || page != nil || delivery != nil ? config.busyTick : config.idleTick
     }
 
     /// Does whatever has come due by the clock: routine reads, a delivering bolus's status, a history page
@@ -478,7 +480,7 @@ extension PumpSession {
     }
 
     /// A bolus the phone is delivering or following, or one the pump reported going on this connection.
-    var bolusUnderway: Bool { delivery != nil || tracked != nil || activeBolusThisConnection != nil }
+    var bolusUnderway: Bool { delivery != nil || followingBolus || activeBolusThisConnection != nil }
 
     /// How long after a read the group is read again, if on a timer at all. Alerts aren't: their notices
     /// bring them (on connecting, a dismiss, a bolus, the foreground and a notification in the pump's log
@@ -535,7 +537,7 @@ extension PumpSession {
         // poll's turn on the wire.
         for read in group.reads(readPlan).map({ onThisPump($0, now: now) })
         where !queue.contains(where: { MessageKey($0.message) == MessageKey(read) })
-            && !restingAfterNoAnswer(read, now: now) && !(tracked != nil && read is CurrentBolusStatusRequest)
+            && !restingAfterNoAnswer(read, now: now) && !(followingBolus && read is CurrentBolusStatusRequest)
         {
             // A read this pump's class is suspected of rejecting goes last, after everything else.
             enqueue([read], priority: isSuspected(read) ? .probe : group.priority)

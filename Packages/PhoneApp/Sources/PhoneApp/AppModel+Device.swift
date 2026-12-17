@@ -55,6 +55,9 @@ extension AppModel {
     /// While a bolus is in flight or unresolved, nothing is erased.
     private func eraseBlocked() async -> String? {
         if case .inProgress = display.bolusState?.value { return pumpWording.eraseRefusal }
+        // Any bolus in flight, an extended bolus's later part too, which blocks no bolus all now: a full reset
+        // would forget the pump that only this app can stop it on.
+        if await ledger.ledger.allEntries.contains(where: \.outcome.isInFlight) { return pumpWording.eraseRefusal }
         switch await ledger.block {
         case .bolusInProgress, .unknownOutcome: return pumpWording.eraseRefusal
         default: return nil

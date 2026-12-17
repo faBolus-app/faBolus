@@ -26,7 +26,7 @@ extension PumpSession {
         guard let reread = bolusEndReread, now >= reread.at else { return }
         bolusEndReread = nil
         // While the phone follows its own bolus, that delivery's polls read the status every second.
-        var reads: [any TandemMessages.Message] = tracked == nil ? [CurrentBolusStatusRequest()] : []
+        var reads: [any TandemMessages.Message] = !followingBolus ? [CurrentBolusStatusRequest()] : []
         if readPlan.readsLastBolusWithStatus { reads.append(LastBolusStatusV3Request()) }
         for read in reads where !queue.contains(where: { MessageKey($0.message) == MessageKey(read) }) {
             enqueue([read], priority: isSuspected(read) ? .probe : .status)
@@ -56,7 +56,7 @@ extension PumpSession {
         lastPumpStatus = m.bitmask
         guard let before, before & watched != m.bitmask & watched else { return }
         var reads: [any TandemMessages.Message] = [CurrentBasalStatusRequest(), LoadStatusRequest()]
-        if tracked == nil { reads.append(CurrentBolusStatusRequest()) }
+        if !followingBolus { reads.append(CurrentBolusStatusRequest()) }
         for read in reads
         where !queue.contains(where: { MessageKey($0.message) == MessageKey(read) })
             && !restingAfterNoAnswer(read, now: uptime())

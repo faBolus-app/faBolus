@@ -97,6 +97,11 @@ public final class AppModel {
     public internal(set) var deliveryChanges: [DeliveryChange] = []
     public internal(set) var iobHistory: [IOBSample] = []
     public internal(set) var bolusBlock: BolusBlock?
+    /// An extended bolus is being delivered: the review offers no second one and says a bolus goes alongside it.
+    public internal(set) var extendedBolusRunning = false
+    /// The boluses the user may cancel one by one, oldest first (`refreshBolusBlock`). With two (a bolus all now
+    /// during an extended bolus's later part), each gets its own cancel, named for its bolus.
+    public internal(set) var cancellableBoluses: [CancellableBolus] = []
     /// Whether the alerts were last told the bolus record can't be read (`refreshBolusBlock`); `nil` until
     /// they're first told.
     @ObservationIgnored var alertsToldLedgerUnreadable: Bool?
@@ -127,6 +132,23 @@ public final class AppModel {
     public internal(set) var missedMealState: MissedMealState = .off
     /// When pump history last finished syncing, kept through a sync under way.
     public internal(set) var lastHistorySyncedAt: Date?
+
+    /// A bolus the pump may still be delivering, with the bolus ID a cancel names.
+    public struct CancellableBolus: Sendable, Equatable, Identifiable {
+        public let key: RemoteBolusLedger.Key
+        public let bolusId: Int
+        public let shape: DoseRequest.Shape
+        public var id: Int { bolusId }
+
+        /// What its cancel button says, naming the bolus it stops.
+        public var cancelLabel: String {
+            switch shape {
+            case .now(let units): return "Cancel the \(formatUnits(units)) bolus"
+            case .extended(_, let later, let duration):
+                return "Cancel the extended bolus (\(formatUnits(later)) over \(formatDuration(duration)))"
+            }
+        }
+    }
 
     public struct BolusStatus: Sendable, Equatable {
         public let key: RemoteBolusLedger.Key
@@ -378,7 +400,7 @@ public final class AppModel {
             latestOutcome = BolusStatus(key: key, outcome: outcome, requestedUnits: entry?.request.totalUnits, at: now)
             await refreshBolusBlock()
             liveActivityFlowStorage?.outcomeChanged(key, outcome)
-        case .bolusOutcomesSaved:
+        case .bolusOutcomesSaved, .bolusLaterPart:
             await refreshBolusBlock()
         case .pumpFound(let id, let name, let model, let rssi, let step):
             // 127 is CoreBluetooth's "unknown": listed, after every pump with a reading.

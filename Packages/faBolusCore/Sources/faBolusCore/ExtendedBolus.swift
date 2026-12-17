@@ -36,6 +36,9 @@ public enum ExtendedBolus {
     public enum Refusal: Error, Sendable, Hashable {
         /// The pump doesn't take an extended bolus, or isn't one that may be delivered to.
         case notOffered
+        /// An extended bolus is already being delivered, and a second one isn't offered, as Tandem's Mobi app
+        /// doesn't offer one.
+        case extendedBolusRunning
         /// The food's insulin is too little to spread at a rate the pump takes.
         case tooLittleFood
         /// The now share isn't one of the offered percents for this dose and duration.

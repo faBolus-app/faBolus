@@ -93,10 +93,16 @@ actor FakeServices: RemoteHostServices {
     /// What successive cancels answer; `.cancelled` once it runs out.
     var cancelResults: [CancelResult] = []
     func set(cancelResults: [CancelResult]) { self.cancelResults = cancelResults }
-    func cancelBolus() async -> CancelResult {
+    /// The bolus each cancel names when it is asked for none.
+    var cancelNames: Int?
+    func set(cancelNames: Int?) { self.cancelNames = cancelNames }
+    /// The bolus each cancel was asked for, in order.
+    var cancelTargets: [Int?] = []
+    func cancelBolus(onlyIf expected: Int?) async -> (result: CancelResult, bolusId: Int?) {
         cancels += 1
+        cancelTargets.append(expected)
         if cancelDelay != .zero { try? await Task.sleep(for: cancelDelay) }
-        return cancelResults.isEmpty ? .cancelled : cancelResults.removeFirst()
+        return (cancelResults.isEmpty ? .cancelled : cancelResults.removeFirst(), expected ?? cancelNames)
     }
     func dismiss(_ alert: PumpAlert) async -> DismissOutcome {
         dismissed.append(alert)

@@ -17,6 +17,13 @@ enum SnapshotFixture {
     static func model(
         paired: Bool = true, profile: ScriptedPump.Profile = .tslimX2(), configure: (MockPump) -> Void = { _ in }
     ) async -> AppModel {
+        await modelAndPump(paired: paired, profile: profile, configure: configure).model
+    }
+
+    /// `model`, with the mock pump it runs over, for a screen that needs the pump to move on after launch.
+    static func modelAndPump(
+        paired: Bool = true, profile: ScriptedPump.Profile = .tslimX2(), configure: (MockPump) -> Void = { _ in }
+    ) async -> (model: AppModel, mock: MockPump) {
         // Times and numbers render the same on any machine, CI's UTC included.
         NSTimeZone.default = timeZone
         let mock = MockPump(origin: origin, profile: profile)
@@ -46,7 +53,7 @@ enum SnapshotFixture {
         await mock.run(model, for: paired ? 15 : 2)
         if paired { await mock.syncHistory(model) }
         await mock.run(model, for: 2)
-        return model
+        return (model, mock)
     }
 }
 

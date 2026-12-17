@@ -68,6 +68,12 @@ struct DeliveryInProgress {
     }
 }
 
+/// An IOB reading a dose was sized from, and when it was received (`nil` when not known).
+struct IOBReading {
+    let units: Double
+    let readAt: Date?
+}
+
 /// A bolus the pump accepted, followed until the pump reports it done.
 struct TrackedBolus {
     let key: RemoteBolusLedger.Key
@@ -83,9 +89,12 @@ struct TrackedBolus {
         let nowUnits: Double
         let laterUnits: Double
         let duration: TimeInterval
-        /// The pump no longer reports the now part running: only the later part is left, which is polled at
-        /// the slower pace.
-        var laterOnly = false
+        /// The ledger holds the later part as running (`RemoteBolusLedger.markLaterPart`), so a bolus all now may
+        /// start alongside it.
+        var laterPartRecorded = false
+
+        /// How fast the later part delivers, in units a second.
+        var laterUnitsPerSecond: Double { duration > 0 ? laterUnits / duration : 0 }
     }
 
     /// The longest the bolus is followed before its outcome is given up as unknown: `limit` past the start,
@@ -168,13 +177,19 @@ extension PumpSession {
         // The larger, because right after a bolus one reading can lag, and the two models can differ by a
         // step even when they agree.
         let now = clock()
-        func fresh<T>(_ reading: Observed<T>?) -> T? {
-            reading.flatMap { $0.isStale(after: freshness.insulinOnBoardStaleAfter, now: now) ? nil : $0.value }
+        func fresh<T>(_ reading: Observed<T>?) -> Observed<T>? {
+            reading.flatMap { $0.isStale(after: freshness.insulinOnBoardStaleAfter, now: now) ? nil : $0 }
         }
-        let iobBeforePermission = [
-            fresh(state.insulinOnBoard), fresh(state.bolusCalculator)?.insulinOnBoardUnits, dose.calculatorIOBUnits
-        ]
-        .compactMap { $0 }.max()
+        var sizedFromReadings: [IOBReading] = []
+        if let reading = fresh(state.insulinOnBoard) {
+            sizedFromReadings.append(IOBReading(units: reading.value, readAt: reading.receivedAt))
+        }
+        if let calculator = fresh(state.bolusCalculator), let units = calculator.value.insulinOnBoardUnits {
+            sizedFromReadings.append(IOBReading(units: units, readAt: calculator.receivedAt))
+        }
+        if let units = dose.calculatorIOBUnits {
+            sizedFromReadings.append(IOBReading(units: units, readAt: dose.calculatorIOBReadAt))
+        }
         // The pump checks a signed request against its own clock, so the clock is read first.
         guard case .reply(let firstClock) = await send(TimeSinceResetRequest(), allowing: .read),
             firstClock.message is TimeSinceResetResponse
@@ -220,11 +235,14 @@ extension PumpSession {
         // between, from its own screen or by Control-IQ, isn't in it. So the calculator snapshot, which
         // carries the pump's IOB, is read again now that the permission is held, as Tandem's app reads it
         // after permission in the recorded bolus 3.
-        if let sizedFrom = iobBeforePermission {
+        if !sizedFromReadings.isEmpty {
             guard case .reply(let reply) = await send(BolusCalcDataSnapshotRequest(), allowing: .read),
                 let snapshot = reply.message as? BolusCalcDataSnapshotResponse, snapshot.isAck
             else { return await abandon("The pump's active insulin couldn't be read again. Nothing was delivered.") }
             let iob = Double(snapshot.iob) / 1000
+            let sizedFrom = Self.iobSizedFrom(
+                sizedFromReadings, laterUnitsPerSecond: trackedLater?.extended?.laterUnitsPerSecond ?? 0,
+                now: clock())
             if iob > sizedFrom + BolusVolume.stepUnits + 1e-9 {
                 return await abandon(
                     Self.iobRoseReason(from: sizedFrom, to: iob, wording: PumpWording(state.capabilities)))
@@ -288,6 +306,8 @@ extension PumpSession {
             if case .extended(let nowUnits, let laterUnits, let duration) = dose.request.shape {
                 extended = .init(nowUnits: nowUnits, laterUnits: laterUnits, duration: duration)
             }
+            // The ledger lets a bolus start only while nothing else is followed here, or an extended bolus's later
+            // part is followed in `trackedLater`: `tracked` is free.
             tracked = TrackedBolus(key: key, bolusId: bolusId, startedAt: now, lastStatusAt: now, extended: extended)
             return await settle(key, .delivering)
         case .pumpError(let error):
@@ -302,34 +322,64 @@ extension PumpSession {
 
     // MARK: - Following a delivering bolus
 
-    func deliveryTick(now: Uptime) {
-        guard var bolus = tracked else { return }
-        // Checked on every tick, not only when a poll ends: a poll can wait behind another silent request
-        // (one is on the wire at a time), and the bolus mustn't stay "delivering" past the silence.
-        if statusWentSilent(bolus, now: now) {
-            tracked = nil
-            Task { await self.settle(bolus.key, .unknown) }
-            return
+    /// The IOB a dose was sized from: the largest of `readings`, each raised by what an extended bolus's later
+    /// part running alongside (`laterUnitsPerSecond`) can have delivered since it was read. A pump counts what the
+    /// later part delivers as active insulin, so without this its steady rise would read as a bolus started in
+    /// between. A reading with no time gets nothing added, which can only refuse a dose.
+    static func iobSizedFrom(_ readings: [IOBReading], laterUnitsPerSecond: Double, now: Date) -> Double {
+        readings.map { reading in
+            guard laterUnitsPerSecond > 0, let readAt = reading.readAt else { return reading.units }
+            return reading.units + laterUnitsPerSecond * max(0, now.timeIntervalSince(readAt))
         }
-        guard !bolus.polling else { return }
-        // An extended bolus's later part runs for hours: polled at its own, slower pace.
-        let interval = bolus.extended?.laterOnly == true ? config.extendedPollInterval : config.deliveryPollInterval
-        if bolus.lastPollAt.map({ now.timeIntervalSince($0) < interval }) ?? false { return }
-        bolus.lastPollAt = now
-        bolus.polling = true
-        tracked = bolus
-        Task { await self.pollTrackedBolus(bolus.key) }
+        .max() ?? 0
+    }
+
+    func deliveryTick(now: Uptime) {
+        if var bolus = tracked {
+            // Checked on every tick, not only when a poll ends: a poll can wait behind another silent request
+            // (one is on the wire at a time), and the bolus mustn't stay "delivering" past the silence.
+            if statusWentSilent(bolus, now: now, laterPart: false) {
+                tracked = nil
+                Task { await self.settle(bolus.key, .unknown) }
+            } else if !bolus.polling,
+                !(bolus.lastPollAt.map { now.timeIntervalSince($0) < config.deliveryPollInterval } ?? false)
+            {
+                bolus.lastPollAt = now
+                bolus.polling = true
+                tracked = bolus
+                Task { await self.pollTrackedBolus(bolus.key) }
+            }
+        }
+        if var later = trackedLater {
+            if statusWentSilent(later, now: now, laterPart: true) {
+                trackedLater = nil
+                Task { await self.settle(later.key, .unknown) }
+            } else if !later.polling,
+                // An extended bolus's later part runs for hours: polled at its own, slower pace.
+                !(later.lastPollAt.map { now.timeIntervalSince($0) < config.extendedPollInterval } ?? false)
+            {
+                later.lastPollAt = now
+                later.polling = true
+                trackedLater = later
+                Task { await self.pollLaterPart(later.key) }
+            }
+        }
     }
 
     /// The bolus has gone `deliveryStatusSilence` with no status answer, and the pump can't still answer a
     /// poll of its own: none is out, or the one out is still waiting in the queue. A poll on the wire gets its
     /// whole deadline, so a slow answer after one lost reply still counts.
-    private func statusWentSilent(_ bolus: TrackedBolus, now: Uptime) -> Bool {
+    ///
+    /// - Parameter laterPart: the bolus is an extended bolus's later part (`trackedLater`), whose poll is
+    ///   ExtendedBolusStatus alone.
+    private func statusWentSilent(_ bolus: TrackedBolus, now: Uptime, laterPart: Bool) -> Bool {
         guard now.timeIntervalSince(bolus.lastStatusAt) > config.deliveryStatusSilence else { return false }
         return !bolus.polling
             || queue.contains {
                 $0.priority == .delivery
-                    && ($0.message is CurrentBolusStatusRequest || $0.message is ExtendedBolusStatusRequest)
+                    && ((!laterPart && $0.message is CurrentBolusStatusRequest)
+                        // Another bolus's later-part poll isn't this bolus's: only an extended bolus reads it.
+                        || (bolus.extended != nil && $0.message is ExtendedBolusStatusRequest))
             }
     }
 
@@ -342,7 +392,7 @@ extension PumpSession {
         let now = uptime()
         guard case .reply(let reply) = result, let status = reply.message as? CurrentBolusStatusResponse else {
             tracked = bolus
-            if statusWentSilent(bolus, now: now) {
+            if statusWentSilent(bolus, now: now, laterPart: false) {
                 tracked = nil
                 await settle(bolus.key, .unknown)
             }
@@ -369,8 +419,9 @@ extension PumpSession {
         await settleFinished(bolus)
     }
 
-    /// An extended bolus whose now part the pump no longer reports running: its later part is followed by
-    /// ExtendedBolusStatus, as Tandem's Mobi app follows it, until that no longer names it either. An answer
+    /// An extended bolus whose now part the pump no longer reports running: if ExtendedBolusStatus names its
+    /// later part running, as Tandem's Mobi app follows it, it moves to `trackedLater`, where it is followed at
+    /// the later part's pace and a bolus all now may be followed alongside it. If not, it has ended. An answer
     /// that isn't one leaves it to the silence check, as for the now part.
     private func followLaterPart(_ bolus: TrackedBolus, overLimit: Bool) async {
         let result = await exchange(ExtendedBolusStatusRequest(), priority: .delivery)
@@ -378,24 +429,85 @@ extension PumpSession {
         current.polling = false
         tracked = current
         guard case .reply(let reply) = result, let status = reply.message as? ExtendedBolusStatusResponse else {
-            if statusWentSilent(current, now: uptime()) {
+            if statusWentSilent(current, now: uptime(), laterPart: false) {
                 tracked = nil
                 await settle(current.key, .unknown)
             }
             return
         }
         current.lastStatusAt = uptime()
-        if Self.extendedRunning(status, bolusId: bolus.bolusId) {
-            current.extended?.laterOnly = true
-            tracked = current
-            if overLimit {
-                tracked = nil
-                await settle(current.key, .unknown)
-            }
+        guard Self.extendedRunning(status, bolusId: bolus.bolusId) else {
+            tracked = nil
+            await settleFinished(current)
             return
         }
         tracked = nil
-        await settleFinished(current)
+        if overLimit {
+            await settle(current.key, .unknown)
+            return
+        }
+        // Moved before the ledger hears of it, so by the time a bolus all now may start, `tracked` is free.
+        current.lastPollAt = uptime()
+        trackedLater = current
+        await recordLaterPart(current.key)
+    }
+
+    /// Polls an extended bolus's later part (`trackedLater`) with ExtendedBolusStatus, until that no longer
+    /// names it.
+    private func pollLaterPart(_ key: RemoteBolusLedger.Key) async {
+        let result = await exchange(ExtendedBolusStatusRequest(), priority: .delivery)
+        guard var later = trackedLater, later.key == key else { return }
+        later.polling = false
+        let now = uptime()
+        guard case .reply(let reply) = result, let status = reply.message as? ExtendedBolusStatusResponse else {
+            trackedLater = later
+            if statusWentSilent(later, now: now, laterPart: true) {
+                trackedLater = nil
+                await settle(later.key, .unknown)
+            }
+            return
+        }
+        later.lastStatusAt = now
+        trackedLater = later
+        guard Self.extendedRunning(status, bolusId: later.bolusId) else {
+            trackedLater = nil
+            await settleFinished(later)
+            return
+        }
+        if now.timeIntervalSince(later.startedAt) > later.trackingLimit(config.deliveryTrackingLimit) {
+            trackedLater = nil
+            await settle(later.key, .unknown)
+            return
+        }
+        if later.extended?.laterPartRecorded == false { await recordLaterPart(key) }
+    }
+
+    /// Records in the ledger that `key`'s later part runs, with what its now part delivered, which lets a bolus
+    /// all now start alongside it. The now part's amount comes from LastBolusStatus C's standard half, finished
+    /// and naming the bolus; until it can be read the mark waits for the next poll, and new boluses stay blocked.
+    private func recordLaterPart(_ key: RemoteBolusLedger.Key) async {
+        guard let later = trackedLater, later.key == key, let extended = later.extended,
+            !extended.laterPartRecorded
+        else { return }
+        var nowDelivered = 0.0
+        if extended.nowUnits > 0 {
+            guard connectionCapabilities?.lastBolusForm == .c else { return }
+            let read = LastBolusStatusV3Request()
+            guard case .reply(let reply) = await exchange(read, priority: isSuspected(read) ? .probe : .delivery),
+                let last = reply.message as? LastBolusStatusV3Response,
+                last.cargo.count >= LastBolusStatusV3Response.props.size, last.standardBolusStatus == .finished,
+                last.standardBolusId == later.bolusId
+            else { return }
+            nowDelivered = Double(last.standardBolusDeliveredVolume) / 1000
+        }
+        let marked: Bool
+        do { marked = try await ledger.markLaterPart(key, nowDelivered: nowDelivered, now: clock()) } catch {
+            sessionLog.error("later part not saved: \(String(describing: error), privacy: .public)")
+            return
+        }
+        guard marked, trackedLater?.key == key else { return }
+        trackedLater?.extended?.laterPartRecorded = true
+        emit(.bolusLaterPart(key))
     }
 
     /// Whether an ExtendedBolusStatus reply says `bolusId`'s later part still runs: a status other than 0
@@ -413,7 +525,10 @@ extension PumpSession {
         if let extended = bolus.extended {
             // Both halves of the pump's last-bolus record must name it as finished; history's records split
             // it in two, and neither half alone is the bolus, so with no record it stays unknown.
-            if let delivered = await lastExtendedBolusDelivered(bolus.bolusId, nowUnits: extended.nowUnits) {
+            let recordedNow = await ledger.ledger.entry(bolus.key)?.nowPartDeliveredUnits
+            if let delivered = await lastExtendedBolusDelivered(
+                bolus.bolusId, nowUnits: extended.nowUnits, recordedNow: recordedNow)
+            {
                 await settle(bolus.key, .delivered(delivered))
             } else {
                 await settle(bolus.key, .unknown)
@@ -463,8 +578,10 @@ extension PumpSession {
     }
 
     /// The units an extended bolus delivered, from LastBolusStatus C: its extended half finished and naming
-    /// it, and, when it had a now part, its standard half too. `nil` when the record doesn't settle it.
-    private func lastExtendedBolusDelivered(_ bolusId: Int, nowUnits: Double) async -> Double? {
+    /// it, and, when it had a now part, its standard half too, or else the now part's amount recorded when it
+    /// ended (`recordedNow`: a bolus all now during the later part takes the standard half's place). `nil` when
+    /// the record doesn't settle it.
+    private func lastExtendedBolusDelivered(_ bolusId: Int, nowUnits: Double, recordedNow: Double?) async -> Double? {
         guard connectionCapabilities?.lastBolusForm == .c else { return nil }
         let read = LastBolusStatusV3Request()
         guard case .reply(let reply) = await exchange(read, priority: isSuspected(read) ? .probe : .delivery),
@@ -472,20 +589,21 @@ extension PumpSession {
             LastBolusStatusV3Response.BolusStatus(rawValue: last.extendedBolusStatusId) == .finished,
             last.extendedBolusId == bolusId
         else { return nil }
-        var delivered = Double(last.extendedBolusDeliveredVolume) / 1000
-        if nowUnits > 0 {
-            guard last.standardBolusStatus == .finished, last.standardBolusId == bolusId else { return nil }
-            delivered += Double(last.standardBolusDeliveredVolume) / 1000
+        let later = Double(last.extendedBolusDeliveredVolume) / 1000
+        guard nowUnits > 0 else { return later }
+        if last.standardBolusStatus == .finished, last.standardBolusId == bolusId {
+            return later + Double(last.standardBolusDeliveredVolume) / 1000
         }
-        return delivered
+        return recordedNow.map { later + $0 }
     }
 
     /// The link dropped: a bolus being followed can no longer be, and its outcome is unknown until
     /// history settles it on the next connection.
     func deliveryLinkDropped() {
-        guard let bolus = tracked else { return }
+        let followed = [tracked, trackedLater].compactMap { $0 }
         tracked = nil
-        Task { await self.settle(bolus.key, .unknown) }
+        trackedLater = nil
+        for bolus in followed { Task { await self.settle(bolus.key, .unknown) } }
     }
 
     // MARK: - Cancel
@@ -498,14 +616,15 @@ extension PumpSession {
     ///
     /// Like Mobi, it cancels by the bolus it already knows: the one it is following or delivering, or else
     /// the one this connection's latest bolus status reported active. Only with none of those does it ask
-    /// the pump first.
+    /// the pump first. With a bolus all now running alongside an extended bolus's later part, it is the bolus
+    /// all now, as Tandem's Mobi app cancels it; `cancelBolus(onlyIf:)` names either.
     public func cancelBolus() async -> CancelResult { await cancelBolus(onlyIf: nil).result }
 
     /// `cancelBolus()`, also naming the bolus it cancelled by (`nil` when it sent no cancel).
     ///
-    /// - Parameter expected: a retry's bolus, as the first try named it. When the bolus found now is another
-    ///   (that one ended and a newer one started), nothing is sent and the answer is `.noBolus`: an old tap
-    ///   never stops a newer bolus.
+    /// - Parameter expected: the bolus to cancel: the one a tap named (with two running, each has its own
+    ///   cancel), or a retry's, as the first try named it. When that bolus isn't found now (it ended, and maybe a
+    ///   newer one started), nothing is sent and the answer is `.noBolus`: an old tap never stops a newer bolus.
     public func cancelBolus(onlyIf expected: Int?) async -> (result: CancelResult, bolusId: Int?) {
         var named: Int?
         let result = await runCancel(onlyIf: expected, naming: &named)
@@ -513,8 +632,9 @@ extension PumpSession {
     }
 
     private func runCancel(onlyIf expected: Int?, naming named: inout Int?) async -> CancelResult {
-        if var d = delivery, !d.initiateQueued {
-            if let expected, d.bolusId != expected { return .noBolus }
+        // A delivery not yet at InitiateBolus is stopped here only when the cancel is for it: one naming another
+        // bolus (an extended bolus's later part, followed or not) goes on to the pump for that bolus.
+        if var d = delivery, !d.initiateQueued, expected == nil || expected == d.bolusId {
             d.cancelRequested = true
             delivery = d
             return .stoppedBeforeStart
@@ -529,31 +649,36 @@ extension PumpSession {
         }
         let owner = delivery?.owner
         let priority: Priority = owner == nil ? .cancel : .delivery
-        var bolusId = tracked?.bolusId ?? delivery?.bolusId
+        // The boluses followed or being delivered, the bolus all now first.
+        let known = [tracked?.bolusId, delivery?.bolusId, trackedLater?.bolusId].compactMap { $0 }
+        var bolusId = expected.map { known.contains($0) ? $0 : nil } ?? known.first
         // Whether the pump was just seen delivering this ID: the bolus followed, this delivery's own, or the
         // pump's answer below. Otherwise (the last routine status read, or the ledger) it may be a bolus that
         // has ended, so a "not cancelled" can't say the bolus in progress finished.
         var confirmedActive = bolusId != nil
-        bolusId = bolusId ?? activeBolusThisConnection
+        if bolusId == nil, let seen = activeBolusThisConnection, expected == nil || expected == seen { bolusId = seen }
         if bolusId == nil {
             // Ask the pump which bolus it is delivering. "No bolus" is said only on its answer; if it can't
             // be asked, the newest bolus that may still be delivering is cancelled by its recorded ID.
             let result = await exchange(CurrentBolusStatusRequest(), priority: .cancel)
             if case .reply(let reply) = result, let status = reply.message as? CurrentBolusStatusResponse {
-                if status.isActive {
+                if status.isActive, expected == nil || expected == status.bolusId {
                     bolusId = status.bolusId
-                } else if let extended = await runningExtendedBolus() {
-                    // An extended bolus's later part, which the bolus status doesn't name: no longer followed
-                    // after a drop, and on a pump with no screen nothing else can stop it.
-                    bolusId = extended
                 } else {
-                    return .noBolus
+                    // An extended bolus's later part, which the bolus status doesn't name: no longer followed
+                    // after a drop, and on a pump with no screen nothing else can stop it. "No bolus" only on the
+                    // pump's answer; an extended status it couldn't give says nothing.
+                    switch await runningExtendedBolus() {
+                    case .running(let extended) where expected == nil || expected == extended: bolusId = extended
+                    case .running, .none: return .noBolus
+                    case .unread: return .unconfirmed
+                    }
                 }
                 confirmedActive = true
             } else {
                 // One the user confirmed on the pump is settled as far as the phone goes: not a bolus to cancel.
                 bolusId = await ledger.ledger.allEntries.last {
-                    $0.bolusId != nil
+                    $0.bolusId != nil && (expected == nil || $0.bolusId == expected)
                         && ($0.outcome == .accepted || $0.outcome == .delivering
                             || ($0.outcome.isUnknown && $0.confirmedOnPumpAt == nil))
                 }?.bolusId
@@ -565,7 +690,9 @@ extension PumpSession {
         named = bolusId
         let request = CancelBolusRequest(bolusId: bolusId)
         let result = await exchange(request, allowing: request.operationRisk, priority: priority, owner: owner)
-        tracked?.lastPollAt = nil
+        // The bolus cancelled is looked at again at once, in whichever slot it is followed.
+        if tracked?.bolusId == bolusId { tracked?.lastPollAt = nil }
+        if trackedLater?.bolusId == bolusId { trackedLater?.lastPollAt = nil }
         switch result {
         case .reply(let reply):
             if (reply.message as? CancelBolusResponse)?.wasCancelled == true { return .cancelled }
@@ -582,17 +709,28 @@ extension PumpSession {
         }
     }
 
-    /// The bolus whose extended later part the pump reports running, on a pump that takes extended boluses;
-    /// `nil` otherwise or when it can't say. Whatever its own times say: a cancel is never gated, the pump acts
-    /// only on a bolus it is running, and a status the reconcile no longer believes still keeps the in-app clear
-    /// refused, so the cancel is the user's way out of it.
-    private func runningExtendedBolus() async -> Int? {
-        guard connectionCapabilities?.supportsExtendedBolus == true,
-            case .reply(let reply) = await exchange(ExtendedBolusStatusRequest(), priority: .cancel),
-            let status = reply.message as? ExtendedBolusStatusResponse, status.bolusId > 0,
-            Self.extendedRunning(status, bolusId: status.bolusId)
-        else { return nil }
-        return status.bolusId
+    /// The bolus whose extended later part the pump reports running, on a pump that takes extended boluses, told
+    /// apart from a pump that answered none and a read that got no answer. Whatever its own times say: a cancel is
+    /// never gated, the pump acts only on a bolus it is running, and a status the reconcile no longer believes
+    /// still keeps the in-app clear refused, so the cancel is the user's way out of it.
+    private func runningExtendedBolus() async -> ExtendedRead {
+        guard connectionCapabilities?.supportsExtendedBolus == true else { return .none }
+        guard case .reply(let reply) = await exchange(ExtendedBolusStatusRequest(), priority: .cancel),
+            let status = reply.message as? ExtendedBolusStatusResponse,
+            status.cargo.count >= ExtendedBolusStatusResponse.props.size
+        else { return .unread }
+        guard status.bolusId > 0, Self.extendedRunning(status, bolusId: status.bolusId) else { return .none }
+        return .running(status.bolusId)
+    }
+
+    /// What a cancel's ExtendedBolusStatus read said.
+    enum ExtendedRead {
+        /// This bolus's later part runs.
+        case running(Int)
+        /// The pump answered that none runs, or it takes no extended bolus.
+        case none
+        /// No answer, or not one: it may still run.
+        case unread
     }
 
     // MARK: - Unsaved outcomes

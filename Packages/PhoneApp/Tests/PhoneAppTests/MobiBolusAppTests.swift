@@ -59,6 +59,72 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// During an extended bolus's later part the phone boluses again, as Tandem's Mobi app does: the review says
+    /// the bolus goes alongside and offers no second extended bolus, the dashboard lists both to cancel, each by
+    /// its own bolus ID, and a cancel naming one leaves the other running.
+    @Test func aBolusGoesAlongsideTheLaterPartAndEachIsCancelledByName() async throws {
+        let (phone, model) = await connected(.mobi())
+        let flow = BolusFlow(model: model)
+        _ = try #require(await review(flow, phone, model, units: "2"))
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        #expect(phone.mock.pump.activeExtended != nil)
+        #expect(model.extendedBolusRunning)
+        // Past the now part: the later part runs alone, and a bolus all now may go.
+        await phone.run(model, for: phone.mock.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        #expect(model.bolusBlock == nil)
+        #expect(model.cancellableBoluses.count == 1)
+
+        let next = BolusFlow(model: model)
+        let dose = try #require(await review(next, phone, model, units: "1.5"))
+        #expect(next.extendedOffer == nil)
+        #expect(next.alongsideExtended)
+        #expect(dose.request.shape == .now(units: 1.5))
+        await phone.driving(model) { await next.deliver() }
+        #expect(phone.mock.pump.activeBolus != nil && phone.mock.pump.activeExtended != nil)
+
+        let boluses = model.cancellableBoluses
+        #expect(boluses.count == 2)
+        let extended = try #require(boluses.first { if case .extended = $0.shape { true } else { false } })
+        let allNow = try #require(boluses.first { $0.shape == .now(units: 1.5) })
+        #expect(extended.cancelLabel == "Cancel the extended bolus (1.00 U over 2 h)")
+        #expect(allNow.cancelLabel == "Cancel the 1.50 U bolus")
+
+        #expect(await model.cancelBolus(bolusId: extended.bolusId) == .cancelled)
+        #expect(phone.mock.pump.activeExtended == nil)
+        #expect(phone.mock.pump.activeBolus?.id == allNow.bolusId)
+        await phone.run(model, for: 30, step: 1)
+        await model.refreshBolusBlock()
+        #expect(model.cancellableBoluses.map(\.bolusId) == [allNow.bolusId])
+        #expect(!model.extendedBolusRunning)
+        await model.shutdown()
+    }
+
+    /// A bolus all now that finished during the later part leaves the extended bolus running: no block, and the
+    /// latest outcome is the finished one, but Cancel stays offered for the later part.
+    @Test func theLaterPartKeepsItsCancelAfterABolusAlongsideEnds() async throws {
+        let (phone, model) = await connected(.mobi())
+        let flow = BolusFlow(model: model)
+        _ = try #require(await review(flow, phone, model, units: "2"))
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.run(model, for: phone.mock.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        let next = BolusFlow(model: model)
+        _ = try #require(await review(next, phone, model, units: "0.5"))
+        await phone.driving(model) { await next.deliver() }
+        await phone.run(model, for: phone.mock.pump.deliverySeconds(milliunits: 500) + 30, step: 1)
+        await model.refreshBolusBlock()
+        #expect(model.latestOutcome?.outcome == .delivered(units: 0.5))
+        #expect(model.bolusBlock == nil)
+        #expect(phone.mock.pump.activeExtended != nil)
+        #expect(model.cancellableBoluses.count == 1)
+        #expect(model.offersBolusCancel)
+        // Nothing is erased while it runs, the pairing least of all: only the app can stop it.
+        if case .refused = await model.fullReset() {} else { Issue.record("a reset must be refused") }
+        #expect(model.pairing != nil)
+        await model.shutdown()
+    }
+
     /// A t:slim's review offers none, and an extended choice can't reach it.
     @Test func aTslimsReviewOffersNoExtendedBolus() async throws {
         let (phone, model) = await connected(.tslimX2())

@@ -498,6 +498,12 @@ extension PumpSession {
         guard !entries.isEmpty, state.link.isConnected, connectionCapabilities?.lastBolusForm == .c else {
             return look
         }
+        // The extended boluses of this pump whose later part ran: a bolus all now may have run alongside them.
+        let laterPartBolusIds = Set(
+            await ledger.ledger.allEntries.filter {
+                $0.laterPartSince != nil && RemoteBolusLedger.comparePumpKey($0.pumpKey, to: pumpKey) == .matches
+            }
+            .compactMap(\.bolusId))
         // The bolus in progress first: a bolus that ends between the two reads is then in the record, never
         // missing from both.
         guard case .reply(let first) = await exchange(CurrentBolusStatusRequest(), priority: .reconcile),
@@ -532,7 +538,8 @@ extension PumpSession {
             }
             switch Self.pumpRecordsVerdict(
                 for: entry, current: current, last: last, notBefore: earliestRecordTime(for: entry),
-                acceptedAt: entry.pumpClockAtAcceptance, logRestarted: record.beforeHistoryRestart.contains(entry.key))
+                acceptedAt: entry.pumpClockAtAcceptance, logRestarted: record.beforeHistoryRestart.contains(entry.key),
+                laterPartBolusIds: laterPartBolusIds)
             {
             case .delivered(let units): await settle(entry.key, .deliveredFromHistory(units, pumpKey: pumpKey))
             case .neverStarted: await settle(entry.key, .neverStarted(pumpKey: pumpKey))
@@ -553,9 +560,12 @@ extension PumpSession {
     ///   counter, say), says nothing about this one.
     /// - Parameter logRestarted: the pump's log restarted after `entry`, which may mean the pump reset, and
     ///   then neither its counter nor an old record with the same ID says anything about this bolus.
+    /// - Parameter laterPartBolusIds: the ledger's extended boluses on this pump whose later part ran. A standard
+    ///   half naming one is that bolus's now part, which a bolus all now during its later part may not have
+    ///   replaced on a Mobi (guess #66): it never says this bolus never started.
     static func pumpRecordsVerdict(
         for entry: RemoteBolusLedger.Entry, current: CurrentBolusStatusResponse, last: LastBolusStatusV3Response,
-        notBefore: UInt32?, acceptedAt: UInt32?, logRestarted: Bool
+        notBefore: UInt32?, acceptedAt: UInt32?, logRestarted: Bool, laterPartBolusIds: Set<Int> = []
     ) -> PumpRecordsVerdict {
         guard let id = entry.bolusId else { return .undecided }
         // Any status but "none" naming it may be it running, a status not on record (a pause) included.
@@ -571,23 +581,24 @@ extension PumpSession {
             }
             // Nothing running: status 0 exactly. Any other, on record or not, may be a bolus going on.
             guard current.statusId == 0, last.standardBolusStatus == .finished, last.standardBolusId > 0,
-                precedes(last.standardBolusId, id), let acceptedAt,
+                !laterPartBolusIds.contains(last.standardBolusId), precedes(last.standardBolusId, id), let acceptedAt,
                 UInt32(truncatingIfNeeded: last.standardBolusTimestamp) <= acceptedAt
             else { return .undecided }
             return .neverStarted
         case .extended(let nowUnits, let laterUnits, _):
-            // Settled only once both halves name it finished: a later part still running, or a record of
-            // half of it, is no outcome.
+            // Settled only once both parts are known finished: a later part still running, or a record of
+            // half of it, is no outcome. The now part is the standard half naming it, or, once a bolus all now
+            // during the later part has taken that half's place, the amount recorded when the now part ended.
             guard LastBolusStatusV3Response.BolusStatus(rawValue: last.extendedBolusStatusId) == .finished,
                 last.extendedBolusId == id, recent(last.extendedBolusTimestamp),
                 abs(Double(last.extendedBolusRequestedVolume) / 1000 - laterUnits) <= 0.01
             else { return .undecided }
-            var delivered = Double(last.extendedBolusDeliveredVolume) / 1000
-            if nowUnits > 0 {
-                guard last.standardBolusStatus == .finished, last.standardBolusId == id else { return .undecided }
-                delivered += Double(last.standardBolusDeliveredVolume) / 1000
+            let later = Double(last.extendedBolusDeliveredVolume) / 1000
+            guard nowUnits > 0 else { return .delivered(later) }
+            if last.standardBolusStatus == .finished, last.standardBolusId == id {
+                return .delivered(later + Double(last.standardBolusDeliveredVolume) / 1000)
             }
-            return .delivered(delivered)
+            return entry.nowPartDeliveredUnits.map { .delivered(later + $0) } ?? .undecided
         }
     }
 

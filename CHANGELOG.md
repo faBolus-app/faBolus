@@ -18,6 +18,10 @@ experimental and demonstration use.
   to 2 with Control-IQ on) can be chosen at review and is reviewed again before it goes; a t:slim is never offered
   one. A Mobi's own CGM reading never fills a correction, as the pump reports no sensor state with it: type a
   BG to correct. Bolusing a Mobi from the watch or the Live Activity comes later.
+- During an extended bolus's later part a Mobi can be given a bolus all now from the phone, as Tandem's Mobi
+  app allows. Each bolus keeps its own outcome; the dashboard then shows a Cancel button for each, naming the
+  bolus it stops, and a second extended bolus isn't offered until the first ends or is cancelled. A t:slim never
+  runs an extended bolus, so it still takes one bolus at a time.
 - Alerts that repeat until acknowledged, for a pump without its own screen: pump alarms, malfunctions and
   the backup urgent low sound as an alarm through silent mode (a Critical Alert in a build with Apple's
   entitlement, else an iOS alarm on iOS 26 and later, else a sound the app plays while it runs), and pump

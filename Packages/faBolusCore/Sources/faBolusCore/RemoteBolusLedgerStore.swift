@@ -148,13 +148,16 @@ public actor DurableBolusLedger {
         stored.phoneClockSet(by: step)
     }
 
-    /// Why a new bolus can't start now, or `nil` when one may.
-    public var block: BolusBlock? {
+    /// Why a new bolus all now can't start now, or `nil` when one may.
+    public var block: BolusBlock? { block(for: .now(units: 0)) }
+
+    /// Why a new bolus of `shape` can't start now, or `nil` when one may (`RemoteBolusLedger.block(for:)`).
+    public func block(for shape: DoseRequest.Shape) -> BolusBlock? {
         if store == nil { return .noDurableStore }
         retryUnreadable()
         if ledgerUnreadable { return .ledgerUnreadable }
         if outcomeNotSaved { return .outcomeNotSaved }
-        return stored.block
+        return stored.block(for: shape)
     }
 
     /// Record a new request. Only `.proceed` lets the caller go ahead, and it is returned only after the
@@ -170,7 +173,9 @@ public actor DurableBolusLedger {
         // adopted first, so its entries answer.
         retryUnreadable()
         let now = stamp(now)
-        if !stored.hasExistingEntry(request.ledgerKey), let block { return .blocked(block) }
+        if !stored.hasExistingEntry(request.ledgerKey), let block = block(for: request.shape) {
+            return .blocked(block)
+        }
         var next = stored
         let decision = next.begin(request, usedIncludedStaleBG: usedIncludedStaleBG, now: now)
         guard decision == .proceed else { return decision }
@@ -202,6 +207,20 @@ public actor DurableBolusLedger {
     @discardableResult
     public func markDelivering(_ key: RemoteBolusLedger.Key, now: Date = Date()) throws -> Bool {
         try apply({ $0.markDelivering(key, now: $1) }, at: now)
+    }
+
+    /// `RemoteBolusLedger.markLaterPart`, applied only once it is saved: it lets a bolus start alongside the
+    /// extended one, which a mark that a restart would forget must not do.
+    ///
+    /// - Throws: `LedgerNotSaved`. Nothing changed, so new boluses stay blocked by the extended one.
+    @discardableResult
+    public func markLaterPart(_ key: RemoteBolusLedger.Key, nowDelivered: Double, now: Date = Date()) throws -> Bool {
+        let now = stamp(now)
+        var next = stored
+        guard next.markLaterPart(key, nowDelivered: nowDelivered, now: now) else { return false }
+        try save(next, blocksOnFailure: false)
+        stored = next
+        return true
     }
 
     @discardableResult

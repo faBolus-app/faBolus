@@ -78,7 +78,9 @@ public struct SessionRemoteServices: RemoteHostServices {
 
     public func deliver(_ dose: ComposedDose) async -> DeliveryResult { await session.deliver(dose) }
 
-    public func cancelBolus() async -> CancelResult { await session.cancelBolus() }
+    public func cancelBolus(onlyIf expected: Int?) async -> (result: CancelResult, bolusId: Int?) {
+        await session.cancelBolus(onlyIf: expected)
+    }
 
     public func dismiss(_ alert: PumpAlert) async -> DismissOutcome { await session.dismiss(alert) }
 

@@ -560,14 +560,16 @@ final class LiveActivityFlow {
         model.publishSurfaces()
         var retries = 3
         var result: CancelResult
+        // The bolus this tap is for is the one the first try cancelled by: a retry, and a pass for a tap made
+        // meanwhile, goes only to it, so one that ended while a newer one started meanwhile (from the pump's
+        // screen, the phone or the watch), or the other of two running, is never stopped by an old tap. With none
+        // named yet, a retry takes the bolus it finds.
+        var target: Int?
         repeat {
             cancelAgain = false
-            // The bolus this tap is for is the one the first try cancelled by: a retry goes only to it, so one
-            // that ended while a newer one started meanwhile (from the pump's screen, the phone or the watch)
-            // is never stopped by an old tap. With none named yet, a retry takes the bolus it finds.
-            let first = await model.cancelBolus(onlyIf: nil)
+            let first = await model.cancelBolus(onlyIf: target)
             result = first.result
-            var target = first.bolusId
+            target = first.bolusId ?? target
             // No definite answer, or no pump to ask: a bolus may still be going in, so it's asked again.
             while result == .unconfirmed || result == .notConnected, retries > 0 {
                 retries -= 1
@@ -633,6 +635,8 @@ final class LiveActivityFlow {
     /// A bolus is going, from any surface.
     private var bolusGoing: Bool {
         if model.bolusBlock == .bolusInProgress { return true }
+        // An extended bolus's later part, which blocks no bolus all now and which a Mobi's bolus state doesn't name.
+        if model.extendedBolusRunning { return true }
         if case .inProgress? = model.display.bolusState?.value { return true }
         return false
     }

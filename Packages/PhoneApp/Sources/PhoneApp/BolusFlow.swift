@@ -541,6 +541,10 @@ public final class BolusFlow {
     /// The offer an extended choice was made from, kept while the review shows the extended dose.
     private var chosenFrom: ExtendedOffer?
 
+    /// An extended bolus is being delivered: the review says the dose goes alongside it, and offers no second
+    /// extended one, as Tandem's Mobi app says and doesn't.
+    public var alongsideExtended: Bool { model.extendedBolusRunning }
+
     /// The extended choice of the dose under review, or `nil` for all now.
     public var extendedChoice: ExtendedBolus.Choice? { attempt?.extended }
 

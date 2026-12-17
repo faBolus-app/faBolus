@@ -20,7 +20,9 @@ public protocol RemoteHostServices: Sendable {
         oddCarbs: OddCarbs?
     ) async -> RemoteDoseDecision
     func deliver(_ dose: ComposedDose) async -> DeliveryResult
-    func cancelBolus() async -> CancelResult
+    /// Cancels the bolus in progress, or with `expected` only that bolus, and names the bolus it cancelled by
+    /// (`PumpSession.cancelBolus(onlyIf:)`).
+    func cancelBolus(onlyIf expected: Int?) async -> (result: CancelResult, bolusId: Int?)
     func dismiss(_ alert: PumpAlert) async -> DismissOutcome
     /// The watch answered an action of one of the phone's own alerts (`ActiveAlert`): Bolus or Dismiss
     /// addresses it (withdrawn from the phone and every remote), Acknowledge stops its repeat and alarm.
@@ -504,14 +506,20 @@ public actor RemoteHost {
     private func cancel() async {
         defer { cancelling = false }
         var retries = cancelRetries
+        // The bolus this cancel is for is the one its first try named: every retry, and a pass for a tap made
+        // meanwhile, goes only to it. With two boluses running, a retry after the first one ended would otherwise
+        // stop the other, unasked.
+        var target: Int?
         repeat {
             cancelAgain = false
-            var result = await services.cancelBolus()
+            var attempt = await services.cancelBolus(onlyIf: target)
+            target = attempt.bolusId ?? target
             // No definite answer, or no pump to ask: a bolus may still be going in, so it's asked again.
-            while result == .unconfirmed || result == .notConnected, retries > 0 {
+            while attempt.result == .unconfirmed || attempt.result == .notConnected, retries > 0 {
                 retries -= 1
                 try? await Task.sleep(for: cancelRetryDelay)
-                result = await services.cancelBolus()
+                attempt = await services.cancelBolus(onlyIf: target)
+                target = attempt.bolusId ?? target
             }
         } while cancelAgain
         await refreshStatus()
