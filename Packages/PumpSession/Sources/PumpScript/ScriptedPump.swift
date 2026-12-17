@@ -271,6 +271,14 @@ public final class ScriptedPump {
     /// clear bit is unknown).
     public var sleepScheduleWriteStatus: UInt8 = 0
     public var sleepSchedulesSet: [(slot: Int, mask: Int)] = []
+    /// A Mobi's profile writes: the status each one answers, the status type (byte 1) the IDP writes add to it
+    /// (2 done, 1 a value out of range, 0 an invalid operation, as Tandem's Mobi app names them), and the opcode
+    /// of each one taken. A write is taken only when both say so; activating answers the status alone.
+    public var profileWriteStatus: UInt8 = 0
+    public var profileWriteStatusType: UInt8 = 2
+    public var profileWritesTaken: [UInt8] = []
+    var takesProfileWrite: Bool { profileWriteStatus == 0 && profileWriteStatusType == 2 }
+    var profileWriteReply: [UInt8] { [profileWriteStatus, profileWriteStatusType] }
 
     // MARK: Faults
 
@@ -1599,6 +1607,54 @@ public final class ScriptedTransport: LinkTransport {
             pump.sleepSchedulesSet.append((slot, Int(cargo[7])))
             pump.notice(.controlIQSleep)
             return SetSleepScheduleResponse(cargo: [0])
+        case (.control, CreateIDPRequest.props.opCode) where pump.isMobi:
+            if pump.takesProfileWrite, cargo.count >= 35, pump.profiles.count < 6 {
+                pump.createProfile(cargo)
+                pump.profileWritesTaken.append(CreateIDPRequest.props.opCode)
+                pump.notice(.profileChange)
+            }
+            return CreateIDPResponse(cargo: pump.profileWriteReply)
+        case (.control, DeleteIDPRequest.props.opCode) where pump.isMobi:
+            let slot = cargo.count >= 2 ? Int(cargo[1]) : 0
+            if pump.takesProfileWrite, slot > 0, slot < pump.profiles.count, pump.profiles[slot].id == Int(cargo[0]) {
+                pump.profiles.remove(at: slot)
+                pump.profileWritesTaken.append(DeleteIDPRequest.props.opCode)
+                pump.notice(.profileChange)
+            }
+            return DeleteIDPResponse(cargo: pump.profileWriteReply)
+        case (.control, RenameIDPRequest.props.opCode) where pump.isMobi:
+            let slot = cargo.count >= 19 ? Int(cargo[1]) : 0xFF
+            if pump.takesProfileWrite, slot < pump.profiles.count, pump.profiles[slot].id == Int(cargo[0]) {
+                pump.profiles[slot].name = String(decoding: cargo[2..<18].prefix(while: { $0 != 0 }), as: UTF8.self)
+                pump.profileWritesTaken.append(RenameIDPRequest.props.opCode)
+                pump.notice(.profileChange)
+            }
+            return RenameIDPResponse(cargo: pump.profileWriteReply)
+        case (.control, SetActiveIDPRequest.props.opCode) where pump.isMobi:
+            let slot = cargo.count >= 2 ? Int(cargo[1]) : 0xFF
+            if pump.profileWriteStatus == 0, slot < pump.profiles.count, pump.profiles[slot].id == Int(cargo[0]) {
+                // The chosen profile takes slot 0 and the others keep their order: how a Mobi orders them isn't
+                // on record.
+                pump.profiles.insert(pump.profiles.remove(at: slot), at: 0)
+                pump.profileWritesTaken.append(SetActiveIDPRequest.props.opCode)
+                pump.notice([.profileChange, .activeProfileSegmentChange])
+            }
+            return SetActiveIDPResponse(cargo: [pump.profileWriteStatus])
+        case (.control, SetIDPSegmentRequest.props.opCode) where pump.isMobi:
+            if pump.takesProfileWrite, cargo.count >= 17, pump.editSegment(cargo) {
+                pump.profileWritesTaken.append(SetIDPSegmentRequest.props.opCode)
+                pump.notice(.profileChange)
+            }
+            return SetIDPSegmentResponse(cargo: pump.profileWriteReply)
+        case (.control, SetIDPSettingsRequest.props.opCode) where pump.isMobi:
+            let slot = cargo.count >= 6 ? Int(cargo[1]) : 0xFF
+            if pump.takesProfileWrite, slot < pump.profiles.count, pump.profiles[slot].id == Int(cargo[0]) {
+                if cargo[5] & 1 != 0 { pump.profiles[slot].insulinDurationMinutes = readU16(cargo, 2) }
+                if cargo[5] & 4 != 0 { pump.profiles[slot].carbEntry = cargo[4] != 0 }
+                pump.profileWritesTaken.append(SetIDPSettingsRequest.props.opCode)
+                pump.notice(.profileChange)
+            }
+            return SetIDPSettingsResponse(cargo: pump.profileWriteReply)
         case (.control, DisconnectPumpRequest.props.opCode) where pump.isMobi:
             pump.toldToUnpair = true
             return DisconnectPumpResponse(cargo: [0])
@@ -1850,6 +1906,72 @@ func le64(_ v: UInt64) -> [UInt8] { (0..<8).map { UInt8((v >> (8 * UInt64($0))) 
 func float(_ v: Float) -> [UInt8] { le32(v.bitPattern) }
 func readU16(_ b: [UInt8], _ i: Int) -> Int { Int(b[i]) | Int(b[i + 1]) << 8 }
 func readU32(_ b: [UInt8], _ i: Int) -> UInt32 { (0..<4).reduce(0) { $0 | UInt32(b[i + $1]) << (8 * UInt32($1)) } }
+
+extension ScriptedPump {
+    /// CreateIDP's 35 bytes: name (17), carb ratio (u32), start, basal, target, correction factor and insulin
+    /// duration (u16 each), the segment's and the settings' masks, the source profile (0xFF for none) and carbs.
+    /// A copy takes everything from its source but the name. The pump's choice of ID isn't on record.
+    func createProfile(_ cargo: [UInt8]) {
+        let name = String(decoding: cargo[0..<17].prefix(while: { $0 != 0 }), as: UTF8.self)
+        let id = (profiles.map(\.id).max() ?? 0) + 1
+        let source = Int(cargo[33])
+        if source != 0xFF {
+            guard var copy = profiles.first(where: { $0.id == source }) else { return }
+            copy.id = id
+            copy.name = name
+            profiles.append(copy)
+            return
+        }
+        let segment = ScriptedProfile.Segment(
+            startMinute: readU16(cargo, 21), basalMilliunitsPerHour: readU16(cargo, 23),
+            carbRatioMilli: readU32(cargo, 17), targetMgdl: readU16(cargo, 25), isf: readU16(cargo, 27),
+            statusBits: cargo[31] & 0x1F)
+        profiles.append(
+            ScriptedProfile(
+                id: id, name: name, insulinDurationMinutes: readU16(cargo, 29), carbEntry: cargo[34] != 0,
+                segments: [segment]))
+    }
+
+    /// SetIDPSegment's 17 bytes: profile, slot, segment index, operation (0 change, 1 add, 2 delete), start,
+    /// basal, carb ratio (u32), target, correction factor, then the mask of the fields it sets. Only the marked
+    /// fields change, and each marked one becomes set. Whether a Mobi fills an unset field into other segments
+    /// isn't on record, so this one doesn't.
+    func editSegment(_ cargo: [UInt8]) -> Bool {
+        let slot = Int(cargo[1])
+        guard slot < profiles.count, profiles[slot].id == Int(cargo[0]) else { return false }
+        let index = Int(cargo[2])
+        let mask = cargo[16] & 0x1F
+        let start = readU16(cargo, 4)
+        var segments = profiles[slot].segments
+        switch cargo[3] {
+        case 0:
+            guard index < segments.count else { return false }
+            var segment = segments[index]
+            if mask & 16 != 0 { segment.startMinute = start }
+            if mask & 1 != 0 { segment.basalMilliunitsPerHour = readU16(cargo, 6) }
+            if mask & 2 != 0 { segment.carbRatioMilli = readU32(cargo, 8) }
+            if mask & 4 != 0 { segment.targetMgdl = readU16(cargo, 12) }
+            if mask & 8 != 0 { segment.isf = readU16(cargo, 14) }
+            segment.statusBits |= mask
+            segments[index] = segment
+        case 1:
+            guard segments.count < 16, !segments.contains(where: { $0.startMinute == start }) else { return false }
+            segments.append(
+                ScriptedProfile.Segment(
+                    startMinute: start, basalMilliunitsPerHour: mask & 1 != 0 ? readU16(cargo, 6) : 0,
+                    carbRatioMilli: mask & 2 != 0 ? readU32(cargo, 8) : 0,
+                    targetMgdl: mask & 4 != 0 ? readU16(cargo, 12) : 0, isf: mask & 8 != 0 ? readU16(cargo, 14) : 0,
+                    statusBits: mask))
+        case 2:
+            guard index > 0, index < segments.count else { return false }
+            segments.remove(at: index)
+        default:
+            return false
+        }
+        profiles[slot].segments = segments.sorted { $0.startMinute < $1.startMinute }
+        return true
+    }
+}
 
 /// One insulin delivery profile on the scripted pump.
 public struct ScriptedProfile: Sendable, Equatable {
