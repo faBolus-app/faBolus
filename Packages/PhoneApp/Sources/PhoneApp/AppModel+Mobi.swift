@@ -135,7 +135,7 @@ extension AppModel {
 
 // MARK: - The pump's Dexcom sensor
 
-/// How a Dexcom write from the phone went, in Tandem's Mobi app's words.
+/// How a Dexcom write from the phone went.
 public struct DexcomResult: Sendable, Equatable {
     public let succeeded: Bool
     /// A title when Tandem's app shows a modal rather than a one-line message.

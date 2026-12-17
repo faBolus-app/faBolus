@@ -967,20 +967,20 @@ more.
 
 - **The guess:** a Mobi takes SetG6TransmitterId (op 176, the 6-character ID and 10 zero bytes),
   StartDexcomG6SensorSession (op 178, the 4-digit sensor code as a 16-bit number, 0 for none),
-  StopDexcomCGMSensorSession (op 180, no cargo) and the G7 pairing code (op 252, the code as a 16-bit number
-  and 6 zero bytes), each answering 0 when it does. Captures of Tandem's app show each taken with status 0 (G6
-  start with code 9311). faBolus checks what is typed as Tandem's Mobi app does: the transmitter ID 6
-  characters, starting with 8, with no I, O, V or Z, entered twice; the sensor code 4 digits or none; the G7
-  code 4 digits, entered twice, not one of the 240 codes Tandem's app refuses. A G7 pairing counts only when
-  the reply's status is 0 and its second byte (Tandem's pairing status) is 0; Tandem's app reads that byte only
-  after status 0, and shows one message for every other value. Tandem's app builds the G7 request's cargo in
-  native code, so faBolus's bytes are pumpX2's and the captures'. faBolus can't change the sensor type (op 192
-  isn't among the Mobi's writes), so Start Sensor follows the type the pump reports. A G6's Start is offered
-  only with a transmitter set, judged from the CGM hardware string the pump reports, itself taken to be the
-  transmitter ID (unverified). The transmitter ID can't be changed while the pump reports a session running
-  (Tandem's app also holds it back while one starts, which faBolus's status read doesn't tell apart), and Stop
-  Sensor is offered only then too (Tandem's exact condition for Stop wasn't traced). The 240 refused G7 codes
-  are a data list copied from Tandem's Mobi app.
+  StopDexcomCGMSensorSession (op 180, no cargo) and the G7 pairing code (op 252, the code as a 16-bit number and 6
+  zero bytes), each answering 0 when it does. Captures of Tandem's app show each taken with status 0 (G6 start
+  with code 9311). faBolus checks what is typed as Tandem's Mobi app does: the transmitter ID 6 characters,
+  starting with 8, with no I, O, V or Z, entered twice; the sensor code 4 digits or none; the G7 code 4 digits,
+  entered twice, not one of the 240 codes Tandem's app refuses. A G7 pairing counts only when the reply's status
+  is 0 and its second byte (Tandem's pairing status) is 0; Tandem's app reads that byte only after status 0, and
+  shows one message for every other value. Tandem's app builds the G7 request's cargo in native code, so faBolus's
+  bytes are pumpX2's and the captures'. faBolus can't change the sensor type (op 192 isn't among the Mobi's
+  writes), so starting a sensor follows the type the pump reports. A G6's Start is offered only with a transmitter
+  set, judged from the CGM hardware string the pump reports, itself taken to be the transmitter ID (unverified).
+  The transmitter ID can't be changed while the pump reports a session running (Tandem's app also holds it back
+  while one starts, which faBolus's status read doesn't tell apart), and Stop Sensor is offered only then too
+  (Tandem's exact condition for Stop wasn't traced). The 240 refused G7 codes are computed by faBolus: the codes
+  of 0, 6, 8 and 9 that read as another code upside down, which is the set Tandem's app refuses.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+CGM.swift`;
   `Packages/faBolusCore/Sources/faBolusCore/DexcomSensorEntry.swift`; `PumpDexcomSection`.
 - **Risk:** a Mobi that refuses one answers status 1 or op-77, and faBolus says it didn't take. A G7 code sent
