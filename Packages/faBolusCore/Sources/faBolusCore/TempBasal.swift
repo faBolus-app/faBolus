@@ -133,7 +133,6 @@ public enum TempBasalCopy {
     public static let title = "Temp Rate"
     public static let percent = "Rate"
     public static let duration = "Duration"
-    public static let timeLeft = "Time left"
     public static let affected = "Basal over this time"
     public static let start = "Start"
     public static let stop = "Stop Temp Rate"
