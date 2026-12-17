@@ -164,6 +164,7 @@ import Testing
         #expect(P.evaluate(.editProfiles, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
         #expect(P.evaluate(.activateProfile, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
         #expect(P.evaluate(.editPumpAlerts, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
+        #expect(P.evaluate(.editDeliveryLimits, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
         #expect(P.evaluate(.unpairOnPump, surface: .phoneUI, context: ctx).allowed)
         #expect(P.evaluate(.acknowledgeMalfunction, surface: .phoneUI, context: ctx).allowed)
     }
@@ -176,7 +177,7 @@ import Testing
             for a in [
                 A.findMyPump, .unpairOnPump, .acknowledgeMalfunction, .setPumpClock, .manageCGMSession, .suspendInsulin,
                 .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal, .setControlIQActivity,
-                .editSleepSchedule, .editProfiles, .activateProfile, .editPumpAlerts
+                .editSleepSchedule, .editProfiles, .activateProfile, .editPumpAlerts, .editDeliveryLimits
             ] {
                 #expect(P.evaluate(a, surface: .phoneUI, context: ctx).reason == .capabilityUnavailable, "\(a)")
             }
@@ -185,7 +186,7 @@ import Testing
         for a in [
             A.findMyPump, .unpairOnPump, .acknowledgeMalfunction, .setPumpClock, .manageCGMSession, .suspendInsulin,
             .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal, .setControlIQActivity, .editSleepSchedule,
-            .editProfiles, .activateProfile, .editPumpAlerts
+            .editProfiles, .activateProfile, .editPumpAlerts, .editDeliveryLimits
         ] {
             #expect(P.evaluate(a, surface: .phoneUI, context: ctx).allowed, "\(a)")
         }

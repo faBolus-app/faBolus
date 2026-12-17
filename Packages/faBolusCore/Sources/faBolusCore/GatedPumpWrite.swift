@@ -36,6 +36,9 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     // The pump's own alerts, reminders, sounds and snooze set from the phone: one case for all of them, as they
     // carry the same risk. None changes delivery but Auto-Off, which only stops it.
     case editPumpAlerts
+    // The pump's delivery limits set from the phone: its max bolus and basal limit. They deliver nothing, but
+    // they bound every later bolus and basal rate.
+    case editDeliveryLimits
 
     /// The gate an action goes through.
     public enum Gate: String, Sendable, CaseIterable {
@@ -53,7 +56,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
             return .alwaysAllowed
         case .findMyPump, .setPumpClock, .manageCGMSession, .resumeInsulin, .cartridgeAndFill, .setTempBasal,
             .stopTempBasal, .setControlIQActivity, .editSleepSchedule, .editProfiles, .activateProfile,
-            .editPumpAlerts:
+            .editPumpAlerts, .editDeliveryLimits:
             return .pumpManagement
         }
     }
@@ -64,7 +67,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .deliverBolus, .deliverExtendedBolus, .cancelBolus, .dismissNotification: return false
         case .acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession, .suspendInsulin,
             .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal, .setControlIQActivity,
-            .editSleepSchedule, .editProfiles, .activateProfile, .editPumpAlerts:
+            .editSleepSchedule, .editProfiles, .activateProfile, .editPumpAlerts, .editDeliveryLimits:
             return true
         }
     }
@@ -89,6 +92,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .editSleepSchedule: return caps.managementActions.contains(.sleepSchedule)
         case .editProfiles, .activateProfile: return caps.managementActions.contains(.profiles)
         case .editPumpAlerts: return caps.managementActions.contains(.pumpAlerts)
+        case .editDeliveryLimits: return caps.managementActions.contains(.deliveryLimits)
         }
     }
 }
