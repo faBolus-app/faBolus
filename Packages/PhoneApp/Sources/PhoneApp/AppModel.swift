@@ -358,6 +358,7 @@ public final class AppModel {
             carriedSnapshot = nil
             let previousIOB = pump.insulinOnBoard
             pump = state
+            if changed.contains(.alerts) { forgetGoneMalfunctionAcknowledgements() }
             if changed.contains(.cgmHardwareInfo) { await applyTransmitterID() }
             if changed.contains(.insulinOnBoard), let iob = state.insulinOnBoard, iob != previousIOB {
                 iobHistory.append(IOBSample(date: iob.measuredAt, iob: iob.value))

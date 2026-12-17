@@ -841,7 +841,9 @@ more.
   id is the malfunction on the screen (Tandem's app checks neither). The screen closes whatever the pump
   answers, as Tandem's does; the Alerts tab shows how it went and offers the acknowledgement again until the
   pump's read no longer has the bit. Tandem's app shows the screen again instead, which faBolus doesn't, so a
-  pump that never takes it can't hold the app behind a screen. No real Mobi is on record taking it.
+  pump that never takes it can't hold the app behind a screen. faBolus remembers neither a closed screen nor an
+  acknowledgement across launches, so after a relaunch the screen comes up again while the pump reports the
+  malfunction, and closing it sends the acknowledgement again. No real Mobi is on record taking it.
 - **Where:** `acknowledgeMalfunction` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Alerts.swift`;
   `closeMalfunctionScreen` and `acknowledgeMalfunction` in
   `Packages/PhoneApp/Sources/PhoneApp/AppModel+Mobi.swift`.

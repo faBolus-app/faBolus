@@ -324,6 +324,7 @@ extension AppModel {
         await alerts.pairingForgotten()
         if let host { await host.forgetDismissResults() } else { try? dismissResultStore?.save([]) }
         pairing = nil
+        malfunctionAcknowledgements = [:]
         logbook = []
         pumpsFound = []
         pumpSignal = [:]

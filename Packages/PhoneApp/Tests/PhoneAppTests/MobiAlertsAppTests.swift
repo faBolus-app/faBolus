@@ -82,6 +82,13 @@ import faBolusCore
         #expect(sent == [[9, 0, 0, 0, 4, 0]])
         #expect(model.malfunctionAcknowledgement(malfunction) == .cleared)
         #expect(!model.malfunctionNeedsAcknowledging(malfunction))
+
+        // Gone from the pump, the result goes too: raised again on the same bit, it is acknowledged afresh.
+        phone.mock.pump.malfunctionBitmap = 0
+        #expect(await phone.until(model) { model.malfunctionAcknowledgement(malfunction) == nil })
+        phone.mock.pump.malfunctionBitmap = 1 << 9
+        #expect(await phone.until(model) { model.pump.alerts?.value.contains { $0.isMalfunction } == true })
+        #expect(model.malfunctionNeedsAcknowledging(malfunction))
     }
 
     /// The pump refuses the acknowledgement: the message still closes, as Tandem's does, and the Alerts tab
