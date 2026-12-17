@@ -1327,11 +1327,8 @@ public final class ScriptedTransport: LinkTransport {
             v.replaceSubrange(3...4, with: le16(pump.quickBolusCarbsStep))
             v[5] = pump.quickBolusType
             let s = pump.sounds
-            v.replaceSubrange(
-                7...13,
-                with: [s.button, s.quickBolus, s.bolus, s.reminders, s.alerts, s.alarms, s.fillTubing].map {
-                    UInt8(truncatingIfNeeded: $0)
-                })
+            let sounds = [s.button, s.quickBolus, s.bolus, s.reminders, s.alerts, s.alarms, s.fillTubing]
+            v.replaceSubrange(7...13, with: sounds.map { UInt8(truncatingIfNeeded: $0) })
             return PumpGlobalsResponse(cargo: v)
         case (.currentStatus, SnoozeSettingsRequest.props.opCode) where pump.isMobi:
             // Op 116 on a Mobi is its snooze settings: on, then minutes. Not on record from a Mobi.
