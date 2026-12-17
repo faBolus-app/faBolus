@@ -489,12 +489,15 @@ struct BolusEntryView: View {
         var id: String { dose.request.id }
     }
 
+    /// The dose `flow` shows for review, if it shows one.
+    static func reviewedDose(_ flow: BolusFlow) -> ComposedDose? {
+        if case .review(let dose) = flow.phase { return dose }
+        return nil
+    }
+
     private func reviewBinding(_ flow: BolusFlow) -> Binding<Review?> {
         Binding(
-            get: {
-                if case .review(let dose) = flow.phase { return Review(dose: dose) }
-                return nil
-            },
+            get: { Self.reviewedDose(flow).map { Review(dose: $0) } },
             set: { if $0 == nil, case .review = flow.phase { flow.cancel() } })
     }
 

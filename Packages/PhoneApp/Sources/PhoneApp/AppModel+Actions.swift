@@ -34,9 +34,10 @@ extension AppModel {
 
     /// Whether the dashboard offers to cancel a bolus: the pump reports one in progress, or the last one sent is
     /// still in flight. On a pump with no screen, also whenever the ledger blocks for anything but a missing
-    /// store, since nothing else can stop a bolus: after a relaunch, an extended bolus's later part runs with no
-    /// status the app follows, and nothing in memory says a bolus was sent; a record that can't be read or
-    /// saved may hide one. A cancel with nothing running says so.
+    /// store, or holds a bolus that may still run (`cancellableBoluses`), since nothing else can stop a bolus:
+    /// after a relaunch, an extended bolus's later part runs with no status the app follows, and nothing in
+    /// memory says a bolus was sent; a record that can't be read or saved may hide one; and a later part running
+    /// alone blocks no bolus all now. A cancel with nothing running says so.
     public var offersBolusCancel: Bool {
         if case .inProgress = display.bolusState?.value { return true }
         if let o = latestOutcome?.outcome, o.isInFlight { return true }

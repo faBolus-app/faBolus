@@ -100,6 +100,28 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// A bolus all now that finished during the later part leaves the extended bolus running: no block, and the
+    /// latest outcome is the finished one, but Cancel stays offered for the later part.
+    @Test func theLaterPartKeepsItsCancelAfterABolusAlongsideEnds() async throws {
+        let (phone, model) = await connected(.mobi())
+        let flow = BolusFlow(model: model)
+        _ = try #require(await review(flow, phone, model, units: "2"))
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.run(model, for: phone.mock.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        let next = BolusFlow(model: model)
+        _ = try #require(await review(next, phone, model, units: "0.5"))
+        await phone.driving(model) { await next.deliver() }
+        await phone.run(model, for: phone.mock.pump.deliverySeconds(milliunits: 500) + 30, step: 1)
+        await model.refreshBolusBlock()
+        #expect(model.latestOutcome?.outcome == .delivered(units: 0.5))
+        #expect(model.bolusBlock == nil)
+        #expect(phone.mock.pump.activeExtended != nil)
+        #expect(model.cancellableBoluses.count == 1)
+        #expect(model.offersBolusCancel)
+        await model.shutdown()
+    }
+
     /// A t:slim's review offers none, and an extended choice can't reach it.
     @Test func aTslimsReviewOffersNoExtendedBolus() async throws {
         let (phone, model) = await connected(.tslimX2())

@@ -363,32 +363,46 @@ import faBolusCore
     /// A Mobi delivering a bolus all now during an extended bolus's later part: each has its own cancel, named
     /// for the bolus it stops; and the review of a bolus then says it goes alongside.
     @Test func dashboardTwoBoluses() async throws {
-        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { $0.deliversToMobi = true }
-        let extended = ComposedDose(
-            request: DoseRequest(
-                id: "ext", origin: .phone, shape: .extended(nowUnits: 1, laterUnits: 3, duration: 7200)),
-            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
-            usedIncludedStaleGlucose: false, notices: [])
-        guard case .started = await model.deliver(extended) else {
-            Issue.record("expected the extended bolus started")
-            return
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            mock.deliversToMobi = true
+            mock.pump.wallClockAtStart = Self.mobiClock
         }
-        await mock.run(model, for: mock.pump.deliverySeconds(milliunits: 1000) + 60)
-        let allNow = ComposedDose(
-            request: DoseRequest(id: "now", origin: .phone, shape: .now(units: 2)), calculatorIOBUnits: nil,
-            correctionGlucoseMgdl: nil, calculatorCarbUnits: nil, usedIncludedStaleGlucose: false, notices: [])
-        guard case .started = await model.deliver(allNow) else {
-            Issue.record("expected the bolus all now started")
-            return
+        // The flow waits on the pump, whose clock moves only when run.
+        func driving(_ work: @escaping @MainActor () async -> Void) async {
+            var done = false
+            Task { @MainActor in
+                await work()
+                done = true
+            }
+            for _ in 0..<120 where !done { await mock.run(model, for: 1) }
+            #expect(done)
         }
+        let flow = BolusFlow(model: model)
+        flow.mode = .units
+        flow.unitsTyped("4")
+        await driving { await flow.confirm() }
+        // Chosen, reviewed again, then sent.
+        await driving { await flow.deliver(extended: .initial) }
+        await driving { await flow.deliver(extended: .initial) }
+        await mock.run(model, for: mock.pump.deliverySeconds(milliunits: 2000) + 60)
+
+        let next = BolusFlow(model: model)
+        next.mode = .units
+        next.unitsTyped("2")
+        await driving { await next.confirm() }
+        let allNow = try #require(BolusEntryView.reviewedDose(next))
+        check(
+            "review-alongside-extended",
+            BolusReviewSheet(
+                dose: allNow, notices: BolusFlow.notices(allNow), extendedOffer: next.extendedOffer,
+                alongsideExtended: next.alongsideExtended
+            ) { _ in
+            } onCancel: {
+            }, height: 470)
+        await driving { await next.deliver() }
         await mock.run(model, for: 20)
         #expect(model.cancellableBoluses.count == 2)
         check("two-boluses", DashboardView(model: model), height: 1950)
-        check(
-            "review-alongside-extended",
-            BolusReviewSheet(dose: allNow, notices: [], alongsideExtended: true) { _ in
-            } onCancel: {
-            }, height: 470)
     }
 
     /// A Mobi's unknown bolus beside the pump's last bolus and IOB, read just now.

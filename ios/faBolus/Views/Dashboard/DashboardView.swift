@@ -295,13 +295,12 @@ struct DashboardBanners: View {
             cancellingBolusId = bolusId
             cancelMessage = PumpMessages.cancelSent
             Task {
-                let result: CancelResult
-                if let bolusId {
-                    result = await model.cancelBolus(bolusId: bolusId)
-                } else {
-                    result = await model.cancelBolus()
-                }
-                let text = PumpMessages.text(result, wording: model.pumpWording)
+                let text =
+                    if let bolusId {
+                        PumpMessages.text(await model.cancelBolus(bolusId: bolusId), wording: model.pumpWording)
+                    } else {
+                        PumpMessages.text(await model.cancelBolus(), wording: model.pumpWording)
+                    }
                 if tap == cancelTaps { cancelMessage = text }
             }
             Task {
