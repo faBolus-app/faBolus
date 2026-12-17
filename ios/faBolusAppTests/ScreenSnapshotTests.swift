@@ -607,6 +607,32 @@ import faBolusCore
         check("mobi-shortcuts-guide", NavigationStack { ShortcutsGuideView() })
     }
 
+    /// The personal profiles screens: the list with the active one marked, a profile's segments, basal per day and
+    /// bolus settings, a segment, the bolus settings, and naming a new profile.
+    @Test func mobiProfiles() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+            mock.pump.profiles = [
+                ScriptedProfile(
+                    segments: [
+                        ScriptedProfile.Segment(startMinute: 0),
+                        ScriptedProfile.Segment(startMinute: 6 * 60, basalMilliunitsPerHour: 1_150, carbRatioMilli: 8_500)
+                    ]),
+                ScriptedProfile(id: 2, name: "Weekend", insulinDurationMinutes: 240)
+            ]
+        }
+        Task { await model.watchProfiles(true) }
+        await mock.run(model, for: 10)
+        check("mobi-profiles", NavigationStack { ProfilesView(model: model) })
+        check("mobi-profile", NavigationStack { ProfileDetailView(model: model, profileID: 1) })
+        check(
+            "mobi-profile-segment",
+            NavigationStack { ProfileSegmentView(model: model, profileID: 1, index: 1) { _ in } })
+        check(
+            "mobi-profile-bolus", NavigationStack { ProfileBolusSettingsView(model: model, profileID: 1) { _ in } })
+        check("mobi-profile-name", NavigationStack { ProfileNameView(model: model, mode: .new) })
+    }
+
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.
     @Test func mobiMalfunction() async {
         let model = await SnapshotFixture.model(profile: .mobi()) { mock in
