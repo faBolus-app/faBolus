@@ -82,8 +82,12 @@ public enum TempBasal {
         case raisedToLowest
         /// Lowered so no covered stretch goes over the pump's basal limit.
         case loweredToLimit
-        /// No percent but 100 (which changes nothing) keeps every covered stretch between the floor and the limit.
+        /// No percent other than 100 (which changes nothing) keeps every covered stretch between the floor and
+        /// the limit.
         case noPercentFits
+        /// Bringing the percent into range would land on 100 %, which changes nothing: only rates on the other
+        /// side of 100 fit. `onlyLower` when the user asked above 100, so only lower rates fit.
+        case otherSideOfHundred(onlyLower: Bool)
     }
 
     /// The percent to offer for `percent` over the covered stretches' rates, and what was done to it. Tandem's
@@ -103,10 +107,14 @@ public enum TempBasal {
             ?? Int.max
         let floor = max(lowest, percentRange.lowerBound + 1)
         let ceiling = min(highest, percentRange.upperBound)
-        if floor > ceiling { return (percent, .noPercentFits) }
-        // Moved to 100 %, it would change nothing, and Start stays off there: no percent fits.
-        if percent < floor { return floor == 100 ? (percent, .noPercentFits) : (floor, .raisedToLowest) }
-        if percent > ceiling { return ceiling == 100 ? (percent, .noPercentFits) : (ceiling, .loweredToLimit) }
+        if floor > ceiling || (floor == 100 && ceiling == 100) { return (percent, .noPercentFits) }
+        // Moved to 100 % it would change nothing, and Start stays off there: say which side fits instead.
+        if percent < floor {
+            return floor == 100 ? (percent, .otherSideOfHundred(onlyLower: false)) : (floor, .raisedToLowest)
+        }
+        if percent > ceiling {
+            return ceiling == 100 ? (percent, .otherSideOfHundred(onlyLower: true)) : (ceiling, .loweredToLimit)
+        }
         return (percent, .none)
     }
 }
@@ -153,8 +161,15 @@ public enum TempBasalCopy {
             + "this time. Set to \(percent)%."
     }
     public static let noPercentFits =
-        "No rate but 100% keeps every part of this time between faBolus's 0.1 U/hr floor and your basal limit. "
-        + "Try a shorter time."
+        "No rate keeps every part of this time between faBolus's 0.1 U/hr floor and your basal limit. Try a "
+        + "shorter time."
+    public static func otherSideOfHundred(onlyLower: Bool) -> String {
+        onlyLower
+            ? "Any rate over 100% would go over your basal limit for part of this time. Pick a lower rate."
+            : "Any rate under 100% would go under faBolus's 0.1 U/hr floor for part of this time. Pick a higher rate."
+    }
+    public static let notSentBusy =
+        "faBolus didn't send it: the pump is busy with a bolus or another change. Try again once it's done."
     public static let limitNotRead = "faBolus is reading your basal limit from the pump. Start opens once it has."
     public static let needsProfile = "The pump's active profile hasn't been read yet."
     public static let malfunction = "No temporary basal while the pump reports a malfunction."

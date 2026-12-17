@@ -120,12 +120,12 @@ import Testing
         #expect(rig.pump.arrivals(of: StopTempRateRequest.self).isEmpty)
     }
 
-    /// After a write the basal's flags are read before the temp rate, so the temp rate is never judged against
-    /// the flags from before it.
-    @Test func theFlagsAreReadBeforeTheTempRate() async {
+    /// The write waits for its own read-back before it returns: the basal's flags first, then the temp rate
+    /// they show, so the temp rate is never judged against the flags from before it.
+    @Test func theReadBackIsAwaitedFlagsFirst() async {
         let rig = await heldRig()
-        _ = await start(rig, percent: 50, minutes: 90)
-        await rig.settle()
+        #expect(await start(rig, percent: 50, minutes: 90)?.outcome == .accepted)
+        // No settle: only what the write itself waited for has arrived.
         let arrivals = rig.pump.arrivals
         guard let write = arrivals.lastIndex(where: { $0.opCode == SetTempRateRequest.props.opCode }) else {
             Issue.record("no SetTempRate")
@@ -135,6 +135,8 @@ import Testing
         let flags = after.firstIndex { $0.opCode == CurrentBasalStatusRequest.props.opCode }
         let rate = after.firstIndex { $0.opCode == TempRateStatusRequest.props.opCode }
         #expect(flags != nil && rate != nil && flags! < rate!)
+        #expect(await rig.session.tempRateReadBackAt != nil)
+        #expect((await rig.session.state.tempRate?.value ?? nil)?.percent == 50)
     }
 
     /// A t:slim changes its temp rate on its own screen: faBolus sends it neither write.

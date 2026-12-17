@@ -26,6 +26,16 @@ public struct TempBasalResult: Sendable, Hashable {
     }
 }
 
+extension TempBasal.Adjustment {
+    /// The percent the plan keeps may be started: something other than 100 fits.
+    public var fits: Bool {
+        switch self {
+        case .none, .zero, .raisedToLowest, .loweredToLimit: return true
+        case .noPercentFits, .otherSideOfHundred: return false
+        }
+    }
+}
+
 /// A temp rate write sent from the phone: when it went, and once answered, when, and when the session's
 /// read-back after it came in (nil when it didn't).
 public struct TempBasalWrite: Sendable, Hashable {
@@ -111,9 +121,20 @@ extension AppModel {
             && (!insulinStopped || runningTempRate != nil)
     }
 
+    /// The open Temp Rate screen closes itself: the profile is gone or the pump reports a malfunction. Insulin
+    /// stopping doesn't close it, so an end's result made while stopped stays shown.
+    public var tempBasalScreenMustClose: Bool {
+        offersTempBasal && pump.link == .connected && (pump.profile == nil || pumpMalfunctioning)
+    }
+
     /// Why a temp rate can't be started or stopped now, with the screen open; nil when it can.
     public var tempBasalWriteClosed: String? {
-        if !canOpenTempBasal { return TempBasalCopy.closed }
+        if !canOpenTempBasal {
+            if pump.profile == nil { return TempBasalCopy.needsProfile }
+            if pumpMalfunctioning { return TempBasalCopy.malfunction }
+            if insulinStopped { return TempBasalCopy.resumeFirst }
+            return TempBasalCopy.closed
+        }
         if !tempBasalWriteSettled { return TempBasalCopy.waitingForPump }
         if bolusHoldsTempBasal { return TempBasalCopy.bolusGoing }
         if case .unknown = tempRateState { return TempBasalCopy.notKnown }
@@ -158,11 +179,12 @@ extension AppModel {
             case .raisedToLowest: TempBasalCopy.raised(to: adjusted.percent)
             case .loweredToLimit: limit.map { TempBasalCopy.lowered(to: adjusted.percent, limitUnitsPerHour: $0) }
             case .noPercentFits: TempBasalCopy.noPercentFits
+            case .otherSideOfHundred(let onlyLower): TempBasalCopy.otherSideOfHundred(onlyLower: onlyLower)
             }
         return TempBasalPlan(
             percent: adjusted.percent, minutes: minutes, adjustment: adjusted.adjustment, stretches: stretches,
             note: note,
-            canStart: adjusted.adjustment != .noPercentFits
+            canStart: adjusted.adjustment.fits
                 && TempBasal.canStart(percent: adjusted.percent, minutes: minutes))
     }
 
@@ -194,8 +216,10 @@ extension AppModel {
             return TempBasalResult(
                 outcome: .accepted, message: TempBasalCopy.started(percent: percent, minutes: minutes))
         case .unconfirmed: return TempBasalResult(outcome: .unconfirmed, message: TempBasalCopy.unconfirmed)
-        case .refused, .notSent:
-            return TempBasalResult(outcome: start.outcome, message: TempBasalCopy.notStarted(start.refusal))
+        case .refused: return TempBasalResult(outcome: .refused, message: TempBasalCopy.notStarted(start.refusal))
+        // The session's own checks held it back (a bolus it follows, another write): say why when it's known.
+        case .notSent:
+            return TempBasalResult(outcome: .notSent, message: tempBasalWriteClosed ?? TempBasalCopy.notSentBusy)
         }
     }
 
@@ -211,7 +235,9 @@ extension AppModel {
         switch outcome {
         case .accepted: return TempBasalResult(outcome: .accepted, message: TempBasalCopy.stopped)
         case .unconfirmed: return TempBasalResult(outcome: .unconfirmed, message: TempBasalCopy.unconfirmed)
-        case .refused, .notSent: return TempBasalResult(outcome: outcome, message: TempBasalCopy.notStopped)
+        case .refused: return TempBasalResult(outcome: .refused, message: TempBasalCopy.notStopped)
+        case .notSent:
+            return TempBasalResult(outcome: .notSent, message: tempBasalWriteClosed ?? TempBasalCopy.notSentBusy)
         }
     }
 
