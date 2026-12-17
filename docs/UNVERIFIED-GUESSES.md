@@ -1016,9 +1016,12 @@ more.
   faBolusCore; `LoadCartridgeView` and `InsulinSection`.
 - **Risk:** a Mobi that refuses a step answers status 1 or op-77, and faBolus says the step didn't take. Stream
   messages that never come leave the step waiting; the user can cancel it. What a suspend does to a running
-  bolus or temp rate is the pump's (Tandem's app doesn't check either). Stop Insulin takes its turn like the
-  user's other writes: while a bolus's own steps hold the link, it goes once they are answered (a cancel goes
-  first).
+  bolus or temp rate is the pump's (Tandem's app doesn't check either, and its alarm after a long suspend reads
+  "All deliveries stopped"): faBolus sends Stop Insulin during an extended bolus's later part too, and the
+  scripted pump guesses that it ends every bolus running, which faBolus then settles with what it delivered. A
+  cartridge step waits for therapy to stop, so none goes while a later part runs. Stop Insulin takes its turn
+  like the user's other writes: while a bolus's own steps hold the link, it goes once they are answered (a
+  cancel goes first).
 - **Verify:** Mobi bench (saline): stop and resume; change a cartridge, fill the tubing and a 0.3 U cannula,
   watching each stream message; a resume with no cartridge.
 
