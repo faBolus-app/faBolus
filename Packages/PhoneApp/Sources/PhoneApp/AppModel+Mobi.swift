@@ -152,14 +152,14 @@ extension AppModel {
     }
 }
 
-/// What Find My Pump's button says after a press, in Tandem's Mobi app's words.
+/// What Find My Pump's button says after a press: what Tandem's Mobi app says, in faBolus's own words.
 public enum FindMyPumpCopy {
-    public static let title = "Play Sound"
+    public static let title = "Beep the pump"
     /// The button while it is locked.
-    public static let playing = "Playing Sound"
-    public static let description = "To identify your pump, you can make it play a series of beeps and vibes."
-    public static let sent = "Your pump has been sent a series of beeps and vibes."
-    public static let failed = "Failed to play pump sound."
+    public static let playing = "Beeping…"
+    public static let description = "Makes the pump beep and vibrate so you can find it."
+    public static let sent = "The pump is beeping and vibrating."
+    public static let failed = "The pump didn't beep. Try again."
 
     /// The line under the button after a press, or nil before one.
     public static func message(_ outcome: PumpWriteOutcome?) -> String? {

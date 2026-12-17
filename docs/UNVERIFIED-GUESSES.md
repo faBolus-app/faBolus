@@ -854,9 +854,9 @@ more.
 ## 64. Find My Pump on a Mobi
 
 - **The guess:** PlaySound (op 244, no cargo, signed) makes a Mobi beep and vibrate, and its one-byte reply is
-  0 when it does. Tandem's Mobi app sends it from its Paired Pump card's Play Sound button, shown on every
-  Mobi; faBolus shows the button on every Mobi and, as Tandem's app does, locks it for 10 s ("Playing Sound")
-  once the pump answers 0, and shows Tandem's error, with no lock, on anything else. The one capture of it is
+  0 when it does. Tandem's Mobi app sends it from a button on its Paired Pump card, shown on every
+  Mobi; faBolus shows the button on every Mobi and, as Tandem's app does, locks it for 10 s
+  once the pump answers 0, and shows an error, with no lock, on anything else. The one capture of it is
   tied to a Mobi only by its time stamp, so TandemKit sends it as an untested write, after the link has held for
   20 s. An untested write waits while a bolus is followed, an extended bolus's later part included, so faBolus
   doesn't send it then and shows the error; Tandem's app sends it during a bolus.
@@ -869,7 +869,7 @@ more.
 
 - **The guess:** DisconnectPump (op 190, signed, no cargo) makes a Mobi forget the phone, as Tandem's Mobi app
   sends it when unpairing (a capture of Tandem's app, status 0; Tandem's app ignores the reply). faBolus asks
-  twice in Tandem's words, waits up to 10 s for the answer and forgets the pump whatever it is, or if none
+  twice, as Tandem's app does (in faBolus's own words), waits up to 10 s for the answer and forgets the pump whatever it is, or if none
   comes. Pairing again needs the pump on its charging pad. Unlike Tandem's app, faBolus doesn't unpair a Mobi
   while a bolus is in flight, an extended bolus's later part included: only the app can stop it.
 - **Where:** `unpair` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Management.swift`;

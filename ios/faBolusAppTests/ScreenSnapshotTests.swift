@@ -568,7 +568,7 @@ import faBolusCore
         check(
             "mobi-settings", NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now)) },
             height: 1150)
-        // Find My Pump's Play Sound, and Unpair in Tandem's Mobi app's words.
+        // Find My Pump's beep button, and Unpair asked twice.
         check("mobi-pump", NavigationStack { PumpSettingsView(model: model) })
     }
 
