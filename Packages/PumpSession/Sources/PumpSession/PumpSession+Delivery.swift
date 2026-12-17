@@ -226,8 +226,9 @@ extension PumpSession {
 
         func abandon(_ reason: String) async -> BolusOutcome {
             // Close the permission the pump granted, as Tandem's app does when no bolus follows. A release that
-            // can't be built for the ID (TandemKit refuses one past 16 bits; the pump's own never is) is skipped:
-            // the pump lets the permission lapse, and the bolus settles failed either way.
+            // can't be built for the ID (TandemKit refuses one past 16 bits; the pump's own never is) is skipped, and
+            // the bolus settles failed either way. Whether the pump then lets the permission lapse by itself is
+            // unverified (`docs/UNVERIFIED-GUESSES.md` §37).
             let release: BolusPermissionReleaseRequest? = BolusPermissionReleaseRequest(bolusID: bolusId)
             if let release { _ = await send(release) }
             return await settle(key, .failed(reason))
