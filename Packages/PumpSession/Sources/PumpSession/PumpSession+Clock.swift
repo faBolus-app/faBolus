@@ -39,12 +39,14 @@ extension PumpSession {
         return AccessPolicy.evaluate(.setPumpClock, surface: .phoneUI, context: access).allowed
     }
 
-    /// Nothing a clock change could misdate is under way: no bolus going or being prepared, and no bolus whose
-    /// outcome isn't settled (it is settled from records the pump dated by its clock at the time).
+    /// Nothing a clock change could misdate is under way: no bolus going or being prepared, and none in flight
+    /// or with an unknown outcome the user hasn't cleared (the ledger's block; an unreadable ledger blocks too).
+    /// One the user cleared may still be settled from records later, but those keep the clock they were written
+    /// under, as its acceptance time does, so a change doesn't misplace them; holding off for it would stop the
+    /// clock following the phone for as long as the entry is kept.
     func clockMayChange() async -> Bool {
         guard !bolusUnderway, preparingDose == 0 else { return false }
-        let ledger = await ledger.ledger
-        return ledger.block == nil && ledger.unknownOutcomes.isEmpty
+        return await ledger.block == nil
     }
 
     /// Starts a change when the pump's clock is off by `clockTolerance` or more and nothing holds it back.
@@ -73,13 +75,13 @@ extension PumpSession {
         func later() { clockRetryNotBefore = uptime().addingTimeInterval(config.clockRetryAfter) }
         guard await clockMayChange() else { return later() }
         guard await historyAllHeld() else { return later() }
-        guard case .reply = await exchange(TimeSinceResetRequest(), priority: .user),
-            let behind = pumpClockBehind, abs(behind) >= Int64(config.clockTolerance)
-        else { return }
+        guard case .reply = await exchange(TimeSinceResetRequest(), priority: .user) else { return later() }
+        // In step after all: nothing to do, and nothing to wait for.
+        guard let behind = pumpClockBehind, abs(behind) >= Int64(config.clockTolerance) else { return }
         // The awaits above let a bolus start, or the settings change.
         guard followsPhoneClock, await clockMayChange(), let anchor else { return later() }
         let now = clock()
-        guard Self.settablePhoneTimes.contains(now) else { return }
+        guard Self.settablePhoneTimes.contains(now) else { return later() }
         let pumpBefore = Int64(anchor.pumpTime(at: now))
         let sentAt = uptime()
         let target = phoneLocalPumpTime(at: now)
@@ -95,7 +97,7 @@ extension PumpSession {
         // the time it shows. A read that doesn't come back leaves the clock unsure, read by the next signed
         // request or connection.
         guard case .reply = await exchange(TimeSinceResetRequest(), priority: .user), let after = self.anchor else {
-            return
+            return later()
         }
         let elapsed = Int64(uptime().timeIntervalSince(sentAt).rounded(.down))
         let moved = Int64(after.pumpTime(at: clock())) - (pumpBefore + elapsed)

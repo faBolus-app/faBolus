@@ -112,12 +112,8 @@ public actor PumpSession {
         /// long before it is tried again.
         public var clockRetryAfter: TimeInterval = 5 * 60
         /// The phone's time zone, for its local time: the pump's clock follows the phone's, time zone changes
-        /// included. The app's own zone (`TimeZone.current`, what its screens show times in), with the system's
-        /// cached zone dropped first so a change of zone is seen at once.
-        public var timeZone: @Sendable () -> TimeZone = {
-            NSTimeZone.resetSystemTimeZone()
-            return TimeZone.current
-        }
+        /// included. The system's zone as it changes, the one the app's screens show times in.
+        public var timeZone: @Sendable () -> TimeZone = { TimeZone.autoupdatingCurrent }
         /// The models the session connects to and delivers to. The app keeps `.thisBuild`; a test that drives
         /// a pump this build doesn't take widens it, together with the link's `supportedModels`.
         public var support: PumpSupport = .thisBuild
@@ -301,6 +297,8 @@ public actor PumpSession {
     /// A clock write whose outcome is unknown: the pump's clock is read before anything signed goes, or every
     /// later signed reply, a bolus's included, would read as stale against the clock the link expects.
     var pumpClockUnsure = false
+    /// The last clock read made for an unsure clock didn't come back (`runQueue`).
+    var clockReadMissed = false
     /// What the app's settings allow the session to write on its own (the pump's clock); nil until told.
     var managementAccess: AccessPolicy.AccessContext?
     var nextReconcileAt: Uptime?
@@ -630,9 +628,13 @@ public actor PumpSession {
         withdrawHeldWrites()
         guard !sending, let index = nextJobIndex() else { return }
         var job = queue[index]
-        if pumpClockUnsure, job.message.props.signed {
-            // After a clock write whose outcome is unknown, the clock is read first, with the job's own
-            // priority and owner so a delivery holding the link takes it; the job waits its turn behind it.
+        // After a clock write whose outcome is unknown, the clock is read first, with the job's own priority and
+        // owner so a delivery holding the link takes it; the job waits its turn behind it. A read that doesn't
+        // come back lets the next signed job go (a cancel mustn't wait behind read after read); the one after it
+        // tries the read again.
+        let readClockFirst = pumpClockUnsure && job.message.props.signed && !clockReadMissed
+        if pumpClockUnsure, job.message.props.signed, clockReadMissed { clockReadMissed = false }
+        if readClockFirst {
             job = Job(
                 id: nextJobID, message: TimeSinceResetRequest(), allowing: .read, priority: job.priority,
                 owner: job.owner, deadline: config.requestDeadline, continuation: nil)
@@ -652,6 +654,9 @@ public actor PumpSession {
     private func finished(_ job: Job, _ linkResult: RequestResult) {
         sending = false
         let result = Self.authenticated(linkResult)
+        if pumpClockUnsure, job.message is TimeSinceResetRequest {
+            if case .reply = result {} else { clockReadMissed = true }
+        }
         if case .reply(let reply) = result {
             unanswered[MessageKey(job.message)] = nil
             applyReply(reply.message)
@@ -785,6 +790,7 @@ public actor PumpSession {
         if let time = message as? TimeSinceResetResponse {
             pumpClock = (time.currentTime, uptime())
             pumpClockUnsure = false
+            clockReadMissed = false
         }
         if let status = message as? CurrentBolusStatusResponse {
             let before = activeBolusSeen?.bolusId

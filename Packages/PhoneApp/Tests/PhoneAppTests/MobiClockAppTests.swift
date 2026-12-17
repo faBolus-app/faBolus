@@ -15,7 +15,7 @@ import faBolusCore
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let local =
             Int64(now.timeIntervalSince(InsulinDeliveryProfile.pumpEpoch))
-            + Int64(TimeZone.current.secondsFromGMT(for: now))
+            + Int64(TimeZone.autoupdatingCurrent.secondsFromGMT(for: now))
         return UInt32(truncatingIfNeeded: local - behind)
     }
 
