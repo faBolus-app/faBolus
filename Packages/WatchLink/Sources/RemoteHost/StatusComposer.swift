@@ -231,7 +231,8 @@ public enum StatusComposer {
             case .accessDenied(.remoteBolusDisabled): return .watchBolusOff
             // A pump that takes no bolus from a remote yet says so with the refusal's own words; the token is
             // the nearest the protocol has.
-            case .accessDenied(.capabilityUnavailable), .accessDenied(.remoteBolusNotOffered), .belowMinimum, .aboveMax:
+            case .accessDenied(.capabilityUnavailable), .accessDenied(.remoteBolusNotOffered),
+                .accessDenied(.phoneOnly), .belowMinimum, .aboveMax:
                 return .pumpCannotBolus
             }
         case .blocked(let block):

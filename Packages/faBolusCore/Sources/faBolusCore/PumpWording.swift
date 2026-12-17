@@ -354,6 +354,43 @@ public struct PumpWording: Sendable, Hashable {
         pick("To use the pump again you pair with a new code.", phone: "To use the pump again you pair it again.")
     }
 
+    /// The button that forgets the pump. A pump with no screen is told to unpair first, as Tandem's Mobi app
+    /// does, and asked about twice, as it is there (in faBolus's own words).
+    public var forgetButton: String { pick("Forget this pump", phone: "Unpair this pump") }
+
+    /// The question before forgetting `name` (the pump's advertised name, when known).
+    public func forgetTitle(name: String?) -> String {
+        pick("Forget this pump?", phone: "Unpair \(name ?? "the pump") from this phone?")
+    }
+
+    /// The button that answers it.
+    public var forgetConfirm: String { pick("Forget pump", phone: "Unpair it") }
+
+    /// What forgetting does, before `pairingAgain`.
+    public var forgetBody: String {
+        pick(
+            "faBolus disconnects and removes the pairing and the logbook.",
+            phone: "The pump keeps delivering insulin with the settings it has now, but nothing can change them "
+                + "until it's paired again. faBolus removes the pairing and the logbook.")
+    }
+
+    /// Why a pump with no screen isn't unpaired while a bolus is in flight: only this app can stop it.
+    public var forgetRefusal: String {
+        "A bolus is being delivered. Cancel it or wait for it to finish before unpairing the pump: only faBolus "
+            + "can stop it."
+    }
+
+    /// The second question Tandem's Mobi app asks before unpairing, or nil where the first is the only one.
+    public var forgetSecondQuestion: (title: String, body: String, confirm: String)? {
+        ownScreen
+            ? nil
+            : (
+                "Really unpair?",
+                "This phone can't control the pump again until you pair them once more.",
+                "Unpair now"
+            )
+    }
+
     // MARK: - Naming pumps this build doesn't take
 
     /// The connected pump isn't the paired one this build delivers to.

@@ -162,6 +162,15 @@ public final class ScriptedPump {
     public var maxBolusSettingMilliunits = 25_000
     /// HighestAAM's id and fault id, for a malfunction's code. Not on record from a Mobi.
     public var highestAam: (id: UInt32, fault: UInt32) = (0, 0)
+    /// HighestAAM's byte 8, the kind of the highest (Tandem's Mobi app's AAMType: 4 a malfunction).
+    public var highestAamKind: UInt8 = 4
+    /// A Mobi's unacknowledged malfunctions (ActiveAamBits for kind 4, its first eight bytes): each new
+    /// malfunction bit is set here until its acknowledgement (DismissNotification kind 4) clears it. Not on
+    /// record from a Mobi.
+    public var unacknowledgedMalfunctions: UInt64 = 0
+    /// Answers a malfunction acknowledgement with this status, leaving the malfunction unacknowledged when it
+    /// isn't 0.
+    public var malfunctionAcknowledgementStatus: UInt8 = 0
     /// The Mobi's snooze settings (op 116): on, and its minutes. Not on record from a Mobi.
     public var snooze: (enabled: Bool, minutes: Int) = (false, 10)
     public var statusIcon0 = 200
@@ -201,12 +210,33 @@ public final class ScriptedPump {
     public var cgmAlertBitmap: UInt64 = 0 { didSet { if cgmAlertBitmap != oldValue { notice(.cgmAlert) } } }
     public var reminderBitmap: UInt64 = 0 { didSet { if reminderBitmap != oldValue { notice(.reminder) } } }
     public var malfunctionBitmap: UInt64 = 0 {
-        didSet { if malfunctionBitmap != oldValue { notice(.malfunction) } }
+        didSet {
+            guard malfunctionBitmap != oldValue else { return }
+            let raised = malfunctionBitmap & ~oldValue
+            unacknowledgedMalfunctions = (unacknowledgedMalfunctions | raised) & malfunctionBitmap
+            notice(.malfunction)
+        }
     }
     /// A cartridge is in: without one the pump refuses bolus permission.
     public var cartridgeLoaded = true
     /// Answers a DismissNotification with status 0 but leaves the alert showing, as some firmware may.
     public var dismissLeavesAlert = false
+    /// Times a Mobi was asked to play its sound (Find My Pump), and the status it answers. Not on record from a
+    /// Mobi.
+    public var soundsPlayed = 0
+    public var playSoundStatus: UInt8 = 0
+    /// A Mobi was told to forget the phone (DisconnectPump). Only a status-0 reply is on record.
+    public var toldToUnpair = false
+    /// The clock times a Mobi was set to (ChangeTimeDate), and the status it answers. Each one taken moves its
+    /// clock and adds a Time Changed record (type 13, its body a guess: the time before, then after).
+    public var clockSetTo: [UInt32] = []
+    public var changeTimeDateStatus: UInt8 = 0
+    /// A Mobi's Dexcom writes: each status it answers, the codes it took, and a G7 join's pairing status
+    /// (byte 1: 0 succeeded, 3 an invalid code, by Tandem's Mobi app's numbering). Not on record beyond status 0.
+    public var cgmWriteStatus: UInt8 = 0
+    public var g6SensorCodes: [Int] = []
+    public var g7PairingCodes: [Int] = []
+    public var g7PairingStatus: UInt8 = 0
 
     // MARK: Faults
 
@@ -1165,7 +1195,13 @@ public final class ScriptedTransport: LinkTransport {
             // Op 116 on a Mobi is its snooze settings: on, then minutes. Not on record from a Mobi.
             return SnoozeSettingsResponse(cargo: [pump.snooze.enabled ? 1 : 0, UInt8(pump.snooze.minutes)])
         case (.currentStatus, HighestAamRequest.props.opCode):
-            return HighestAamResponse(cargo: le32(pump.highestAam.id) + le32(pump.highestAam.fault) + [0, 0, 0])
+            return HighestAamResponse(
+                cargo: le32(pump.highestAam.id) + le32(pump.highestAam.fault) + [pump.highestAamKind, 0, 0])
+        case (.currentStatus, ActiveAamBitsRequest.props.opCode) where pump.isMobi:
+            // Only the malfunction kind is scripted: unacknowledged, then active, then the kind asked about.
+            guard cargo.first == ActiveAamBitsRequest.AAMType.malfunction.rawValue else { return nil }
+            return ActiveAamBitsResponse(
+                cargo: le64(pump.unacknowledgedMalfunctions) + le64(pump.malfunctionBitmap) + [cargo[0]])
         case (.currentStatus, TempRateRequest.props.opCode):
             let percent = pump.tempRatePercent
             return TempRateResponse(
@@ -1385,8 +1421,58 @@ public final class ScriptedTransport: LinkTransport {
             pump.activeBolus = b
             pump.settleBolus()
             return CancelBolusResponse(cargo: [0] + le16(id) + [0, 0])
+        case (.control, FindMyPumpRequest.props.opCode) where pump.isMobi:
+            if pump.playSoundStatus == 0 { pump.soundsPlayed += 1 }
+            return FindMyPumpResponse(cargo: [pump.playSoundStatus])
+        case (.control, ChangeTimeDateRequest.props.opCode) where pump.isMobi:
+            let status = pump.changeTimeDateStatus
+            guard status == 0, cargo.count >= 4 else { return ChangeTimeDateResponse(cargo: [status]) }
+            let before = pump.wallClock
+            let to = readU32(cargo, 0)
+            pump.clockSetTo.append(to)
+            pump.wallClockAtStart = to &- UInt32(clock.now)
+            pump.appendHistory(typeId: 13, body: le32(before) + le32(to) + le32(0) + [0, 0, 0, 0])
+            pump.notice(.timeChange)
+            return ChangeTimeDateResponse(cargo: [0])
+        case (.control, SetG6TransmitterIdRequest.props.opCode) where pump.isMobi:
+            if pump.cgmWriteStatus == 0 {
+                pump.cgmHardwareInfo = String(decoding: cargo.prefix(6), as: UTF8.self)
+                pump.cgmSensorType = 1
+            }
+            return SetG6TransmitterIdResponse(cargo: [pump.cgmWriteStatus])
+        case (.control, StartDexcomG6SensorSessionRequest.props.opCode) where pump.isMobi:
+            if pump.cgmWriteStatus == 0 {
+                pump.g6SensorCodes.append(Int(cargo[0]) | Int(cargo[1]) << 8)
+                pump.cgmSessionState = 1
+                pump.notice(.cgmChange)
+            }
+            return StartDexcomG6SensorSessionResponse(cargo: [pump.cgmWriteStatus])
+        case (.control, StopDexcomCGMSensorSessionRequest.props.opCode) where pump.isMobi:
+            if pump.cgmWriteStatus == 0 {
+                pump.cgmSessionState = 0
+                pump.notice(.cgmChange)
+            }
+            return StopDexcomCGMSensorSessionResponse(cargo: [pump.cgmWriteStatus])
+        case (.control, SetDexcomG7PairingCodeRequest.props.opCode) where pump.isMobi:
+            if pump.cgmWriteStatus == 0, pump.g7PairingStatus == 0 {
+                pump.g7PairingCodes.append(Int(cargo[0]) | Int(cargo[1]) << 8)
+                pump.cgmSensorType = 3
+                pump.cgmSessionState = 1
+                pump.notice(.cgmChange)
+            }
+            return SetDexcomG7PairingCodeResponse(cargo: [pump.cgmWriteStatus, pump.g7PairingStatus])
+        case (.control, DisconnectPumpRequest.props.opCode) where pump.isMobi:
+            pump.toldToUnpair = true
+            return DisconnectPumpResponse(cargo: [0])
         case (.control, DismissNotificationRequest.props.opCode):
             let id = Int(readU32(cargo, 0))
+            if cargo[4] == NotificationKind.malfunction.rawValue {
+                // A Mobi's malfunction acknowledgement: the malfunction stays (it stops the pump for good), and
+                // only its unacknowledged bit clears.
+                let status = pump.malfunctionAcknowledgementStatus
+                if status == 0, id < 64 { pump.unacknowledgedMalfunctions &= ~(1 << UInt64(id)) }
+                return DismissNotificationResponse(cargo: [status])
+            }
             if pump.dismissLeavesAlert { return DismissNotificationResponse(cargo: [0]) }
             switch cargo[4] {
             case 0: pump.reminderBitmap &= ~(1 << UInt64(id))
