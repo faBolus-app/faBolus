@@ -19,6 +19,10 @@ struct PumpAlertsView: View {
         Form {
             alarmsSection
             remindersSection
+            // The pump's CGM alerts, apart from faBolus's own glucose alerts: their screen says which is which.
+            Section {
+                NavigationLink(PumpCGMAlertsCopy.title) { PumpCGMAlertsView(model: model) }
+            }
             if let message {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }

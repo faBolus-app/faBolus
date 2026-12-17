@@ -288,12 +288,20 @@ public final class ScriptedPump {
     public var highGlucoseReminderMgdl = 200
     public var siteChangeDays = 3
     /// The status a Mobi's alert and reminder writes answer (low insulin, Auto-Off, the glucose, meal-bolus and
-    /// site change reminders), and the masks each took, in order. A refused write changes nothing. None of these
-    /// writes is on record from a Mobi.
+    /// site change reminders, and the three CGM alerts), and the masks each took, in order. A refused write changes
+    /// nothing. None of these writes is on record from a Mobi.
     public var alertWriteStatus: UInt8 = 0
     public var alertWriteMasks: [Int] = []
     /// What Auto-Off answers in place of `alertWriteStatus`, when set.
     public var autoOffWriteStatus: UInt8?
+    /// The pump's CGM alerts as its settings replies give them (ops 91, 93 and 95): high and low glucose (on, the
+    /// level in mg/dL, the repeat in minutes, 0 for never), rise and fall (on, mg/dL a minute), and out of range
+    /// (on, minutes). The values Tandem's Mobi app falls back to; not on record from a Mobi.
+    public var cgmHighAlert: (enabled: Bool, mgdl: Int, repeatMinutes: Int) = (true, 200, 0)
+    public var cgmLowAlert: (enabled: Bool, mgdl: Int, repeatMinutes: Int) = (true, 80, 0)
+    public var cgmRiseAlert: (enabled: Bool, rate: Int) = (false, 3)
+    public var cgmFallAlert: (enabled: Bool, rate: Int) = (false, 3)
+    public var cgmOutOfRangeAlert: (enabled: Bool, minutes: Int) = (true, 20)
 
     // MARK: Faults
 
@@ -1324,6 +1332,25 @@ public final class ScriptedTransport: LinkTransport {
             v += le16(pump.lowGlucoseReminderMgdl) + le16(pump.highGlucoseReminderMgdl)
             v += [UInt8(truncatingIfNeeded: pump.siteChangeDays), 0]
             return RemindersResponse(cargo: v)
+        case (.currentStatus, CGMGlucoseAlertSettingsRequest.props.opCode):
+            // High, then low: the level, on, the repeat, and a default-flags byte.
+            let high = pump.cgmHighAlert
+            let low = pump.cgmLowAlert
+            var v: [UInt8] = le16(high.mgdl) + [high.enabled ? 1 : 0] + le16(high.repeatMinutes) + [0]
+            v += le16(low.mgdl) + [low.enabled ? 1 : 0] + le16(low.repeatMinutes) + [0]
+            return CGMGlucoseAlertSettingsResponse(cargo: v)
+        case (.currentStatus, CGMRateAlertSettingsRequest.props.opCode):
+            let rise = pump.cgmRiseAlert
+            let fall = pump.cgmFallAlert
+            let v: [UInt8] = [
+                UInt8(truncatingIfNeeded: rise.rate), rise.enabled ? 1 : 0, 0, UInt8(truncatingIfNeeded: fall.rate),
+                fall.enabled ? 1 : 0, 0
+            ]
+            return CGMRateAlertSettingsResponse(cargo: v)
+        case (.currentStatus, CGMOORAlertSettingsRequest.props.opCode):
+            let alert = pump.cgmOutOfRangeAlert
+            return CGMOORAlertSettingsResponse(
+                cargo: [UInt8(truncatingIfNeeded: alert.minutes), alert.enabled ? 1 : 0, 0])
         case (.currentStatus, ControlIQSleepScheduleRequest.props.opCode):
             return ControlIQSleepScheduleResponse(
                 cargo: pump.sleepSchedules.prefix(4).flatMap {
@@ -1728,6 +1755,39 @@ public final class ScriptedTransport: LinkTransport {
                 if mask & 4 != 0 { pump.reminders[2].frequency = readU32(cargo, 2) }
             }
             return SetSiteChangeReminderResponse(cargo: [pump.alertWriteStatus])
+        case (.control, CgmHighLowAlertRequest.props.opCode) where pump.isMobi:
+            // The level, the repeat, type 0 high or 1 low, on; bit 0 marks on or off, bit 1 the level, bit 2 the
+            // repeat.
+            if pump.alertWriteStatus == 0, cargo.count >= 7, cargo[4] < 2 {
+                let mask = Int(cargo[6])
+                pump.alertWriteMasks.append(mask)
+                var alert = cargo[4] == 0 ? pump.cgmHighAlert : pump.cgmLowAlert
+                if mask & 1 != 0 { alert.enabled = cargo[5] != 0 }
+                if mask & 2 != 0 { alert.mgdl = readU16(cargo, 0) }
+                if mask & 4 != 0 { alert.repeatMinutes = readU16(cargo, 2) }
+                if cargo[4] == 0 { pump.cgmHighAlert = alert } else { pump.cgmLowAlert = alert }
+            }
+            return CgmHighLowAlertResponse(cargo: [pump.alertWriteStatus])
+        case (.control, CgmRiseFallAlertRequest.props.opCode) where pump.isMobi:
+            // Type 0 rise or 1 fall, on, the rate; bit 0 marks on or off, bit 1 the rate.
+            if pump.alertWriteStatus == 0, cargo.count >= 4, cargo[0] < 2 {
+                let mask = Int(cargo[3])
+                pump.alertWriteMasks.append(mask)
+                var alert = cargo[0] == 0 ? pump.cgmRiseAlert : pump.cgmFallAlert
+                if mask & 1 != 0 { alert.enabled = cargo[1] != 0 }
+                if mask & 2 != 0 { alert.rate = Int(cargo[2]) }
+                if cargo[0] == 0 { pump.cgmRiseAlert = alert } else { pump.cgmFallAlert = alert }
+            }
+            return CgmRiseFallAlertResponse(cargo: [pump.alertWriteStatus])
+        case (.control, CgmOutOfRangeAlertRequest.props.opCode) where pump.isMobi:
+            // On, the minutes; bit 0 marks on or off, bit 1 the minutes.
+            if pump.alertWriteStatus == 0, cargo.count >= 3 {
+                let mask = Int(cargo[2])
+                pump.alertWriteMasks.append(mask)
+                if mask & 1 != 0 { pump.cgmOutOfRangeAlert.enabled = cargo[0] != 0 }
+                if mask & 2 != 0 { pump.cgmOutOfRangeAlert.minutes = Int(cargo[1]) }
+            }
+            return CgmOutOfRangeAlertResponse(cargo: [pump.alertWriteStatus])
         case (.control, DisconnectPumpRequest.props.opCode) where pump.isMobi:
             pump.toldToUnpair = true
             return DisconnectPumpResponse(cargo: [0])

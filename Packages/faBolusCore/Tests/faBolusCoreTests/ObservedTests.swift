@@ -187,6 +187,15 @@ struct ObservedTests {
             PumpReminders(
                 lowGlucose: off, highGlucose: off, siteChange: off, mealBolus: [off, off, off, off], afterBolus: off,
                 lowGlucoseMgdl: 80, highGlucoseMgdl: 200, siteChangeDays: 3))
+        state.cgmGlucoseAlerts = o(
+            PumpCGMGlucoseAlerts(
+                high: PumpCGMGlucoseAlert(enabled: true, thresholdMgdl: 200, repeatMinutes: 0),
+                low: PumpCGMGlucoseAlert(enabled: true, thresholdMgdl: 80, repeatMinutes: 30)))
+        state.cgmRateAlerts = o(
+            PumpCGMRateAlerts(
+                rise: PumpCGMRateAlert(enabled: false, mgdlPerMinute: 3),
+                fall: PumpCGMRateAlert(enabled: false, mgdlPerMinute: 3)))
+        state.cgmOutOfRangeAlert = o(PumpCGMOutOfRangeAlert(enabled: true, minutes: 20))
         state.phoneClockSet(by: -240)
         var readings = 0
         for child in Mirror(reflecting: state).children where "\(type(of: child.value))".contains("Observed<") {
