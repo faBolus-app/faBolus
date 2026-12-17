@@ -86,9 +86,9 @@ extension PumpSession {
     /// (`clockChangeEventBase`), and like them far above any pump history sequence number.
     static let focusEntryEventBase: UInt32 = 0xE000_0000
 
-    /// Puts what faBolus did with Exercise or Sleep for a Focus in the logbook, kept with the pump's own records.
-    /// The pump's history has its own record of the change; this one says it came from a Focus, and also records
-    /// what was waited for or refused.
+    /// Puts what faBolus did with Exercise or Sleep for a Focus or a Shortcut in the logbook, kept with the pump's
+    /// own records. The pump's history has its own record of the change; this one says what asked for it, and also
+    /// records what was waited for, refused or not sent.
     public func logFocusActivity(title: String, detail: String, at date: Date) async {
         record.focusEntries &+= 1
         saveRecord()

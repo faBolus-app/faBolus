@@ -1,10 +1,11 @@
 # Siri and Shortcuts
 
 faBolus's status is in Siri and the Shortcuts app, so you can ask for it out loud or build it into your own
-shortcuts and automations. Every action only reads. None of them can bolus, cancel a bolus, change the
-pump, change a setting or delete anything.
+shortcuts and automations. The status actions only read. On a pump with no screen of its own, two more
+start and stop Control-IQ's Exercise and Sleep ([below](#exercise-and-sleep)). None of them can bolus, cancel
+a bolus, change a setting or delete anything.
 
-The actions read what faBolus last saved for its widgets, so they answer whether or not faBolus is running,
+The status actions read what faBolus last saved for its widgets, so they answer whether or not faBolus is running,
 and they work on a locked iPhone (once it has been unlocked after a restart), as the Lock Screen widgets
 do.
 
@@ -43,6 +44,25 @@ answer:
 | **Get CGM Status** | The pump's CGM state, whether a sensor session is running, when the sensor started and when it was last calibrated |
 | **Get faBolus Status** | All of the above at once |
 
+## Exercise and Sleep
+
+On a pump with no screen of its own, **Start Control-IQ Activity** and **Stop Control-IQ Activity** start
+and stop Exercise or Sleep, as the switches in the Actions tab do. Use them in a shortcut, or in a personal
+automation (a time of day, arriving somewhere, an Apple Watch workout starting and ending).
+
+- Each sends only when the Actions switch could be used: the pump connected, Control-IQ on, a CGM session
+  running, no malfunction, and the phone not read-only. It sends once, or not at all, and keeps nothing to
+  send later.
+- It gives True when the pump then reports the activity as asked, and posts a notice saying what happened,
+  which also goes in the logbook. Turn the notice off under Notifications, **Control-IQ from a Focus or
+  Shortcut**.
+- For now your iPhone must be unlocked for either to run.
+- What a Shortcut starts is yours, as a tap is: a Focus ending later doesn't stop it. Whatever acts last (a
+  Focus, a Shortcut, a sleep schedule or the switch) is what the pump runs.
+
+To run Exercise during a workout, see **Settings → Shortcuts & workouts** in faBolus: it walks through an
+Apple Watch Workout automation in the Shortcuts app. faBolus can't make the automation for you.
+
 ## Old values are never given as current
 
 Each value is judged when you ask, on the same [freshness windows](../customize/settings.md#freshness) as
@@ -72,8 +92,8 @@ In a shortcut, check **Is Current** (or whether **Current Glucose** has a value)
 
 ## Not included
 
-- Anything that changes something: boluses, cancelling, clearing pump alerts, changing the pump or
-  settings. faBolus doses only through its own screens, the Live Activity and the watch.
+- Anything else that changes something: boluses, cancelling, clearing pump alerts, the pump's other
+  settings, faBolus's settings. faBolus doses only through its own screens, the Live Activity and the watch.
 - The bolus calculator's settings (carb ratio, correction factor, target): they're dose inputs, left to
   the calculator, which checks their age itself.
 - History older than the day faBolus keeps, and the logbook.
