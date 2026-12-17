@@ -35,6 +35,24 @@ import Foundation
         #expect(DisconnectEscalation.pumpButtonsInstruction.lowercased().contains("pump's own buttons"))
     }
 
+    /// A pump with no screen of its own is never sent to buttons it doesn't have.
+    @Test func aPumpWithNoScreenIsToldToComeBackInReach() {
+        let mobi = PumpWording(.mobi)
+        for step in DisconnectEscalation.schedule(delay: .standard, wording: mobi) {
+            #expect(!step.body.contains("buttons"), "\(step.id)")
+            #expect(step.body.contains(mobi.whileDisconnected), "\(step.id)")
+            #expect(!step.title.contains("act on the pump"), "\(step.id)")
+        }
+    }
+
+    /// The alerts' words follow the pump: a pump with no screen is exactly one whose alarms the phone sounds.
+    @Test func aPumpWithNoScreenIsTheOneWithTheCriticalCeiling() {
+        for model in PumpModel.allCases {
+            let caps = model.capabilities
+            #expect((caps.maxAlertEscalation == .critical) == (caps.controls == .phoneIsDisplay), "\(model)")
+        }
+    }
+
     /// The first notice at the user's delay, then each follow-up after it. With the owner's 15-minute
     /// default the 15-minute follow-up is left out (it would duplicate the first notice).
     @Test func scheduleStartsAtTheUsersDelayAndSkipsEarlierFollowUps() {

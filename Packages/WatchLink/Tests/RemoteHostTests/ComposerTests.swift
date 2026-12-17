@@ -6,8 +6,8 @@ import Testing
 @testable import RemoteHost
 @testable import faBolusCore
 
-/// The pump the status is composed for. The Mobi comes with a test-only support that delivers to it at API
-/// 3.8, so the watch's status runs on it while the app's build stays t:slim only.
+/// The pump the status is composed for. The Mobi comes with a test-only support that also lets a remote
+/// bolus it at API 3.8, so the watch's status runs on it; the app's build boluses a Mobi from the phone only.
 enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case tslim, mobi
 

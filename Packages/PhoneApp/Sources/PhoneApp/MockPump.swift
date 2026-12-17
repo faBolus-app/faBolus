@@ -10,8 +10,7 @@ import StatusContent
 import faBolusCore
 
 /// A scripted t:slim X2, or a scripted Mobi, under the real session and link, for the simulator and the tests.
-/// Debug builds only: a release build has no mock pump. The Mobi runs with a test-only support that connects
-/// to it, in the session and the link; the app's own build stays t:slim only.
+/// Debug builds only: a release build has no mock pump. Both run with this build's support.
 @MainActor
 public final class MockPump {
     public let clock: ScriptClock

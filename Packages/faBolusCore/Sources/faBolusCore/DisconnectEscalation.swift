@@ -30,42 +30,51 @@ public enum DisconnectEscalation {
         }
     }
 
-    /// The instruction every notice carries. The notices are scheduled ahead with no pump at hand, so they use
-    /// the words for a pump with its own screen, the only kind this build connects to.
-    public static let pumpButtonsInstruction = PumpWording.ownScreen.whileDisconnected
+    /// The instruction every notice carries, in the paired pump's words: a pump with its own screen is used by
+    /// its buttons meanwhile; one without (a Mobi) can only be brought back in reach.
+    public static func instruction(_ wording: PumpWording = .ownScreen) -> String { wording.whileDisconnected }
+
+    /// The instruction for a pump with its own screen.
+    public static let pumpButtonsInstruction = instruction()
 
     /// The first notice's identifier.
     public static let firstNoticeId = "safety.pumpDisconnect"
 
     /// The first notice, at the user's delay.
-    public static func firstNotice(afterSeconds: TimeInterval) -> Step {
+    public static func firstNotice(afterSeconds: TimeInterval, wording: PumpWording = .ownScreen) -> Step {
         Step(
             id: firstNoticeId, afterSeconds: afterSeconds, title: "Pump disconnected",
-            body: "faBolus lost the connection to your pump. \(pumpButtonsInstruction)")
+            body: "faBolus lost the connection to your pump. \(instruction(wording))")
     }
 
     /// The follow-ups, by ascending `afterSeconds`. Timings are the old app's (owner-vetoable starting
     /// points, not clinical constants).
-    public static let steps: [Step] = [
-        Step(
-            id: "safety.pumpDisconnect.escalation.15m",
-            afterSeconds: 15 * 60,
-            title: "Pump still disconnected",
-            body: "faBolus still can't reach your pump (15 min). \(pumpButtonsInstruction)"),
-        Step(
-            id: "safety.pumpDisconnect.escalation.30m",
-            afterSeconds: 30 * 60,
-            title: PumpWording.ownScreen.disconnectedActTitle,
-            body: "faBolus has been unable to reach your pump for 30 minutes. \(pumpButtonsInstruction)")
-    ]
+    public static let steps = followUps()
+
+    /// The follow-ups in the paired pump's words.
+    public static func followUps(_ wording: PumpWording = .ownScreen) -> [Step] {
+        [
+            Step(
+                id: "safety.pumpDisconnect.escalation.15m",
+                afterSeconds: 15 * 60,
+                title: "Pump still disconnected",
+                body: "faBolus still can't reach your pump (15 min). \(instruction(wording))"),
+            Step(
+                id: "safety.pumpDisconnect.escalation.30m",
+                afterSeconds: 30 * 60,
+                title: wording.disconnectedActTitle,
+                body: "faBolus has been unable to reach your pump for 30 minutes. \(instruction(wording))")
+        ]
+    }
 
     /// Every identifier the schedule can use, for withdrawal on reconnect.
     public static var allIds: [String] { [firstNoticeId] + steps.map(\.id) }
 
     /// The notices for a drop with the user's delay: the first notice, then each follow-up that comes
     /// after it. Empty for `never`.
-    public static func schedule(delay: AlertPolicy.PumpDisconnectDelay) -> [Step] {
+    public static func schedule(delay: AlertPolicy.PumpDisconnectDelay, wording: PumpWording = .ownScreen) -> [Step] {
         guard let first = delay.seconds else { return [] }
-        return [firstNotice(afterSeconds: first)] + steps.filter { $0.afterSeconds > first }
+        return [firstNotice(afterSeconds: first, wording: wording)]
+            + followUps(wording).filter { $0.afterSeconds > first }
     }
 }

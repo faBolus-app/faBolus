@@ -69,8 +69,7 @@ actor EventLog {
     func append(_ e: PumpEvent) { events.append(e) }
 }
 
-/// The pump a suite runs against. The Mobi runs with a test-only support that connects to and delivers to
-/// it, in the session and in the link, so its paths run end to end while the app's build stays t:slim only.
+/// The pump a suite runs against, under this build's support, which connects to and delivers to both.
 enum TestPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case tslim, mobi
 

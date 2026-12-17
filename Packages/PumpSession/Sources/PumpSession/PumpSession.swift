@@ -114,8 +114,8 @@ public actor PumpSession {
         /// The phone's time zone, for its local time: the pump's clock follows the phone's, time zone changes
         /// included. The system's zone as it changes, the one the app's screens show times in.
         public var timeZone: @Sendable () -> TimeZone = { TimeZone.autoupdatingCurrent }
-        /// The models the session connects to and delivers to. The app keeps `.thisBuild`; a test that drives
-        /// a pump this build doesn't take widens it, together with the link's `supportedModels`.
+        /// The models the session connects to and delivers to. The app keeps `.thisBuild`; a test may narrow or
+        /// widen it, together with the link's `supportedModels`.
         public var support: PumpSupport = .thisBuild
 
         public init() {}

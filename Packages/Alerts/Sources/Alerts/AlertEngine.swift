@@ -603,7 +603,7 @@ public struct AlertEngine: Sendable {
                 body: wording.ledgerUnreadableNotification)
         }
         if let down = state.linkDownSince {
-            let schedule = DisconnectEscalation.schedule(delay: policy.pumpDisconnectDelay)
+            let schedule = DisconnectEscalation.schedule(delay: policy.pumpDisconnectDelay, wording: wording)
             // Only the latest notice already due is posted; one the user has seen is left as it is. Both
             // matter only when the delay changes while the pump is down: without them a shorter delay would
             // post several notices at once, and a longer one would re-post one already delivered.
@@ -626,7 +626,7 @@ public struct AlertEngine: Sendable {
                 .pumpConnectionUnstable, .warning, id: Self.connectionUnstableId,
                 title: "Can’t hold a connection to this pump",
                 body: "faBolus keeps losing and re-establishing the link to your pump and can’t hold a stable "
-                    + "connection. \(DisconnectEscalation.pumpButtonsInstruction)")
+                    + "connection. \(DisconnectEscalation.instruction(wording))")
         }
         if state.urgentLow {
             add(

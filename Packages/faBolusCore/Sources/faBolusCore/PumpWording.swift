@@ -409,7 +409,7 @@ public struct PumpWording: Sendable, Hashable {
             )
     }
 
-    // MARK: - Naming pumps this build doesn't take
+    // MARK: - Naming the pumps this build takes
 
     /// The connected pump isn't the paired one this build delivers to. With more than one model it doesn't say
     /// which was paired: it isn't known here.
