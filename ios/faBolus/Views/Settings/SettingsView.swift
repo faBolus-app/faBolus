@@ -22,6 +22,9 @@ struct SettingsView: View {
                     link("Live Activity", "platter.filled.bottom.iphone") {
                         LiveActivitySettingsView(settings: model.settings)
                     }
+                    if model.offersControlIQActivities {
+                        link("Shortcuts & workouts", "figure.run") { ShortcutsGuideView() }
+                    }
                     link("Watch", "applewatch.radiowaves.left.and.right") { RemotesSettingsView(model: model) }
                     link("Hue lights", "lightbulb.led") { HueLightsSettingsView(hue: model.hueLights) }
                 }
