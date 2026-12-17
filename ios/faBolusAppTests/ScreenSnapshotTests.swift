@@ -823,6 +823,15 @@ import faBolusCore
         check("mobi-quick-bolus-off", NavigationStack { QuickBolusView(model: off, readSince: .distantPast) })
     }
 
+    /// The Debug menu's developer writes with the switch off: each button disabled, with the reason, and Fill Pump
+    /// History Logs shown as not offered.
+    @Test func mobiDebugWrites() async {
+        let model = await SnapshotFixture.model(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+        }
+        check("mobi-debug-writes", NavigationStack { Form { DebugPumpWritesSection(model: model) } }, height: 1500)
+    }
+
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.
     @Test func mobiMalfunction() async {
         let model = await SnapshotFixture.model(profile: .mobi()) { mock in

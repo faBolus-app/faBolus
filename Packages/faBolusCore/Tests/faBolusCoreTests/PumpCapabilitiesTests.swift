@@ -109,8 +109,8 @@ struct PumpCapabilitiesTests {
         #expect(mobi.acknowledgesAlertsOnDismiss)
         #expect(mobi.sendsUserInteractionOnForeground)
         #expect(
-            mobi.managementActions == Set(PumpManagementAction.allCases),
-            "Find My Pump as Tandem's: no feature bit")
+            mobi.managementActions == Set(PumpManagementAction.allCases).subtracting([.developerWrites]),
+            "Find My Pump as Tandem's: no feature bit; the developer writes only when a DEBUG build turns them on")
         #expect(mobi.lastBolusForm == .c)
         #expect(caps(nil).lastBolusForm == nil)
         #expect(mobi.cgmStatusForm == .b)
