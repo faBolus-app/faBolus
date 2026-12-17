@@ -68,6 +68,16 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// A report too old to trust doesn't stand in for the write: the start goes, and the pump's read after says.
+    @Test func anOldReportIsNotTakenAsAlreadyOn() async {
+        let (phone, model) = await connected(.mobi()) { $0.controlIQUserMode = 1 }
+        _ = await phone.until(model) { model.controlIQSwitchIsOn(.sleep) }
+        phone.mock.clock.advance(by: model.freshness.pumpStatusStaleAfter + 60)
+        _ = await run(.sleep, on: true, phone, model)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).count == 1)
+        await model.shutdown()
+    }
+
     /// The phone read-only stops it, as it stops a tap; the notice says why.
     @Test func readOnlyStopsIt() async {
         let (phone, model) = await connected(.mobi())
