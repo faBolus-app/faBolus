@@ -314,7 +314,26 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
         await rig.startHeld()
         _ = await deliver(rig, composed(2.0))
         rig.pump.answers[MessageKey(CurrentBolusStatusRequest.self)] = .silent
-        await rig.run(for: 2)
+        let statusReadsBefore = rig.pump.arrivals(of: CurrentBolusStatusRequest.self).count
+        // The cancel must be queued while the silent status read holds the wire, or it outranks that read in
+        // the queue and goes out first. How soon the read gets there depends on what else is queued (a Mobi
+        // queues more after a bolus) and how many turns the actors get, so wait for it rather than for a
+        // fixed time. One request is on the wire at a time: the session sending, with a status read asked
+        // since it went silent as the pump's latest arrival, is that read unanswered.
+        let statusKey = MessageKey(CurrentBolusStatusRequest.self)
+        let isStatusRead = { (a: ScriptedPump.Arrival) in
+            a.characteristic == statusKey.characteristic && a.opCode == statusKey.opCode
+        }
+        var statusReadOnTheWire = false
+        for _ in 0..<20 {
+            await rig.run(for: 0.5)
+            statusReadOnTheWire =
+                await rig.session.sending
+                && rig.pump.arrivals(of: CurrentBolusStatusRequest.self).count > statusReadsBefore
+                && rig.pump.arrivals.last.map(isStatusRead) == true
+            if statusReadOnTheWire { break }
+        }
+        #expect(statusReadOnTheWire)
         let session = rig.session
         let cancel = Task { await session.cancelBolus() }
         await rig.settle()
