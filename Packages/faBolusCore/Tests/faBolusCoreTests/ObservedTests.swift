@@ -179,6 +179,10 @@ struct ObservedTests {
         state.pumpTime = o(1000)
         state.maxBolusUnits = o(25)
         state.alertSnooze = o(PumpAlertSnooze(enabled: true, minutes: 20))
+        state.personalProfiles = o([
+            PersonalProfile(
+                profileID: 1, slot: 0, name: "", insulinDurationMinutes: 300, carbEntryEnabled: true, segments: [])
+        ])
         state.phoneClockSet(by: -240)
         var readings = 0
         for child in Mirror(reflecting: state).children where "\(type(of: child.value))".contains("Observed<") {

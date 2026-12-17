@@ -26,7 +26,7 @@ import Testing
         #expect(
             names(.pumpManagement) == [
                 "findMyPump", "setPumpClock", "manageCGMSession", "resumeInsulin", "cartridgeAndFill", "setTempBasal",
-                "stopTempBasal", "setControlIQActivity", "editSleepSchedule"
+                "stopTempBasal", "setControlIQActivity", "editSleepSchedule", "editProfiles", "activateProfile"
             ])
         // The partition is total and disjoint.
         #expect(
@@ -50,7 +50,7 @@ import Testing
         for w in [
             GatedPumpWrite.acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession,
             .suspendInsulin, .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal, .setControlIQActivity,
-            .editSleepSchedule
+            .editSleepSchedule, .editProfiles, .activateProfile
         ] {
             #expect(w.hasRequiredCapability(in: .mobi), "\(w)")
             #expect(!w.hasRequiredCapability(in: .tslimX2), "\(w)")
