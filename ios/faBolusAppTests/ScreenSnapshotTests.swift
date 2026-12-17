@@ -364,7 +364,6 @@ import faBolusCore
     /// for the bolus it stops; and the review of a bolus then says it goes alongside.
     @Test func dashboardTwoBoluses() async throws {
         let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
-            mock.deliversToMobi = true
             mock.pump.wallClockAtStart = Self.mobiClock
         }
         // The flow waits on the pump, whose clock moves only when run.
