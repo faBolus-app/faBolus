@@ -5,6 +5,14 @@ import faBolusCore
 public struct ControlIQActivityResult: Sendable, Hashable {
     public let succeeded: Bool
     public let message: String
+    /// The write went to the pump (taken or unanswered), so what the pump reports now counts, not what was asked.
+    public let wasSent: Bool
+
+    public init(succeeded: Bool, message: String, wasSent: Bool = false) {
+        self.succeeded = succeeded
+        self.message = message
+        self.wasSent = wasSent || succeeded
+    }
 }
 
 // MARK: - Exercise, Sleep and the sleep schedules
@@ -74,11 +82,13 @@ extension AppModel {
         return Array(read[SleepSchedules.slots])
     }
 
-    /// The Actions entry's line: each slot that is on, "Off" with none, or that Control-IQ is off.
+    /// The Actions entry's line: each slot that is on, "Off" with none, or that Control-IQ is off. Unknown until
+    /// both are read, never "Off".
     public var sleepSchedulesSummary: String {
-        guard let controlIQ = pump.controlIQ?.value else { return SleepScheduleCopy.off }
+        guard let controlIQ = pump.controlIQ?.value else { return PumpDisplay.unknown }
         guard controlIQ.isEnabled else { return SleepScheduleCopy.controlIQOff }
-        let on = (sleepScheduleSlots ?? []).enumerated()
+        guard let slots = sleepScheduleSlots else { return PumpDisplay.unknown }
+        let on = slots.enumerated()
             .filter { $0.element.enabled && $0.element.days & SleepSchedules.everyDay != 0 }
         guard !on.isEmpty else { return SleepScheduleCopy.off }
         return on.map { "\(SleepScheduleCopy.slot($0.offset)) \(SleepScheduleCopy.on.lowercased())" }
@@ -105,6 +115,7 @@ extension AppModel {
         let reached = save.after.map { SleepSchedules.same($0, edit) } ?? false
         return ControlIQActivityResult(
             succeeded: save.outcome == .accepted && reached,
-            message: SleepScheduleCopy.result(slot: slot, asked: edit, save: save))
+            message: SleepScheduleCopy.result(slot: slot, asked: edit, save: save),
+            wasSent: save.outcome == .accepted || save.outcome == .unconfirmed)
     }
 }
