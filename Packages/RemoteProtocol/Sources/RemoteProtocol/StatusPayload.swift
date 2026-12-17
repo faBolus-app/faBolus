@@ -120,6 +120,20 @@ public struct ExtendedPart: Sendable, Hashable {
     }
 }
 
+/// An extended bolus's later part running beside another bolus (`active`, which a Cancel stops first): its
+/// units, spread over a duration from `startedAt`. A remote shows it and keeps its Cancel; the phone says
+/// whether a bolus may start meanwhile.
+public struct LaterPart: Sendable, Hashable {
+    public var laterMilliunits: Int
+    public var durationSeconds: Int
+    public var startedAt: Int
+    public init(laterMilliunits: Int, durationSeconds: Int, startedAt: Int) {
+        self.laterMilliunits = laterMilliunits
+        self.durationSeconds = durationSeconds
+        self.startedAt = startedAt
+    }
+}
+
 /// The pump takes an extended bolus from this remote: part of the food's insulin now and the rest over a
 /// duration, by Tandem's rules (the contract's `extended_oracle_fixtures.jsonl`). Only a phone that reads a
 /// request's `extended` sends this, so a remote never asks one that doesn't for an extended bolus.
@@ -205,6 +219,9 @@ public struct StatusPayload: Sendable, Hashable {
     /// The pump has no screen of its own (its display is the phone): the remote's own words never send the
     /// user to the pump to check, clear or stop anything. False for a pump with one, or not yet identified.
     public var noPumpScreen: Bool
+    /// An extended bolus's later part running beside the bolus in `activeBolus`; `nil` otherwise (an extended
+    /// bolus running alone is `activeBolus` with its `extended`).
+    public var laterPart: LaterPart?
 
     public init(
         sentAt: Int, configRevision: String, pumpLink: PumpLinkToken, glucose: Timed<GlucoseReading>? = nil,
@@ -216,7 +233,7 @@ public struct StatusPayload: Sendable, Hashable {
         activeBolus: ActiveBolus? = nil,
         alerts: [AlertItem] = [],
         remoteLimitMilliunits: Int? = nil, extendedOffer: ExtendedBolusOffer? = nil, unknownReviewable: Bool = false,
-        noPumpScreen: Bool = false
+        noPumpScreen: Bool = false, laterPart: LaterPart? = nil
     ) {
         self.sentAt = sentAt
         self.configRevision = configRevision
@@ -239,6 +256,7 @@ public struct StatusPayload: Sendable, Hashable {
         self.extendedOffer = extendedOffer
         self.unknownReviewable = unknownReviewable
         self.noPumpScreen = noPumpScreen
+        self.laterPart = laterPart
     }
 }
 
@@ -351,6 +369,13 @@ extension StatusPayload {
         }
         // Absent when false, so a status reads the same to a remote from before it.
         bolus.set("reviewUnknown", unknownReviewable ? true : nil)
+        if let later = laterPart {
+            var l = FieldWriter()
+            l.set("laterMU", later.laterMilliunits)
+            l.set("durationSec", later.durationSeconds)
+            l.set("startedAt", later.startedAt)
+            bolus.set("laterPart", l.value)
+        }
         w.set("bolus", bolus.value)
         w.set("alerts", .array(alerts.map(\.wire)))
         // Absent for a pump with its own screen, so a status reads the same to a remote from before it.
@@ -454,6 +479,12 @@ extension StatusPayload {
                 stepMilliunits: try o.int("stepMU", in: 1...WireLimits.maxMilliunits))
         }
         unknownReviewable = try bolus.optionalBool("reviewUnknown") ?? false
+        laterPart = try bolus.optionalObject("laterPart").map { l throws(DecodeError) in
+            LaterPart(
+                laterMilliunits: try l.int("laterMU", in: milliunitRange),
+                durationSeconds: try l.int("durationSec", in: WireLimits.extendedSeconds),
+                startedAt: try l.int("startedAt", in: epochRange))
+        }
         var items: [AlertItem] = []
         for (index, element) in try r.array("alerts", maxCount: WireLimits.maxListCount).enumerated() {
             items.append(try AlertItem(wire: element, path: "payload.alerts[\(index)]"))

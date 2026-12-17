@@ -154,7 +154,21 @@ public enum StatusComposer {
         }
         var running: DoseEntry?
         if case .inProgress(let entry)? = pump.bolusState?.value { running = entry }
-        if let extended = extendedBolus(inputs.extendedInFlight, running: running) { active = extended }
+        var laterPart: LaterPart?
+        if let extended = extendedBolus(inputs.extendedInFlight, running: running) {
+            // Another bolus running beside the later part is `active`, which a Cancel stops first; the later
+            // part goes beside it, so the remote still shows it and keeps its Cancel.
+            if let other = active, running?.syncIdentifier != inputs.extendedInFlight?.bolusId.map({ "\($0)" }),
+                let ext = extended.extended
+            {
+                laterPart = LaterPart(
+                    laterMilliunits: ext.laterMilliunits, durationSeconds: ext.durationSeconds,
+                    startedAt: extended.startedAt)
+                active = other
+            } else {
+                active = extended
+            }
+        }
         let autoCorrection = inputs.lastAutoCorrection.flatMap {
             $0 <= now.addingTimeInterval(CalcInputFreshness.futureSkewTolerance) ? epoch($0) : nil
         }
@@ -170,7 +184,7 @@ public enum StatusComposer {
             remoteLimitMilliunits: inputs.remoteSizeLimitUnits.flatMap(milliunits),
             extendedOffer: extendedOffer(pump: pump, access: inputs.access),
             unknownReviewable: unknownReviewable(refusal, pump: pump),
-            noPumpScreen: pump.capabilities.controls == .phoneIsDisplay)
+            noPumpScreen: pump.capabilities.controls == .phoneIsDisplay, laterPart: laterPart)
     }
 
     /// The extended bolus in flight as the status shows it: every unit asked for, and its later part. While

@@ -874,7 +874,7 @@ more.
 - **Verify:** BENCH-MOBI C6 step 3: cancel the extended bolus while the bolus all now runs, and in another run
   the bolus all now; record each reply's status and what each part delivered.
 
-## 63. When an extended bolus's later part ends, as the watch shows it
+## 68. When an extended bolus's later part ends, as the watch shows it
 
 - **The guess:** a Mobi runs an extended bolus's later part from when the bolus starts, for its duration, beside
   the now part, so it ends at the start plus the duration. The watch shows the time left from that, and the phone

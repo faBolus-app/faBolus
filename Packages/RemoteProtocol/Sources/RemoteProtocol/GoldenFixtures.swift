@@ -111,6 +111,14 @@ public enum GoldenFixtures {
             extended: ExtendedPart(laterMilliunits: 2000, durationSeconds: 7200)),
         extendedOffer: ExtendedBolusOffer(longestSeconds: 7200, stepMilliunits: 50), noPumpScreen: true)
 
+    /// A bolus all now running beside an extended bolus's later part, with a bolus allowed meanwhile: what the
+    /// phone sends once it boluses during a later part.
+    public static let statusLaterPartBeside = StatusPayload(
+        sentAt: now, configRevision: config.revision, pumpLink: .connected, bolusBlock: .bolusInProgress,
+        activeBolus: ActiveBolus(requestedMilliunits: 1000, deliveredMilliunits: 250, startedAt: now - 20),
+        noPumpScreen: true,
+        laterPart: LaterPart(laterMilliunits: 2000, durationSeconds: 7200, startedAt: now - 1800))
+
     /// A pump with no screen whose last bolus's outcome is unknown: the remote may review and clear it.
     public static let statusOutcomeUnknownReviewable = StatusPayload(
         sentAt: now, configRevision: config.revision, pumpLink: .connected, bolusBlock: .outcomeUnknown,
@@ -182,6 +190,7 @@ public enum GoldenFixtures {
         v2("status-acknowledge", .status(statusAcknowledge)),
         v2("status-delivering", .status(statusDelivering)),
         v2("status-mobi-extended", .status(statusMobiExtended)),
+        v2("status-later-part-beside", .status(statusLaterPartBeside)),
         v2("status-outcome-unknown-reviewable", .status(statusOutcomeUnknownReviewable)),
         v2("status-remote-bolus-not-offered", .status(statusRemoteBolusNotOffered)),
         v2("status-glucose-caution", .status(statusGlucoseCaution)),

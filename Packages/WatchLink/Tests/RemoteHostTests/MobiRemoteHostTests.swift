@@ -144,8 +144,14 @@ import Testing
         let standard = DoseEntry(
             startDate: Self.now.addingTimeInterval(-10), programmedUnits: 1, deliveredUnits: 0.2, syncIdentifier: "13")
         other.bolusState = Self.observed(.inProgress(standard), age: 1)
-        let notBorrowed = try #require(Self.status(other, extended: Self.extendedEntry()).activeBolus)
-        #expect(notBorrowed.startedAt == GoldenFixtures.now - 600 && notBorrowed.deliveredMilliunits == nil)
+        // Another bolus running beside the later part is the active one, the later part beside it.
+        let beside = Self.status(other, extended: Self.extendedEntry())
+        #expect(
+            beside.activeBolus
+                == ActiveBolus(requestedMilliunits: 1000, deliveredMilliunits: 200, startedAt: GoldenFixtures.now - 10))
+        #expect(
+            beside.laterPart
+                == LaterPart(laterMilliunits: 2000, durationSeconds: 7200, startedAt: GoldenFixtures.now - 600))
         // Finished: nothing going.
         #expect(Self.status(Self.mobi(), extended: Self.extendedEntry(outcome: false)).activeBolus == nil)
     }
