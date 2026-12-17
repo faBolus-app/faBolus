@@ -643,9 +643,14 @@ public struct AlertEngine: Sendable {
             let body =
                 state.clearFailed.contains(id)
                 ? Self.clearFailedBody : alert.detail.isEmpty ? "Active pump alert" : alert.detail
+            // A malfunction with Tandem's text (a pump with no screen) is too long for the watch's card, which
+            // gets what to do and the number instead.
+            let watchBody =
+                alert.isMalfunction && alert.detail == PumpMalfunctionCopy.detail(bit: alert.id)
+                ? PumpMalfunctionCopy.watchDetail : nil
             add(
                 NotificationRules.category(for: alert), alert.severity, id: id, title: alert.title, body: body,
-                pumpAlert: alert)
+                watchBody: watchBody, pumpAlert: alert)
         }
         return out
     }

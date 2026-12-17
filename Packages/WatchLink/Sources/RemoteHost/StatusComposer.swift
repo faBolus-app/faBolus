@@ -172,8 +172,6 @@ public enum StatusComposer {
             }
             // The watch clears only what's `.available`: a pump not yet known is the phone's to try.
             let dismissable = alert.pumpAlert?.remoteClearOffered ?? false
-            // The missed-meal alert is answered on the watch as on the phone (owner: every prompt answerable
-            // from the watch): Bolus opens the watch's own bolus entry, Dismiss sets it aside.
             let missedMeal = alert.category == .missedMeal
             var prefillCarbs: Int?
             var prefillFood: Int?
@@ -189,7 +187,7 @@ public enum StatusComposer {
                 title: truncated(alert.title, WireLimits.maxTitleLength),
                 body: truncated(alert.watchBody ?? alert.body, WireLimits.maxTextLength),
                 severity: severityToken(alert.severity),
-                intent: intent, dismissable: dismissable, actions: missedMeal ? [.bolus, .dismiss] : [],
+                intent: intent, dismissable: dismissable, actions: actions(for: alert),
                 prefillCarbs: prefillCarbs, prefillFoodMilliunits: prefillFood)
         }
         let ranked = items.enumerated().sorted {
@@ -198,6 +196,17 @@ public enum StatusComposer {
             return a != b ? a > b : $0.offset < $1.offset
         }
         return Array(ranked.map(\.element).prefix(WireLimits.maxListCount))
+    }
+
+    /// What the watch may offer on `alert`, answered with `alertAction`. The missed-meal alert is answered on
+    /// the watch as on the phone (owner: every prompt answerable from the watch): Bolus opens the watch's own
+    /// bolus entry, Dismiss sets it aside. An alert repeating until acknowledged offers Acknowledge, and the
+    /// watch's card for it closes only by its button: Clear on pump where the watch may clear it (which
+    /// acknowledges it too), else Acknowledge.
+    static func actions(for alert: ActiveAlert) -> [AlertActionToken] {
+        if alert.category == .missedMeal { return [.bolus, .dismiss] }
+        if alert.repeatsUntilAcknowledged { return [.acknowledge] }
+        return []
     }
 
     /// An alert's ID on the wire: the phone's identifier when it fits, else a prefix and a digest of the

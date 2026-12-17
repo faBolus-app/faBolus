@@ -8,11 +8,21 @@ import faBolusCore
 /// plus the backup CGM source and the glucose history, which the app owns.
 public struct SessionRemoteServices: RemoteHostServices {
     /// The watch's Bolus or Dismiss on the missed-meal alert: addressed, so it goes from the phone and the
-    /// watch. The watch opens its own bolus entry for Bolus; the phone's screen stays as it is.
+    /// watch. The watch opens its own bolus entry for Bolus; the phone's screen stays as it is. Its Acknowledge
+    /// stops an alert's repeat and alarm, as the phone's does.
     public func alertActionTaken(_ alert: ActiveAlert, action: AlertActionToken) async {
-        guard alert.category == .missedMeal else { return }
-        await alerts.missedMealChanged(nil)
+        switch action {
+        case .acknowledge:
+            await alerts.acknowledge(alert.identifier)
+        case .bolus, .dismiss:
+            guard alert.category == .missedMeal else { return }
+            await alerts.missedMealChanged(nil)
+        }
     }
+
+    /// A deliberate action on the watch: UserInteraction to a pump that tracks one, never acknowledging its
+    /// Auto-Off alert (`PumpSession.remoteUserInteraction`).
+    public func userInteraction() async { await session.remoteUserInteraction() }
 
     let session: PumpSession
     let ledger: DurableBolusLedger

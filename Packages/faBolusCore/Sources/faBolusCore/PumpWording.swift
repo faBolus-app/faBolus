@@ -152,6 +152,10 @@ public struct PumpWording: Sendable, Hashable {
     /// The same, as a button-sized label.
     public var clearOnPumpLabel: String { pick("Clear on pump", phone: "Can't clear") }
 
+    /// The button that clears an alert from the phone. A pump with no screen is acknowledged on Dismiss, as
+    /// Tandem's Mobi app words it.
+    public var clearButton: String { pick("Clear", phone: "Dismiss") }
+
     /// The pump didn't clear it.
     public var notCleared: String {
         pick("The pump didn't clear it — clear it on the pump.", phone: "The pump didn't clear it. Try again.")

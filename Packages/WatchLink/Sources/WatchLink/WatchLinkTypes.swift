@@ -73,12 +73,15 @@ public enum HostRequest: Sendable, Hashable {
     case bolus(BolusRequestPayload)
     case cancel(CancelPayload)
     case dismiss(DismissPayload)
-    /// The watch answered an alert's action (the missed-meal alert's Bolus or Dismiss).
+    /// The watch answered an alert's action (the missed-meal alert's Bolus or Dismiss, or Acknowledge on an
+    /// alert repeating until acknowledged).
     case alertAction(AlertActionPayload)
     /// The watch is waiting on this request's outcome; send it again.
     case outcome(requestId: String)
     case history
     case refreshGlucose
+    /// The user acted on the watch on purpose (opened the app, tapped it or pressed a button).
+    case userInteraction
     /// A bolus request that couldn't be read. Nothing is done with it but answer it as failed.
     case unreadableBolus(requestId: String)
 }

@@ -116,6 +116,8 @@ public final class AppModel {
     public internal(set) var lowPowerDismissed = false
     /// Bumped when the recall acknowledgement is saved, so the views reading `recallWarning` update.
     var recallAcknowledgement = 0
+    /// The malfunctions whose full-screen message the user closed in this process (`malfunctionScreen`).
+    var closedMalfunctionScreens: Set<String> = []
     /// Set by a widget or Live Activity link to the bolus screen; the tab view clears it.
     public var openBolusRequested = false
     /// A food entry for the bolus screen to take once (the missed-meal alert's estimate, with pre-fill on).

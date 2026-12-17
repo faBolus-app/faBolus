@@ -488,6 +488,12 @@ import faBolusCore
             pump.malfunctionBitmap = (1 << 5) | (1 << 9)
         }
         check("mobi-malfunction", AlertsScreenView(model: model), height: 1400)
+        // The full-screen message it brings up: Tandem's words, the code and the number to call.
+        if let alert = model.malfunctionScreen {
+            check("mobi-malfunction-screen", MalfunctionScreen(alert: alert) {})
+        } else {
+            Issue.record("a Mobi's malfunction brought up no full-screen message")
+        }
     }
 
     /// A paired Mobi on the FDA's recall list: the warning, and the way on.

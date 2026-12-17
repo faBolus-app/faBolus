@@ -16,10 +16,19 @@ experimental and demonstration use.
   and CGM alerts and an unknown bolus outcome repeat every 5 minutes (or 2, 10 or 30, or not at all, your
   choice in Settings → Notifications → Repeat every; with Don't repeat an alarm rings once and an unknown
   bolus outcome still repeats every 5 minutes until it's settled or cleared), until you tap or swipe the
-  notification, stop the alarm or acknowledge it in the Alerts tab. Each kind's repeat and each alarm sound
-  can be turned down or off. No pump uses it yet: a t:slim sounds its own alarms, so its alerts still come
-  once. Settings → Notifications → Permissions shows notifications, Time Sensitive, Critical Alerts and
-  Alarms, and warns when nothing would sound an alarm with the app closed.
+  notification, stop the alarm or acknowledge it in the Alerts tab or on the watch. Each kind's repeat and
+  each alarm sound can be turned down or off. No pump in this build uses it: a t:slim sounds its own alarms,
+  so its alerts still come once. Settings → Notifications → Permissions shows notifications, Time Sensitive,
+  Critical Alerts and Alarms, and warns when nothing would sound an alarm with the app closed.
+- Alerts for a pump with no screen of its own, built against the simulated Mobi (a Mobi stays off in this
+  build). Dismissing one of its alerts on the phone or the watch sends the pump its acknowledgement, and the
+  alert shows as cleared only once the pump's next read no longer lists it. Its alarms repeat until
+  acknowledged. A malfunction comes up full screen with the part that failed, Tandem's code and the support
+  number to call. Each move of faBolus to the foreground with the pump connected tells the pump the user is
+  there (UserInteraction), and clears an Auto-Off alert once the pump takes it; opening the watch app or
+  pressing anything on it tells the pump too, but leaves an Auto-Off alert for the user to dismiss there.
+  The watch can acknowledge an alert that repeats on the phone: the remote protocol's `acknowledge` alert
+  action, and the poll's `userActed`.
 - Settings → Notifications → faBolus alerts turns every notification and alarm off at once but the bolus
   result, for someone who gets the same alerts from another app: a bolus's result answers the user's own
   dose, which no other app can report, so it always comes. The app still shows everything

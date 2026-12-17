@@ -740,3 +740,44 @@ more.
 - **Risk:** a pump recalled after the copy isn't warned about; one on the list is warned about and the user may
   go on (owner decision).
 - **Verify:** compare the list with the FDA's page before each Mobi release.
+
+## 58. A Mobi takes the acknowledgement of every kind of notification
+
+- **The guess:** dismissing a Mobi's reminder, alert, alarm or CGM alert in faBolus, on the phone or the
+  watch, sends DismissNotification (op 184, Tandem's AcknowledgeAAM) with its kind (0 to 3) and id and the
+  last byte 0, as Tandem's Mobi app sends it on Dismiss, and the pump clears it. On record for reminders and
+  alerts only (captures of Tandem's app, status 0, and a third-party iOS app's field reports); alarms and CGM
+  alerts follow Tandem's readable code. After the pump's status 0, faBolus reads that kind again at once and
+  calls the alert cleared only if the read no longer lists it; still listed is "not cleared", nothing is
+  recorded against the pump, and the user may dismiss it again. A malfunction is never sent one: TandemKit's
+  request names only kinds 0 to 3, while Tandem's app acknowledges a malfunction with kind 4 and HighestAAM's
+  id. Its full-screen message's Close stops only faBolus's own repeat.
+- **Where:** `PumpCapabilities.acknowledgesAlertsOnDismiss` in
+  `Packages/faBolusCore/Sources/faBolusCore/PumpModel.swift`; `refreshRemoteClear` and `acknowledgementCheck`
+  in `Packages/PumpSession/Sources/PumpSession/PumpSession+Alerts.swift`; `dismiss` in
+  `Packages/WatchLink/Sources/RemoteHost/RemoteHost.swift`.
+- **Risk:** a Mobi that refuses an alarm's or a CGM alert's acknowledgement may answer op-77 and drop the link,
+  as P3 did for op 184; the alert then stays listed and faBolus says it wasn't cleared. Dismissing still stops
+  faBolus's repeat and alarm, as the user has seen it. A malfunction the pump keeps alarming for can't be
+  silenced from faBolus.
+- **Verify:** Mobi bench D1 (an alarm, from the phone and the watch), D3 (a CGM alert) and D4 (whether each
+  clear raises its bit). A malfunction can't be raised safely (D2): add kind 4 to TandemKit's request, with an
+  oracle test, only if Tandem's cargo for it can be read.
+
+## 59. UserInteraction and Auto-Off on a Mobi
+
+- **The guess:** a Mobi takes UserInteraction, which resets its Auto-Off timer. faBolus sends it each time the
+  app comes to the foreground with the pump connected (not again on a reconnect while it stays there), as
+  Tandem's Mobi app does, and after a success acknowledges an Auto-Off alert that is showing (alert 5,
+  `AUTO_OFF_ALERT` in pumpX2's table, taken to be the Mobi's too). A deliberate action on the watch (opening
+  the app, a tap, a swipe or a button press, reported with its next poll) sends one too, at most once a minute,
+  and never acknowledges Auto-Off: the watch clears that alert only when the user dismisses it there (owner
+  decision; Tandem's app has no watch). UserInteraction is on no Mobi record; it goes as an untested write.
+- **Where:** `foregroundInteraction`, `remoteUserInteraction` and `sendUserInteraction` in
+  `Packages/PumpSession/Sources/PumpSession/PumpSession+Reads.swift`; `Link.userActed` and `FaDelegate` in
+  faBolusGarmin.
+- **Risk:** a Mobi that ignores it runs its Auto-Off timer down while the user is plainly using faBolus, and
+  alarms or stops insulin (the bedtime check, guess 46, still warns at bedtime). One that refuses it may answer
+  op-77; faBolus then stops sending it to that pump's class until retested.
+- **Verify:** Mobi bench D5: Auto-Off at 5 hours, the alert cleared by bringing faBolus forward, the timer
+  restarted by opening the watch app at 4 h 30, and no UserInteraction from a watch left open and idle.

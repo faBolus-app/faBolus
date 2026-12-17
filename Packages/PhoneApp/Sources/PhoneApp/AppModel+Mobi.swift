@@ -1,3 +1,4 @@
+import Alerts
 import Foundation
 import faBolusCore
 
@@ -52,6 +53,31 @@ extension AppModel {
             recallAcknowledgement += 1
         }
     }
+}
+
+// MARK: - A malfunction on a pump with no screen
+
+extension AppModel {
+    /// The malfunction to show full screen: a real malfunction (the pump's twins are already left out) on a
+    /// pump whose display is the phone, until the user closes its message. It comes back on the next launch
+    /// while the pump still reports it: a malfunction stops the pump for good. A pump with its own screen
+    /// shows its malfunction there, and the app keeps it in the Alerts tab.
+    public var malfunctionScreen: PumpAlert? {
+        guard display.capabilities.controls == .phoneIsDisplay else { return nil }
+        return (display.alerts?.value ?? []).first {
+            $0.isMalfunction && !closedMalfunctionScreens.contains(Self.malfunctionScreenKey($0))
+        }
+    }
+
+    /// The user closed the malfunction's message: its alarm stops repeating and sounding, and it stays in the
+    /// Alerts tab while the pump reports it. Nothing is sent to the pump: the acknowledgement faBolus can send
+    /// names no malfunction.
+    public func closeMalfunctionScreen(_ alert: PumpAlert) async {
+        closedMalfunctionScreens.insert(Self.malfunctionScreenKey(alert))
+        await alerts.acknowledge(AlertEngine.pumpAlertIdentifier(alert))
+    }
+
+    private static func malfunctionScreenKey(_ alert: PumpAlert) -> String { AlertEngine.pumpAlertIdentifier(alert) }
 }
 
 /// A paired pump the FDA recalled.

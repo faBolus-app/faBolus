@@ -24,6 +24,18 @@ public enum PumpMalfunctionCopy {
 
     public static let title = "Pump malfunction"
 
+    /// The full-screen message a malfunction brings up on a pump with no screen, as Tandem's Mobi app words
+    /// its banner: the headline and the line under it.
+    public static let screenTitle = "Pump Malfunction"
+    public static let screenSubtitle = "The pump cannot operate."
+
+    /// What the watch's card says in place of `detail`, which doesn't fit above its button: what to do, with
+    /// the number. The phone shows the whole text.
+    public static let watchDetail = "Pump stopped. Call Tandem: \(supportPhone)"
+
+    /// The support line as a link the phone can call.
+    public static let supportPhoneURL = URL(string: "tel:18778016901")
+
     /// Tandem's code for it, "id-0xfault" (lowercase hex), as Tandem's Mobi app shows it.
     public static func code(id: Int, fault: Int) -> String { "\(id)-0x\(String(fault, radix: 16))" }
 
