@@ -14,7 +14,10 @@ struct ActionsView: View {
         NavigationStack {
             Form {
                 if model.managesInsulin { InsulinSection(model: model) }
-                if model.offersControlIQActivities { activitiesSection }
+                if model.offersControlIQActivities {
+                    activitiesSection
+                    focusSection
+                }
                 if model.offersSleepSchedules {
                     Section {
                         NavigationLink {
@@ -53,8 +56,11 @@ struct ActionsView: View {
     private var activitiesSection: some View {
         Section {
             ForEach(ControlIQSwitch.allCases, id: \.self) { activity in
-                Toggle(ControlIQActivityCopy.name(activity), isOn: switchBinding(activity))
-                    .disabled(switching || !model.canSwitchControlIQActivity)
+                Toggle(isOn: switchBinding(activity)) {
+                    Text(ControlIQActivityCopy.name(activity))
+                    if let status = model.controlIQFocusStatus(activity) { Text(status) }
+                }
+                .disabled(switching || !model.canSwitchControlIQActivity)
             }
         } footer: {
             if model.pump.link == .connected, let closed = model.controlIQActivitiesClosed {
@@ -64,6 +70,19 @@ struct ActionsView: View {
             }
         }
         .onChange(of: model.controlIQActivitiesClosed) { activityMessage = nil }
+    }
+
+    /// What a Focus asks of Control-IQ, and how to set one up. faBolus stops only what it started for the Focus.
+    private var focusSection: some View {
+        Section {
+            LabeledContent(
+                "Your Focus asks for",
+                value: model.controlIQFocusAsksFor.map(ControlIQActivityCopy.name) ?? "Neither")
+        } footer: {
+            Text(
+                "To have a Focus start Sleep or Exercise, add faBolus’s filter to it in iOS Settings → Focus and turn on Control-IQ Sleep or Control-IQ Exercise. faBolus starts it once the pump is connected and the switch above could be used, never after the Focus ends, and stops it when the Focus ends if faBolus started it."
+            )
+        }
     }
 
     private func switchBinding(_ activity: ControlIQSwitch) -> Binding<Bool> {

@@ -78,3 +78,35 @@ extension PumpSession {
         }
     }
 }
+
+// MARK: - Following a Focus
+
+extension PumpSession {
+    /// The logbook entries of what faBolus did for a Focus take ids from here up: below the clock changes'
+    /// (`clockChangeEventBase`), and like them far above any pump history sequence number.
+    static let focusEntryEventBase: UInt32 = 0xE000_0000
+
+    /// Puts what faBolus did with Exercise or Sleep for a Focus in the logbook, kept with the pump's own records.
+    /// The pump's history has its own record of the change; this one says it came from a Focus, and also records
+    /// what was waited for or refused.
+    public func logFocusActivity(title: String, detail: String, at date: Date) async {
+        record.focusEntries &+= 1
+        saveRecord()
+        let event = HistoryEvent(
+            id: Self.focusEntryEventBase &+ (record.focusEntries % Self.focusEntryIdSpan), date: date, category: .mode,
+            title: title, detail: detail)
+        var batch = PumpHistoryBatch()
+        batch.events = [event]
+        if let historySink {
+            do { try await historySink.record(batch) } catch {
+                sessionLog.error(
+                    "Focus entry not saved to the logbook: \(String(describing: error), privacy: .public)")
+            }
+        }
+        addEvents([event])
+    }
+
+    /// The ids stay below the clock changes' however many entries are made; the oldest would long have left the
+    /// logbook before one is reused.
+    static let focusEntryIdSpan: UInt32 = clockChangeEventBase - focusEntryEventBase
+}

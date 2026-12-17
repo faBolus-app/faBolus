@@ -1,0 +1,423 @@
+import Foundation
+
+/// Control-IQ's Exercise and Sleep following an iPhone Focus, on a pump whose activities are switched from the
+/// phone. Tandem's Mobi app has nothing like it. The faBolus Focus filter asks for Sleep or Exercise while its
+/// Focus is on; this decides what to send and when, and what to tell the user. The write itself is the Actions
+/// switch's (`AppModel.setControlIQActivity`), with the same checks and the same policy.
+///
+/// The rules:
+/// - A Focus turning on asks for its activity. faBolus starts it once the pump is connected and the checks pass,
+///   and only while the Focus lasts: a start still waiting when the Focus ends is dropped, never sent late.
+/// - A Focus turning off stops the activity only if faBolus started it for the Focus. One the user started, or a
+///   sleep schedule did, or one already running when the Focus began, is left alone. A stop waits for the pump
+///   like a start, since the Focus is over either way.
+/// - The pump's report rules. A write the pump didn't confirm, or took while its next report says otherwise, is
+///   sent once more after a report says it didn't take, then given up and said so.
+/// - A Focus asking for both gets Sleep: the pump runs one activity at a time.
+///
+/// Saved with the settings so a relaunch keeps what faBolus started and what is still waiting.
+public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
+    /// What the Focus filter iOS last applied asks for.
+    public struct Asks: Sendable, Hashable {
+        public var sleep: Bool
+        public var exercise: Bool
+
+        public init(sleep: Bool = false, exercise: Bool = false) {
+            self.sleep = sleep
+            self.exercise = exercise
+        }
+
+        /// Whether the Focus asks for `activity`, Sleep taking the place of Exercise when it asks for both.
+        public func asks(_ activity: ControlIQSwitch) -> Bool {
+            switch activity {
+            case .sleep: return sleep
+            case .exercise: return exercise && !sleep
+            }
+        }
+    }
+
+    /// Why a wish can't be sent now.
+    public enum Waiting: Sendable, Hashable {
+        case notConnected
+        /// The Actions switches are closed for this reason.
+        case closed(ControlIQActivities.Closed)
+        /// The phone is read-only.
+        case notAllowed
+        /// This process hasn't yet heard from iOS which Focus is on, so a start saved by an earlier one may be
+        /// out of date. Not told: it passes as soon as the filter is read.
+        case focusUnknown
+    }
+
+    /// The app's state, as the planner needs it.
+    public struct Conditions: Sendable, Hashable {
+        /// The pump's activities are switched from the phone. Without it nothing is wished or sent.
+        public var offered: Bool
+        /// The activity as the pump last reported it, and when that report came; nil before the first.
+        public var activity: ControlIQActivity?
+        public var readAt: Date?
+        /// Why the Actions switch couldn't send now, or nil when it could.
+        public var waiting: Waiting?
+        /// iOS has told this process which Focus is on (the filter ran, or was read back).
+        public var focusKnown: Bool
+        /// A sleep schedule is on: it may end a Sleep faBolus started.
+        public var scheduleOn: Bool
+
+        public init(
+            offered: Bool, activity: ControlIQActivity?, readAt: Date?, waiting: Waiting?, focusKnown: Bool,
+            scheduleOn: Bool = false
+        ) {
+            self.offered = offered
+            self.activity = activity
+            self.readAt = readAt
+            self.waiting = waiting
+            self.focusKnown = focusKnown
+            self.scheduleOn = scheduleOn
+        }
+    }
+
+    /// A write to make now: start (`on`) or stop `activity`.
+    public struct Send: Sendable, Hashable {
+        public let activity: ControlIQSwitch
+        public let on: Bool
+
+        public init(_ activity: ControlIQSwitch, on: Bool) {
+            self.activity = activity
+            self.on = on
+        }
+    }
+
+    /// Something to tell the user, as a notice and in the logbook.
+    public struct Report: Sendable, Hashable {
+        public enum Kind: Sendable, Hashable {
+            /// faBolus started it for the Focus.
+            case started
+            /// faBolus stopped what it started, as the Focus ended.
+            case stopped
+            /// It was already on as the Focus began: nothing sent, and it is left on when the Focus ends.
+            case alreadyOn
+            /// It had already ended when faBolus went to stop it.
+            case alreadyOff
+            /// It can't be sent yet, for this reason; faBolus keeps trying.
+            case waiting(Waiting)
+            /// The Focus ended before a waiting start could be sent: nothing was sent.
+            case dropped
+            /// The pump refused it.
+            case refused
+            /// Sent twice without the pump's report showing it took.
+            case notConfirmed
+        }
+
+        public let activity: ControlIQSwitch
+        /// Whether the wish was to start it.
+        public let on: Bool
+        public let kind: Kind
+        /// A sleep schedule is on and may end a Sleep started for the Focus before the Focus does.
+        public let scheduleMayEnd: Bool
+
+        public init(_ activity: ControlIQSwitch, on: Bool, kind: Kind, scheduleMayEnd: Bool = false) {
+            self.activity = activity
+            self.on = on
+            self.kind = kind
+            self.scheduleMayEnd = scheduleMayEnd
+        }
+    }
+
+    /// What to do now: at most one write, and what to tell.
+    public struct Step: Sendable, Hashable {
+        public var send: Send?
+        public var reports: [Report]
+
+        public init(send: Send? = nil, reports: [Report] = []) {
+            self.send = send
+            self.reports = reports
+        }
+    }
+
+    /// One activity's state.
+    struct Track: Sendable, Hashable, Codable {
+        /// The Focus asks for it, as last seen.
+        var asked = false
+        /// What faBolus means to do: start (true) or stop (false); nil for nothing.
+        var wish: Bool?
+        /// Writes sent for this wish.
+        var sends = 0
+        /// When the last one went, so only a report after it can say it didn't take.
+        var sentAt: Date?
+        /// A write is out.
+        var sending = false
+        /// The last write's answer said nothing sure; the next report after it settles it.
+        var awaitingRead = false
+        /// The user has been told this wish is waiting; told once per wish.
+        var toldWaiting = false
+        /// faBolus started it for the Focus and it hasn't ended since.
+        var startedByFocus = false
+    }
+
+    /// How many writes one wish gets: the first, and one more after a report says it didn't take.
+    public static let maxSends = 2
+
+    var sleep = Track()
+    var exercise = Track()
+
+    public init() {}
+
+    /// faBolus started `activity` for the Focus and it hasn't ended since.
+    public func startedByFocus(_ activity: ControlIQSwitch) -> Bool { track(activity).startedByFocus }
+
+    /// What faBolus means to do for `activity` and hasn't yet: start (true) or stop (false).
+    public func pending(_ activity: ControlIQSwitch) -> Bool? { track(activity).wish }
+
+    /// Whether a write is out.
+    public var isSending: Bool { sleep.sending || exercise.sending }
+
+    /// After a relaunch: a write that was out when the last process ended may or may not have reached the pump.
+    /// The next report settles it, as for a write the pump didn't answer.
+    public func relaunched() -> ControlIQFocusPlanner {
+        var next = self
+        for activity in ControlIQSwitch.allCases where next.track(activity).sending {
+            next.modify(activity) {
+                $0.sending = false
+                $0.awaitingRead = true
+            }
+        }
+        return next
+    }
+
+    /// The Focus filter or the app's state changed: what to send and tell now.
+    public mutating func update(asks: Asks, conditions: Conditions, now: Date) -> Step {
+        var reports: [Report] = []
+        for activity in ControlIQSwitch.allCases {
+            focus(activity, asked: asks.asks(activity), offered: conditions.offered, into: &reports)
+        }
+        return advance(conditions, now: now, into: reports)
+    }
+
+    /// The write `send` went with `change`. `conditions` are the app's after it.
+    public mutating func sent(
+        _ send: Send, change: ControlIQActivityChange, conditions: Conditions, now: Date
+    ) -> Step {
+        var reports: [Report] = []
+        let wanted = track(send.activity).wish == send.on
+        modify(send.activity) {
+            $0.sending = false
+            switch change.outcome {
+            case .notSent:
+                // Nothing reached the pump: it waits for the checks again, with its sends as they were.
+                $0.sends = max(0, $0.sends - 1)
+            case .refused:
+                guard wanted else { break }
+                $0.wish = nil
+                // A stop refused leaves the activity running: the user was told, and it is theirs from now.
+                if !send.on { $0.startedByFocus = false }
+            case .accepted, .unconfirmed:
+                if change.after == nil { $0.awaitingRead = true }
+            }
+        }
+        if change.outcome == .refused, wanted {
+            reports.append(Report(send.activity, on: send.on, kind: .refused))
+        }
+        if let after = change.after?.activity {
+            // The read straight after the write is the freshest there is.
+            reconcile(send.activity, activity: after, fresh: true, scheduleOn: conditions.scheduleOn, into: &reports)
+        }
+        return advance(conditions, now: now, into: reports)
+    }
+
+    // MARK: - Steps
+
+    private mutating func focus(_ activity: ControlIQSwitch, asked: Bool, offered: Bool, into reports: inout [Report]) {
+        let t = track(activity)
+        guard asked != t.asked else { return }
+        modify(activity) { $0.asked = asked }
+        if asked {
+            // On a pump managed elsewhere, nothing is wished; the Focus is still followed, so a pump offered later
+            // doesn't act on an edge it never saw.
+            guard offered else { return }
+            modify(activity) {
+                $0.wish = true
+                $0.sends = 0
+                $0.awaitingRead = false
+                $0.toldWaiting = false
+            }
+            return
+        }
+        // A start that went out unconfirmed may have taken: it is stopped if the pump reports it on.
+        let startMayHaveTaken = t.wish == true && (t.sends > 0 || t.sending)
+        if t.wish == true, t.sends == 0, !t.sending, t.toldWaiting {
+            reports.append(Report(activity, on: true, kind: .dropped))
+        }
+        modify(activity) {
+            if $0.startedByFocus || startMayHaveTaken {
+                $0.wish = false
+                $0.sends = 0
+                $0.awaitingRead = false
+                $0.toldWaiting = false
+            } else {
+                $0.wish = nil
+            }
+        }
+    }
+
+    /// Settles each wish against the pump's report, then picks the next write: stops before starts.
+    private mutating func advance(_ conditions: Conditions, now: Date, into reports: [Report]) -> Step {
+        var reports = reports
+        if let activity = conditions.activity {
+            for each in ControlIQSwitch.allCases {
+                let t = track(each)
+                let fresh = conditions.readAt.map { read in t.sentAt.map { read > $0 } ?? true } ?? false
+                reconcile(each, activity: activity, fresh: fresh, scheduleOn: conditions.scheduleOn, into: &reports)
+            }
+        }
+        guard conditions.offered, !isSending else { return Step(reports: reports) }
+        let order = ControlIQSwitch.allCases.filter { track($0).wish == false }
+            + ControlIQSwitch.allCases.filter { track($0).wish == true }
+        for activity in order {
+            let t = track(activity)
+            guard let wish = t.wish, !t.awaitingRead else { continue }
+            let waiting = conditions.waiting ?? (wish && !conditions.focusKnown ? .focusUnknown : nil)
+            if let waiting {
+                if waiting != .focusUnknown, !t.toldWaiting {
+                    modify(activity) { $0.toldWaiting = true }
+                    reports.append(Report(activity, on: wish, kind: .waiting(waiting)))
+                }
+                continue
+            }
+            modify(activity) {
+                $0.sending = true
+                $0.sends += 1
+                $0.sentAt = now
+            }
+            return Step(send: Send(activity, on: wish), reports: reports)
+        }
+        return Step(reports: reports)
+    }
+
+    /// One activity against the pump's report. Only a report from after the last write (`fresh`) settles
+    /// anything: one from before it can't say whether the write took, nor that something ended since.
+    private mutating func reconcile(
+        _ activity: ControlIQSwitch, activity reported: ControlIQActivity, fresh: Bool, scheduleOn: Bool,
+        into reports: inout [Report]
+    ) {
+        let t = track(activity)
+        guard !t.sending, fresh else { return }
+        let on = reported == activity.activity
+        // Ended by the user, a schedule or the pump: no longer faBolus's to stop.
+        if t.startedByFocus, !on, t.wish == nil {
+            modify(activity) { $0.startedByFocus = false }
+        }
+        guard let wish = t.wish else { return }
+        if on == wish {
+            let ours = t.sends > 0
+            modify(activity) {
+                $0.wish = nil
+                $0.awaitingRead = false
+                $0.startedByFocus = wish && ($0.startedByFocus || ours)
+            }
+            let kind: Report.Kind?
+            if wish {
+                kind = ours ? .started : .alreadyOn
+            } else {
+                // A start that may have taken as the Focus ended, and didn't, has nothing to say.
+                kind = ours ? .stopped : (t.startedByFocus ? .alreadyOff : nil)
+            }
+            let scheduleMayEnd = wish && ours && activity == .sleep && scheduleOn
+            if let kind { reports.append(Report(activity, on: wish, kind: kind, scheduleMayEnd: scheduleMayEnd)) }
+            return
+        }
+        // Not there yet: the last write didn't take.
+        guard t.sends > 0 else { return }
+        modify(activity) { $0.awaitingRead = false }
+        if t.sends >= Self.maxSends {
+            modify(activity) { $0.wish = nil }
+            reports.append(Report(activity, on: wish, kind: .notConfirmed))
+        }
+    }
+
+    // MARK: - Tracks
+
+    func track(_ activity: ControlIQSwitch) -> Track {
+        switch activity {
+        case .sleep: return sleep
+        case .exercise: return exercise
+        }
+    }
+
+    private mutating func modify(_ activity: ControlIQSwitch, _ change: (inout Track) -> Void) {
+        switch activity {
+        case .sleep: change(&sleep)
+        case .exercise: change(&exercise)
+        }
+    }
+}
+
+/// faBolus's words for Exercise and Sleep following a Focus: each report's notice and logbook entry.
+public enum ControlIQFocusCopy {
+    /// The Focus filter's switches, and the Actions tab's lines.
+    public static func filterSwitch(_ activity: ControlIQSwitch) -> String {
+        "Control-IQ \(ControlIQActivityCopy.name(activity))"
+    }
+
+    public static func title(_ report: ControlIQFocusPlanner.Report) -> String {
+        let name = filterSwitch(report.activity)
+        switch report.kind {
+        case .started: return "\(name) on"
+        case .stopped: return "\(name) off"
+        case .alreadyOn: return "\(name) already on"
+        case .alreadyOff: return "\(name) already off"
+        case .waiting: return "\(name) waiting"
+        case .dropped: return "\(name) not started"
+        case .refused: return report.on ? "\(name) not started" : "\(name) not stopped"
+        case .notConfirmed: return "\(name) not confirmed"
+        }
+    }
+
+    public static func body(_ report: ControlIQFocusPlanner.Report) -> String {
+        let name = ControlIQActivityCopy.name(report.activity)
+        switch report.kind {
+        case .started:
+            let base = "Started for your Focus. faBolus stops it when the Focus ends."
+            return report.scheduleMayEnd ? base + " A sleep schedule on the pump may end it sooner." : base
+        case .stopped:
+            return "Your Focus ended, so faBolus stopped \(name)."
+        case .alreadyOn:
+            return "\(name) was on before your Focus began, so faBolus sent nothing and will leave it on."
+        case .alreadyOff:
+            return "\(name) had ended before your Focus did, so there was nothing to stop."
+        case .waiting(let why):
+            let verb = report.on ? "start" : "stop"
+            let until = "faBolus will \(verb) \(name) once \(condition(why))."
+            return report.on ? until + " Nothing is sent after your Focus ends." : until
+        case .dropped:
+            return "Your Focus ended before \(name) could start, so nothing was sent."
+        case .refused:
+            return report.on
+                ? "The pump refused to start \(name) for your Focus."
+                : "The pump refused to stop \(name). Stop it in Actions if you want it off."
+        case .notConfirmed:
+            let verb = report.on ? "started" : "stopped"
+            return "faBolus tried twice, and the pump still doesn't report \(name) \(verb). Check Actions."
+        }
+    }
+
+    /// What has to change before the wish can go.
+    static func condition(_ waiting: ControlIQFocusPlanner.Waiting) -> String {
+        switch waiting {
+        case .notConnected: return "the pump connects"
+        case .closed(.notRead): return "the pump has reported Control-IQ and the CGM session"
+        case .closed(.controlIQOff): return "Control-IQ is on"
+        case .closed(.noCGMSession): return "a CGM session is running"
+        case .closed(.malfunction): return "the pump no longer reports a malfunction"
+        case .notAllowed: return "the phone is no longer read-only"
+        case .focusUnknown: return "iOS says which Focus is on"
+        }
+    }
+
+    /// The Actions tab's line for an activity: what faBolus means to do for the Focus, or that it started it.
+    public static func status(pending: Bool?, startedByFocus: Bool) -> String? {
+        switch pending {
+        case true?: return "Waiting to start for your Focus"
+        case false?: return "Waiting to stop as your Focus ended"
+        case nil: return startedByFocus ? "Started for your Focus" : nil
+        }
+    }
+}

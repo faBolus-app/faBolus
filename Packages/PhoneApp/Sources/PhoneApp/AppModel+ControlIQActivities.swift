@@ -51,19 +51,20 @@ extension AppModel {
     /// Starts or stops Exercise or Sleep. What it says comes from the pump's read straight after the write.
     public func setControlIQActivity(_ activity: ControlIQSwitch, on: Bool) async -> ControlIQActivityResult {
         let before = pump.controlIQ?.value.activity
-        guard canSwitchControlIQActivity,
-            AccessPolicy.evaluate(.setControlIQActivity, surface: .phoneUI, context: access).allowed
-        else {
-            let change = ControlIQActivityChange(outcome: .notSent)
-            return ControlIQActivityResult(
-                succeeded: false,
-                message: ControlIQActivityCopy.result(activity, on: on, change: change, before: before))
-        }
-        let change = await session.setControlIQActivity(activity, on: on)
+        let change = await sendControlIQActivity(activity, on: on)
         let reached = change.after.map { ($0.activity == activity.activity) == on } ?? false
         return ControlIQActivityResult(
             succeeded: change.outcome == .accepted && reached,
             message: ControlIQActivityCopy.result(activity, on: on, change: change, before: before))
+    }
+
+    /// The one path to the pump for Exercise and Sleep, the Actions switches' and a Focus's alike: open, through
+    /// the policy, then the session's write and its read after.
+    func sendControlIQActivity(_ activity: ControlIQSwitch, on: Bool) async -> ControlIQActivityChange {
+        guard canSwitchControlIQActivity,
+            AccessPolicy.evaluate(.setControlIQActivity, surface: .phoneUI, context: access).allowed
+        else { return ControlIQActivityChange(outcome: .notSent) }
+        return await session.setControlIQActivity(activity, on: on)
     }
 
     /// Why the sleep schedules can't be changed now, as Tandem's Mobi app closes its card; nil when they can.
