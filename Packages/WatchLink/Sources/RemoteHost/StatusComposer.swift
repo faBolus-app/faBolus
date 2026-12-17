@@ -152,7 +152,9 @@ public enum StatusComposer {
                 requestedMilliunits: requested, deliveredMilliunits: entry.deliveredUnits.flatMap(milliunits),
                 startedAt: started)
         }
-        if let extended = extendedBolus(inputs.extendedInFlight, running: active) { active = extended }
+        var running: DoseEntry?
+        if case .inProgress(let entry)? = pump.bolusState?.value { running = entry }
+        if let extended = extendedBolus(inputs.extendedInFlight, running: running) { active = extended }
         let autoCorrection = inputs.lastAutoCorrection.flatMap {
             $0 <= now.addingTimeInterval(CalcInputFreshness.futureSkewTolerance) ? epoch($0) : nil
         }
@@ -174,16 +176,21 @@ public enum StatusComposer {
     /// The extended bolus in flight as the status shows it: every unit asked for, and its later part. While
     /// its now part runs the pump's bolus status gives its progress and start; after, the bolus is still going
     /// (for hours) though that status no longer names it, so its start is when the ledger saw it delivering.
-    static func extendedBolus(_ entry: RemoteBolusLedger.Entry?, running: ActiveBolus?) -> ActiveBolus? {
+    static func extendedBolus(_ entry: RemoteBolusLedger.Entry?, running: DoseEntry?) -> ActiveBolus? {
         guard let entry, entry.outcome == .delivering,
             case .extended(_, let laterUnits, let duration) = entry.request.shape,
             let total = milliunits(entry.request.totalUnits), let later = milliunits(laterUnits),
-            duration.isFinite, WireLimits.extendedSeconds.contains(Int(duration)),
-            let started = running?.startedAt ?? epoch(entry.updatedAt)
+            duration.isFinite, WireLimits.extendedSeconds.contains(Int(duration))
         else { return nil }
+        // The pump's bolus status says this bolus's progress only while it names it: another bolus running is
+        // that one's, never this one's.
+        let nowPart = running.flatMap { bolus in
+            entry.bolusId.map { "\($0)" } == bolus.syncIdentifier ? bolus : nil
+        }
+        guard let started = nowPart.flatMap({ epoch($0.startDate) }) ?? epoch(entry.updatedAt) else { return nil }
         return ActiveBolus(
-            requestedMilliunits: total, deliveredMilliunits: running?.deliveredMilliunits, startedAt: started,
-            extended: ExtendedPart(laterMilliunits: later, durationSeconds: Int(duration)))
+            requestedMilliunits: total, deliveredMilliunits: nowPart?.deliveredUnits.flatMap(milliunits),
+            startedAt: started, extended: ExtendedPart(laterMilliunits: later, durationSeconds: Int(duration)))
     }
 
     /// What the watch may offer of an extended bolus: offered only where the phone would deliver one from it.

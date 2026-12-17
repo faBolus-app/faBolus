@@ -139,6 +139,13 @@ import Testing
         let running = try #require(Self.status(pump, extended: Self.extendedEntry()).activeBolus)
         #expect(running.requestedMilliunits == 4000 && running.deliveredMilliunits == 500)
         #expect(running.startedAt == GoldenFixtures.now - 30)
+        // Another bolus running is that one's progress, never the extended one's.
+        var other = Self.mobi()
+        let standard = DoseEntry(
+            startDate: Self.now.addingTimeInterval(-10), programmedUnits: 1, deliveredUnits: 0.2, syncIdentifier: "13")
+        other.bolusState = Self.observed(.inProgress(standard), age: 1)
+        let notBorrowed = try #require(Self.status(other, extended: Self.extendedEntry()).activeBolus)
+        #expect(notBorrowed.startedAt == GoldenFixtures.now - 600 && notBorrowed.deliveredMilliunits == nil)
         // Finished: nothing going.
         #expect(Self.status(Self.mobi(), extended: Self.extendedEntry(outcome: false)).activeBolus == nil)
     }
@@ -236,6 +243,18 @@ import Testing
             #expect(clears(rig).last?.result == .refused)
             #expect(await rig.services.cleared.isEmpty)
         }
+    }
+
+    @Test func aLastBolusWhoseAmountWasntReadIsNoReview() async {
+        let full = Self.review()
+        let unread = UnknownOutcomeReview(
+            outcomes: full.outcomes,
+            pump: PumpRecordsReview(
+                lastBolus: DoseEntry(startDate: Self.now.addingTimeInterval(-640), programmedUnits: 4),
+                insulinOnBoardUnits: 3.6, readAt: full.pump.readAt))
+        let rig = await unknownRig(review: unread)
+        await rig.receive(.reviewUnknown(.init(requestId: "r-1")))
+        #expect(reviews(rig).last?.answer == .none(.pumpNotRead))
     }
 
     @Test func noReviewSaysWhy() async {

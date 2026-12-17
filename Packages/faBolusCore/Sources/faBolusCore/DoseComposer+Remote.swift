@@ -182,7 +182,8 @@ extension DoseComposer {
             foodInsulin = food.isInsulin ? food.amount : nil
             iob = inputs.calculatorInsulinOnBoardUnits
             carbPart = inputs.carbPart(of: dose, food: food, glucoseMgdl: correction)
-            foodShare = inputs.foodShare(of: dose, food: food, glucoseMgdl: correction)
+            // A correction only has no food to spread: the correction always goes now.
+            foodShare = food.amount > 0 ? inputs.foodShare(of: dose, food: food, glucoseMgdl: correction) : 0
         }
 
         if let refusal = bounds(units, context: context) { return .refused(refusal) }

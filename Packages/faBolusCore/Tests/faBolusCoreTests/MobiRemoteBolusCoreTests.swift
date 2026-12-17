@@ -63,6 +63,15 @@ import Testing
         }
     }
 
+    /// A correction only has no food to spread: the correction always goes now.
+    @Test func aCorrectionOnlyIsNeverExtended() {
+        mobi {
+            #expect(
+                compose(request(nowPercent: 0, now: 0, later: 1.25, amount: F.carbs(0, estimate: 1.25)))
+                    == .refused(.extendedBolus(.tooLittleFood)))
+        }
+    }
+
     @Test func aTslimIsNeverSentAnExtendedBolusFromARemote() {
         #expect(compose(request()) == .refused(.extendedBolus(.notOffered)))
     }

@@ -661,8 +661,9 @@ public actor RemoteHost {
         }
         var last: UnknownReviewPayload.PumpBolus?
         if let bolus = review.pump.lastBolus {
+            // A finished bolus whose amount wasn't read is no review: a zero beside Clear would be false.
             guard let requested = milliunits(bolus.programmedUnits),
-                let delivered = milliunits(bolus.deliveredUnits ?? 0), let at = epoch(bolus.startDate)
+                let delivered = bolus.deliveredUnits.flatMap(milliunits), let at = epoch(bolus.startDate)
             else { return nil }
             last = .init(requestedMilliunits: requested, deliveredMilliunits: delivered, at: at)
         }
