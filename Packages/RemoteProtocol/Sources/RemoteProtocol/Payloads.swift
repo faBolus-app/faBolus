@@ -63,10 +63,15 @@ public struct PollPayload: Sendable, Hashable {
     /// button. Staying open and refreshing never set it. The phone counts it as an interaction with a pump
     /// that tracks one.
     public var userActed: Bool
+    /// The watch app handles a pump with no screen of its own: its words point to faBolus, and it reviews and
+    /// clears an unknown outcome itself. A watch that doesn't say so is shown such a pump as bolused from the
+    /// phone only (`remoteBolusNotOffered`). Absent is false.
+    public var noScreenPump: Bool
     public init(
         configRevision: String?, awaitingRequestId: String?, wantsHistory: Bool, freshGlucose: Bool,
-        appVersion: String, userActed: Bool = false
+        appVersion: String, userActed: Bool = false, noScreenPump: Bool = false
     ) {
+        self.noScreenPump = noScreenPump
         self.configRevision = configRevision
         self.awaitingRequestId = awaitingRequestId
         self.wantsHistory = wantsHistory
@@ -84,6 +89,7 @@ public struct PollPayload: Sendable, Hashable {
         w.set("appVersion", appVersion)
         // Absent when false, so a poll reads the same to a phone from before it.
         w.set("userActed", userActed ? true : nil)
+        w.set("noScreenPump", noScreenPump ? true : nil)
         return w.value
     }
 
@@ -95,6 +101,7 @@ public struct PollPayload: Sendable, Hashable {
         freshGlucose = try r.bool("freshGlucose")
         appVersion = try r.string("appVersion", maxLength: WireLimits.maxIdLength)
         userActed = try r.optionalBool("userActed") ?? false
+        noScreenPump = try r.optionalBool("noScreenPump") ?? false
     }
 }
 
@@ -126,11 +133,19 @@ public struct BolusRequestPayload: Sendable, Hashable {
     /// The user chose carbs only when asked whether to correct from the reading (70 mg/dL or more), which
     /// `glucoseMgdl` names. Absent is false.
     public var declineCorrection: Bool
+    /// Spread the food's insulin as an extended bolus, with the split the user confirmed. `nil` (absent):
+    /// all of it now.
+    public var extended: ExtendedRequest?
+    /// The watch app handles a pump with no screen of its own (as `PollPayload.noScreenPump`). A request without
+    /// it is refused on such a pump, so an older app never boluses one it can't follow. Absent is false.
+    public var noScreenPump: Bool
 
     public init(
         requestId: String, sentAt: Int, amount: Amount, glucoseMgdl: Int?, includeStaleGlucose: Bool,
-        confirmed: [ConfirmationToken] = [], declineCorrection: Bool = false
+        confirmed: [ConfirmationToken] = [], declineCorrection: Bool = false, extended: ExtendedRequest? = nil,
+        noScreenPump: Bool = false
     ) {
+        self.noScreenPump = noScreenPump
         self.requestId = requestId
         self.sentAt = sentAt
         self.amount = amount
@@ -138,6 +153,7 @@ public struct BolusRequestPayload: Sendable, Hashable {
         self.includeStaleGlucose = includeStaleGlucose
         self.confirmed = confirmed
         self.declineCorrection = declineCorrection
+        self.extended = extended
     }
 
     var wire: WireValue {
@@ -161,6 +177,8 @@ public struct BolusRequestPayload: Sendable, Hashable {
         w.set("includeStaleGlucose", includeStaleGlucose)
         if !confirmed.isEmpty { w.set("confirmed", strings: confirmed.map(\.rawValue)) }
         if declineCorrection { w.set("declineCorrection", true) }
+        w.set("extended", extended?.wire)
+        if noScreenPump { w.set("noScreenPump", true) }
         return w.value
     }
 
@@ -189,6 +207,44 @@ public struct BolusRequestPayload: Sendable, Hashable {
         includeStaleGlucose = try r.bool("includeStaleGlucose")
         confirmed = try r.optionalTokenArray("confirmed", as: ConfirmationToken.self)
         declineCorrection = try r.optionalBool("declineCorrection") ?? false
+        extended = try r.optionalObject("extended").map { e throws(DecodeError) in try ExtendedRequest(e) }
+        noScreenPump = try r.optionalBool("noScreenPump") ?? false
+    }
+}
+
+/// The extended bolus a remote asks for: the user's choice, and the split the remote showed for it, which
+/// the phone's own split from its fresh reads must equal exactly, or the request is refused and the remote
+/// shows the new split.
+public struct ExtendedRequest: Sendable, Hashable {
+    /// Percent of the food's insulin delivered now.
+    public var nowPercent: Int
+    /// How long the later part takes, seconds.
+    public var durationSeconds: Int
+    /// The split the user confirmed: delivered now (the correction too), and later.
+    public var nowMilliunits: Int
+    public var laterMilliunits: Int
+
+    public init(nowPercent: Int, durationSeconds: Int, nowMilliunits: Int, laterMilliunits: Int) {
+        self.nowPercent = nowPercent
+        self.durationSeconds = durationSeconds
+        self.nowMilliunits = nowMilliunits
+        self.laterMilliunits = laterMilliunits
+    }
+
+    var wire: WireValue {
+        var w = FieldWriter()
+        w.set("nowPercent", nowPercent)
+        w.set("durationSec", durationSeconds)
+        w.set("nowMU", nowMilliunits)
+        w.set("laterMU", laterMilliunits)
+        return w.value
+    }
+
+    init(_ r: FieldReader) throws(DecodeError) {
+        nowPercent = try r.int("nowPercent", in: WireLimits.percent)
+        durationSeconds = try r.int("durationSec", in: WireLimits.extendedSeconds)
+        nowMilliunits = try r.int("nowMU", in: milliunitRange)
+        laterMilliunits = try r.int("laterMU", in: milliunitRange)
     }
 }
 
@@ -364,5 +420,210 @@ public struct IncompatiblePayload: Sendable, Hashable {
     init(wire: WireValue) throws(DecodeError) {
         let r = try FieldReader(wire, path: "payload")
         peerVersion = try r.int("peerVersion", in: 0...1000)
+    }
+}
+
+/// A remote asks to review the unknown outcomes blocking a bolus, on a pump with no screen of its own. The
+/// phone reads the pump's last bolus and IOB now and answers with `unknownReview`. Nothing changes.
+public struct ReviewUnknownPayload: Sendable, Hashable {
+    public var requestId: String
+    public init(requestId: String) { self.requestId = requestId }
+
+    var wire: WireValue {
+        var w = FieldWriter()
+        w.set("requestId", requestId)
+        return w.value
+    }
+
+    init(wire: WireValue) throws(DecodeError) {
+        let r = try FieldReader(wire, path: "payload")
+        requestId = try r.id("requestId")
+    }
+}
+
+/// The unknown outcomes blocking a bolus beside the pump's own record, read just now: what the user compares
+/// before clearing the block (`clearUnknown`, naming this review's `requestId`). Or why there is none.
+public struct UnknownReviewPayload: Sendable, Hashable {
+    /// One bolus faBolus sent whose outcome is unknown.
+    public struct Outcome: Sendable, Hashable {
+        public var requestedMilliunits: Int
+        /// When its outcome became unknown: when faBolus last heard of it.
+        public var at: Int
+        public init(requestedMilliunits: Int, at: Int) {
+            self.requestedMilliunits = requestedMilliunits
+            self.at = at
+        }
+    }
+
+    /// The pump's last finished bolus.
+    public struct PumpBolus: Sendable, Hashable {
+        public var requestedMilliunits: Int
+        public var deliveredMilliunits: Int
+        /// When it started.
+        public var at: Int
+        public init(requestedMilliunits: Int, deliveredMilliunits: Int, at: Int) {
+            self.requestedMilliunits = requestedMilliunits
+            self.deliveredMilliunits = deliveredMilliunits
+            self.at = at
+        }
+
+        var wire: WireValue {
+            var o = FieldWriter()
+            o.set("mU", requestedMilliunits)
+            o.set("deliveredMU", deliveredMilliunits)
+            o.set("at", at)
+            return o.value
+        }
+
+        init(_ o: FieldReader) throws(DecodeError) {
+            requestedMilliunits = try o.int("mU", in: milliunitRange)
+            deliveredMilliunits = try o.int("deliveredMU", in: milliunitRange)
+            at = try o.int("at", in: epochRange)
+        }
+    }
+
+    /// What was read.
+    public struct Review: Sendable, Hashable {
+        /// When the pump was read, by the phone's clock. A clear is refused once this is over two minutes old.
+        public var readAt: Int
+        /// The unknown outcomes the clear would lift, oldest first.
+        public var outcomes: [Outcome]
+        /// The pump's last finished bolus; `nil` when it reports none.
+        public var lastBolus: PumpBolus?
+        /// The pump's last finished extended bolus's later part, `at` when it ended; `nil` when it reports none.
+        public var lastExtended: PumpBolus?
+        public var insulinOnBoardMilliunits: Int
+        public init(
+            readAt: Int, outcomes: [Outcome], lastBolus: PumpBolus?, lastExtended: PumpBolus? = nil,
+            insulinOnBoardMilliunits: Int
+        ) {
+            self.readAt = readAt
+            self.outcomes = outcomes
+            self.lastBolus = lastBolus
+            self.lastExtended = lastExtended
+            self.insulinOnBoardMilliunits = insulinOnBoardMilliunits
+        }
+    }
+
+    public enum Answer: Sendable, Hashable {
+        case review(Review)
+        case none(UnknownReviewProblemToken)
+    }
+
+    /// The `reviewUnknown` it answers.
+    public var requestId: String
+    public var answer: Answer
+    public var sentAt: Int
+
+    public init(requestId: String, answer: Answer, sentAt: Int) {
+        self.requestId = requestId
+        self.answer = answer
+        self.sentAt = sentAt
+    }
+
+    var wire: WireValue {
+        var w = FieldWriter()
+        w.set("requestId", requestId)
+        w.set("sentAt", sentAt)
+        switch answer {
+        case .none(let problem):
+            w.set("problem", problem.rawValue)
+        case .review(let review):
+            w.set("readAt", review.readAt)
+            w.set(
+                "outcomes",
+                .array(
+                    review.outcomes.map {
+                        var o = FieldWriter()
+                        o.set("mU", $0.requestedMilliunits)
+                        o.set("at", $0.at)
+                        return o.value
+                    }))
+            w.set("lastBolus", review.lastBolus?.wire)
+            w.set("lastExtended", review.lastExtended?.wire)
+            w.set("iobMU", review.insulinOnBoardMilliunits)
+        }
+        return w.value
+    }
+
+    init(wire: WireValue) throws(DecodeError) {
+        let r = try FieldReader(wire, path: "payload")
+        requestId = try r.id("requestId")
+        sentAt = try r.int("sentAt", in: epochRange)
+        // A problem or a review, never both.
+        if let problem = try r.optionalToken("problem", as: UnknownReviewProblemToken.self) {
+            guard !r.has("readAt"), !r.has("outcomes"), !r.has("lastBolus"), !r.has("lastExtended"), !r.has("iobMU")
+            else {
+                throw .outOfRange(field: "payload.problem")
+            }
+            answer = .none(problem)
+            return
+        }
+        var outcomes: [Outcome] = []
+        for (index, element) in try r.array("outcomes", maxCount: WireLimits.maxReviewOutcomes).enumerated() {
+            let o = try FieldReader(element, path: "payload.outcomes[\(index)]")
+            outcomes.append(
+                Outcome(requestedMilliunits: try o.int("mU", in: milliunitRange), at: try o.int("at", in: epochRange)))
+        }
+        // A review lists what it clears: one with nothing in it would clear nothing the user saw.
+        guard !outcomes.isEmpty else { throw .outOfRange(field: "payload.outcomes") }
+        answer = .review(
+            Review(
+                readAt: try r.int("readAt", in: epochRange), outcomes: outcomes,
+                lastBolus: try r.optionalObject("lastBolus").map { o throws(DecodeError) in try PumpBolus(o) },
+                lastExtended: try r.optionalObject("lastExtended").map { o throws(DecodeError) in try PumpBolus(o) },
+                insulinOnBoardMilliunits: try r.int("iobMU", in: milliunitRange)))
+    }
+}
+
+/// The user cleared, on the remote, the unknown outcomes a review showed them. Never clears one the review
+/// didn't list, and never on a reading of the pump over two minutes old.
+public struct ClearUnknownPayload: Sendable, Hashable {
+    public var requestId: String
+    /// The `requestId` of the `reviewUnknown` whose review the user saw.
+    public var reviewId: String
+    public init(requestId: String, reviewId: String) {
+        self.requestId = requestId
+        self.reviewId = reviewId
+    }
+
+    var wire: WireValue {
+        var w = FieldWriter()
+        w.set("requestId", requestId)
+        w.set("reviewId", reviewId)
+        return w.value
+    }
+
+    init(wire: WireValue) throws(DecodeError) {
+        let r = try FieldReader(wire, path: "payload")
+        requestId = try r.id("requestId")
+        reviewId = try r.id("reviewId")
+    }
+}
+
+/// The answer to a `clearUnknown`. The status that follows says whether a bolus may start.
+public struct ClearUnknownResultPayload: Sendable, Hashable {
+    public var requestId: String
+    public var result: ClearUnknownResultToken
+    public var sentAt: Int
+    public init(requestId: String, result: ClearUnknownResultToken, sentAt: Int) {
+        self.requestId = requestId
+        self.result = result
+        self.sentAt = sentAt
+    }
+
+    var wire: WireValue {
+        var w = FieldWriter()
+        w.set("requestId", requestId)
+        w.set("result", result.rawValue)
+        w.set("sentAt", sentAt)
+        return w.value
+    }
+
+    init(wire: WireValue) throws(DecodeError) {
+        let r = try FieldReader(wire, path: "payload")
+        requestId = try r.id("requestId")
+        result = try r.token("result", as: ClearUnknownResultToken.self)
+        sentAt = try r.int("sentAt", in: epochRange)
     }
 }

@@ -23,12 +23,21 @@ public struct StatusInputs: Sendable {
     public var configRevision: String
     public var remoteSizeLimitUnits: Double?
     public var now: Date
+    /// The extended bolus in flight, from the ledger: the status shows it, its later part too, which the
+    /// pump's bolus status no longer names.
+    public var extendedInFlight: RemoteBolusLedger.Entry?
+    /// The watch app said in its last poll that it handles a pump with no screen of its own. Without it such a
+    /// pump shows `remoteBolusNotOffered`, as the composer refuses its requests.
+    public var watchHandlesNoScreenPump: Bool
 
     public init(
         pump: PumpState, glucoseProvenance: GlucoseProvenance, access: AccessPolicy.AccessContext,
         bolusBlock: BolusBlock?, alerts: [ActiveAlert], lastAutoCorrection: Date?, historyBolus: RecordedBolus? = nil,
-        configRevision: String, remoteSizeLimitUnits: Double?, now: Date, missedMealPrefill: BolusPrefill? = nil
+        configRevision: String, remoteSizeLimitUnits: Double?, now: Date, missedMealPrefill: BolusPrefill? = nil,
+        extendedInFlight: RemoteBolusLedger.Entry? = nil, watchHandlesNoScreenPump: Bool = false
     ) {
+        self.watchHandlesNoScreenPump = watchHandlesNoScreenPump
+        self.extendedInFlight = extendedInFlight
         self.missedMealPrefill = missedMealPrefill
         self.pump = pump
         self.glucoseProvenance = glucoseProvenance
@@ -57,9 +66,8 @@ public enum StatusComposer {
         case .checkBG: return .checkBG
         case .autoFillOff: return .autoFillOff
         case .cgmStateNotRead: return .notRead
-        // A pump that never reports its CGM's state: carbs only, every time, as for auto-fill off. The
-        // protocol has no token of its own for it yet; a remote doesn't bolus such a pump meanwhile.
-        case .cgmStateNotReported: return .autoFillOff
+        // A pump that never reports its CGM's state: carbs only, every time, and the remote says why.
+        case .cgmStateNotReported: return .notReported
         }
     }
 
@@ -148,11 +156,29 @@ public enum StatusComposer {
                 requestedMilliunits: requested, deliveredMilliunits: entry.deliveredUnits.flatMap(milliunits),
                 startedAt: started)
         }
+        var running: DoseEntry?
+        if case .inProgress(let entry)? = pump.bolusState?.value { running = entry }
+        var laterPart: LaterPart?
+        if let extended = extendedBolus(inputs.extendedInFlight, running: running) {
+            // Another bolus running beside the later part is `active`, which a Cancel stops first; the later
+            // part goes beside it, so the remote still shows it and keeps its Cancel.
+            if let other = active, running?.syncIdentifier != inputs.extendedInFlight?.bolusId.map({ "\($0)" }),
+                let ext = extended.extended
+            {
+                laterPart = LaterPart(
+                    laterMilliunits: ext.laterMilliunits, durationSeconds: ext.durationSeconds,
+                    startedAt: extended.startedAt)
+                active = other
+            } else {
+                active = extended
+            }
+        }
         let autoCorrection = inputs.lastAutoCorrection.flatMap {
             $0 <= now.addingTimeInterval(CalcInputFreshness.futureSkewTolerance) ? epoch($0) : nil
         }
         let refusal = DoseComposer.availability(
-            surface: .garmin, pump: pump, access: inputs.access, bolusBlock: inputs.bolusBlock)
+            surface: .garmin, pump: pump, access: inputs.access, bolusBlock: inputs.bolusBlock,
+            watchHandlesNoScreenPump: inputs.watchHandlesNoScreenPump)
         return StatusPayload(
             sentAt: wireEpoch(now), configRevision: inputs.configRevision, pumpLink: linkToken(pump.link),
             glucose: glucose, insulinOnBoardMilliunits: iob, reservoirMilliunits: reservoir, battery: battery,
@@ -160,7 +186,52 @@ public enum StatusComposer {
             maxBasalMilliunitsPerHour: maxBasal, cgmSession: cgmSession, lastAutoCorrectionAt: autoCorrection,
             bolusBlock: refusal.map(blockToken), activeBolus: active,
             alerts: alertItems(inputs.alerts, missedMealPrefill: inputs.missedMealPrefill),
-            remoteLimitMilliunits: inputs.remoteSizeLimitUnits.flatMap(milliunits))
+            remoteLimitMilliunits: inputs.remoteSizeLimitUnits.flatMap(milliunits),
+            extendedOffer: extendedOffer(pump: pump, access: inputs.access, running: inputs.extendedInFlight != nil),
+            unknownReviewable: unknownReviewable(refusal, pump: pump),
+            noPumpScreen: pump.capabilities.controls == .phoneIsDisplay, laterPart: laterPart)
+    }
+
+    /// The extended bolus in flight as the status shows it: every unit asked for, and its later part. While
+    /// its now part runs the pump's bolus status gives its progress and start; after, the bolus is still going
+    /// (for hours) though that status no longer names it, so its start is when the ledger saw it delivering.
+    static func extendedBolus(_ entry: RemoteBolusLedger.Entry?, running: DoseEntry?) -> ActiveBolus? {
+        guard let entry, entry.outcome == .delivering,
+            case .extended(_, let laterUnits, let duration) = entry.request.shape,
+            let total = milliunits(entry.request.totalUnits), let later = milliunits(laterUnits),
+            duration.isFinite, WireLimits.extendedSeconds.contains(Int(duration))
+        else { return nil }
+        // The pump's bolus status says this bolus's progress only while it names it: another bolus running is
+        // that one's, never this one's.
+        let nowPart = running.flatMap { bolus in
+            entry.bolusId.map { "\($0)" } == bolus.syncIdentifier ? bolus : nil
+        }
+        guard let started = nowPart.flatMap({ epoch($0.startDate) }) ?? epoch(entry.updatedAt) else { return nil }
+        return ActiveBolus(
+            requestedMilliunits: total, deliveredMilliunits: nowPart?.deliveredUnits.flatMap(milliunits),
+            startedAt: started, extended: ExtendedPart(laterMilliunits: later, durationSeconds: Int(duration)))
+    }
+
+    /// What the watch may offer of an extended bolus: offered only where the phone would deliver one from it, so
+    /// not while one is being delivered (`running`); a bolus all now may still go beside its later part.
+    static func extendedOffer(
+        pump: PumpState, access: AccessPolicy.AccessContext, running: Bool = false
+    ) -> ExtendedBolusOffer? {
+        guard
+            let offer = DoseComposer.remoteExtendedOffer(
+                surface: .garmin, pump: pump, access: access, extendedBolusRunning: running),
+            offer.longest.isFinite, WireLimits.extendedSeconds.contains(Int(offer.longest)),
+            let step = milliunits(offer.step), step > 0
+        else { return nil }
+        return ExtendedBolusOffer(longestSeconds: Int(offer.longest), stepMilliunits: step)
+    }
+
+    /// Whether the watch may review the unknown outcome blocking a bolus and clear its block: only on a pump
+    /// whose block is cleared in an app (no screen to check), and only when that block is what stops a bolus
+    /// from the watch, so a read-only or disabled watch never clears it.
+    static func unknownReviewable(_ refusal: DoseRefusal?, pump: PumpState) -> Bool {
+        guard case .blocked(.unknownOutcome)? = refusal else { return false }
+        return pump.capabilities.unknownOutcome == .pumpRecordsThenClearInApp
     }
 
     /// The alerts the watch mirrors, most severe first, as many as a message carries. One the user turned
@@ -229,10 +300,8 @@ public enum StatusComposer {
             case .noCartridge: return .cartridgeNotReady
             case .accessDenied(.remotesReadOnly), .accessDenied(.phoneReadOnly): return .readOnly
             case .accessDenied(.remoteBolusDisabled): return .watchBolusOff
-            // A pump that takes no bolus from a remote yet says so with the refusal's own words; the token is
-            // the nearest the protocol has.
-            case .accessDenied(.capabilityUnavailable), .accessDenied(.remoteBolusNotOffered), .belowMinimum, .aboveMax:
-                return .pumpCannotBolus
+            case .accessDenied(.remoteBolusNotOffered): return .remoteBolusNotOffered
+            case .accessDenied(.capabilityUnavailable), .belowMinimum, .aboveMax: return .pumpCannotBolus
             }
         case .blocked(let block):
             switch block {

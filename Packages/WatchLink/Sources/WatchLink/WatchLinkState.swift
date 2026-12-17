@@ -3,10 +3,13 @@ import RemoteProtocol
 
 /// One thing waiting to go to the watch. Status, config and history each hold one slot whose content is
 /// always the newest, so a status sent in reply to a poll and one pushed on a change are the same message
-/// and coalescing them loses nothing. Outcomes and dismiss results are kept per request.
+/// and coalescing them loses nothing. Outcomes, dismiss results and unknown-outcome answers are kept per
+/// request.
 public enum OutboxItem: Sendable, Hashable {
     case outcome(requestId: String)
     case dismissResult(requestId: String)
+    /// A review of the unknown outcomes, or the answer to clearing them, for one request.
+    case unknownOutcomeAnswer(requestId: String)
     case legacyReply(Int)
     case incompatible
     case config
@@ -53,6 +56,8 @@ public struct WatchLinkState: Sendable {
     /// The last message from the watch was version 1: it runs the old app, which can't read the config,
     /// status or history, so only the replies to its messages go to it until a version 2 message arrives.
     public internal(set) var peerIsLegacy = false
+    /// The watch app said in its last poll that it handles a pump with no screen of its own (`noScreenPump`).
+    public internal(set) var peerHandlesNoScreenPump = false
 
     public internal(set) var config: WatchConfig?
     public internal(set) var status: StatusPayload?

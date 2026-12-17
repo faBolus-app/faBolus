@@ -53,7 +53,7 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
                 pump: pump, glucoseProvenance: provenance, access: access ?? Self.access, bolusBlock: block,
                 alerts: alerts,
                 lastAutoCorrection: autoCorrection, historyBolus: historyBolus, configRevision: "0123456789abcdef",
-                remoteSizeLimitUnits: 5, now: Self.now))
+                remoteSizeLimitUnits: 5, now: Self.now, watchHandlesNoScreenPump: true))
     }
 
     /// The watch's Last bolus is the newer of the pump's status and its history, so a bolus given on the
@@ -109,16 +109,16 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
             var p = connected
             p.glucose = observed(PumpGlucose(mgdl: 142, trend: .rising), age: 80)
             // A Mobi reports no CGM state, so its own reading is always cautioned, whatever was kept: carbs only,
-            // as with auto-fill off, until the protocol has a token of its own.
+            // with the remote saying why.
             let mobi = pump == .mobi
             p.cgmDisplay = observed(PumpCGMDisplay(state: .noError, checkBG: true), age: 5)
-            #expect(compose(p).glucose?.value.caution == (mobi ? .autoFillOff : .checkBG))
+            #expect(compose(p).glucose?.value.caution == (mobi ? .notReported : .checkBG))
             p.cgmDisplay = observed(PumpCGMDisplay(state: .warmingUp, checkBG: false), age: 5)
-            #expect(compose(p).glucose?.value.caution == (mobi ? .autoFillOff : .sensor))
+            #expect(compose(p).glucose?.value.caution == (mobi ? .notReported : .sensor))
             p.cgmDisplay = nil
-            #expect(compose(p).glucose?.value.caution == (mobi ? .autoFillOff : .notRead))
+            #expect(compose(p).glucose?.value.caution == (mobi ? .notReported : .notRead))
             p.cgmDisplay = observed(PumpCGMDisplay(state: .noError, checkBG: false), age: 5)
-            #expect(compose(p).glucose?.value.caution == (mobi ? .autoFillOff : nil))
+            #expect(compose(p).glucose?.value.caution == (mobi ? .notReported : nil))
         }
     }
 

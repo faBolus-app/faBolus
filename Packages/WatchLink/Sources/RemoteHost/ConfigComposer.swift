@@ -108,11 +108,17 @@ extension RemoteDoseRequest {
         case .insulinCalculator(let food, let estimate):
             amount = .calculator(food: .insulin(units: Double(food) / 1000), estimateUnits: Double(estimate) / 1000)
         }
+        // The split in exact units, as the amount is, so a resend matches its ledger entry.
+        let extended = p.extended.map {
+            Extended(
+                choice: .init(nowPercent: $0.nowPercent, duration: TimeInterval($0.durationSeconds)),
+                nowUnits: Double($0.nowMilliunits) / 1000, laterUnits: Double($0.laterMilliunits) / 1000)
+        }
         self.init(
             id: p.requestId, peerId: peerId, surface: surface,
             sentAt: Date(timeIntervalSince1970: TimeInterval(p.sentAt)), amount: amount, glucoseMgdl: p.glucoseMgdl,
             includeStaleGlucose: p.includeStaleGlucose, confirmed: Set(p.confirmed.map(DoseConfirmation.Kind.init)),
-            declineCorrection: p.declineCorrection)
+            declineCorrection: p.declineCorrection, extended: extended, handlesNoScreenPump: p.noScreenPump)
     }
 }
 
@@ -139,8 +145,11 @@ extension DoseConfirmation.Kind {
 }
 
 extension BolusOutcomePayload {
-    /// The watch's view of a ledger entry.
-    public init(requestId: String, outcome: BolusOutcome, requestedUnits: Double?, sentAt: Int) {
+    /// The watch's view of a ledger entry, an unknown outcome in `wording`'s words for the pump.
+    public init(
+        requestId: String, outcome: BolusOutcome, requestedUnits: Double?, sentAt: Int,
+        wording: PumpWording = .ownScreen
+    ) {
         let token: OutcomeToken
         var delivered: Int?
         var message: String?
@@ -162,7 +171,7 @@ extension BolusOutcomePayload {
             message = truncated(reason, WireLimits.maxTextLength)
         case .unknown:
             token = .unknown
-            message = Self.unknownMessage
+            message = wording.unknownOutcomeOnRemote
         }
         self.init(
             requestId: requestId, outcome: token, requestedMilliunits: requestedUnits.flatMap(milliunits),
@@ -179,5 +188,6 @@ extension BolusOutcomePayload {
             sentAt: sentAt)
     }
 
+    /// The unknown outcome's message for a pump with its own screen.
     public static let unknownMessage = PumpWording.ownScreen.unknownOutcomeOnRemote
 }

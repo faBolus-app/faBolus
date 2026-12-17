@@ -125,6 +125,12 @@ final class LiveActivityFlow {
     private var cancelAgain = false
     /// A cancel tapped while the dose was still being composed: it's never handed to the session.
     private var cancelledBeforeStart = false
+    /// The dose is being composed and hasn't been handed to the session: a cancel then stops it here, and beside
+    /// an extended bolus asks the pump nothing.
+    private var composing = false
+    /// The screen the last cancel pass was tapped from, beside an extended bolus: a copy of that tap after the
+    /// pass (iOS can deliver one tap twice) is the same press, not a new one.
+    private var lastCancelScreen: String?
     private var clearNote: (alertId: String, note: String)?
     private var hiddenAlerts: [String: Date] = [:]
 
@@ -148,7 +154,7 @@ final class LiveActivityFlow {
         }
         // Cancel stops insulin: honoured from any screen, even one out of date.
         if tap.action == .cancelBolus {
-            await cancelBolus()
+            await cancelBolus(screen: tap.screen)
             return
         }
         if tap.action == .cycleSpan {
@@ -185,7 +191,8 @@ final class LiveActivityFlow {
             if let refusal = availability {
                 state = .result(
                     Result(
-                        stage: .notSent(headline: "Can't bolus", reason: refusal.userMessage), units: nil, key: nil,
+                        stage: .notSent(headline: "Can't bolus", reason: refusal.userMessage(model.pumpWording)),
+                        units: nil, key: nil,
                         settledAt: model.now))
                 return
             }
@@ -468,6 +475,8 @@ final class LiveActivityFlow {
 
     private func send(_ review: Review) async {
         cancelledBeforeStart = false
+        composing = true
+        defer { composing = false }
         endAnsweredCancel()
         state = .result(Result(stage: .sending, units: review.units, key: nil, settledAt: nil))
         model.publishSurfaces()
@@ -484,11 +493,12 @@ final class LiveActivityFlow {
         case .refused(.needsConfirmation(let needed, let units)):
             state = .confirm(review, needed, units: units)
         case .refused(let refusal):
-            notSent("Not delivered", refusal.userMessage, units: review.units)
+            notSent("Not delivered", refusal.userMessage(model.pumpWording), units: review.units)
         case .alreadyRecorded(let outcome):
             await showCurrent(outcome, key: request.ledgerKey, units: review.units)
         case .deliver(let dose):
             // Checked with no wait before the hand-off: a cancel is either seen here or reaches the delivery.
+            composing = false
             if cancelledBeforeStart {
                 notSent("Not delivered", RemoteHost.cancelledMessage, units: dose.units)
                 return
@@ -499,7 +509,7 @@ final class LiveActivityFlow {
             case .alreadyRecorded(let outcome):
                 await showCurrent(outcome, key: dose.request.ledgerKey, units: dose.units)
             case .notStarted(let refusal):
-                notSent("Not delivered", RemoteHost.message(refusal), units: dose.units)
+                notSent("Not delivered", RemoteHost.message(refusal, model.pumpWording), units: dose.units)
             }
         }
     }
@@ -550,20 +560,37 @@ final class LiveActivityFlow {
     // MARK: Cancel
 
     /// Never gated. Tried again while the pump gives no definite answer, as the watch host does.
-    private func cancelBolus() async {
-        if case .result(let r) = state, case .sending = r.stage { cancelledBeforeStart = true }
+    private func cancelBolus(screen: String) async {
+        // Two boluses can run only beside an extended bolus's later part; with one at a time, a cancel naming no
+        // bolus stops the one the user sees going, as before.
+        // Read before any wait, so a compose finishing meanwhile can't move this tap past the hand-off unseen.
+        let wasComposing = composing
+        if wasComposing { cancelledBeforeStart = true }
+        let beside = await model.extendedBolusMayBeRunning()
+        if wasComposing, beside {
+            // Stopped before the hand-off: the pump has nothing of this dose to stop, and a cancel naming no bolus
+            // would stop the later part it was going beside. Held until the compose says it wasn't sent. A copy of
+            // this tap arriving after the compose returns is the same press.
+            lastCancelScreen = screen
+            model.publishSurfaces()
+            return
+        }
         guard cancelling == nil || cancelling?.answered == true else {
             cancelAgain = true
             return
+        }
+        if beside {
+            guard screen != lastCancelScreen else { return }
+            lastCancelScreen = screen
         }
         cancelling = (model.now, false)
         model.publishSurfaces()
         var retries = 3
         var result: CancelResult
-        // The bolus this tap is for is the one the first try cancelled by: a retry, and a pass for a tap made
-        // meanwhile, goes only to it, so one that ended while a newer one started meanwhile (from the pump's
-        // screen, the phone or the watch), or the other of two running, is never stopped by an old tap. With none
-        // named yet, a retry takes the bolus it finds.
+        // The bolus this tap is for is the one the first try cancelled by: a retry, and a tap made meanwhile (a
+        // copy of this one, or an impatient second), goes only to it, so one that ended while a newer one started
+        // meanwhile (from the pump's screen, the phone or the watch), or the other of two running, is never
+        // stopped by an old tap. With none named yet, a retry takes the bolus it finds.
         var target: Int?
         repeat {
             cancelAgain = false
@@ -580,6 +607,9 @@ final class LiveActivityFlow {
             }
         } while cancelAgain
         cancelling = result == .unconfirmed || result == .notConnected ? (cancelling?.since ?? model.now, true) : nil
+        // The card is redrawn as a new screen, so a press from it is a cancel of its own and a late copy of this tap
+        // (drawn on the old one) isn't.
+        if beside { screenNumber += 1 }
     }
 
     // MARK: Alerts
@@ -637,6 +667,9 @@ final class LiveActivityFlow {
         if model.bolusBlock == .bolusInProgress { return true }
         // An extended bolus's later part, which blocks no bolus all now and which a Mobi's bolus state doesn't name.
         if model.extendedBolusRunning { return true }
+        // One the dashboard offers to cancel: on a pump with no screen, one whose outcome turned unknown that may
+        // still run by its own times (a link drop mid extended bolus), which only the app can stop.
+        if !model.cancellableBoluses.isEmpty { return true }
         if case .inProgress? = model.display.bolusState?.value { return true }
         return false
     }
@@ -773,8 +806,8 @@ final class LiveActivityFlow {
         switch r.stage {
         case .sending:
             return .init(
-                headline: "Sending…", tone: .working, line: units, button: cancelButton, note: note,
-                compact: units)
+                headline: "Sending…", tone: .working, line: units,
+                button: composing && cancelledBeforeStart ? .cancelling : cancelButton, note: note, compact: units)
         case .notSent(let headline, let reason):
             return .init(headline: headline, tone: .bad, line: reason, button: .done, compact: "Not sent")
         case .outcome(let outcome):

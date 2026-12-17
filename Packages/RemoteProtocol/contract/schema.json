@@ -137,6 +137,46 @@
           "const": 2
         },
         "kind": {
+          "const": "unknownReview"
+        },
+        "payload": {
+          "$ref": "#/$defs/unknownReview"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "kind",
+        "payload"
+      ],
+      "properties": {
+        "version": {
+          "const": 2
+        },
+        "kind": {
+          "const": "clearUnknownResult"
+        },
+        "payload": {
+          "$ref": "#/$defs/clearUnknownResult"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "kind",
+        "payload"
+      ],
+      "properties": {
+        "version": {
+          "const": 2
+        },
+        "kind": {
           "const": "poll"
         },
         "payload": {
@@ -223,6 +263,46 @@
           "$ref": "#/$defs/alertAction"
         }
       }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "kind",
+        "payload"
+      ],
+      "properties": {
+        "version": {
+          "const": 2
+        },
+        "kind": {
+          "const": "reviewUnknown"
+        },
+        "payload": {
+          "$ref": "#/$defs/reviewUnknown"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "kind",
+        "payload"
+      ],
+      "properties": {
+        "version": {
+          "const": 2
+        },
+        "kind": {
+          "const": "clearUnknown"
+        },
+        "payload": {
+          "$ref": "#/$defs/clearUnknown"
+        }
+      }
     }
   ],
   "$defs": {
@@ -294,7 +374,8 @@
                 "sensor",
                 "checkbg",
                 "autofilloff",
-                "notread"
+                "notread",
+                "notreported"
               ]
             },
             "at": {
@@ -567,7 +648,8 @@
                 "watchBolusOff",
                 "pumpCannotBolus",
                 "outcomeUnknown",
-                "deliveryLocked"
+                "deliveryLocked",
+                "remoteBolusNotOffered"
               ]
             },
             "active": {
@@ -592,6 +674,26 @@
                   "type": "integer",
                   "minimum": 1577836800,
                   "maximum": 2147483647
+                },
+                "extended": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "durationSec",
+                    "laterMU"
+                  ],
+                  "properties": {
+                    "laterMU": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000000
+                    },
+                    "durationSec": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 86400
+                    }
+                  }
                 }
               }
             },
@@ -599,6 +701,55 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 1000000
+            },
+            "extended": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "longestSec",
+                "stepMU"
+              ],
+              "properties": {
+                "longestSec": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 86400
+                },
+                "stepMU": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000
+                }
+              }
+            },
+            "reviewUnknown": {
+              "type": "boolean"
+            },
+            "laterPart": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "durationSec",
+                "laterMU",
+                "startedAt"
+              ],
+              "properties": {
+                "laterMU": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "durationSec": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 86400
+                },
+                "startedAt": {
+                  "type": "integer",
+                  "minimum": 1577836800,
+                  "maximum": 2147483647
+                }
+              }
             }
           }
         },
@@ -672,6 +823,9 @@
             }
           },
           "maxItems": 32
+        },
+        "pumpScreen": {
+          "type": "boolean"
         }
       }
     },
@@ -1067,6 +1221,166 @@
         }
       }
     },
+    "unknownReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requestId",
+        "sentAt"
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "sentAt": {
+          "type": "integer",
+          "minimum": 1577836800,
+          "maximum": 2147483647
+        },
+        "problem": {
+          "type": "string",
+          "enum": [
+            "checkOnPump",
+            "nothingToReview",
+            "pumpNotRead",
+            "reviewOnPhone",
+            "bolusRunning"
+          ]
+        },
+        "readAt": {
+          "type": "integer",
+          "minimum": 1577836800,
+          "maximum": 2147483647
+        },
+        "outcomes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "at",
+              "mU"
+            ],
+            "properties": {
+              "mU": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "at": {
+                "type": "integer",
+                "minimum": 1577836800,
+                "maximum": 2147483647
+              }
+            }
+          }
+        },
+        "lastBolus": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at",
+            "deliveredMU",
+            "mU"
+          ],
+          "properties": {
+            "mU": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "deliveredMU": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "at": {
+              "type": "integer",
+              "minimum": 1577836800,
+              "maximum": 2147483647
+            }
+          }
+        },
+        "lastExtended": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at",
+            "deliveredMU",
+            "mU"
+          ],
+          "properties": {
+            "mU": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "deliveredMU": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "at": {
+              "type": "integer",
+              "minimum": 1577836800,
+              "maximum": 2147483647
+            }
+          }
+        },
+        "iobMU": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "problem"
+          ]
+        },
+        {
+          "required": [
+            "iobMU",
+            "outcomes",
+            "readAt"
+          ]
+        }
+      ]
+    },
+    "clearUnknownResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requestId",
+        "result",
+        "sentAt"
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "result": {
+          "type": "string",
+          "enum": [
+            "cleared",
+            "stale",
+            "refused"
+          ]
+        },
+        "sentAt": {
+          "type": "integer",
+          "minimum": 1577836800,
+          "maximum": 2147483647
+        }
+      }
+    },
     "poll": {
       "type": "object",
       "additionalProperties": false,
@@ -1098,6 +1412,9 @@
         },
         "userActed": {
           "type": "boolean"
+        },
+        "noScreenPump": {
+          "const": true
         }
       }
     },
@@ -1159,6 +1476,9 @@
         "declineCorrection": {
           "type": "boolean"
         },
+        "noScreenPump": {
+          "const": true
+        },
         "confirmed": {
           "type": "array",
           "maxItems": 32,
@@ -1171,6 +1491,38 @@
               "bolusLimitsNotChecked",
               "lowInsulin"
             ]
+          }
+        },
+        "extended": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "durationSec",
+            "laterMU",
+            "nowMU",
+            "nowPercent"
+          ],
+          "properties": {
+            "nowPercent": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "durationSec": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400
+            },
+            "nowMU": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "laterMU": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            }
           }
         }
       },
@@ -1274,6 +1626,40 @@
             "dismiss",
             "acknowledge"
           ]
+        }
+      }
+    },
+    "reviewUnknown": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requestId"
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "clearUnknown": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requestId",
+        "reviewId"
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "reviewId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
         }
       }
     }

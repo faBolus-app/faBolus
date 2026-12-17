@@ -1,0 +1,19 @@
+{
+  "kind": "bolus",
+  "payload": {
+    "carbsG": 45,
+    "estimateMU": 6000,
+    "extended": {
+      "durationSec": 7200,
+      "laterMU": 3000,
+      "nowMU": 3000,
+      "nowPercent": 50
+    },
+    "includeStaleGlucose": false,
+    "mode": "carbs",
+    "noScreenPump": true,
+    "requestId": "1793534390-17-121800",
+    "sentAt": 1793534390
+  },
+  "version": 2
+}

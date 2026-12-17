@@ -84,8 +84,17 @@ actor FakeServices: RemoteHostServices {
         }
         return decision
     }
+    /// How long a delivery takes to start, and the entry the ledger then holds for it (its bolus ID recorded).
+    var deliverDelay: Duration = .zero
+    var deliveredEntry: RemoteBolusLedger.Entry?
+    func set(deliverDelay: Duration, entry: RemoteBolusLedger.Entry?) {
+        self.deliverDelay = deliverDelay
+        deliveredEntry = entry
+    }
     func deliver(_ dose: ComposedDose) async -> DeliveryResult {
         delivered.append(dose)
+        if deliverDelay != .zero { try? await Task.sleep(for: deliverDelay) }
+        if let entry = deliveredEntry { entries[entry.key] = entry }
         return delivery ?? .notStarted(.notConnected)
     }
     var cancelDelay: Duration = .zero
@@ -143,6 +152,29 @@ actor FakeServices: RemoteHostServices {
     func recordRefusal(_ key: RemoteBolusLedger.Key, reason: String, confirmations: [DoseConfirmation.Kind]) async {
         _ = try? await refusalLedger.recordRemoteRefusal(
             key, reason: reason, confirmations: confirmations, now: HostRig.now)
+    }
+    var extended: RemoteBolusLedger.Entry?
+    func set(extended: RemoteBolusLedger.Entry?) { self.extended = extended }
+    func extendedInFlight() async -> RemoteBolusLedger.Entry? { extended }
+    /// Whether an extended bolus may still be running; by default, whether one is in flight.
+    var mayRun: Bool?
+    func set(mayRun: Bool?) { self.mayRun = mayRun }
+    func extendedBolusMayBeRunning() async -> Bool { mayRun ?? (extended != nil) }
+    /// What successive reviews read; none once it runs out.
+    var reviewReads: [UnknownOutcomeReview?] = []
+    var reviewsRead = 0
+    func set(reviewReads: [UnknownOutcomeReview?]) { self.reviewReads = reviewReads }
+    func reviewUnknownOutcomes() async -> UnknownOutcomeReview? {
+        reviewsRead += 1
+        return reviewReads.isEmpty ? nil : reviewReads.removeFirst()
+    }
+    /// What a clear answers, and the reviews cleared.
+    var clearAnswer = true
+    var cleared: [UnknownOutcomeReview] = []
+    func set(clearAnswer: Bool) { self.clearAnswer = clearAnswer }
+    func clearUnknownOutcomes(_ review: UnknownOutcomeReview) async -> Bool {
+        cleared.append(review)
+        return clearAnswer
     }
 }
 
@@ -202,12 +234,13 @@ struct HostRig {
 
     init(
         settings: RemoteSettings = HostRig.settings(), services: FakeServices = FakeServices(),
-        dismissResults: (any DismissResultPersisting)? = nil
+        dismissResults: (any DismissResultPersisting)? = nil, handledCancels: (any HandledCancelPersisting)? = nil
     ) {
         self.services = services
         link = WatchLink(transport: transport, clock: TestClock(), jitter: { 0 })
         host = RemoteHost(
-            link: link, services: services, settings: settings, dismissResults: dismissResults, clock: { HostRig.now })
+            link: link, services: services, settings: settings, dismissResults: dismissResults,
+            handledCancels: handledCancels, clock: { HostRig.now })
     }
 
     static func settings(readOnly: Bool = false, enabled: Bool = true) -> RemoteSettings {

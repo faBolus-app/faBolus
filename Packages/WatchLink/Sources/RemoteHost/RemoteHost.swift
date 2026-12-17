@@ -43,6 +43,17 @@ public protocol RemoteHostServices: Sendable {
     func ledgerRefusal(_ key: RemoteBolusLedger.Key) async -> RemoteBolusLedger.RemoteRefusal?
     /// Record a refusal in the ledger, so the request's resend gets it after a restart too.
     func recordRefusal(_ key: RemoteBolusLedger.Key, reason: String, confirmations: [DoseConfirmation.Kind]) async
+    /// The extended bolus in flight, from the ledger, so the status shows its later part.
+    func extendedInFlight() async -> RemoteBolusLedger.Entry?
+    /// Two boluses may be going: an extended bolus may still be running (`PumpSession.extendedBolusMayBeRunning`).
+    /// Only then is a cancel aimed at the bolus it names.
+    func extendedBolusMayBeRunning() async -> Bool
+    /// On a pump with no screen, the unknown outcomes still blocking beside the pump's last bolus and IOB read
+    /// just now (`AppModel.reviewUnknownOutcomes`); `nil` when there are none or the pump couldn't be read.
+    func reviewUnknownOutcomes() async -> UnknownOutcomeReview?
+    /// Clear the outcomes `review` showed (`AppModel.clearUnknownOutcomesInApp`): false, and nothing cleared,
+    /// once its read is over two minutes old or on a pump with its own screen.
+    func clearUnknownOutcomes(_ review: UnknownOutcomeReview) async -> Bool
 }
 
 /// The phone's settings the remote depends on.
@@ -77,13 +88,15 @@ public struct RemoteSettings: Sendable {
 /// - A request the phone said it had but hadn't recorded when it died was never sent to the pump; the
 ///   watch's poll gets no answer, and a copy that comes later is a new attempt, delivered at most once.
 /// - The last few dismiss results are saved (`DismissResultPersisting`), because a dismiss judged again
-///   could clear the same alert raised again since.
+///   could clear the same alert raised again since; and the last few cancels' request IDs
+///   (`HandledCancelPersisting`), because a copy acted on again could stop another bolus.
 /// A status is built from the session's state each time.
 public actor RemoteHost {
     public let peerId: String
     private let link: WatchLink
     private let services: any RemoteHostServices
     private let dismissStore: (any DismissResultPersisting)?
+    private let cancelStore: (any HandledCancelPersisting)?
     private let clock: @Sendable () -> Date
 
     private var settings: RemoteSettings
@@ -107,10 +120,30 @@ public actor RemoteHost {
     private var lastStatus: StatusPayload?
     private var dismissing: Set<String> = []
     private var dismissResults: [(requestId: String, payload: DismissResultPayload)] = []
+    /// Reviews of the unknown outcomes sent to the watch, by request, each with what it showed: a clear lifts
+    /// only those, and only while that read is fresh. In memory only: after a relaunch a clear is answered
+    /// stale and the watch asks for a new review, read again.
+    private var reviews: [(requestId: String, payload: UnknownReviewPayload, review: UnknownOutcomeReview?)] = []
+    private var reviewing: Set<String> = []
+    /// Clears answered, so a repeat gets the same answer.
+    private var clears: [(requestId: String, payload: ClearUnknownResultPayload)] = []
+    private var clearing: Set<String> = []
     private var cancelling = false
-    /// A cancel arrived while one was with the session: it runs again once that one returns, because the
-    /// first may have found nothing to stop before a delivery started.
-    private var cancelAgain = false
+    /// The watch app said in its last poll that it handles a pump with no screen of its own: until it does, such
+    /// a pump shows as bolused from the phone only. Its requests carry it too, which the composer checks.
+    private var watchHandlesNoScreenPump = false
+    /// Cancels already acted on, by request ID, saved across launches. A second copy of one (the link delivered
+    /// it twice) is dropped: with two boluses running it would otherwise stop the one the first copy left
+    /// running, unasked. A second press is a new request ID and goes through. The old app's cancels all carry one
+    /// ID (`LegacyV1.cancelRequestId`) and are never dropped: it sent the same ID on every press.
+    private var handledCancels: [String] = []
+    /// Cancels taken but not yet acted on: left out of the saved list until they have.
+    private var unactedCancels: Set<String> = []
+    /// The cancels the pass with the session acts for, saved as acted when it ends.
+    private var passCancels: Set<String> = []
+    /// Asks made while a pass was with the session, in order: it runs each once it returns (a press for whatever
+    /// runs again, because the first may have found nothing to stop before a delivery started).
+    private var cancelAsks: [CancelAsk] = []
     /// Bolus requests a cancel named before they reached the phone, as when the watch's first send was lost
     /// and the user cancelled while it was still resending: a copy that arrives later is refused, not
     /// delivered. The ledger records each as a refusal; this is its synchronous copy, for a copy that
@@ -123,14 +156,19 @@ public actor RemoteHost {
     private var started = false
 
     static let maxDismissResults = 16
+    static let maxReviews = 4
     static let maxCancelledRequests = 16
     static let historySpan: TimeInterval = 24 * 3600
 
-    /// - Parameter dismissResults: where the last dismiss results are kept across launches; `nil` keeps them
-    ///   in memory only.
+    /// - Parameters:
+    ///   - dismissResults: where the last dismiss results are kept across launches; `nil` keeps them in memory
+    ///     only.
+    ///   - handledCancels: where the last cancels' request IDs are kept across launches; `nil` keeps them in
+    ///     memory only.
     public init(
         link: WatchLink, services: any RemoteHostServices, settings: RemoteSettings, peerId: String = "garmin",
-        dismissResults: (any DismissResultPersisting)? = nil, clock: @escaping @Sendable () -> Date = { Date() }
+        dismissResults: (any DismissResultPersisting)? = nil, handledCancels: (any HandledCancelPersisting)? = nil,
+        clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.link = link
         self.services = services
@@ -138,6 +176,8 @@ public actor RemoteHost {
         self.peerId = peerId
         self.clock = clock
         dismissStore = dismissResults
+        cancelStore = handledCancels
+        self.handledCancels = Array((handledCancels?.load() ?? []).suffix(Self.maxCancelledRequests))
         self.dismissResults = (dismissResults?.load() ?? []).suffix(Self.maxDismissResults).map {
             (requestId: $0.requestId, payload: $0)
         }
@@ -205,7 +245,7 @@ public actor RemoteHost {
             await sendOutcome(
                 BolusOutcomePayload(
                     requestId: key.requestId, outcome: outcome, requestedUnits: entry?.request.totalUnits,
-                    sentAt: now))
+                    sentAt: now, wording: await wording()))
         }
         await refreshStatus()
     }
@@ -234,30 +274,34 @@ public actor RemoteHost {
             composing.insert(p.requestId)
             Task { await self.bolus(p) }
         case .cancel(let p):
-            // Never gated. A bolus still being composed is stopped here; one with the session is the
-            // session's to stop; one that hasn't arrived yet is refused when it does.
+            // Never gated. A copy of a cancel already taken is dropped (`handledCancels`).
+            if p.requestId != LegacyV1.cancelRequestId {
+                if handledCancels.contains(p.requestId) { return }
+                handledCancels.append(p.requestId)
+                if handledCancels.count > Self.maxCancelledRequests { handledCancels.removeFirst() }
+                unactedCancels.insert(p.requestId)
+            }
+            // Every request still being composed, or answered without reaching the session, is stopped here
+            // (`bolus`), and one named that hasn't arrived (or only a damaged copy, which a readable one may still
+            // take over) is refused when it does: no dose a cancel came for goes after it.
+            var refused = composing
             cancelledBeforeStart.formUnion(composing)
-            // What this cancel stops before it reaches the session: every request being composed, and the
-            // one it names if that hasn't arrived.
-            var stopped = composing
-            // Only a damaged copy of the one it names has arrived: a readable copy may still take it over.
-            if let id = p.bolusRequestId, boluses[id] == nil || unreadableClaims[id] != nil { stopped.insert(id) }
-            for id in stopped.sorted() where !cancelledRequests.contains(id) {
+            let named = p.bolusRequestId
+            if let id = named, boluses[id] == nil || unreadableClaims[id] != nil { refused.insert(id) }
+            // One named that has just been handed to the session, before its ledger entry: its cancel goes to its
+            // bolus by ID once the hand-off ends (`bolus`).
+            let handedOff = named.map { boluses[$0] != nil && !composing.contains($0) } ?? false
+            if let id = named, handedOff { cancelledBeforeStart.insert(id) }
+            let wasComposing = named.map(composing.contains) ?? false
+            let fresh = refused.filter { !cancelledRequests.contains($0) }.sorted()
+            for id in fresh {
                 cancelledRequests.append(id)
                 if cancelledRequests.count > Self.maxCancelledRequests { cancelledRequests.removeFirst() }
-                // Durable, so a copy that arrives after a relaunch is refused too, one being composed when
-                // the phone died included. The ledger keeps an entry's answer over this, should the request
-                // turn out to have reached the session.
-                Task {
-                    await self.services.recordRefusal(self.key(id), reason: Self.cancelledMessage, confirmations: [])
-                }
             }
-            guard !cancelling else {
-                cancelAgain = true
-                return
+            Task {
+                await self.routeCancel(
+                    p, refusing: fresh, wasComposing: wasComposing, handedOff: handedOff)
             }
-            cancelling = true
-            Task { await self.cancel() }
         case .dismiss(let p):
             if let done = dismissResults.first(where: { $0.requestId == p.requestId }) {
                 Task { await self.submit(.sendResult(.dismissResult(done.payload))) }
@@ -271,8 +315,26 @@ public actor RemoteHost {
                 StatusComposer.actions(for: alert).contains(p.action)
             else { return }
             Task { await self.services.alertActionTaken(alert, action: p.action) }
+        case .reviewUnknown(let p):
+            // A repeat gets the review already sent, never a new read under the ID the watch will clear by.
+            if let done = reviews.first(where: { $0.requestId == p.requestId }) {
+                Task { await self.submit(.sendResult(.unknownReview(done.payload))) }
+                return
+            }
+            guard reviewing.insert(p.requestId).inserted else { return }
+            Task { await self.review(p) }
+        case .clearUnknown(let p):
+            if let done = clears.first(where: { $0.requestId == p.requestId }) {
+                Task { await self.submit(.sendResult(.clearUnknownResult(done.payload))) }
+                return
+            }
+            guard clearing.insert(p.requestId).inserted else { return }
+            Task { await self.clear(p) }
         case .userInteraction:
             Task { await self.services.userInteraction() }
+        case .watchHandlesNoScreenPump(let handles):
+            watchHandlesNoScreenPump = handles
+            Task { await self.refreshStatus() }
         case .outcome(let id):
             Task { await self.resendOutcome(id) }
         case .history:
@@ -296,12 +358,99 @@ public actor RemoteHost {
     }
 
     private func bolus(_ p: BolusRequestPayload) async {
-        defer {
-            boluses[p.requestId] = nil
-            composing.remove(p.requestId)
-            cancelledBeforeStart.remove(p.requestId)
+        await answer(p)
+        // A cancel that came while this was being composed stopped it before the hand-off, asking the pump
+        // nothing. But the request may have turned out to be one the pump already has (a resend after a
+        // relaunch, an ID in use) or may have (the record unreadable): then that bolus is the pump's to stop.
+        if cancelledBeforeStart.contains(p.requestId) { await cancelIfWithThePump(p.requestId) }
+        boluses[p.requestId] = nil
+        composing.remove(p.requestId)
+        cancelledBeforeStart.remove(p.requestId)
+    }
+
+    /// Sends the cancel a request stopped before the hand-off couldn't: to its ledger entry's bolus while that
+    /// may be going in, or, when the record can't be read, to whatever runs (nothing can be aimed, and a cancel
+    /// that stops insulin is never dropped). An entry with no bolus ID never reached InitiateBolus: nothing of it
+    /// is at the pump.
+    private func cancelIfWithThePump(_ requestId: String) async {
+        if let entry = await services.ledgerEntry(key(requestId)) {
+            guard entry.mayStillRun(now: now), let bolusId = entry.bolusId else { return }
+            cancelPump(.bolus(bolusId), cancelId: nil)
+        } else if await services.bolusBlock() == .ledgerUnreadable {
+            cancelPump(.whateverRuns, cancelId: nil)
         }
+    }
+
+    /// Where a watch's cancel goes. The refusals of the requests it stopped are saved first, so a copy after a
+    /// relaunch is refused even if the cancel's own ID was saved as acted.
+    /// - With one bolus at a time (no extended bolus may be running: a t:slim, or a Mobi between them), every
+    ///   cancel stops whatever runs, as it always has: that is the bolus the user sees going.
+    /// - With two that may be going, a cancel is aimed at the bolus it names, and one naming none stops whatever
+    ///   runs. One whose own bolus isn't at the pump (never arrived, stopped before its hand-off, or settled)
+    ///   asks the pump nothing, as it would otherwise stop the later part beside it.
+    private func routeCancel(_ p: CancelPayload, refusing: [String], wasComposing: Bool, handedOff: Bool) async {
+        for id in refusing {
+            await services.recordRefusal(key(id), reason: Self.cancelledMessage, confirmations: [])
+        }
+        guard await services.extendedBolusMayBeRunning(), let id = p.bolusRequestId else {
+            cancelPump(.whateverRuns, cancelId: p.requestId)
+            return
+        }
+        // Stopped before its hand-off, or just handed off: `bolus` sends the pump its cancel if it turns out to
+        // have a bolus there.
+        if wasComposing || handedOff { return await cancelledNothing(p.requestId) }
+        let entry = await services.ledgerEntry(key(id))
+        guard let entry, entry.mayStillRun(now: now) else { return await cancelledNothing(p.requestId) }
+        if let bolusId = entry.bolusId {
+            cancelPump(.bolus(bolusId), cancelId: p.requestId)
+        } else if entry.outcome.isInFlight {
+            // Still being started: the session stops it before InitiateBolus, which a cancel naming no bolus asks.
+            cancelPump(.starting, cancelId: p.requestId)
+        } else {
+            await cancelledNothing(p.requestId)
+        }
+    }
+
+    /// A cancel that asked the pump nothing. The status goes again at once, so the watch's "cancelling" ends
+    /// with what the phone knows rather than wait out its own timer.
+    private func cancelledNothing(_ cancelId: String) async {
+        cancelActed(cancelId)
+        await refreshStatus()
+    }
+
+    /// What a cancel asks of the session.
+    enum CancelAsk: Equatable {
+        /// Whatever bolus runs (a pass already going keeps its own).
+        case whateverRuns
+        /// This bolus only.
+        case bolus(Int)
+        /// A delivery still being started, which the session stops before InitiateBolus.
+        case starting
+    }
+
+    /// Asks the session to cancel. While a pass is with the session, the ask waits for it: one for whatever
+    /// runs keeps that pass's bolus (a repeat or an impatient second press must never stop the other of two
+    /// running), one for a bolus by ID or a start goes to that next.
+    private func cancelPump(_ ask: CancelAsk, cancelId: String?) {
+        if let cancelId { passCancels.insert(cancelId) }
+        guard !cancelling else {
+            if ask != .whateverRuns || cancelAsks.last != .whateverRuns { cancelAsks.append(ask) }
+            return
+        }
+        cancelling = true
+        Task { await self.cancel(first: ask) }
+    }
+
+    /// A cancel's request ID is saved once it has acted, so one lost to a relaunch before that is taken again
+    /// from a redelivered copy.
+    private func cancelActed(_ cancelId: String?) {
+        guard let cancelId, unactedCancels.remove(cancelId) != nil else { return }
+        saveHandledCancels()
+    }
+
+    private func answer(_ p: BolusRequestPayload) async {
         let request = RemoteDoseRequest(v2: p, peerId: peerId, surface: .garmin)
+        let wording = await wording()
         // A resend of a request the ledger has an entry for gets the entry's outcome at once, with no
         // "received" and no pump reads first: after a relaunch a delivered or unknown dose must not show as
         // pending on the watch while the composer reads the pump only to say the same. A different request
@@ -312,14 +461,14 @@ public actor RemoteHost {
         let ledgerUnreadable = await services.bolusBlock() == .ledgerUnreadable
         let entry = await services.ledgerEntry(key(p.requestId))
         if let entry, request.isSameRequest(as: entry.request) {
-            await sendEntry(entry)
+            await sendEntry(entry, wording)
             await refreshStatus()
             return
         }
         // With the bolus record unreadable, this ID may be one whose dose went in before the phone
         // relaunched: never "Not delivered", and nothing recorded.
         if entry == nil, ledgerUnreadable {
-            await answerUnknown(p.requestId, Self.ledgerUnreadableMessage)
+            await answerUnknown(p.requestId, wording.ledgerUnreadableOnRemote)
             return
         }
         if entry == nil {
@@ -349,20 +498,21 @@ public actor RemoteHost {
             }
         case .refused(.requestIdReused):
             // Before any other refusal, a cancel included: the ID has an entry, which may have gone in.
-            await answerReused(p.requestId)
+            await answerReused(p.requestId, wording)
         case .refused(.blocked(.ledgerUnreadable)):
-            await answerUnknown(p.requestId, Self.ledgerUnreadableMessage)
+            await answerUnknown(p.requestId, wording.ledgerUnreadableOnRemote)
         case .refused where cancelledBeforeStart.contains(p.requestId):
             // The user cancelled it first: that's the answer, now and to a copy after a relaunch, which the
             // cancel's record gives.
             await refused(p.requestId, Self.cancelledMessage, announce: false)
         case .refused(let refusal) where !refusal.confirmationKinds.isEmpty:
             // The watch asks the user; that isn't a refusal to announce on the phone.
-            await refused(p.requestId, refusal.userMessage, confirm: refusal.confirmationKinds, announce: false)
+            await refused(
+                p.requestId, refusal.userMessage(wording), confirm: refusal.confirmationKinds, announce: false)
         case .refused(let refusal):
-            await refused(p.requestId, refusal.userMessage)
+            await refused(p.requestId, refusal.userMessage(wording))
         case .alreadyRecorded(let outcome):
-            await sendRecorded(p.requestId, outcome)
+            await sendRecorded(p.requestId, outcome, wording)
         case .deliver(let dose):
             // Checked with no wait before the hand-off, so a cancel is either seen here or reaches the
             // session's delivery.
@@ -376,15 +526,15 @@ public actor RemoteHost {
                 await sendOutcome(
                     BolusOutcomePayload(
                         requestId: key.requestId, outcome: outcome, requestedUnits: dose.request.totalUnits,
-                        sentAt: now))
+                        sentAt: now, wording: wording))
             case .alreadyRecorded(let outcome):
-                await sendRecorded(p.requestId, outcome)
+                await sendRecorded(p.requestId, outcome, wording)
             case .notStarted(.requestIdReused):
-                await answerReused(p.requestId)
+                await answerReused(p.requestId, wording)
             case .notStarted(.blocked(.ledgerUnreadable)):
-                await answerUnknown(p.requestId, Self.ledgerUnreadableMessage)
+                await answerUnknown(p.requestId, wording.ledgerUnreadableOnRemote)
             case .notStarted(let refusal):
-                await refused(p.requestId, Self.message(refusal))
+                await refused(p.requestId, Self.message(refusal, wording))
             }
         }
         await refreshStatus()
@@ -394,9 +544,9 @@ public actor RemoteHost {
     /// in, so "not delivered", a refusal on record or a "Remote bolus refused" would each tell the user
     /// otherwise; and its own outcome isn't this request's, so "Delivered" would hide that this one wasn't
     /// sent. The watch is told the outcome is unknown, with what to check. Nothing is recorded.
-    private func answerReused(_ id: String) async {
+    private func answerReused(_ id: String, _ wording: PumpWording) async {
         hostLog.error("watch request id reused for another dose")
-        await answerUnknown(id, Self.reusedIdMessage)
+        await answerUnknown(id, wording.requestIdReusedOnRemote)
     }
 
     /// "Outcome unknown", with what to check: the phone can't say whether this ID's dose went in. Nothing
@@ -408,16 +558,16 @@ public actor RemoteHost {
                 message: message, sentAt: now))
     }
 
-    private func sendEntry(_ entry: RemoteBolusLedger.Entry) async {
+    private func sendEntry(_ entry: RemoteBolusLedger.Entry, _ wording: PumpWording) async {
         await sendOutcome(
             BolusOutcomePayload(
                 requestId: entry.key.requestId, outcome: entry.outcome, requestedUnits: entry.request.totalUnits,
-                sentAt: now))
+                sentAt: now, wording: wording))
     }
 
     private func answerDuplicate(_ id: String, _ current: OutcomeToken) async {
         if let entry = await services.ledgerEntry(.init(peerId: peerId, requestId: id)) {
-            await sendRecorded(id, entry.outcome)
+            await sendRecorded(id, entry.outcome, await wording())
         } else {
             await sendOutcome(
                 BolusOutcomePayload(
@@ -432,7 +582,7 @@ public actor RemoteHost {
     /// as too old anyway.
     private func resendOutcome(_ id: String) async {
         if let entry = await services.ledgerEntry(.init(peerId: peerId, requestId: id)) {
-            await sendRecorded(id, entry.outcome)
+            await sendRecorded(id, entry.outcome, await wording())
         } else if let current = boluses[id] {
             await sendOutcome(
                 BolusOutcomePayload(
@@ -454,15 +604,16 @@ public actor RemoteHost {
         let ledgerUnreadable = await services.bolusBlock() == .ledgerUnreadable
         let entry = await services.ledgerEntry(key(id))
         let refusal = entry == nil ? await services.ledgerRefusal(key(id)) : nil
+        let wording = await wording()
         guard unreadableClaims[id] == claim else { return }
         unreadableClaims[id] = nil
         defer { boluses[id] = nil }
         if let entry {
-            await sendEntry(entry)
+            await sendEntry(entry, wording)
         } else if let refusal {
             await sendRefusal(id, refusal)
         } else if ledgerUnreadable {
-            await answerUnknown(id, Self.ledgerUnreadableMessage)
+            await answerUnknown(id, wording.ledgerUnreadableOnRemote)
         } else {
             await refused(id, "The phone couldn't read this request. Nothing was delivered — update the watch app.")
         }
@@ -489,11 +640,12 @@ public actor RemoteHost {
         await sendRefusal(id, refusal.reason, confirm: refusal.confirmations ?? [])
     }
 
-    private func sendRecorded(_ id: String, _ outcome: BolusOutcome) async {
+    private func sendRecorded(_ id: String, _ outcome: BolusOutcome, _ wording: PumpWording) async {
         let entry = await services.ledgerEntry(.init(peerId: peerId, requestId: id))
         await sendOutcome(
-            BolusOutcomePayload(requestId: id, outcome: outcome, requestedUnits: entry?.request.totalUnits, sentAt: now)
-        )
+            BolusOutcomePayload(
+                requestId: id, outcome: outcome, requestedUnits: entry?.request.totalUnits, sentAt: now,
+                wording: wording))
     }
 
     private func sendOutcome(_ payload: BolusOutcomePayload) async {
@@ -503,15 +655,15 @@ public actor RemoteHost {
         await submit(.sendResult(.bolusOutcome(payload)))
     }
 
-    private func cancel() async {
-        defer { cancelling = false }
-        var retries = cancelRetries
-        // The bolus this cancel is for is the one its first try named: every retry, and a pass for a tap made
-        // meanwhile, goes only to it. With two boluses running, a retry after the first one ended would otherwise
-        // stop the other, unasked.
+    private func cancel(first: CancelAsk) async {
+        // The bolus a pass is for is the one its first try named: every retry, and a press for whatever runs
+        // made meanwhile, goes only to it. With two boluses running, a retry or a repeated press after the first
+        // one ended would otherwise stop the other, unasked. An ask for a bolus by ID, or for a start, goes next,
+        // with its own retries.
         var target: Int?
-        repeat {
-            cancelAgain = false
+        if case .bolus(let id) = first { target = id }
+        while true {
+            var retries = cancelRetries
             var attempt = await services.cancelBolus(onlyIf: target)
             target = attempt.bolusId ?? target
             // No definite answer, or no pump to ask: a bolus may still be going in, so it's asked again.
@@ -521,7 +673,18 @@ public actor RemoteHost {
                 attempt = await services.cancelBolus(onlyIf: target)
                 target = attempt.bolusId ?? target
             }
-        } while cancelAgain
+            guard !cancelAsks.isEmpty else { break }
+            switch cancelAsks.removeFirst() {
+            case .whateverRuns: break
+            case .bolus(let id): target = id
+            case .starting: target = nil
+            }
+        }
+        // Ended before the refresh's wait, so a press made during it starts a pass rather than join this one.
+        cancelling = false
+        let acted = passCancels
+        passCancels = []
+        for id in acted { cancelActed(id) }
         await refreshStatus()
     }
 
@@ -563,6 +726,90 @@ public actor RemoteHost {
         await refreshStatus()
     }
 
+    // MARK: An unknown outcome, on a pump with no screen
+
+    /// Reads the pump for the review and answers with it, or with why there's none. The review is kept with
+    /// what it showed, for the clear that names it.
+    private func review(_ p: ReviewUnknownPayload) async {
+        defer { reviewing.remove(p.requestId) }
+        let (pump, _) = await services.pump()
+        var read: (answer: UnknownReviewPayload.Answer, review: UnknownOutcomeReview?) = (.none(.nothingToReview), nil)
+        if pump.capabilities.unknownOutcome != .pumpRecordsThenClearInApp {
+            read = (.none(.checkOnPump), nil)
+        } else if case .unknownOutcome? = await services.bolusBlock() {
+            read = await readReview()
+        }
+        let payload = UnknownReviewPayload(requestId: p.requestId, answer: read.answer, sentAt: wireEpoch(now))
+        reviews.append((p.requestId, payload, read.review))
+        if reviews.count > Self.maxReviews { reviews.removeFirst() }
+        await submit(.sendResult(.unknownReview(payload)))
+    }
+
+    /// The pump read for a review, and what it shows the watch; no review to keep when it can't be shown whole.
+    private func readReview() async -> (answer: UnknownReviewPayload.Answer, review: UnknownOutcomeReview?) {
+        guard let read = await services.reviewUnknownOutcomes() else { return (.none(.pumpNotRead), nil) }
+        // The pump may still be delivering one of them: nothing is cleared, and the watch offers its Cancel.
+        guard !read.stillRunning else { return (.none(.bolusRunning), nil) }
+        guard read.outcomes.count <= WireLimits.maxReviewOutcomes else { return (.none(.reviewOnPhone), nil) }
+        guard let shown = Self.reviewWire(read) else { return (.none(.pumpNotRead), nil) }
+        return (.review(shown), read)
+    }
+
+    /// Clears the outcomes the named review showed, beside its read, as the phone's own review clears them.
+    /// Never from a watch that may not bolus (read-only, bolusing off, or a pump it doesn't bolus), and never
+    /// on a pump with its own screen, where the outcome is checked on the pump.
+    private func clear(_ p: ClearUnknownPayload) async {
+        defer { clearing.remove(p.requestId) }
+        let (pump, _) = await services.pump()
+        let allowed =
+            AccessPolicy.evaluate(.deliverBolus, surface: .garmin, context: settings.access).allowed
+            && pump.capabilities.offersRemoteBolus && pump.capabilities.unknownOutcome == .pumpRecordsThenClearInApp
+        let result: ClearUnknownResultToken
+        if !allowed {
+            result = .refused
+        } else if let review = reviews.first(where: { $0.requestId == p.reviewId })?.review {
+            result = await services.clearUnknownOutcomes(review) ? .cleared : .stale
+        } else {
+            result = .stale
+        }
+        let payload = ClearUnknownResultPayload(requestId: p.requestId, result: result, sentAt: wireEpoch(now))
+        clears.append((p.requestId, payload))
+        if clears.count > Self.maxReviews { clears.removeFirst() }
+        await submit(.sendResult(.clearUnknownResult(payload)))
+        await refreshStatus()
+    }
+
+    /// The review as the watch is sent it; `nil` when a value can't go on the wire, so it's never shown short.
+    static func reviewWire(_ review: UnknownOutcomeReview) -> UnknownReviewPayload.Review? {
+        var outcomes: [UnknownReviewPayload.Outcome] = []
+        for entry in review.outcomes {
+            guard let units = milliunits(entry.request.totalUnits),
+                let at = epoch(UnknownOutcomeReview.unknownSince(entry))
+            else { return nil }
+            outcomes.append(.init(requestedMilliunits: units, at: at))
+        }
+        var last: UnknownReviewPayload.PumpBolus?
+        if let bolus = review.pump.lastBolus {
+            // A finished bolus whose amount wasn't read is no review: a zero beside Clear would be false.
+            guard let requested = milliunits(bolus.programmedUnits),
+                let delivered = bolus.deliveredUnits.flatMap(milliunits), let at = epoch(bolus.startDate)
+            else { return nil }
+            last = .init(requestedMilliunits: requested, deliveredMilliunits: delivered, at: at)
+        }
+        var later: UnknownReviewPayload.PumpBolus?
+        if let part = review.pump.lastExtendedBolus {
+            guard let requested = milliunits(part.programmedUnits),
+                let delivered = part.deliveredUnits.flatMap(milliunits), let at = epoch(part.endDate)
+            else { return nil }
+            later = .init(requestedMilliunits: requested, deliveredMilliunits: delivered, at: at)
+        }
+        guard !outcomes.isEmpty, let iob = milliunits(review.pump.insulinOnBoardUnits),
+            let readAt = epoch(review.pump.readAt)
+        else { return nil }
+        return .init(
+            readAt: readAt, outcomes: outcomes, lastBolus: last, lastExtended: later, insulinOnBoardMilliunits: iob)
+    }
+
     private func sendHistory() async {
         let readings = await services.glucoseHistory(since: now.addingTimeInterval(-Self.historySpan))
         let points = readings.compactMap { r in epoch(r.date).map { HistoryPayload.Point(at: $0, mgdl: r.mgdl) } }
@@ -582,13 +829,15 @@ public actor RemoteHost {
         let block = await services.bolusBlock()
         let autoCorrection = await services.lastAutoCorrection()
         let historyBolus = await services.lastHistoryBolus()
+        let extended = await services.extendedInFlight()
         // A refresh that started later has already sent a newer snapshot.
         guard ticket == statusTicket else { return }
         let status = StatusComposer.compose(
             StatusInputs(
                 pump: pump, glucoseProvenance: provenance, access: settings.access, bolusBlock: block, alerts: alerts,
                 lastAutoCorrection: autoCorrection, historyBolus: historyBolus, configRevision: config.revision,
-                remoteSizeLimitUnits: settings.remoteSizeLimitUnits, now: now, missedMealPrefill: missedMealPrefill))
+                remoteSizeLimitUnits: settings.remoteSizeLimitUnits, now: now, missedMealPrefill: missedMealPrefill,
+                extendedInFlight: extended, watchHandlesNoScreenPump: watchHandlesNoScreenPump))
         // Nothing the watch would see changed: leave the one already queued or delivered.
         var unchanged = status
         unchanged.sentAt = lastStatus?.sentAt ?? status.sentAt
@@ -598,6 +847,16 @@ public actor RemoteHost {
     }
 
     private var now: Date { clock() }
+
+    /// The words for the connected pump, so a pump with no screen is never sent to its screen.
+    private func wording() async -> PumpWording { PumpWording(await services.pump().0.capabilities) }
+
+    /// A save that fails still lets the cancel go: only a copy arriving after a relaunch would be acted on again.
+    private func saveHandledCancels() {
+        do { try cancelStore?.save(handledCancels.filter { !unactedCancels.contains($0) }) } catch {
+            hostLog.error("watch cancels not saved: \(String(describing: error), privacy: .public)")
+        }
+    }
 
     /// A save that fails still lets the answer go: it's true, and only a copy arriving after a relaunch would
     /// be judged again.
@@ -616,20 +875,21 @@ public actor RemoteHost {
 
     /// For tests: how long a cancel waits before it's tried again.
     func setCancelRetryDelay(_ delay: Duration) { cancelRetryDelay = delay }
+    func setCancelRetries(_ retries: Int) { cancelRetries = retries }
 
     public static let cancelledMessage = "Cancelled before it started. Nothing was delivered."
-    /// A reused request ID whose entry can't be read: it may have delivered, so never "nothing was".
-    /// A request while the bolus record can't be read: its ID may be one whose dose went in.
+    /// A request while the bolus record can't be read: its ID may be one whose dose went in. For a pump with
+    /// its own screen; the host words it for the pump connected.
     public static let ledgerUnreadableMessage = PumpWording.ownScreen.ledgerUnreadableOnRemote
     /// A request under an ID already used for another dose: that one may have gone in, and this one wasn't sent.
     public static let reusedIdMessage = PumpWording.ownScreen.requestIdReusedOnRemote
 
-    /// The session's refusal in the words a remote shows.
-    public static func message(_ refusal: DeliveryRefusal) -> String {
+    /// The session's refusal in the words a remote shows, `wording`'s for the pump.
+    public static func message(_ refusal: DeliveryRefusal, _ wording: PumpWording = .ownScreen) -> String {
         switch refusal {
         case .notConnected: return "Pump not connected."
         case .pumpNotTrusted: return PumpWording.notThePairedPump() + "."
-        case .blocked(let block): return block.userMessage
+        case .blocked(let block): return block.userMessage(wording)
         case .requestIdReused: return DoseRefusal.requestIdReused.userMessage
         case .notRecorded: return "The phone couldn't record the bolus, so it wasn't started."
         case .invalidDose: return DoseRefusal.invalidAmount.userMessage
@@ -639,8 +899,12 @@ public actor RemoteHost {
 }
 
 extension BolusOutcomePayload {
-    fileprivate init(requestId: String, outcome: BolusOutcome, requestedUnits: Double?, sentAt: Date) {
-        self.init(requestId: requestId, outcome: outcome, requestedUnits: requestedUnits, sentAt: wireEpoch(sentAt))
+    fileprivate init(
+        requestId: String, outcome: BolusOutcome, requestedUnits: Double?, sentAt: Date, wording: PumpWording
+    ) {
+        self.init(
+            requestId: requestId, outcome: outcome, requestedUnits: requestedUnits, sentAt: wireEpoch(sentAt),
+            wording: wording)
     }
 
     fileprivate static func notDelivered(

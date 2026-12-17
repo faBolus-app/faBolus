@@ -1,0 +1,37 @@
+{
+  "kind": "status",
+  "payload": {
+    "alerts": [],
+    "bolus": {
+      "active": {
+        "extended": {
+          "durationSec": 7200,
+          "laterMU": 2000
+        },
+        "requestedMU": 4000,
+        "startedAt": 1793532600
+      },
+      "blockReason": "bolusInProgress",
+      "canBolus": false,
+      "extended": {
+        "longestSec": 7200,
+        "stepMU": 50
+      }
+    },
+    "configRevision": "81cee7f84ea2a9d1",
+    "glucose": {
+      "at": 1793534320,
+      "backup": false,
+      "caution": "notreported",
+      "mgdl": 142
+    },
+    "iob": {
+      "at": 1793534380,
+      "mU": 3100
+    },
+    "pumpLink": "connected",
+    "pumpScreen": false,
+    "sentAt": 1793534400
+  },
+  "version": 2
+}

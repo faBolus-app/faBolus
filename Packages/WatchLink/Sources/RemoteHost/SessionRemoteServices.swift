@@ -31,19 +31,28 @@ public struct SessionRemoteServices: RemoteHostServices {
     let backupGlucose: @Sendable () async -> GlucoseSourceState?
     let history: @Sendable (Date) async -> [faBolusCore.GlucoseReading]
     let historyBolus: @Sendable () async -> RecordedBolus?
+    let reviewUnknown: @Sendable () async -> UnknownOutcomeReview?
+    let clearUnknown: @Sendable (UnknownOutcomeReview) async -> Bool
     let clock: @Sendable () -> Date
 
     /// - Parameters:
     ///   - backupGlucose: the selected backup source's state, or `nil` when there is none.
     ///   - history: glucose since a time, oldest first (the app's `GlucoseHistoryStore`).
     ///   - historyBolus: the newest bolus of the pump's history the app holds.
+    ///   - reviewUnknown, clearUnknown: the app's review of the unknown outcomes on a pump with no screen, and
+    ///     its clear (`AppModel.reviewUnknownOutcomes`, `clearUnknownOutcomesInApp`), so the watch reviews and
+    ///     clears by the same rules as the phone's banner. Without them the watch can't clear.
     public init(
         session: PumpSession, ledger: DurableBolusLedger, alerts: AlertCoordinator, peerId: String = "garmin",
         backupGlucose: @escaping @Sendable () async -> GlucoseSourceState?,
         history: @escaping @Sendable (Date) async -> [faBolusCore.GlucoseReading],
         historyBolus: @escaping @Sendable () async -> RecordedBolus? = { nil },
+        reviewUnknown: @escaping @Sendable () async -> UnknownOutcomeReview? = { nil },
+        clearUnknown: @escaping @Sendable (UnknownOutcomeReview) async -> Bool = { _ in false },
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
+        self.reviewUnknown = reviewUnknown
+        self.clearUnknown = clearUnknown
         self.session = session
         self.ledger = ledger
         self.alerts = alerts
@@ -95,6 +104,20 @@ public struct SessionRemoteServices: RemoteHostServices {
     }
 
     public func lastHistoryBolus() async -> RecordedBolus? { await historyBolus() }
+
+    /// The newest bolus in flight that is an extended one.
+    public func extendedInFlight() async -> RemoteBolusLedger.Entry? {
+        await ledger.ledger.allEntries.last {
+            guard $0.outcome.isInFlight, case .extended = $0.request.shape else { return false }
+            return true
+        }
+    }
+
+    public func extendedBolusMayBeRunning() async -> Bool { await session.extendedBolusMayBeRunning() }
+
+    public func reviewUnknownOutcomes() async -> UnknownOutcomeReview? { await reviewUnknown() }
+
+    public func clearUnknownOutcomes(_ review: UnknownOutcomeReview) async -> Bool { await clearUnknown(review) }
 
     public func ledgerRefusal(_ key: RemoteBolusLedger.Key) async -> RemoteBolusLedger.RemoteRefusal? {
         await ledger.ledger.remoteRefusal(key)
