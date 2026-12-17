@@ -29,9 +29,16 @@ public struct PersonalProfile: Sendable, Hashable, Codable, Identifiable {
     public var id: Int { profileID }
     public var isActive: Bool { slot == 0 }
 
+    /// A segment with the index the pump knows it by.
+    public struct IndexedSegment: Sendable, Hashable, Identifiable {
+        public let index: Int
+        public let segment: InsulinDeliveryProfile.Segment
+        public var id: Int { index }
+    }
+
     /// The segments by start time, as the screens list them, each with the index the pump knows it by.
-    public var segmentsByStart: [(index: Int, segment: InsulinDeliveryProfile.Segment)] {
-        segments.enumerated().map { (index: $0.offset, segment: $0.element) }
+    public var segmentsByStart: [IndexedSegment] {
+        segments.enumerated().map { IndexedSegment(index: $0.offset, segment: $0.element) }
             .sorted { $0.segment.startMinute < $1.segment.startMinute }
     }
 

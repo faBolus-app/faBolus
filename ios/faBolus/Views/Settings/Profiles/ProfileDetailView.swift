@@ -81,7 +81,7 @@ struct ProfileDetailView: View {
 
     private func segmentsSection(_ profile: PersonalProfile) -> some View {
         Section {
-            ForEach(profile.segmentsByStart, id: \.index) { entry in
+            ForEach(profile.segmentsByStart) { entry in
                 NavigationLink {
                     ProfileSegmentView(model: model, profileID: profile.profileID, index: entry.index) {
                         message = $0

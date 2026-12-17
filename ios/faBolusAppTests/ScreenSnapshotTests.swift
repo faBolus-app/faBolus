@@ -637,7 +637,8 @@ import faBolusCore
                 ScriptedProfile(
                     segments: [
                         ScriptedProfile.Segment(startMinute: 0),
-                        ScriptedProfile.Segment(startMinute: 6 * 60, basalMilliunitsPerHour: 1_150, carbRatioMilli: 8_500)
+                        ScriptedProfile.Segment(
+                            startMinute: 6 * 60, basalMilliunitsPerHour: 1_150, carbRatioMilli: 8_500)
                     ]),
                 ScriptedProfile(id: 2, name: "Weekend", insulinDurationMinutes: 240)
             ]
