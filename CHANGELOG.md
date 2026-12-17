@@ -13,7 +13,7 @@ experimental and demonstration use.
 - Managing a pump with no screen of its own, built against the simulated Mobi (a Mobi stays off in this build).
   Closing a malfunction's full-screen message sends the pump its acknowledgement, as Tandem's Mobi app does; the
   Alerts tab shows whether the pump took it and offers it again until it has. Unpairing tells the pump to forget
-  the phone before faBolus forgets the pump, whatever it answers. Settings → Pump has Play Sound, which makes the
+  the phone before faBolus forgets the pump, whatever it answers. Settings → Pump has "Beep the pump", which makes the
   pump beep and vibrate so you can find it, locked for 10 seconds after each press. A t:slim gets none of these.
 
 - A bolus on a pump with no screen of its own, built against the simulated Mobi (a Mobi stays off in this

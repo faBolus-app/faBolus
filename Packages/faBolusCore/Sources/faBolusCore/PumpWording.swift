@@ -355,23 +355,23 @@ public struct PumpWording: Sendable, Hashable {
     }
 
     /// The button that forgets the pump. A pump with no screen is told to unpair first, as Tandem's Mobi app
-    /// does, and asked about twice, in its words.
-    public var forgetButton: String { pick("Forget this pump", phone: "Unpair pump") }
+    /// does, and asked about twice, as it is there (in faBolus's own words).
+    public var forgetButton: String { pick("Forget this pump", phone: "Unpair this pump") }
 
     /// The question before forgetting `name` (the pump's advertised name, when known).
     public func forgetTitle(name: String?) -> String {
-        pick("Forget this pump?", phone: "Unpair \(name ?? "this pump")?")
+        pick("Forget this pump?", phone: "Unpair \(name ?? "the pump") from this phone?")
     }
 
     /// The button that answers it.
-    public var forgetConfirm: String { pick("Forget pump", phone: "Unpair") }
+    public var forgetConfirm: String { pick("Forget pump", phone: "Unpair it") }
 
     /// What forgetting does, before `pairingAgain`.
     public var forgetBody: String {
         pick(
             "faBolus disconnects and removes the pairing and the logbook.",
-            phone: "The pump will continue to operate as programmed. Therapy settings cannot be changed until your "
-                + "pump is paired again. faBolus removes the pairing and the logbook.")
+            phone: "The pump keeps delivering insulin with the settings it has now, but nothing can change them "
+                + "until it's paired again. faBolus removes the pairing and the logbook.")
     }
 
     /// Why a pump with no screen isn't unpaired while a bolus is in flight: only this app can stop it.
@@ -385,9 +385,9 @@ public struct PumpWording: Sendable, Hashable {
         ownScreen
             ? nil
             : (
-                "Are you sure?",
-                "You will not be able to control the pump from this device until the pump and app are paired again.",
-                "Yes, Unpair"
+                "Really unpair?",
+                "This phone can't control the pump again until you pair them once more.",
+                "Unpair now"
             )
     }
 
