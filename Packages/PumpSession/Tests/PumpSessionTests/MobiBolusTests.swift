@@ -178,6 +178,12 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         #expect(
             verdict(one, current(active: false, id: 0), last(id: 100, requested: 2000), 1000, false) != .delivered(1))
         #expect(verdict(one, current(active: false, id: 0), last(id: 99), 1000, false) == .neverStarted)
+        // A record naming an extended bolus whose later part ran is its now part, which a bolus all now during the
+        // later part may not have replaced: it doesn't say this one never started.
+        #expect(
+            PumpSession.pumpRecordsVerdict(
+                for: one, current: current(active: false, id: 0), last: last(id: 99), notBefore: 1000,
+                acceptedAt: 1100, logRestarted: false, laterPartBolusIds: [99]) == .undecided)
         // Wrapping: 65535 comes before 1.
         let wrapped = try entry(.now(units: 1), bolusId: 1)
         #expect(verdict(wrapped, current(active: false, id: 0), last(id: 65535), 1000, false) == .neverStarted)

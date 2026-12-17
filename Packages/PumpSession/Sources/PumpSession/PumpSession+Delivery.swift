@@ -378,7 +378,8 @@ extension PumpSession {
             || queue.contains {
                 $0.priority == .delivery
                     && ((!laterPart && $0.message is CurrentBolusStatusRequest)
-                        || $0.message is ExtendedBolusStatusRequest)
+                        // Another bolus's later-part poll isn't this bolus's: only an extended bolus reads it.
+                        || (bolus.extended != nil && $0.message is ExtendedBolusStatusRequest))
             }
     }
 
@@ -631,10 +632,9 @@ extension PumpSession {
     }
 
     private func runCancel(onlyIf expected: Int?, naming named: inout Int?) async -> CancelResult {
-        // A cancel naming an extended bolus's later part goes to it, whatever bolus all now starts alongside.
-        let namesLaterPart = expected != nil && expected == trackedLater?.bolusId
-        if !namesLaterPart, var d = delivery, !d.initiateQueued {
-            if let expected, d.bolusId != expected { return .noBolus }
+        // A delivery not yet at InitiateBolus is stopped here only when the cancel is for it: one naming another
+        // bolus (an extended bolus's later part, followed or not) goes on to the pump for that bolus.
+        if var d = delivery, !d.initiateQueued, expected == nil || expected == d.bolusId {
             d.cancelRequested = true
             delivery = d
             return .stoppedBeforeStart
@@ -664,12 +664,15 @@ extension PumpSession {
             if case .reply(let reply) = result, let status = reply.message as? CurrentBolusStatusResponse {
                 if status.isActive, expected == nil || expected == status.bolusId {
                     bolusId = status.bolusId
-                } else if let extended = await runningExtendedBolus(), expected == nil || expected == extended {
-                    // An extended bolus's later part, which the bolus status doesn't name: no longer followed
-                    // after a drop, and on a pump with no screen nothing else can stop it.
-                    bolusId = extended
                 } else {
-                    return .noBolus
+                    // An extended bolus's later part, which the bolus status doesn't name: no longer followed
+                    // after a drop, and on a pump with no screen nothing else can stop it. "No bolus" only on the
+                    // pump's answer; an extended status it couldn't give says nothing.
+                    switch await runningExtendedBolus() {
+                    case .running(let extended) where expected == nil || expected == extended: bolusId = extended
+                    case .running, .none: return .noBolus
+                    case .unread: return .unconfirmed
+                    }
                 }
                 confirmedActive = true
             } else {
@@ -706,17 +709,28 @@ extension PumpSession {
         }
     }
 
-    /// The bolus whose extended later part the pump reports running, on a pump that takes extended boluses;
-    /// `nil` otherwise or when it can't say. Whatever its own times say: a cancel is never gated, the pump acts
+    /// The bolus whose extended later part the pump reports running, on a pump that takes extended boluses, told
+    /// apart from a pump that answered none and a read that got no answer. Whatever its own times say: a cancel is never gated, the pump acts
     /// only on a bolus it is running, and a status the reconcile no longer believes still keeps the in-app clear
     /// refused, so the cancel is the user's way out of it.
-    private func runningExtendedBolus() async -> Int? {
-        guard connectionCapabilities?.supportsExtendedBolus == true,
-            case .reply(let reply) = await exchange(ExtendedBolusStatusRequest(), priority: .cancel),
-            let status = reply.message as? ExtendedBolusStatusResponse, status.bolusId > 0,
-            Self.extendedRunning(status, bolusId: status.bolusId)
-        else { return nil }
-        return status.bolusId
+    private func runningExtendedBolus() async -> ExtendedRead {
+        guard connectionCapabilities?.supportsExtendedBolus == true else { return .none }
+        guard case .reply(let reply) = await exchange(ExtendedBolusStatusRequest(), priority: .cancel),
+            let status = reply.message as? ExtendedBolusStatusResponse,
+            status.cargo.count >= ExtendedBolusStatusResponse.props.size
+        else { return .unread }
+        guard status.bolusId > 0, Self.extendedRunning(status, bolusId: status.bolusId) else { return .none }
+        return .running(status.bolusId)
+    }
+
+    /// What a cancel's ExtendedBolusStatus read said.
+    enum ExtendedRead {
+        /// This bolus's later part runs.
+        case running(Int)
+        /// The pump answered that none runs, or it takes no extended bolus.
+        case none
+        /// No answer, or not one: it may still run.
+        case unread
     }
 
     // MARK: - Unsaved outcomes

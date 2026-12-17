@@ -133,6 +133,56 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         #expect(rig.pump.activeExtended == nil)
     }
 
+    /// A cancel naming the extended bolus reaches it while a bolus all now is still starting, even once the later
+    /// part has left the session's following (given up as unknown while it may still run): it asks the pump, which
+    /// names the later part, and stops it, rather than answering "no bolus" for the bolus that is starting.
+    @Test func aCancelNamingTheExtendedBolusReachesItWhileABolusAllNowStarts() async throws {
+        var configuration = PumpSession.Configuration()
+        // Silence (one and a half deadlines) then comes before a held request's own deadline ends.
+        configuration.requestDeadline = 40
+        let rig = Rig(model: .mobi, configure: { $0.unsupportedReads = [] }, configuration: configuration)
+        await rig.startHeld()
+        #expect(await rig.session.deliver(extended(now: 3, later: 2, over: 1800)) == .started(ext, .delivering))
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 3000) + 60, step: 1)
+        #expect(await rig.session.ledger.ledger.laterParts.map(\.key) == [ext])
+        let extendedId = try #require(await rig.session.ledger.ledger.entry(ext)?.bolusId)
+
+        // The bolus all now's permission goes unanswered and holds the wire; the later part's poll waits behind it
+        // until the later part is given up as unknown.
+        rig.pump.answers[MessageKey(BolusPermissionRequest.self)] = .silent
+        let session = rig.session
+        let delivery = Task { await session.deliver(composed(1.0, id: "now")) }
+        for _ in 0..<80 where await outcome(rig, ext)?.isUnknown != true {
+            await rig.run(for: 0.5, step: 0.5)
+            await rig.settle()
+        }
+        #expect(await outcome(rig, ext)?.isUnknown == true)
+        #expect(rig.pump.arrivals(of: InitiateBolusRequest.self).count == 1)
+        #expect(rig.pump.activeExtended != nil)
+
+        let cancel = Task { await session.cancelBolus(onlyIf: extendedId) }
+        await rig.run(for: 60, step: 1)
+        let result = await rig.value(of: cancel)
+        #expect(result?.result == .cancelled && result?.bolusId == extendedId)
+        #expect(rig.pump.activeExtended == nil)
+        _ = await rig.value(of: delivery)
+    }
+
+    /// A cancel whose extended-status read gets no answer doesn't say no bolus runs: the later part may.
+    @Test func aCancelWhoseExtendedReadFailsIsUnconfirmed() async throws {
+        let rig = await rigInTheLaterPart()
+        rig.transport.drop()
+        await rig.run(for: 5, step: 1)
+        await rig.untilConnected(limit: 30)
+        #expect(await outcome(rig, ext)?.isUnknown == true)
+        rig.pump.answers[MessageKey(ExtendedBolusStatusRequest.self)] = .silent
+        let session = rig.session
+        let cancel = Task { await session.cancelBolus() }
+        await rig.run(for: 90, step: 1)
+        #expect(await rig.value(of: cancel) == .unconfirmed)
+        #expect(rig.pump.activeExtended != nil)
+    }
+
     /// An old tap naming a bolus that has ended stops nothing, even with another bolus running.
     @Test func aCancelNamingAnEndedBolusSendsNothing() async throws {
         let rig = await rigInTheLaterPart()

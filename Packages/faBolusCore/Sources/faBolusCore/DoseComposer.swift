@@ -113,11 +113,17 @@ public struct CalculatorInputs: Sendable, Equatable {
         return max(reading, reported)
     }
 
-    /// When the oldest reading behind `calculatorInsulinOnBoardUnits` was received. `nil` with no IOB reading.
+    /// When the reading that gave `calculatorInsulinOnBoardUnits` was received: the IOB reading's, or the
+    /// calculator reply's when the two disagree and it is the larger (of two equal, the newer). `nil` with no IOB
+    /// reading.
     public var calculatorInsulinOnBoardReadAt: Date? {
         guard let reading = insulinOnBoard else { return nil }
-        guard insulinOnBoardReadingsDisagree, let settings else { return reading.receivedAt }
-        return min(reading.receivedAt, settings.receivedAt)
+        guard insulinOnBoardReadingsDisagree, let settings, let reported = settings.value.insulinOnBoardUnits else {
+            return reading.receivedAt
+        }
+        if reported > reading.value { return settings.receivedAt }
+        if reported < reading.value { return reading.receivedAt }
+        return max(reading.receivedAt, settings.receivedAt)
     }
 
     public var isVerified: Bool { settingsVerified && insulinOnBoardVerified }
@@ -304,7 +310,7 @@ public struct ComposedDose: Sendable, Equatable {
     /// food share, never a correction (`composePhone`). `nil` for a dose not composed on the phone, which isn't
     /// offered one.
     public var extendableFoodUnits: Double? = nil
-    /// When the oldest pump reading behind `calculatorIOBUnits` was received, by the phone's clock. The session
+    /// When the pump reading that gave `calculatorIOBUnits` was received, by the phone's clock. The session
     /// uses it to allow for what a running extended bolus has delivered since. `nil` when not known.
     public var calculatorIOBReadAt: Date? = nil
 

@@ -112,6 +112,8 @@ struct DashboardBanners: View {
     @State private var cancelTaps = 0
     /// The bolus the last cancel tap named, when it named one.
     @State private var cancellingBolusId: Int?
+    /// The bolus the last cancel went to, as the session named it.
+    @State private var cancelTarget: Int?
     @State private var confirmingOnPump = false
     /// The unknown outcomes on record when "I checked the pump" was tapped: only these are confirmed.
     @State private var shownOutcomes: [RemoteBolusLedger.Key] = []
@@ -226,8 +228,10 @@ struct DashboardBanners: View {
                         bolusId: bolus.bolusId)
                 }
             } else if bolusInProgress {
-                // While the cancel waits for the pump's answer the button says so; pressing it sends again.
-                cancelButton(cancelInHand ? "Cancelling…" : "Cancel bolus", bolusId: nil)
+                // While the cancel waits for the pump's answer the button says so; pressing it sends again. With one
+                // bolus on record that may still run, it goes to that bolus only, named when it is an extended one.
+                let sole = model.cancellableBoluses.count == 1 ? model.cancellableBoluses.first : nil
+                cancelButton(cancelInHand ? "Cancelling…" : Self.soleCancelTitle(sole), bolusId: sole?.bolusId)
             }
             if let cancelMessage { Text(cancelMessage).font(.footnote).foregroundStyle(.secondary) }
             PumpAlertsList(model: model)
@@ -287,21 +291,27 @@ struct DashboardBanners: View {
 
     private var bolusInProgress: Bool { model.offersBolusCancel }
 
-    /// A cancel button: `bolusId` names the one bolus it stops, or `nil` for the bolus in progress.
+    /// The single cancel's title: an extended bolus by name, anything else as before.
+    static func soleCancelTitle(_ sole: AppModel.CancellableBolus?) -> String {
+        guard let sole, case .extended = sole.shape else { return "Cancel bolus" }
+        return sole.cancelLabel
+    }
+
+    /// A cancel button: `bolusId` names the one bolus it stops, or `nil` for the bolus in progress. A tap that
+    /// names none while an earlier tap's cancel is still in hand goes to the bolus that one named, so a second
+    /// press never stops another bolus.
     private func cancelButton(_ title: String, bolusId: Int?) -> some View {
         Button(role: .destructive) {
             cancelTaps += 1
             let tap = cancelTaps
-            cancellingBolusId = bolusId
+            let target = bolusId ?? (cancelInHand ? cancelTarget : nil)
+            cancellingBolusId = target
             cancelMessage = PumpMessages.cancelSent
             Task {
-                let text =
-                    if let bolusId {
-                        PumpMessages.text(await model.cancelBolus(bolusId: bolusId), wording: model.pumpWording)
-                    } else {
-                        PumpMessages.text(await model.cancelBolus(), wording: model.pumpWording)
-                    }
-                if tap == cancelTaps { cancelMessage = text }
+                let attempt = await model.cancelBolus(onlyIf: target)
+                guard tap == cancelTaps else { return }
+                cancelTarget = attempt.bolusId ?? target
+                cancelMessage = PumpMessages.text(attempt.result, wording: model.pumpWording)
             }
             Task {
                 try? await Task.sleep(for: PumpMessages.cancelSlowAfter)

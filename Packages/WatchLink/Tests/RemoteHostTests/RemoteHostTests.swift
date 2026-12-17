@@ -338,6 +338,20 @@ import faBolusCore
         #expect(await stuck.services.cancels == 4)
     }
 
+    /// A retry goes only to the bolus the first try named, so with two running (a bolus all now during an
+    /// extended bolus's later part) it never stops the other once the first has ended.
+    @Test func cancelRetriesKeepTheFirstTrysBolus() async {
+        let rig = HostRig()
+        await rig.services.set(cancelResults: [.unconfirmed, .unconfirmed, .noBolus])
+        await rig.services.set(cancelNames: 10)
+        await rig.start()
+        await rig.host.setCancelRetryDelay(.milliseconds(10))
+        await rig.receive(fixture: "cancel")
+        try? await Task.sleep(for: .milliseconds(200))
+        await rig.settle()
+        #expect(await rig.services.cancelTargets == [nil, 10, 10])
+    }
+
     /// A cancel that names a request the phone hasn't seen yet refuses it when it arrives, so a copy the
     /// watch was still resending isn't delivered after the user cancelled it.
     @Test func aRequestCancelledBeforeItArrivesIsRefused() async {

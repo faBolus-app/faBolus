@@ -123,7 +123,7 @@ extension AppModel {
 
     /// A cancel that names the bolus it went to, and for a retry, goes only to `expected`
     /// (`PumpSession.cancelBolus(onlyIf:)`).
-    func cancelBolus(onlyIf expected: Int?) async -> (result: CancelResult, bolusId: Int?) {
+    public func cancelBolus(onlyIf expected: Int?) async -> (result: CancelResult, bolusId: Int?) {
         await session.cancelBolus(onlyIf: expected)
     }
 

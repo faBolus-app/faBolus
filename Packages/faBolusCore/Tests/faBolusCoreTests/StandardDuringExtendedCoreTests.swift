@@ -349,4 +349,21 @@ import Testing
         #expect(dose.calculatorIOBUnits != nil)
         #expect(dose.calculatorIOBReadAt == reading.receivedAt)
     }
+
+    @Test func theIOBTimeIsTheReadingThatGaveIt() {
+        // The two readings disagree: the time is the larger one's, which the dose's IOB is.
+        var pump = F.pump()
+        pump.insulinOnBoard = F.observed(0.5, age: 30)
+        pump.bolusCalculator = F.observed(F.settings(reportedIOB: 1.0), age: 2)
+        let calculatorLarger = CalculatorInputs(context: F.context(pump: pump))
+        #expect(calculatorLarger.insulinOnBoardReadingsDisagree)
+        #expect(calculatorLarger.calculatorInsulinOnBoardUnits == 1.0)
+        #expect(calculatorLarger.calculatorInsulinOnBoardReadAt == F.now.addingTimeInterval(-2))
+
+        pump.insulinOnBoard = F.observed(1.0, age: 2)
+        pump.bolusCalculator = F.observed(F.settings(reportedIOB: 0.5), age: 30)
+        let readingLarger = CalculatorInputs(context: F.context(pump: pump))
+        #expect(readingLarger.calculatorInsulinOnBoardUnits == 1.0)
+        #expect(readingLarger.calculatorInsulinOnBoardReadAt == F.now.addingTimeInterval(-2))
+    }
 }

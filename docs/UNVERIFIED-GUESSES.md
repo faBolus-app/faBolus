@@ -851,7 +851,10 @@ more.
 - **Risk:** **dose path.** A pump that refuses the permission or the bolus delivers nothing, and faBolus says
   so. One that doesn't write the standard half when the now part ends leaves no bolus allowed alongside (fails
   closed). One whose IOB leaves out the later part makes the IOB check looser by what the later part delivers
-  between a reading and the check, at most its rate times the reading's age.
+  between a reading and the check, at most its rate times the reading's age. One that keeps the now part's record
+  after a bolus all now ends would read, on a reconnect, as that bolus never having started; so a standard half
+  naming an extended bolus whose later part ran never settles a bolus as never started (`pumpRecordsVerdict`), and
+  history or the in-app review settles it instead.
 - **Verify:** BENCH-MOBI C6 step 3: the reads during both boluses (CurrentBolusStatus, ExtendedBolusStatus,
   LastBolusStatus C at the now part's end and after each bolus), IOB during the later part, and both outcomes.
 
