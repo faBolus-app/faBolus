@@ -121,7 +121,8 @@ import Testing
     @Test func theMealRemindersSummaries() {
         #expect(PumpAlertsCopy.mealSlot(0) == "Pump reminder 1")
         #expect(PumpAlertsCopy.daysText(0b101) == "Mon, Wed")
-        #expect(PumpAlertsCopy.mealSummary(enabled: true, start: "8:00 AM", end: "10:00 AM", days: 0x7F)
-            == "Daily, 8:00 AM–10:00 AM")
+        #expect(
+            PumpAlertsCopy.mealSummary(enabled: true, start: "8:00 AM", end: "10:00 AM", days: 0x7F)
+                == "Daily, 8:00 AM–10:00 AM")
     }
 }
