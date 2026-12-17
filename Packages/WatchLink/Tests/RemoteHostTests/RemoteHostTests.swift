@@ -383,33 +383,23 @@ import faBolusCore
         #expect(await rig.services.cancelTargets == [nil, 10, 10])
     }
 
-    /// A second press made while the first is with the session keeps the first's bolus while that answer isn't
-    /// definite; once it is (the bolus stopped, or already over), the press names none, so it reaches the later
-    /// part a first press left running.
-    @Test func aSecondPressAfterADefiniteAnswerNamesNoBolus() async {
+    /// A press made while a pass is with the session joins it and keeps its bolus, whatever the first's answer:
+    /// a repeat or an impatient second press never stops the other of two running. One after the pass is its own.
+    @Test func aPressDuringAPassKeepsItsBolus() async {
         let rig = HostRig()
         await rig.services.set(cancelDelay: .milliseconds(150))
-        await rig.services.set(cancelResults: [.cancelled, .cancelled])
+        await rig.services.set(cancelResults: [.cancelled, .noBolus, .cancelled])
         await rig.services.set(cancelNames: 10)
         await rig.start()
         await rig.receive(fixture: "cancel")
         await rig.receive(.cancel(CancelPayload(requestId: "cancel-2", bolusRequestId: nil)))
         try? await Task.sleep(for: .milliseconds(500))
         await rig.settle()
-        #expect(await rig.services.cancelTargets == [nil, nil])
-
-        // No definite answer: the press keeps the first's bolus.
-        let unsure = HostRig()
-        await unsure.services.set(cancelDelay: .milliseconds(150))
-        await unsure.services.set(cancelResults: [.unconfirmed, .cancelled])
-        await unsure.services.set(cancelNames: 10)
-        await unsure.start()
-        await unsure.host.setCancelRetries(0)
-        await unsure.receive(fixture: "cancel")
-        await unsure.receive(.cancel(CancelPayload(requestId: "cancel-2", bolusRequestId: nil)))
-        try? await Task.sleep(for: .milliseconds(500))
-        await unsure.settle()
-        #expect(await unsure.services.cancelTargets == [nil, 10])
+        #expect(await rig.services.cancelTargets == [nil, 10])
+        await rig.receive(.cancel(CancelPayload(requestId: "cancel-3", bolusRequestId: nil)))
+        try? await Task.sleep(for: .milliseconds(300))
+        await rig.settle()
+        #expect(await rig.services.cancelTargets == [nil, 10, nil])
     }
 
     /// The cancels acted on are kept across a relaunch: a copy of one the link delivers after it is dropped.
@@ -686,10 +676,8 @@ import faBolusCore
 @MainActor
 @Suite struct RemoteHostReviewTests {
     /// A cancel while the bolus is still being composed has no session bolus to stop; the host stops it
-    /// before the hand-off, and doesn't announce it as a refusal. Nor does it ask the pump to cancel with no
-    /// bolus named: that would stop another bolus, an extended bolus's later part the new one was going beside.
-    /// The compose is slow enough that the cancel reaches it on a loaded machine, and the test waits for the
-    /// answer rather than a fixed time.
+    /// before the hand-off, and doesn't announce it as a refusal. The compose is slow enough that the cancel
+    /// reaches it on a loaded machine, and the test waits for the answer rather than a fixed time.
     @Test func aCancelDuringComposeStopsTheBolus() async {
         let rig = HostRig()
         await rig.services.set(
@@ -705,15 +693,114 @@ import faBolusCore
             await rig.settle()
         }
         #expect(await rig.services.delivered.isEmpty)
-        #expect(await rig.services.cancels == 0)
+        #expect(await rig.services.cancels == 1)
         #expect(rig.transport.outcomes.last?.outcome == .failed)
         #expect(rig.transport.outcomes.last?.message == RemoteHost.cancelledMessage)
         #expect(await rig.services.refusals.isEmpty)
-        // A press after that is a cancel of its own, and goes to the pump.
-        await rig.receive(.cancel(CancelPayload(requestId: "cancel-later", bolusRequestId: nil)))
+    }
+
+    /// Beside an extended bolus, a cancel for a bolus still being composed asks the pump nothing: one naming no
+    /// bolus would stop the later part the new bolus was going beside. A press naming none after that is a
+    /// cancel of its own, and goes to the pump.
+    @Test func besideAnExtendedBolusACancelDuringComposeAsksThePumpNothing() async {
+        let rig = HostRig()
+        await rig.services.set(extended: Self.later)
+        await rig.services.set(
+            decision: .deliver(composed("b1")),
+            delivery: .started(.init(peerId: "garmin", requestId: "b1"), .delivering),
+            delay: .milliseconds(300))
+        await rig.start()
+        rig.transport.handler?(.received(bolus("b1").wire))
+        await rig.settle()
+        await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "b1")))
+        for _ in 0..<300 where !rig.transport.outcomes.contains(where: { $0.outcome == .failed }) {
+            try? await Task.sleep(for: .milliseconds(10))
+            await rig.settle()
+        }
+        #expect(await rig.services.delivered.isEmpty)
+        #expect(await rig.services.cancels == 0)
+        await rig.receive(.cancel(CancelPayload(requestId: "c-2", bolusRequestId: nil)))
         try? await Task.sleep(for: .milliseconds(100))
         await rig.settle()
-        #expect(await rig.services.cancels == 1)
+        #expect(await rig.services.cancelTargets == [nil])
+    }
+
+    /// Beside an extended bolus, a cancel naming a request that hasn't reached the phone (lost, or late) refuses
+    /// it when it comes and asks the pump nothing: the later part runs on.
+    @Test func besideAnExtendedBolusACancelForARequestNotArrivedAsksThePumpNothing() async {
+        let rig = HostRig()
+        await rig.services.set(extended: Self.later)
+        await rig.start()
+        await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "z-1")))
+        try? await Task.sleep(for: .milliseconds(100))
+        await rig.settle()
+        #expect(await rig.services.cancels == 0)
+        await rig.receive(bolus("z-1"))
+        try? await Task.sleep(for: .milliseconds(100))
+        await rig.settle()
+        #expect(rig.transport.outcomes.last { $0.requestId == "z-1" }?.message == RemoteHost.cancelledMessage)
+        #expect(await rig.services.delivered.isEmpty)
+    }
+
+    /// A cancel naming a bolus being delivered goes to it by its ID, whatever else is being composed meanwhile
+    /// (here another request, which is stopped before its hand-off as every dose not yet handed over is).
+    @Test func aCancelNamingABolusGoingStopsItByIDWhileAnotherIsComposed() async {
+        let rig = HostRig()
+        await rig.services.set(extended: Self.later)
+        await rig.services.set(entry: Self.goingEntry("e-1", bolusId: 12))
+        await rig.services.set(decision: .refused(.unavailable(.pumpNotLinked)), delay: .milliseconds(300))
+        await rig.start()
+        rig.transport.handler?(.received(bolus("x-1").wire))
+        await rig.settle()
+        await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "e-1")))
+        try? await Task.sleep(for: .milliseconds(500))
+        await rig.settle()
+        #expect(await rig.services.cancelTargets == [12])
+    }
+
+    /// A press made while the session is answering the status refresh after a pass starts a pass of its own; it
+    /// isn't lost to the one that just ended.
+    @Test func aPressDuringTheRefreshAfterAPassIsntLost() async {
+        let rig = HostRig()
+        await rig.start()
+        await rig.services.set(pumpScript: [(delay: .milliseconds(300), state: PumpState())])
+        await rig.receive(fixture: "cancel")
+        try? await Task.sleep(for: .milliseconds(50))
+        await rig.receive(.cancel(CancelPayload(requestId: "c-2", bolusRequestId: nil)))
+        try? await Task.sleep(for: .milliseconds(600))
+        await rig.settle()
+        #expect(await rig.services.cancels == 2)
+    }
+
+    /// A cancel's ID is saved only once it has acted: one lost to a relaunch while it was with the session is
+    /// taken again from a redelivered copy.
+    @Test func aCancelsIDIsSavedOnceItHasActed() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("cancels-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = FileHandledCancelStore(url: url)
+        let rig = HostRig(handledCancels: store)
+        await rig.services.set(cancelDelay: .milliseconds(300))
+        await rig.start()
+        await rig.receive(fixture: "cancel")
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(store.load().isEmpty, "still with the session")
+        try? await Task.sleep(for: .milliseconds(500))
+        await rig.settle()
+        #expect(store.load().count == 1)
+    }
+
+    static let later: RemoteBolusLedger.Entry = goingEntry("ext-1", bolusId: 9, extended: true)
+
+    static func goingEntry(_ id: String, bolusId: Int, extended: Bool = false) -> RemoteBolusLedger.Entry {
+        var ledger = RemoteBolusLedger()
+        let request = DoseRequest(
+            id: id, origin: .remote(peerId: "garmin", sentAt: HostRig.now),
+            shape: extended ? .extended(nowUnits: 1, laterUnits: 1, duration: 7200) : .now(units: 1), carbsGrams: nil,
+            bgMgdl: nil)
+        _ = ledger.begin(request, usedIncludedStaleBG: false, now: HostRig.now)
+        _ = ledger.markAccepted(request.ledgerKey, bolusId: bolusId, pumpKey: "p", pumpClock: nil, now: HostRig.now)
+        _ = ledger.markDelivering(request.ledgerKey, now: HostRig.now)
+        return ledger.entry(request.ledgerKey)!
     }
 
     /// A request cancelled while it was composed that turns out to be one the pump already has (here an ID the
@@ -721,6 +808,7 @@ import faBolusCore
     /// to that bolus by its ID: the cancel is never lost for a bolus going in.
     @Test func aCancelDuringComposeOfABolusAlreadyGoingStopsIt() async {
         let rig = HostRig()
+        await rig.services.set(extended: Self.later)
         var ledger = RemoteBolusLedger()
         let going = DoseRequest(
             id: "b1", origin: .remote(peerId: "garmin", sentAt: HostRig.now), shape: .now(units: 3), carbsGrams: nil,

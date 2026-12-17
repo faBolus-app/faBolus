@@ -125,9 +125,12 @@ final class LiveActivityFlow {
     private var cancelAgain = false
     /// A cancel tapped while the dose was still being composed: it's never handed to the session.
     private var cancelledBeforeStart = false
-    /// The dose is being composed and hasn't been handed to the session: a cancel then stops it here and asks the
-    /// pump nothing.
+    /// The dose is being composed and hasn't been handed to the session: a cancel then stops it here, and beside
+    /// an extended bolus asks the pump nothing.
     private var composing = false
+    /// The screen the last cancel pass was tapped from, beside an extended bolus: a copy of that tap after the
+    /// pass (iOS can deliver one tap twice) is the same press, not a new one.
+    private var lastCancelScreen: String?
     private var clearNote: (alertId: String, note: String)?
     private var hiddenAlerts: [String: Date] = [:]
 
@@ -151,7 +154,7 @@ final class LiveActivityFlow {
         }
         // Cancel stops insulin: honoured from any screen, even one out of date.
         if tap.action == .cancelBolus {
-            await cancelBolus()
+            await cancelBolus(screen: tap.screen)
             return
         }
         if tap.action == .cycleSpan {
@@ -188,7 +191,8 @@ final class LiveActivityFlow {
             if let refusal = availability {
                 state = .result(
                     Result(
-                        stage: .notSent(headline: "Can't bolus", reason: refusal.userMessage), units: nil, key: nil,
+                        stage: .notSent(headline: "Can't bolus", reason: refusal.userMessage(model.pumpWording)),
+                        units: nil, key: nil,
                         settledAt: model.now))
                 return
             }
@@ -556,32 +560,37 @@ final class LiveActivityFlow {
     // MARK: Cancel
 
     /// Never gated. Tried again while the pump gives no definite answer, as the watch host does.
-    private func cancelBolus() async {
-        // A dose still being composed is stopped before the hand-off, so the pump has nothing of it to stop, and a
-        // cancel naming no bolus would stop another one: an extended bolus's later part the dose was going beside.
+    private func cancelBolus(screen: String) async {
+        // Two boluses can run only beside an extended bolus's later part; with one at a time, a cancel naming no
+        // bolus stops the one the user sees going, as before.
+        let beside = model.extendedBolusRunning
         if composing {
+            // Stopped before the hand-off: the pump has nothing of this dose to stop, and a cancel naming no bolus
+            // would stop the later part it was going beside. Held until the compose says it wasn't sent.
             cancelledBeforeStart = true
-            // Held until the compose returns, which says it wasn't sent: nothing more to tap meanwhile.
-            model.publishSurfaces()
-            return
+            if beside {
+                model.publishSurfaces()
+                return
+            }
         }
         guard cancelling == nil || cancelling?.answered == true else {
             cancelAgain = true
             return
         }
+        if beside {
+            guard screen != lastCancelScreen else { return }
+            lastCancelScreen = screen
+        }
         cancelling = (model.now, false)
         model.publishSurfaces()
         var retries = 3
         var result: CancelResult
-        // The bolus this tap is for is the one the first try cancelled by: a retry goes only to it, so one that
-        // ended while a newer one started meanwhile (from the pump's screen, the phone or the watch), or the other
-        // of two running, is never stopped by an old tap. With none named yet, a retry takes the bolus it finds. A
-        // tap made meanwhile keeps it while that answer isn't definite; once it is (stopped, or already over), the
-        // tap is a cancel of its own and names none, so a second tap stops the later part a first left running.
+        // The bolus this tap is for is the one the first try cancelled by: a retry, and a tap made meanwhile (a
+        // copy of this one, or an impatient second), goes only to it, so one that ended while a newer one started
+        // meanwhile (from the pump's screen, the phone or the watch), or the other of two running, is never
+        // stopped by an old tap. With none named yet, a retry takes the bolus it finds.
         var target: Int?
-        var definite = false
         repeat {
-            if definite { target = nil }
             cancelAgain = false
             let first = await model.cancelBolus(onlyIf: target)
             result = first.result
@@ -594,9 +603,11 @@ final class LiveActivityFlow {
                 result = retry.result
                 target = retry.bolusId ?? target
             }
-            definite = result != .unconfirmed && result != .notConnected
         } while cancelAgain
         cancelling = result == .unconfirmed || result == .notConnected ? (cancelling?.since ?? model.now, true) : nil
+        // The card is redrawn as a new screen, so a press from it is a cancel of its own and a late copy of this tap
+        // (drawn on the old one) isn't.
+        if beside { screenNumber += 1 }
     }
 
     // MARK: Alerts

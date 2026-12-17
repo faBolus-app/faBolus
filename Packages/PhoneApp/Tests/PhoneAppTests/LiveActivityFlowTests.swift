@@ -471,6 +471,82 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// A Mobi running a bolus all now beside an extended bolus's later part, both from the phone's own flows: the
+    /// Live Activity's dose is the one going on top.
+    func besideALaterPart() async throws -> Rig {
+        let r = await rig(mobi: true) { $0.deliveryMilliunitsPerSecond = 20 }
+        let flow = BolusFlow(model: r.model)
+        flow.mode = .units
+        flow.unitsTyped("2")
+        await r.phone.driving(r.model) { await flow.confirm() }
+        await r.phone.driving(r.model) { await flow.deliver(extended: .initial) }
+        await r.phone.driving(r.model) { await flow.deliver(extended: .initial) }
+        await r.phone.run(r.model, for: r.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        await r.model.refreshBolusBlock()
+        await r.units(2000)
+        await r.tap(.review)
+        await r.confirm()
+        #expect(await r.result("Delivering…"))
+        #expect(r.pump.activeBolus != nil && r.pump.activeExtended != nil)
+        return r
+    }
+
+    /// One cancel tap that iOS delivers twice at once stops the bolus it was for, never the later part beside it.
+    @Test func aCancelTapDeliveredTwiceTogetherStopsOnlyItsBolus() async throws {
+        let r = try await besideALaterPart()
+        await r.tapDeliveredTwice(.cancelBolus, together: true, unlocked: false)
+        await r.phone.run(r.model, for: 5)
+        #expect(r.pump.activeBolus == nil)
+        #expect(r.pump.activeExtended != nil, "the later part goes on")
+        await r.model.shutdown()
+    }
+
+    /// The same tap's second copy coming after the first was answered is the same press: dropped. A press from
+    /// the card redrawn after it is a cancel of its own and stops the later part.
+    @Test func aCancelTapsLateCopyIsDroppedAndANewPressStopsTheLaterPart() async throws {
+        let r = try await besideALaterPart()
+        let tap = r.drawnTap(.cancelBolus)
+        await r.deliver(tap, unlocked: false)
+        #expect(r.pump.activeBolus == nil)
+        // Long enough for the session to stop following the stopped bolus, so a cancel naming none would find
+        // the later part.
+        await r.phone.run(r.model, for: 60, step: 1)
+        await r.deliver(tap, unlocked: false)
+        await r.phone.run(r.model, for: 5)
+        #expect(r.pump.activeExtended != nil, "a copy of the first tap stops nothing more")
+        #expect(r.panel.screen != tap.screen)
+        await r.tap(.cancelBolus, unlocked: false)
+        await r.phone.run(r.model, for: 5)
+        #expect(r.pump.activeExtended == nil)
+        await r.model.shutdown()
+    }
+
+    /// The Live Activity's refusal before a bolus uses the connected pump's words: a Mobi's unknown outcome is
+    /// checked in faBolus, not on a pump screen it hasn't got.
+    @Test func cantBolusUsesThePumpsWords() async throws {
+        let r = await rig(mobi: true)
+        r.pump.nextAnswers[MessageKey(InitiateBolusRequest.self)] = [.drop(acted: false)]
+        await r.units(1000)
+        await r.tap(.review)
+        await r.confirm()
+        await r.phone.run(r.model, for: 5 * 60, step: 5)
+        await r.model.refreshBolusBlock()
+        guard case .unknownOutcome? = r.model.bolusBlock else {
+            Issue.record("expected the unknown-outcome block, got \(String(describing: r.model.bolusBlock))")
+            return
+        }
+        await r.tap(.close)
+        await r.tap(.startBolus)
+        guard case .result(let refused) = r.view else {
+            Issue.record("expected the refusal, got \(r.view)")
+            return
+        }
+        #expect(refused.headline == "Can't bolus")
+        #expect(refused.line == PumpWording(.mobi).unknownOutcomeBlock)
+        #expect(refused.line != PumpWording(.tslimX2).unknownOutcomeBlock)
+        await r.model.shutdown()
+    }
+
     /// A cancel tap, run to the session's last answer. The flow waits between tries in real time, so the
     /// pump's clock runs until it returns.
     func cancelToTheEnd(_ r: Rig) async {

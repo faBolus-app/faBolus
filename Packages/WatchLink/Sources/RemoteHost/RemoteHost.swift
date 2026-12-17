@@ -134,6 +134,12 @@ public actor RemoteHost {
     /// running, unasked. A second press is a new request ID and goes through. The old app's cancels all carry one
     /// ID (`LegacyV1.cancelRequestId`) and are never dropped: it sent the same ID on every press.
     private var handledCancels: [String] = []
+    /// Cancels taken but not yet acted on: left out of the saved list until they have.
+    private var unactedCancels: Set<String> = []
+    /// The cancels the pass with the session acts for, saved as acted when it ends.
+    private var passCancels: Set<String> = []
+    /// A press during a pass that named its own bolus: the pass goes to it next.
+    private var queuedTarget: Int?
     /// A cancel arrived while one was with the session: it runs again once that one returns, because the
     /// first may have found nothing to stop before a delivery started.
     private var cancelAgain = false
@@ -267,41 +273,31 @@ public actor RemoteHost {
             composing.insert(p.requestId)
             Task { await self.bolus(p) }
         case .cancel(let p):
+            // Never gated. A copy of a cancel already taken is dropped (`handledCancels`).
             if p.requestId != LegacyV1.cancelRequestId {
                 if handledCancels.contains(p.requestId) { return }
                 handledCancels.append(p.requestId)
                 if handledCancels.count > Self.maxCancelledRequests { handledCancels.removeFirst() }
-                saveHandledCancels()
+                unactedCancels.insert(p.requestId)
             }
-            // Never gated. A bolus still being composed is stopped here; one with the session is the
-            // session's to stop; one that hasn't arrived yet is refused when it does.
-            let stopsCompose = !composing.isEmpty
+            // Every request still being composed, or answered without reaching the session, is stopped here
+            // (`bolus`): no dose a cancel came for goes after it. The pump is asked for one only if it turns out
+            // to be one the pump already has.
             cancelledBeforeStart.formUnion(composing)
-            // What this cancel stops before it reaches the session: every request being composed, and the
-            // one it names if that hasn't arrived.
-            var stopped = composing
-            // Only a damaged copy of the one it names has arrived: a readable copy may still take it over.
-            if let id = p.bolusRequestId, boluses[id] == nil || unreadableClaims[id] != nil { stopped.insert(id) }
-            for id in stopped.sorted() where !cancelledRequests.contains(id) {
-                cancelledRequests.append(id)
-                if cancelledRequests.count > Self.maxCancelledRequests { cancelledRequests.removeFirst() }
-                // Durable, so a copy that arrives after a relaunch is refused too, one being composed when
-                // the phone died included. The ledger keeps an entry's answer over this, should the request
-                // turn out to have reached the session.
-                Task {
-                    await self.services.recordRefusal(self.key(id), reason: Self.cancelledMessage, confirmations: [])
-                }
-            }
-            // A request being composed is refused before it reaches the session (`bolus`), so the pump has nothing
-            // of it to stop, and a cancel naming no bolus would stop another one instead: an extended bolus's later
-            // part the new bolus was going beside. A press after that is a cancel of its own.
-            if stopsCompose { return }
-            guard !cancelling else {
-                cancelAgain = true
+            for id in composing.sorted() { refuseCancelled(id) }
+            guard let id = p.bolusRequestId else {
+                // Names no bolus of the watch's: whatever runs, as a press on the pump would.
+                cancelPump(first: nil, named: false, cancelId: p.requestId)
                 return
             }
-            cancelling = true
-            Task { await self.cancel() }
+            if composing.contains(id) {
+                Task { await self.cancelBesideNothing(cancelId: p.requestId) }
+                return
+            }
+            // One that hasn't arrived (or only a damaged copy, which a readable one may still take over) is
+            // refused when it does.
+            if boluses[id] == nil || unreadableClaims[id] != nil { refuseCancelled(id) }
+            Task { await self.cancelNamed(id, cancelId: p.requestId) }
         case .dismiss(let p):
             if let done = dismissResults.first(where: { $0.requestId == p.requestId }) {
                 Task { await self.submit(.sendResult(.dismissResult(done.payload))) }
@@ -369,22 +365,74 @@ public actor RemoteHost {
     }
 
     /// Sends the cancel a request stopped before the hand-off couldn't: to its ledger entry's bolus while that
-    /// may be going in, or to whatever runs when the record can't be read.
+    /// may be going in, or to whatever runs when the record can't be read. An entry with no bolus ID never
+    /// reached InitiateBolus: nothing of it is at the pump.
     private func cancelIfWithThePump(_ requestId: String) async {
-        let target: Int?
         if let entry = await services.ledgerEntry(key(requestId)) {
-            guard entry.outcome.isInFlight || entry.outcome.isUnknown else { return }
-            target = entry.bolusId
-        } else {
-            guard await services.bolusBlock() == .ledgerUnreadable else { return }
-            target = nil
+            guard entry.outcome.isInFlight || entry.outcome.isUnknown, let bolusId = entry.bolusId else { return }
+            cancelPump(first: bolusId, named: true, cancelId: nil)
+        } else if await services.bolusBlock() == .ledgerUnreadable {
+            cancelPump(first: nil, named: false, cancelId: nil)
         }
+    }
+
+    /// A cancel naming the watch's request `id`, which has reached the session (or may have): sent to that
+    /// bolus by its ID while it may be going in, and to nothing else. One still being started (no bolus ID yet)
+    /// is stopped by the session before InitiateBolus, which a cancel naming no bolus asks of it; one with no
+    /// entry never reached the session, and one settled has nothing left to stop.
+    private func cancelNamed(_ id: String, cancelId: String) async {
+        let entry = await services.ledgerEntry(key(id))
+        if let entry, entry.outcome.isInFlight {
+            cancelPump(first: entry.bolusId, named: entry.bolusId != nil, cancelId: cancelId)
+        } else if let entry, entry.outcome.isUnknown, let bolusId = entry.bolusId {
+            cancelPump(first: bolusId, named: true, cancelId: cancelId)
+        } else {
+            await cancelBesideNothing(cancelId: cancelId)
+        }
+    }
+
+    /// A cancel whose own bolus isn't at the pump (never arrived, stopped before the hand-off, or settled). With
+    /// one bolus at a time whatever runs is the one the user sees going, and a cancel naming none stops it, as
+    /// before. While an extended bolus is in flight that could be its later part, which this press wasn't for:
+    /// the pump is asked nothing.
+    private func cancelBesideNothing(cancelId: String) async {
+        if await services.extendedInFlight() == nil {
+            cancelPump(first: nil, named: false, cancelId: cancelId)
+        } else {
+            cancelActed(cancelId)
+        }
+    }
+
+    /// Records `id` as cancelled before it reached the session, durably, so a copy arriving later (after a
+    /// relaunch too) is refused. The ledger keeps an entry's answer over this, should it turn out to have
+    /// reached the session.
+    private func refuseCancelled(_ id: String) {
+        guard !cancelledRequests.contains(id) else { return }
+        cancelledRequests.append(id)
+        if cancelledRequests.count > Self.maxCancelledRequests { cancelledRequests.removeFirst() }
+        Task { await self.services.recordRefusal(self.key(id), reason: Self.cancelledMessage, confirmations: []) }
+    }
+
+    /// Asks the session to cancel: `first` when `named` (that bolus only), else whatever it finds. While a pass
+    /// is with the session, the press joins it: it keeps that pass's bolus, made before its answer (a repeat or
+    /// an impatient second press must never stop the other of two running), unless it names its own bolus,
+    /// which goes next.
+    private func cancelPump(first: Int?, named: Bool, cancelId: String?) {
+        if let cancelId { passCancels.insert(cancelId) }
         guard !cancelling else {
+            if named, let first { queuedTarget = first }
             cancelAgain = true
             return
         }
         cancelling = true
-        Task { await self.cancel(first: target) }
+        Task { await self.cancel(first: first) }
+    }
+
+    /// A cancel's request ID is saved once it has acted, so one lost to a relaunch before that is taken again
+    /// from a redelivered copy.
+    private func cancelActed(_ cancelId: String?) {
+        guard let cancelId, unactedCancels.remove(cancelId) != nil else { return }
+        saveHandledCancels()
     }
 
     private func answer(_ p: BolusRequestPayload) async {
@@ -596,17 +644,13 @@ public actor RemoteHost {
 
     /// - Parameter first: the bolus to stop, when the cancel is for one known by its ID.
     private func cancel(first: Int? = nil) async {
-        defer { cancelling = false }
         var retries = cancelRetries
-        // The bolus this cancel is for is the one its first try named: every retry goes only to it. With two
-        // boluses running, a retry after the first one ended would otherwise stop the other, unasked. A press made
-        // meanwhile keeps it too while its answer isn't definite; once it is (stopped, or already over), that press
-        // is a cancel of its own and names none, as it would had it come after this pass: so a second press stops
-        // the later part a first one left running.
+        // The bolus this cancel is for is the one its first try named: every retry, and a press made meanwhile,
+        // goes only to it. With two boluses running, a retry or a repeated press after the first one ended would
+        // otherwise stop the other, unasked. A press after this pass is a cancel of its own; one naming its own
+        // bolus goes to that one next.
         var target = first
-        var definite = false
         repeat {
-            if definite { target = nil }
             cancelAgain = false
             var attempt = await services.cancelBolus(onlyIf: target)
             target = attempt.bolusId ?? target
@@ -617,8 +661,16 @@ public actor RemoteHost {
                 attempt = await services.cancelBolus(onlyIf: target)
                 target = attempt.bolusId ?? target
             }
-            definite = attempt.result != .unconfirmed && attempt.result != .notConnected
+            if let next = queuedTarget {
+                target = next
+                queuedTarget = nil
+            }
         } while cancelAgain
+        // Ended before the refresh's wait, so a press made during it starts a pass rather than join this one.
+        cancelling = false
+        let acted = passCancels
+        passCancels = []
+        for id in acted { cancelActed(id) }
         await refreshStatus()
     }
 
@@ -787,7 +839,7 @@ public actor RemoteHost {
 
     /// A save that fails still lets the cancel go: only a copy arriving after a relaunch would be acted on again.
     private func saveHandledCancels() {
-        do { try cancelStore?.save(handledCancels) } catch {
+        do { try cancelStore?.save(handledCancels.filter { !unactedCancels.contains($0) }) } catch {
             hostLog.error("watch cancels not saved: \(String(describing: error), privacy: .public)")
         }
     }
