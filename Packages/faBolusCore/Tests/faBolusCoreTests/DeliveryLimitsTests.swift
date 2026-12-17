@@ -55,8 +55,8 @@ import Testing
     @Test func outOfRangeAndUnchangedAreRefused() {
         #expect(DeliveryLimits.check(DeliveryLimitsChange(), profiles: []) == .unchanged)
         #expect(DeliveryLimits.check(DeliveryLimitsChange(maxBolusUnits: 26), profiles: []) == .maxBolusOutOfRange)
-        #expect(
-            DeliveryLimits.check(DeliveryLimitsChange(basalLimitMilliunits: 150), profiles: []) == .basalLimitOutOfRange)
+        let low = DeliveryLimitsChange(basalLimitMilliunits: 150)
+        #expect(DeliveryLimits.check(low, profiles: []) == .basalLimitOutOfRange)
     }
 
     /// A value equal to the pump's is left out of the change; one entered while the pump's is unread is in it.

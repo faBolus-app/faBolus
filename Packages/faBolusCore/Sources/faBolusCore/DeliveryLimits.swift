@@ -88,17 +88,25 @@ public struct DeliveryLimitsChange: Sendable, Hashable {
 /// is sent only after the basal limit is taken, as Tandem's Mobi app sends them, so it is `.notSent` when that
 /// failed.
 public struct DeliveryLimitsWrite: Sendable, Hashable {
-    public let basalLimit: PumpWriteOutcome?
-    public let maxBolus: PumpWriteOutcome?
+    public var basalLimit: PumpWriteOutcome?
+    public var maxBolus: PumpWriteOutcome?
     /// The check that stopped the save before anything was sent, if one did.
-    public let refusal: DeliveryLimits.Refusal?
+    public var refusal: DeliveryLimits.Refusal?
+    /// The pump's basal limit as the read after its write reported it, milliunits an hour; nil with no write or
+    /// when that read didn't come back.
+    public var reportedBasalLimitMilliunits: Int?
+    /// The pump's max bolus as the read after its write reported it, milliunits; nil the same way.
+    public var reportedMaxBolusMilliunits: Int?
 
     public init(
-        basalLimit: PumpWriteOutcome? = nil, maxBolus: PumpWriteOutcome? = nil, refusal: DeliveryLimits.Refusal? = nil
+        basalLimit: PumpWriteOutcome? = nil, maxBolus: PumpWriteOutcome? = nil, refusal: DeliveryLimits.Refusal? = nil,
+        reportedBasalLimitMilliunits: Int? = nil, reportedMaxBolusMilliunits: Int? = nil
     ) {
         self.basalLimit = basalLimit
         self.maxBolus = maxBolus
         self.refusal = refusal
+        self.reportedBasalLimitMilliunits = reportedBasalLimitMilliunits
+        self.reportedMaxBolusMilliunits = reportedMaxBolusMilliunits
     }
 
     /// Nothing reached the pump.

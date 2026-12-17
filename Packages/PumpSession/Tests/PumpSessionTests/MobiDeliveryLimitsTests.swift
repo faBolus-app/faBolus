@@ -43,7 +43,11 @@ import Testing
     @Test func theBasalLimitGoesFirstAndBothAreReadBack() async {
         let rig = await heldRig()
         let result = await save(rig, DeliveryLimitsChange(maxBolusUnits: 12, basalLimitMilliunits: 2_500))
-        #expect(result == DeliveryLimitsWrite(basalLimit: .accepted, maxBolus: .accepted))
+        #expect(
+            result
+                == DeliveryLimitsWrite(
+                    basalLimit: .accepted, maxBolus: .accepted, reportedBasalLimitMilliunits: 2_500,
+                    reportedMaxBolusMilliunits: 12_000))
         #expect(rig.pump.arrivals(of: SetMaxBasalLimitRequest.self).map(\.cargo) == [[0xC4, 0x09, 0, 0]])
         #expect(rig.pump.arrivals(of: SetMaxBolusLimitRequest.self).map(\.cargo) == [[0xE0, 0x2E]])
         #expect(rig.pump.basalLimitsSet == [2_500] && rig.pump.maxBolusLimitsSet == [12_000])
@@ -54,7 +58,8 @@ import Testing
     /// Only what changed is sent.
     @Test func aMaxBolusAloneSendsNoBasalLimit() async {
         let rig = await heldRig()
-        #expect(await save(rig, DeliveryLimitsChange(maxBolusUnits: 8)) == DeliveryLimitsWrite(maxBolus: .accepted))
+        let result = await save(rig, DeliveryLimitsChange(maxBolusUnits: 8))
+        #expect(result == DeliveryLimitsWrite(maxBolus: .accepted, reportedMaxBolusMilliunits: 8_000))
         #expect(rig.pump.arrivals(of: SetMaxBasalLimitRequest.self).isEmpty)
         #expect(rig.pump.arrivals(of: ProfileStatusRequest.self).isEmpty, "a max bolus needs no profiles")
     }
@@ -63,7 +68,8 @@ import Testing
     @Test func aRefusedBasalLimitSendsNoMaxBolus() async {
         let rig = await heldRig { $0.basalLimitWriteStatus = 1 }
         let result = await save(rig, DeliveryLimitsChange(maxBolusUnits: 12, basalLimitMilliunits: 2_500))
-        #expect(result == DeliveryLimitsWrite(basalLimit: .refused, maxBolus: .notSent))
+        #expect(result?.basalLimit == .refused && result?.maxBolus == .notSent)
+        #expect(result?.reportedBasalLimitMilliunits == 3_000)
         #expect(rig.pump.arrivals(of: SetMaxBolusLimitRequest.self).isEmpty)
         #expect(await rig.session.state.maxBasalUnitsPerHour?.value == 3)
     }
@@ -72,7 +78,8 @@ import Testing
     @Test func aRefusedMaxBolusAfterATakenBasalLimit() async {
         let rig = await heldRig { $0.maxBolusLimitWriteStatus = 1 }
         let result = await save(rig, DeliveryLimitsChange(maxBolusUnits: 12, basalLimitMilliunits: 2_500))
-        #expect(result == DeliveryLimitsWrite(basalLimit: .accepted, maxBolus: .refused))
+        #expect(result?.basalLimit == .accepted && result?.maxBolus == .refused)
+        #expect(result?.reportedMaxBolusMilliunits == 25_000)
         #expect(await rig.session.state.maxBolusUnits?.value == 25)
     }
 
@@ -86,7 +93,7 @@ import Testing
         #expect(rig.pump.arrivals(of: SetMaxBolusLimitRequest.self).isEmpty)
         #expect(rig.pump.arrivals(of: IDPSegmentRequest.self).map(\.cargo).contains([2, 1]))
         let equal = await save(rig, DeliveryLimitsChange(basalLimitMilliunits: 2_250))
-        #expect(equal == DeliveryLimitsWrite(basalLimit: .accepted))
+        #expect(equal == DeliveryLimitsWrite(basalLimit: .accepted, reportedBasalLimitMilliunits: 2_250))
     }
 
     /// Outside Tandem's ranges nothing is sent.

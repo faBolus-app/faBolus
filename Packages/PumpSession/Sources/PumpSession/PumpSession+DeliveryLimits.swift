@@ -22,27 +22,27 @@ extension PumpSession {
             profiles = await readProfiles() ? state.personalProfiles?.value : nil
         }
         if let refusal = DeliveryLimits.check(change, profiles: profiles) { return .notSent(refusal) }
-        var basalOutcome: PumpWriteOutcome?
+        var result = DeliveryLimitsWrite()
         if let limit = change.basalLimitMilliunits {
             guard let request = try? SetMaxBasalLimitRequest(maxHourlyBasalMilliunits: UInt32(limit)) else {
                 return .notSent(.basalLimitOutOfRange)
             }
             let outcome = await signedWrite(request) { ($0 as? SetMaxBasalLimitResponse)?.status }
-            basalOutcome = outcome
-            _ = await exchange(BasalLimitSettingsRequest(), priority: .user)
+            result.basalLimit = outcome
+            result.reportedBasalLimitMilliunits = await readBasalLimit()
             // An unconfirmed basal limit stops the max bolus too: Tandem's app sends it only after a success.
             guard outcome == .accepted else {
-                let skipped: PumpWriteOutcome? = change.maxBolusUnits == nil ? nil : .notSent
-                return DeliveryLimitsWrite(basalLimit: outcome, maxBolus: skipped)
+                if change.maxBolusUnits != nil { result.maxBolus = .notSent }
+                return result
             }
         }
-        var maxBolusOutcome: PumpWriteOutcome?
         if let units = change.maxBolusUnits {
             guard let request = try? SetMaxBolusLimitRequest(maxBolusMilliunits: units * 1000) else {
-                return DeliveryLimitsWrite(basalLimit: basalOutcome, maxBolus: .notSent)
+                result.maxBolus = .notSent
+                return result
             }
-            maxBolusOutcome = await signedWrite(request) { ($0 as? SetMaxBolusLimitResponse)?.status }
-            _ = await exchange(GlobalMaxBolusSettingsRequest(), priority: .user)
+            result.maxBolus = await signedWrite(request) { ($0 as? SetMaxBolusLimitResponse)?.status }
+            result.reportedMaxBolusMilliunits = await readMaxBolus()
             // A dose is checked against the max bolus in the calculator's settings, which the dose reads fresh
             // anyway; read them now too, so the bolus screen agrees with this one before then.
             let snapshot = BolusCalcDataSnapshotRequest()
@@ -50,6 +50,25 @@ extension PumpSession {
                 enqueue([snapshot], priority: .status)
             }
         }
-        return DeliveryLimitsWrite(basalLimit: basalOutcome, maxBolus: maxBolusOutcome)
+        return result
+    }
+
+    /// The pump's basal limit, milliunits an hour, from a read now; nil when it doesn't come back whole. The reply
+    /// is published as any other read's is.
+    private func readBasalLimit() async -> Int? {
+        guard case .reply(let reply) = await exchange(BasalLimitSettingsRequest(), priority: .user),
+            let m = reply.message as? BasalLimitSettingsResponse,
+            m.cargo.count >= BasalLimitSettingsResponse.props.size, m.basalLimit > 0
+        else { return nil }
+        return m.basalLimit
+    }
+
+    /// The pump's max bolus, milliunits, from a read now; nil when it doesn't come back whole.
+    private func readMaxBolus() async -> Int? {
+        guard case .reply(let reply) = await exchange(GlobalMaxBolusSettingsRequest(), priority: .user),
+            let m = reply.message as? GlobalMaxBolusSettingsResponse,
+            m.cargo.count >= GlobalMaxBolusSettingsResponse.props.size, m.maxBolus > 0
+        else { return nil }
+        return m.maxBolus
     }
 }
