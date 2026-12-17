@@ -10,6 +10,14 @@ experimental and demonstration use.
 
 ### Added
 
+- A bolus on a pump with no screen of its own, built against the simulated Mobi (a Mobi stays off in this
+  build). A bolus whose outcome is unknown is settled from the pump's own records at once and on every
+  reconnect: the bolus running, its last-bolus record, its bolus counter, then history. What they can't settle
+  stays blocked, across restarts, until you review it in faBolus beside the pump's last bolus and active
+  insulin read just then, and clear it. An extended bolus (part now, the rest over 15 minutes to 8 hours, or up
+  to 2 with Control-IQ on) can be chosen at review and is reviewed again before it goes; a t:slim is never offered
+  one. A Mobi's own CGM reading never fills a correction, as the pump reports no sensor state with it: type a
+  BG to correct. Bolusing a Mobi from the watch or the Live Activity comes later.
 - Alerts that repeat until acknowledged, for a pump without its own screen: pump alarms, malfunctions and
   the backup urgent low sound as an alarm through silent mode (a Critical Alert in a build with Apple's
   entitlement, else an iOS alarm on iOS 26 and later, else a sound the app plays while it runs), and pump
