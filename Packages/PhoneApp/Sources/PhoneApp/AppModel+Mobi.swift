@@ -64,8 +64,11 @@ extension AppModel {
     /// shows its malfunction there, and the app keeps it in the Alerts tab.
     public var malfunctionScreen: PumpAlert? {
         guard display.capabilities.controls == .phoneIsDisplay else { return nil }
+        // One the pump has taken the acknowledgement of stays closed, as Tandem's shows its screen only while
+        // the malfunction is unacknowledged.
         return (display.alerts?.value ?? []).first {
             $0.isMalfunction && !closedMalfunctionScreens.contains(Self.malfunctionScreenKey($0))
+                && malfunctionAcknowledgements[Self.malfunctionScreenKey($0)] != .cleared
         }
     }
 
@@ -96,6 +99,14 @@ extension AppModel {
     public func malfunctionNeedsAcknowledging(_ alert: PumpAlert) -> Bool {
         alert.isMalfunction && display.capabilities.acknowledgesAlertsOnDismiss
             && malfunctionAcknowledgements[Self.malfunctionScreenKey(alert)] != .cleared
+    }
+
+    /// A malfunction the pump no longer reports takes its acknowledgement's result with it, so one raised again
+    /// on the same bit (or on another pump) is acknowledged afresh.
+    func forgetGoneMalfunctionAcknowledgements() {
+        guard !malfunctionAcknowledgements.isEmpty else { return }
+        let showing = Set((pump.alerts?.value ?? []).filter(\.isMalfunction).map(Self.malfunctionScreenKey))
+        malfunctionAcknowledgements = malfunctionAcknowledgements.filter { showing.contains($0.key) }
     }
 
     /// How the acknowledgement of `alert` last went, for its Alerts row.
