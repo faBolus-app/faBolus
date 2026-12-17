@@ -518,6 +518,10 @@ public struct PumpState: Sendable, Hashable, Codable {
     public var cgmGlucoseAlerts: Observed<PumpCGMGlucoseAlerts>?
     public var cgmRateAlerts: Observed<PumpCGMRateAlerts>?
     public var cgmOutOfRangeAlert: Observed<PumpCGMOutOfRangeAlert>?
+    /// The pump's sounds and its CGM alerts' sound, on a pump whose sounds are set from the phone, each read while
+    /// the sounds screen is open and after each change. Display only.
+    public var pumpSounds: Observed<PumpSounds>?
+    public var cgmAlertSound: Observed<PumpCGMSound>?
     /// Control-IQ's settings (ControlIQInfo's weight and total daily insulin beside the switch), from a whole reply
     /// only. Never read by the dose path.
     public var controlIQSettings: Observed<ControlIQSettings>?
@@ -585,6 +589,8 @@ public struct PumpState: Sendable, Hashable, Codable {
         move(&cgmGlucoseAlerts)
         move(&cgmRateAlerts)
         move(&cgmOutOfRangeAlert)
+        move(&pumpSounds)
+        move(&cgmAlertSound)
         move(&controlIQSettings)
         move(&quickBolus)
         // Placed by the pump-clock anchor in the clock before the step, like the last bolus's times.
@@ -611,6 +617,7 @@ public struct PumpState: Sendable, Hashable, Codable {
         case features, cartridgeGauge, tempRate, pumpTime, maxBolusUnits, alertSnooze, cgmSessionRunning
         case personalProfiles, reminders
         case cgmGlucoseAlerts, cgmRateAlerts, cgmOutOfRangeAlert, controlIQSettings, quickBolus
+        case pumpSounds, cgmAlertSound
     }
 
     /// What the app does with this pump: its model (from the pairing) at the API version it reported, with

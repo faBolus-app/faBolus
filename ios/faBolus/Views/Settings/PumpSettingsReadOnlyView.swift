@@ -107,7 +107,7 @@ struct PumpSettingsReadOnlyView: View {
         Section("Alerts and reminders") {
             if let model, model.offersPumpAlerts {
                 // A pump whose alerts are set from the phone keeps them here with its other settings; their screens
-                // show the low insulin alert and Auto-Off, so they aren't shown twice.
+                // show the low insulin alert, Auto-Off and the snooze, so they aren't shown twice.
                 NavigationLink {
                     PumpAlertsView(model: model)
                 } label: {
@@ -116,8 +116,8 @@ struct PumpSettingsReadOnlyView: View {
             } else {
                 LabeledContent("Low insulin alert", value: display.lowInsulinAlert ?? PumpDisplay.unknown)
                 LabeledContent("Auto-Off", value: display.autoOff ?? PumpDisplay.unknown)
+                if let snooze = display.alertSnooze { LabeledContent("Alert snooze", value: snooze) }
             }
-            if let snooze = display.alertSnooze { LabeledContent("Alert snooze", value: snooze) }
             if let model, model.offersSleepSchedules {
                 NavigationLink {
                     SleepSchedulesView(model: model)

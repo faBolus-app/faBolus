@@ -197,6 +197,8 @@ struct ObservedTests {
                 rise: PumpCGMRateAlert(enabled: false, mgdlPerMinute: 3),
                 fall: PumpCGMRateAlert(enabled: false, mgdlPerMinute: 3)))
         state.cgmOutOfRangeAlert = o(PumpCGMOutOfRangeAlert(enabled: true, minutes: 20))
+        state.pumpSounds = o(PumpSounds(quickBolus: 0, bolus: 0, reminders: 3, alerts: 0, alarms: 0))
+        state.cgmAlertSound = o(.normal)
         state.controlIQSettings = o(
             ControlIQSettings(enabled: true, weight: 150, weightUnitRaw: 1, totalDailyInsulin: 40))
         state.quickBolus = o(

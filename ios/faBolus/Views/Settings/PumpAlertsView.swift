@@ -26,8 +26,10 @@ struct PumpAlertsView: View {
         Form {
             alarmsSection
             remindersSection
-            // The pump's CGM alerts. faBolus has none of its own for high, low or rate: their screen says so.
+            // The pump's sounds and snooze, and its CGM alerts. faBolus has none of its own for high, low or rate:
+            // the CGM alerts screen says so.
             Section {
+                NavigationLink(PumpSoundsCopy.title) { PumpSoundsView(model: model) }
                 NavigationLink(PumpCGMAlertsCopy.title) { PumpCGMAlertsView(model: model) }
             }
             if let message {

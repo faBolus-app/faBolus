@@ -466,10 +466,22 @@ enum PumpReadings {
             return [.features]
 
         case let m as PumpGlobalsResponse:
+            var read: Set<PumpState.Reading> = []
             // A short reply, or a step type the pump doesn't name, would show settings the pump doesn't have.
-            guard let settings = quickBolusSettings(m) else { return [] }
-            state.quickBolus = observed(settings)
-            return [.quickBolus]
+            if let settings = quickBolusSettings(m) {
+                state.quickBolus = observed(settings)
+                read.insert(.quickBolus)
+            }
+            // The pump's sounds, read only where faBolus sets them. TandemKit decodes too short a reply as zeros,
+            // which would read as every sound a beep.
+            if plan.notices == .mobi, m.cargo.count >= PumpGlobalsResponse.props.size {
+                state.pumpSounds = observed(
+                    PumpSounds(
+                        quickBolus: m.quickBolusAnnun, bolus: m.bolusAnnun, reminders: m.reminderAnnun,
+                        alerts: m.alertAnnun, alarms: m.alarmAnnun))
+                read.insert(.pumpSounds)
+            }
+            return read
 
         case let m as GlobalMaxBolusSettingsResponse:
             guard m.cargo.count >= GlobalMaxBolusSettingsResponse.props.size, m.maxBolus > 0 else { return [] }
@@ -511,10 +523,17 @@ enum PumpReadings {
             return [.alerts]
 
         case let m as CGMHardwareInfoResponse:
+            var read: Set<PumpState.Reading> = []
+            // Byte 16 is the CGM alerts' sound on a Mobi, as Tandem's Mobi app reads it, with or without a sensor;
+            // what a t:slim sends there isn't known. A value it doesn't name, or too short a reply, says nothing.
+            if plan.notices == .mobi, let sound = m.cgmAnnunciationProfile.flatMap(PumpCGMSound.init(rawValue:)) {
+                state.cgmAlertSound = observed(sound)
+                read.insert(.cgmAlertSound)
+            }
             let info = m.hardwareInfoString.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
-            guard !info.isEmpty else { return [] }
+            guard !info.isEmpty else { return read }
             state.cgmHardwareInfo = observed(info)
-            return [.cgmHardwareInfo]
+            return read.union([.cgmHardwareInfo])
 
         case let m as CurrentBolusStatusResponse:
             if m.isActive {
