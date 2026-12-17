@@ -21,13 +21,26 @@ import faBolusCore
     }
 
     @Test func aG6TransmitterIDEnteredTwice() async {
-        let (phone, model) = await connected(.mobi()) { $0.cgmSensorType = 1 }
+        let (phone, model) = await connected(.mobi()) {
+            $0.cgmSensorType = 1
+            $0.cgmSessionState = 0
+        }
         #expect(model.managesPumpCGM)
+        #expect(model.canSetG6TransmitterID)
         #expect(await model.setG6TransmitterID("8ABC12", verify: "8ABC13").message == DexcomCopy.transmitterMismatch)
         #expect(phone.mock.pump.arrivals(of: SetG6TransmitterIdRequest.self).isEmpty)
         var result: DexcomResult?
         await phone.driving(model) { result = await model.setG6TransmitterID("8abc12", verify: "8ABC12") }
         #expect(result == DexcomResult(succeeded: true, title: nil, message: DexcomCopy.transmitterSaved))
+    }
+
+    /// Not while a session runs, as Tandem's Mobi app holds it back.
+    @Test func noTransmitterIDWhileASessionRuns() async {
+        let (phone, model) = await connected(.mobi()) { $0.cgmSensorType = 1 }
+        #expect(model.pumpCGMSessionRunning)
+        #expect(!model.canSetG6TransmitterID)
+        #expect(await model.setG6TransmitterID("8ABC12", verify: "8ABC12").message == DexcomCopy.transmitterNotSaved)
+        #expect(phone.mock.pump.arrivals(of: SetG6TransmitterIdRequest.self).isEmpty)
     }
 
     @Test func aG6IsStartedWithACodeOrNone() async {

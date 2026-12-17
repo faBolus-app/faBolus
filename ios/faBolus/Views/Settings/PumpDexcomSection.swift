@@ -24,14 +24,16 @@ struct PumpDexcomSection: View {
             LabeledContent("Sensor", value: sensorName)
             if model.pumpCGMSensor == .g6 {
                 LabeledContent("Transmitter ID", value: model.pump.cgmHardwareInfo?.value ?? "—")
-                Button(DexcomCopy.transmitterTitle) { sheet = .transmitter }.disabled(!connected || working)
+                Button(DexcomCopy.transmitterTitle) { sheet = .transmitter }
+                    .disabled(!model.canSetG6TransmitterID || working)
             }
             switch model.pumpCGMSensor {
             case .g6: Button(DexcomCopy.startTitle) { sheet = .startG6 }.disabled(!model.canStartPumpCGMSession)
             case .g7: Button(DexcomCopy.g7Title) { sheet = .joinG7 }.disabled(!model.canStartPumpCGMSession)
             default: EmptyView()
             }
-            Button(DexcomCopy.stopTitle, role: .destructive) { confirmStop = true }.disabled(!connected || working)
+            Button(DexcomCopy.stopTitle, role: .destructive) { confirmStop = true }
+                .disabled(!connected || !model.pumpCGMSessionRunning || working)
             if let result {
                 VStack(alignment: .leading, spacing: 2) {
                     if let title = result.title { Text(title).font(.footnote).fontWeight(.semibold) }
