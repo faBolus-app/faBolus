@@ -31,6 +31,10 @@ public struct DoseContext: Sendable {
     /// Why the ledger won't start a new bolus, if it won't (`DurableBolusLedger`). The ledger refuses
     /// again when the request is recorded; this lets the composer say so before asking the user anything.
     public var bolusBlock: BolusBlock?
+    /// An extended bolus is being delivered (`RemoteBolusLedger.extendedInFlight`). A second one isn't offered
+    /// or composed, as Tandem's Mobi app turns its extended switch off while one runs; a bolus all now may still
+    /// go during its later part.
+    public var extendedBolusRunning: Bool = false
     /// When the caller asked the pump for fresh calculator inputs for this attempt. A reading received
     /// before it wasn't read for this attempt, so it doesn't count as verified, even inside its window.
     public var inputsRequestedAt: Date
@@ -53,8 +57,10 @@ public struct DoseContext: Sendable {
     public init(
         pump: PumpState, access: AccessPolicy.AccessContext, bolusBlock: BolusBlock?,
         inputsRequestedAt: Date, lastDeliveryAt: Date?, lastDeliveryPeerId: String? = nil,
-        remoteSizeLimitUnits: Double?, oddCarbs: OddCarbs? = nil, freshness: FreshnessThresholds, now: Date
+        remoteSizeLimitUnits: Double?, oddCarbs: OddCarbs? = nil, freshness: FreshnessThresholds, now: Date,
+        extendedBolusRunning: Bool = false
     ) {
+        self.extendedBolusRunning = extendedBolusRunning
         self.pump = pump
         self.access = access
         self.bolusBlock = bolusBlock
@@ -105,6 +111,13 @@ public struct CalculatorInputs: Sendable, Equatable {
             return reading
         }
         return max(reading, reported)
+    }
+
+    /// When the oldest reading behind `calculatorInsulinOnBoardUnits` was received. `nil` with no IOB reading.
+    public var calculatorInsulinOnBoardReadAt: Date? {
+        guard let reading = insulinOnBoard else { return nil }
+        guard insulinOnBoardReadingsDisagree, let settings else { return reading.receivedAt }
+        return min(reading.receivedAt, settings.receivedAt)
     }
 
     public var isVerified: Bool { settingsVerified && insulinOnBoardVerified }
@@ -291,6 +304,9 @@ public struct ComposedDose: Sendable, Equatable {
     /// food share, never a correction (`composePhone`). `nil` for a dose not composed on the phone, which isn't
     /// offered one.
     public var extendableFoodUnits: Double? = nil
+    /// When the oldest pump reading behind `calculatorIOBUnits` was received, by the phone's clock. The session
+    /// uses it to allow for what a running extended bolus has delivered since. `nil` when not known.
+    public var calculatorIOBReadAt: Date? = nil
 
     public var units: Double { request.totalUnits }
 }
@@ -421,6 +437,8 @@ extension DoseRefusal {
     static func extendedMessage(_ refusal: ExtendedBolus.Refusal) -> String {
         switch refusal {
         case .notOffered: return "This pump doesn't take an extended bolus."
+        case .extendedBolusRunning:
+            return "An extended bolus is being delivered. Another can't be extended until it ends or is cancelled."
         case .tooLittleFood: return "There's too little food insulin to extend. Deliver it all now."
         case .nowShareNotAllowed: return "That split can't be delivered. Choose another share now."
         case .durationOutOfRange(let range?):

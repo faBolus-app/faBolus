@@ -61,6 +61,9 @@ public enum PumpEvent: Sendable, Hashable {
     case bolusOutcome(RemoteBolusLedger.Key, BolusOutcome)
     /// Outcomes the ledger couldn't save before are saved now, so they no longer block a new bolus.
     case bolusOutcomesSaved
+    /// An extended bolus's now part ended and only its later part runs, so a bolus all now may start alongside
+    /// it. The ledger records it (`RemoteBolusLedger.markLaterPart`) before this is emitted.
+    case bolusLaterPart(RemoteBolusLedger.Key)
     /// A pairing scan found a pump, or its signal moved. `model` is from its advertised name; `rssi` is in
     /// dBm (127 when unknown); `pairingStep` is the step a Mobi advertises, when the link passes it on.
     case pumpFound(peripheralID: UUID, name: String?, model: PumpModel, rssi: Int, pairingStep: PumpPairingStep? = nil)

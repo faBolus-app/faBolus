@@ -221,7 +221,13 @@ public actor PumpSession {
 
     // Delivery
     var delivery: DeliveryInProgress?
+    /// The bolus followed by CurrentBolusStatus: one all now, or an extended bolus's now part.
     var tracked: TrackedBolus?
+    /// An extended bolus whose now part has ended, followed by ExtendedBolusStatus while its later part runs.
+    /// Kept apart from `tracked` so a bolus all now can be followed alongside it, as Tandem's Mobi app allows.
+    var trackedLater: TrackedBolus?
+    /// The phone is following a bolus, in either slot.
+    var followingBolus: Bool { tracked != nil || trackedLater != nil }
     /// The bolus the latest bolus status reported requesting or delivering, and when that reply arrived.
     var activeBolusSeen: (bolusId: Int, at: Uptime)?
 
@@ -612,7 +618,7 @@ public actor PumpSession {
             if job.owner == nil {
                 if !held, job.priority > .essential { return false }
                 // A cancel and a bolus's own status reads are never held back.
-                if !held || tracked != nil, job.priority > .delivery, isUntested(job.message) { return false }
+                if !held || followingBolus, job.priority > .delivery, isUntested(job.message) { return false }
             }
             // A bolus's own status reads still go: holding them could make its outcome unknown.
             if cancelsUnderWay > 0, job.owner == nil, job.priority > .delivery { return false }
@@ -719,7 +725,7 @@ public actor PumpSession {
         guard preparingDose == 0, let glucose = state.glucose, snapshotLagsReading() else { return }
         snapshotReadForReading = glucose.measuredAt
         let read = BolusCalcDataSnapshotRequest()
-        guard tracked == nil, delivery == nil, !isQueued(BolusCalcDataSnapshotRequest.self),
+        guard !followingBolus, delivery == nil, !isQueued(BolusCalcDataSnapshotRequest.self),
             !restingAfterNoAnswer(read, now: uptime())
         else { return }
         enqueue([read], priority: isSuspected(read) ? .probe : .status)
@@ -958,7 +964,7 @@ public actor PumpSession {
             (onThisPump($0.0, now: now), $0.1)
         })
         where !queue.contains(where: { MessageKey($0.message) == MessageKey(read) })
-            && !restingAfterNoAnswer(read, now: now) && !(tracked != nil && read is CurrentBolusStatusRequest)
+            && !restingAfterNoAnswer(read, now: now) && !(followingBolus && read is CurrentBolusStatusRequest)
         {
             enqueue([read], priority: isSuspected(read) ? .probe : priority)
         }

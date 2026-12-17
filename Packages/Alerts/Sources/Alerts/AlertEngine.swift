@@ -359,7 +359,7 @@ public struct AlertEngine: Sendable {
         case .bolusOutcome(let key, let outcome):
             bolusMoved(key, to: outcome, into: &announcements)
         case .linkFailed, .identified, .readingsChanged, .alertDismissed, .pumpFound, .historySync,
-            .bolusOutcomesSaved:
+            .bolusOutcomesSaved, .bolusLaterPart:
             break
         }
     }

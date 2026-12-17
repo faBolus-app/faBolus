@@ -607,6 +607,18 @@ public final class ScriptedPump {
         settleBolus()
     }
 
+    /// An extended bolus whose later part already runs, as before an app relaunch: from now, for `seconds`, with
+    /// its now part over. Like `acceptExtended`, how a Mobi runs one is a guess (docs/UNVERIFIED-GUESSES.md).
+    public func startExtended(id: Int, milliunits: UInt32, seconds: UInt32) {
+        activeExtended = ExtendedPart(
+            id: id, requestedMilliunits: milliunits, durationSeconds: seconds, acceptedAt: clock.now,
+            startsAt: clock.now)
+        if raisesNotices {
+            _ = clock.schedule(after: Double(seconds)) { [weak self] in self?.settleExtended() }
+        }
+        notice(.bolusChange)
+    }
+
     /// Ends the active bolus now, as an alarm, a malfunction or a stop on the pump's own screen does, with
     /// that completion status (see `CompletionStatus`), and raises `alarmBit` in the alarm bitmap.
     public func stopBolus(completionStatus: Int, alarmBit: Int? = nil) {

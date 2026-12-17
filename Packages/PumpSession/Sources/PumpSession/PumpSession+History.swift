@@ -576,18 +576,19 @@ extension PumpSession {
             else { return .undecided }
             return .neverStarted
         case .extended(let nowUnits, let laterUnits, _):
-            // Settled only once both halves name it finished: a later part still running, or a record of
-            // half of it, is no outcome.
+            // Settled only once both parts are known finished: a later part still running, or a record of
+            // half of it, is no outcome. The now part is the standard half naming it, or, once a bolus all now
+            // during the later part has taken that half's place, the amount recorded when the now part ended.
             guard LastBolusStatusV3Response.BolusStatus(rawValue: last.extendedBolusStatusId) == .finished,
                 last.extendedBolusId == id, recent(last.extendedBolusTimestamp),
                 abs(Double(last.extendedBolusRequestedVolume) / 1000 - laterUnits) <= 0.01
             else { return .undecided }
-            var delivered = Double(last.extendedBolusDeliveredVolume) / 1000
-            if nowUnits > 0 {
-                guard last.standardBolusStatus == .finished, last.standardBolusId == id else { return .undecided }
-                delivered += Double(last.standardBolusDeliveredVolume) / 1000
+            let later = Double(last.extendedBolusDeliveredVolume) / 1000
+            guard nowUnits > 0 else { return .delivered(later) }
+            if last.standardBolusStatus == .finished, last.standardBolusId == id {
+                return .delivered(later + Double(last.standardBolusDeliveredVolume) / 1000)
             }
-            return .delivered(delivered)
+            return entry.nowPartDeliveredUnits.map { .delivered(later + $0) } ?? .undecided
         }
     }
 

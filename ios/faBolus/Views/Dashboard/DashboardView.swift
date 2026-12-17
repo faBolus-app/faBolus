@@ -110,6 +110,8 @@ struct DashboardBanners: View {
     @State private var cancelMessage: String?
     /// Counts cancel taps, so only the latest tap's answer and timer change the message.
     @State private var cancelTaps = 0
+    /// The bolus the last cancel tap named, when it named one.
+    @State private var cancellingBolusId: Int?
     @State private var confirmingOnPump = false
     /// The unknown outcomes on record when "I checked the pump" was tapped: only these are confirmed.
     @State private var shownOutcomes: [RemoteBolusLedger.Key] = []
@@ -215,27 +217,17 @@ struct DashboardBanners: View {
                     banner: BolusBanner.make(
                         status.outcome, requestedUnits: status.requestedUnits, wording: model.pumpWording))
             }
-            if bolusInProgress {
-                Button(role: .destructive) {
-                    cancelTaps += 1
-                    let tap = cancelTaps
-                    cancelMessage = PumpMessages.cancelSent
-                    Task {
-                        let text = PumpMessages.text(await model.cancelBolus(), wording: model.pumpWording)
-                        if tap == cancelTaps { cancelMessage = text }
-                    }
-                    Task {
-                        try? await Task.sleep(for: PumpMessages.cancelSlowAfter)
-                        if tap == cancelTaps, cancelMessage == PumpMessages.cancelSent {
-                            cancelMessage = model.pumpWording.cancelSlow
-                        }
-                    }
-                } label: {
-                    // While the cancel waits for the pump's answer the button says so; pressing it sends again.
-                    Label(cancelInHand ? "Cancelling…" : "Cancel bolus", systemImage: "stop.fill").font(.headline)
-                        .frame(maxWidth: .infinity)
+            if model.cancellableBoluses.count > 1 {
+                // Two boluses at once (one all now during an extended bolus's later part): each has its own
+                // cancel, named for the bolus it stops, and goes to that bolus's ID only.
+                ForEach(model.cancellableBoluses) { bolus in
+                    cancelButton(
+                        cancelInHand && cancellingBolusId == bolus.bolusId ? "Cancelling…" : bolus.cancelLabel,
+                        bolusId: bolus.bolusId)
                 }
-                .buttonStyle(.borderedProminent).tint(.red)
+            } else if bolusInProgress {
+                // While the cancel waits for the pump's answer the button says so; pressing it sends again.
+                cancelButton(cancelInHand ? "Cancelling…" : "Cancel bolus", bolusId: nil)
             }
             if let cancelMessage { Text(cancelMessage).font(.footnote).foregroundStyle(.secondary) }
             PumpAlertsList(model: model)
@@ -294,6 +286,35 @@ struct DashboardBanners: View {
     static let readTooOld = "The pump's reading is no longer fresh. Review the last bolus again."
 
     private var bolusInProgress: Bool { model.offersBolusCancel }
+
+    /// A cancel button: `bolusId` names the one bolus it stops, or `nil` for the bolus in progress.
+    private func cancelButton(_ title: String, bolusId: Int?) -> some View {
+        Button(role: .destructive) {
+            cancelTaps += 1
+            let tap = cancelTaps
+            cancellingBolusId = bolusId
+            cancelMessage = PumpMessages.cancelSent
+            Task {
+                let result: CancelResult
+                if let bolusId {
+                    result = await model.cancelBolus(bolusId: bolusId)
+                } else {
+                    result = await model.cancelBolus()
+                }
+                let text = PumpMessages.text(result, wording: model.pumpWording)
+                if tap == cancelTaps { cancelMessage = text }
+            }
+            Task {
+                try? await Task.sleep(for: PumpMessages.cancelSlowAfter)
+                if tap == cancelTaps, cancelMessage == PumpMessages.cancelSent {
+                    cancelMessage = model.pumpWording.cancelSlow
+                }
+            }
+        } label: {
+            Label(title, systemImage: "stop.fill").font(.headline).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent).tint(.red)
+    }
 
     /// A cancel was tapped and the pump hasn't answered it yet.
     private var cancelInHand: Bool {

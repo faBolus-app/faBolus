@@ -360,6 +360,37 @@ import faBolusCore
             }, height: 640)
     }
 
+    /// A Mobi delivering a bolus all now during an extended bolus's later part: each has its own cancel, named
+    /// for the bolus it stops; and the review of a bolus then says it goes alongside.
+    @Test func dashboardTwoBoluses() async throws {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { $0.deliversToMobi = true }
+        let extended = ComposedDose(
+            request: DoseRequest(
+                id: "ext", origin: .phone, shape: .extended(nowUnits: 1, laterUnits: 3, duration: 7200)),
+            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+            usedIncludedStaleGlucose: false, notices: [])
+        guard case .started = await model.deliver(extended) else {
+            Issue.record("expected the extended bolus started")
+            return
+        }
+        await mock.run(model, for: mock.pump.deliverySeconds(milliunits: 1000) + 60)
+        let allNow = ComposedDose(
+            request: DoseRequest(id: "now", origin: .phone, shape: .now(units: 2)), calculatorIOBUnits: nil,
+            correctionGlucoseMgdl: nil, calculatorCarbUnits: nil, usedIncludedStaleGlucose: false, notices: [])
+        guard case .started = await model.deliver(allNow) else {
+            Issue.record("expected the bolus all now started")
+            return
+        }
+        await mock.run(model, for: 20)
+        #expect(model.cancellableBoluses.count == 2)
+        check("two-boluses", DashboardView(model: model), height: 1950)
+        check(
+            "review-alongside-extended",
+            BolusReviewSheet(dose: allNow, notices: [], alongsideExtended: true) { _ in
+            } onCancel: {
+            }, height: 470)
+    }
+
     /// A Mobi's unknown bolus beside the pump's last bolus and IOB, read just now.
     @Test func unknownOutcomeReview() async throws {
         var ledger = RemoteBolusLedger()

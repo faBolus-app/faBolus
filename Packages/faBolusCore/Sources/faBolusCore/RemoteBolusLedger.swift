@@ -43,8 +43,11 @@ public enum BolusBlock: Sendable, Hashable {
 ///   retry, so a request is keyed by who sent it and its request ID, above any transport. A repeat
 ///   gets the first request's outcome back, never a second dose. A remote request refused before it
 ///   became an entry is kept as a `RemoteRefusal`, so its repeat gets the same refusal.
-/// - **One bolus at a time.** While one request is in flight every other request is refused, whichever
-///   surface it came from.
+/// - **One bolus at a time,** with one exception. While one request is in flight every other request is
+///   refused, whichever surface it came from. The exception is a pump that runs an extended bolus: once
+///   its now part has ended and only its later part runs (`markLaterPart`), a bolus all now may start
+///   alongside it, as Tandem's Mobi app allows, and each keeps its own outcome. A second extended bolus
+///   is still refused, as that app refuses it.
 /// - **An unknown outcome blocks new boluses** until pump history settles it or the user confirms
 ///   on the pump. The ledger is persisted after each transition (`DurableBolusLedger`), so the block
 ///   survives a restart, and a restart turns anything left in flight into `unknown`.
@@ -83,6 +86,14 @@ public struct RemoteBolusLedger: Sendable, Codable {
         /// the app still doesn't know how much went in, but it no longer blocks; history can still
         /// settle it later.
         public fileprivate(set) var confirmedOnPumpAt: Date?
+        /// An extended bolus whose now part has ended, with only its later part left running: when the session
+        /// saw that. A bolus all now may then start alongside it (`block(for:)`). `nil` for any other bolus, and
+        /// for one whose now part hasn't ended or whose now amount wasn't read.
+        public fileprivate(set) var laterPartSince: Date?
+        /// What the now part of an extended bolus delivered, from the pump's last-bolus record when the now
+        /// part ended. Kept because that record holds one bolus all now at a time: a bolus started during the
+        /// later part takes its place, and then only this says what the now part delivered.
+        public fileprivate(set) var nowPartDeliveredUnits: Double?
         /// Something that could deliver insulin may have been sent: the pump granted permission, which
         /// is the only way a bolus ID is recorded.
         public var reachedPump: Bool { bolusId != nil }
@@ -92,6 +103,17 @@ public struct RemoteBolusLedger: Sendable, Codable {
         /// This entry stops a new bolus from starting.
         public var blocksNewBolus: Bool {
             outcome.isInFlight || (outcome.isUnknown && confirmedOnPumpAt == nil)
+        }
+
+        /// An extended bolus still being delivered whose now part has ended: only its later part runs.
+        public var isInLaterPart: Bool { laterPartSince != nil && outcome.isInFlight }
+
+        /// This entry stops a new bolus of `shape` from starting. An extended bolus in its later part stops
+        /// only another extended bolus.
+        public func blocksNewBolus(_ shape: DoseRequest.Shape) -> Bool {
+            guard blocksNewBolus else { return false }
+            if isInLaterPart, case .now = shape { return false }
+            return true
         }
     }
 
@@ -161,19 +183,25 @@ public struct RemoteBolusLedger: Sendable, Codable {
             if existing.request.doseKey != request.doseKey { return .conflict }
             return existing.outcome.isFinal ? .replay(existing.outcome) : .duplicateInFlight
         }
-        if let block { return .blocked(block) }
+        if let block = block(for: request.shape) { return .blocked(block) }
         entries[key] = Entry(
             request: request, outcome: .requested, updatedAt: now, bolusId: nil, pumpKey: nil,
-            pumpClockAtAcceptance: nil, usedIncludedStaleBG: usedIncludedStaleBG, confirmedOnPumpAt: nil)
+            pumpClockAtAcceptance: nil, usedIncludedStaleBG: usedIncludedStaleBG, confirmedOnPumpAt: nil,
+            laterPartSince: nil, nowPartDeliveredUnits: nil)
         order.append(key)
         evictIfNeeded()
         return .proceed
     }
 
-    /// Why a new bolus can't start, from what the ledger itself holds: one in flight, or an unknown
-    /// outcome nobody has confirmed. Storage problems are added by `DurableBolusLedger`.
-    public var block: BolusBlock? {
-        let blocking = order.compactMap { entries[$0] }.filter(\.blocksNewBolus)
+    /// Why a new bolus all now can't start, from what the ledger itself holds: one in flight, or an unknown
+    /// outcome nobody has confirmed. Storage problems are added by `DurableBolusLedger`. This is the block every
+    /// surface shows, since a bolus all now is the one each can offer; an extended one asks `block(for:)`.
+    public var block: BolusBlock? { block(for: .now(units: 0)) }
+
+    /// Why a new bolus of `shape` can't start. An extended bolus in its later part blocks only another extended
+    /// bolus (`Entry.blocksNewBolus(_:)`).
+    public func block(for shape: DoseRequest.Shape) -> BolusBlock? {
+        let blocking = order.compactMap { entries[$0] }.filter { $0.blocksNewBolus(shape) }
         if blocking.contains(where: { $0.outcome.isInFlight }) { return .bolusInProgress }
         let since = blocking.compactMap { entry -> Date? in
             if case .unknown(let since) = entry.outcome { return since }
@@ -245,6 +273,20 @@ public struct RemoteBolusLedger: Sendable, Codable {
     @discardableResult
     public mutating func markDelivering(_ key: Key, now: Date = Date()) -> Bool {
         move(key, to: .delivering, now: now)
+    }
+
+    /// An extended bolus being delivered has ended its now part, which delivered `nowDelivered` units, and only
+    /// its later part runs. From here a bolus all now may start alongside it. Only for an extended bolus the
+    /// pump is delivering, once; a non-finite or negative amount isn't a reading and is refused.
+    @discardableResult
+    public mutating func markLaterPart(_ key: Key, nowDelivered: Double, now: Date = Date()) -> Bool {
+        guard nowDelivered.isFinite, nowDelivered >= 0, var entry = entries[key], entry.outcome == .delivering,
+            entry.laterPartSince == nil, case .extended = entry.request.shape
+        else { return false }
+        entry.laterPartSince = now
+        entry.nowPartDeliveredUnits = nowDelivered
+        entries[key] = entry
+        return true
     }
 
     /// The app lost track after something that could deliver was sent.
@@ -396,6 +438,17 @@ public struct RemoteBolusLedger: Sendable, Codable {
 
     /// Every entry, oldest first.
     public var allEntries: [Entry] { order.compactMap { entries[$0] } }
+
+    /// Extended boluses still being delivered whose now part has ended, oldest first.
+    public var laterParts: [Entry] { allEntries.filter(\.isInLaterPart) }
+
+    /// An extended bolus is being delivered (any part of it): a second one can't start.
+    public var extendedInFlight: Bool {
+        allEntries.contains {
+            guard $0.outcome.isInFlight, case .extended = $0.request.shape else { return false }
+            return true
+        }
+    }
 
     /// Unknown outcomes that still block, oldest first. These are what the user is asked to check.
     public var unresolved: [Entry] { allEntries.filter { $0.outcome.isUnknown && $0.confirmedOnPumpAt == nil } }

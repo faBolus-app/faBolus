@@ -1,0 +1,244 @@
+import Foundation
+import PumpScript
+import TandemLink
+import TandemMessages
+import Testing
+
+@testable import PumpSession
+@testable import faBolusCore
+
+private let ext = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
+private let now = RemoteBolusLedger.Key(peerId: "phone", requestId: "now")
+
+private func extended(now: Double, later: Double, over duration: TimeInterval, id: String = "phone-1") -> ComposedDose {
+    ComposedDose(
+        request: DoseRequest(
+            id: id, origin: .phone, shape: .extended(nowUnits: now, laterUnits: later, duration: duration)),
+        calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil, usedIncludedStaleGlucose: false,
+        notices: [])
+}
+
+/// A bolus all now during an extended bolus's later part, on the scripted Mobi under the real session and link,
+/// as Tandem's Mobi app allows it: both followed at once, each settled on its own (after a drop and a relaunch
+/// too), either cancelled by its own bolus ID, a second extended bolus refused, and a t:slim unchanged. How a Mobi
+/// runs the two together is the scripted pump's guess (docs/UNVERIFIED-GUESSES.md).
+@MainActor
+@Suite struct StandardDuringExtendedTests {
+    private func outcome(_ rig: Rig, _ key: RemoteBolusLedger.Key) async -> BolusOutcome? {
+        await rig.session.ledger.ledger.outcome(key)
+    }
+
+    /// A Mobi delivering an extended bolus (0.5 U now, `later` U over `duration`), past its now part, with the
+    /// later part recorded as running.
+    private func rigInTheLaterPart(later: Double = 2, over duration: TimeInterval = 1800) async -> Rig {
+        let rig = Rig(model: .mobi, configure: { $0.unsupportedReads = [] })
+        await rig.startHeld()
+        #expect(
+            await rig.session.deliver(extended(now: 0.5, later: later, over: duration)) == .started(ext, .delivering))
+        // While the now part runs nothing new starts, as Tandem's Mobi app refuses a bolus then.
+        guard case .notStarted(.blocked(.bolusInProgress)) = await rig.session.deliver(composed(1.0, id: "now")) else {
+            Issue.record("a bolus during the now part must be refused")
+            return rig
+        }
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        #expect(rig.pump.activeExtended != nil && rig.pump.activeBolus == nil)
+        return rig
+    }
+
+    @Test func aBolusAllNowGoesDuringTheLaterPartAndEachIsSettled() async throws {
+        let rig = await rigInTheLaterPart()
+        let ledger = await rig.session.ledger.ledger
+        #expect(ledger.laterParts.map(\.key) == [ext])
+        #expect(ledger.entry(ext)?.nowPartDeliveredUnits == 0.5)
+        #expect(await rig.session.ledger.block == nil)
+
+        #expect(await rig.session.deliver(composed(1.0, id: "now")) == .started(now, .delivering))
+        #expect(rig.pump.activeBolus != nil && rig.pump.activeExtended != nil)
+        // The pump took it as a bolus of its own, beside the extended one.
+        let ids = await (rig.session.ledger.ledger.entry(ext)?.bolusId, rig.session.ledger.ledger.entry(now)?.bolusId)
+        #expect(ids.0 != nil && ids.1 != nil && ids.0 != ids.1)
+
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 1000) + 30, step: 1)
+        #expect(await outcome(rig, now) == .delivered(units: 1.0))
+        #expect(await outcome(rig, ext) == .delivering)
+        // The pump's last-bolus record now names the bolus all now, not the extended bolus's now part: the
+        // extended bolus is settled with the now part's amount recorded when it ended.
+        await rig.run(for: 1800 + 120, step: 5)
+        #expect(await outcome(rig, ext) == .delivered(units: 2.5))
+        #expect(await rig.session.ledger.block == nil)
+    }
+
+    @Test func aSecondExtendedBolusIsRefusedAndTheBolusAllNowBlocksTheNext() async throws {
+        let rig = await rigInTheLaterPart()
+        let permissions = rig.pump.arrivals(of: BolusPermissionRequest.self).count
+        guard
+            case .notStarted(.blocked(.bolusInProgress)) = await rig.session.deliver(
+                extended(now: 0.5, later: 1, over: 900, id: "second"))
+        else {
+            Issue.record("a second extended bolus must be refused")
+            return
+        }
+        #expect(rig.pump.arrivals(of: BolusPermissionRequest.self).count == permissions)
+
+        #expect(await rig.session.deliver(composed(3.0, id: "now")) == .started(now, .delivering))
+        guard case .notStarted(.blocked(.bolusInProgress)) = await rig.session.deliver(composed(0.5, id: "third"))
+        else {
+            Issue.record("a bolus while the bolus all now runs must be refused")
+            return
+        }
+    }
+
+    @Test func theExtendedBolussOwnCancelStopsOnlyItsLaterPart() async throws {
+        let rig = await rigInTheLaterPart()
+        #expect(await rig.session.deliver(composed(5.0, id: "now")) == .started(now, .delivering))
+        await rig.run(for: 20, step: 1)
+        let extendedId = try #require(await rig.session.ledger.ledger.entry(ext)?.bolusId)
+        let nowId = try #require(await rig.session.ledger.ledger.entry(now)?.bolusId)
+
+        let cancel = await rig.session.cancelBolus(onlyIf: extendedId)
+        #expect(cancel.result == .cancelled && cancel.bolusId == extendedId)
+        #expect(rig.pump.activeExtended == nil)
+        #expect(rig.pump.activeBolus?.id == nowId)
+        await rig.run(for: 60, step: 1)
+        guard case .stopped(let delivered, let requested)? = await outcome(rig, ext) else {
+            Issue.record("expected the extended bolus stopped")
+            return
+        }
+        #expect(requested == 2.5 && delivered >= 0.5 && delivered < 2.5)
+        #expect(await outcome(rig, now) == .delivering)
+    }
+
+    @Test func theBolusAllNowsCancelLeavesTheLaterPartRunning() async throws {
+        let rig = await rigInTheLaterPart()
+        #expect(await rig.session.deliver(composed(5.0, id: "now")) == .started(now, .delivering))
+        await rig.run(for: 20, step: 1)
+        let nowId = try #require(await rig.session.ledger.ledger.entry(now)?.bolusId)
+        let extendedId = try #require(await rig.session.ledger.ledger.entry(ext)?.bolusId)
+
+        // A cancel naming no bolus goes to the bolus all now, as Tandem's Mobi app cancels it.
+        let cancel = await rig.session.cancelBolus(onlyIf: nil)
+        #expect(cancel.result == .cancelled && cancel.bolusId == nowId)
+        #expect(rig.pump.activeBolus == nil)
+        #expect(rig.pump.activeExtended?.id == extendedId)
+        await rig.run(for: 30, step: 1)
+        guard case .stopped? = await outcome(rig, now) else {
+            Issue.record("expected the bolus all now stopped")
+            return
+        }
+        #expect(await outcome(rig, ext) == .delivering)
+
+        // With only the later part left, a cancel goes to it.
+        let last = await rig.session.cancelBolus(onlyIf: nil)
+        #expect(last.result == .cancelled && last.bolusId == extendedId)
+        #expect(rig.pump.activeExtended == nil)
+    }
+
+    /// An old tap naming a bolus that has ended stops nothing, even with another bolus running.
+    @Test func aCancelNamingAnEndedBolusSendsNothing() async throws {
+        let rig = await rigInTheLaterPart()
+        #expect(await rig.session.deliver(composed(1.0, id: "now")) == .started(now, .delivering))
+        let nowId = try #require(await rig.session.ledger.ledger.entry(now)?.bolusId)
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 1000) + 30, step: 1)
+        #expect(await outcome(rig, now) == .delivered(units: 1.0))
+        let cancels = rig.pump.arrivals(of: CancelBolusRequest.self).count
+        let cancel = await rig.session.cancelBolus(onlyIf: nowId)
+        #expect(cancel.result == .noBolus)
+        #expect(rig.pump.arrivals(of: CancelBolusRequest.self).count == cancels)
+        #expect(rig.pump.activeExtended != nil)
+    }
+
+    /// A link drop with both running: each is unknown, and each is settled from the pump's records once it
+    /// ends, the extended one with the now part's recorded amount.
+    @Test func aDropWithBothRunningSettlesEachFromThePumpsRecords() async throws {
+        let rig = await rigInTheLaterPart()
+        #expect(await rig.session.deliver(composed(3.0, id: "now")) == .started(now, .delivering))
+        await rig.run(for: 20, step: 1)
+        rig.transport.drop()
+        await rig.run(for: 5, step: 1)
+        #expect(await outcome(rig, now)?.isUnknown == true)
+        #expect(await outcome(rig, ext)?.isUnknown == true)
+        #expect(await rig.session.ledger.block != nil)
+        await rig.untilConnected(limit: 30)
+
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 3000) + 60, step: 1)
+        #expect(await outcome(rig, now) == .delivered(units: 3.0))
+        #expect(await outcome(rig, ext)?.isUnknown == true)
+        await rig.run(for: 1800 + 5 * 60, step: 5)
+        #expect(await outcome(rig, ext) == .delivered(units: 2.5))
+        #expect(await rig.session.ledger.block == nil)
+    }
+
+    /// A relaunch with both running: both restart unknown, and each is settled from the pump's records, the
+    /// extended one with the now part's amount saved before the relaunch.
+    @Test func aRelaunchWithBothRunningSettlesEach() async throws {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let clock: UInt32 = 512_442_842  // the scripted pump's clock at its start
+        var saved = RemoteBolusLedger()
+        _ = saved.begin(
+            DoseRequest(id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 2, duration: 1800)),
+            now: at)
+        saved.markAccepted(ext, bolusId: 20, pumpKey: "tandem|1693", pumpClock: clock &- 600, now: at)
+        saved.markDelivering(ext, now: at)
+        saved.markLaterPart(ext, nowDelivered: 0.5, now: at)
+        _ = saved.begin(DoseRequest(id: "now", origin: .phone, shape: .now(units: 3)), now: at)
+        saved.markAccepted(now, bolusId: 21, pumpKey: "tandem|1693", pumpClock: clock &- 5, now: at)
+        saved.markDelivering(now, now: at)
+
+        let rig = Rig(
+            model: .mobi, ledger: saved,
+            configure: {
+                $0.unsupportedReads = []
+                $0.startExtended(id: 20, milliunits: 2000, seconds: 1200)
+                $0.startBolus(id: 21, milliunits: 3000)
+            })
+        #expect(await rig.ledger.ledger.outcome(ext)?.isUnknown == true)
+        #expect(await rig.ledger.ledger.outcome(now)?.isUnknown == true)
+        await rig.startHeld()
+
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 3000) + 60, step: 1)
+        #expect(await outcome(rig, now) == .delivered(units: 3.0))
+        await rig.run(for: 1200 + 5 * 60, step: 5)
+        #expect(await outcome(rig, ext) == .delivered(units: 2.5))
+        #expect(await rig.session.ledger.block == nil)
+    }
+
+    // MARK: - The IOB check
+
+    @Test func theIOBCheckAllowsForWhatTheLaterPartDelivers() {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let readings = [
+            IOBReading(units: 1.0, readAt: at.addingTimeInterval(-60)), IOBReading(units: 1.1, readAt: nil)
+        ]
+        // 4 U over 15 minutes: the timed reading is raised by what 60 s of it delivers.
+        let raised = PumpSession.iobSizedFrom(readings, laterUnitsPerSecond: 4.0 / 900, now: at)
+        #expect(abs(raised - (1.0 + 60 * 4.0 / 900)) < 1e-9)
+        // A reading with no time gets nothing added, and with no later part the largest reading is used, as
+        // before.
+        #expect(
+            PumpSession.iobSizedFrom(readings, laterUnitsPerSecond: 4.0 / 900, now: at.addingTimeInterval(-59)) == 1.1)
+        #expect(PumpSession.iobSizedFrom(readings, laterUnitsPerSecond: 0, now: at) == 1.1)
+        // A reading from the future (a clock step) adds nothing.
+        #expect(
+            PumpSession.iobSizedFrom(
+                [IOBReading(units: 1.0, readAt: at.addingTimeInterval(30))], laterUnitsPerSecond: 1, now: at) == 1.0)
+    }
+
+    // MARK: - The t:slim
+
+    /// A t:slim is never sent an extended bolus, so it never has a later part: one bolus at a time, with no
+    /// extended status read and no later part recorded.
+    @Test func aTslimKeepsOneBolusAtATime() async throws {
+        let rig = Rig(model: .tslim, configure: { $0.unsupportedReads = [] })
+        await rig.startHeld()
+        #expect(await rig.session.deliver(composed(2.0, id: "now")) == .started(now, .delivering))
+        await rig.run(for: 20, step: 1)
+        guard case .notStarted(.blocked(.bolusInProgress)) = await rig.session.deliver(composed(0.5, id: "next")) else {
+            Issue.record("a second bolus on a t:slim must be refused")
+            return
+        }
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 2000) + 30, step: 1)
+        #expect(await outcome(rig, now) == .delivered(units: 2.0))
+        #expect(await rig.session.ledger.ledger.laterParts.isEmpty)
+        #expect(rig.pump.arrivals(of: ExtendedBolusStatusRequest.self).isEmpty)
+    }
+}

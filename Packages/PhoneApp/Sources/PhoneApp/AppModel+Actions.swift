@@ -41,6 +41,9 @@ extension AppModel {
         if case .inProgress = display.bolusState?.value { return true }
         if let o = latestOutcome?.outcome, o.isInFlight { return true }
         guard display.capabilities.unknownOutcome == .pumpRecordsThenClearInApp else { return false }
+        // An extended bolus's later part running alone blocks no bolus all now, and the latest outcome may be
+        // another bolus's: the ledger's boluses that may still run keep the cancel.
+        if !cancellableBoluses.isEmpty { return true }
         switch bolusBlock {
         case .unknownOutcome?, .bolusInProgress?, .ledgerUnreadable?, .outcomeNotSaved?: return true
         case .noDurableStore?, nil: return false
@@ -48,20 +51,22 @@ extension AppModel {
     }
 
     /// The extended bolus the review may offer for `dose`, from what's shown now: `nil` when the pump doesn't
-    /// take one or the food's insulin is too little to spread. The composer checks the choice again.
+    /// take one, one is already being delivered, or the food's insulin is too little to spread. The composer
+    /// checks the choice again.
     public func extendedOffer(for dose: ComposedDose) -> ExtendedOffer? {
         DoseComposer.extendedOffer(
             for: dose,
             context: DoseContext(
                 pump: display, access: settings.access(capabilities: display.capabilities), bolusBlock: bolusBlock,
                 inputsRequestedAt: .distantPast, lastDeliveryAt: nil, remoteSizeLimitUnits: nil, freshness: freshness,
-                now: now))
+                now: now, extendedBolusRunning: extendedBolusRunning))
     }
 
     private var screenContext: DoseContext {
         DoseContext(
             pump: display, access: access, bolusBlock: bolusBlock, inputsRequestedAt: .distantPast,
-            lastDeliveryAt: nil, remoteSizeLimitUnits: nil, freshness: freshness, now: now)
+            lastDeliveryAt: nil, remoteSizeLimitUnits: nil, freshness: freshness, now: now,
+            extendedBolusRunning: extendedBolusRunning)
     }
 
     /// Reads the dose inputs fresh from the pump and composes the phone's dose. The screen shows any prompt
@@ -107,6 +112,9 @@ extension AppModel {
 
     /// Never gated (R10).
     public func cancelBolus() async -> CancelResult { await session.cancelBolus() }
+
+    /// Cancels the one bolus `bolusId` names, never another (`cancellableBoluses`). Never gated either.
+    public func cancelBolus(bolusId: Int) async -> CancelResult { await session.cancelBolus(onlyIf: bolusId).result }
 
     /// A cancel that names the bolus it went to, and for a retry, goes only to `expected`
     /// (`PumpSession.cancelBolus(onlyIf:)`).
@@ -170,6 +178,19 @@ extension AppModel {
     /// unreadable banner goes. `tellingAlerts` tells them whatever changed (the user confirmed on the pump).
     func refreshBolusBlock(tellingAlerts: Bool = false) async {
         bolusBlock = await ledger.block
+        let record = await ledger.ledger
+        extendedBolusRunning = record.extendedInFlight
+        // Being delivered, or on a pump with no screen of its own unknown and not cleared: it may still run, and
+        // nothing but the app can stop it.
+        let screenless = display.capabilities.unknownOutcome == .pumpRecordsThenClearInApp
+        let cancellable = record.allEntries.compactMap { entry -> CancellableBolus? in
+            guard let bolusId = entry.bolusId,
+                entry.outcome == .accepted || entry.outcome == .delivering
+                    || (screenless && entry.outcome.isUnknown && entry.confirmedOnPumpAt == nil)
+            else { return nil }
+            return CancellableBolus(key: entry.key, bolusId: bolusId, shape: entry.request.shape)
+        }
+        if cancellable != cancellableBoluses { cancellableBoluses = cancellable }
         let unreadable = bolusBlock == .ledgerUnreadable
         guard tellingAlerts || alertsToldLedgerUnreadable != unreadable else { return }
         alertsToldLedgerUnreadable = unreadable

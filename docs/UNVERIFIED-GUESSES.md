@@ -832,3 +832,41 @@ more.
   op-77; faBolus then stops sending it to that pump's class until retested.
 - **Verify:** Mobi bench D5: Auto-Off at 5 hours, the alert cleared by bringing faBolus forward, the timer
   restarted by opening the watch app at 4 h 30, and no UserInteraction from a watch left open and idle.
+
+## 66. A Mobi runs a bolus all now during an extended bolus's later part
+
+- **The guess:** while ExtendedBolusStatus names an extended bolus's later part, a Mobi grants BolusPermission
+  and takes an InitiateBolus all now with a new bolus ID, as Tandem's Mobi app sends and tracks it ("stacked");
+  no record shows a pump doing it. CurrentBolusStatus then names the new bolus and ExtendedBolusStatus goes on
+  naming the extended one. LastBolusStatus C's standard half names the extended bolus's now part, finished, as
+  soon as that part ends (faBolus reads its amount then, and lets a bolus start alongside only once it has), and
+  the new bolus takes that half's place when it ends, while the extended half keeps the extended bolus. The
+  pump's IOB counts what the later part delivers as it goes, so the IOB check after permission allows for that
+  rise since each reading. Tandem's app adds nothing for the later part to the calculator's IOB, and faBolus
+  doesn't either. The scripted Mobi runs both this way.
+- **Where:** `RemoteBolusLedger.markLaterPart` and `block(for:)` in
+  `Packages/faBolusCore/Sources/faBolusCore/RemoteBolusLedger.swift`; `recordLaterPart`, `iobSizedFrom` and
+  `lastExtendedBolusDelivered` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Delivery.swift`;
+  `pumpRecordsVerdict` in `PumpSession+History.swift`; `ScriptedPump.swift`.
+- **Risk:** **dose path.** A pump that refuses the permission or the bolus delivers nothing, and faBolus says
+  so. One that doesn't write the standard half when the now part ends leaves no bolus allowed alongside (fails
+  closed). One whose IOB leaves out the later part makes the IOB check looser by what the later part delivers
+  between a reading and the check, at most its rate times the reading's age.
+- **Verify:** BENCH-MOBI C6 step 3: the reads during both boluses (CurrentBolusStatus, ExtendedBolusStatus,
+  LastBolusStatus C at the now part's end and after each bolus), IOB during the later part, and both outcomes.
+
+## 67. Cancelling one of two running boluses by its ID
+
+- **The guess:** with a bolus all now running during an extended bolus's later part, CancelBolus naming the
+  extended bolus stops only its later part, and naming the bolus all now stops only that one. faBolus gives each
+  its own Cancel; Tandem's Mobi app has one, which cancels the bolus all now while both run. That app's
+  TerminateBolus reply has two statuses for a stacked bolus (STACKED_ACTIVE, STACKED_PENDING) that nothing in it
+  reads: a Mobi may refuse to cancel one of two with them. faBolus then shows the cancel as not done and keeps
+  the button.
+- **Where:** `runCancel` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Delivery.swift`;
+  `AppModel.cancellableBoluses` and `cancelBolus(bolusId:)`; the dashboard's cancel buttons.
+- **Risk:** **dose path (cancel).** A pump that refuses the extended bolus's cancel while the other runs leaves
+  the later part running until the bolus all now ends; one that stops both on either cancel stops more than
+  asked, which delivers less, not more.
+- **Verify:** BENCH-MOBI C6 step 3: cancel the extended bolus while the bolus all now runs, and in another run
+  the bolus all now; record each reply's status and what each part delivered.

@@ -430,7 +430,8 @@ extension DoseComposer {
                 correctionGlucoseMgdl: correction,
                 calculatorCarbUnits: carbUnits,
                 usedIncludedStaleGlucose: calculator?.usedStale ?? false,
-                notices: notices, calculatorFoodUnits: foodUnits, extendableFoodUnits: extendable))
+                notices: notices, calculatorFoodUnits: foodUnits, extendableFoodUnits: extendable,
+                calculatorIOBReadAt: calculator?.inputs.calculatorInsulinOnBoardReadAt))
     }
 
     /// The extended shape for `choice`, behind the same access and capability checks as any bolus plus the
@@ -442,6 +443,7 @@ extension DoseComposer {
         guard AccessPolicy.evaluate(.deliverExtendedBolus, surface: .phoneUI, context: context.access).allowed,
             GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: caps)
         else { return .failure(.notOffered) }
+        guard !context.extendedBolusRunning else { return .failure(.extendedBolusRunning) }
         return ExtendedBolus.plan(
             totalUnits: units, foodUnits: foodUnits, choice: choice, step: caps.bolusStepUnits,
             controlIQEnabled: context.pump.controlIQ?.value.isEnabled
@@ -449,7 +451,8 @@ extension DoseComposer {
     }
 
     /// What an extended bolus may be for a dose the phone composed: `nil` when none is offered (the pump
-    /// doesn't take one, or the food's insulin is too little to spread). The review asks it what to show.
+    /// doesn't take one, one is already being delivered, or the food's insulin is too little to spread). The
+    /// review asks it what to show.
     public static func extendedOffer(for dose: ComposedDose, context: DoseContext) -> ExtendedOffer? {
         guard case .phone = dose.request.origin else { return nil }
         let total = dose.request.totalUnits
@@ -457,7 +460,7 @@ extension DoseComposer {
         let food = min(dose.extendableFoodUnits ?? 0, total)
         let caps = context.pump.capabilities
         guard AccessPolicy.evaluate(.deliverExtendedBolus, surface: .phoneUI, context: context.access).allowed,
-            GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: caps),
+            GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: caps), !context.extendedBolusRunning,
             ExtendedBolus.isOffered(foodUnits: food)
         else { return nil }
         return ExtendedOffer(

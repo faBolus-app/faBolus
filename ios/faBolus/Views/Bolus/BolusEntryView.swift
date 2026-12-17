@@ -211,7 +211,7 @@ struct BolusEntryView: View {
         .sheet(item: reviewBinding(flow)) { review in
             BolusReviewSheet(
                 dose: review.dose, notices: BolusFlow.notices(review.dose), extendedOffer: flow.extendedOffer,
-                extendedChoice: flow.extendedChoice
+                extendedChoice: flow.extendedChoice, alongsideExtended: flow.alongsideExtended
             ) { extended in
                 Task { await flow.deliver(extended: extended) }
             } onCancel: {
@@ -521,6 +521,8 @@ struct BolusReviewSheet: View {
     let notices: [String]
     var extendedOffer: ExtendedOffer? = nil
     var extendedChoice: ExtendedBolus.Choice? = nil
+    /// An extended bolus is being delivered, and this one goes alongside it.
+    var alongsideExtended = false
     let onDeliver: (ExtendedBolus.Choice?) -> Void
     let onCancel: () -> Void
 
@@ -528,9 +530,10 @@ struct BolusReviewSheet: View {
 
     init(
         dose: ComposedDose, notices: [String], extendedOffer: ExtendedOffer? = nil,
-        extendedChoice: ExtendedBolus.Choice? = nil, onDeliver: @escaping (ExtendedBolus.Choice?) -> Void,
-        onCancel: @escaping () -> Void
+        extendedChoice: ExtendedBolus.Choice? = nil, alongsideExtended: Bool = false,
+        onDeliver: @escaping (ExtendedBolus.Choice?) -> Void, onCancel: @escaping () -> Void
     ) {
+        self.alongsideExtended = alongsideExtended
         self.dose = dose
         self.notices = notices
         self.extendedOffer = extendedOffer
@@ -576,6 +579,12 @@ struct BolusReviewSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let offer = extendedOffer { extendedSection(offer) }
+                if alongsideExtended {
+                    // As Tandem's Mobi app notes it on its calculator, where its extended switch is then off.
+                    Label(Self.alongsideExtendedNote, systemImage: "info.circle").font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 Spacer(minLength: 0)
                 // The sheet closes when the flow leaves the review; dismissing here first would read as a cancel.
                 Button {
@@ -596,6 +605,10 @@ struct BolusReviewSheet: View {
             }
         }
     }
+
+    static let alongsideExtendedNote =
+        "An extended bolus is being delivered. This bolus goes alongside it, and can't be extended until that one "
+        + "ends or is cancelled."
 
     /// A choice other than the reviewed dose's goes back for review first: the button says so.
     private var deliverLabel: String {
