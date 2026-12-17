@@ -177,7 +177,8 @@ import Testing
         let noRatio = profile(carbs: false, segments: [segment(0, carbRatio: nil)])
         #expect(
             PersonalProfiles.checkBolusSettings(
-                insulinDurationMinutes: 300, carbEntry: true, profile: noRatio, controlIQOn: false) == .carbRatioMissing)
+                insulinDurationMinutes: 300, carbEntry: true, profile: noRatio, controlIQOn: false)
+                == .carbRatioMissing)
         #expect(
             PersonalProfiles.checkBolusSettings(
                 insulinDurationMinutes: 240, carbEntry: true, profile: profile(), controlIQOn: true) == .controlIQOn)
