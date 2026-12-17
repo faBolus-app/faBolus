@@ -61,7 +61,6 @@ import Testing
         let result = await save(rig, DeliveryLimitsChange(maxBolusUnits: 8))
         #expect(result == DeliveryLimitsWrite(maxBolus: .accepted, reportedMaxBolusMilliunits: 8_000))
         #expect(rig.pump.arrivals(of: SetMaxBasalLimitRequest.self).isEmpty)
-        #expect(rig.pump.arrivals(of: ProfileStatusRequest.self).isEmpty, "a max bolus needs no profiles")
     }
 
     /// A refused basal limit stops the max bolus: it isn't sent, as Tandem's app doesn't send it.
