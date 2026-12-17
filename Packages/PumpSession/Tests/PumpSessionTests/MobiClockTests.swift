@@ -129,6 +129,26 @@ final class Zone: @unchecked Sendable {
         #expect(rig.pump.clockSetTo.count == 1, "once it has ended")
     }
 
+    /// An extended bolus's later part, which blocks no bolus all now, holds the change back too, until it ends.
+    @Test func anExtendedBolussLaterPartHoldsTheChangeBack() async {
+        let rig = await rig(behind: 0)
+        let dose = ComposedDose(
+            request: DoseRequest(
+                id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 1, duration: 1800)),
+            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+            usedIncludedStaleGlucose: false, notices: [])
+        _ = await rig.session.deliver(dose)
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        #expect(await rig.session.ledger.ledger.laterParts.count == 1)
+        #expect(await rig.session.ledger.block == nil, "a later part blocks no bolus all now")
+        rig.pump.wallClockAtStart &-= 3600
+        await rig.run(for: 20 * 60, step: 5)
+        #expect(rig.pump.arrivals(of: ChangeTimeDateRequest.self).isEmpty, "not while the later part runs")
+        await rig.run(for: 20 * 60, step: 5)
+        #expect(await rig.session.ledger.ledger.laterParts.isEmpty)
+        #expect(rig.pump.clockSetTo.count == 1, "once it has ended")
+    }
+
     /// A pump back from shelf mode, its clock at 2008: every record it holds is synced and dated by the clock
     /// before the change, so none is placed in the present by the new one.
     @Test func recordsFromBeforeTheChangeKeepTheirTimes() async throws {

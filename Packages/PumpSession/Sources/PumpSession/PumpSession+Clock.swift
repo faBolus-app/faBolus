@@ -41,12 +41,14 @@ extension PumpSession {
 
     /// Nothing a clock change could misdate is under way: no bolus going or being prepared, and none in flight
     /// or with an unknown outcome the user hasn't cleared (the ledger's block; an unreadable ledger blocks too).
-    /// One the user cleared may still be settled from records later, but those keep the clock they were written
-    /// under, as its acceptance time does, so a change doesn't misplace them; holding off for it would stop the
-    /// clock following the phone for as long as the entry is kept.
+    /// The ledger's block leaves out an extended bolus's later part, which blocks no bolus all now, so one in
+    /// flight is checked for too: the clock waits for a later part as for any bolus. One the user cleared may
+    /// still be settled from records later, but those keep the clock they were written under, as its acceptance
+    /// time does, so a change doesn't misplace them; holding off for it would stop the clock following the phone
+    /// for as long as the entry is kept.
     func clockMayChange() async -> Bool {
-        guard !bolusUnderway, preparingDose == 0 else { return false }
-        return await ledger.block == nil
+        guard !bolusUnderway, preparingDose == 0, await ledger.block == nil else { return false }
+        return await !ledger.ledger.allEntries.contains(where: \.outcome.isInFlight)
     }
 
     /// Starts a change when the pump's clock is off by `clockTolerance` or more and nothing holds it back.
