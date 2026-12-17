@@ -445,6 +445,7 @@ extension PumpSession {
         guard state.link.isConnected, identity != nil else { return }
         deliveryTick(now: now)
         profileTick(now: now)
+        clockTick(now: now)
         bolusEndRereadTick(now: now)
         for group in [ReadGroup.essential, .features, .alerts, .status, .settings, .cgmHardware, .userSettings, .clock]
         where isDue(group, now: now) {

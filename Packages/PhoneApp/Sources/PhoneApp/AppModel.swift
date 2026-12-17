@@ -123,6 +123,14 @@ public final class AppModel {
     var recallAcknowledgement = 0
     /// The malfunctions whose full-screen message the user closed in this process (`malfunctionScreen`).
     var closedMalfunctionScreens: Set<String> = []
+    /// How each malfunction's acknowledgement to the pump last went, by its alert identifier.
+    public internal(set) var malfunctionAcknowledgements: [String: DismissOutcome] = [:]
+    /// The pump took a Find My Pump less than 10 s ago: the button is locked, as in Tandem's Mobi app.
+    public internal(set) var findMyPumpLocked = false
+    /// A Find My Pump press is waiting for the pump's answer.
+    public internal(set) var findMyPumpSending = false
+    /// What the last Find My Pump press got from the pump, for the line under its button.
+    public internal(set) var findMyPumpResult: PumpWriteOutcome?
     /// Set by a widget or Live Activity link to the bolus screen; the tab view clears it.
     public var openBolusRequested = false
     /// A food entry for the bolus screen to take once (the missed-meal alert's estimate, with pre-fill on).
@@ -248,6 +256,7 @@ public final class AppModel {
         await startBackupSource()
         if backupSource == nil { await alerts.backupGlucoseChanged(nil) }
         applyFreshness()
+        await shareAccessWithSession()
         await session.start(runTicker: environment.runsTimers)
         await session.setAppActive(sceneActive ?? appActive)
         pairing = await session.pairing
@@ -350,6 +359,7 @@ public final class AppModel {
             carriedSnapshot = nil
             let previousIOB = pump.insulinOnBoard
             pump = state
+            if changed.contains(.alerts) { forgetGoneMalfunctionAcknowledgements() }
             if changed.contains(.cgmHardwareInfo) { await applyTransmitterID() }
             if changed.contains(.insulinOnBoard), let iob = state.insulinOnBoard, iob != previousIOB {
                 iobHistory.append(IOBSample(date: iob.measuredAt, iob: iob.value))
@@ -395,6 +405,9 @@ public final class AppModel {
             break
         case .alertDismissed(let alert, let outcome):
             lastDismiss = (alert, outcome)
+        case .pumpClockSet:
+            // The change's logbook entry; the alerts post its notice.
+            logbook = await session.historyEvents
         case .bolusOutcome(let key, let outcome):
             let entry = await ledger.ledger.entry(key)
             latestOutcome = BolusStatus(key: key, outcome: outcome, requestedUnits: entry?.request.totalUnits, at: now)
@@ -535,6 +548,7 @@ public final class AppModel {
     }
 
     func settingsChanged() async {
+        await shareAccessWithSession()
         await host?.settingsChanged(settings.remoteSettings(capabilities: display.capabilities, freshness: freshness))
         // The watch's missed-meal pre-fill follows the setting.
         if let snapshot = alertSnapshot {

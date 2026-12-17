@@ -103,6 +103,8 @@ public enum NotificationBroker {
         /// Glucose rose as if a meal was eaten without a bolus (Loop's missed meal detection). Advisory and
         /// off until the user turns it on.
         case missedMeal
+        /// faBolus set the pump's clock to the phone's, and by how much it moved.
+        case pumpClock
 
         /// The fixed interruption level. The app's own safety alerts are time-sensitive: the pump knows
         /// nothing about the phone's link, the backup CGM or the app's dose ledger, so the app is their
@@ -116,7 +118,7 @@ public enum NotificationBroker {
             case .bedtimeCheck:
                 return .timeSensitive
             // A missed meal is posted at Loop's level: a standard notification with sound, not past Focus.
-            case .pumpAlert, .pumpCgmAlert, .bolusDeliveryFailed, .remoteBolusRejected, .missedMeal:
+            case .pumpAlert, .pumpCgmAlert, .bolusDeliveryFailed, .remoteBolusRejected, .missedMeal, .pumpClock:
                 return .active
             }
         }
@@ -145,7 +147,7 @@ public enum NotificationBroker {
             case .bolusReconciliation:
                 return .repeat
             case .pumpDisconnect, .pumpConnectionUnstable, .cgmDataLoss, .bolusDeliveryFailed, .remoteBolusRejected,
-                .bedtimeCheck, .missedMeal:
+                .bedtimeCheck, .missedMeal, .pumpClock:
                 return .none
             }
         }
@@ -185,6 +187,7 @@ public enum NotificationBroker {
             case .remoteBolusRejected: return "Remote bolus refused"
             case .bedtimeCheck: return "Bedtime check"
             case .missedMeal: return "Possible missed meal"
+            case .pumpClock: return "Pump clock set"
             }
         }
     }
