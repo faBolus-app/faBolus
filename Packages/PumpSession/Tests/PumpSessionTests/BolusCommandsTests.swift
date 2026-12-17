@@ -86,6 +86,17 @@ import Testing
         #expect(units.initiate.bolusTypeBitmask == phone.initiate.bolusTypeBitmask)
     }
 
+    /// The largest carbs and BG faBolus lets through, on the pump's largest bolus ID, still build both entries:
+    /// TandemKit refuses an entry whose value doesn't fit its field (from 0.23.0), and the bolus would be refused
+    /// with it, so these bounds must stay inside the entries' 16-bit fields.
+    @Test func theLargestCarbsAndBGStillBuildTheirEntries() throws {
+        let c = try make(
+            1, bolusId: 0xFFFF, carbs: Double(BolusCommands.maxCarbGrams), bg: CalculatorGlucose.maximum, iob: 0)
+        #expect(c.carbEntry?.carbs == BolusCommands.maxCarbGrams)
+        #expect(c.bgEntry?.bg == CalculatorGlucose.maximum)
+        #expect(c.carbEntry?.bolusId == 0xFFFF && c.bgEntry?.bolusId == 0xFFFF)
+    }
+
     @Test func aDoseThePumpCantBeToldIsRefused() {
         #expect(throws: BolusCommands.Refusal.carbsOutOfRange) { try make(1, bolusId: 1, carbs: 1500) }
         #expect(throws: BolusCommands.Refusal.invalidAmount) { try make(.nan, bolusId: 1) }
