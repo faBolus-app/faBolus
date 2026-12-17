@@ -11,6 +11,11 @@ struct SettingsView: View {
             List {
                 Section {
                     link("Pump", "cross.case.fill") { PumpSettingsView(model: model) }
+                    // A pump with no screen keeps its profiles here, as Tandem's Mobi app keeps them beside the
+                    // pump's settings.
+                    if model.offersProfiles {
+                        link(ProfilesCopy.title, "person.crop.rectangle.stack") { ProfilesView(model: model) }
+                    }
                     link("Bolus & entry", "syringe.fill") { BolusSettingsView(settings: model.settings) }
                     link("CGM & backup", "sensor.tag.radiowaves.forward.fill") { CgmSettingsView(model: model) }
                     link("Freshness", "clock.badge.exclamationmark") { FreshnessSettingsView(settings: model.settings) }
