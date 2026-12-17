@@ -182,6 +182,39 @@ final class Zone: @unchecked Sendable {
         #expect(!(await rig.session.pumpClockUnsure))
     }
 
+    /// A clock read that doesn't come back lets the next signed request go: a cancel mustn't wait behind read
+    /// after read.
+    @Test func aMissedClockReadLetsTheSignedRequestGo() async {
+        let rig = await rig(behind: 0)
+        await rig.session.clockWriteUnanswered()
+        rig.pump.nextAnswers[MessageKey(TimeSinceResetRequest.self)] = [.silent]
+        let session = rig.session
+        let result = await rig.run(upTo: 150, step: 2) {
+            await session.exchange(
+                DismissNotificationRequest(kind: .alert, notificationId: 7), allowing: .benign, priority: .user)
+        }
+        if case .reply = result {
+        } else {
+            Issue.record("expected the dismiss answered, got \(String(describing: result))")
+        }
+        #expect(rig.pump.arrivals(of: TimeSinceResetRequest.self).count >= 1)
+    }
+
+    /// An unknown outcome the user cleared in the app doesn't stop the clock following the phone.
+    @Test func aClearedUnknownOutcomeDoesNotHoldTheClock() async throws {
+        let rig = await rig(behind: 0)
+        let request = composed(1.0).request
+        _ = try await rig.ledger.begin(request, now: rig.clock.date)
+        _ = try await rig.ledger.markAccepted(request.ledgerKey, bolusId: 9, pumpKey: "mobi", now: rig.clock.date)
+        _ = try await rig.ledger.markUnknown(request.ledgerKey, now: rig.clock.date)
+        rig.pump.wallClockAtStart &-= 3600
+        await rig.run(for: 30, step: 1)
+        #expect(rig.pump.arrivals(of: ChangeTimeDateRequest.self).isEmpty, "not while it is unknown and uncleared")
+        _ = try await rig.ledger.confirmOnPump(request.ledgerKey, now: rig.clock.date)
+        await rig.run(for: 6 * 60, step: 5)
+        #expect(rig.pump.clockSetTo.count == 1)
+    }
+
     /// A t:slim's clock is never written, however far off.
     @Test func aTslimsClockIsNeverWritten() async {
         let rig = await rig(.tslim, behind: 3600)
