@@ -160,6 +160,8 @@ public final class ScriptedPump {
     public var dynamicCGMWarmUp = false
     /// The pump's max bolus setting (GlobalMaxBolusSettings), milliunits.
     public var maxBolusSettingMilliunits = 25_000
+    /// The pump's basal limit (BasalLimitSettings), milliunits an hour.
+    public var basalLimitMilliunits: UInt32 = 3000
     /// HighestAAM's id and fault id, for a malfunction's code. Not on record from a Mobi.
     public var highestAam: (id: UInt32, fault: UInt32) = (0, 0)
     /// HighestAAM's byte 8, the kind of the highest (Tandem's Mobi app's AAMType: 4 a malfunction).
@@ -302,6 +304,14 @@ public final class ScriptedPump {
     public var cgmRiseAlert: (enabled: Bool, rate: Int) = (false, 3)
     public var cgmFallAlert: (enabled: Bool, rate: Int) = (false, 3)
     public var cgmOutOfRangeAlert: (enabled: Bool, minutes: Int) = (true, 20)
+    /// A Mobi's delivery limit writes: the status SetMaxBasalLimit and SetMaxBolusLimit each answer, and each limit
+    /// taken, milliunits. A max bolus taken moves the calculator's max bolus too (`maxBolusMilliunits`), taken here
+    /// to be the same setting. Neither write checks the limit against the profiles: whether a Mobi does isn't on
+    /// record.
+    public var basalLimitWriteStatus: UInt8 = 0
+    public var maxBolusLimitWriteStatus: UInt8 = 0
+    public var basalLimitsSet: [Int] = []
+    public var maxBolusLimitsSet: [Int] = []
 
     // MARK: Faults
 
@@ -1289,7 +1299,7 @@ public final class ScriptedTransport: LinkTransport {
                 cargo: [percent == nil ? 0 : 1, UInt8(percent ?? 0)] + le32(percent == nil ? 0 : pump.wallClock)
                     + le32(percent == nil ? 0 : 30 * 60))
         case (.currentStatus, BasalLimitSettingsRequest.props.opCode):
-            return BasalLimitSettingsResponse(cargo: le32(3000) + le32(3000))
+            return BasalLimitSettingsResponse(cargo: le32(pump.basalLimitMilliunits) + le32(3000))
         case (.currentStatus, ControlIQInfoV2Request.props.opCode):
             var v = [UInt8](repeating: 0, count: 19)
             v[0] = pump.controlIQEnabled ? 1 : 0
@@ -1789,6 +1799,22 @@ public final class ScriptedTransport: LinkTransport {
                 if mask & 2 != 0 { pump.cgmOutOfRangeAlert.minutes = Int(cargo[1]) }
             }
             return CgmOutOfRangeAlertResponse(cargo: [pump.alertWriteStatus])
+        case (.control, SetMaxBasalLimitRequest.props.opCode) where pump.isMobi:
+            if pump.basalLimitWriteStatus == 0, cargo.count >= 4 {
+                pump.basalLimitMilliunits = readU32(cargo, 0)
+                pump.basalLimitsSet.append(Int(pump.basalLimitMilliunits))
+                pump.notice(.globalPumpSettings)
+            }
+            return SetMaxBasalLimitResponse(cargo: [pump.basalLimitWriteStatus])
+        case (.control, SetMaxBolusLimitRequest.props.opCode) where pump.isMobi:
+            if pump.maxBolusLimitWriteStatus == 0, cargo.count >= 2 {
+                let milliunits = readU16(cargo, 0)
+                pump.maxBolusSettingMilliunits = milliunits
+                pump.maxBolusMilliunits = milliunits
+                pump.maxBolusLimitsSet.append(milliunits)
+                pump.notice(.globalPumpSettings)
+            }
+            return SetMaxBolusLimitResponse(cargo: [pump.maxBolusLimitWriteStatus])
         case (.control, DisconnectPumpRequest.props.opCode) where pump.isMobi:
             pump.toldToUnpair = true
             return DisconnectPumpResponse(cargo: [0])
