@@ -117,6 +117,10 @@ public actor PumpSession {
         /// The models the session connects to and delivers to. The app keeps `.thisBuild`; a test may narrow or
         /// widen it, together with the link's `supportedModels`.
         public var support: PumpSupport = .thisBuild
+        #if DEBUG
+        /// DEBUG builds only: the Debug menu's delay on one request (`RequestDelay`); nil for none.
+        public var requestDelay: RequestDelay?
+        #endif
 
         public init() {}
     }
@@ -345,6 +349,12 @@ public actor PumpSession {
     var clockReadMissed = false
     /// What the app's settings allow the session to write on its own (the pump's clock); nil until told.
     var managementAccess: AccessPolicy.AccessContext?
+    #if DEBUG
+    /// DEBUG builds only: the control messages sent, newest last (`ControlMessageLogEntry`).
+    public internal(set) var controlMessageLog: [ControlMessageLogEntry] = []
+    /// DEBUG builds only: the Debug menu's delay on one request.
+    public internal(set) var requestDelay: RequestDelay?
+    #endif
     var nextReconcileAt: Uptime?
     var nextLedgerSaveAt: Uptime?
     var savingLedger = false
@@ -386,6 +396,9 @@ public actor PumpSession {
         state = PumpState(support: configuration.support)
         if let pairing = record.pairing { state.model = pairing.model }
         historySync = .idle(lastSynced: record.lastHistorySync)
+        #if DEBUG
+        requestDelay = configuration.requestDelay
+        #endif
     }
 
     // MARK: - Lifecycle
@@ -699,7 +712,14 @@ public actor PumpSession {
         sending = true
         if job.message is HistoryLogRequest { pageRequestSent() }
         let connection = connection
+        #if DEBUG
+        let delay = requestDelay.flatMap { $0.applies(to: job.message) ? $0.seconds : nil }
+        #endif
         Task {
+            #if DEBUG
+            // Before the request goes, holding the queue as a slow link would: its deadline runs from the send.
+            if let delay { try? await Task.sleep(for: .seconds(delay)) }
+            #endif
             let result = await connection.send(job.message, allowing: job.allowing, deadline: job.deadline)
             self.finished(job, result)
         }
@@ -744,6 +764,9 @@ public actor PumpSession {
             }
         }
         releasePendingMalfunctions(after: job, result: result, now: uptime())
+        #if DEBUG
+        logControlMessage(job.message, result)
+        #endif
         job.continuation?.resume(returning: result)
         runQueue()
     }
@@ -1362,7 +1385,7 @@ public actor PumpSession {
 
     /// Connects to the stored pairing when it is a model this build connects to. The link is told the model
     /// the pairing was made with.
-    private func connectToStoredPairing() async {
+    func connectToStoredPairing() async {
         guard let pairing = record.pairing, let credentials = secrets.credentials(for: pairing.scheme) else { return }
         guard capabilities(pairing.model).canConnect, let linkModel = Self.linkModel(pairing.model) else { return }
         await connection.connect(
@@ -1396,6 +1419,18 @@ public actor PumpSession {
     public static func linkConfiguration(for support: PumpSupport) -> LinkConfiguration {
         var config = LinkConfiguration()
         config.supportedModels = Set(support.connects.compactMap(linkModel))
+        #if DEBUG
+        // The Debug menu's overrides, from the same value the session's gates read, so the link and faBolus agree.
+        if support.mobiAPIWindowOverride != nil, var mobi = config.policies[.mobi] {
+            mobi.apiWindow = support.mobiAPIWindow.map { window in
+                let lower = ApiVersion(major: window.lowerBound.major, minor: window.lowerBound.minor)
+                let upper = ApiVersion(major: window.upperBound.major, minor: window.upperBound.minor)
+                return lower..<upper
+            }
+            config.policies[.mobi] = mobi
+        }
+        config.allowsDeveloperWrites = support.allowsDeveloperWrites
+        #endif
         return config
     }
 

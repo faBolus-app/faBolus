@@ -99,6 +99,12 @@ public final class MockPump {
         return env
     }
 
+    /// The Debug menu's fake answers, on the scripted pump.
+    public func applyFakeAnswers(_ overrides: DebugOverrides) {
+        pump.fakeSensorTypeAcknowledgement(overrides.fakeSensorTypeAcknowledgement)
+        pump.fakeG7JoinTimeout(overrides.fakeG7JoinTimeout)
+    }
+
     /// Moves the scripted pump's clock with the wall clock, for the simulator.
     public func runInRealTime() {
         guard ticker == nil else { return }
