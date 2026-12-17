@@ -1,0 +1,179 @@
+import PhoneApp
+import SwiftUI
+import faBolusCore
+
+/// Control-IQ's sleep schedules, following Tandem's Mobi app's Sleep Schedules screen: its two slots, each as
+/// the pump last reported it, opening a slot's details. Adding one is turning an off slot on; removing one is
+/// turning it off.
+struct SleepSchedulesView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(SleepSchedules.slots, id: \.self) { slot in
+                    NavigationLink {
+                        SleepScheduleDetailView(model: model, slot: slot)
+                    } label: {
+                        LabeledContent(SleepScheduleCopy.slot(slot), value: summary(slot))
+                    }
+                    .disabled(!model.canOpenSleepSchedules)
+                }
+            } footer: {
+                if model.pump.link == .connected, let closed = model.sleepSchedulesClosed {
+                    Text(SleepScheduleCopy.closed(closed))
+                } else {
+                    Text(SleepScheduleCopy.footer)
+                }
+            }
+        }
+        .navigationTitle(SleepScheduleCopy.title)
+    }
+
+    private func summary(_ slot: Int) -> String {
+        model.sleepScheduleSlots.map { SleepScheduleCopy.summary($0[slot]) } ?? PumpDisplay.unknown
+    }
+}
+
+/// One slot: on or off, its start and end by the pump's clock, and its days. Save sends only what changed from
+/// the pump's last report. Until the user changes something the screen follows the pump; after a save it shows
+/// what the pump reports, never what was asked.
+struct SleepScheduleDetailView: View {
+    @Bindable var model: AppModel
+    let slot: Int
+    @State private var edit: ControlIQSleepSchedule?
+    @State private var message: String?
+    @State private var working = false
+
+    var body: some View {
+        Form {
+            if let shown {
+                Section {
+                    Toggle(SleepScheduleCopy.on, isOn: enabledBinding)
+                    if shown.enabled {
+                        PumpClockPicker(title: SleepScheduleCopy.start, minutes: binding(\.startMinutes))
+                        PumpClockPicker(title: SleepScheduleCopy.end, minutes: binding(\.endMinutes))
+                    }
+                } footer: {
+                    if let problem { Text(SleepScheduleCopy.problem(problem)) }
+                }
+                if shown.enabled {
+                    Section(SleepScheduleCopy.days) { DaysPicker(days: binding(\.days)) }
+                }
+                Section {
+                    Button(SleepScheduleCopy.save) { save() }.disabled(!canSave)
+                }
+            } else {
+                Section { Text(SleepScheduleCopy.closed(.notRead)) }
+            }
+            if let message {
+                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+        .navigationTitle(SleepScheduleCopy.slot(slot))
+    }
+
+    /// The slot as the pump last reported it.
+    private var read: ControlIQSleepSchedule? {
+        model.sleepScheduleSlots.flatMap { SleepSchedules.slots.contains(slot) ? $0[slot] : nil }
+    }
+
+    private var shown: ControlIQSleepSchedule? { edit ?? read }
+
+    private var problem: SleepSchedules.Problem? {
+        guard let edit, let read, !SleepSchedules.changes(from: read, to: edit).isEmpty else { return nil }
+        return model.sleepScheduleProblem(slot: slot, edit)
+    }
+
+    private var canSave: Bool {
+        guard let edit, let read else { return false }
+        return !working && model.canOpenSleepSchedules && SleepSchedules.canSave(edit, read: read) && problem == nil
+    }
+
+    private static let unset = ControlIQSleepSchedule(enabled: false, days: 0, startMinutes: 0, endMinutes: 0)
+
+    private func binding<Value>(_ field: WritableKeyPath<ControlIQSleepSchedule, Value>) -> Binding<Value> {
+        Binding(
+            get: { (shown ?? Self.unset)[keyPath: field] },
+            set: { value in
+                guard var next = shown else { return }
+                next[keyPath: field] = value
+                edit = next
+                message = nil
+            })
+    }
+
+    /// Turning on a slot the pump has never set (it reports both times as midnight) offers a night's times to
+    /// start from; the user sees them before Save.
+    private var enabledBinding: Binding<Bool> {
+        Binding(
+            get: { shown?.enabled ?? false },
+            set: { on in
+                guard var next = shown else { return }
+                next.enabled = on
+                if on, next.startMinutes == next.endMinutes {
+                    next.startMinutes = SleepSchedules.defaultStartMinutes
+                    next.endMinutes = SleepSchedules.defaultEndMinutes
+                }
+                edit = next
+                message = nil
+            })
+    }
+
+    private func save() {
+        guard let edit else { return }
+        working = true
+        message = nil
+        Task {
+            let result = await model.saveSleepSchedule(slot: slot, edit)
+            message = result.message
+            // Taken: the pump's report shows from here. Not taken: the edit stays to try again.
+            if result.succeeded { self.edit = nil }
+            working = false
+        }
+    }
+}
+
+/// A time of day by the pump's clock, which has no time zone, to the minute.
+private struct PumpClockPicker: View {
+    let title: String
+    @Binding var minutes: Int
+    private let utc = TimeZone(identifier: "UTC") ?? .gmt
+
+    var body: some View {
+        DatePicker(title, selection: date, displayedComponents: .hourAndMinute)
+            .environment(\.timeZone, utc)
+    }
+
+    private var date: Binding<Date> {
+        Binding(
+            get: { Date(timeIntervalSince1970: TimeInterval(minutes * 60)) },
+            set: { picked in
+                let minute = Int((picked.timeIntervalSince1970 / 60).rounded(.down))
+                minutes = ((minute % 1440) + 1440) % 1440
+            })
+    }
+}
+
+/// The days a schedule runs, Monday first as the pump numbers them (Monday bit 0 to Sunday bit 6).
+private struct DaysPicker: View {
+    @Binding var days: Int
+
+    var body: some View {
+        ForEach(0..<7, id: \.self) { bit in
+            Toggle(name(bit), isOn: dayBinding(bit))
+        }
+    }
+
+    private func name(_ bit: Int) -> String {
+        // Calendar's names run Sunday first.
+        let names = Calendar.autoupdatingCurrent.weekdaySymbols
+        return names.count == 7 ? names[(bit + 1) % 7] : "\(bit + 1)"
+    }
+
+    private func dayBinding(_ bit: Int) -> Binding<Bool> {
+        Binding(
+            get: { days & (1 << bit) != 0 },
+            set: { days = $0 ? days | (1 << bit) : days & ~(1 << bit) })
+    }
+}

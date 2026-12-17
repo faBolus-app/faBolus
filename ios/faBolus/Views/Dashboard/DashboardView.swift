@@ -33,7 +33,7 @@ struct DashboardView: View {
                         if let pairing = model.pairing, model.showsPumpStateCard {
                             ScreenlessPumpCard(
                                 display: display, pumpName: pairing.advertisedName ?? pairing.model.displayName,
-                                wording: model.pumpWording
+                                wording: model.pumpWording, model: model
                             )
                             .padding(.horizontal)
                         }
