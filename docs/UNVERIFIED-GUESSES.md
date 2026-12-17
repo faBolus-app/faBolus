@@ -1034,3 +1034,35 @@ more.
   stopped, as Tandem's card does).
 - **Verify:** Mobi bench (saline): a temp rate with Control-IQ off and on; one while another runs; one that
   would pass the basal limit; a stop; the reply's byte 3 and its length in each case.
+
+## 72. Exercise, Sleep and sleep schedules set on a Mobi from the phone
+
+- **The guess:** a Mobi takes SetModes (op 204, one byte: 1 sleep on, 2 sleep off, 3 exercise on, 4 exercise off)
+  and SetSleepSchedule (op 206, 8 bytes: slot, on, days with Monday at bit 0, start and end as u16 minutes after
+  midnight, then the changed fields: 1 always, 2 on, 4 days, 8 start, 16 end) from faBolus as it takes them from
+  Tandem's Mobi app. Captures show a real Mobi answering each with status 0 for Tandem's app, in the same bytes.
+  Both replies carry only a status; faBolus counts a write as done only on status 0, then reads Control-IQ (and,
+  after a schedule, the schedules) at once, and says what that read shows.
+- **One activity ending the other:** Tandem's app sends one command and words its success as if starting Sleep
+  ends Exercise and the other way round. No record shows the pump doing so. faBolus words the result from the
+  pump's next ControlIQInfo read, which reports one activity, so it shows whatever the pump did.
+- **The change mask:** faBolus marks only the fields that differ from the slot last read, as Tandem's app does.
+  What the pump does with a field whose bit is clear, and what bit 0 means to it, isn't known. Turning a slot off
+  sends its days and times as they were, marked unchanged.
+- **The screen's limits:** slots 0 and 1 only (the pump reports four), start and end never the same minute (even
+  when turning a slot off, as Tandem's app checks it), a day picked when on, and no overlap with the other slot
+  while both are on. The overlap test is Tandem's app's (one night's stretch containing the other's start, ends
+  included), and faBolus also carries a Sunday night into Monday, which Tandem's app doesn't. A slot the pump
+  reports at midnight to midnight is taken as never set, and turning it on offers 10 PM to 7 AM.
+- **Enable rules:** the switches need Control-IQ on, a CGM session active (one starting doesn't count) and no
+  malfunction; the schedules need Control-IQ on and no malfunction, as Tandem's app enables them. Whether the pump
+  refuses either outside those isn't known.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+ControlIQActivities.swift`;
+  `ControlIQActivities.swift` in faBolusCore; `AppModel+ControlIQActivities.swift`; `ActionsView`,
+  `SleepSchedulesView` and `PumpSettingsReadOnlyView`.
+- **Risk:** a refusal or op-77 shows as not done, and the read after shows what the pump runs. An unanswered
+  write shows as unconfirmed with the read's report. A schedule the pump keeps differently from what was asked is
+  said so, and the screen shows the pump's.
+- **Verify:** Mobi bench: Sleep started while Exercise runs, and Exercise while Sleep runs, with ControlIQInfo
+  read after each; a stop of an activity that isn't on; a schedule save with only one bit set and the schedule
+  read back; a schedule turned off; a Sunday night schedule beside a Monday one.

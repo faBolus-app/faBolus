@@ -3,9 +3,12 @@ import SwiftUI
 import faBolusCore
 
 /// The pump's own settings, read from it and shown as they are: for a pump with no screen, the phone is the
-/// only place to see them. Nothing here changes the pump.
+/// only place to see them. Nothing here changes the pump, apart from the sleep schedules' own screen, which a
+/// pump that offers it opens from its row.
 struct PumpSettingsReadOnlyView: View {
     let display: PumpDisplay
+    /// The app, for the screens a row opens; nil shows every row read-only.
+    var model: AppModel?
     @Environment(\.timeZone) private var timeZone
 
     var body: some View {
@@ -34,12 +37,26 @@ struct PumpSettingsReadOnlyView: View {
                 LabeledContent("Low insulin alert", value: display.lowInsulinAlert ?? PumpDisplay.unknown)
                 LabeledContent("Auto-Off", value: display.autoOff ?? PumpDisplay.unknown)
                 if let snooze = display.alertSnooze { LabeledContent("Alert snooze", value: snooze) }
-                LabeledContent("Sleep schedule", value: display.sleepSchedule ?? PumpDisplay.unknown)
+                if let model, model.offersSleepSchedules {
+                    NavigationLink {
+                        SleepSchedulesView(model: model)
+                    } label: {
+                        LabeledContent(SleepScheduleCopy.title, value: model.sleepSchedulesSummary)
+                    }
+                } else {
+                    LabeledContent("Sleep schedule", value: display.sleepSchedule ?? PumpDisplay.unknown)
+                }
             }
             Section {
                 LabeledContent("Pump time", value: display.pumpClock(in: timeZone) ?? PumpDisplay.unknown)
             } footer: {
-                Text("These are the pump's own settings, as it last reported them. faBolus doesn't change them.")
+                if model?.offersSleepSchedules == true {
+                    Text(
+                        "These are the pump's own settings, as it last reported them. Only the sleep schedules "
+                            + "change here.")
+                } else {
+                    Text("These are the pump's own settings, as it last reported them. faBolus doesn't change them.")
+                }
             }
         }
         .navigationTitle("Pump settings")
