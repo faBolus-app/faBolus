@@ -79,7 +79,8 @@ import Testing
 
     /// A save carries Tandem's eight bytes: slot, on, days, start and end (u16), and the fields changed.
     @Test func aScheduleIsSavedWithItsChangesAndReadBack() async {
-        let rig = await heldRig()
+        // Slot 1 is turned off so the new nights don't overlap it.
+        let rig = await heldRig { $0.sleepSchedules[0].enabled = false }
         // Slot 2 is off at midnight to midnight; turned on for weekdays 23:00 to 06:30.
         let edit = ControlIQSleepSchedule(enabled: true, days: 0x1F, startMinutes: 23 * 60, endMinutes: 6 * 60 + 30)
         let wrote = await save(rig, slot: 1, edit)
