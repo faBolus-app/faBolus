@@ -261,7 +261,7 @@ public enum PumpCGMAlertsCopy {
     }
 
     public static let outOfRangeTitle = "No sensor readings"
-    public static let outOfRangeLabel = "Alert after"
+    public static let outOfRangeLabel = "Alert when none for"
     public static let outOfRangeFooter =
         "The pump alerts when it has had no reading from your sensor for this long, as when the sensor is out of "
         + "range."
