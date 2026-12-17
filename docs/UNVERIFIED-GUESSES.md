@@ -1426,3 +1426,43 @@ more.
 - **Verify:** Mobi bench (saline): each limit alone and both together, with status and the reread; a basal limit
   below 1.0 U/hr; a basal limit below a profile's rate sent anyway from a test build, to see whether the pump
   refuses it; the calculator settings' max bolus after a max bolus write; an empty reply.
+
+## 79. Control-IQ settings saved on a Mobi from the phone
+
+- **The guess:** a Mobi takes ChangeControlIQSettings (op 202: on or off, the weight as u16, its unit 1 for
+  pounds, the total daily insulin as one byte, then a change mask) from faBolus as it takes it from Tandem's Mobi
+  app, in the same bytes. Captures show Tandem's app sending it with a status-0 reply. The mask names only the
+  settings that differ from the pump's last ControlIQInfo read (switch 1, weight 2, total 4), as Tandem's app
+  builds it, and every value is sent with it; whether the pump applies a mask without the switch bit isn't on
+  record, though Tandem's app sends such masks.
+- **The reply's reasons:** bytes 1 and 2 are read as Tandem's Mobi app names their bits (a profile's basal, carb
+  ratio, target or correction factor missing, the bolus entry type, no weight, no total daily insulin, a temp
+  rate running, an extended bolus running), from its readable code; Tandem's app never reads them. No reply on
+  record has any bit set. faBolus counts a save done only on status 0 with no bit set, so a pump that sets a bit
+  beside status 0 while taking the change (when turning Control-IQ off with a temp rate running, say) shows as
+  not saved; the read after it shows what the pump has. The words for the bolus entry type bit are a guess at
+  its meaning (most likely carbs off in the active profile).
+- **Turning on:** never sent unless the active profile has carbs on and a basal rate, carb ratio, correction
+  factor and target in every segment, as Tandem's app checks. faBolus reads every profile again just before
+  sending, where Tandem's app uses the profile it last streamed; a read that doesn't come back whole sends
+  nothing. Turning off or changing a value while Control-IQ stays on checks nothing, as in Tandem's app.
+- **Values:** weight 20 to 440 whole pounds and total daily insulin 5 to 200 whole units, as Tandem's app offers
+  them and TandemKit enforces; both go with every save, so both must be in range even to turn Control-IQ off.
+  Kilograms are shown beside the weight, converted at 2.2046 lb/kg to one decimal, and never sent. A weight the
+  pump reports with unit byte 2 is taken as kilograms and shown in pounds (Tandem's app reads every weight as
+  pounds); no Mobi is on record reporting one.
+- **After the write:** ControlIQInfo is read at once and waited for, as Tandem's app reads it, and the screen
+  shows that read. The scripted pump ends Sleep or Exercise when Control-IQ goes off, as Tandem's app tells the
+  user it does; what a real Mobi reports for the activity then isn't on record. faBolus asks before turning off a
+  Control-IQ the pump reports on, and holds the switch off when the profiles read show the active one
+  incomplete.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+ControlIQSettings.swift`;
+  `ControlIQSettings.swift` in faBolusCore; `AppModel+ControlIQSettings.swift`; `ControlIQSettingsView` and
+  `SettingsView`. ControlIQInfo's weight and total are taken only from a whole 19-byte reply.
+- **Risk:** turning Control-IQ on or off changes delivery at once, so the write goes through the read-only
+  switch and TandemKit's delivery grant. A refusal or op-77 shows as not saved with the pump's reasons where it
+  gave any; an unanswered write shows as unconfirmed until the read says what the pump has.
+- **Verify:** Mobi bench (saline): turn Control-IQ on and off; change the weight alone and the total alone
+  (masks 2 and 4); turn it on with carbs off in the active profile and with a temp rate running, from a test
+  build that skips faBolus's check, and record the reply's bytes 1 and 2; turn it off during Sleep and read
+  ControlIQInfo after.
