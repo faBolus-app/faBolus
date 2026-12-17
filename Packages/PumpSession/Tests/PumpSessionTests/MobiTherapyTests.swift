@@ -64,6 +64,37 @@ import Testing
         #expect(rig.pump.arrivals(of: EnterChangeCartridgeModeRequest.self).isEmpty)
     }
 
+    /// During an extended bolus's later part, which blocks no bolus all now, no cartridge step goes (therapy
+    /// still delivers), and Stop Insulin goes, as Tandem's Mobi app sends it with no check for a bolus. The pump
+    /// ends the later part (the scripted pump's guess of a suspend), and the ledger settles it with what it
+    /// delivered.
+    @Test func stopInsulinDuringALaterPartEndsItAndSettlesIt() async {
+        let rig = await heldRig()
+        let session = rig.session
+        let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
+        let dose = ComposedDose(
+            request: DoseRequest(
+                id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 2, duration: 1800)),
+            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+            usedIncludedStaleGlucose: false, notices: [])
+        #expect(await session.deliver(dose) == .started(key, .delivering))
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        #expect(await session.ledger.ledger.entry(key)?.isInLaterPart == true)
+        #expect(await rig.run(upTo: 30) { await session.startCartridgeChange() } == .notSent)
+        #expect(rig.pump.arrivals(of: EnterChangeCartridgeModeRequest.self).isEmpty)
+
+        await rig.run(for: 600, step: 5)
+        #expect(await rig.run(upTo: 30) { await session.suspendInsulin() } == .accepted)
+        #expect(rig.pump.suspended && rig.pump.activeExtended == nil)
+        await rig.run(for: 120, step: 5)
+        guard case .stopped(let delivered, let requested)? = await session.ledger.ledger.outcome(key) else {
+            Issue.record("expected the extended bolus stopped")
+            return
+        }
+        #expect(requested == 2.5 && delivered > 0.5 && delivered < 2.5)
+        #expect(await session.ledger.block == nil)
+    }
+
     /// The whole procedure: change, load (its progress to 100 %), fill the tubing while the button is held,
     /// fill the cannula; then resume.
     @Test func aCartridgeIsChangedAndFilled() async {

@@ -671,6 +671,18 @@ public final class ScriptedPump {
         settleBolus()
     }
 
+    /// Stops every bolus running, an extended bolus's later part too, as a suspend is taken here to do: Tandem's
+    /// Mobi app sends one without checking for a bolus, and its alarm after a long one reads "All deliveries
+    /// stopped". What a real Mobi does to a running bolus on a suspend is a guess (docs/UNVERIFIED-GUESSES.md).
+    func stopDeliveries() {
+        if var part = activeExtended {
+            part.stop = Stop(at: clock.now, completionStatus: CompletionStatus.cancelled)
+            activeExtended = part
+            settleExtended()
+        }
+        stopBolus(completionStatus: CompletionStatus.cancelled)
+    }
+
     // MARK: Bolus progress
 
     /// Accepts a remote bolus: it goes pending, and the pump writes its initiate and requested records.
@@ -1476,7 +1488,10 @@ public final class ScriptedTransport: LinkTransport {
             }
             return SetDexcomG7PairingCodeResponse(cargo: [pump.cgmWriteStatus, pump.g7PairingStatus])
         case (.control, SuspendPumpingRequest.props.opCode) where pump.isMobi:
-            if pump.therapyWriteStatus == 0 { pump.suspended = true }
+            if pump.therapyWriteStatus == 0 {
+                pump.suspended = true
+                pump.stopDeliveries()
+            }
             return SuspendPumpingResponse(cargo: [pump.therapyWriteStatus])
         case (.control, ResumePumpingRequest.props.opCode) where pump.isMobi:
             if pump.therapyWriteStatus == 0 { pump.suspended = false }
