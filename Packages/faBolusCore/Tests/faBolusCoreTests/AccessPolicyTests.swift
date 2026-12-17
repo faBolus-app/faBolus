@@ -20,6 +20,8 @@ import Testing
     private static var everyDose: PumpCapabilities {
         var caps = DoseFixtures.under.capabilities
         caps.supportsExtendedBolus = true
+        caps.acknowledgesAlertsOnDismiss = true
+        caps.managementActions = Set(PumpManagementAction.allCases)
         return caps
     }
     private func openCtx() -> P.AccessContext {
@@ -119,18 +121,63 @@ import Testing
     }
 
     /// Cancel is never blocked by a gate, and clearing an alert is low-risk, so even a fully
-    /// locked context allows both everywhere.
+    /// locked context allows both everywhere. Acknowledging a malfunction and unpairing are never blocked
+    /// either, but only the phone offers them.
     @Test(arguments: FixturePump.allCases) func fullyLockedStillAllowsCancelAndDismissOnEverySurface(
         _ pump: FixturePump
     ) {
         DoseFixtures.$under.withValue(pump) {
+            var ctx = locked
+            ctx.capabilities = Self.everyDose
             for a in A.allCases where a.gate == .alwaysAllowed {
                 for s in S.allCases {
-                    #expect(
-                        P.evaluate(a, surface: s, context: locked).allowed,
-                        "\(a.rawValue) on \(s.rawValue) must stay available when fully locked")
+                    let decision = P.evaluate(a, surface: s, context: ctx)
+                    if a.isPhoneOnly && s.isRemote {
+                        #expect(decision.reason == .phoneOnly, "\(a.rawValue) on \(s.rawValue)")
+                    } else {
+                        #expect(decision.allowed, "\(a.rawValue) on \(s.rawValue) must stay available when locked")
+                    }
                 }
             }
+            #expect(P.evaluate(.cancelBolus, surface: .garmin, context: locked).allowed)
+            #expect(P.evaluate(.dismissNotification, surface: .liveActivity, context: locked).allowed)
+        }
+    }
+
+    /// Managing the pump is the phone's alone, and the phone's read-only switch stops a management write
+    /// that isn't always allowed.
+    @Test func managementIsThePhonesAndReadOnlyStopsIt() {
+        var ctx = openCtx()
+        for s in S.allCases where s.isRemote {
+            #expect(P.evaluate(.findMyPump, surface: s, context: ctx).reason == .phoneOnly)
+            #expect(P.evaluate(.unpairOnPump, surface: s, context: ctx).reason == .phoneOnly)
+            #expect(P.evaluate(.acknowledgeMalfunction, surface: s, context: ctx).reason == .phoneOnly)
+        }
+        ctx.phoneReadOnly = true
+        #expect(P.evaluate(.findMyPump, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
+        #expect(P.evaluate(.setPumpClock, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
+        #expect(P.evaluate(.unpairOnPump, surface: .phoneUI, context: ctx).allowed)
+        #expect(P.evaluate(.acknowledgeMalfunction, surface: .phoneUI, context: ctx).allowed)
+    }
+
+    /// A t:slim takes none of the Mobi's management writes, and a Mobi takes each.
+    @Test func managementNeedsAPumpManagedThatWay() {
+        var ctx = openCtx()
+        for caps in [PumpCapabilities.tslimX2, .unknown] {
+            ctx.capabilities = caps
+            for a in [
+                A.findMyPump, .unpairOnPump, .acknowledgeMalfunction, .setPumpClock, .manageCGMSession, .suspendInsulin,
+                .resumeInsulin, .cartridgeAndFill
+            ] {
+                #expect(P.evaluate(a, surface: .phoneUI, context: ctx).reason == .capabilityUnavailable, "\(a)")
+            }
+        }
+        ctx.capabilities = .mobi
+        for a in [
+            A.findMyPump, .unpairOnPump, .acknowledgeMalfunction, .setPumpClock, .manageCGMSession, .suspendInsulin,
+            .resumeInsulin, .cartridgeAndFill
+        ] {
+            #expect(P.evaluate(a, surface: .phoneUI, context: ctx).allowed, "\(a)")
         }
     }
 

@@ -162,6 +162,15 @@ public final class ScriptedPump {
     public var maxBolusSettingMilliunits = 25_000
     /// HighestAAM's id and fault id, for a malfunction's code. Not on record from a Mobi.
     public var highestAam: (id: UInt32, fault: UInt32) = (0, 0)
+    /// HighestAAM's byte 8, the kind of the highest (Tandem's Mobi app's AAMType: 4 a malfunction).
+    public var highestAamKind: UInt8 = 4
+    /// A Mobi's unacknowledged malfunctions (ActiveAamBits for kind 4, its first eight bytes): each new
+    /// malfunction bit is set here until its acknowledgement (DismissNotification kind 4) clears it. Not on
+    /// record from a Mobi.
+    public var unacknowledgedMalfunctions: UInt64 = 0
+    /// Answers a malfunction acknowledgement with this status, leaving the malfunction unacknowledged when it
+    /// isn't 0.
+    public var malfunctionAcknowledgementStatus: UInt8 = 0
     /// The Mobi's snooze settings (op 116): on, and its minutes. Not on record from a Mobi.
     public var snooze: (enabled: Bool, minutes: Int) = (false, 10)
     public var statusIcon0 = 200
@@ -201,12 +210,49 @@ public final class ScriptedPump {
     public var cgmAlertBitmap: UInt64 = 0 { didSet { if cgmAlertBitmap != oldValue { notice(.cgmAlert) } } }
     public var reminderBitmap: UInt64 = 0 { didSet { if reminderBitmap != oldValue { notice(.reminder) } } }
     public var malfunctionBitmap: UInt64 = 0 {
-        didSet { if malfunctionBitmap != oldValue { notice(.malfunction) } }
+        didSet {
+            guard malfunctionBitmap != oldValue else { return }
+            let raised = malfunctionBitmap & ~oldValue
+            unacknowledgedMalfunctions = (unacknowledgedMalfunctions | raised) & malfunctionBitmap
+            notice(.malfunction)
+        }
     }
     /// A cartridge is in: without one the pump refuses bolus permission.
     public var cartridgeLoaded = true
     /// Answers a DismissNotification with status 0 but leaves the alert showing, as some firmware may.
     public var dismissLeavesAlert = false
+    /// Times a Mobi was asked to play its sound (Find My Pump), and the status it answers. Not on record from a
+    /// Mobi.
+    public var soundsPlayed = 0
+    public var playSoundStatus: UInt8 = 0
+    /// A Mobi was told to forget the phone (DisconnectPump). Only a status-0 reply is on record.
+    public var toldToUnpair = false
+    /// The clock times a Mobi was set to (ChangeTimeDate), and the status it answers. Each one taken moves its
+    /// clock and adds a Time Changed record (type 13, its body a guess: the time before, then after).
+    public var clockSetTo: [UInt32] = []
+    public var changeTimeDateStatus: UInt8 = 0
+    /// A Mobi's Dexcom writes: each status it answers, the codes it took, and a G7 join's pairing status
+    /// (byte 1: 0 succeeded, 3 an invalid code, by Tandem's Mobi app's numbering). Not on record beyond status 0.
+    public var cgmWriteStatus: UInt8 = 0
+    /// A Mobi's cartridge procedure: the change completed (PumpStatus bit 4) and the tubing filled (with a
+    /// cartridge in, bit 15), the status its suspend, resume and cartridge writes answer, and the fills it took.
+    /// Each step's control-stream messages follow it a second later (`holdPumpButton` sends the tubing's).
+    public var cartridgeChangeCompleted = true
+    public var tubingFilled = true
+    /// While a tubing fill is under way, LoadStatus's prime-tubing status (byte 2: 2 entered, 4 paused by
+    /// PrimeTubingSuspend); nil with no fill.
+    public var fillTubingStatus: UInt8?
+    /// What PrimeTubingSuspend answers.
+    public var primeTubingSuspendStatus: UInt8 = 0
+    public var therapyWriteStatus: UInt8 = 0
+    public var cannulaFills: [Int] = []
+    /// The user holds the pump button down (true) or lets it go during a tubing fill: the pump reports it.
+    public func holdPumpButton(_ held: Bool) {
+        transport?.controlStream(FillTubingStateStreamResponse(cargo: [held ? 1 : 0]))
+    }
+    public var g6SensorCodes: [Int] = []
+    public var g7PairingCodes: [Int] = []
+    public var g7PairingStatus: UInt8 = 0
 
     // MARK: Faults
 
@@ -628,6 +674,18 @@ public final class ScriptedPump {
         bolus.stop = Stop(at: clock.now, completionStatus: completionStatus)
         activeBolus = bolus
         settleBolus()
+    }
+
+    /// Stops every bolus running, an extended bolus's later part too, as a suspend is taken here to do: Tandem's
+    /// Mobi app sends one without checking for a bolus, and its alarm after a long one says every delivery has
+    /// stopped. What a real Mobi does to a running bolus on a suspend is a guess (docs/UNVERIFIED-GUESSES.md).
+    func stopDeliveries() {
+        if var part = activeExtended {
+            part.stop = Stop(at: clock.now, completionStatus: CompletionStatus.cancelled)
+            activeExtended = part
+            settleExtended()
+        }
+        stopBolus(completionStatus: CompletionStatus.cancelled)
     }
 
     // MARK: Bolus progress
@@ -1158,14 +1216,23 @@ public final class ScriptedTransport: LinkTransport {
             if delivering { bits |= 1 | (1 << 5) }
             if pump.activeBolus != nil { bits |= 1 << 6 }
             if pump.cartridgeLoaded && delivering && pump.activeBolus == nil { bits |= 1 << 3 }
+            if pump.cartridgeChangeCompleted { bits |= 1 << 4 }
             if pump.cartridgeLoaded { bits |= 1 << 14 }
-            if pump.cartridgeLoaded && delivering { bits |= 1 << 15 }
+            // Ready for therapy: a cartridge in and its tubing filled, delivering or stopped by the user (taken to
+            // mean what Tandem's Mobi app reads it as when it refuses a resume).
+            if pump.cartridgeLoaded && pump.tubingFilled { bits |= 1 << 15 }
             return PumpStatusResponse(cargo: le32(bits))
         case (.currentStatus, SnoozeSettingsRequest.props.opCode) where pump.isMobi:
             // Op 116 on a Mobi is its snooze settings: on, then minutes. Not on record from a Mobi.
             return SnoozeSettingsResponse(cargo: [pump.snooze.enabled ? 1 : 0, UInt8(pump.snooze.minutes)])
         case (.currentStatus, HighestAamRequest.props.opCode):
-            return HighestAamResponse(cargo: le32(pump.highestAam.id) + le32(pump.highestAam.fault) + [0, 0, 0])
+            return HighestAamResponse(
+                cargo: le32(pump.highestAam.id) + le32(pump.highestAam.fault) + [pump.highestAamKind, 0, 0])
+        case (.currentStatus, ActiveAamBitsRequest.props.opCode) where pump.isMobi:
+            // Only the malfunction kind is scripted: unacknowledged, then active, then the kind asked about.
+            guard cargo.first == ActiveAamBitsRequest.AAMType.malfunction.rawValue else { return nil }
+            return ActiveAamBitsResponse(
+                cargo: le64(pump.unacknowledgedMalfunctions) + le64(pump.malfunctionBitmap) + [cargo[0]])
         case (.currentStatus, TempRateRequest.props.opCode):
             let percent = pump.tempRatePercent
             return TempRateResponse(
@@ -1186,6 +1253,9 @@ public final class ScriptedTransport: LinkTransport {
             return CGMStatusResponse(
                 cargo: [pump.cgmSessionState] + le32(pump.cgmLastCalibrationAt) + le32(pump.cgmSensorStartedAt) + [0])
         case (.currentStatus, LoadStatusRequest.props.opCode):
+            if let fill = pump.fillTubingStatus {
+                return LoadStatusResponse(cargo: [1, UInt8(LoadStatusResponse.primeTubingLoadState), fill])
+            }
             return LoadStatusResponse(cargo: [0, pump.cartridgeLoaded ? 6 : 0, 0])
         case (.currentStatus, AlertStatusRequest.props.opCode):
             return AlertStatusResponse(cargo: le64(pump.alertBitmap))
@@ -1385,8 +1455,101 @@ public final class ScriptedTransport: LinkTransport {
             pump.activeBolus = b
             pump.settleBolus()
             return CancelBolusResponse(cargo: [0] + le16(id) + [0, 0])
+        case (.control, FindMyPumpRequest.props.opCode) where pump.isMobi:
+            if pump.playSoundStatus == 0 { pump.soundsPlayed += 1 }
+            return FindMyPumpResponse(cargo: [pump.playSoundStatus])
+        case (.control, ChangeTimeDateRequest.props.opCode) where pump.isMobi:
+            let status = pump.changeTimeDateStatus
+            guard status == 0, cargo.count >= 4 else { return ChangeTimeDateResponse(cargo: [status]) }
+            let before = pump.wallClock
+            let to = readU32(cargo, 0)
+            pump.clockSetTo.append(to)
+            pump.wallClockAtStart = to &- UInt32(clock.now)
+            pump.appendHistory(typeId: 13, body: le32(before) + le32(to) + le32(0) + [0, 0, 0, 0])
+            pump.notice(.timeChange)
+            return ChangeTimeDateResponse(cargo: [0])
+        case (.control, SetG6TransmitterIdRequest.props.opCode) where pump.isMobi:
+            if pump.cgmWriteStatus == 0 {
+                pump.cgmHardwareInfo = String(decoding: cargo.prefix(6), as: UTF8.self)
+                pump.cgmSensorType = 1
+            }
+            return SetG6TransmitterIdResponse(cargo: [pump.cgmWriteStatus])
+        case (.control, StartDexcomG6SensorSessionRequest.props.opCode) where pump.isMobi:
+            if pump.cgmWriteStatus == 0 {
+                pump.g6SensorCodes.append(Int(cargo[0]) | Int(cargo[1]) << 8)
+                pump.cgmSessionState = 1
+                pump.notice(.cgmChange)
+            }
+            return StartDexcomG6SensorSessionResponse(cargo: [pump.cgmWriteStatus])
+        case (.control, StopDexcomCGMSensorSessionRequest.props.opCode) where pump.isMobi:
+            if pump.cgmWriteStatus == 0 {
+                pump.cgmSessionState = 0
+                pump.notice(.cgmChange)
+            }
+            return StopDexcomCGMSensorSessionResponse(cargo: [pump.cgmWriteStatus])
+        case (.control, SetDexcomG7PairingCodeRequest.props.opCode) where pump.isMobi:
+            if pump.cgmWriteStatus == 0, pump.g7PairingStatus == 0 {
+                pump.g7PairingCodes.append(Int(cargo[0]) | Int(cargo[1]) << 8)
+                pump.cgmSensorType = 3
+                pump.cgmSessionState = 1
+                pump.notice(.cgmChange)
+            }
+            return SetDexcomG7PairingCodeResponse(cargo: [pump.cgmWriteStatus, pump.g7PairingStatus])
+        case (.control, SuspendPumpingRequest.props.opCode) where pump.isMobi:
+            if pump.therapyWriteStatus == 0 {
+                pump.suspended = true
+                pump.stopDeliveries()
+            }
+            return SuspendPumpingResponse(cargo: [pump.therapyWriteStatus])
+        case (.control, ResumePumpingRequest.props.opCode) where pump.isMobi:
+            if pump.therapyWriteStatus == 0 { pump.suspended = false }
+            return ResumePumpingResponse(cargo: [pump.therapyWriteStatus])
+        case (.control, EnterChangeCartridgeModeRequest.props.opCode) where pump.isMobi:
+            guard pump.therapyWriteStatus == 0 else { return EnterChangeCartridgeModeResponse(cargo: [1]) }
+            pump.fillTubingStatus = nil
+            pump.cartridgeChangeCompleted = false
+            pump.cartridgeLoaded = false
+            pump.tubingFilled = false
+            laterStream(EnterChangeCartridgeModeStateStreamResponse(cargo: [2]))
+            return EnterChangeCartridgeModeResponse(cargo: [0])
+        case (.control, ExitChangeCartridgeModeRequest.props.opCode) where pump.isMobi:
+            guard pump.therapyWriteStatus == 0 else { return ExitChangeCartridgeModeResponse(cargo: [1]) }
+            pump.cartridgeLoaded = true
+            pump.cartridgeChangeCompleted = true
+            laterStream(DetectingCartridgeStateStreamResponse(cargo: [50, 0]))
+            laterStream(DetectingCartridgeStateStreamResponse(cargo: [100, 0]), after: 2)
+            return ExitChangeCartridgeModeResponse(cargo: [0])
+        case (.control, EnterFillTubingModeRequest.props.opCode) where pump.isMobi:
+            if pump.therapyWriteStatus == 0 { pump.fillTubingStatus = 2 }
+            return EnterFillTubingModeResponse(cargo: [pump.therapyWriteStatus])
+        case (.control, ExitFillTubingModeRequest.props.opCode) where pump.isMobi:
+            if pump.therapyWriteStatus == 0 {
+                pump.tubingFilled = true
+                pump.fillTubingStatus = nil
+            }
+            return ExitFillTubingModeResponse(cargo: [pump.therapyWriteStatus])
+        case (.control, PrimeTubingSuspendRequest.props.opCode) where pump.isMobi:
+            if pump.primeTubingSuspendStatus == 0, pump.fillTubingStatus != nil {
+                pump.fillTubingStatus = UInt8(LoadStatusResponse.primeTubingSuspendedStatus)
+            }
+            return PrimeTubingSuspendResponse(cargo: [pump.primeTubingSuspendStatus, 0, 0])
+        case (.control, FillCannulaRequest.props.opCode) where pump.isMobi:
+            guard pump.therapyWriteStatus == 0 else { return FillCannulaResponse(cargo: [1]) }
+            pump.cannulaFills.append(Int(cargo[0]) | Int(cargo[1]) << 8)
+            laterStream(FillCannulaStateStreamResponse(cargo: [2]))
+            return FillCannulaResponse(cargo: [0])
+        case (.control, DisconnectPumpRequest.props.opCode) where pump.isMobi:
+            pump.toldToUnpair = true
+            return DisconnectPumpResponse(cargo: [0])
         case (.control, DismissNotificationRequest.props.opCode):
             let id = Int(readU32(cargo, 0))
+            if cargo[4] == NotificationKind.malfunction.rawValue {
+                // A Mobi's malfunction acknowledgement: the malfunction stays (it stops the pump for good), and
+                // only its unacknowledged bit clears.
+                let status = pump.malfunctionAcknowledgementStatus
+                if status == 0, id < 64 { pump.unacknowledgedMalfunctions &= ~(1 << UInt64(id)) }
+                return DismissNotificationResponse(cargo: [status])
+            }
             if pump.dismissLeavesAlert { return DismissNotificationResponse(cargo: [0]) }
             switch cargo[4] {
             case 0: pump.reminderBitmap &= ~(1 << UInt64(id))
@@ -1416,6 +1579,16 @@ public final class ScriptedTransport: LinkTransport {
         default:
             return nil
         }
+    }
+
+    /// Sends a control-stream message unasked, as the pump reports a cartridge step's progress.
+    func controlStream(_ message: any ResponseMessage) {
+        send(message, txId: 0)
+    }
+
+    /// A control-stream message `after` seconds from now, after the reply that started the step.
+    private func laterStream(_ message: any ResponseMessage, after seconds: Double = 1) {
+        _ = clock.schedule(after: seconds) { [weak self] in self?.controlStream(message) }
     }
 
     /// The request names the newest record wanted: the pump streams from it down, newest first, as in

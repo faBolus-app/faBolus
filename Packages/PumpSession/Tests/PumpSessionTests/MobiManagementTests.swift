@@ -1,0 +1,156 @@
+import Foundation
+import PumpScript
+import TandemMessages
+import Testing
+
+@testable import PumpSession
+@testable import faBolusCore
+
+/// A pump with no screen is managed from the phone: its malfunction is acknowledged to it, it is told to
+/// unpair before it is forgotten, and Find My Pump makes it beep. A t:slim gets none of these writes.
+@MainActor
+@Suite struct MobiManagementTests {
+    /// Malfunction 9 is the motor's.
+    static let motor = 9
+
+    func heldRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in }) async
+        -> Rig
+    {
+        let rig = Rig(
+            model: model,
+            configure: {
+                if model == .tslim { $0.unsupportedReads = [] }
+                configure($0)
+            })
+        await rig.startHeld()
+        return rig
+    }
+
+    func malfunction(_ rig: Rig) async -> PumpAlert? {
+        (await rig.session.state.alerts?.value ?? []).first { $0.isMalfunction && $0.id == Self.motor }
+    }
+
+    func acknowledge(_ rig: Rig, _ alert: PumpAlert) async -> DismissOutcome? {
+        let session = rig.session
+        return await rig.run(upTo: 30) { await session.acknowledgeMalfunction(alert) }
+    }
+
+    func motorRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in })
+        async -> Rig
+    {
+        await heldRig(model) {
+            $0.highestAam = (UInt32(Self.motor), 0x1234)
+            $0.malfunctionBitmap = 1 << UInt64(Self.motor)
+            configure($0)
+        }
+    }
+
+    // MARK: - The malfunction acknowledgement
+
+    /// The acknowledgement names the malfunction HighestAAM names, kind 4 with no extra action, as Tandem's
+    /// Mobi app builds it, and counts only once the pump's unacknowledged malfunctions no longer have it. The
+    /// malfunction itself stays: it stops the pump for good.
+    @Test func aMobisMalfunctionIsAcknowledgedOnceItsUnacknowledgedBitClears() async throws {
+        let rig = await motorRig()
+        #expect(rig.pump.unacknowledgedMalfunctions == 1 << UInt64(Self.motor))
+        let alert = try #require(await malfunction(rig))
+        #expect(await acknowledge(rig, alert) == .cleared)
+        let sent = rig.pump.arrivals(of: DismissNotificationRequest.self).map { Array($0.cargo.prefix(6)) }
+        #expect(sent == [[9, 0, 0, 0, 4, 0]])
+        #expect(rig.pump.arrivals(of: ActiveAamBitsRequest.self).map(\.cargo) == [[4]])
+        #expect(rig.pump.unacknowledgedMalfunctions == 0)
+        #expect(await malfunction(rig) != nil, "a malfunction stays after its acknowledgement")
+    }
+
+    /// The pump refuses it: refused, and still unacknowledged.
+    @Test func aRefusedAcknowledgementIsRefused() async throws {
+        let rig = await motorRig { $0.malfunctionAcknowledgementStatus = 1 }
+        let alert = try #require(await malfunction(rig))
+        #expect(await acknowledge(rig, alert) == .refused)
+        #expect(rig.pump.arrivals(of: ActiveAamBitsRequest.self).isEmpty)
+        #expect(rig.pump.unacknowledgedMalfunctions != 0)
+    }
+
+    /// The pump takes it but its read still has the bit: not acknowledged.
+    @Test func aBitStillSetAfterTheAcknowledgementIsNotCleared() async throws {
+        let rig = await motorRig()
+        let alert = try #require(await malfunction(rig))
+        let stillSet = [UInt8](le64Bytes(1 << UInt64(Self.motor))) + le64Bytes(1 << UInt64(Self.motor)) + [4]
+        rig.pump.answers[MessageKey(ActiveAamBitsRequest.self)] = .cargo(stillSet)
+        #expect(await acknowledge(rig, alert) == .notCleared)
+    }
+
+    /// Nothing is sent when HighestAAM names another malfunction than the one acknowledged, or names
+    /// something other than a malfunction: the user acknowledges the malfunction they were shown, and an
+    /// alarm's id is never sent as a malfunction's.
+    @Test func nothingIsSentUnlessHighestAAMNamesThisMalfunction() async throws {
+        for variant in 0..<3 {
+            let rig = await motorRig()
+            let alert = try #require(await malfunction(rig))
+            switch variant {
+            case 0: rig.pump.highestAam = (3, 0x10)
+            case 1: rig.pump.highestAamKind = 2
+            default: rig.pump.highestAam = (30, 0)
+            }
+            #expect(await acknowledge(rig, alert) == .unsupported)
+            #expect(rig.pump.arrivals(of: DismissNotificationRequest.self).isEmpty)
+        }
+    }
+
+    /// A t:slim's malfunction isn't acknowledged from the phone: nothing is sent.
+    @Test func aTslimsMalfunctionGetsNothing() async throws {
+        let rig = await motorRig(.tslim)
+        let alert = try #require(await malfunction(rig))
+        #expect(await acknowledge(rig, alert) == .unsupported)
+        #expect(rig.pump.arrivals(of: DismissNotificationRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: HighestAamRequest.self).isEmpty)
+    }
+
+    // MARK: - Find My Pump
+
+    /// A Mobi is asked to play its sound (op 244, no cargo), and its status says whether it did.
+    @Test func findMyPumpMakesAMobiBeep() async {
+        let rig = await heldRig()
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.findMyPump() } == .accepted)
+        #expect(rig.pump.arrivals(of: FindMyPumpRequest.self).map(\.cargo) == [[]])
+        #expect(rig.pump.soundsPlayed == 1)
+
+        rig.pump.playSoundStatus = 1
+        #expect(await rig.run(upTo: 30) { await session.findMyPump() } == .refused)
+    }
+
+    // MARK: - Unpairing
+
+    /// A Mobi is told to forget the phone (DisconnectPump), then the pairing is forgotten.
+    @Test func unpairingTellsAMobiFirst() async {
+        let rig = await heldRig()
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.unpair() } == .accepted)
+        #expect(rig.pump.toldToUnpair)
+        #expect(await rig.session.pairing == nil)
+    }
+
+    /// The pump never answers: it is forgotten all the same, after a short wait.
+    @Test func anUnansweredUnpairStillForgetsThePump() async {
+        let rig = await heldRig { $0.answers[MessageKey(DisconnectPumpRequest.self)] = .silent }
+        let session = rig.session
+        #expect(await rig.run(upTo: 15, step: 1) { await session.unpair() } == .unconfirmed)
+        #expect(await rig.session.pairing == nil)
+    }
+
+    // MARK: - A t:slim is unchanged
+
+    /// A t:slim is sent neither Find My Pump nor DisconnectPump, and unpairing forgets it as before.
+    @Test func aTslimGetsNoManagementWrite() async {
+        let rig = await heldRig(.tslim)
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.findMyPump() } == .notSent)
+        #expect(await rig.run(upTo: 30) { await session.unpair() } == .notSent)
+        #expect(rig.pump.arrivals(of: FindMyPumpRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: DisconnectPumpRequest.self).isEmpty)
+        #expect(await rig.session.pairing == nil)
+    }
+}
+
+private func le64Bytes(_ v: UInt64) -> [UInt8] { (0..<8).map { UInt8((v >> (8 * UInt64($0))) & 0xFF) } }
