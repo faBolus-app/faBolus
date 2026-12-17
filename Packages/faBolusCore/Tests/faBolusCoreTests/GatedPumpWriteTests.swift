@@ -12,7 +12,7 @@ import Testing
 
     @Test func declaredSetIsStableAndFullyClassified() {
         // Pin the size: adding a reachable pump-write entry point without classifying it here fails visibly.
-        #expect(GatedPumpWrite.allCases.count == 16)
+        #expect(GatedPumpWrite.allCases.count == 18)
         for w in GatedPumpWrite.allCases { _ = w.gate }  // exhaustive switch → also proves no crash
     }
 

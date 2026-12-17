@@ -84,17 +84,19 @@ extension AppModel {
 
     /// The words for a write the pump took, naming what the read after it shows.
     private func doneMessage(_ write: ProfileWrite, _ result: ProfileWriteResult) -> String {
+        // The session's read after the write: the app's copy may not have heard of it yet.
+        let read = result.after ?? personalProfiles ?? []
         switch write {
         case .create:
             return result.created.map { ProfilesCopy.created($0.name) } ?? ProfilesCopy.createdNotSeen
         case .duplicate:
             return result.created.map { ProfilesCopy.copied($0.name) } ?? ProfilesCopy.createdNotSeen
         case .rename(let id, _, let name):
-            return ProfilesCopy.renamed(personalProfile(id: id)?.name ?? name)
+            return ProfilesCopy.renamed(read.first { $0.profileID == id }?.name ?? name)
         case .delete: return ProfilesCopy.deleted
         case .activate(let id, _):
-            let active = personalProfiles?.first(where: \.isActive)
-            return ProfilesCopy.activated(active?.name ?? personalProfile(id: id)?.name ?? "")
+            let active = read.first(where: \.isActive)
+            return ProfilesCopy.activated(active?.name ?? read.first { $0.profileID == id }?.name ?? "")
         case .segment(_, _, _, let operation, _, _):
             return operation == .delete ? ProfilesCopy.segmentDeleted : ProfilesCopy.segmentSaved
         case .bolusSettings: return ProfilesCopy.bolusSettingsSaved
