@@ -96,11 +96,11 @@ enum DoseFixtures {
 
     static func remote(
         _ amount: RemoteDoseRequest.Amount?, glucose: Int? = 180, includeStale: Bool = false,
-        sentAt: Date? = now.addingTimeInterval(-3), id: String = "watch-1"
+        sentAt: Date? = now.addingTimeInterval(-3), id: String = "watch-1", handlesNoScreenPump: Bool = true
     ) -> RemoteDoseRequest {
         RemoteDoseRequest(
             id: id, peerId: "garmin", surface: .garmin, sentAt: sentAt, amount: amount, glucoseMgdl: glucose,
-            includeStaleGlucose: includeStale)
+            includeStaleGlucose: includeStale, handlesNoScreenPump: handlesNoScreenPump)
     }
 
     static func carbs(_ grams: Double, estimate: Double?) -> RemoteDoseRequest.Amount {

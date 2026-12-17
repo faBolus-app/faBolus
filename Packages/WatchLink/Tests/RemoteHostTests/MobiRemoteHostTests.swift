@@ -41,14 +41,15 @@ import Testing
             phoneReadOnly: false, remotesReadOnly: false, capabilities: pump.capabilities, garminBolusEnabled: enabled)
     }
 
-    static func status(_ pump: PumpState, block: BolusBlock? = nil, extended: RemoteBolusLedger.Entry? = nil)
-        -> StatusPayload
-    {
+    static func status(
+        _ pump: PumpState, block: BolusBlock? = nil, extended: RemoteBolusLedger.Entry? = nil,
+        watchHandles: Bool = true
+    ) -> StatusPayload {
         StatusComposer.compose(
             StatusInputs(
                 pump: pump, glucoseProvenance: .pump, access: access(pump), bolusBlock: block, alerts: [],
                 lastAutoCorrection: nil, configRevision: "0123456789abcdef", remoteSizeLimitUnits: nil, now: now,
-                extendedInFlight: extended))
+                extendedInFlight: extended, watchHandlesNoScreenPump: watchHandles))
     }
 
     /// An extended bolus of 4 U, 2 U of it over 2 hours, delivering since 10 minutes ago.
@@ -119,6 +120,28 @@ import Testing
                 alerts: [], lastAutoCorrection: nil, configRevision: "0123456789abcdef", remoteSizeLimitUnits: nil,
                 now: Self.now))
         #expect(disabled.extendedOffer == nil)
+    }
+
+    /// A watch app that hasn't said it handles a pump with no screen is shown a Mobi as bolused from the phone
+    /// only; a t:slim is shown to it as before.
+    @Test func aWatchThatDoesntHandleANoScreenPumpIsShownItAsPhoneOnly() {
+        #expect(Self.status(Self.mobi(), watchHandles: false).bolusBlock == .remoteBolusNotOffered)
+        #expect(Self.status(Self.tslim(), watchHandles: false).bolusBlock == nil)
+    }
+
+    /// The watch's poll says whether it handles one, and the host's status follows it.
+    @Test func thePollSaysWhetherTheWatchHandlesANoScreenPump() async {
+        let rig = HostRig()
+        await rig.services.set(state: Self.mobi())
+        await rig.start()
+        await rig.receive(fixture: "poll-empty")
+        try? await Task.sleep(for: .milliseconds(50))
+        await rig.settle()
+        #expect(rig.transport.statuses.last?.bolusBlock == .remoteBolusNotOffered)
+        await rig.receive(fixture: "poll-no-screen-pump")
+        try? await Task.sleep(for: .milliseconds(50))
+        await rig.settle()
+        #expect(rig.transport.statuses.last?.bolusBlock == nil)
     }
 
     @Test func aPumpTheBuildBolusesOnlyFromThePhoneSaysSo() {

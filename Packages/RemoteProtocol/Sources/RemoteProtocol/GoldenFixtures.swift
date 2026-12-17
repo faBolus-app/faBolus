@@ -309,6 +309,13 @@ public enum GoldenFixtures {
                 PollPayload(
                     configRevision: config.revision, awaitingRequestId: nil, wantsHistory: false, freshGlucose: false,
                     appVersion: "0.4.0", userActed: true))),
+        // A watch app that handles a pump with no screen of its own.
+        v2(
+            "poll-no-screen-pump",
+            .poll(
+                PollPayload(
+                    configRevision: config.revision, awaitingRequestId: nil, wantsHistory: false, freshGlucose: false,
+                    appVersion: "0.4.0", noScreenPump: true))),
         v2(
             "poll-empty",
             .poll(
@@ -374,7 +381,8 @@ public enum GoldenFixtures {
                     amount: .calculator(carbsGrams: 45, estimateMilliunits: 6000), glucoseMgdl: nil,
                     includeStaleGlucose: false,
                     extended: ExtendedRequest(
-                        nowPercent: 50, durationSeconds: 7200, nowMilliunits: 3000, laterMilliunits: 3000)))),
+                        nowPercent: 50, durationSeconds: 7200, nowMilliunits: 3000, laterMilliunits: 3000),
+                    noScreenPump: true))),
         v2("reviewUnknown", .reviewUnknown(ReviewUnknownPayload(requestId: "1793534395-u1-119400"))),
         v2(
             "clearUnknown",

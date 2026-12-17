@@ -89,6 +89,23 @@ import Testing
         }
     }
 
+    /// A watch app that doesn't say it handles a pump with no screen is refused one, with the phone-only words;
+    /// a t:slim, with its own screen, takes it as before.
+    @Test func aWatchThatDoesntHandleANoScreenPumpIsRefusedOne() {
+        mobi {
+            let old = F.remote(.units(2), id: "old-watch", handlesNoScreenPump: false)
+            #expect(compose(old) == .refused(.unavailable(.accessDenied(.remoteBolusNotOffered))))
+            guard case .deliver = compose(F.remote(.units(2), id: "new-watch")) else {
+                Issue.record("a watch that handles it was refused")
+                return
+            }
+        }
+        guard case .deliver = compose(F.remote(.units(2), id: "old-watch", handlesNoScreenPump: false)) else {
+            Issue.record("a t:slim refused an older watch")
+            return
+        }
+    }
+
     @Test func aTslimIsNeverSentAnExtendedBolusFromARemote() {
         #expect(compose(request()) == .refused(.extendedBolus(.notOffered)))
     }
@@ -127,6 +144,20 @@ import Testing
                 return
             }
             #expect(!request().isSameRequest(as: now.request))
+            // Units the user dialed, split: the same request by its total, so a resend gets its outcome back.
+            let units = request(nowPercent: 50, now: 2, later: 2, amount: .units(4))
+            guard case .deliver(let dialed) = compose(units) else {
+                Issue.record("units not delivered")
+                return
+            }
+            #expect(units.isSameRequest(as: dialed.request))
+            #expect(!request(nowPercent: 50, now: 2, later: 2, amount: .units(5)).isSameRequest(as: dialed.request))
+            // A split whose parts don't sum exactly in floating point still matches its total.
+            let uneven = DoseRequest(
+                id: "watch-ext", origin: .remote(peerId: "garmin", sentAt: Date()),
+                shape: .extended(nowUnits: 0.1, laterUnits: 0.2, duration: 7200), carbsGrams: nil, bgMgdl: 180)
+            #expect(0.1 + 0.2 != 0.3)
+            #expect(request(nowPercent: 30, now: 0.1, later: 0.2, amount: .units(0.3)).isSameRequest(as: uneven))
         }
     }
 

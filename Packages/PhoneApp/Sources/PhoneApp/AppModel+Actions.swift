@@ -500,6 +500,11 @@ extension AppModel {
         environment.dataDirectory.map { FileDismissResultStore(url: FileDismissResultStore.url(in: $0)) }
     }
 
+    /// The watch's last cancels' request IDs, kept beside the ledger; none without a data directory.
+    var handledCancelStore: FileHandledCancelStore? {
+        environment.dataDirectory.map { FileHandledCancelStore(url: FileHandledCancelStore.url(in: $0)) }
+    }
+
     func startWatch(appActive: Bool) {
         guard let transport = watchTransport else { return }
         let link = WatchLink(transport: transport, clock: environment.watchClock ?? SystemWatchLinkClock())
@@ -518,7 +523,7 @@ extension AppModel {
             clock: environment.clock)
         let host = RemoteHost(
             link: link, services: services, settings: remoteSettings, dismissResults: dismissResultStore,
-            clock: environment.clock)
+            handledCancels: handledCancelStore, clock: environment.clock)
         watchLink = link
         self.host = host
         link.start()

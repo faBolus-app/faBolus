@@ -53,7 +53,7 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
                 pump: pump, glucoseProvenance: provenance, access: access ?? Self.access, bolusBlock: block,
                 alerts: alerts,
                 lastAutoCorrection: autoCorrection, historyBolus: historyBolus, configRevision: "0123456789abcdef",
-                remoteSizeLimitUnits: 5, now: Self.now))
+                remoteSizeLimitUnits: 5, now: Self.now, watchHandlesNoScreenPump: true))
     }
 
     /// The watch's Last bolus is the newer of the pump's status and its history, so a bolus given on the

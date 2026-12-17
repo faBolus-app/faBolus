@@ -230,8 +230,8 @@ import faBolusCore
     }
 
     /// A second copy of the same cancel, during it or after, is the link's repeat, not a press: it's dropped, so
-    /// with two boluses running it never stops the one the first left running. The old app's cancels that name
-    /// no request all share one ID and are each acted on.
+    /// with two boluses running it never stops the one the first left running. The old app sent the same ID on
+    /// every press, so each of its cancels is acted on.
     @Test func aRepeatedCopyOfACancelIsDropped() async {
         let rig = HostRig()
         await rig.services.set(cancelDelay: .milliseconds(100))
@@ -247,8 +247,12 @@ import faBolusCore
 
         let legacy = HostRig()
         await legacy.start()
+        let press = WireValue.object([
+            "version": .int(1), "kind": .string("cancelBolus"), "requestId": .string("old-bolus-1")
+        ])
         for _ in 0..<2 {
-            await legacy.receive(.cancel(CancelPayload(requestId: LegacyV1.unnamedCancelId, bolusRequestId: nil)))
+            legacy.transport.handler?(.received(press))
+            await legacy.settle()
             try? await Task.sleep(for: .milliseconds(50))
             await legacy.settle()
         }
@@ -377,6 +381,54 @@ import faBolusCore
         try? await Task.sleep(for: .milliseconds(200))
         await rig.settle()
         #expect(await rig.services.cancelTargets == [nil, 10, 10])
+    }
+
+    /// A second press made while the first is with the session keeps the first's bolus while that answer isn't
+    /// definite; once it is (the bolus stopped, or already over), the press names none, so it reaches the later
+    /// part a first press left running.
+    @Test func aSecondPressAfterADefiniteAnswerNamesNoBolus() async {
+        let rig = HostRig()
+        await rig.services.set(cancelDelay: .milliseconds(150))
+        await rig.services.set(cancelResults: [.cancelled, .cancelled])
+        await rig.services.set(cancelNames: 10)
+        await rig.start()
+        await rig.receive(fixture: "cancel")
+        await rig.receive(.cancel(CancelPayload(requestId: "cancel-2", bolusRequestId: nil)))
+        try? await Task.sleep(for: .milliseconds(500))
+        await rig.settle()
+        #expect(await rig.services.cancelTargets == [nil, nil])
+
+        // No definite answer: the press keeps the first's bolus.
+        let unsure = HostRig()
+        await unsure.services.set(cancelDelay: .milliseconds(150))
+        await unsure.services.set(cancelResults: [.unconfirmed, .cancelled])
+        await unsure.services.set(cancelNames: 10)
+        await unsure.start()
+        await unsure.host.setCancelRetries(0)
+        await unsure.receive(fixture: "cancel")
+        await unsure.receive(.cancel(CancelPayload(requestId: "cancel-2", bolusRequestId: nil)))
+        try? await Task.sleep(for: .milliseconds(500))
+        await unsure.settle()
+        #expect(await unsure.services.cancelTargets == [nil, 10])
+    }
+
+    /// The cancels acted on are kept across a relaunch: a copy of one the link delivers after it is dropped.
+    @Test func aCancelsCopyAfterARelaunchIsDropped() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("cancels-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = FileHandledCancelStore(url: url)
+        let first = HostRig(handledCancels: store)
+        await first.start()
+        await first.receive(fixture: "cancel")
+        try? await Task.sleep(for: .milliseconds(100))
+        await first.settle()
+        #expect(await first.services.cancels == 1)
+        let relaunched = HostRig(handledCancels: store)
+        await relaunched.start()
+        await relaunched.receive(fixture: "cancel")
+        try? await Task.sleep(for: .milliseconds(100))
+        await relaunched.settle()
+        #expect(await relaunched.services.cancels == 0)
     }
 
     /// A cancel that names a request the phone hasn't seen yet refuses it when it arrives, so a copy the
@@ -634,8 +686,10 @@ import faBolusCore
 @MainActor
 @Suite struct RemoteHostReviewTests {
     /// A cancel while the bolus is still being composed has no session bolus to stop; the host stops it
-    /// before the hand-off, and doesn't announce it as a refusal. The compose is slow enough that the cancel
-    /// reaches it on a loaded machine, and the test waits for the answer rather than a fixed time.
+    /// before the hand-off, and doesn't announce it as a refusal. Nor does it ask the pump to cancel with no
+    /// bolus named: that would stop another bolus, an extended bolus's later part the new one was going beside.
+    /// The compose is slow enough that the cancel reaches it on a loaded machine, and the test waits for the
+    /// answer rather than a fixed time.
     @Test func aCancelDuringComposeStopsTheBolus() async {
         let rig = HostRig()
         await rig.services.set(
@@ -651,10 +705,15 @@ import faBolusCore
             await rig.settle()
         }
         #expect(await rig.services.delivered.isEmpty)
-        #expect(await rig.services.cancels == 1)
+        #expect(await rig.services.cancels == 0)
         #expect(rig.transport.outcomes.last?.outcome == .failed)
         #expect(rig.transport.outcomes.last?.message == RemoteHost.cancelledMessage)
         #expect(await rig.services.refusals.isEmpty)
+        // A press after that is a cancel of its own, and goes to the pump.
+        await rig.receive(.cancel(CancelPayload(requestId: "cancel-later", bolusRequestId: nil)))
+        try? await Task.sleep(for: .milliseconds(100))
+        await rig.settle()
+        #expect(await rig.services.cancels == 1)
     }
 
     /// A request cancelled while it was composed and then refused by the composer for its own reason is

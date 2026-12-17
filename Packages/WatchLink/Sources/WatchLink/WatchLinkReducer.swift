@@ -248,6 +248,10 @@ private struct Step {
                 if poll.wantsHistory { effects.append(.host(.history)) }
                 if poll.freshGlucose { effects.append(.host(.refreshGlucose)) }
                 if poll.userActed { effects.append(.host(.userInteraction)) }
+                if poll.noScreenPump != state.peerHandlesNoScreenPump {
+                    state.peerHandlesNoScreenPump = poll.noScreenPump
+                    effects.append(.host(.watchHandlesNoScreenPump(poll.noScreenPump)))
+                }
                 if let id = poll.awaitingRequestId { effects.append(.host(.outcome(requestId: id))) }
             case .bolus(let p): effects.append(.host(.bolus(p)))
             case .cancel(let p): effects.append(.host(.cancel(p)))
@@ -269,7 +273,7 @@ private struct Step {
                     .host(
                         .cancel(
                             CancelPayload(
-                                requestId: message.requestId ?? LegacyV1.unnamedCancelId, bolusRequestId: nil))))
+                                requestId: LegacyV1.cancelRequestId, bolusRequestId: nil))))
             }
             guard let reply = LegacyV1.reply(to: message) else { return }
             let n = state.nextLegacy

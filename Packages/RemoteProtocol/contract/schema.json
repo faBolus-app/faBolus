@@ -1412,6 +1412,9 @@
         },
         "userActed": {
           "type": "boolean"
+        },
+        "noScreenPump": {
+          "const": true
         }
       }
     },
@@ -1472,6 +1475,9 @@
         },
         "declineCorrection": {
           "type": "boolean"
+        },
+        "noScreenPump": {
+          "const": true
         },
         "confirmed": {
           "type": "array",

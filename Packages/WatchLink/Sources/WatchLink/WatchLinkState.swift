@@ -56,6 +56,8 @@ public struct WatchLinkState: Sendable {
     /// The last message from the watch was version 1: it runs the old app, which can't read the config,
     /// status or history, so only the replies to its messages go to it until a version 2 message arrives.
     public internal(set) var peerIsLegacy = false
+    /// The watch app said in its last poll that it handles a pump with no screen of its own (`noScreenPump`).
+    public internal(set) var peerHandlesNoScreenPump = false
 
     public internal(set) var config: WatchConfig?
     public internal(set) var status: StatusPayload?

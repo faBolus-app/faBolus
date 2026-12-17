@@ -11,6 +11,7 @@
     },
     "includeStaleGlucose": false,
     "mode": "carbs",
+    "noScreenPump": true,
     "requestId": "1793534390-17-121800",
     "sentAt": 1793534390
   },

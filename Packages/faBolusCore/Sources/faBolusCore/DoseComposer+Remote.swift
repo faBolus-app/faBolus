@@ -35,6 +35,9 @@ public struct RemoteDoseRequest: Sendable, Equatable {
     public var declineCorrection: Bool
     /// An extended bolus, with the split the user confirmed on the remote; `nil`: all of it now.
     public var extended: Extended?
+    /// The watch app handles a pump with no screen of its own; without it a watch's request is refused on one
+    /// (`availability`). Read only for the watch.
+    public var handlesNoScreenPump: Bool
 
     /// An extended bolus a remote asks for: the user's choice and the split the remote showed for it, which
     /// the phone's own split must equal.
@@ -52,8 +55,9 @@ public struct RemoteDoseRequest: Sendable, Equatable {
     public init(
         id: String, peerId: String, surface: AccessPolicy.Surface, sentAt: Date?, amount: Amount?,
         glucoseMgdl: Int? = nil, includeStaleGlucose: Bool = false, confirmed: Set<DoseConfirmation.Kind> = [],
-        declineCorrection: Bool = false, extended: Extended? = nil
+        declineCorrection: Bool = false, extended: Extended? = nil, handlesNoScreenPump: Bool = false
     ) {
+        self.handlesNoScreenPump = handlesNoScreenPump
         self.id = id
         self.peerId = peerId
         self.surface = surface
@@ -82,7 +86,11 @@ public struct RemoteDoseRequest: Sendable, Equatable {
         default: return false
         }
         switch amount {
-        case .units(let units): return recorded.carbsGrams == nil && recorded.shape == .now(units: units)
+        // Units the user dialed are the dose: all now, or the total of the split checked above, compared in
+        // milliunits as the remote sent them, so the split's sum can't miss by a rounding.
+        case .units(let units):
+            return recorded.carbsGrams == nil
+                && (recorded.totalUnits * 1000).rounded() == (units * 1000).rounded()
         case .calculator(.carbs(let grams), _): return recorded.carbsGrams == grams
         case .calculator(.insulin(let units), _):
             return recorded.carbsGrams == nil && recorded.foodInsulinUnits == units
@@ -135,7 +143,11 @@ extension DoseComposer {
                 context.lastDeliveryPeerId == request.peerId ? 0 : RemoteRequestFreshness.futureSkewToleranceSec
             if last > sentAt.addingTimeInterval(-skew) { return .refused(.supersededByDelivery) }
         }
-        if let refusal = availability(surface: request.surface, context: context) { return .refused(refusal) }
+        if let refusal = availability(
+            surface: request.surface, context: context, watchHandlesNoScreenPump: request.handlesNoScreenPump)
+        {
+            return .refused(refusal)
+        }
 
         let units: Double
         var carbsGrams: Double?

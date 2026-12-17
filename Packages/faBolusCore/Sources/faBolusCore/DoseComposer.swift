@@ -481,15 +481,21 @@ extension DoseRefusal {
 extension DoseComposer {
     /// The checks that come before any dose is sized: access from `surface`, the pump link, the ledger
     /// and the cartridge.
-    static func availability(surface: AccessPolicy.Surface, context: DoseContext) -> DoseRefusal? {
-        availability(surface: surface, pump: context.pump, access: context.access, bolusBlock: context.bolusBlock)
+    static func availability(
+        surface: AccessPolicy.Surface, context: DoseContext, watchHandlesNoScreenPump: Bool = false
+    ) -> DoseRefusal? {
+        availability(
+            surface: surface, pump: context.pump, access: context.access, bolusBlock: context.bolusBlock,
+            watchHandlesNoScreenPump: watchHandlesNoScreenPump)
     }
 
     /// Whether `surface` may start a bolus now, before any amount: the same checks a dose meets first, so a
     /// remote's button and the composer agree. `nil` when one may be attempted.
+    /// - Parameter watchHandlesNoScreenPump: the watch app says it handles a pump with no screen of its own
+    ///   (`noScreenPump` on the wire). Only the watch is asked: the Live Activity is this app's own.
     public static func availability(
         surface: AccessPolicy.Surface, pump: PumpState, access context: AccessPolicy.AccessContext,
-        bolusBlock: BolusBlock?
+        bolusBlock: BolusBlock?, watchHandlesNoScreenPump: Bool = false
     ) -> DoseRefusal? {
         var access = AccessPolicy.evaluate(.deliverBolus, surface: surface, context: context)
         // The model the pump itself was identified as must take a dose too, whatever capabilities the
@@ -497,6 +503,14 @@ extension DoseComposer {
         if access.allowed && !pump.capabilities.canDeliverBolus { access = .deny(.capabilityUnavailable) }
         // And a remote only where that pump takes a remote's bolus.
         if access.allowed && surface.isRemote && !pump.capabilities.offersRemoteBolus {
+            access = .deny(.remoteBolusNotOffered)
+        }
+        // A watch app from before such a pump could be bolused from one can't follow a pump with no screen: its
+        // words send the user to the pump, and it can't review or clear an unknown outcome, so a prompt would go
+        // unanswerable on the watch. Such a pump takes a bolus only from a watch app that says it handles one.
+        if access.allowed && surface == .garmin && pump.capabilities.controls == .phoneIsDisplay
+            && !watchHandlesNoScreenPump
+        {
             access = .deny(.remoteBolusNotOffered)
         }
         if let reason = BolusGate.availability(

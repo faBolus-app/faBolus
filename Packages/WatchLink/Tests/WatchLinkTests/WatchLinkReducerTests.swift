@@ -307,7 +307,9 @@ import Testing
             "version": .int(1), "kind": .string("cancelBolus"), "requestId": .string("old-1")
         ])
         h.send(.received(cancel))
-        #expect(h.hostRequests == [.cancel(CancelPayload(requestId: "old-1", bolusRequestId: nil))])
+        // Under the one ID every old app's cancel shares: it sent its bolus's ID on every press, so its own would
+        // read as a repeat.
+        #expect(h.hostRequests == [.cancel(CancelPayload(requestId: LegacyV1.cancelRequestId, bolusRequestId: nil))])
         h.deliverAll()
         #expect(h.transmittedKinds == ["statusRead"])
     }

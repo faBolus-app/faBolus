@@ -88,6 +88,8 @@ public enum HostRequest: Sendable, Hashable {
     case userInteraction
     /// A bolus request that couldn't be read. Nothing is done with it but answer it as failed.
     case unreadableBolus(requestId: String)
+    /// The watch app's poll changed whether it handles a pump with no screen of its own.
+    case watchHandlesNoScreenPump(Bool)
 }
 
 public enum WatchLinkEffect: Sendable, Hashable {

@@ -125,6 +125,9 @@ final class LiveActivityFlow {
     private var cancelAgain = false
     /// A cancel tapped while the dose was still being composed: it's never handed to the session.
     private var cancelledBeforeStart = false
+    /// The dose is being composed and hasn't been handed to the session: a cancel then stops it here and asks the
+    /// pump nothing.
+    private var composing = false
     private var clearNote: (alertId: String, note: String)?
     private var hiddenAlerts: [String: Date] = [:]
 
@@ -468,6 +471,8 @@ final class LiveActivityFlow {
 
     private func send(_ review: Review) async {
         cancelledBeforeStart = false
+        composing = true
+        defer { composing = false }
         endAnsweredCancel()
         state = .result(Result(stage: .sending, units: review.units, key: nil, settledAt: nil))
         model.publishSurfaces()
@@ -484,11 +489,12 @@ final class LiveActivityFlow {
         case .refused(.needsConfirmation(let needed, let units)):
             state = .confirm(review, needed, units: units)
         case .refused(let refusal):
-            notSent("Not delivered", refusal.userMessage, units: review.units)
+            notSent("Not delivered", refusal.userMessage(model.pumpWording), units: review.units)
         case .alreadyRecorded(let outcome):
             await showCurrent(outcome, key: request.ledgerKey, units: review.units)
         case .deliver(let dose):
             // Checked with no wait before the hand-off: a cancel is either seen here or reaches the delivery.
+            composing = false
             if cancelledBeforeStart {
                 notSent("Not delivered", RemoteHost.cancelledMessage, units: dose.units)
                 return
@@ -551,7 +557,12 @@ final class LiveActivityFlow {
 
     /// Never gated. Tried again while the pump gives no definite answer, as the watch host does.
     private func cancelBolus() async {
-        if case .result(let r) = state, case .sending = r.stage { cancelledBeforeStart = true }
+        // A dose still being composed is stopped before the hand-off, so the pump has nothing of it to stop, and a
+        // cancel naming no bolus would stop another one: an extended bolus's later part the dose was going beside.
+        if composing {
+            cancelledBeforeStart = true
+            return
+        }
         guard cancelling == nil || cancelling?.answered == true else {
             cancelAgain = true
             return
@@ -560,12 +571,15 @@ final class LiveActivityFlow {
         model.publishSurfaces()
         var retries = 3
         var result: CancelResult
-        // The bolus this tap is for is the one the first try cancelled by: a retry, and a pass for a tap made
-        // meanwhile, goes only to it, so one that ended while a newer one started meanwhile (from the pump's
-        // screen, the phone or the watch), or the other of two running, is never stopped by an old tap. With none
-        // named yet, a retry takes the bolus it finds.
+        // The bolus this tap is for is the one the first try cancelled by: a retry goes only to it, so one that
+        // ended while a newer one started meanwhile (from the pump's screen, the phone or the watch), or the other
+        // of two running, is never stopped by an old tap. With none named yet, a retry takes the bolus it finds. A
+        // tap made meanwhile keeps it while that answer isn't definite; once it is (stopped, or already over), the
+        // tap is a cancel of its own and names none, so a second tap stops the later part a first left running.
         var target: Int?
+        var definite = false
         repeat {
+            if definite { target = nil }
             cancelAgain = false
             let first = await model.cancelBolus(onlyIf: target)
             result = first.result
@@ -578,6 +592,7 @@ final class LiveActivityFlow {
                 result = retry.result
                 target = retry.bolusId ?? target
             }
+            definite = result != .unconfirmed && result != .notConnected
         } while cancelAgain
         cancelling = result == .unconfirmed || result == .notConnected ? (cancelling?.since ?? model.now, true) : nil
     }

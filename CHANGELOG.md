@@ -30,7 +30,9 @@ experimental and demonstration use.
   a second extended bolus; and a bolus whose outcome is
   unknown can be reviewed on the watch beside the pump's last bolus and active insulin read just then, and
   cleared there, by the same two-minute rule as on the phone. The phone's words to the watch name faBolus,
-  never the pump's screen, for such a pump.
+  never the pump's screen, for such a pump. A watch app from before this is told such a pump is bolused from the
+  phone only, and its requests are refused. A Cancel pressed on the watch or the Live Activity while a bolus is
+  still being prepared stops only that bolus, never an extended bolus's later part beside it.
 - Alerts that repeat until acknowledged, for a pump without its own screen: pump alarms, malfunctions and
   the backup urgent low sound as an alarm through silent mode (a Critical Alert in a build with Apple's
   entitlement, else an iOS alarm on iOS 26 and later, else a sound the app plays while it runs), and pump

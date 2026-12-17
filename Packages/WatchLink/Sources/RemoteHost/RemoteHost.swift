@@ -85,13 +85,15 @@ public struct RemoteSettings: Sendable {
 /// - A request the phone said it had but hadn't recorded when it died was never sent to the pump; the
 ///   watch's poll gets no answer, and a copy that comes later is a new attempt, delivered at most once.
 /// - The last few dismiss results are saved (`DismissResultPersisting`), because a dismiss judged again
-///   could clear the same alert raised again since.
+///   could clear the same alert raised again since; and the last few cancels' request IDs
+///   (`HandledCancelPersisting`), because a copy acted on again could stop another bolus.
 /// A status is built from the session's state each time.
 public actor RemoteHost {
     public let peerId: String
     private let link: WatchLink
     private let services: any RemoteHostServices
     private let dismissStore: (any DismissResultPersisting)?
+    private let cancelStore: (any HandledCancelPersisting)?
     private let clock: @Sendable () -> Date
 
     private var settings: RemoteSettings
@@ -124,9 +126,13 @@ public actor RemoteHost {
     private var clears: [(requestId: String, payload: ClearUnknownResultPayload)] = []
     private var clearing: Set<String> = []
     private var cancelling = false
-    /// Cancels already acted on, by request ID. A second copy of one (the link delivered it twice) is dropped:
-    /// with two boluses running it would otherwise stop the one the first copy left running, unasked. A second
-    /// press is a new request ID and goes through.
+    /// The watch app said in its last poll that it handles a pump with no screen of its own: until it does, such
+    /// a pump shows as bolused from the phone only. Its requests carry it too, which the composer checks.
+    private var watchHandlesNoScreenPump = false
+    /// Cancels already acted on, by request ID, saved across launches. A second copy of one (the link delivered
+    /// it twice) is dropped: with two boluses running it would otherwise stop the one the first copy left
+    /// running, unasked. A second press is a new request ID and goes through. The old app's cancels all carry one
+    /// ID (`LegacyV1.cancelRequestId`) and are never dropped: it sent the same ID on every press.
     private var handledCancels: [String] = []
     /// A cancel arrived while one was with the session: it runs again once that one returns, because the
     /// first may have found nothing to stop before a delivery started.
@@ -147,11 +153,15 @@ public actor RemoteHost {
     static let maxCancelledRequests = 16
     static let historySpan: TimeInterval = 24 * 3600
 
-    /// - Parameter dismissResults: where the last dismiss results are kept across launches; `nil` keeps them
-    ///   in memory only.
+    /// - Parameters:
+    ///   - dismissResults: where the last dismiss results are kept across launches; `nil` keeps them in memory
+    ///     only.
+    ///   - handledCancels: where the last cancels' request IDs are kept across launches; `nil` keeps them in
+    ///     memory only.
     public init(
         link: WatchLink, services: any RemoteHostServices, settings: RemoteSettings, peerId: String = "garmin",
-        dismissResults: (any DismissResultPersisting)? = nil, clock: @escaping @Sendable () -> Date = { Date() }
+        dismissResults: (any DismissResultPersisting)? = nil, handledCancels: (any HandledCancelPersisting)? = nil,
+        clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.link = link
         self.services = services
@@ -159,6 +169,8 @@ public actor RemoteHost {
         self.peerId = peerId
         self.clock = clock
         dismissStore = dismissResults
+        cancelStore = handledCancels
+        self.handledCancels = Array((handledCancels?.load() ?? []).suffix(Self.maxCancelledRequests))
         self.dismissResults = (dismissResults?.load() ?? []).suffix(Self.maxDismissResults).map {
             (requestId: $0.requestId, payload: $0)
         }
@@ -255,13 +267,15 @@ public actor RemoteHost {
             composing.insert(p.requestId)
             Task { await self.bolus(p) }
         case .cancel(let p):
-            if p.requestId != LegacyV1.unnamedCancelId {
+            if p.requestId != LegacyV1.cancelRequestId {
                 if handledCancels.contains(p.requestId) { return }
                 handledCancels.append(p.requestId)
                 if handledCancels.count > Self.maxCancelledRequests { handledCancels.removeFirst() }
+                saveHandledCancels()
             }
             // Never gated. A bolus still being composed is stopped here; one with the session is the
             // session's to stop; one that hasn't arrived yet is refused when it does.
+            let stopsCompose = !composing.isEmpty
             cancelledBeforeStart.formUnion(composing)
             // What this cancel stops before it reaches the session: every request being composed, and the
             // one it names if that hasn't arrived.
@@ -278,6 +292,10 @@ public actor RemoteHost {
                     await self.services.recordRefusal(self.key(id), reason: Self.cancelledMessage, confirmations: [])
                 }
             }
+            // A request being composed is refused before it reaches the session (`bolus`), so the pump has nothing
+            // of it to stop, and a cancel naming no bolus would stop another one instead: an extended bolus's later
+            // part the new bolus was going beside. A press after that is a cancel of its own.
+            if stopsCompose { return }
             guard !cancelling else {
                 cancelAgain = true
                 return
@@ -314,6 +332,9 @@ public actor RemoteHost {
             Task { await self.clear(p) }
         case .userInteraction:
             Task { await self.services.userInteraction() }
+        case .watchHandlesNoScreenPump(let handles):
+            watchHandlesNoScreenPump = handles
+            Task { await self.refreshStatus() }
         case .outcome(let id):
             Task { await self.resendOutcome(id) }
         case .history:
@@ -551,11 +572,15 @@ public actor RemoteHost {
     private func cancel() async {
         defer { cancelling = false }
         var retries = cancelRetries
-        // The bolus this cancel is for is the one its first try named: every retry, and a pass for a tap made
-        // meanwhile, goes only to it. With two boluses running, a retry after the first one ended would otherwise
-        // stop the other, unasked.
+        // The bolus this cancel is for is the one its first try named: every retry goes only to it. With two
+        // boluses running, a retry after the first one ended would otherwise stop the other, unasked. A press made
+        // meanwhile keeps it too while its answer isn't definite; once it is (stopped, or already over), that press
+        // is a cancel of its own and names none, as it would had it come after this pass: so a second press stops
+        // the later part a first one left running.
         var target: Int?
+        var definite = false
         repeat {
+            if definite { target = nil }
             cancelAgain = false
             var attempt = await services.cancelBolus(onlyIf: target)
             target = attempt.bolusId ?? target
@@ -566,6 +591,7 @@ public actor RemoteHost {
                 attempt = await services.cancelBolus(onlyIf: target)
                 target = attempt.bolusId ?? target
             }
+            definite = attempt.result != .unconfirmed && attempt.result != .notConnected
         } while cancelAgain
         await refreshStatus()
     }
@@ -719,7 +745,7 @@ public actor RemoteHost {
                 pump: pump, glucoseProvenance: provenance, access: settings.access, bolusBlock: block, alerts: alerts,
                 lastAutoCorrection: autoCorrection, historyBolus: historyBolus, configRevision: config.revision,
                 remoteSizeLimitUnits: settings.remoteSizeLimitUnits, now: now, missedMealPrefill: missedMealPrefill,
-                extendedInFlight: extended))
+                extendedInFlight: extended, watchHandlesNoScreenPump: watchHandlesNoScreenPump))
         // Nothing the watch would see changed: leave the one already queued or delivered.
         var unchanged = status
         unchanged.sentAt = lastStatus?.sentAt ?? status.sentAt
@@ -732,6 +758,13 @@ public actor RemoteHost {
 
     /// The words for the connected pump, so a pump with no screen is never sent to its screen.
     private func wording() async -> PumpWording { PumpWording(await services.pump().0.capabilities) }
+
+    /// A save that fails still lets the cancel go: only a copy arriving after a relaunch would be acted on again.
+    private func saveHandledCancels() {
+        do { try cancelStore?.save(handledCancels) } catch {
+            hostLog.error("watch cancels not saved: \(String(describing: error), privacy: .public)")
+        }
+    }
 
     /// A save that fails still lets the answer go: it's true, and only a copy arriving after a relaunch would
     /// be judged again.
@@ -750,6 +783,7 @@ public actor RemoteHost {
 
     /// For tests: how long a cancel waits before it's tried again.
     func setCancelRetryDelay(_ delay: Duration) { cancelRetryDelay = delay }
+    func setCancelRetries(_ retries: Int) { cancelRetries = retries }
 
     public static let cancelledMessage = "Cancelled before it started. Nothing was delivered."
     /// A request while the bolus record can't be read: its ID may be one whose dose went in. For a pump with

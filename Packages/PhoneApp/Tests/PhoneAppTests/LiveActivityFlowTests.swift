@@ -95,14 +95,17 @@ import faBolusCore
         }
     }
 
-    func rig(bolusing: Bool = true, _ configure: (ScriptedPump) -> Void = { _ in }) async -> Rig {
-        let phone = Phone()
+    func rig(
+        bolusing: Bool = true, mobi: Bool = false, _ configure: (ScriptedPump) -> Void = { _ in }
+    ) async -> Rig {
+        let phone = mobi ? Phone(profile: .mobi()) : Phone()
+        if mobi { phone.mock.deliversToMobi = true }
         configure(phone.mock.pump)
         let activity = RecordingLiveActivity()
         let model = await phone.launch(liveActivity: activity)
         _ = await phone.until(model) { model.pump.link == .connected }
-        // The link has held, so the delivery's untested commands may go out.
-        await phone.run(model, for: 12)
+        // The link has held (a Mobi's hold is 20 s), so the delivery's untested commands may go out.
+        await phone.run(model, for: mobi ? 25 : 12)
         model.settings.liveActivityEnabled = true
         model.settings.liveActivityBolusEnabled = bolusing
         await phone.settle(model)
@@ -421,6 +424,49 @@ import faBolusCore
         await r.tap(.cancelBolus, unlocked: false)
         #expect(await r.result("Stopped"))
         await r.model.shutdown()
+    }
+
+    /// A cancel tapped while the dose is still being composed stops it there and asks the pump nothing: on a Mobi
+    /// running an extended bolus's later part, a cancel naming no bolus would stop that instead.
+    @Test func aCancelWhileTheDoseIsComposedLeavesALaterPartRunning() async throws {
+        let r = await rig(mobi: true)
+        let flow = BolusFlow(model: r.model)
+        flow.mode = .units
+        flow.unitsTyped("2")
+        await r.phone.driving(r.model) { await flow.confirm() }
+        await r.phone.driving(r.model) { await flow.deliver(extended: .initial) }
+        await r.phone.driving(r.model) { await flow.deliver(extended: .initial) }
+        #expect(r.pump.activeExtended != nil)
+        await r.phone.run(r.model, for: r.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        await r.model.refreshBolusBlock()
+        #expect(r.model.bolusBlock == nil, "a bolus may go beside the later part")
+
+        await r.units(500)
+        await r.tap(.review)
+        await r.tap(.tap(1))
+        await r.tap(.tap(2))
+        let model = r.model
+        let third = r.drawnTap(.tap(3))
+        var done = false
+        // The third tap sends. The calculator's read answers late and the pump's clock stands still, so the dose
+        // waits in its compose for the cancel.
+        r.pump.answers[MessageKey(BolusCalcDataSnapshotRequest.self)] = .late(seconds: 5)
+        Task { @MainActor in
+            await model.liveActivityTapped(third, unlocked: true)
+            done = true
+        }
+        for _ in 0..<50 { await Task.yield() }
+        guard case .result(let sending) = r.view, sending.headline == "Sending…" else {
+            Issue.record("expected the dose being sent, got \(r.view)")
+            return
+        }
+        await r.tap(.cancelBolus, unlocked: false)
+        r.pump.answers[MessageKey(BolusCalcDataSnapshotRequest.self)] = nil
+        for _ in 0..<120 where !done { await r.phone.run(model, for: 1) }
+        #expect(await r.result("Not delivered"))
+        #expect(r.pump.activeExtended != nil, "the later part goes on")
+        #expect(r.initiates == 1, "only the extended bolus was sent")
+        await model.shutdown()
     }
 
     /// A cancel tap, run to the session's last answer. The flow waits between tries in real time, so the

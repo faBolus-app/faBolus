@@ -26,13 +26,17 @@ public struct StatusInputs: Sendable {
     /// The extended bolus in flight, from the ledger: the status shows it, its later part too, which the
     /// pump's bolus status no longer names.
     public var extendedInFlight: RemoteBolusLedger.Entry?
+    /// The watch app said in its last poll that it handles a pump with no screen of its own. Without it such a
+    /// pump shows `remoteBolusNotOffered`, as the composer refuses its requests.
+    public var watchHandlesNoScreenPump: Bool
 
     public init(
         pump: PumpState, glucoseProvenance: GlucoseProvenance, access: AccessPolicy.AccessContext,
         bolusBlock: BolusBlock?, alerts: [ActiveAlert], lastAutoCorrection: Date?, historyBolus: RecordedBolus? = nil,
         configRevision: String, remoteSizeLimitUnits: Double?, now: Date, missedMealPrefill: BolusPrefill? = nil,
-        extendedInFlight: RemoteBolusLedger.Entry? = nil
+        extendedInFlight: RemoteBolusLedger.Entry? = nil, watchHandlesNoScreenPump: Bool = false
     ) {
+        self.watchHandlesNoScreenPump = watchHandlesNoScreenPump
         self.extendedInFlight = extendedInFlight
         self.missedMealPrefill = missedMealPrefill
         self.pump = pump
@@ -173,7 +177,8 @@ public enum StatusComposer {
             $0 <= now.addingTimeInterval(CalcInputFreshness.futureSkewTolerance) ? epoch($0) : nil
         }
         let refusal = DoseComposer.availability(
-            surface: .garmin, pump: pump, access: inputs.access, bolusBlock: inputs.bolusBlock)
+            surface: .garmin, pump: pump, access: inputs.access, bolusBlock: inputs.bolusBlock,
+            watchHandlesNoScreenPump: inputs.watchHandlesNoScreenPump)
         return StatusPayload(
             sentAt: wireEpoch(now), configRevision: inputs.configRevision, pumpLink: linkToken(pump.link),
             glucose: glucose, insulinOnBoardMilliunits: iob, reservoirMilliunits: reservoir, battery: battery,

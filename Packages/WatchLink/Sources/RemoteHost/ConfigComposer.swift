@@ -118,7 +118,7 @@ extension RemoteDoseRequest {
             id: p.requestId, peerId: peerId, surface: surface,
             sentAt: Date(timeIntervalSince1970: TimeInterval(p.sentAt)), amount: amount, glucoseMgdl: p.glucoseMgdl,
             includeStaleGlucose: p.includeStaleGlucose, confirmed: Set(p.confirmed.map(DoseConfirmation.Kind.init)),
-            declineCorrection: p.declineCorrection, extended: extended)
+            declineCorrection: p.declineCorrection, extended: extended, handlesNoScreenPump: p.noScreenPump)
     }
 }
 

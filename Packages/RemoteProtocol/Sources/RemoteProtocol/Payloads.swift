@@ -63,10 +63,15 @@ public struct PollPayload: Sendable, Hashable {
     /// button. Staying open and refreshing never set it. The phone counts it as an interaction with a pump
     /// that tracks one.
     public var userActed: Bool
+    /// The watch app handles a pump with no screen of its own: its words point to faBolus, and it reviews and
+    /// clears an unknown outcome itself. A watch that doesn't say so is shown such a pump as bolused from the
+    /// phone only (`remoteBolusNotOffered`). Absent is false.
+    public var noScreenPump: Bool
     public init(
         configRevision: String?, awaitingRequestId: String?, wantsHistory: Bool, freshGlucose: Bool,
-        appVersion: String, userActed: Bool = false
+        appVersion: String, userActed: Bool = false, noScreenPump: Bool = false
     ) {
+        self.noScreenPump = noScreenPump
         self.configRevision = configRevision
         self.awaitingRequestId = awaitingRequestId
         self.wantsHistory = wantsHistory
@@ -84,6 +89,7 @@ public struct PollPayload: Sendable, Hashable {
         w.set("appVersion", appVersion)
         // Absent when false, so a poll reads the same to a phone from before it.
         w.set("userActed", userActed ? true : nil)
+        w.set("noScreenPump", noScreenPump ? true : nil)
         return w.value
     }
 
@@ -95,6 +101,7 @@ public struct PollPayload: Sendable, Hashable {
         freshGlucose = try r.bool("freshGlucose")
         appVersion = try r.string("appVersion", maxLength: WireLimits.maxIdLength)
         userActed = try r.optionalBool("userActed") ?? false
+        noScreenPump = try r.optionalBool("noScreenPump") ?? false
     }
 }
 
@@ -129,11 +136,16 @@ public struct BolusRequestPayload: Sendable, Hashable {
     /// Spread the food's insulin as an extended bolus, with the split the user confirmed. `nil` (absent):
     /// all of it now.
     public var extended: ExtendedRequest?
+    /// The watch app handles a pump with no screen of its own (as `PollPayload.noScreenPump`). A request without
+    /// it is refused on such a pump, so an older app never boluses one it can't follow. Absent is false.
+    public var noScreenPump: Bool
 
     public init(
         requestId: String, sentAt: Int, amount: Amount, glucoseMgdl: Int?, includeStaleGlucose: Bool,
-        confirmed: [ConfirmationToken] = [], declineCorrection: Bool = false, extended: ExtendedRequest? = nil
+        confirmed: [ConfirmationToken] = [], declineCorrection: Bool = false, extended: ExtendedRequest? = nil,
+        noScreenPump: Bool = false
     ) {
+        self.noScreenPump = noScreenPump
         self.requestId = requestId
         self.sentAt = sentAt
         self.amount = amount
@@ -166,6 +178,7 @@ public struct BolusRequestPayload: Sendable, Hashable {
         if !confirmed.isEmpty { w.set("confirmed", strings: confirmed.map(\.rawValue)) }
         if declineCorrection { w.set("declineCorrection", true) }
         w.set("extended", extended?.wire)
+        if noScreenPump { w.set("noScreenPump", true) }
         return w.value
     }
 
@@ -195,6 +208,7 @@ public struct BolusRequestPayload: Sendable, Hashable {
         confirmed = try r.optionalTokenArray("confirmed", as: ConfirmationToken.self)
         declineCorrection = try r.optionalBool("declineCorrection") ?? false
         extended = try r.optionalObject("extended").map { e throws(DecodeError) in try ExtendedRequest(e) }
+        noScreenPump = try r.optionalBool("noScreenPump") ?? false
     }
 }
 

@@ -23,16 +23,27 @@ import faBolusCore
         _ = await phone.until(model) { model.pump.link == .connected }
         // The link has held (a Mobi's hold is 20 s), so the delivery's untested commands may go out.
         await phone.run(model, for: 25)
+        // A watch app that handles a pump with no screen says so.
+        phone.watch.receive(poll(model, handlesNoScreenPump: true))
+        await phone.settle(model)
         return (phone, model)
     }
 
     private func bolus(
-        _ id: String, _ model: AppModel, milliunits: Int = 2000, extended: ExtendedRequest? = nil
+        _ id: String, _ model: AppModel, milliunits: Int = 2000, extended: ExtendedRequest? = nil,
+        handlesNoScreenPump: Bool = true
     ) -> RemoteMessage {
         .bolus(
             BolusRequestPayload(
                 requestId: id, sentAt: Int(model.now.timeIntervalSince1970) - 2, amount: .units(milliunits: milliunits),
-                glucoseMgdl: nil, includeStaleGlucose: false, extended: extended))
+                glucoseMgdl: nil, includeStaleGlucose: false, extended: extended, noScreenPump: handlesNoScreenPump))
+    }
+
+    private func poll(_ model: AppModel, handlesNoScreenPump: Bool) -> RemoteMessage {
+        .poll(
+            PollPayload(
+                configRevision: nil, awaitingRequestId: nil, wantsHistory: false, freshGlucose: false,
+                appVersion: "test", noScreenPump: handlesNoScreenPump))
     }
 
     private func lastStatus(_ phone: Phone) -> StatusPayload? {
@@ -103,6 +114,51 @@ import faBolusCore
         }
         await phone.run(model, for: 5)
         #expect(phone.mock.pump.activeExtended == nil)
+        await model.shutdown()
+    }
+
+    /// A watch Cancel that arrives while its bolus all now is still being composed beside a later part stops
+    /// that bolus before it is sent and leaves the later part running: the pump is asked nothing.
+    @Test func aCancelDuringComposeBesideALaterPartLeavesTheLaterPart() async throws {
+        let (phone, model) = await connected()
+        let split = ExtendedRequest(nowPercent: 50, durationSeconds: 7200, nowMilliunits: 1000, laterMilliunits: 1000)
+        await phone.driving(model) {
+            phone.watch.receive(bolus("w-ext", model, extended: split))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: phone.mock.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        #expect(phone.mock.pump.activeExtended != nil)
+
+        await phone.driving(model) {
+            // The cancel reaches the host before the compose has read the pump.
+            phone.watch.receive(bolus("w-now", model, milliunits: 500))
+            phone.watch.receive(.cancel(CancelPayload(requestId: "x-1", bolusRequestId: "w-now")))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 10)
+        #expect(outcomes(phone, "w-now").last?.outcome == .failed)
+        #expect(phone.mock.pump.arrivals(of: InitiateBolusRequest.self).count == 1, "only the extended bolus")
+        #expect(phone.mock.pump.activeExtended != nil, "the later part goes on")
+        await model.shutdown()
+    }
+
+    /// An older watch app, which doesn't say it handles a pump with no screen, is shown the Mobi as bolused from
+    /// the phone only, and its request is refused with those words: nothing goes to the pump.
+    @Test func anOlderWatchAppCantBolusAMobi() async throws {
+        let (phone, model) = await connected()
+        await phone.driving(model) {
+            phone.watch.receive(poll(model, handlesNoScreenPump: false))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 2)
+        #expect(lastStatus(phone)?.bolusBlock == .remoteBolusNotOffered)
+        await phone.driving(model) {
+            phone.watch.receive(bolus("w-old", model, handlesNoScreenPump: false))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 5)
+        #expect(outcomes(phone, "w-old").last?.outcome == .failed)
+        #expect(phone.mock.pump.arrivals(of: InitiateBolusRequest.self).isEmpty)
         await model.shutdown()
     }
 
