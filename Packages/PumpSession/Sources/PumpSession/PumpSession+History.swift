@@ -525,7 +525,7 @@ extension PumpSession {
             }
             switch Self.pumpRecordsVerdict(
                 for: entry, current: current, last: last, notBefore: earliestRecordTime(for: entry),
-                logRestarted: record.beforeHistoryRestart.contains(entry.key))
+                acceptedAt: entry.pumpClockAtAcceptance, logRestarted: record.beforeHistoryRestart.contains(entry.key))
             {
             case .delivered(let units): await settle(entry.key, .deliveredFromHistory(units, pumpKey: pumpKey))
             case .neverStarted: await settle(entry.key, .neverStarted(pumpKey: pumpKey))
@@ -540,16 +540,20 @@ extension PumpSession {
     /// Pure, so each rule is tested alone.
     ///
     /// - Parameter notBefore: the earliest pump time `entry`'s record can carry (`earliestRecordTime`); a
-    ///   record older than it with the same ID is another bolus.
+    ///   record older than it with the same ID is another bolus. Without it, no record settles `entry`.
+    /// - Parameter acceptedAt: the pump's clock when it granted `entry`'s permission. "Never started" needs the
+    ///   last record's bolus to be from before then: a later bolus's record, whatever its ID (one from another
+    ///   counter, say), says nothing about this one.
     /// - Parameter logRestarted: the pump's log restarted after `entry`, which may mean the pump reset, and
-    ///   then its counter can't be trusted to say what came before.
+    ///   then neither its counter nor an old record with the same ID says anything about this bolus.
     static func pumpRecordsVerdict(
         for entry: RemoteBolusLedger.Entry, current: CurrentBolusStatusResponse, last: LastBolusStatusV3Response,
-        notBefore: UInt32?, logRestarted: Bool
+        notBefore: UInt32?, acceptedAt: UInt32?, logRestarted: Bool
     ) -> PumpRecordsVerdict {
         guard let id = entry.bolusId else { return .undecided }
         if current.isActive, current.bolusId == id { return .running }
-        let recent = { (stamp: Int) in notBefore.map { UInt32(truncatingIfNeeded: stamp) >= $0 } ?? true }
+        guard !logRestarted, let notBefore else { return .undecided }
+        let recent = { (stamp: Int) in UInt32(truncatingIfNeeded: stamp) >= notBefore }
         switch entry.request.shape {
         case .now(let units):
             if last.standardBolusStatus == .finished, last.standardBolusId == id, recent(last.standardBolusTimestamp),
@@ -557,8 +561,9 @@ extension PumpSession {
             {
                 return .delivered(Double(last.standardBolusDeliveredVolume) / 1000)
             }
-            guard !current.isActive, !logRestarted, last.standardBolusStatus == .finished, last.standardBolusId > 0,
-                precedes(last.standardBolusId, id)
+            guard !current.isActive, last.standardBolusStatus == .finished, last.standardBolusId > 0,
+                precedes(last.standardBolusId, id), let acceptedAt,
+                UInt32(truncatingIfNeeded: last.standardBolusTimestamp) <= acceptedAt
             else { return .undecided }
             return .neverStarted
         case .extended(let nowUnits, let laterUnits, _):

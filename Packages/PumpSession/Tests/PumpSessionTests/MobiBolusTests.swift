@@ -144,11 +144,13 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         }
         func last(
             id: Int, status: UInt8 = 4, delivered: UInt32 = 1000, requested: UInt32 = 1000,
-            extended: (Int, UInt32)? = nil
+            extended: (Int, UInt32)? = nil, at time: UInt32 = 1050
         ) -> LastBolusStatusV3Response {
             var v = [UInt8](repeating: 0, count: 53)
             v[1] = status
             v.replaceSubrange(2..<4, with: le16(id))
+            v.replaceSubrange(6..<10, with: le32(time))
+            v.replaceSubrange(30..<34, with: le32(time))
             v.replaceSubrange(10..<14, with: le32(delivered))
             v.replaceSubrange(17..<21, with: le32(requested))
             if let (xid, xdelivered) = extended {
@@ -159,33 +161,47 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
             }
             return LastBolusStatusV3Response(cargo: v)
         }
-        let verdict = PumpSession.pumpRecordsVerdict
+        // Records from pump time 1050: after the earliest this bolus's could be (1000), before its acceptance (1100).
+        func verdict(
+            _ entry: RemoteBolusLedger.Entry, _ current: CurrentBolusStatusResponse, _ last: LastBolusStatusV3Response,
+            _ notBefore: UInt32? = 1000, _ restarted: Bool, acceptedAt: UInt32? = 1100
+        ) -> PumpSession.PumpRecordsVerdict {
+            PumpSession.pumpRecordsVerdict(
+                for: entry, current: current, last: last, notBefore: notBefore, acceptedAt: acceptedAt,
+                logRestarted: restarted)
+        }
         let one = try entry(.now(units: 1))
-        #expect(verdict(one, current(active: true, id: 100), last(id: 99), nil, false) == .running)
+        #expect(verdict(one, current(active: true, id: 100), last(id: 99), 1000, false) == .running)
         #expect(
-            verdict(one, current(active: false, id: 0), last(id: 100, delivered: 600), nil, false) == .delivered(0.6))
+            verdict(one, current(active: false, id: 0), last(id: 100, delivered: 600), 1000, false) == .delivered(0.6))
         // Another amount under the same ID is another bolus.
         #expect(
-            verdict(one, current(active: false, id: 0), last(id: 100, requested: 2000), nil, false) != .delivered(1))
-        #expect(verdict(one, current(active: false, id: 0), last(id: 99), nil, false) == .neverStarted)
+            verdict(one, current(active: false, id: 0), last(id: 100, requested: 2000), 1000, false) != .delivered(1))
+        #expect(verdict(one, current(active: false, id: 0), last(id: 99), 1000, false) == .neverStarted)
         // Wrapping: 65535 comes before 1.
         let wrapped = try entry(.now(units: 1), bolusId: 1)
-        #expect(verdict(wrapped, current(active: false, id: 0), last(id: 65535), nil, false) == .neverStarted)
+        #expect(verdict(wrapped, current(active: false, id: 0), last(id: 65535), 1000, false) == .neverStarted)
         // Not while another bolus runs, not past a log restart, not from a record that isn't finished, not when
         // the last bolus comes after it.
-        #expect(verdict(one, current(active: true, id: 101), last(id: 99), nil, false) == .undecided)
-        #expect(verdict(one, current(active: false, id: 0), last(id: 99), nil, true) == .undecided)
-        #expect(verdict(one, current(active: false, id: 0), last(id: 99, status: 3), nil, false) == .undecided)
-        #expect(verdict(one, current(active: false, id: 0), last(id: 99, status: 0), nil, false) == .undecided)
-        #expect(verdict(one, current(active: false, id: 0), last(id: 101), nil, false) == .undecided)
+        #expect(verdict(one, current(active: true, id: 101), last(id: 99), 1000, false) == .undecided)
+        #expect(verdict(one, current(active: false, id: 0), last(id: 99), 1000, true) == .undecided)
+        #expect(verdict(one, current(active: false, id: 0), last(id: 99, status: 3), 1000, false) == .undecided)
+        #expect(verdict(one, current(active: false, id: 0), last(id: 99, status: 0), 1000, false) == .undecided)
+        #expect(verdict(one, current(active: false, id: 0), last(id: 101), 1000, false) == .undecided)
         // An extended bolus: only both halves finished and naming it.
         let x = try entry(.extended(nowUnits: 1, laterUnits: 2, duration: 3600))
         #expect(
-            verdict(x, current(active: false, id: 0), last(id: 100, extended: (100, 1500)), nil, false)
+            verdict(x, current(active: false, id: 0), last(id: 100, extended: (100, 1500)), 1000, false)
                 == .delivered(2.5))
         #expect(
-            verdict(x, current(active: false, id: 0), last(id: 99, extended: (100, 1500)), nil, false) == .undecided)
-        #expect(verdict(x, current(active: false, id: 0), last(id: 99), nil, false) == .undecided)
+            verdict(x, current(active: false, id: 0), last(id: 99, extended: (100, 1500)), 1000, false) == .undecided)
+        #expect(verdict(x, current(active: false, id: 0), last(id: 99), 1000, false) == .undecided)
+        // A record from after this bolus's acceptance, whatever its ID, doesn't say this one never started.
+        #expect(verdict(one, current(active: false, id: 0), last(id: 99, at: 1200), 1000, false) == .undecided)
+        #expect(verdict(one, current(active: false, id: 0), last(id: 99), 1000, false, acceptedAt: nil) == .undecided)
+        // Without the earliest time a record can carry, or past a log restart, no record settles it.
+        #expect(verdict(one, current(active: false, id: 0), last(id: 100, delivered: 600), nil, false) == .undecided)
+        #expect(verdict(one, current(active: false, id: 0), last(id: 100, delivered: 600), 1000, true) == .undecided)
         #expect(PumpSession.precedes(99, 100) && !PumpSession.precedes(100, 100) && !PumpSession.precedes(101, 100))
     }
 
@@ -254,6 +270,23 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         #expect(await rig.session.ledger.ledger.outcome(key)?.isUnknown == true)
         await rig.run(for: 900 + 5 * 60, step: 5)
         #expect(await rig.session.ledger.ledger.outcome(key) == .delivered(units: 1.0))
+    }
+
+    /// After a drop the later part is no longer followed, and the bolus status doesn't name it: a cancel still
+    /// finds it by ExtendedBolusStatus and stops it.
+    @Test func theLaterPartCanBeCancelledAfterADrop() async throws {
+        let rig = Rig(model: .mobi, configure: { $0.unsupportedReads = [] })
+        await rig.startHeld()
+        _ = await rig.session.deliver(extended(now: 0.5, later: 2, over: 3600))
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        rig.transport.drop()
+        await rig.run(for: 5, step: 1)
+        await rig.untilConnected(limit: 30)
+        #expect(await rig.session.ledger.ledger.outcome(key)?.isUnknown == true)
+        #expect(rig.pump.activeExtended != nil)
+        #expect(await rig.session.cancelBolus() == .cancelled)
+        await rig.run(for: 5, step: 1)
+        #expect(rig.pump.activeExtended == nil)
     }
 
     /// TandemKit's write table takes an extended InitiateBolus on either model, so the session refuses one for

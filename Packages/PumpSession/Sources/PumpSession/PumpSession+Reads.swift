@@ -356,11 +356,16 @@ extension PumpSession {
             case .reply = await exchange(ControlIQIOBRequest(), priority: .user),
             let iob = state.insulinOnBoard, iob.receivedAt >= asked, iob.value.isFinite
         else { return nil }
-        // The record's bolus as the readings took it, when this reply was a finished one; none otherwise (the
-        // pump has no finished bolus to show).
-        let lastBolus =
-            last.standardBolusStatus == .finished
-            ? state.lastBolus.flatMap { $0.receivedAt >= asked ? $0.value : nil } : nil
+        // The record's bolus as the readings took it from this reply, when it was a finished one; none when the
+        // pump has no finished bolus. A finished one the readings couldn't take (no pump-clock anchor yet) is no
+        // review: "none" would be false.
+        var lastBolus: DoseEntry?
+        if last.standardBolusStatus == .finished {
+            guard let taken = state.lastBolus, taken.receivedAt >= asked,
+                taken.value.syncIdentifier == "\(last.standardBolusId)"
+            else { return nil }
+            lastBolus = taken.value
+        }
         return PumpRecordsReview(lastBolus: lastBolus, insulinOnBoardUnits: iob.value, readAt: clock())
     }
 

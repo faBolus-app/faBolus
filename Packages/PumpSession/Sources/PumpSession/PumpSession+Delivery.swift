@@ -540,8 +540,15 @@ extension PumpSession {
             // be asked, the newest bolus that may still be delivering is cancelled by its recorded ID.
             let result = await exchange(CurrentBolusStatusRequest(), priority: .cancel)
             if case .reply(let reply) = result, let status = reply.message as? CurrentBolusStatusResponse {
-                guard status.isActive else { return .noBolus }
-                bolusId = status.bolusId
+                if status.isActive {
+                    bolusId = status.bolusId
+                } else if let extended = await runningExtendedBolus() {
+                    // An extended bolus's later part, which the bolus status doesn't name: no longer followed
+                    // after a drop, and on a pump with no screen nothing else can stop it.
+                    bolusId = extended
+                } else {
+                    return .noBolus
+                }
                 confirmedActive = true
             } else {
                 // One the user confirmed on the pump is settled as far as the phone goes: not a bolus to cancel.
@@ -573,6 +580,17 @@ extension PumpSession {
         case .unknown:
             return .unconfirmed
         }
+    }
+
+    /// The bolus whose extended later part the pump reports running, on a pump that takes extended boluses;
+    /// `nil` otherwise or when it can't say.
+    private func runningExtendedBolus() async -> Int? {
+        guard connectionCapabilities?.supportsExtendedBolus == true,
+            case .reply(let reply) = await exchange(ExtendedBolusStatusRequest(), priority: .cancel),
+            let status = reply.message as? ExtendedBolusStatusResponse, status.bolusId > 0,
+            Self.extendedRunning(status, bolusId: status.bolusId)
+        else { return nil }
+        return status.bolusId
     }
 
     // MARK: - Unsaved outcomes

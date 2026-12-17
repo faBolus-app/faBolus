@@ -175,6 +175,10 @@ struct DashboardBanners: View {
                             Task {
                                 if let review = await model.reviewUnknownOutcomes() {
                                     outcomeReview = review
+                                } else if model.bolusBlock == .ledgerUnreadable {
+                                    // Nothing on record to review while the record can't be read: that
+                                    // banner's question is the one to answer.
+                                    confirmingUnreadable = true
                                 } else if await model.unresolvedOutcomes().isEmpty {
                                     await model.confirmUnknownOutcomesOnPump([])
                                 } else {
@@ -290,6 +294,13 @@ struct DashboardBanners: View {
     private var bolusInProgress: Bool {
         if case .inProgress = model.display.bolusState?.value { return true }
         if let o = model.latestOutcome?.outcome, o.isInFlight { return true }
+        // A pump with no screen can't be stopped on the pump: while the last bolus's outcome is unknown (it may
+        // still run, an extended bolus's later part for hours) the cancel stays offered.
+        if model.display.capabilities.unknownOutcome == .pumpRecordsThenClearInApp,
+            model.latestOutcome?.outcome.isUnknown == true
+        {
+            return true
+        }
         return false
     }
 
