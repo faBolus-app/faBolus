@@ -305,13 +305,15 @@ struct DashboardBanners: View {
             cancelTaps += 1
             let tap = cancelTaps
             let target = bolusId ?? (cancelInHand ? cancelTarget : nil)
+            // Never a finished cancel's bolus: this tap's, until its attempt names the one it went to.
+            cancelTarget = target
             cancellingBolusId = target
             cancelMessage = PumpMessages.cancelSent
             Task {
                 let attempt = await model.cancelBolus(onlyIf: target)
-                guard tap == cancelTaps else { return }
-                cancelTarget = attempt.bolusId ?? target
-                cancelMessage = PumpMessages.text(attempt.result, wording: model.pumpWording)
+                // A newer tap made while this one went to the pump goes to the bolus this one named.
+                if let named = attempt.bolusId, cancelTarget == nil || cancelTarget == target { cancelTarget = named }
+                if tap == cancelTaps { cancelMessage = PumpMessages.text(attempt.result, wording: model.pumpWording) }
             }
             Task {
                 try? await Task.sleep(for: PumpMessages.cancelSlowAfter)

@@ -710,9 +710,9 @@ extension PumpSession {
     }
 
     /// The bolus whose extended later part the pump reports running, on a pump that takes extended boluses, told
-    /// apart from a pump that answered none and a read that got no answer. Whatever its own times say: a cancel is never gated, the pump acts
-    /// only on a bolus it is running, and a status the reconcile no longer believes still keeps the in-app clear
-    /// refused, so the cancel is the user's way out of it.
+    /// apart from a pump that answered none and a read that got no answer. Whatever its own times say: a cancel is
+    /// never gated, the pump acts only on a bolus it is running, and a status the reconcile no longer believes
+    /// still keeps the in-app clear refused, so the cancel is the user's way out of it.
     private func runningExtendedBolus() async -> ExtendedRead {
         guard connectionCapabilities?.supportsExtendedBolus == true else { return .none }
         guard case .reply(let reply) = await exchange(ExtendedBolusStatusRequest(), priority: .cancel),
