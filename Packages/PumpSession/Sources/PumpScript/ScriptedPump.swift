@@ -231,6 +231,12 @@ public final class ScriptedPump {
     /// clock and adds a Time Changed record (type 13, its body a guess: the time before, then after).
     public var clockSetTo: [UInt32] = []
     public var changeTimeDateStatus: UInt8 = 0
+    /// A Mobi's Dexcom writes: each status it answers, the codes it took, and a G7 join's pairing status
+    /// (byte 1: 0 succeeded, 3 an invalid code, by Tandem's Mobi app's numbering). Not on record beyond status 0.
+    public var cgmWriteStatus: UInt8 = 0
+    public var g6SensorCodes: [Int] = []
+    public var g7PairingCodes: [Int] = []
+    public var g7PairingStatus: UInt8 = 0
 
     // MARK: Faults
 
@@ -1428,6 +1434,33 @@ public final class ScriptedTransport: LinkTransport {
             pump.appendHistory(typeId: 13, body: le32(before) + le32(to) + le32(0) + [0, 0, 0, 0])
             pump.notice(.timeChange)
             return ChangeTimeDateResponse(cargo: [0])
+        case (.control, SetG6TransmitterIdRequest.props.opCode) where pump.isMobi:
+            if pump.cgmWriteStatus == 0 {
+                pump.cgmHardwareInfo = String(decoding: cargo.prefix(6), as: UTF8.self)
+                pump.cgmSensorType = 1
+            }
+            return SetG6TransmitterIdResponse(cargo: [pump.cgmWriteStatus])
+        case (.control, StartDexcomG6SensorSessionRequest.props.opCode) where pump.isMobi:
+            if pump.cgmWriteStatus == 0 {
+                pump.g6SensorCodes.append(Int(cargo[0]) | Int(cargo[1]) << 8)
+                pump.cgmSessionState = 1
+                pump.notice(.cgmChange)
+            }
+            return StartDexcomG6SensorSessionResponse(cargo: [pump.cgmWriteStatus])
+        case (.control, StopDexcomCGMSensorSessionRequest.props.opCode) where pump.isMobi:
+            if pump.cgmWriteStatus == 0 {
+                pump.cgmSessionState = 0
+                pump.notice(.cgmChange)
+            }
+            return StopDexcomCGMSensorSessionResponse(cargo: [pump.cgmWriteStatus])
+        case (.control, SetDexcomG7PairingCodeRequest.props.opCode) where pump.isMobi:
+            if pump.cgmWriteStatus == 0, pump.g7PairingStatus == 0 {
+                pump.g7PairingCodes.append(Int(cargo[0]) | Int(cargo[1]) << 8)
+                pump.cgmSensorType = 3
+                pump.cgmSessionState = 1
+                pump.notice(.cgmChange)
+            }
+            return SetDexcomG7PairingCodeResponse(cargo: [pump.cgmWriteStatus, pump.g7PairingStatus])
         case (.control, DisconnectPumpRequest.props.opCode) where pump.isMobi:
             pump.toldToUnpair = true
             return DisconnectPumpResponse(cargo: [0])

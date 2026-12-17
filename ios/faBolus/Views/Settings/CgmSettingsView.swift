@@ -23,6 +23,7 @@ struct CgmSettingsView: View {
 
     var body: some View {
         Form {
+            if model.managesPumpCGM { PumpDexcomSection(model: model) }
             Section {
                 Picker("Backup CGM", selection: $selection) {
                     Text("None (pump only)").tag("")

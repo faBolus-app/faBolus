@@ -14,6 +14,9 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     // The pump managed from the phone: no delivery, but a write the read-only switch stops. The pump's clock
     // follows the phone's on its own, and moves when the pump's records are dated, so it is on the dose path.
     case findMyPump, setPumpClock
+    // The Dexcom sensor managed from the phone: its transmitter ID, starting, pairing and stopping a session.
+    // The pump's CGM feeds Control-IQ, so it is on the dose path.
+    case manageCGMSession
 
     /// The gate an action goes through.
     public enum Gate: String, Sendable, CaseIterable {
@@ -28,7 +31,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         switch self {
         case .deliverBolus, .deliverExtendedBolus: return .ledgeredDelivery
         case .cancelBolus, .dismissNotification, .acknowledgeMalfunction, .unpairOnPump: return .alwaysAllowed
-        case .findMyPump, .setPumpClock: return .pumpManagement
+        case .findMyPump, .setPumpClock, .manageCGMSession: return .pumpManagement
         }
     }
 
@@ -36,7 +39,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     public var isPhoneOnly: Bool {
         switch self {
         case .deliverBolus, .deliverExtendedBolus, .cancelBolus, .dismissNotification: return false
-        case .acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock: return true
+        case .acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession: return true
         }
     }
 
@@ -52,6 +55,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .unpairOnPump: return caps.managementActions.contains(.unpairOnPump)
         case .findMyPump: return caps.managementActions.contains(.findMyPump)
         case .setPumpClock: return caps.managementActions.contains(.setClock)
+        case .manageCGMSession: return caps.managementActions.contains(.cgmSession)
         }
     }
 }

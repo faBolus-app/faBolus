@@ -10,6 +10,10 @@ experimental and demonstration use.
 
 ### Added
 
+- A pump with no screen of its own has its Dexcom sensor managed from Settings → CGM & backup → Pump CGM, as
+  Tandem's Mobi app does (built against the simulated Mobi; a Mobi stays off in this build): a G6's transmitter
+  ID (entered twice), Start Sensor with or without its sensor code, a G7 paired with its 4-digit code (entered
+  twice), and Stop Sensor after two questions. A t:slim's sensor is still managed on the pump.
 - A pump with no screen of its own keeps its clock on the phone's local time, time zone changes included
   (built against the simulated Mobi; a Mobi stays off in this build). faBolus sets it once it is a minute or
   more off, but never while a bolus is going or a bolus's outcome is unsettled, and only after it has the
