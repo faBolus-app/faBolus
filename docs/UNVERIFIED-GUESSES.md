@@ -1128,3 +1128,47 @@ more.
 - **Verify:** Mobi bench: Start and Stop from the Shortcuts app; an Apple Watch workout automation with the iPhone
   unlocked and locked; a Shortcut start while a Focus has Sleep on, and the Focus ending after; a run that launches
   faBolus from not running.
+
+## 75. Personal profiles read and edited on a Mobi from the phone
+
+- **The guess:** a Mobi takes CreateIDP (op 230, 35 bytes), DeleteIDP (op 174), RenameIDP (op 168), SetActiveIDP
+  (op 236), SetIDPSegment (op 170) and SetIDPSettings (op 172) from faBolus as it takes them from Tandem's Mobi
+  app, in the same bytes. Captures show Tandem's app sending all but SetIDPSettings with a status-0 reply;
+  SetIDPSettings has pumpX2 captures of the request but no reply on record. Byte 1 of each IDP reply is read as
+  Tandem's Mobi app names it (0 an invalid operation, 1 a value out of range, 2 done), from its readable code: every
+  reply on record reads `00 02`. faBolus counts a write done only on status 0 and status type 2 (activating's
+  reply is the status alone), and reads every profile slot again after every write either way.
+- **What faBolus sends:** a new profile is one CreateIDP with its name, its first segment (at midnight), an insulin
+  duration of 5 hours unless changed and carbs as the active profile has them, the segment's set fields and its
+  start marked (start time at bit 4) and both bolus settings marked (5); a copy is one CreateIDP with the source's
+  ID and every other field zero and unmarked. A segment change marks only the fields that differ from the pump's
+  read; an add sends segment index 0; a delete sends the segment's values with nothing marked. What the pump does
+  with a delete's values and mask, and with a value sent unmarked, isn't known.
+- **Unset fields:** Tandem's app says a value set in one segment is used for every segment that lacks it, but no
+  code of its own writes that. faBolus shows what the pump's next read reports; the scripted pump fills nothing.
+- **Start times:** Tandem's picker allows any minute and no grid was found; faBolus offers any minute too.
+- **Bolus settings' duration:** SetIDPSettings' u16 is read as minutes, as IDPSettings reports the duration (the
+  conversion in Tandem's app is in native code). With Control-IQ on, faBolus, like Tandem's app, saves no bolus
+  settings and sends a new segment the fixed target of 110 mg/dL that its screen shows; whether Tandem's app sends
+  110 there or leaves the target unset isn't certain from its code. Sending 110 marked as set is the owner's decision (2026-12-17).
+- **Activating:** with Control-IQ on, only a profile with carbs on and every segment's four values set, as Tandem's
+  app checks (it lets a profile with no segments through; faBolus doesn't). Neither checks a running bolus or temp
+  rate: the pump answers for itself. The order of the other slots after an activation isn't known; faBolus shows
+  the order the next read reports.
+- **Values:** basal 0 or 0.1 to 15 U/hr to three decimals and not over the basal limit, carb ratio 1 to 300 (one
+  decimal below 10), correction factor 1 to 600 mg/dL per unit, target 70 to 250 mg/dL, insulin duration 2 to 8
+  hours, up to 16 segments, up to 6 profiles, names of up to 16 ASCII letters, digits and single spaces, each
+  unique. These are Tandem's app's limits; whether the pump enforces the same isn't known. faBolus converts typed
+  values on their digits, so 0.251 U/hr is sent as 251 mU/hr, where Tandem's app sends 250.
+- **During a bolus:** no profile write goes while a bolus is followed or being prepared, nor beside another
+  profile write, as for a temp rate: activating a profile or changing the active one's basal changes delivery
+  at once. Tandem's app has no such check on record; the pump may refuse such a write itself.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+Profiles.swift`; `PersonalProfiles.swift` in
+  faBolusCore; `AppModel+Profiles.swift`; the views in `ios/faBolus/Views/Settings/Profiles`.
+- **Risk:** a refusal or op-77 shows as not saved, and the read after it shows what the pump has. An unanswered
+  write shows as unconfirmed until the read says what happened; a new profile the read finds counts as created.
+  Editing the active profile's basal changes delivery at once; activating changes it whatever the profile holds,
+  so both go through the read-only switch.
+- **Verify:** Mobi bench (saline): create, copy, rename, activate and delete a profile; add, change and delete a
+  segment, including one with an unset field in another segment; change the insulin duration and carbs
+  (SetIDPSettings); each with Control-IQ off and on, and the reply's byte 1 in each case.

@@ -161,6 +161,9 @@ public enum PumpManagementAction: String, Sendable, Hashable, CaseIterable {
     case controlIQActivity
     /// Control-IQ's sleep schedules changed from the phone.
     case sleepSchedule
+    /// The personal profiles read whole and edited from the phone: added, duplicated, renamed, activated and
+    /// deleted, their time segments and bolus settings.
+    case profiles
 }
 
 /// What the app does with the connected pump. One value, derived from the model, its API version and its
@@ -341,11 +344,11 @@ public struct PumpCapabilities: Sendable, Hashable {
             // reads no feature bit for it). Its clock, its Dexcom sensor, stopping and resuming insulin and its
             // cartridge are managed from the phone: it has no screen to do any of them on. So are a temp rate,
             // Control-IQ's Exercise and Sleep and its sleep schedules, as Tandem's Mobi app sets them from its
-            // Actions screen.
+            // Actions screen, and its personal profiles.
             controls: .phoneIsDisplay, maxAlertEscalation: .critical,
             managementActions: [
                 .unpairOnPump, .findMyPump, .setClock, .cgmSession, .suspendResume, .cartridgeChange, .tempBasal,
-                .controlIQActivity, .sleepSchedule
+                .controlIQActivity, .sleepSchedule, .profiles
             ],
             readPlan: .mobi,
             // A Mobi cartridge holds 200 U (the owner's figure; no Tandem document we have states it).

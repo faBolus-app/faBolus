@@ -263,11 +263,15 @@ public actor PumpSession {
     var preparingDose = 0
     /// A temp rate start or stop is out, with its read-back: a second one isn't sent until both are in.
     var tempRateWriteUnderway = false
+    /// A profile write is out, with its read of every slot after: a second one isn't sent until both are in.
+    var profileWriteUnderway = false
     /// When the last temp rate write's read-back came in whole (the basal's flags, and the temp rate when they
     /// show one); nil when it didn't. What the app shows from then on is what the pump runs.
     public internal(set) var tempRateReadBackAt: Date?
     /// The profile read: what is wanted, and the chain under way.
     var profileReading = ProfileReading()
+    /// Every profile slot, read for the profiles screens.
+    var profileSlots = ProfileSlotsReading()
     /// The pump's clock is being set to the phone's (`followPhoneTime`).
     var clockChanging = false
     /// When the clock may be tried again after a change that was held back or refused.
@@ -624,8 +628,9 @@ public actor PumpSession {
                 queue.removeAll { $0.continuation == nil && MessageKey($0.message) == key }
             }
         }
-        // Any end but an answer, an op-77 or a refusal included, ends a profile read's chain.
-        if case .reply = result {} else { profileRequestFailed(job.message) }
+        // Any end but an answer, an op-77 or a refusal included, ends a profile read's chain. A read someone
+        // waits on (the profiles screens' read of every slot) is that caller's to end, not the chain's.
+        if case .reply = result {} else if job.continuation == nil { profileRequestFailed(job.message) }
         if job.message is MalfunctionStatusRequest {
             if case .reply = result {
                 malfunctionRereadNotBefore = nil
@@ -1033,6 +1038,7 @@ public actor PumpSession {
             profileReading.askAfterEdit(now: now)
         }
         if events.contains(.activeProfileSegmentChange) { profileReading.ask(.status, notBefore: now) }
+        if !events.isDisjoint(with: [.profileChange, .activeProfileSegmentChange]) { profileNoticeForSlots() }
         // And a history sync after a notice that may add to the pump's log (Mobi's list; t:connect syncs after
         // every notice), one at a time: a sync under way reads the pump's log again before its next request,
         // and one asked for after its last request runs after it. The routine sync each minute picks up what
