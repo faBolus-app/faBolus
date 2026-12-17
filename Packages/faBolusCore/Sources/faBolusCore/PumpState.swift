@@ -511,6 +511,8 @@ public struct PumpState: Sendable, Hashable, Codable {
     /// screens are open or a profile notice comes then, on a pump whose profiles are edited from the phone. Never
     /// read by the dose path.
     public var personalProfiles: Observed<[PersonalProfile]>?
+    /// The pump's reminders, read while their screens are open and after each change to one. Display only.
+    public var reminders: Observed<PumpReminders>?
 
     /// - Parameter support: the models the build connects to and delivers to. One place gives it to the app
     ///   and the session alike (`PumpSession.support`), so an empty state never disagrees with the session's.
@@ -568,6 +570,7 @@ public struct PumpState: Sendable, Hashable, Codable {
         move(&maxBolusUnits)
         move(&alertSnooze)
         move(&personalProfiles)
+        move(&reminders)
         // Placed by the pump-clock anchor in the clock before the step, like the last bolus's times.
         if let rate = tempRate?.value, let ends = rate.endsAt {
             tempRate?.value = PumpTempRate(percent: rate.percent, endsAt: ends.addingTimeInterval(seconds))
@@ -590,7 +593,7 @@ public struct PumpState: Sendable, Hashable, Codable {
         case cgmHardwareInfo, cgmDisplay, statusIcons, insulinActionTimeLeft, cgmSessionTimes
         case insulinLowThresholdUnits, insulinPlus, cgmSession, pumpSettings, sleepSchedules, profile
         case features, cartridgeGauge, tempRate, pumpTime, maxBolusUnits, alertSnooze, cgmSessionRunning
-        case personalProfiles
+        case personalProfiles, reminders
     }
 
     /// What the app does with this pump: its model (from the pairing) at the API version it reported, with

@@ -1,0 +1,96 @@
+import Foundation
+import TandemLink
+import TandemMessages
+import faBolusCore
+
+extension PumpSession {
+    /// Only to a pump whose capabilities offer it; a t:slim gets nothing. Not while a bolus goes: none of these
+    /// writes is on record from a real Mobi, so each waits while a bolus is followed, and a save would sit
+    /// unanswered until it ends.
+    private var managesPumpAlerts: Bool {
+        connectionCapabilities?.managementActions.contains(.pumpAlerts) == true && state.link.isConnected
+            && !bolusUnderway
+    }
+
+    /// Reads the pump's alert settings and reminders, as Tandem's Mobi app does when its screens open.
+    public func readPumpAlerts() {
+        guard connectionCapabilities?.managementActions.contains(.pumpAlerts) == true, state.link.isConnected
+        else { return }
+        readAfterAlertWrite([PumpSettingsRequest(), RemindersRequest()])
+    }
+
+    /// Saves the low-insulin alert and Auto-Off as Tandem's Mobi app's Save does: the low-insulin level
+    /// (SetLowInsulinAlert), always sent, then, only once the pump takes it, Auto-Off (SetAutoOffAlert, in hours,
+    /// both fields marked changed). The pump's settings are read again either way, so the screen shows what the
+    /// pump holds.
+    public func savePumpAlarms(_ change: PumpAlarmsChange) async -> PumpAlarmsSave {
+        guard managesPumpAlerts else { return .notSent }
+        let lowInsulin = await signedWrite(SetLowInsulinAlertRequest(insulinThreshold: change.lowInsulinUnits)) {
+            ($0 as? SetLowInsulinAlertResponse)?.status
+        }
+        var autoOff = PumpWriteOutcome.notSent
+        if lowInsulin == .accepted {
+            // The duration is bounded by `PumpAlarmsChange`: TandemKit's encoder truncates it unchecked.
+            let request = SetAutoOffAlertRequest(
+                enableAutoOff: change.autoOffEnabled, autoOffDuration: change.autoOffHours,
+                bitmask: change.autoOffChanges)
+            autoOff = await signedWrite(request) { ($0 as? SetAutoOffAlertResponse)?.status }
+        }
+        readAfterAlertWrite([PumpSettingsRequest()])
+        return PumpAlarmsSave(lowInsulin: lowInsulin, autoOff: autoOff)
+    }
+
+    /// Saves a glucose reminder (SetBGReminder), then reads the reminders again. Tandem's Mobi app reads them
+    /// again only after the after-bolus one; faBolus reads after each, so the screen shows what the pump holds.
+    public func saveGlucoseReminder(_ change: PumpGlucoseReminderChange) async -> PumpWriteOutcome {
+        guard managesPumpAlerts else { return .notSent }
+        let request = SetBgReminderRequest(
+            reminderType: change.kind.rawValue, enabledBGReminder: change.enabled,
+            reminderThreshold: change.thresholdMgdl, reminderMinutes: UInt32(change.minutes), bitmask: change.changes)
+        let outcome = await signedWrite(request) { message in
+            guard let reply = message as? SetBgReminderResponse else { return nil }
+            return Self.status(reply.status, cargo: reply.cargo)
+        }
+        readAfterAlertWrite([RemindersRequest()])
+        return outcome
+    }
+
+    /// Saves one of the pump's four meal-bolus reminders (SetMissedMealBolusReminder), then reads the reminders
+    /// again.
+    public func saveMealReminder(_ change: PumpMealReminderChange) async -> PumpWriteOutcome {
+        guard managesPumpAlerts else { return .notSent }
+        let request = SetMissedMealBolusReminderRequest(
+            reminderIndex: change.index, enabledReminder: change.enabled, startTime: change.startMinute,
+            endTime: change.endMinute, selectedDays: change.days, bitmask: change.changes)
+        let outcome = await signedWrite(request) { message in
+            guard let reply = message as? SetMissedMealBolusReminderResponse else { return nil }
+            return Self.status(reply.status, cargo: reply.cargo)
+        }
+        readAfterAlertWrite([RemindersRequest()])
+        return outcome
+    }
+
+    /// Saves the site change reminder (SetSiteChangeReminder), then reads the reminders and the pump's clock
+    /// again, as Tandem's Mobi app does.
+    public func saveSiteReminder(_ change: PumpSiteReminderChange) async -> PumpWriteOutcome {
+        guard managesPumpAlerts else { return .notSent }
+        let request = SetSiteChangeReminderRequest(
+            enable: change.enabled, dayCount: change.days, timeOfDayMinutes: UInt32(change.minuteOfDay),
+            bitmask: change.changes)
+        let outcome = await signedWrite(request) { message in
+            guard let reply = message as? SetSiteChangeReminderResponse else { return nil }
+            return Self.status(reply.status, cargo: reply.cargo)
+        }
+        readAfterAlertWrite([RemindersRequest(), TimeSinceResetRequest()])
+        return outcome
+    }
+
+    /// A reminder reply's status, failing closed: TandemKit reads an empty reply to these three as status 0.
+    private static func status(_ status: Int, cargo: [UInt8]) -> Int? { cargo.isEmpty ? nil : status }
+
+    private func readAfterAlertWrite(_ reads: [any TandemMessages.Message]) {
+        for read in reads where !queue.contains(where: { MessageKey($0.message) == MessageKey(read) }) {
+            enqueue([read], priority: .settings)
+        }
+    }
+}
