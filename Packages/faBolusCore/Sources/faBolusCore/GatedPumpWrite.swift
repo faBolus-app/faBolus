@@ -11,8 +11,9 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     // the user may be done with the pump.
     case cancelBolus, dismissNotification, acknowledgeMalfunction, unpairOnPump
 
-    // The pump managed from the phone: no delivery, but a write the read-only switch stops.
-    case findMyPump
+    // The pump managed from the phone: no delivery, but a write the read-only switch stops. The pump's clock
+    // follows the phone's on its own, and moves when the pump's records are dated, so it is on the dose path.
+    case findMyPump, setPumpClock
 
     /// The gate an action goes through.
     public enum Gate: String, Sendable, CaseIterable {
@@ -27,7 +28,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         switch self {
         case .deliverBolus, .deliverExtendedBolus: return .ledgeredDelivery
         case .cancelBolus, .dismissNotification, .acknowledgeMalfunction, .unpairOnPump: return .alwaysAllowed
-        case .findMyPump: return .pumpManagement
+        case .findMyPump, .setPumpClock: return .pumpManagement
         }
     }
 
@@ -35,7 +36,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     public var isPhoneOnly: Bool {
         switch self {
         case .deliverBolus, .deliverExtendedBolus, .cancelBolus, .dismissNotification: return false
-        case .acknowledgeMalfunction, .unpairOnPump, .findMyPump: return true
+        case .acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock: return true
         }
     }
 
@@ -50,6 +51,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .acknowledgeMalfunction: return caps.acknowledgesAlertsOnDismiss
         case .unpairOnPump: return caps.managementActions.contains(.unpairOnPump)
         case .findMyPump: return caps.managementActions.contains(.findMyPump)
+        case .setPumpClock: return caps.managementActions.contains(.setClock)
         }
     }
 }

@@ -48,6 +48,9 @@ enum SnapshotFixture {
         defaults.set(true, forKey: AppSettings.Key.notificationDisclosureShown.rawValue)
         var env = mock.environment(directory: dir, settings: defaults, paired: paired)
         env.historyInMemory = true
+        // The phone's zone the pump's clock follows: the one the screens render in, not the machine's.
+        let zone = timeZone
+        env.sessionConfiguration.timeZone = { zone }
         let model = AppModel(environment: env)
         await model.launch(appActive: true)
         await mock.run(model, for: paired ? 15 : 2)

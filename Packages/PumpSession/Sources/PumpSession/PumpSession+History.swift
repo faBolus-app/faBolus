@@ -402,7 +402,7 @@ extension PumpSession {
         await historySink?.clearEvents()
     }
 
-    private func addEvents(_ events: [HistoryEvent]) {
+    func addEvents(_ events: [HistoryEvent]) {
         guard !events.isEmpty else { return }
         let held = Set(historyEvents.map(\.id))
         historyEvents = (historyEvents + events.filter { !held.contains($0.id) }).sorted(by: HistoryEvent.newestFirst)

@@ -117,6 +117,22 @@ extension AppModel {
     private static func malfunctionScreenKey(_ alert: PumpAlert) -> String { AlertEngine.pumpAlertIdentifier(alert) }
 }
 
+// MARK: - The pump's clock
+
+extension AppModel {
+    /// The alert switches settings shows: the pump-clock notice only for a pump whose clock follows the phone's.
+    public var switchableAlertCategories: [NotificationBroker.Category] {
+        let followsClock = display.capabilities.managementActions.contains(.setClock)
+        return AlertPolicy.switchableCategories.filter { $0 != .pumpClock || followsClock }
+    }
+
+    /// What the settings allow the session to write on its own: the pump's clock, which the phone's read-only
+    /// switch stops.
+    func shareAccessWithSession() async {
+        await session.updateAccess(settings.access(capabilities: display.capabilities))
+    }
+}
+
 // MARK: - Find My Pump
 
 extension AppModel {

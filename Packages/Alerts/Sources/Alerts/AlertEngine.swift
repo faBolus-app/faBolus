@@ -358,6 +358,13 @@ public struct AlertEngine: Sendable {
             state.clearFailed.formIntersection(alerts.map(Self.pumpAlertIdentifier))
         case .bolusOutcome(let key, let outcome):
             bolusMoved(key, to: outcome, into: &announcements)
+        case .pumpClockSet(let change):
+            let id = "pumpClock-\(Int(change.at.timeIntervalSince1970))"
+            if !state.recentlyAnnounced.contains(id) {
+                remember(id)
+                announcements += announce(
+                    .pumpClock, .info, id: id, title: PumpClockChange.logbookTitle, body: change.notice)
+            }
         case .linkFailed, .identified, .readingsChanged, .alertDismissed, .pumpFound, .historySync,
             .bolusOutcomesSaved, .bolusLaterPart:
             break

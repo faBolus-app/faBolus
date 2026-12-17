@@ -227,6 +227,10 @@ public final class ScriptedPump {
     public var playSoundStatus: UInt8 = 0
     /// A Mobi was told to forget the phone (DisconnectPump). Only a status-0 reply is on record.
     public var toldToUnpair = false
+    /// The clock times a Mobi was set to (ChangeTimeDate), and the status it answers. Each one taken moves its
+    /// clock and adds a Time Changed record (type 13, its body a guess: the time before, then after).
+    public var clockSetTo: [UInt32] = []
+    public var changeTimeDateStatus: UInt8 = 0
 
     // MARK: Faults
 
@@ -1414,6 +1418,16 @@ public final class ScriptedTransport: LinkTransport {
         case (.control, FindMyPumpRequest.props.opCode) where pump.isMobi:
             if pump.playSoundStatus == 0 { pump.soundsPlayed += 1 }
             return FindMyPumpResponse(cargo: [pump.playSoundStatus])
+        case (.control, ChangeTimeDateRequest.props.opCode) where pump.isMobi:
+            let status = pump.changeTimeDateStatus
+            guard status == 0, cargo.count >= 4 else { return ChangeTimeDateResponse(cargo: [status]) }
+            let before = pump.wallClock
+            let to = readU32(cargo, 0)
+            pump.clockSetTo.append(to)
+            pump.wallClockAtStart = to &- UInt32(clock.now)
+            pump.appendHistory(typeId: 13, body: le32(before) + le32(to) + le32(0) + [0, 0, 0, 0])
+            pump.notice(.timeChange)
+            return ChangeTimeDateResponse(cargo: [0])
         case (.control, DisconnectPumpRequest.props.opCode) where pump.isMobi:
             pump.toldToUnpair = true
             return DisconnectPumpResponse(cargo: [0])

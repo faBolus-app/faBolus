@@ -57,6 +57,8 @@ public enum PumpEvent: Sendable, Hashable {
     case alertsChanged([PumpAlert])
     /// The result of dismissing one of the pump's notifications.
     case alertDismissed(PumpAlert, DismissOutcome)
+    /// faBolus set the pump's clock to the phone's local time, and this is what moved.
+    case pumpClockSet(PumpClockChange)
     /// A bolus request's outcome moved. The ledger records it before this is emitted.
     case bolusOutcome(RemoteBolusLedger.Key, BolusOutcome)
     /// Outcomes the ledger couldn't save before are saved now, so they no longer block a new bolus.

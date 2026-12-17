@@ -235,4 +235,22 @@ import faBolusCore
         await h.coordinator.remoteBolusRefused(peerId: "garmin", requestId: "r10", reason: "x")
         #expect(await h.scheduler.adds.isEmpty)
     }
+
+    /// A pump-clock change is announced once, with what moved, under its own switch.
+    @Test func aPumpClockChangeIsAnnouncedOnce() async {
+        let h = await Harness.launch()
+        let change = PumpClockChange(movedBySeconds: 3600, at: h.clock.now)
+        await h.send(.pumpClockSet(change))
+        await h.send(.pumpClockSet(change))
+        let notices = await h.scheduler.adds.filter { $0.category == .pumpClock }
+        #expect(notices.count == 1)
+        #expect(notices.first?.title == "Pump clock set")
+        #expect(notices.first?.body == "faBolus set the pump's clock to this phone's time. Moved forward 1 h.")
+        var policy = AlertPolicy()
+        policy.setOn(false, for: .pumpClock)
+        await h.coordinator.setPolicy(policy)
+        await h.scheduler.clearCalls()
+        await h.send(.pumpClockSet(PumpClockChange(movedBySeconds: -3600, at: h.clock.now.addingTimeInterval(60))))
+        #expect(await h.scheduler.adds.isEmpty)
+    }
 }
