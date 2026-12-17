@@ -82,11 +82,15 @@ extension AppModel {
         }
     }
 
-    /// A notice, replacing the last one for the same activity, and a logbook entry.
     private func tell(_ report: ControlIQFocusPlanner.Report) {
-        let title = ControlIQFocusCopy.title(report)
-        let body = ControlIQFocusCopy.body(report)
-        let identifier = "controlIQFocus-\(report.activity.rawValue)"
+        tellControlIQActivity(
+            report.activity, title: ControlIQFocusCopy.title(report), body: ControlIQFocusCopy.body(report))
+    }
+
+    /// A notice, replacing the last one for the same activity whether a Focus or a Shortcut posted it, so the one
+    /// showing is the last thing an automation did with it, and a logbook entry.
+    func tellControlIQActivity(_ activity: ControlIQSwitch, title: String, body: String) {
+        let identifier = "controlIQFocus-\(activity.rawValue)"
         let at = now
         toAlerts.send { [alerts] in
             await alerts.controlIQFocusNotice(identifier: identifier, title: title, body: body)

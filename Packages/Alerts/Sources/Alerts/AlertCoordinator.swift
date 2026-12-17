@@ -256,8 +256,8 @@ public actor AlertCoordinator {
     /// The escalation ceiling in force.
     public var escalationCeiling: AlertEscalation { engine.state.escalationCeiling }
 
-    /// What faBolus did with Exercise or Sleep for a Focus (`ControlIQFocusCopy`). The notice for one activity
-    /// replaces its last.
+    /// What faBolus did with Exercise or Sleep for a Focus or a Shortcut (`ControlIQFocusCopy`,
+    /// `ControlIQShortcutCopy`). The notice for one activity replaces its last.
     public func controlIQFocusNotice(identifier: String, title: String, body: String) async {
         await run(.controlIQFocus(identifier: identifier, title: title, body: body))
     }
