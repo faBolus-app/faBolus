@@ -1522,3 +1522,35 @@ more.
 - **Verify:** Mobi bench (saline): turn quick bolus on in units and in grams; change each step alone (masks 4 and
   8); turn it off; read PumpGlobals after each and record its bytes; grams with no carb ratio in the segment
   running now, from a test build that skips faBolus's check; a press of the button in each mode; an empty reply.
+
+## 81. A Mobi's sounds and alert snooze set from the phone
+
+- **The guess:** a Mobi takes its alert snooze (op 212: on, then the minutes, one byte each; off sent as `[0, 0]`)
+  and its sounds (op 228: nine bytes, the button, quick bolus, bolus, reminder, alert, alarm and fill-tubing
+  sounds, the CGM alerts' sound, then a mask with bit 0 the button through bit 6 fill tubing and bit 7 the CGM
+  sound) from faBolus as Tandem's Mobi app builds them. pumpX2's captures of Tandem's app show both answered with
+  status 0, and the sounds' bit 7 for the CGM sound (pumpX2's own enum says 0x40, which is fill tubing's bit).
+  faBolus counts each as saved only on status 0; TandemKit reads an empty reply to either as refused.
+- **The button and fill-tubing bytes:** Tandem's Mobi app sends 4, its unknown option, with their bits clear, and
+  faBolus does the same. The captures with a status-0 reply send 0 there, and may come from another app version;
+  whether a Mobi takes 4 isn't on record. If it refuses, every sounds save fails as not saved and the pump keeps
+  its sounds.
+- **The reads:** the sounds come from PumpGlobals (op 87, bytes 8-12) and the CGM alerts' sound from
+  CGMHardwareInfo's byte 16 (0 vibrate, 1 soft, 2 normal, 3 repeating lows), both as Tandem's Mobi app reads them
+  and both taken only from a Mobi. A CGM sound past 3 is ignored, so the screen can't save until a read names one.
+  The snooze comes from its op 116 read, as before.
+- **The order and the masks:** the snooze goes first, only when it changed, and the sounds only once the snooze is
+  taken, only when they changed, marking only the kinds that differ from the pump's last report, as Tandem's app
+  does. A sound the pump holds off Tandem's list (a medium or low beep, or the soft CGM sound) is sent back as it
+  is, unmarked. What the pump does with an unmarked byte isn't known.
+- **Stricter than Tandem's app:** the sounds aren't sent until both the sounds and the CGM sound have been read,
+  since every byte goes each time. All three are read again after every save; Tandem's app reads none back. None of
+  these writes is sent while a bolus is followed.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+PumpSounds.swift`; `PumpSounds.swift` in
+  faBolusCore; `AppModel+PumpSounds.swift`; `PumpSoundsView`, reached from `PumpAlertsView`. The read-only
+  settings screen no longer shows the snooze.
+- **Risk:** a refusal or op-77 shows as not saved, and the reads show what the pump holds. Alarms set to vibrate
+  are quieter on the pump; faBolus's own alerts on the phone keep their sounds, and the screen says so.
+- **Verify:** Mobi bench (saline): the snooze off and at 10, 20 and 30 minutes, read back; the alarms to vibrate
+  and back; the CGM sound to each of its three choices, read back from CGMHardwareInfo; whether bytes 0 and 6 at
+  4 are taken; an empty reply.

@@ -704,6 +704,21 @@ import faBolusCore
         check("mobi-cgm-out-of-range-alert", NavigationStack { CGMOutOfRangeAlertView(model: model, readSince: since) })
     }
 
+    /// The pump's sounds and snooze as the pump reports them: the alarms on vibrate, the CGM alerts repeating lows,
+    /// a 20-minute snooze, and the word that faBolus's own alerts keep their sounds.
+    @Test func mobiPumpSounds() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            let pump = mock.pump
+            pump.wallClockAtStart = Self.mobiClock
+            pump.sounds.alarms = 3
+            pump.cgmSound = 3
+            pump.snooze = (enabled: true, minutes: 20)
+        }
+        await model.refreshPumpSounds()
+        await mock.run(model, for: 3)
+        check("mobi-pump-sounds", NavigationStack { PumpSoundsView(model: model) })
+    }
+
     /// The delivery limits: the max bolus and basal limit as the pump reports them, and the profiles' highest basal
     /// below which the limit can't go.
     @Test func mobiDeliveryLimits() async {
