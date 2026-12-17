@@ -16,7 +16,13 @@ import faBolusCore
 /// - The BG entry, then the carb entry, carry the pump's seconds since boot (TimeSinceReset's
 ///   `pumpTimeSinceReset`) and the bolus ID; the BG entry is manual and remote (entry type 0, source 1).
 ///
-/// The delivered amount depends only on the total; the split and the entries are the pump's record.
+/// - An extended bolus, as Tandem's Mobi app builds it (its two captured extended boluses): the now part is
+///   the total volume, the later part the extended volume and its duration in seconds, with the extended
+///   type bit. The food and correction split, and the no-carbs bits, follow the rules above over the whole
+///   dose. The captures carry type bits 12 (extended, no carbs) with no food or correction volume.
+///
+/// The delivered amount depends only on the total (and an extended bolus's later part and duration); the
+/// split and the entries are the pump's record.
 struct BolusCommands: Sendable {
     let initiate: InitiateBolusRequest
     let bgEntry: RemoteBgEntryRequest?
@@ -24,8 +30,8 @@ struct BolusCommands: Sendable {
     let totalMilliunits: UInt32
 
     enum Refusal: Error, Equatable {
-        /// An extended bolus: room for later, never built in this release.
-        case extendedNotSupported
+        /// An extended bolus whose later part or duration isn't one the pump can be told.
+        case invalidExtended
         /// The dose isn't a finite, positive number of whole milliunits within the pump's limits.
         case invalidAmount
         /// More carbs than the pump records (999 g).
@@ -39,30 +45,51 @@ struct BolusCommands: Sendable {
 
     /// - Parameter uptime: the pump's seconds since boot, for the entries.
     static func make(_ dose: ComposedDose, bolusId: Int, uptime: UInt32) throws(Refusal) -> BolusCommands {
-        guard case .now(let units) = dose.request.shape else { throw .extendedNotSupported }
-        guard units.isFinite, units > 0, units * 1000 <= Double(UInt32.max) else { throw .invalidAmount }
+        // The now part (the whole dose for a bolus all now), and an extended bolus's later part and duration.
+        let units: Double
+        var laterMilliunits: UInt32 = 0
+        var laterSeconds: UInt32 = 0
+        switch dose.request.shape {
+        case .now(let all):
+            units = all
+        case .extended(let now, let later, let duration):
+            guard later.isFinite, later > 0, later * 1000 <= Double(UInt32.max), duration.isFinite, duration > 0,
+                duration <= Double(UInt32.max), duration == duration.rounded()
+            else { throw .invalidExtended }
+            units = now
+            laterMilliunits = UInt32((later * 1000).rounded())
+            laterSeconds = UInt32(duration)
+        }
+        let isExtended = laterMilliunits > 0
+        guard units.isFinite, units >= 0, isExtended || units > 0, units * 1000 <= Double(UInt32.max) else {
+            throw .invalidAmount
+        }
         let total = UInt32((units * 1000).rounded())
+        // What the food and correction volumes split: the whole dose.
+        let (whole, overflow) = total.addingReportingOverflow(laterMilliunits)
+        guard !overflow else { throw .invalidAmount }
 
         let carbs = try carbGrams(dose.request.carbsGrams)
         let bg = dose.correctionGlucoseMgdl.flatMap { CalculatorGlucose.isValid(mgdl: $0) ? $0 : nil } ?? 0
         let iobUnits = dose.calculatorIOBUnits.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0
         let iob = UInt32(min((iobUnits * 1000).rounded(), 1_000_000))
 
-        var bitmask = InitiateBolusRequest.bitFood2
+        var bitmask = InitiateBolusRequest.typeBitmask(hasCarbs: false, hasCorrection: false, isExtended: isExtended)
         var food: UInt32 = 0
         var correction: UInt32 = 0
         if carbs > 0 {
-            food = dose.calculatorCarbUnits.map { min(total, UInt32(max(0, ($0 * 1000).rounded()))) } ?? total
-            correction = total - food
-            bitmask = InitiateBolusRequest.typeBitmask(hasCarbs: true, hasCorrection: correction > 0, isExtended: false)
+            food = dose.calculatorCarbUnits.map { min(whole, UInt32(max(0, ($0 * 1000).rounded()))) } ?? whole
+            correction = whole - food
+            bitmask = InitiateBolusRequest.typeBitmask(
+                hasCarbs: true, hasCorrection: correction > 0, isExtended: isExtended)
         }
 
         let initiate: InitiateBolusRequest
         do {
             initiate = try InitiateBolusRequest(
                 validating: total, bolusID: bolusId, bolusTypeBitmask: bitmask, foodVolume: food,
-                correctionVolume: correction, bolusCarbs: carbs, bolusBG: bg, bolusIOB: iob, extendedVolume: 0,
-                extendedSeconds: 0, extended3: 0)
+                correctionVolume: correction, bolusCarbs: carbs, bolusBG: bg, bolusIOB: iob,
+                extendedVolume: laterMilliunits, extendedSeconds: laterSeconds, extended3: 0)
         } catch {
             throw .rejected(String(describing: error))
         }

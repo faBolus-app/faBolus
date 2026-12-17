@@ -238,6 +238,12 @@ public actor DurableBolusLedger {
         try apply({ $0.markAbsentFromHistory(key, historyPumpKey: historyPumpKey, now: $1) }, at: now)
     }
 
+    /// `RemoteBolusLedger.markNeverStarted`, saved.
+    @discardableResult
+    public func markNeverStarted(_ key: RemoteBolusLedger.Key, pumpKey: String, now: Date = Date()) throws -> Bool {
+        try apply({ $0.markNeverStarted(key, pumpKey: pumpKey, now: $1) }, at: now)
+    }
+
     /// Record a remote request refused before any entry, so its resend gets the same refusal after a
     /// restart. A refusal never blocks a new bolus, so neither does a failed save of one: it's kept in
     /// memory and goes to disk with the next save. While the file can't be read it isn't saved at all.

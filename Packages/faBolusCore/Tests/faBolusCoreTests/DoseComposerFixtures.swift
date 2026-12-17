@@ -13,7 +13,10 @@ enum FixturePump: String, CaseIterable, Sendable, CustomTestStringConvertible {
     var model: PumpModel { self == .mobi ? .mobi : .tslimX2 }
 
     var support: PumpSupport {
-        self == .mobi ? PumpSupport(connects: [.tslimX2, .mobi], delivers: [.tslimX2, .mobi]) : .thisBuild
+        // A remote boluses the Mobi too, so the remote rules run over both pumps.
+        self == .mobi
+            ? PumpSupport(connects: [.tslimX2, .mobi], delivers: [.tslimX2, .mobi], remoteDelivers: [.tslimX2, .mobi])
+            : .thisBuild
     }
 
     /// The API version the pump reports: a Mobi inside Tandem's window, a t:slim none (as the fixtures
@@ -50,7 +53,10 @@ enum DoseFixtures {
         )
     }
 
-    static func pump(glucose: Int? = 180, glucoseAge: TimeInterval = 60) -> PumpState {
+    /// - Parameter pumpReading: the reading is the pump's own. A Mobi's never corrects by itself (it reports no
+    ///   CGM state), so by default a Mobi's comes from a glucose source, as it would for a Mobi user with one,
+    ///   and the dose rules run over both pumps as they did.
+    static func pump(glucose: Int? = 180, glucoseAge: TimeInterval = 60, pumpReading: Bool? = nil) -> PumpState {
         var pump = PumpState()
         pump.link = .connected
         pump.model = under.model
@@ -58,7 +64,12 @@ enum DoseFixtures {
         pump.apiVersion = under.apiVersion.map { observed($0, age: 2) }
         pump.bolusCalculator = observed(settings, age: 2)
         pump.insulinOnBoard = observed(0.5, age: 2)
-        pump.cgm = glucose.map { observed(PumpGlucose(mgdl: $0, trend: nil), age: glucoseAge) }
+        let fromPump = pumpReading ?? (under != .mobi)
+        pump.cgm = glucose.map {
+            var reading = observed(PumpGlucose(mgdl: $0, trend: nil), age: glucoseAge)
+            if !fromPump { reading.source = .glucoseSource(id: "fixture-cgm") }
+            return reading
+        }
         // The pump's CGM state, read for the attempt: no error, so the reading may correct a dose.
         pump.cgmDisplay = observed(PumpCGMDisplay(state: .noError, checkBG: false), age: 2)
         pump.cartridge = observed(CartridgeLoadState(rawValue: 5), age: 2)

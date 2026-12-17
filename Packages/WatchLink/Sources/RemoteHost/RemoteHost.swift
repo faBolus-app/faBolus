@@ -625,6 +625,7 @@ public actor RemoteHost {
         case .requestIdReused: return DoseRefusal.requestIdReused.userMessage
         case .notRecorded: return "The phone couldn't record the bolus, so it wasn't started."
         case .invalidDose: return DoseRefusal.invalidAmount.userMessage
+        case .extendedNotOffered: return DoseRefusal.extendedBolus(.notOffered).userMessage
         }
     }
 }

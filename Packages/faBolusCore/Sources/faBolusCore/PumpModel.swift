@@ -47,20 +47,30 @@ public struct PumpSupport: Sendable, Hashable, Codable {
     public var connects: Set<PumpModel>
     /// The models this build may deliver a bolus to. Never wider than `connects`.
     public var delivers: Set<PumpModel>
+    /// The models a remote (the watch, the Live Activity) may bolus in this build. Never wider than
+    /// `delivers`. A t:slim only: the remotes' flow for a pump with no screen (its words, clearing an unknown
+    /// outcome's block from the watch) isn't built, so a Mobi takes a bolus from the phone alone.
+    public var remoteDelivers: Set<PumpModel>
 
-    public init(connects: Set<PumpModel>, delivers: Set<PumpModel>) {
+    public init(connects: Set<PumpModel>, delivers: Set<PumpModel>, remoteDelivers: Set<PumpModel> = [.tslimX2]) {
         self.connects = connects
         self.delivers = delivers.intersection(connects)
+        self.remoteDelivers = remoteDelivers.intersection(self.delivers)
     }
 
-    private enum CodingKeys: String, CodingKey { case connects, delivers }
+    private enum CodingKeys: String, CodingKey { case connects, delivers, remoteDelivers }
 
-    /// Decoded through the initializer, so `delivers` is never wider than `connects`.
+    /// Decoded through the initializer, so `delivers` is never wider than `connects`, nor `remoteDelivers`
+    /// than `delivers`. A value saved before remotes were kept apart takes the default.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(
-            connects: try c.decode(Set<PumpModel>.self, forKey: .connects),
-            delivers: try c.decode(Set<PumpModel>.self, forKey: .delivers))
+        let connects = try c.decode(Set<PumpModel>.self, forKey: .connects)
+        let delivers = try c.decode(Set<PumpModel>.self, forKey: .delivers)
+        if let remote = try c.decodeIfPresent(Set<PumpModel>.self, forKey: .remoteDelivers) {
+            self.init(connects: connects, delivers: delivers, remoteDelivers: remote)
+        } else {
+            self.init(connects: connects, delivers: delivers)
+        }
     }
 
     /// This build: a t:slim X2 only. A Mobi is identified, and refused. Turning the Mobi monitor on is
@@ -120,6 +130,17 @@ public enum CGMStatusForm: Sendable, Hashable {
     case c
 }
 
+/// How a bolus whose outcome is unknown is settled, and how its block on new boluses lifts.
+public enum UnknownOutcomeRule: Sendable, Hashable {
+    /// From the pump's history, or by the user confirming they checked the pump: a pump with its own screen.
+    case historyOrCheckOnPump
+    /// From the pump's own records at once and on every reconnect (the bolus in progress, the last bolus
+    /// naming it, the bolus-id counter, history). When they can't say, a block stays, which the user may
+    /// clear in the app beside a fresh read of the pump's last bolus and IOB: a pump with no screen can't be
+    /// checked.
+    case pumpRecordsThenClearInApp
+}
+
 /// A pump-management action the app could own (rather than leaving it to the pump or Tandem's app).
 public enum PumpManagementAction: String, Sendable, Hashable, CaseIterable {
     case setClock, cgmSession, cartridgeChange, suspendResume
@@ -144,8 +165,9 @@ public struct PumpCapabilities: Sendable, Hashable {
     /// The largest bolus the model takes, units, when it is fixed by the model rather than set on the
     /// pump. `nil`: only the pump's own max bolus applies.
     public var bolusMaximumUnits: Double?
-    /// An extended (combo) bolus is offered. No model offers it in this release; the dose request has
-    /// room for it.
+    /// An extended (combo) bolus is offered: part now, the rest spread over a duration, by
+    /// `ExtendedBolus`'s rules. Only on a Mobi, as Tandem's Mobi app offers it; never on a t:slim, which
+    /// t:connect never sends one. Delivery still needs `canDeliverBolus`.
     public var supportsExtendedBolus: Bool
     /// The last-bolus record the app reads to settle a bolus, or `nil` when it reads none (the API
     /// version isn't known: history settles it).
@@ -185,10 +207,20 @@ public struct PumpCapabilities: Sendable, Hashable {
     public var cartridgeFullScaleUnits: Double?
     /// The pump's serial is checked against the FDA's recall list for the model when it is paired.
     public var checksRecallList: Bool
+    /// How an unknown bolus outcome is settled and its block lifted.
+    public var unknownOutcome: UnknownOutcomeRule
+    /// A remote (the watch, the Live Activity) may ask for a bolus: the build's `PumpSupport.remoteDelivers`
+    /// names the model. Delivery still needs `canDeliverBolus`.
+    public var offersRemoteBolus: Bool
 
     /// The pump has its own screen. A pump without one relies on the app to show every state and
     /// setting, so screens follow this rather than assuming the pump shows things itself.
     public var hasOwnScreen: Bool { controls == .ownScreen }
+
+    /// The pump reports its CGM's state (sensor errors, check BG) with its reading, which a correction from
+    /// its reading needs. It comes from the home-screen mirror, which a pump whose plan doesn't read it
+    /// never sends, so such a pump's reading never corrects a dose by itself.
+    public var reportsCGMState: Bool { readPlan.readsHomeScreenMirror }
 
     public init(
         canConnect: Bool, canDeliverBolus: Bool, bolusMinimumUnits: Double, bolusStepUnits: Double,
@@ -197,7 +229,8 @@ public struct PumpCapabilities: Sendable, Hashable {
         sendsUserInteractionOnForeground: Bool = false, acknowledgesAlertsOnDismiss: Bool = false,
         pairingCodes: Set<PairingCodeKind>, hasReusablePairingCode: Bool, repairNeedsChargingPad: Bool,
         controls: PumpControls, maxAlertEscalation: AlertEscalation, managementActions: Set<PumpManagementAction>,
-        readPlan: PumpReadPlan = .tconnect, cartridgeFullScaleUnits: Double? = nil, checksRecallList: Bool = false
+        readPlan: PumpReadPlan = .tconnect, cartridgeFullScaleUnits: Double? = nil, checksRecallList: Bool = false,
+        unknownOutcome: UnknownOutcomeRule = .historyOrCheckOnPump, offersRemoteBolus: Bool = true
     ) {
         self.canConnect = canConnect
         self.canDeliverBolus = canDeliverBolus
@@ -220,6 +253,8 @@ public struct PumpCapabilities: Sendable, Hashable {
         self.readPlan = readPlan
         self.cartridgeFullScaleUnits = cartridgeFullScaleUnits
         self.checksRecallList = checksRecallList
+        self.unknownOutcome = unknownOutcome
+        self.offersRemoteBolus = offersRemoteBolus
     }
 
     /// What the app does with a `model` pump that reported `apiVersion` (`nil` before it has) and
@@ -251,7 +286,8 @@ public struct PumpCapabilities: Sendable, Hashable {
             gracePeriodStatusForm: api.map { $0 < .v4_1 ? .b : .c },
             sendsUserInteractionOnBolusScreen: api.map { $0 >= .v3_0 } ?? false,
             pairingCodes: [.legacy16, .jpake6], hasReusablePairingCode: false, repairNeedsChargingPad: false,
-            controls: .ownScreen, maxAlertEscalation: .none, managementActions: [])
+            controls: .ownScreen, maxAlertEscalation: .none, managementActions: [],
+            offersRemoteBolus: connects && support.remoteDelivers.contains(.tslimX2))
     }
 
     /// Tandem's window for a Mobi: API 3.8 up to below 4.0, for connecting and bolusing, as Tandem's
@@ -269,8 +305,11 @@ public struct PumpCapabilities: Sendable, Hashable {
         let cgm: CGMStatusForm = features.contains(.dynamicCGMWarmUp) ? .c : .b
         return PumpCapabilities(
             canConnect: connects, canDeliverBolus: connects && support.delivers.contains(.mobi) && inWindow == true,
+            // The 25 U maximum and the extended bolus's limits (`ExtendedBolus`) are Tandem's Mobi app's, kept as
+            // named exceptions to "the app adds no limit of its own" (owner decision).
             bolusMinimumUnits: 0.05, bolusStepUnits: 0.05, bolusMaximumUnits: 25,
-            supportsExtendedBolus: false, lastBolusForm: api.map { _ in .c }, cgmStatusForm: cgm,
+            // As Tandem's Mobi app offers it, behind the same checks as any bolus.
+            supportsExtendedBolus: true, lastBolusForm: api.map { _ in .c }, cgmStatusForm: cgm,
             // Which form Tandem's Mobi app reads after the grace-period alert isn't known, so none is read and
             // the alert keeps its own text.
             gracePeriodStatusForm: nil,
@@ -282,7 +321,8 @@ public struct PumpCapabilities: Sendable, Hashable {
             // No screen: its alarms repeat until acknowledged and may sound through silent mode.
             controls: .phoneIsDisplay, maxAlertEscalation: .critical, managementActions: [], readPlan: .mobi,
             // A Mobi cartridge holds 200 U (the owner's figure; no Tandem document we have states it).
-            cartridgeFullScaleUnits: 200, checksRecallList: true)
+            cartridgeFullScaleUnits: 200, checksRecallList: true, unknownOutcome: .pumpRecordsThenClearInApp,
+            offersRemoteBolus: connects && support.remoteDelivers.contains(.mobi))
     }
 
     /// Nothing is offered until the model is known. The bolus sizes are the Tandem ones, so an amount
@@ -292,7 +332,7 @@ public struct PumpCapabilities: Sendable, Hashable {
         bolusStepUnits: BolusVolume.stepUnits, bolusMaximumUnits: nil, supportsExtendedBolus: false,
         lastBolusForm: nil, cgmStatusForm: .a, gracePeriodStatusForm: nil, sendsUserInteractionOnBolusScreen: false,
         pairingCodes: [], hasReusablePairingCode: false, repairNeedsChargingPad: false, controls: .unidentified,
-        maxAlertEscalation: .none, managementActions: [])
+        maxAlertEscalation: .none, managementActions: [], offersRemoteBolus: false)
 
     /// A t:slim X2 before its API version is known.
     public static let tslimX2 = PumpModel.tslimX2.capabilities

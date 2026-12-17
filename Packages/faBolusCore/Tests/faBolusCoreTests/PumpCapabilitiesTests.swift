@@ -90,7 +90,8 @@ struct PumpCapabilitiesTests {
         #expect(mobi.bolusMinimumUnits == 0.05)
         #expect(mobi.bolusStepUnits == 0.05)
         #expect(mobi.bolusMaximumUnits == 25)
-        #expect(!mobi.supportsExtendedBolus, "off for every model in this release")
+        // Offered as Tandem's Mobi app offers it; delivery still needs `canDeliverBolus`.
+        #expect(mobi.supportsExtendedBolus)
         #expect(mobi.pairingCodes == [.jpake6])
         #expect(mobi.hasReusablePairingCode)
         #expect(mobi.repairNeedsChargingPad)

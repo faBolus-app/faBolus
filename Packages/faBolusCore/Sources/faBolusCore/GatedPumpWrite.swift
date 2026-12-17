@@ -24,8 +24,8 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     }
 
     /// Whether the connected model's capabilities permit this action. Delivery needs a model that can
-    /// take a dose, and an extended bolus also needs the model to offer one, which none does in
-    /// this release. Cancel and dismiss need nothing.
+    /// take a dose, and an extended bolus also needs the model to offer one (a Mobi; never a t:slim).
+    /// Cancel and dismiss need nothing.
     public func hasRequiredCapability(in caps: PumpCapabilities) -> Bool {
         switch self {
         case .deliverBolus: return caps.canDeliverBolus

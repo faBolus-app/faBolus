@@ -816,6 +816,7 @@ final class LiveActivityFlow {
             case .noCartridge: return "Cartridge not ready"
             case .accessDenied(.remotesReadOnly), .accessDenied(.phoneReadOnly): return "Read-only"
             case .accessDenied(.remoteBolusDisabled): return "Bolusing off"
+            case .accessDenied(.remoteBolusNotOffered): return "Bolus on the phone"
             case .accessDenied(.capabilityUnavailable), .belowMinimum, .aboveMax: return "Pump can't bolus"
             }
         case .blocked(let block):
@@ -847,7 +848,7 @@ final class LiveActivityFlow {
         case .outOfRange(.high): return "CGM above range: check BG"
         case .checkBG: return "Check BG: \(noCorrection)"
         case .sensorState: return "CGM not ready: \(noCorrection)"
-        case .autoFillOff, .cgmStateNotRead: return "CGM unusable: \(noCorrection)"
+        case .autoFillOff, .cgmStateNotRead, .cgmStateNotReported: return "CGM unusable: \(noCorrection)"
         }
     }
 

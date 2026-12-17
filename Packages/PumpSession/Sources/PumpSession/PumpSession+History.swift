@@ -414,7 +414,13 @@ extension PumpSession {
             await settleUnknownOutcomes(from: held)
         }
         var stillDelivering = false
-        for entry in await searchable(pumpKey: pumpKey) {
+        // A pump with no screen: its status records first. A bolus they show running isn't searched for in
+        // history meanwhile (that would use up its searches while it runs) and is looked at again at its pace.
+        var running = PumpRecordsLook()
+        if connectionCapabilities?.unknownOutcome == .pumpRecordsThenClearInApp {
+            running = await settleFromPumpRecords(pumpKey: pumpKey)
+        }
+        for entry in await searchable(pumpKey: pumpKey) where !running.keys.contains(entry.key) {
             guard let bolusId = entry.bolusId else { continue }
             let result = await searchHistory(
                 for: bolusId, acceptedAt: entry.pumpClockAtAcceptance, notBefore: earliestRecordTime(for: entry))
@@ -437,6 +443,11 @@ extension PumpSession {
                 break
             }
         }
+        if let again = running.lookAgainIn {
+            let delay = stillDelivering ? min(again, config.reconcileWhileDelivering) : again
+            scheduleReconcile(at: uptime().addingTimeInterval(delay))
+            return
+        }
         guard await !searchable(pumpKey: pumpKey).isEmpty else { return }
         // A bolus the pump is still delivering is looked at again soon, and doesn't use up a try.
         if stillDelivering {
@@ -447,6 +458,152 @@ extension PumpSession {
         if reconcileAttempts < config.reconcileAttemptsPerConnection {
             scheduleReconcile(at: uptime().addingTimeInterval(config.reconcileInterval))
         }
+    }
+
+    /// The unknown boluses a pump with no screen is running, and how soon to look at them again.
+    struct PumpRecordsLook {
+        var keys: Set<RemoteBolusLedger.Key> = []
+        var lookAgainIn: TimeInterval?
+
+        mutating func add(_ key: RemoteBolusLedger.Key, in delay: TimeInterval) {
+            keys.insert(key)
+            lookAgainIn = min(lookAgainIn ?? delay, delay)
+        }
+    }
+
+    /// What a pump's status records say of one unknown bolus.
+    enum PumpRecordsVerdict: Equatable {
+        /// The last-bolus record names it, finished, with this much delivered.
+        case delivered(Double)
+        /// None is running, and the last bolus comes before it on the bolus-id counter: it never started.
+        case neverStarted
+        /// The pump is running it now.
+        case running
+        /// The records don't say.
+        case undecided
+    }
+
+    /// A pump with no screen: each unknown outcome is settled from the pump's own status records, at once and
+    /// on every connection, as a third-party Mobi driver settles an unanswered bolus. The bolus running is
+    /// left to finish; LastBolusStatus C naming it, finished, settles how much went in; with none running and
+    /// that record's bolus before it on the pump's 16-bit bolus-id counter, it never started (a bolus
+    /// cancelled while the pump still answers `requesting` leaves no record, on record for a Mobi). An
+    /// extended bolus whose later part ExtendedBolusStatus still names is running too. Whatever they leave
+    /// goes on to history and then to the user. Returns the ones running, to look at again at their pace.
+    func settleFromPumpRecords(pumpKey: String) async -> PumpRecordsLook {
+        var look = PumpRecordsLook()
+        let entries = await ledger.ledger.unknownOutcomes.filter {
+            $0.bolusId != nil && RemoteBolusLedger.comparePumpKey($0.pumpKey, to: pumpKey) == .matches
+        }
+        guard !entries.isEmpty, state.link.isConnected, connectionCapabilities?.lastBolusForm == .c else {
+            return look
+        }
+        // The bolus in progress first: a bolus that ends between the two reads is then in the record, never
+        // missing from both.
+        guard case .reply(let first) = await exchange(CurrentBolusStatusRequest(), priority: .reconcile),
+            let current = first.message as? CurrentBolusStatusResponse,
+            current.cargo.count >= CurrentBolusStatusResponse.props.size
+        else { return look }
+        // An extended bolus's later part, read before the record for the same reason.
+        var extendedStatus: ExtendedBolusStatusResponse?
+        if entries.contains(where: { if case .extended = $0.request.shape { true } else { false } }),
+            case .reply(let reply) = await exchange(ExtendedBolusStatusRequest(), priority: .reconcile)
+        {
+            extendedStatus = reply.message as? ExtendedBolusStatusResponse
+        }
+        let read = LastBolusStatusV3Request()
+        guard case .reply(let second) = await exchange(read, priority: isSuspected(read) ? .probe : .reconcile),
+            let last = second.message as? LastBolusStatusV3Response,
+            last.cargo.count >= LastBolusStatusV3Response.props.size
+        else { return look }
+        for entry in entries {
+            if case .extended = entry.request.shape, let id = entry.bolusId {
+                // Without the later part's status nothing is settled, nor searched for this round: it may still run.
+                guard let status = extendedStatus else {
+                    look.keys.insert(entry.key)
+                    continue
+                }
+                // Running, as the pump says, while its own times allow; past them, "running" isn't believed,
+                // and the record or the user settles it.
+                if Self.extendedRunning(status, bolusId: id), extendedMayStillRun(entry) {
+                    look.add(entry.key, in: config.extendedPollInterval)
+                    continue
+                }
+            }
+            switch Self.pumpRecordsVerdict(
+                for: entry, current: current, last: last, notBefore: earliestRecordTime(for: entry),
+                acceptedAt: entry.pumpClockAtAcceptance, logRestarted: record.beforeHistoryRestart.contains(entry.key))
+            {
+            case .delivered(let units): await settle(entry.key, .deliveredFromHistory(units, pumpKey: pumpKey))
+            case .neverStarted: await settle(entry.key, .neverStarted(pumpKey: pumpKey))
+            case .running: look.add(entry.key, in: config.reconcileWhileDelivering)
+            case .undecided: break
+            }
+        }
+        return look
+    }
+
+    /// What `current` (CurrentBolusStatus) and `last` (LastBolusStatus C), read in that order, say of `entry`.
+    /// Pure, so each rule is tested alone.
+    ///
+    /// - Parameter notBefore: the earliest pump time `entry`'s record can carry (`earliestRecordTime`); a
+    ///   record older than it with the same ID is another bolus. Without it, no record settles `entry`.
+    /// - Parameter acceptedAt: the pump's clock when it granted `entry`'s permission. "Never started" needs the
+    ///   last record's bolus to be from before then: a later bolus's record, whatever its ID (one from another
+    ///   counter, say), says nothing about this one.
+    /// - Parameter logRestarted: the pump's log restarted after `entry`, which may mean the pump reset, and
+    ///   then neither its counter nor an old record with the same ID says anything about this bolus.
+    static func pumpRecordsVerdict(
+        for entry: RemoteBolusLedger.Entry, current: CurrentBolusStatusResponse, last: LastBolusStatusV3Response,
+        notBefore: UInt32?, acceptedAt: UInt32?, logRestarted: Bool
+    ) -> PumpRecordsVerdict {
+        guard let id = entry.bolusId else { return .undecided }
+        // Any status but "none" naming it may be it running, a status not on record (a pause) included.
+        if current.statusId != 0, current.bolusId == id { return .running }
+        guard !logRestarted, let notBefore else { return .undecided }
+        let recent = { (stamp: Int) in UInt32(truncatingIfNeeded: stamp) >= notBefore }
+        switch entry.request.shape {
+        case .now(let units):
+            if last.standardBolusStatus == .finished, last.standardBolusId == id, recent(last.standardBolusTimestamp),
+                abs(Double(last.standardBolusRequestedVolume) / 1000 - units) <= 0.01
+            {
+                return .delivered(Double(last.standardBolusDeliveredVolume) / 1000)
+            }
+            // Nothing running: status 0 exactly. Any other, on record or not, may be a bolus going on.
+            guard current.statusId == 0, last.standardBolusStatus == .finished, last.standardBolusId > 0,
+                precedes(last.standardBolusId, id), let acceptedAt,
+                UInt32(truncatingIfNeeded: last.standardBolusTimestamp) <= acceptedAt
+            else { return .undecided }
+            return .neverStarted
+        case .extended(let nowUnits, let laterUnits, _):
+            // Settled only once both halves name it finished: a later part still running, or a record of
+            // half of it, is no outcome.
+            guard LastBolusStatusV3Response.BolusStatus(rawValue: last.extendedBolusStatusId) == .finished,
+                last.extendedBolusId == id, recent(last.extendedBolusTimestamp),
+                abs(Double(last.extendedBolusRequestedVolume) / 1000 - laterUnits) <= 0.01
+            else { return .undecided }
+            var delivered = Double(last.extendedBolusDeliveredVolume) / 1000
+            if nowUnits > 0 {
+                guard last.standardBolusStatus == .finished, last.standardBolusId == id else { return .undecided }
+                delivered += Double(last.standardBolusDeliveredVolume) / 1000
+            }
+            return .delivered(delivered)
+        }
+    }
+
+    /// Whether an extended bolus could still be running by its own times: no later than its acceptance on the
+    /// pump's clock, its duration and the longest a bolus is followed. With either clock unknown, it may.
+    func extendedMayStillRun(_ entry: RemoteBolusLedger.Entry) -> Bool {
+        guard case .extended(_, _, let duration) = entry.request.shape else { return false }
+        guard let accepted = entry.pumpClockAtAcceptance, let now = anchor?.pumpTime(at: clock()) else { return true }
+        return Double(now) <= Double(accepted) + duration + config.deliveryTrackingLimit
+    }
+
+    /// Whether bolus ID `earlier` comes before `later` on the pump's 16-bit counter, wrapping: by less than
+    /// half the counter.
+    static func precedes(_ earlier: Int, _ later: Int) -> Bool {
+        let distance = (later - earlier) & 0xFFFF
+        return distance != 0 && distance < 0x8000
     }
 
     /// The unknown outcomes the pump's log may still be searched for: with a bolus ID from this pump, a
@@ -485,6 +642,9 @@ extension PumpSession {
     /// (`earliestRecordTime`), in the log the bolus was recorded in (not one restarted since), and with the
     /// request's amount when the record states one. A bolus ID and amount alone may be an older bolus's.
     func names(_ found: HistoryBolus, _ entry: RemoteBolusLedger.Entry) -> Bool {
+        // An extended bolus is two records in history, one per part, and neither is the bolus: it settles only
+        // from the pump's last-bolus record with both halves finished.
+        if case .extended = entry.request.shape { return false }
         guard !record.beforeHistoryRestart.contains(entry.key), let earliest = earliestRecordTime(for: entry),
             found.pumpTime >= earliest
         else { return false }

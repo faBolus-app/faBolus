@@ -75,6 +75,9 @@ public enum PumpGlucoseCaution: Sendable, Hashable {
     case autoFillOff
     /// The pump's CGM state wasn't read for this dose, so it can't be checked.
     case cgmStateNotRead
+    /// The pump never reports its CGM's state (a Mobi sends no home-screen mirror), so its reading can
+    /// never be checked and never corrects a dose by itself: the user types a BG to correct.
+    case cgmStateNotReported
 }
 
 public struct PumpBattery: Sendable, Hashable, Codable {
@@ -633,6 +636,8 @@ public struct PumpState: Sendable, Hashable, Codable {
     public func glucoseCaution(cgmStateReadSince: Date? = nil) -> PumpGlucoseCaution? {
         guard let reading = correctionReading ?? glucose, reading.source == .pump else { return nil }
         if let range = reading.value.outOfRange { return .outOfRange(range) }
+        // No read for the dose can bring a state this pump never sends.
+        guard capabilities.reportsCGMState else { return .cgmStateNotReported }
         guard let display = cgmDisplay, display.receivedAt >= (cgmStateReadSince ?? .distantPast) else {
             return .cgmStateNotRead
         }

@@ -12,3 +12,14 @@ import Foundation
 public func formatUnits(_ units: Double, fractionDigits: Int = 2) -> String {
     String(format: "%.\(fractionDigits)f U", units)
 }
+
+/// A duration in hours and minutes, as "2 h", "1 h 15 min" or "45 min", to the minute.
+public func formatDuration(_ seconds: TimeInterval) -> String {
+    let minutes = seconds.isFinite ? max(0, Int((seconds / 60).rounded())) : 0
+    let (h, m) = (minutes / 60, minutes % 60)
+    switch (h, m) {
+    case (0, _): return "\(m) min"
+    case (_, 0): return "\(h) h"
+    default: return "\(h) h \(m) min"
+    }
+}

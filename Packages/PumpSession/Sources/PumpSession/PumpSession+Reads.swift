@@ -344,6 +344,64 @@ extension PumpSession {
         return true
     }
 
+    /// Reads the pump's bolus in progress, an extended bolus's later part, its last bolus (both halves) and IOB
+    /// now, for the user to compare with an unknown outcome before they clear its block on a pump with no
+    /// screen. `nil` unless all answered on this connection, so a review never shows an older reading as just
+    /// read, nor misses a bolus still running.
+    ///
+    /// - Parameter readingExtended: an outcome under review is an extended bolus, whose later part only
+    ///   ExtendedBolusStatus names. A bolus all now can't be in a later part, so its review doesn't need that
+    ///   read (one a pump may refuse with op-77).
+    public func readForUnknownOutcomeReview(readingExtended: Bool = true) async -> PumpRecordsReview? {
+        guard state.link.isConnected, identityTrusted, connectionCapabilities?.lastBolusForm == .c else { return nil }
+        let asked = clock()
+        // What runs first, as the reconcile reads it: a bolus that ends between the reads is then in the record.
+        guard case .reply(let currentReply) = await exchange(CurrentBolusStatusRequest(), priority: .user),
+            let current = currentReply.message as? CurrentBolusStatusResponse,
+            current.cargo.count >= CurrentBolusStatusResponse.props.size
+        else { return nil }
+        // Any status but "none" names a bolus that may run, a status not on record included.
+        var running: Set<Int> = []
+        if current.statusId != 0 { running.insert(current.bolusId) }
+        if readingExtended {
+            guard case .reply(let extendedReply) = await exchange(ExtendedBolusStatusRequest(), priority: .user),
+                let extended = extendedReply.message as? ExtendedBolusStatusResponse,
+                extended.cargo.count >= ExtendedBolusStatusResponse.props.size
+            else { return nil }
+            if extended.bolusStatus != 0 { running.insert(extended.bolusId) }
+        }
+        guard case .reply(let lastReply) = await exchange(LastBolusStatusV3Request(), priority: .user),
+            let last = lastReply.message as? LastBolusStatusV3Response,
+            last.cargo.count >= LastBolusStatusV3Response.props.size,
+            case .reply = await exchange(ControlIQIOBRequest(), priority: .user),
+            let iob = state.insulinOnBoard, iob.receivedAt >= asked, iob.value.isFinite
+        else { return nil }
+        // The record's bolus as the readings took it from this reply, when it was a finished one; none when the
+        // pump has no finished bolus. A finished one the readings couldn't take (no pump-clock anchor yet) is no
+        // review: "none" would be false.
+        var lastBolus: DoseEntry?
+        if last.standardBolusStatus == .finished {
+            guard let taken = state.lastBolus, taken.receivedAt >= asked,
+                taken.value.syncIdentifier == "\(last.standardBolusId)"
+            else { return nil }
+            lastBolus = taken.value
+        }
+        // The extended half, taken from the reply itself; finished with no pump-clock anchor to date it, no review.
+        var lastExtended: DoseEntry?
+        if LastBolusStatusV3Response.BolusStatus(rawValue: last.extendedBolusStatusId) == .finished {
+            guard let anchor else { return nil }
+            let ended = anchor.date(forPumpTime: UInt32(truncatingIfNeeded: last.extendedBolusTimestamp))
+            lastExtended = DoseEntry(
+                startDate: ended.addingTimeInterval(-TimeInterval(last.extendedBolusDuration)), endDate: ended,
+                programmedUnits: Double(last.extendedBolusRequestedVolume) / 1000,
+                deliveredUnits: Double(last.extendedBolusDeliveredVolume) / 1000,
+                syncIdentifier: "\(last.extendedBolusId)")
+        }
+        return PumpRecordsReview(
+            lastBolus: lastBolus, lastExtendedBolus: lastExtended, insulinOnBoardUnits: iob.value,
+            runningBolusIds: running, readAt: clock())
+    }
+
     /// Reads the pump's CGM glucose now, ahead of the routine schedule.
     public func refreshGlucose() async {
         guard state.link.isConnected else { return }
@@ -364,7 +422,9 @@ extension PumpSession {
     // MARK: - The tick
 
     var tickInterval: TimeInterval {
-        tracked != nil || page != nil || delivery != nil ? config.busyTick : config.idleTick
+        // An extended bolus's later part, polled every half minute for up to hours, doesn't need the busy pace.
+        let following = tracked.map { $0.extended?.laterOnly != true } ?? false
+        return following || page != nil || delivery != nil ? config.busyTick : config.idleTick
     }
 
     /// Does whatever has come due by the clock: routine reads, a delivering bolus's status, a history page

@@ -50,8 +50,8 @@ public struct PumpWording: Sendable, Hashable {
         pick(
             "The last bolus's outcome isn't confirmed yet. Bolusing resumes once the app reads it from the pump's "
                 + "history, or once you check the pump and confirm.",
-            phone: "The last bolus's outcome isn't confirmed yet. Bolusing resumes once the app reads it from the "
-                + "pump.")
+            phone: "The last bolus's outcome isn't confirmed yet. Bolusing resumes once faBolus reads it from the "
+                + "pump, or once you review the pump's last bolus in faBolus and clear it.")
     }
 
     /// The ledger can't be read.
@@ -115,7 +115,7 @@ public struct PumpWording: Sendable, Hashable {
     }
 
     /// The button that confirms an unknown outcome was checked.
-    public var checkedThePump: String { pick("I checked the pump", phone: "I checked the last bolus") }
+    public var checkedThePump: String { pick("I checked the pump", phone: "Review the last bolus") }
 
     /// Its confirmation, for one bolus.
     public var checkedThisBolusQuestion: String {
@@ -132,7 +132,16 @@ public struct PumpWording: Sendable, Hashable {
     }
 
     /// The confirmation's yes.
-    public var yesCheckedThePump: String { pick("Yes, I checked the pump", phone: "Yes, I checked") }
+    public var yesCheckedThePump: String { pick("Yes, I checked the pump", phone: "Clear and allow bolusing") }
+
+    /// Clearing an unknown outcome in the app, for a pump with no screen: what the user is asked to look at
+    /// before they clear it. `nil` for a pump with its own screen, which is checked there.
+    public var clearInAppExplanation: String? {
+        guard !ownScreen else { return nil }
+        return "faBolus couldn't tell from the pump whether this bolus went in. Compare it with the pump's last "
+            + "bolus and active insulin below, read just now. Clearing lets you bolus again; the outcome stays "
+            + "unknown until the pump's records settle it."
+    }
 
     /// Forgetting the pump doesn't settle an unknown outcome.
     public var unknownOutcomeOutlivesForgetting: String {

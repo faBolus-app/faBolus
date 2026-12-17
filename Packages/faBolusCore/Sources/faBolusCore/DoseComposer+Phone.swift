@@ -34,11 +34,17 @@ public struct PhoneDoseEntry: Sendable, Equatable {
     public var id: String
     public var amount: Amount
     public var answers: PhoneDoseAnswers
+    /// Spread the food's insulin as an extended bolus, chosen at review on a pump that offers one. `nil`: all
+    /// of it now.
+    public var extended: ExtendedBolus.Choice?
 
-    public init(id: String, amount: Amount, answers: PhoneDoseAnswers = .init()) {
+    public init(
+        id: String, amount: Amount, answers: PhoneDoseAnswers = .init(), extended: ExtendedBolus.Choice? = nil
+    ) {
         self.id = id
         self.amount = amount
         self.answers = answers
+        self.extended = extended
     }
 }
 
@@ -378,11 +384,6 @@ extension DoseComposer {
                 }
             }
         }
-        let request = DoseRequest(
-            id: entry.id, origin: .phone, shape: .now(units: units),
-            // With carbs off no carb amount goes with the bolus, as in Tandem's apps.
-            carbsGrams: calculator.flatMap { $0.food.isInsulin ? nil : $0.food.carbsGrams }, bgMgdl: correction,
-            foodInsulinUnits: calculator.flatMap { $0.food.isInsulin ? $0.food.amount : nil })
         let carbUnits = calculator.flatMap {
             $0.inputs.carbPart(of: units, food: $0.food, glucoseMgdl: correction)
         }
@@ -395,12 +396,122 @@ extension DoseComposer {
                 }
             }
         }
+        // What an extended bolus may spread: the food's insulin only, never a correction. Units the user dialed
+        // with no calculator are all food, as they go to the pump. With the calculator, its food share: the dose
+        // less its correction when the dose is its own, else at most what the calculator gives the food (a dose
+        // edited up adds the user's own insulin, which goes now), and none for a correction alone.
+        let extendable: Double =
+            if let calculator {
+                calculator.food.amount > 0
+                    ? min(
+                        units,
+                        foodUnits ?? calculator.inputs.calculate(calculator.food, glucoseMgdl: correction)?.fromCarbs
+                            ?? 0) : 0
+            } else {
+                units
+            }
+        let shape: DoseRequest.Shape
+        if let choice = entry.extended {
+            switch extendedShape(choice, units: units, foodUnits: extendable, context: context) {
+            case .success(let extended): shape = extended
+            case .failure(let refusal): return .refused(.extendedBolus(refusal))
+            }
+        } else {
+            shape = .now(units: units)
+        }
+        let request = DoseRequest(
+            id: entry.id, origin: .phone, shape: shape,
+            // With carbs off no carb amount goes with the bolus, as in Tandem's apps.
+            carbsGrams: calculator.flatMap { $0.food.isInsulin ? nil : $0.food.carbsGrams }, bgMgdl: correction,
+            foodInsulinUnits: calculator.flatMap { $0.food.isInsulin ? $0.food.amount : nil })
         return .deliver(
             ComposedDose(
                 request: request, calculatorIOBUnits: calculator?.inputs.calculatorInsulinOnBoardUnits,
                 correctionGlucoseMgdl: correction,
                 calculatorCarbUnits: carbUnits,
                 usedIncludedStaleGlucose: calculator?.usedStale ?? false,
-                notices: notices, calculatorFoodUnits: foodUnits))
+                notices: notices, calculatorFoodUnits: foodUnits, extendableFoodUnits: extendable))
+    }
+
+    /// The extended shape for `choice`, behind the same access and capability checks as any bolus plus the
+    /// pump's offer of an extended one. `foodUnits` is the food's insulin it may spread; the rest goes now.
+    static func extendedShape(
+        _ choice: ExtendedBolus.Choice, units: Double, foodUnits: Double, context: DoseContext
+    ) -> Result<DoseRequest.Shape, ExtendedBolus.Refusal> {
+        let caps = context.pump.capabilities
+        guard AccessPolicy.evaluate(.deliverExtendedBolus, surface: .phoneUI, context: context.access).allowed,
+            GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: caps)
+        else { return .failure(.notOffered) }
+        return ExtendedBolus.plan(
+            totalUnits: units, foodUnits: foodUnits, choice: choice, step: caps.bolusStepUnits,
+            controlIQEnabled: context.pump.controlIQ?.value.isEnabled
+        ).map { .extended(nowUnits: $0.nowUnits, laterUnits: $0.laterUnits, duration: $0.duration) }
+    }
+
+    /// What an extended bolus may be for a dose the phone composed: `nil` when none is offered (the pump
+    /// doesn't take one, or the food's insulin is too little to spread). The review asks it what to show.
+    public static func extendedOffer(for dose: ComposedDose, context: DoseContext) -> ExtendedOffer? {
+        guard case .phone = dose.request.origin else { return nil }
+        let total = dose.request.totalUnits
+        // The food's insulin the composer found spreadable; a dose it didn't size for this (a remote's) has none.
+        let food = min(dose.extendableFoodUnits ?? 0, total)
+        let caps = context.pump.capabilities
+        guard AccessPolicy.evaluate(.deliverExtendedBolus, surface: .phoneUI, context: context.access).allowed,
+            GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: caps),
+            ExtendedBolus.isOffered(foodUnits: food)
+        else { return nil }
+        return ExtendedOffer(
+            totalUnits: total, foodUnits: food, step: caps.bolusStepUnits,
+            controlIQEnabled: context.pump.controlIQ?.value.isEnabled)
+    }
+}
+
+/// The extended bolus the review may offer for one dose: the choices that give a split the pump takes.
+public struct ExtendedOffer: Sendable, Hashable {
+    public let totalUnits: Double
+    public let foodUnits: Double
+    public let step: Double
+    public let controlIQEnabled: Bool?
+
+    /// The longest duration the pump's Control-IQ state allows.
+    public var longestDuration: TimeInterval { ExtendedBolus.longestDuration(controlIQEnabled: controlIQEnabled) }
+
+    /// The now shares that fit at `duration`.
+    public func nowPercents(duration: TimeInterval) -> [Int] {
+        ExtendedBolus.nowPercentOptions(
+            totalUnits: totalUnits, foodUnits: foodUnits, duration: duration, step: step,
+            controlIQEnabled: controlIQEnabled)
+    }
+
+    /// The durations that fit at `nowPercent`.
+    public func durations(nowPercent: Int) -> [TimeInterval] {
+        guard
+            let split = ExtendedBolus.split(
+                totalUnits: totalUnits, foodUnits: foodUnits,
+                choice: .init(nowPercent: nowPercent, duration: ExtendedBolus.minimumDuration), step: step)
+        else { return [] }
+        return ExtendedBolus.durationOptions(laterUnits: split.laterUnits, controlIQEnabled: controlIQEnabled)
+    }
+
+    /// The split `choice` gives, when the pump takes it.
+    public func split(_ choice: ExtendedBolus.Choice) -> ExtendedBolus.Split? {
+        try? ExtendedBolus.plan(
+            totalUnits: totalUnits, foodUnits: foodUnits, choice: choice, step: step, controlIQEnabled: controlIQEnabled
+        ).get()
+    }
+
+    /// The choice to start from: Tandem's half now over 2 hours when it fits, else the nearest that does.
+    public var initialChoice: ExtendedBolus.Choice? {
+        let preferred = ExtendedBolus.Choice.initial
+        if split(preferred) != nil { return preferred }
+        for percent in [50, 40, 60, 30, 70, 20, 80, 10, 90, 0] {
+            let durations = durations(nowPercent: percent)
+            guard !durations.isEmpty else { continue }
+            let nearest = durations.min { abs($0 - preferred.duration) < abs($1 - preferred.duration) }
+            if let nearest, split(.init(nowPercent: percent, duration: nearest)) != nil {
+                return .init(nowPercent: percent, duration: nearest)
+            }
+        }
+        return nil
     }
 }
