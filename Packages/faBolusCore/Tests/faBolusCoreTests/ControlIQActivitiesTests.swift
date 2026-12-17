@@ -73,8 +73,10 @@ import Testing
 
     /// The words say what the pump's next read shows, not what was asked.
     @Test func theWordsFollowTheRead() {
-        func said(_ a: ControlIQSwitch, _ on: Bool, _ outcome: PumpWriteOutcome, _ after: ControlIQActivity?,
-                  before: ControlIQActivity? = .normal) -> String {
+        func said(
+            _ a: ControlIQSwitch, _ on: Bool, _ outcome: PumpWriteOutcome, _ after: ControlIQActivity?,
+            before: ControlIQActivity? = .normal
+        ) -> String {
             let status = after.map { ControlIQStatus(isEnabled: true, activity: $0) }
             return ControlIQActivityCopy.result(
                 a, on: on, change: ControlIQActivityChange(outcome: outcome, after: status), before: before)
@@ -89,8 +91,9 @@ import Testing
 
     @Test func scheduleWordsFollowTheRead() {
         let asked = schedule(true, 0x7F, 1320, 420)
-        #expect(SleepScheduleCopy.result(slot: 0, asked: asked, save: .init(outcome: .accepted, after: asked))
-            == "Schedule 1 saved.")
+        #expect(
+            SleepScheduleCopy.result(slot: 0, asked: asked, save: .init(outcome: .accepted, after: asked))
+                == "Schedule 1 saved.")
         // A slot turned off is off whatever times the pump keeps.
         #expect(
             SleepScheduleCopy.result(
