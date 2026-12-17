@@ -1140,6 +1140,37 @@ more.
   off, while its Sleep runs, with ControlIQInfo read after each; Sleep turned off by hand inside a scheduled
   night, and ControlIQInfo read over the next minutes; Exercise and Sleep started with insulin stopped.
 
+## 74. Exercise and Sleep following an iPhone Focus on a Mobi
+
+- **The guess:** the writes are section 73's SetModes, sent with no tap: the faBolus Focus filter's "Control-IQ
+  Sleep" or "Control-IQ Exercise" switch asks for one while its Focus is on. Tandem's Mobi app has nothing like
+  it, so no record shows a Mobi taking SetModes this way, and none shows how the pump treats a Focus-started
+  activity beside its own sleep schedule. faBolus sends only what the Actions switch would send, after the same
+  checks (connected, Control-IQ on, a CGM session active, no malfunction, the phone not read-only).
+- **A schedule ending it:** whether the pump ends a Sleep faBolus started when one of its sleep schedules reaches
+  its end time isn't known. The started notice says it may when a schedule is on. If the pump reports Sleep off
+  after that, faBolus counts it as ended elsewhere: it doesn't start it again, and doesn't send a stop when the
+  Focus ends.
+- **One activity ending the other:** a Focus asking for both gets Sleep. Moving from a Focus that started
+  Exercise to one that asks for Sleep stops Exercise first, then starts Sleep, so whether starting one ends the
+  other (section 73) doesn't matter here.
+- **Which Focus is on:** iOS runs the filter in the app's process as the Focus turns on and off. A process that
+  starts in the background reads the filter back before sending a start saved by an earlier one; if iOS doesn't
+  answer, that start waits until it does, or until the filter runs again. A start still waiting when the Focus
+  ends is dropped and said so; a stop waits for the pump like a start.
+- **Settled by the pump's report:** a write is counted only when a ControlIQInfo read after it shows the
+  activity. A write the pump didn't answer, or took while the next read disagrees, is sent once more after a
+  read says it didn't take, then given up and said so. A start out when the Focus ends is stopped if it took.
+- **Where:** `ControlIQFocus.swift` in faBolusCore; `AppModel+ControlIQFocus.swift` and `NightFocus.swift` in
+  PhoneApp; `NightFocusFilter` in the app target; `PumpSession.logFocusActivity`; the alerts' `controlIQFocus`
+  notice.
+- **Risk:** a Sleep or Exercise the user didn't expect, from a Focus they set up: every start and stop is a notice
+  and a logbook entry, the Actions tab says what faBolus started or waits to send, and the user can stop it there
+  or turn the filter's switch off. A stop that can't be sent leaves the activity running until the user stops it.
+- **Verify:** Mobi bench: a Focus starting Sleep and ending it; a Focus starting Sleep while a sleep schedule runs
+  and past the schedule's end; a Focus ending while the pump is out of range, then the pump coming back; Exercise
+  from one Focus, then Sleep from another.
+
 ## 78. A history page read while a bolus is followed, before the pump has answered one
 
 - **The guess:** every pump faBolus pairs with answers HistoryLogRequest, so a search settling a bolus may send
