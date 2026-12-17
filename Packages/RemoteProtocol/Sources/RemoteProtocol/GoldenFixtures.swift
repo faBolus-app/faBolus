@@ -111,8 +111,8 @@ public enum GoldenFixtures {
             extended: ExtendedPart(laterMilliunits: 2000, durationSeconds: 7200)),
         extendedOffer: ExtendedBolusOffer(longestSeconds: 7200, stepMilliunits: 50), noPumpScreen: true)
 
-    /// A bolus all now running beside an extended bolus's later part, with a bolus allowed meanwhile: what the
-    /// phone sends once it boluses during a later part.
+    /// A bolus all now running beside an extended bolus's later part, which blocks another until it ends: what the
+    /// phone sends when a pump that allows it boluses during a later part.
     public static let statusLaterPartBeside = StatusPayload(
         sentAt: now, configRevision: config.revision, pumpLink: .connected, bolusBlock: .bolusInProgress,
         activeBolus: ActiveBolus(requestedMilliunits: 1000, deliveredMilliunits: 250, startedAt: now - 20),

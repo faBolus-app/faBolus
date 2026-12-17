@@ -14,6 +14,9 @@ public enum LegacyV1 {
 
     /// The old app's cancel.
     public static let cancelKind = "cancelBolus"
+    /// The request ID given to an old app's cancel that names none. Every such cancel shares it, so it never
+    /// marks a repeat.
+    public static let unnamedCancelId = "v1"
 
     public struct Message: Sendable, Hashable {
         public var kind: String

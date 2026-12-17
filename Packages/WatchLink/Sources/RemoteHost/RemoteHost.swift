@@ -124,6 +124,10 @@ public actor RemoteHost {
     private var clears: [(requestId: String, payload: ClearUnknownResultPayload)] = []
     private var clearing: Set<String> = []
     private var cancelling = false
+    /// Cancels already acted on, by request ID. A second copy of one (the link delivered it twice) is dropped:
+    /// with two boluses running it would otherwise stop the one the first copy left running, unasked. A second
+    /// press is a new request ID and goes through.
+    private var handledCancels: [String] = []
     /// A cancel arrived while one was with the session: it runs again once that one returns, because the
     /// first may have found nothing to stop before a delivery started.
     private var cancelAgain = false
@@ -251,6 +255,11 @@ public actor RemoteHost {
             composing.insert(p.requestId)
             Task { await self.bolus(p) }
         case .cancel(let p):
+            if p.requestId != LegacyV1.unnamedCancelId {
+                if handledCancels.contains(p.requestId) { return }
+                handledCancels.append(p.requestId)
+                if handledCancels.count > Self.maxCancelledRequests { handledCancels.removeFirst() }
+            }
             // Never gated. A bolus still being composed is stopped here; one with the session is the
             // session's to stop; one that hasn't arrived yet is refused when it does.
             cancelledBeforeStart.formUnion(composing)

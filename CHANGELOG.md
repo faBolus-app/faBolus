@@ -25,7 +25,9 @@ experimental and demonstration use.
 - The watch and the Live Activity bolus a pump with no screen of its own too, once the build delivers to one.
   On the watch, its CGM reading says it doesn't correct and the dose is carbs only; an extended bolus can be
   chosen and its split is shown for a second look before it goes, and the phone refuses any other split; an
-  extended bolus shows as going, with its Cancel, all through its later part; and a bolus whose outcome is
+  extended bolus shows as going, with its Cancel, all through its later part, during which the watch may bolus
+  again as the phone may (its Cancel then stops that bolus first, the next one the later part) but isn't offered
+  a second extended bolus; and a bolus whose outcome is
   unknown can be reviewed on the watch beside the pump's last bolus and active insulin read just then, and
   cleared there, by the same two-minute rule as on the phone. The phone's words to the watch name faBolus,
   never the pump's screen, for such a pump.

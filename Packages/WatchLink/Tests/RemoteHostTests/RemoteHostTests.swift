@@ -222,10 +222,37 @@ import faBolusCore
         await rig.services.set(cancelDelay: .milliseconds(200))
         await rig.start()
         await rig.receive(fixture: "cancel")
-        await rig.receive(fixture: "cancel")
+        // A second press: its own request ID.
+        await rig.receive(.cancel(CancelPayload(requestId: "cancel-2", bolusRequestId: nil)))
         try? await Task.sleep(for: .milliseconds(600))
         await rig.settle()
         #expect(await rig.services.cancels == 2)
+    }
+
+    /// A second copy of the same cancel, during it or after, is the link's repeat, not a press: it's dropped, so
+    /// with two boluses running it never stops the one the first left running. The old app's cancels that name
+    /// no request all share one ID and are each acted on.
+    @Test func aRepeatedCopyOfACancelIsDropped() async {
+        let rig = HostRig()
+        await rig.services.set(cancelDelay: .milliseconds(100))
+        await rig.start()
+        await rig.receive(fixture: "cancel")
+        await rig.receive(fixture: "cancel")
+        try? await Task.sleep(for: .milliseconds(300))
+        await rig.settle()
+        await rig.receive(fixture: "cancel")
+        try? await Task.sleep(for: .milliseconds(300))
+        await rig.settle()
+        #expect(await rig.services.cancels == 1)
+
+        let legacy = HostRig()
+        await legacy.start()
+        for _ in 0..<2 {
+            await legacy.receive(.cancel(CancelPayload(requestId: LegacyV1.unnamedCancelId, bolusRequestId: nil)))
+            try? await Task.sleep(for: .milliseconds(50))
+            await legacy.settle()
+        }
+        #expect(await legacy.services.cancels == 2)
     }
 
     /// A request refused before the ledger is recorded there, so after a relaunch, with a ledger read back
