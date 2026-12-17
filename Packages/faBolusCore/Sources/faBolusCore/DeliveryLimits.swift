@@ -163,8 +163,4 @@ public enum DeliveryLimitsCopy {
     public static let unconfirmed =
         "The pump didn't answer. faBolus read the limits again: what shows is what the pump has."
     public static let notSent = "Nothing was sent to the pump."
-
-    public static let discardQuestion = "Discard your changes to the limits?"
-    public static let discard = "Discard"
-    public static let keepEditing = "Keep editing"
 }

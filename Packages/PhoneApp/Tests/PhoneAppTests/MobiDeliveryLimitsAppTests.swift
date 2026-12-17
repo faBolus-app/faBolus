@@ -51,7 +51,7 @@ import faBolusCore
         let (phone, model) = await connected(.mobi())
         let result = await save(phone, model, DeliveryLimitsChange(basalLimitMilliunits: 1_500))
         let words = DeliveryLimitsCopy.refusal(.basalLimitBelowProfiles(highestMilliunits: 1_800))
-        #expect(result == DeliveryLimitsResult(succeeded: false, message: words ?? ""))
+        #expect(result == DeliveryLimitsResult(succeeded: false, message: words ?? "", sent: false))
         #expect(phone.mock.pump.arrivals(of: SetMaxBasalLimitRequest.self).isEmpty)
         #expect(await phone.until(model) { model.highestProfileBasalMilliunits == 1_800 })
     }
@@ -80,6 +80,7 @@ import faBolusCore
         #expect(words(lost) == DeliveryLimitsCopy.unconfirmed)
         #expect(words(DeliveryLimitsWrite(maxBolus: .refused)) == DeliveryLimitsCopy.notSaved)
         #expect(words(DeliveryLimitsWrite(basalLimit: .notSent)) == DeliveryLimitsCopy.notSent)
+        #expect(!AppModel.deliveryLimitsResult(DeliveryLimitsWrite(basalLimit: .notSent)).sent)
     }
 
     @Test func aTslimIsOfferedNone() async {

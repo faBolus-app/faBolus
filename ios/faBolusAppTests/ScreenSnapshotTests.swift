@@ -568,7 +568,7 @@ import faBolusCore
         check(
             "mobi-settings", NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now)) },
             height: 1150)
-        // With the app: the profiles, the alerts and reminders and the sleep schedules open from here.
+        // With the app: the profiles, the limits, the alerts and reminders and the sleep schedules open from here.
         check(
             "mobi-settings-editable",
             NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now), model: model) },
@@ -701,6 +701,25 @@ import faBolusCore
         check(
             "mobi-cgm-fall-alert", NavigationStack { CGMRateAlertView(model: model, kind: .fall, readSince: since) })
         check("mobi-cgm-out-of-range-alert", NavigationStack { CGMOutOfRangeAlertView(model: model, readSince: since) })
+    }
+
+    /// The delivery limits: the max bolus and basal limit as the pump reports them, and the profiles' highest basal
+    /// below which the limit can't go.
+    @Test func mobiDeliveryLimits() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+            mock.pump.maxBolusSettingMilliunits = 12_000
+            mock.pump.basalLimitMilliunits = 2_750
+            mock.pump.profiles = [
+                ScriptedProfile(),
+                ScriptedProfile(
+                    id: 2, name: "Weekend",
+                    segments: [ScriptedProfile.Segment(startMinute: 0, basalMilliunitsPerHour: 1_350)])
+            ]
+        }
+        Task { await model.watchProfiles(true) }
+        await mock.run(model, for: 10)
+        check("mobi-delivery-limits", NavigationStack { DeliveryLimitsView(model: model) })
     }
 
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.
