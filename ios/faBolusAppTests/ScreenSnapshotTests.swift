@@ -722,6 +722,26 @@ import faBolusCore
         check("mobi-delivery-limits", NavigationStack { DeliveryLimitsView(model: model) })
     }
 
+    /// Control-IQ's settings as the pump reports them: on, with the weight (kilograms beside it) and total daily
+    /// insulin; and off, the values hidden until it is turned on.
+    @Test func mobiControlIQSettings() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+            mock.pump.controlIQEnabled = true
+            mock.pump.controlIQWeight = 154
+            mock.pump.controlIQTotalDailyInsulin = 42
+        }
+        Task { await model.watchProfiles(true) }
+        await mock.run(model, for: 10)
+        check("mobi-control-iq", NavigationStack { ControlIQSettingsView(model: model) })
+        let off = await SnapshotFixture.model(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+            mock.pump.controlIQWeight = 154
+            mock.pump.controlIQTotalDailyInsulin = 42
+        }
+        check("mobi-control-iq-off", NavigationStack { ControlIQSettingsView(model: off) })
+    }
+
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.
     @Test func mobiMalfunction() async {
         let model = await SnapshotFixture.model(profile: .mobi()) { mock in

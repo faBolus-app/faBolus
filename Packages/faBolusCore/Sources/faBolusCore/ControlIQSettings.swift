@@ -217,11 +217,15 @@ public enum ControlIQSettingsCopy {
     /// Each reason the pump gave, in a sentence.
     public static func pumpRefused(_ reasons: ControlIQPumpRefusal) -> String {
         var parts: [String] = []
-        if reasons.contains(.basalRateMissing) { parts.append("a time segment of the active profile has no basal rate") }
+        if reasons.contains(.basalRateMissing) {
+            parts.append("a time segment of the active profile has no basal rate")
+        }
         if reasons.contains(.carbRatioMissing) { parts.append("a time segment has no carb ratio") }
         if reasons.contains(.targetMissing) { parts.append("a time segment has no target") }
         if reasons.contains(.correctionFactorMissing) { parts.append("a time segment has no correction factor") }
-        if reasons.contains(.bolusEntryType) { parts.append("the active profile's bolus entry setting doesn't suit it") }
+        if reasons.contains(.bolusEntryType) {
+            parts.append("the active profile's bolus entry setting doesn't suit it")
+        }
         if reasons.contains(.weightMissing) { parts.append("no weight is set") }
         if reasons.contains(.totalDailyInsulinMissing) { parts.append("no total daily insulin is set") }
         if reasons.contains(.tempRateActive) { parts.append("a temp rate is running") }
