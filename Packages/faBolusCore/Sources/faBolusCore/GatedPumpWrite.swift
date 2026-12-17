@@ -33,6 +33,9 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     // segment added, changed or deleted, a profile's bolus settings. Editing the active profile's basal changes
     // delivery at once. Activating a profile is kept apart: it changes delivery whatever the profile holds.
     case editProfiles, activateProfile
+    // The pump's own alerts, reminders, sounds and snooze set from the phone: one case for all of them, as they
+    // carry the same risk. None changes delivery but Auto-Off, which only stops it.
+    case editPumpAlerts
 
     /// The gate an action goes through.
     public enum Gate: String, Sendable, CaseIterable {
@@ -49,7 +52,8 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .cancelBolus, .dismissNotification, .acknowledgeMalfunction, .unpairOnPump, .suspendInsulin:
             return .alwaysAllowed
         case .findMyPump, .setPumpClock, .manageCGMSession, .resumeInsulin, .cartridgeAndFill, .setTempBasal,
-            .stopTempBasal, .setControlIQActivity, .editSleepSchedule, .editProfiles, .activateProfile:
+            .stopTempBasal, .setControlIQActivity, .editSleepSchedule, .editProfiles, .activateProfile,
+            .editPumpAlerts:
             return .pumpManagement
         }
     }
@@ -60,7 +64,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .deliverBolus, .deliverExtendedBolus, .cancelBolus, .dismissNotification: return false
         case .acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession, .suspendInsulin,
             .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal, .setControlIQActivity,
-            .editSleepSchedule, .editProfiles, .activateProfile:
+            .editSleepSchedule, .editProfiles, .activateProfile, .editPumpAlerts:
             return true
         }
     }
@@ -84,6 +88,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .setControlIQActivity: return caps.managementActions.contains(.controlIQActivity)
         case .editSleepSchedule: return caps.managementActions.contains(.sleepSchedule)
         case .editProfiles, .activateProfile: return caps.managementActions.contains(.profiles)
+        case .editPumpAlerts: return caps.managementActions.contains(.pumpAlerts)
         }
     }
 }

@@ -1,0 +1,163 @@
+import Foundation
+import PumpScript
+import TandemMessages
+import Testing
+
+@testable import PumpSession
+@testable import faBolusCore
+
+/// The pump's alerts and reminders set from the phone, on a pump with no screen, as Tandem's Mobi app's Alerts &
+/// Sounds screens set them: its bytes, its order and its masks, the pump's answer deciding how it went, and the
+/// setting read again after each write. A t:slim is sent none.
+@MainActor
+@Suite struct MobiPumpAlertsTests {
+    func heldRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in }) async
+        -> Rig
+    {
+        let rig = Rig(
+            model: model,
+            configure: {
+                if model == .tslim { $0.unsupportedReads = [] }
+                configure($0)
+            })
+        await rig.startHeld()
+        return rig
+    }
+
+    func alarms(_ rig: Rig, low: Int, autoOff: Bool, hours: Int) async -> PumpAlarmsSave? {
+        guard let change = PumpAlarmsChange(lowInsulinUnits: low, autoOffEnabled: autoOff, autoOffHours: hours) else {
+            return nil
+        }
+        let session = rig.session
+        return await rig.run(upTo: 30) { await session.savePumpAlarms(change) }
+    }
+
+    func reminders(_ rig: Rig) async -> PumpReminders? {
+        let session = rig.session
+        await session.readPumpAlerts()
+        await rig.settle()
+        return await session.state.reminders?.value
+    }
+
+    /// Low insulin goes first (one byte), then Auto-Off in hours with both fields marked, and the settings are read
+    /// back so the screen shows what the pump holds.
+    @Test func lowInsulinThenAutoOffAndTheSettingsAreReadBack() async {
+        let rig = await heldRig()
+        let before = rig.pump.arrivals(of: PumpSettingsRequest.self).count
+        let result = await alarms(rig, low: 30, autoOff: true, hours: 8)
+        #expect(result == PumpAlarmsSave(lowInsulin: .accepted, autoOff: .accepted))
+        #expect(rig.pump.arrivals(of: SetLowInsulinAlertRequest.self).map(\.cargo) == [[30]])
+        #expect(rig.pump.arrivals(of: SetAutoOffAlertRequest.self).map(\.cargo) == [[1, 8, 0, 3]])
+        await rig.settle()
+        #expect(rig.pump.arrivals(of: PumpSettingsRequest.self).count > before)
+        let settings = await rig.session.state.pumpSettings?.value
+        #expect(settings == PumpUserSettings(lowInsulinThresholdUnits: 30, autoOffEnabled: true, autoOffHours: 8))
+    }
+
+    /// Auto-Off isn't sent once the pump refuses the low-insulin level, as Tandem's Mobi app stops there.
+    @Test func aRefusedLowInsulinLevelSendsNoAutoOff() async {
+        let rig = await heldRig { $0.alertWriteStatus = 1 }
+        let result = await alarms(rig, low: 30, autoOff: true, hours: 8)
+        #expect(result == PumpAlarmsSave(lowInsulin: .refused, autoOff: .notSent))
+        #expect(rig.pump.arrivals(of: SetAutoOffAlertRequest.self).isEmpty)
+        #expect(rig.pump.lowInsulinAlertUnits == 20)
+    }
+
+    /// The low and high reminders send their type (1 low, 0 high), the level and the minutes, with the mask of what
+    /// changed; the reminders are read back, as the pump holds them.
+    @Test func aGlucoseReminderIsSentAndReadBack() async {
+        let rig = await heldRig()
+        let current = await reminders(rig)
+        #expect(current?.lowGlucoseMgdl == 80)
+        guard
+            let change = PumpGlucoseReminderChange(
+                kind: .low, enabled: true, thresholdMgdl: 90, minutes: 15, current: current)
+        else {
+            Issue.record("no change")
+            return
+        }
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.saveGlucoseReminder(change) } == .accepted)
+        #expect(rig.pump.arrivals(of: SetBgReminderRequest.self).map(\.cargo) == [[1, 1, 90, 0, 15, 0, 0, 0, 7]])
+        await rig.settle()
+        let read = await rig.session.state.reminders?.value
+        #expect(read?.lowGlucoseMgdl == 90 && read?.lowGlucose.enabled == true && read?.lowGlucose.frequency == 15)
+    }
+
+    /// The after-bolus reminder sends type 2, no level, and mask 5, as Tandem's Mobi app does.
+    @Test func theAfterBolusReminderSendsNoLevel() async {
+        let rig = await heldRig()
+        let current = await reminders(rig)
+        guard
+            let change = PumpGlucoseReminderChange(
+                kind: .afterBolus, enabled: true, thresholdMgdl: nil, minutes: 120, current: current)
+        else {
+            Issue.record("no change")
+            return
+        }
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.saveGlucoseReminder(change) } == .accepted)
+        #expect(rig.pump.arrivals(of: SetBgReminderRequest.self).map(\.cargo) == [[2, 1, 0, 0, 120, 0, 0, 0, 5]])
+    }
+
+    /// A meal-bolus reminder's window runs past midnight: the end is the start plus its length, wrapped.
+    @Test func aMealReminderIsSentWithItsWindowAndDays() async {
+        let rig = await heldRig()
+        guard
+            let change = PumpMealReminderChange(
+                index: 2, enabled: true, startMinute: 23 * 60, minutes: 90, days: 0x1F, current: nil)
+        else {
+            Issue.record("no change")
+            return
+        }
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.saveMealReminder(change) } == .accepted)
+        // 1380 = 0x0564 and 30 = 0x001E: 11 PM until 12:30 AM, Monday to Friday, every field marked.
+        #expect(
+            rig.pump.arrivals(of: SetMissedMealBolusReminderRequest.self).map(\.cargo) == [
+                [2, 1, 0x64, 0x05, 30, 0, 0x1F, 0x0F]
+            ])
+        await rig.settle()
+        let read = await rig.session.state.reminders?.value
+        #expect(read?.mealBolus[2].mealWindow?.startMinute == 23 * 60)
+        #expect(read?.mealBolus[2].mealWindow?.minutes == 90)
+    }
+
+    /// The site change reminder sends its days and its time of day as four bytes, every field marked.
+    @Test func theSiteReminderIsSentAndReadBack() async {
+        let rig = await heldRig()
+        guard let change = PumpSiteReminderChange(enabled: true, days: 2, minuteOfDay: 19 * 60 + 30) else {
+            Issue.record("no change")
+            return
+        }
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.saveSiteReminder(change) } == .accepted)
+        // 1170 = 0x0492.
+        #expect(rig.pump.arrivals(of: SetSiteChangeReminderRequest.self).map(\.cargo) == [[1, 2, 0x92, 0x04, 0, 0, 7]])
+        await rig.settle()
+        let read = await rig.session.state.reminders?.value
+        #expect(read?.siteChangeDays == 2 && read?.siteChange.enabled == true && read?.siteChange.frequency == 1170)
+    }
+
+    @Test func aRefusedReminderIsRefused() async {
+        let rig = await heldRig { $0.alertWriteStatus = 1 }
+        guard let change = PumpSiteReminderChange(enabled: true, days: 2, minuteOfDay: 600) else { return }
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.saveSiteReminder(change) } == .refused)
+        #expect(rig.pump.siteChangeDays == 3)
+    }
+
+    /// A t:slim's alerts and reminders are on its own screen: faBolus sends it none, and reads none.
+    @Test func aTslimIsSentNone() async {
+        let rig = await heldRig(.tslim)
+        #expect(await alarms(rig, low: 30, autoOff: true, hours: 8) == .notSent)
+        let session = rig.session
+        if let change = PumpSiteReminderChange(enabled: true, days: 2, minuteOfDay: 600) {
+            #expect(await rig.run(upTo: 30) { await session.saveSiteReminder(change) } == .notSent)
+        }
+        #expect(await reminders(rig) == nil)
+        #expect(rig.pump.arrivals(of: SetLowInsulinAlertRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: SetSiteChangeReminderRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: RemindersRequest.self).isEmpty)
+    }
+}
