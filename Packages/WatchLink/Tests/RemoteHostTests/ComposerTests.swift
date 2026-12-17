@@ -108,14 +108,17 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
         ComposerPump.$under.withValue(pump) {
             var p = connected
             p.glucose = observed(PumpGlucose(mgdl: 142, trend: .rising), age: 80)
+            // A Mobi reports no CGM state, so its own reading is always cautioned, whatever was kept: carbs only,
+            // as with auto-fill off, until the protocol has a token of its own.
+            let mobi = pump == .mobi
             p.cgmDisplay = observed(PumpCGMDisplay(state: .noError, checkBG: true), age: 5)
-            #expect(compose(p).glucose?.value.caution == .checkBG)
+            #expect(compose(p).glucose?.value.caution == (mobi ? .autoFillOff : .checkBG))
             p.cgmDisplay = observed(PumpCGMDisplay(state: .warmingUp, checkBG: false), age: 5)
-            #expect(compose(p).glucose?.value.caution == .sensor)
+            #expect(compose(p).glucose?.value.caution == (mobi ? .autoFillOff : .sensor))
             p.cgmDisplay = nil
-            #expect(compose(p).glucose?.value.caution == .notRead)
+            #expect(compose(p).glucose?.value.caution == (mobi ? .autoFillOff : .notRead))
             p.cgmDisplay = observed(PumpCGMDisplay(state: .noError, checkBG: false), age: 5)
-            #expect(compose(p).glucose?.value.caution == nil)
+            #expect(compose(p).glucose?.value.caution == (mobi ? .autoFillOff : nil))
         }
     }
 

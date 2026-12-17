@@ -373,9 +373,12 @@ struct UnknownOutcomeReviewSheet: View {
                 Section("The pump, read just now") {
                     if let last = review.pump.lastBolus {
                         LabeledContent("Last bolus") {
-                            Text(
-                                "\(formatUnits(last.deliveredUnits ?? 0)) of \(formatUnits(last.programmedUnits)), "
-                                    + "\(last.startDate.formatted(date: .omitted, time: .shortened))")
+                            HStack(spacing: 0) {
+                                Text(
+                                    "\(formatUnits(last.deliveredUnits ?? 0)) of \(formatUnits(last.programmedUnits)), "
+                                )
+                                Text(last.startDate, style: .time)
+                            }
                         }
                     } else {
                         LabeledContent("Last bolus", value: "None finished")

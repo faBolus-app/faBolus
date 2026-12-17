@@ -613,17 +613,25 @@ struct BolusReviewSheet: View {
             )
             .disabled(offer.initialChoice == nil)
             if let current = choice {
-                Picker("Now", selection: Binding(get: { current.nowPercent }, set: { pick(offer, percent: $0) })) {
-                    ForEach(offer.nowPercents(duration: current.duration), id: \.self) { Text("\($0)%").tag($0) }
-                }
-                Picker("Over", selection: Binding(get: { current.duration }, set: { pick(offer, duration: $0) })) {
-                    ForEach(offer.durations(nowPercent: current.nowPercent), id: \.self) {
-                        Text(formatDuration($0)).tag($0)
+                LabeledContent("Now") {
+                    Picker("Now", selection: Binding(get: { current.nowPercent }, set: { pick(offer, percent: $0) })) {
+                        ForEach(offer.nowPercents(duration: current.duration), id: \.self) { Text("\($0)%").tag($0) }
                     }
+                    .labelsHidden()
                 }
-                if let split = offer.split(current) {
+                LabeledContent("Over") {
+                    Picker("Over", selection: Binding(get: { current.duration }, set: { pick(offer, duration: $0) })) {
+                        ForEach(offer.durations(nowPercent: current.nowPercent), id: \.self) {
+                            Text(formatDuration($0)).tag($0)
+                        }
+                    }
+                    .labelsHidden()
+                }
+                // The split the choice gives, until it is the dose shown above.
+                if current != extendedChoice, let split = offer.split(current) {
                     Text(
-                        "\(formatUnits(split.nowUnits)) now, \(formatUnits(split.laterUnits)) over \(formatDuration(split.duration))"
+                        "\(formatUnits(split.nowUnits)) now, \(formatUnits(split.laterUnits)) over "
+                            + formatDuration(split.duration)
                     )
                     .font(.footnote).foregroundStyle(.secondary)
                 }

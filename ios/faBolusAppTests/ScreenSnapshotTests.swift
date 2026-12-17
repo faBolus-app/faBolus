@@ -341,14 +341,16 @@ import faBolusCore
         let context = DoseContext(
             pump: model.display, access: model.access, bolusBlock: nil, inputsRequestedAt: .distantPast,
             lastDeliveryAt: nil, remoteSizeLimitUnits: nil, freshness: model.freshness, now: model.now)
-        let allNow = try #require(
-            DoseComposer.composePhone(PhoneDoseEntry(id: "snap", amount: .units(4)), context: context).dose)
+        guard
+            case .deliver(let allNow) = DoseComposer.composePhone(
+                PhoneDoseEntry(id: "snap", amount: .units(4)), context: context),
+            case .deliver(let split) = DoseComposer.composePhone(
+                PhoneDoseEntry(id: "snap", amount: .units(4), extended: .initial), context: context)
+        else {
+            Issue.record("expected both doses")
+            return
+        }
         let offer = try #require(DoseComposer.extendedOffer(for: allNow, context: context))
-        let split = try #require(
-            DoseComposer.composePhone(
-                PhoneDoseEntry(id: "snap", amount: .units(4), extended: .initial), context: context
-            )
-            .dose)
         check(
             "review-extended",
             BolusReviewSheet(
