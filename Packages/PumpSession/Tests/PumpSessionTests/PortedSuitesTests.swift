@@ -342,11 +342,18 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
         #expect(statusReadOnTheWire)
         let session = rig.session
         let cancel = Task { await session.cancelBolus() }
-        await rig.settle()
+        // Drop only once the cancel is waiting in the session. A fixed settle can end before a loaded machine
+        // has run the cancel's task at all.
+        #expect(await rig.until { await session.cancelsUnderWay > 0 })
         rig.pump.answers[MessageKey(CurrentBolusStatusRequest.self)] = nil
         rig.transport.drop()
-        #expect(await rig.value(of: cancel) == .notConnected)
-        #expect(rig.pump.arrivals(of: CancelBolusRequest.self).isEmpty)
+        let result = await rig.value(of: cancel)
+        let link = await session.state.link
+        let cancelsSent = rig.pump.arrivals(of: CancelBolusRequest.self).count
+        #expect(
+            result == .notConnected,
+            "got \(String(describing: result)), \(cancelsSent) cancel(s) at the pump, link \(String(describing: link))")
+        #expect(cancelsSent == 0)
         await rig.run(for: rig.pump.deliverySeconds(milliunits: 2000) + 25, step: 2)
         #expect(await rig.ledger.ledger.outcome(key) == .delivered(units: 2.0))
     }
