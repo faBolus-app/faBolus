@@ -153,6 +153,13 @@ extension AppModel {
     /// The sensor type the pump reports, when it has said.
     public var pumpCGMSensor: PumpCGMSession.Sensor? { pump.cgmSession?.value.sensor }
 
+    /// The pump reports a sensor session running. Tandem's Mobi app also holds the transmitter ID back while a
+    /// session is starting, which the status faBolus reads doesn't say apart from stopped.
+    public var pumpCGMSessionRunning: Bool { pump.cgmSessionActive?.value == true }
+
+    /// The G6 transmitter ID may be changed: connected and no session running, as Tandem's Mobi app offers it.
+    public var canSetG6TransmitterID: Bool { managesPumpCGM && pump.link == .connected && !pumpCGMSessionRunning }
+
     /// Start Sensor is offered, as Tandem's Mobi app offers it: connected, and for a G6 a transmitter set.
     public var canStartPumpCGMSession: Bool {
         guard managesPumpCGM, pump.link == .connected else { return false }
@@ -173,7 +180,7 @@ extension AppModel {
         guard id.uppercased() == verify.uppercased() else {
             return DexcomResult(succeeded: false, title: nil, message: DexcomCopy.transmitterMismatch)
         }
-        guard mayManageCGM else {
+        guard mayManageCGM, !pumpCGMSessionRunning else {
             return DexcomResult(succeeded: false, title: nil, message: DexcomCopy.transmitterNotSaved)
         }
         let ok = await session.setG6TransmitterID(id) == .accepted
