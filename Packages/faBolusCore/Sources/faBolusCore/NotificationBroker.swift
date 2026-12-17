@@ -105,6 +105,9 @@ public enum NotificationBroker {
         case missedMeal
         /// faBolus set the pump's clock to the phone's, and by how much it moved.
         case pumpClock
+        /// faBolus started or stopped Control-IQ's Exercise or Sleep for a Focus, or couldn't. Only for a pump
+        /// whose activities are switched from the phone.
+        case controlIQFocus
 
         /// The fixed interruption level. The app's own safety alerts are time-sensitive: the pump knows
         /// nothing about the phone's link, the backup CGM or the app's dose ledger, so the app is their
@@ -118,7 +121,8 @@ public enum NotificationBroker {
             case .bedtimeCheck:
                 return .timeSensitive
             // A missed meal is posted at Loop's level: a standard notification with sound, not past Focus.
-            case .pumpAlert, .pumpCgmAlert, .bolusDeliveryFailed, .remoteBolusRejected, .missedMeal, .pumpClock:
+            case .pumpAlert, .pumpCgmAlert, .bolusDeliveryFailed, .remoteBolusRejected, .missedMeal, .pumpClock,
+                .controlIQFocus:
                 return .active
             }
         }
@@ -147,7 +151,7 @@ public enum NotificationBroker {
             case .bolusReconciliation:
                 return .repeat
             case .pumpDisconnect, .pumpConnectionUnstable, .cgmDataLoss, .bolusDeliveryFailed, .remoteBolusRejected,
-                .bedtimeCheck, .missedMeal, .pumpClock:
+                .bedtimeCheck, .missedMeal, .pumpClock, .controlIQFocus:
                 return .none
             }
         }
@@ -188,6 +192,7 @@ public enum NotificationBroker {
             case .bedtimeCheck: return "Bedtime check"
             case .missedMeal: return "Possible missed meal"
             case .pumpClock: return "Pump clock set"
+            case .controlIQFocus: return "Control-IQ with a Focus"
             }
         }
     }

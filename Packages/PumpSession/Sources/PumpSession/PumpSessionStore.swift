@@ -76,6 +76,9 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
     /// How many times faBolus has set this pairing's pump clock: each change's logbook entry takes the next
     /// number above `PumpSession.clockChangeEventBase`.
     public var clockChanges: UInt32 = 0
+    /// How many logbook entries faBolus has made for Exercise or Sleep following a Focus: each takes the next
+    /// number above `PumpSession.focusEntryEventBase`.
+    public var focusEntries: UInt32 = 0
 
     public init(
         pairing: StoredPairing? = nil, support: SupportMatrix = SupportMatrix(),
@@ -92,12 +95,12 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case pairing, support, coverage, lastHistorySync, remoteClearTrials, beforeHistoryRestart, historySearches
-        case profiles, clockChanges
+        case profiles, clockChanges, focusEntries
     }
 
     /// A record saved before `remoteClearTrials` existed reads as unknown for every unit, one saved before
     /// `beforeHistoryRestart` as no restart seen, one saved before `historySearches` as no search yet, and
-    /// one saved before `profiles` as no profile read, one saved before `clockChanges` as none.
+    /// one saved before `profiles` as no profile read, one saved before `clockChanges` or `focusEntries` as none.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         pairing = try c.decodeIfPresent(StoredPairing.self, forKey: .pairing)
@@ -113,6 +116,7 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
         // A kept profile that no longer decodes is read again, never a reason to lose the pairing.
         profiles = (try? c.decodeIfPresent([PumpUnit: CachedProfile].self, forKey: .profiles)) ?? [:]
         clockChanges = try c.decodeIfPresent(UInt32.self, forKey: .clockChanges) ?? 0
+        focusEntries = try c.decodeIfPresent(UInt32.self, forKey: .focusEntries) ?? 0
     }
 }
 

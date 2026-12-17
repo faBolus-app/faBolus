@@ -118,10 +118,7 @@ extension AppModel {
                 message: controlIQWriteHeld
                     ?? ControlIQActivityCopy.result(activity, on: on, change: change, before: before))
         }
-        let sentAt = now
-        controlIQWrite = ControlIQWrite(kind: .activity, sentAt: sentAt)
-        let change = await session.setControlIQActivity(activity, on: on)
-        await settleControlIQWrite(sentAt: sentAt, answeredAt: now, outcome: change.outcome)
+        let change = await sendControlIQActivity(activity, on: on)
         // The session held it back (a bolus that began, another change out): say so, never "didn't start".
         if change.outcome == .notSent {
             return ControlIQActivityResult(
@@ -132,6 +129,19 @@ extension AppModel {
             succeeded: change.outcome == .accepted && reached,
             message: ControlIQActivityCopy.result(activity, on: on, change: change, before: before),
             wasSent: change.outcome == .accepted || change.outcome == .unconfirmed)
+    }
+
+    /// The one path to the pump for Exercise and Sleep, the Actions switches' and a Focus's alike: open, through
+    /// the policy, then the session's write and its read after. The write holds the next one until it settles.
+    func sendControlIQActivity(_ activity: ControlIQSwitch, on: Bool) async -> ControlIQActivityChange {
+        guard canSwitchControlIQActivity,
+            AccessPolicy.evaluate(.setControlIQActivity, surface: .phoneUI, context: access).allowed
+        else { return ControlIQActivityChange(outcome: .notSent) }
+        let sentAt = now
+        controlIQWrite = ControlIQWrite(kind: .activity, sentAt: sentAt)
+        let change = await session.setControlIQActivity(activity, on: on)
+        await settleControlIQWrite(sentAt: sentAt, answeredAt: now, outcome: change.outcome)
+        return change
     }
 
     /// Why the sleep schedules can't be changed now, as Tandem's Mobi app closes its card, on a recent read of

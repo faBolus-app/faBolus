@@ -17,7 +17,10 @@ struct ActionsView: View {
             TimelineView(.periodic(from: .now, by: 20)) { _ in
                 Form {
                     if model.managesInsulin { InsulinSection(model: model) }
-                    if model.offersControlIQActivities { activitiesSection }
+                    if model.offersControlIQActivities {
+                        activitiesSection
+                        focusSection
+                    }
                     if model.offersSleepSchedules {
                         Section {
                             NavigationLink {
@@ -58,11 +61,13 @@ struct ActionsView: View {
     private var activitiesSection: some View {
         Section {
             ForEach(ControlIQSwitch.allCases, id: \.self) { activity in
-                Toggle(
-                    model.oldControlIQActivity == nil
-                        ? ControlIQActivityCopy.name(activity) : ControlIQActivityCopy.old(activity),
-                    isOn: switchBinding(activity)
-                )
+                Toggle(isOn: switchBinding(activity)) {
+                    Text(
+                        model.oldControlIQActivity == nil
+                            ? ControlIQActivityCopy.name(activity) : ControlIQActivityCopy.old(activity))
+                    if let status = model.controlIQFocusStatus(activity) { Text(status) }
+                }
+                .disabled(switching || !model.canSwitchControlIQActivity)
                 .disabled(switching || !model.canSwitchControlIQActivity)
             }
         } footer: {
@@ -78,6 +83,19 @@ struct ActionsView: View {
         // may not have made and no read has settled yet: that warning stays until one has.
         .onChange(of: model.controlIQActivitiesClosed) { _, closed in
             if closed != nil, model.controlIQWriteSettled { activityMessage = nil }
+        }
+    }
+
+    /// What a Focus asks of Control-IQ, and how to set one up. faBolus stops only what it started for the Focus.
+    private var focusSection: some View {
+        Section {
+            LabeledContent(
+                "Your Focus asks for",
+                value: model.controlIQFocusAsksFor.map(ControlIQActivityCopy.name) ?? "Neither")
+        } footer: {
+            Text(
+                "To have a Focus start Sleep or Exercise, add faBolus’s filter to it in iOS Settings → Focus and turn on Control-IQ Sleep or Control-IQ Exercise. faBolus starts it once the pump is connected and the switch above could be used, never after the Focus ends, and stops it when the Focus ends if faBolus started it."
+            )
         }
     }
 

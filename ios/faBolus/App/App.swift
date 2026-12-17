@@ -159,7 +159,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         Task {
             await model.launch(appActive: active)
             // A Focus change iOS sent while the build waited was not saved (`NightFocusFilter.save`): the filter
-            // it has applied now is read again, so quiet mode doesn't follow the Focus from before a restart.
+            // it has applied now is read again, so quiet mode doesn't follow the Focus from before a restart, and a
+            // Control-IQ start saved by an earlier process waits for it.
             await NightFocusFilter.resync()
             // After the alert pipeline has started, so a first-launch prompt can't race its clean-up.
             _ = try? await center.requestAuthorization(options: Self.notificationOptions)
