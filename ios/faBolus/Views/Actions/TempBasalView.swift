@@ -50,10 +50,10 @@ struct TempBasalView: View {
         .onChange(of: model.tempBasalWriteSettled) { _, settled in
             if settled, model.runningTempRate != nil { stoppedHere = false }
         }
-        // Insulin stopped, a malfunction or the profile gone: the screen closes, as its entry does. A dropped link
-        // keeps it open, with its buttons off, so what the last write said stays shown.
-        .onChange(of: model.canOpenTempBasal) { _, open in
-            if !open, model.pump.link == .connected { dismiss() }
+        // A malfunction or the profile gone: the screen closes. Insulin stopping or a dropped link keeps it open,
+        // with its buttons off, so what the last write said stays shown.
+        .onChange(of: model.tempBasalScreenMustClose) { _, mustClose in
+            if mustClose { dismiss() }
         }
     }
 

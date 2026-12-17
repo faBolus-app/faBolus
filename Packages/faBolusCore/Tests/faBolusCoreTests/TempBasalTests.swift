@@ -72,14 +72,21 @@ import Testing
         #expect(result.percent == 120 && result.adjustment == .none)
     }
 
-    /// A percent the floor or the limit would move to exactly 100% changes nothing, so no percent fits.
-    @Test func aPercentMovedToOneHundredFitsNone() {
-        // 0.1 U/hr: anything under 100% would go below the floor.
+    /// A percent the floor or the limit would move to exactly 100% isn't moved there (it changes nothing): the
+    /// rates on the other side fit, and the screen says so. Only 100% itself fitting is no fit at all.
+    @Test func aPercentMovedToOneHundredPointsToTheOtherSide() {
+        // 0.1 U/hr: anything under 100% would go below the floor; higher rates fit.
         let low = TempBasal.affectedSegments([segment(0, 0.1)], startMinute: 0, minutes: 60, percent: 50)
-        #expect(TempBasal.adjust(percent: 50, over: low, basalLimitUnitsPerHour: 3).adjustment == .noPercentFits)
-        // 2 U/hr under a 2 U/hr limit: anything over 100% would pass it.
+        let raised = TempBasal.adjust(percent: 50, over: low, basalLimitUnitsPerHour: 3)
+        #expect(raised.percent == 50 && raised.adjustment == .otherSideOfHundred(onlyLower: false))
+        // 2 U/hr under a 2 U/hr limit: anything over 100% would pass it; lower rates fit.
         let high = TempBasal.affectedSegments([segment(0, 2.0)], startMinute: 0, minutes: 60, percent: 150)
-        #expect(TempBasal.adjust(percent: 150, over: high, basalLimitUnitsPerHour: 2).adjustment == .noPercentFits)
+        let lowered = TempBasal.adjust(percent: 150, over: high, basalLimitUnitsPerHour: 2)
+        #expect(lowered.percent == 150 && lowered.adjustment == .otherSideOfHundred(onlyLower: true))
+        let fits = TempBasal.adjust(percent: 50, over: high, basalLimitUnitsPerHour: 2)
+        #expect(fits.percent == 50 && fits.adjustment == .none)
+        // 0.1 U/hr under a 0.1 U/hr limit: only 100% fits, which is no fit.
+        #expect(TempBasal.adjust(percent: 50, over: low, basalLimitUnitsPerHour: 0.1).adjustment == .noPercentFits)
     }
 
     @Test func theWordsSayWhatThePumpAnswered() {
