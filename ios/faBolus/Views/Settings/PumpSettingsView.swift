@@ -6,6 +6,7 @@ struct PumpSettingsView: View {
     @Bindable var model: AppModel
     @State private var showPairing = false
     @State private var confirmForget = false
+    @State private var confirmForgetAgain = false
 
     var body: some View {
         Form {
@@ -24,10 +25,24 @@ struct PumpSettingsView: View {
                         Text(PumpMessages.text(reason)).font(.footnote).foregroundStyle(.secondary)
                     }
                     Button("Pair a different pump or new code") { showPairing = true }
-                    Button("Forget this pump", role: .destructive) { confirmForget = true }
+                    Button(model.pumpWording.forgetButton, role: .destructive) { confirmForget = true }
                 } else {
                     Text("No pump paired.").foregroundStyle(.secondary)
                     Button("Connect a pump") { showPairing = true }
+                }
+            }
+            if model.offersFindMyPump {
+                Section {
+                    Button(model.findMyPumpLocked ? FindMyPumpCopy.playing : FindMyPumpCopy.title) {
+                        Task { await model.findMyPump() }
+                    }
+                    .disabled(model.findMyPumpLocked || model.findMyPumpSending || model.pump.link != .connected)
+                    if let message = FindMyPumpCopy.message(model.findMyPumpResult) {
+                        Text(message).font(.footnote).foregroundStyle(
+                            model.findMyPumpResult == .accepted ? Color.secondary : Color.orange)
+                    }
+                } footer: {
+                    Text(FindMyPumpCopy.description)
                 }
             }
             Section {
@@ -40,14 +55,35 @@ struct PumpSettingsView: View {
         }
         .navigationTitle("Pump")
         .sheet(isPresented: $showPairing) { PairingSheet(model: model) { showPairing = false } }
-        .confirmationDialog("Forget this pump?", isPresented: $confirmForget, titleVisibility: .visible) {
-            Button("Forget pump", role: .destructive) { Task { await model.forgetPump() } }
+        .confirmationDialog(
+            model.pumpWording.forgetTitle(name: model.pairing?.advertisedName), isPresented: $confirmForget,
+            titleVisibility: .visible
+        ) {
+            Button(model.pumpWording.forgetConfirm, role: .destructive) {
+                if model.pumpWording.forgetSecondQuestion != nil {
+                    confirmForgetAgain = true
+                } else {
+                    Task { await model.forgetPump() }
+                }
+            }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(
-                "faBolus disconnects and removes the pairing and the logbook. \(model.pumpWording.pairingAgain) "
+                "\(model.pumpWording.forgetBody) \(model.pumpWording.pairingAgain) "
                     + model.pumpWording.unknownOutcomeOutlivesForgetting
             )
+        }
+        // A pump with no screen is asked about twice, as Tandem's Mobi app asks.
+        .confirmationDialog(
+            model.pumpWording.forgetSecondQuestion?.title ?? "", isPresented: $confirmForgetAgain,
+            titleVisibility: .visible
+        ) {
+            Button(model.pumpWording.forgetSecondQuestion?.confirm ?? "", role: .destructive) {
+                Task { await model.forgetPump() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(model.pumpWording.forgetSecondQuestion?.body ?? "")
         }
     }
 

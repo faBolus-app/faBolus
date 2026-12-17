@@ -800,9 +800,8 @@ more.
   alerts only (captures of Tandem's app, status 0, and a third-party iOS app's field reports); alarms and CGM
   alerts follow Tandem's readable code. After the pump's status 0, faBolus reads that kind again at once and
   calls the alert cleared only if the read no longer lists it; still listed is "not cleared", nothing is
-  recorded against the pump, and the user may dismiss it again. A malfunction is never sent one: TandemKit's
-  request names only kinds 0 to 3, while Tandem's app acknowledges a malfunction with kind 4 and HighestAAM's
-  id. Its full-screen message's Close stops only faBolus's own repeat.
+  recorded against the pump, and the user may dismiss it again. A malfunction gets its own acknowledgement
+  (guess 63).
 - **Where:** `PumpCapabilities.acknowledgesAlertsOnDismiss` in
   `Packages/faBolusCore/Sources/faBolusCore/PumpModel.swift`; `refreshRemoteClear` and `acknowledgementCheck`
   in `Packages/PumpSession/Sources/PumpSession/PumpSession+Alerts.swift`; `dismiss` in
@@ -812,8 +811,7 @@ more.
   faBolus's repeat and alarm, as the user has seen it. A malfunction the pump keeps alarming for can't be
   silenced from faBolus.
 - **Verify:** Mobi bench D1 (an alarm, from the phone and the watch), D3 (a CGM alert) and D4 (whether each
-  clear raises its bit). A malfunction can't be raised safely (D2): add kind 4 to TandemKit's request, with an
-  oracle test, only if Tandem's cargo for it can be read.
+  clear raises its bit).
 
 ## 62. UserInteraction and Auto-Off on a Mobi
 
@@ -832,6 +830,48 @@ more.
   op-77; faBolus then stops sending it to that pump's class until retested.
 - **Verify:** Mobi bench D5: Auto-Off at 5 hours, the alert cleared by bringing faBolus forward, the timer
   restarted by opening the watch app at 4 h 30, and no UserInteraction from a watch left open and idle.
+
+## 63. A Mobi takes the acknowledgement of a malfunction
+
+- **The guess:** closing a Mobi's malfunction screen sends DismissNotification with kind 4 (malfunction), the
+  malfunction's bit as its id and the last byte 0 (`DismissNotificationRequest(acknowledging:)`, TandemKit
+  0.20.0), as Tandem's Mobi app sends it from that screen's Dismiss, and the pump clears the malfunction's
+  bit in its unacknowledged mask (ActiveAamBits read for kind 4, its first eight bytes). The id comes from a
+  HighestAAM read made just before, and nothing is sent unless HighestAAM's byte 8 says malfunction and its
+  id is the malfunction on the screen (Tandem's app checks neither). The screen closes whatever the pump
+  answers, as Tandem's does; the Alerts tab shows how it went and offers the acknowledgement again until the
+  pump's read no longer has the bit. Tandem's app shows the screen again instead, which faBolus doesn't, so a
+  pump that never takes it can't hold the app behind a screen. No real Mobi is on record taking it.
+- **Where:** `acknowledgeMalfunction` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Alerts.swift`;
+  `closeMalfunctionScreen` and `acknowledgeMalfunction` in
+  `Packages/PhoneApp/Sources/PhoneApp/AppModel+Mobi.swift`.
+- **Risk:** a Mobi that refuses it keeps the malfunction unacknowledged and, presumably, keeps alarming; faBolus
+  says so in the Alerts tab. One that answers op-77 may drop the link, after which it reconnects.
+- **Verify:** Mobi bench D2, only if a malfunction can be raised safely; otherwise left open.
+
+## 64. Find My Pump on a Mobi
+
+- **The guess:** PlaySound (op 244, no cargo, signed) makes a Mobi beep and vibrate, and its one-byte reply is
+  0 when it does. Tandem's Mobi app sends it from its Paired Pump card's Play Sound button, shown on every
+  Mobi; faBolus shows the button on every Mobi and, as Tandem's app does, locks it for 10 s ("Playing Sound")
+  once the pump answers 0, and shows Tandem's error, with no lock, on anything else. The one capture of it is tied to a Mobi only by its time stamp, so TandemKit
+  sends it as an untested write, after the link has held for 20 s.
+- **Where:** `findMyPump` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Management.swift` and
+  `Packages/PhoneApp/Sources/PhoneApp/AppModel+Mobi.swift`; `PumpSettingsView`.
+- **Risk:** a Mobi that refuses it answers op-77 and may drop the link; the button shows the error.
+- **Verify:** Mobi bench: press it, hear the pump, and press again within 10 s (locked).
+
+## 65. Unpairing a Mobi with DisconnectPump
+
+- **The guess:** DisconnectPump (op 190, signed, no cargo) makes a Mobi forget the phone, as Tandem's Mobi app
+  sends it when unpairing (a capture of Tandem's app, status 0; Tandem's app ignores the reply). faBolus asks
+  twice in Tandem's words, waits up to 10 s for the answer and forgets the pump whatever it is, or if none
+  comes. Pairing again needs the pump on its charging pad.
+- **Where:** `unpair` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Management.swift`;
+  `forgetPump` in `Packages/PhoneApp/Sources/PhoneApp/AppModel+Actions.swift`.
+- **Risk:** a Mobi that didn't take it still holds the pairing, and may refuse another phone's or the next
+  pairing until it is unpaired some other way.
+- **Verify:** Mobi bench: unpair, then pair again from the charging pad.
 
 ## 66. A Mobi runs a bolus all now during an extended bolus's later part
 

@@ -354,6 +354,37 @@ public struct PumpWording: Sendable, Hashable {
         pick("To use the pump again you pair with a new code.", phone: "To use the pump again you pair it again.")
     }
 
+    /// The button that forgets the pump. A pump with no screen is told to unpair first, as Tandem's Mobi app
+    /// does, and asked about twice, in its words.
+    public var forgetButton: String { pick("Forget this pump", phone: "Unpair pump") }
+
+    /// The question before forgetting `name` (the pump's advertised name, when known).
+    public func forgetTitle(name: String?) -> String {
+        pick("Forget this pump?", phone: "Unpair \(name ?? "this pump")?")
+    }
+
+    /// The button that answers it.
+    public var forgetConfirm: String { pick("Forget pump", phone: "Unpair") }
+
+    /// What forgetting does, before `pairingAgain`.
+    public var forgetBody: String {
+        pick(
+            "faBolus disconnects and removes the pairing and the logbook.",
+            phone: "The pump will continue to operate as programmed. Therapy settings cannot be changed until your "
+                + "pump is paired again. faBolus removes the pairing and the logbook.")
+    }
+
+    /// The second question Tandem's Mobi app asks before unpairing, or nil where the first is the only one.
+    public var forgetSecondQuestion: (title: String, body: String, confirm: String)? {
+        ownScreen
+            ? nil
+            : (
+                "Are you sure?",
+                "You will not be able to control the pump from this device until the pump and app are paired again.",
+                "Yes, Unpair"
+            )
+    }
+
     // MARK: - Naming pumps this build doesn't take
 
     /// The connected pump isn't the paired one this build delivers to.

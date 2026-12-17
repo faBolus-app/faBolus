@@ -69,6 +69,8 @@ public enum AccessPolicy {
         case remoteBolusDisabled  // bolusing from this remote is turned off
         /// The connected pump takes no bolus from a remote yet (`PumpCapabilities.offersRemoteBolus`).
         case remoteBolusNotOffered
+        /// Managing the pump is done in faBolus on the phone (`GatedPumpWrite.isPhoneOnly`).
+        case phoneOnly
 
         public var userMessage: String {
             switch self {
@@ -79,6 +81,7 @@ public enum AccessPolicy {
                 return "Bolusing from this device is turned off — enable it in faBolus on the phone."
             case .remoteBolusNotOffered:
                 return "Bolusing this pump from a remote isn't available yet. Bolus from faBolus on the phone."
+            case .phoneOnly: return "Manage the pump in faBolus on the phone."
             }
         }
     }
@@ -101,6 +104,8 @@ public enum AccessPolicy {
         surface: Surface,
         context: AccessContext
     ) -> AccessDecision {
+        if action.isPhoneOnly && surface.isRemote { return .deny(.phoneOnly) }
+
         // Read-only. `.alwaysAllowed` actions (cancel bolus, dismiss alert) are never read-only-blocked:
         // cancelling is a safety stop that must stay available, and clearing an alert is low-risk.
         // Every other action: local ⇒ phoneReadOnly, remote ⇒ remotesReadOnly, the Live Activity ⇒ both.

@@ -568,6 +568,8 @@ import faBolusCore
         check(
             "mobi-settings", NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now)) },
             height: 1150)
+        // Find My Pump's Play Sound, and Unpair in Tandem's Mobi app's words.
+        check("mobi-pump", NavigationStack { PumpSettingsView(model: model) })
     }
 
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.

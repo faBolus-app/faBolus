@@ -313,9 +313,15 @@ extension AppModel {
         pairing = await session.pairing
     }
 
-    /// Forgets the pump. The ledger is kept: an unknown outcome stays blocking until confirmed on the pump.
+    /// Forgets the pump, telling it to unpair first where its capabilities say so (`PumpSession.unpair`). The
+    /// ledger is kept: an unknown outcome stays blocking until confirmed on the pump.
     public func forgetPump() async {
-        await session.forgetPairing()
+        // Unpairing is always allowed; the policy still decides whether the pump is told.
+        if AccessPolicy.evaluate(.unpairOnPump, surface: .phoneUI, context: access).allowed {
+            await session.unpair()
+        } else {
+            await session.forgetPairing()
+        }
         await alerts.pairingForgotten()
         if let host { await host.forgetDismissResults() } else { try? dismissResultStore?.save([]) }
         pairing = nil

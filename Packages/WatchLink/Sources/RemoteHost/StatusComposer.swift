@@ -301,7 +301,9 @@ public enum StatusComposer {
             case .accessDenied(.remotesReadOnly), .accessDenied(.phoneReadOnly): return .readOnly
             case .accessDenied(.remoteBolusDisabled): return .watchBolusOff
             case .accessDenied(.remoteBolusNotOffered): return .remoteBolusNotOffered
-            case .accessDenied(.capabilityUnavailable), .belowMinimum, .aboveMax: return .pumpCannotBolus
+            // A refusal the protocol has no token for says so with the nearest one.
+            case .accessDenied(.capabilityUnavailable), .accessDenied(.phoneOnly), .belowMinimum, .aboveMax:
+                return .pumpCannotBolus
             }
         case .blocked(let block):
             switch block {

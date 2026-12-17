@@ -445,7 +445,8 @@ public actor PumpSession {
             LastBolusStatusV2Request.self, CancelBolusRequest.self, BolusPermissionRequest.self,
             BolusPermissionReleaseRequest.self, InitiateBolusRequest.self, RemoteBgEntryRequest.self,
             RemoteCarbEntryRequest.self, CgmStatusV2Request.self, CGMStatusCRequest.self, TempRateStatusRequest.self,
-            HighestAamRequest.self, LastBolusStatusV3Request.self, PumpStatusRequest.self, SnoozeSettingsRequest.self
+            HighestAamRequest.self, LastBolusStatusV3Request.self, PumpStatusRequest.self, SnoozeSettingsRequest.self,
+            ActiveAamBitsRequest.self, FindMyPumpRequest.self, DisconnectPumpRequest.self
         ]
         for type in others { names[MessageKey(type)] = String(describing: type) }
         return names
