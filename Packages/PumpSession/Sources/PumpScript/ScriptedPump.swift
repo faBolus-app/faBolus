@@ -205,6 +205,11 @@ public final class ScriptedPump {
     /// The running temp rate's percent as TempRate reports it, or nil for none.
     public var tempRatePercent: Int?
     public var controlIQEnabled = false
+    /// ControlIQInfoV2's weight (u16 at 1) in its unit (byte 3: 1 pounds, 2 kilograms, 0 not set) and total daily
+    /// insulin (byte 4, whole units); 0 is not set.
+    public var controlIQWeight = 0
+    public var controlIQWeightUnit: UInt8 = 1
+    public var controlIQTotalDailyInsulin = 0
     /// ControlIQInfoV2's user mode (byte 5, pumpX2's offset): 0 normal, 1 sleep, 2 exercise.
     public var controlIQUserMode = 0 { didSet { if controlIQUserMode != oldValue { notice(.controlIQInfo) } } }
     public var alertBitmap: UInt64 = 0 { didSet { if alertBitmap != oldValue { notice(.alert) } } }
@@ -312,6 +317,12 @@ public final class ScriptedPump {
     public var maxBolusLimitWriteStatus: UInt8 = 0
     public var basalLimitsSet: [Int] = []
     public var maxBolusLimitsSet: [Int] = []
+    /// A Mobi's Control-IQ settings write: the status ChangeControlIQSettings answers, the reasons for refusing its
+    /// reply names (bytes 1 and 2), and the cargo of each one taken. A write is taken only with status 0 and no
+    /// reason; it applies only the settings its mask names, and turning Control-IQ off ends Sleep or Exercise.
+    public var controlIQSettingsWriteStatus: UInt8 = 0
+    public var controlIQSettingsRefusal: UInt16 = 0
+    public var controlIQSettingsTaken: [[UInt8]] = []
 
     // MARK: Faults
 
@@ -1303,6 +1314,9 @@ public final class ScriptedTransport: LinkTransport {
         case (.currentStatus, ControlIQInfoV2Request.props.opCode):
             var v = [UInt8](repeating: 0, count: 19)
             v[0] = pump.controlIQEnabled ? 1 : 0
+            v.replaceSubrange(1...2, with: le16(pump.controlIQWeight))
+            v[3] = pump.controlIQWeight == 0 ? 0 : pump.controlIQWeightUnit
+            v[4] = UInt8(truncatingIfNeeded: pump.controlIQTotalDailyInsulin)
             v[5] = UInt8(truncatingIfNeeded: pump.controlIQUserMode)
             return ControlIQInfoV2Response(cargo: v)
         case (.currentStatus, CGMHardwareInfoRequest.props.opCode):
@@ -1815,6 +1829,23 @@ public final class ScriptedTransport: LinkTransport {
                 pump.notice(.globalPumpSettings)
             }
             return SetMaxBolusLimitResponse(cargo: [pump.maxBolusLimitWriteStatus])
+        case (.control, ChangeControlIQSettingsRequest.props.opCode) where pump.isMobi:
+            if pump.controlIQSettingsWriteStatus == 0, pump.controlIQSettingsRefusal == 0, cargo.count >= 6 {
+                let mask = cargo[5]
+                if mask & 1 != 0 {
+                    pump.controlIQEnabled = cargo[0] == 1
+                    if !pump.controlIQEnabled { pump.controlIQUserMode = 0 }
+                }
+                if mask & 2 != 0 {
+                    pump.controlIQWeight = readU16(cargo, 1)
+                    pump.controlIQWeightUnit = cargo[3]
+                }
+                if mask & 4 != 0 { pump.controlIQTotalDailyInsulin = Int(cargo[4]) }
+                pump.controlIQSettingsTaken.append(Array(cargo.prefix(6)))
+                pump.notice(.controlIQInfo)
+            }
+            return ChangeControlIQSettingsResponse(
+                cargo: [pump.controlIQSettingsWriteStatus] + le16(Int(pump.controlIQSettingsRefusal)))
         case (.control, DisconnectPumpRequest.props.opCode) where pump.isMobi:
             pump.toldToUnpair = true
             return DisconnectPumpResponse(cargo: [0])
