@@ -29,6 +29,8 @@ struct PumpCapabilitiesTests {
             #expect(caps.controls == .ownScreen)
             #expect(caps.maxAlertEscalation == .none)
             #expect(caps.managementActions.isEmpty)
+            #expect(!caps.acknowledgesAlertsOnDismiss, "a t:slim is cleared on its own screen")
+            #expect(!caps.sendsUserInteractionOnForeground)
         }
     }
 
@@ -94,7 +96,9 @@ struct PumpCapabilitiesTests {
         #expect(mobi.repairNeedsChargingPad)
         #expect(!mobi.hasOwnScreen)
         #expect(mobi.controls == .phoneIsDisplay)
-        #expect(mobi.maxAlertEscalation == .none)
+        #expect(mobi.maxAlertEscalation == .critical, "no screen: its alarms repeat and sound until acknowledged")
+        #expect(mobi.acknowledgesAlertsOnDismiss)
+        #expect(mobi.sendsUserInteractionOnForeground)
         #expect(mobi.managementActions.isEmpty)
         #expect(mobi.lastBolusForm == .c)
         #expect(caps(nil).lastBolusForm == nil)

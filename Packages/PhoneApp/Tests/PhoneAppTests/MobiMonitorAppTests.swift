@@ -94,8 +94,10 @@ import faBolusCore
         phone.mock.pump.malfunctionBitmap = 1 << 9
         #expect(await phone.until(model) { model.pump.alerts?.value.contains { $0.faultCode == "9-0x1234" } == true })
         await phone.run(model, for: 10)
+        // The alert itself, not the request that repeats it until acknowledged (a Mobi's alarms repeat).
         func malfunctionPosts() async -> Int {
-            await phone.notifications.added.filter { $0.title == PumpMalfunctionCopy.title }.count
+            await phone.notifications.added.filter { $0.title == PumpMalfunctionCopy.title && $0.repeatsFor == nil }
+                .count
         }
         #expect(await malfunctionPosts() == 1)
         // A Mobi reconnects at once: the drop shows as a second handshake.

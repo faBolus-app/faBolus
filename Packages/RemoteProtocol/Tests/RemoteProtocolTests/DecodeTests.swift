@@ -51,6 +51,23 @@ import Testing
         #expect(!refused(message("bolusOutcome", o)))
     }
 
+    /// A poll says the user acted only when it says so: absent is no deliberate action, and a poll that isn't
+    /// one is never written with the key, so a phone from before it reads it the same.
+    @Test func aPollSaysTheUserActedOnlyWhenTrue() {
+        guard case .message(.poll(let empty)) = RemoteMessage.receive(message("poll", payload(of: "poll-empty"))),
+            case .message(.poll(let acted)) = RemoteMessage.receive(message("poll", payload(of: "poll-user-acted")))
+        else {
+            Issue.record("a poll didn't read")
+            return
+        }
+        #expect(!empty.userActed)
+        #expect(acted.userActed)
+        #expect(payload(of: "poll")["userActed"] == nil)
+        var p = payload(of: "poll-user-acted")
+        p["userActed"] = .string("yes")
+        #expect(refused(message("poll", p)))
+    }
+
     @Test func outOfRangeValuesAreRefused() {
         var p = payload(of: "bolus-units")
         p["mU"] = .int(-50)

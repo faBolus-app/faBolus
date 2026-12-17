@@ -85,6 +85,20 @@ public enum GoldenFixtures {
                 dismissable: false, actions: [.bolus, .dismiss], prefillCarbs: 35)
         ])
 
+    /// A status from a pump with no screen of its own: a malfunction repeating until acknowledged, which the
+    /// remote can't clear on the pump and offers to acknowledge, and a repeating alarm it may clear on the pump.
+    public static let statusAcknowledge = StatusPayload(
+        sentAt: now, configRevision: config.revision, pumpLink: .connected, bolusBlock: .pumpCannotBolus,
+        alerts: [
+            AlertItem(
+                id: "pumpalert-malfunction-9", title: "Pump malfunction",
+                body: "Pump stopped. Call Tandem: 1-877-801-6901", severity: .critical,
+                intent: .alert, dismissable: false, actions: [.acknowledge]),
+            AlertItem(
+                id: "pumpalert-2-3", title: "Occlusion", body: "Insulin flow is blocked.", severity: .critical,
+                intent: .alert, dismissable: true, actions: [.acknowledge])
+        ])
+
     /// A status before anything has been read, with bolusing blocked.
     public static let statusMinimal = StatusPayload(
         sentAt: now, configRevision: config.revision, pumpLink: .connecting, bolusBlock: .pumpNotConnected)
@@ -144,6 +158,7 @@ public enum GoldenFixtures {
         v2("status", .status(status)),
         v2("status-minimal", .status(statusMinimal)),
         v2("status-missed-meal", .status(statusMissedMeal)),
+        v2("status-acknowledge", .status(statusAcknowledge)),
         v2("status-delivering", .status(statusDelivering)),
         v2("status-glucose-caution", .status(statusGlucoseCaution)),
         v2("status-carbs-off", .status(statusCarbsOff)),
@@ -205,6 +220,13 @@ public enum GoldenFixtures {
                 PollPayload(
                     configRevision: config.revision, awaitingRequestId: "1793534390-7-118220", wantsHistory: true,
                     freshGlucose: false, appVersion: "0.4.0"))),
+        // The user opened the watch app or pressed something since the last poll.
+        v2(
+            "poll-user-acted",
+            .poll(
+                PollPayload(
+                    configRevision: config.revision, awaitingRequestId: nil, wantsHistory: false, freshGlucose: false,
+                    appVersion: "0.4.0", userActed: true))),
         v2(
             "poll-empty",
             .poll(
@@ -272,6 +294,11 @@ public enum GoldenFixtures {
             "alertAction-dismiss",
             .alertAction(
                 AlertActionPayload(requestId: "1793534395-r6-119200", alertId: "advice.missedMeal", action: .dismiss))),
+        v2(
+            "alertAction-acknowledge",
+            .alertAction(
+                AlertActionPayload(
+                    requestId: "1793534395-r7-119300", alertId: "pumpalert-malfunction-9", action: .acknowledge))),
         // What the old apps send, so each side can test meeting one.
         Fixture(
             name: "v1-statusRead-from-watch",

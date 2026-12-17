@@ -70,6 +70,9 @@ struct MobiMonitorCoreTests {
         #expect(detail.contains(PumpMalfunctionCopy.supportPhone))
         #expect(PumpMalfunctionCopy.detail(bit: 40).contains("Malfunction 40"))
         #expect(PumpMalfunctionCopy.names.count == 27)
+        // The link the screen calls is the number it shows.
+        let digits = PumpMalfunctionCopy.supportPhone.filter(\.isNumber)
+        #expect(PumpMalfunctionCopy.supportPhoneURL?.absoluteString == "tel:" + digits)
     }
 
     // MARK: Timing

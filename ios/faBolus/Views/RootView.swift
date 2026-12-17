@@ -49,6 +49,13 @@ struct RootView: View {
         .fullScreenCover(isPresented: .init(get: { showOnboarding }, set: { _ in })) {
             ConnectPumpOnboardingView(model: model)
         }
+        // A pump with no screen has nowhere else to say it has stopped. On its own view, as one view presents
+        // one cover; onboarding needs no pump paired, so the two never meet.
+        .background {
+            Color.clear.fullScreenCover(item: .init(get: { model.malfunctionScreen }, set: { _ in })) { alert in
+                MalfunctionScreen(alert: alert) { Task { await model.closeMalfunctionScreen(alert) } }
+            }
+        }
         .sheet(
             isPresented: .init(
                 get: { showDisclosure }, set: { if !$0 { model.settings.notificationDisclosureShown = true } })

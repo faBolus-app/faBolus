@@ -290,6 +290,60 @@ extension PumpSession {
         _ = await exchange(write, allowing: .settings, priority: .user)
     }
 
+    /// The app came to the foreground. On a pump whose capabilities say so, Tandem's Mobi app then sends
+    /// UserInteraction if the pump is connected, which resets the pump's inactivity (Auto-Off) timer, and once
+    /// the pump takes it acknowledges an Auto-Off alert that is showing: the user is plainly there. Not again on
+    /// a reconnect while the app stays in the foreground, as Tandem's app does. Not again within a minute of the
+    /// last, like the foreground's alert read: the app goes in and out of the foreground many times a minute
+    /// (Notification Center, Control Center, the app switcher), and each is a signed exchange the pump's battery
+    /// pays for, while its Auto-Off timer counts in hours.
+    func foregroundInteraction() {
+        guard state.link.isConnected, identityTrusted, connectionCapabilities?.sendsUserInteractionOnForeground == true
+        else { return }
+        if let last = lastForegroundInteraction, uptime().timeIntervalSince(last) < Self.foregroundAlertReadGap {
+            return
+        }
+        lastForegroundInteraction = uptime()
+        Task { await self.sendUserInteraction(acknowledgingAutoOff: true) }
+    }
+
+    /// The user acted on a remote on purpose: opened the watch app, tapped it or pressed a button. Staying open
+    /// or refreshing never counts. On a pump whose capabilities say so it is an interaction with the pump like
+    /// the phone's foreground, at most once a minute, but it never acknowledges an Auto-Off alert: a remote
+    /// clears that alert only when the user dismisses it there.
+    public func remoteUserInteraction() async {
+        guard state.link.isConnected, identityTrusted, connectionCapabilities?.sendsUserInteractionOnForeground == true
+        else { return }
+        if let last = lastRemoteInteraction, uptime().timeIntervalSince(last) < Self.remoteInteractionGap { return }
+        lastRemoteInteraction = uptime()
+        await sendUserInteraction(acknowledgingAutoOff: false)
+    }
+
+    /// The least time between two UserInteractions for a remote's actions: each is a signed exchange the pump's
+    /// battery pays for, and its Auto-Off timer counts in hours.
+    static let remoteInteractionGap: TimeInterval = 60
+
+    /// The id of the pump's Auto-Off alert in its alert list.
+    static let autoOffAlertId = AlertStatusResponse.identifiers.first { $0.value.constant == "AUTO_OFF_ALERT" }?.key
+
+    /// Sends UserInteraction, a signed write that changes no delivery; true when the pump took it. Not sent
+    /// while this pump's class is suspected of rejecting it. With `acknowledgingAutoOff`, an Auto-Off alert
+    /// showing is then acknowledged to the pump, as Tandem's Mobi app does after a successful send.
+    @discardableResult
+    func sendUserInteraction(acknowledgingAutoOff: Bool) async -> Bool {
+        let write = UserInteractionRequest()
+        guard !isSuspected(write) else { return false }
+        guard case .reply(let reply) = await exchange(write, allowing: .settings, priority: .user),
+            (reply.message as? UserInteractionResponse)?.status == 0
+        else { return false }
+        if acknowledgingAutoOff, let id = Self.autoOffAlertId,
+            let autoOff = state.alerts?.value.first(where: { $0.kind == .alert && $0.id == id && !$0.isMalfunction })
+        {
+            _ = await dismiss(autoOff)
+        }
+        return true
+    }
+
     /// Reads the pump's CGM glucose now, ahead of the routine schedule.
     public func refreshGlucose() async {
         guard state.link.isConnected else { return }

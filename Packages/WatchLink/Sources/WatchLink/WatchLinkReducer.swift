@@ -247,6 +247,7 @@ private struct Step {
                 if state.status != nil { setDue(.status, &state) }
                 if poll.wantsHistory { effects.append(.host(.history)) }
                 if poll.freshGlucose { effects.append(.host(.refreshGlucose)) }
+                if poll.userActed { effects.append(.host(.userInteraction)) }
                 if let id = poll.awaitingRequestId { effects.append(.host(.outcome(requestId: id))) }
             case .bolus(let p): effects.append(.host(.bolus(p)))
             case .cancel(let p): effects.append(.host(.cancel(p)))

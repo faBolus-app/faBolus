@@ -156,6 +156,14 @@ public struct PumpCapabilities: Sendable, Hashable {
     public var gracePeriodStatusForm: CGMStatusForm?
     /// UserInteraction is sent when the phone's bolus screen opens, resetting the pump's inactivity timer.
     public var sendsUserInteractionOnBolusScreen: Bool
+    /// UserInteraction is sent each time the app comes to the foreground with the pump connected, and on a
+    /// remote's deliberate action; one from the phone that succeeds acknowledges an active Auto-Off alert.
+    public var sendsUserInteractionOnForeground: Bool
+    /// Dismissing a pump alert in faBolus, on the phone or a remote, sends the pump its acknowledgement
+    /// (DismissNotification) for every kind it can be sent for, and the alert shows as cleared only once the
+    /// pump's next read of that kind no longer lists it. A pump without its own screen can't be cleared any
+    /// other way; one with a screen is cleared there, and faBolus only tries where its class is known to act on it.
+    public var acknowledgesAlertsOnDismiss: Bool
     /// The pairing codes the model accepts.
     public var pairingCodes: Set<PairingCodeKind>
     /// The pump's pairing code is fixed and worth offering to save; a t:slim shows a new code each time.
@@ -164,8 +172,9 @@ public struct PumpCapabilities: Sendable, Hashable {
     public var repairNeedsChargingPad: Bool
     /// Where the user acts on the pump.
     public var controls: PumpControls
-    /// The highest alert escalation the app may use for this model. A pump without a screen or speaker
-    /// worth relying on needs alarms that repeat until acknowledged; this release uses none.
+    /// The highest alert escalation the app may use for this model. A pump without a screen of its own needs
+    /// alarms that repeat until acknowledged and sound through silent mode; a pump that sounds its own keeps
+    /// every alert at one notification.
     public var maxAlertEscalation: AlertEscalation
     /// The management actions the app owns for this pump. None in this release.
     public var managementActions: Set<PumpManagementAction>
@@ -185,6 +194,7 @@ public struct PumpCapabilities: Sendable, Hashable {
         canConnect: Bool, canDeliverBolus: Bool, bolusMinimumUnits: Double, bolusStepUnits: Double,
         bolusMaximumUnits: Double?, supportsExtendedBolus: Bool, lastBolusForm: LastBolusForm?,
         cgmStatusForm: CGMStatusForm, gracePeriodStatusForm: CGMStatusForm?, sendsUserInteractionOnBolusScreen: Bool,
+        sendsUserInteractionOnForeground: Bool = false, acknowledgesAlertsOnDismiss: Bool = false,
         pairingCodes: Set<PairingCodeKind>, hasReusablePairingCode: Bool, repairNeedsChargingPad: Bool,
         controls: PumpControls, maxAlertEscalation: AlertEscalation, managementActions: Set<PumpManagementAction>,
         readPlan: PumpReadPlan = .tconnect, cartridgeFullScaleUnits: Double? = nil, checksRecallList: Bool = false
@@ -199,6 +209,8 @@ public struct PumpCapabilities: Sendable, Hashable {
         self.cgmStatusForm = cgmStatusForm
         self.gracePeriodStatusForm = gracePeriodStatusForm
         self.sendsUserInteractionOnBolusScreen = sendsUserInteractionOnBolusScreen
+        self.sendsUserInteractionOnForeground = sendsUserInteractionOnForeground
+        self.acknowledgesAlertsOnDismiss = acknowledgesAlertsOnDismiss
         self.pairingCodes = pairingCodes
         self.hasReusablePairingCode = hasReusablePairingCode
         self.repairNeedsChargingPad = repairNeedsChargingPad
@@ -262,11 +274,13 @@ public struct PumpCapabilities: Sendable, Hashable {
             // Which form Tandem's Mobi app reads after the grace-period alert isn't known, so none is read and
             // the alert keeps its own text.
             gracePeriodStatusForm: nil,
-            // Tandem's Mobi app sends UserInteraction on each move to the foreground instead, which the app
-            // doesn't do yet.
-            sendsUserInteractionOnBolusScreen: false,
+            // Tandem's Mobi app sends UserInteraction on each move to the foreground instead, and acknowledges
+            // each alert, alarm, reminder and CGM alert to the pump when the user dismisses it.
+            sendsUserInteractionOnBolusScreen: false, sendsUserInteractionOnForeground: true,
+            acknowledgesAlertsOnDismiss: true,
             pairingCodes: [.jpake6], hasReusablePairingCode: true, repairNeedsChargingPad: true,
-            controls: .phoneIsDisplay, maxAlertEscalation: .none, managementActions: [], readPlan: .mobi,
+            // No screen: its alarms repeat until acknowledged and may sound through silent mode.
+            controls: .phoneIsDisplay, maxAlertEscalation: .critical, managementActions: [], readPlan: .mobi,
             // A Mobi cartridge holds 200 U (the owner's figure; no Tandem document we have states it).
             cartridgeFullScaleUnits: 200, checksRecallList: true)
     }

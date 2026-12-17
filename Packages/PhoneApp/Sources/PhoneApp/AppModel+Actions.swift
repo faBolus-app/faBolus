@@ -130,8 +130,17 @@ extension AppModel {
 // MARK: - Alerts
 
 extension AppModel {
-    /// Clear a pump alert from the phone (or the "Try clearing from phone" trial).
-    public func dismiss(_ alert: PumpAlert) async -> DismissOutcome { await session.dismiss(alert) }
+    /// Clear a pump alert from the phone (or the "Try clearing from phone" trial). Dismissing an alert that
+    /// repeats until acknowledged acknowledges it too: the user has seen it, so its repeat and alarm stop now,
+    /// whatever the pump answers.
+    public func dismiss(_ alert: PumpAlert) async -> DismissOutcome {
+        let identifier = AlertEngine.pumpAlertIdentifier(alert)
+        if alertSnapshot?.active.contains(where: { $0.identifier == identifier && $0.repeatsUntilAcknowledged }) == true
+        {
+            await alerts.acknowledge(identifier)
+        }
+        return await session.dismiss(alert)
+    }
 
     /// How long a notification's Clear waits for the pump: a background launch has about 30 s.
     static let notificationClearWait: TimeInterval = 20
@@ -162,6 +171,22 @@ extension AppModel {
     /// The user acknowledged an alert (its notification, its alarm's Stop, or the app): it stops repeating and
     /// sounding. `identifier` may be the alert's or its repeat's.
     public func acknowledgeAlert(_ identifier: String) async { await alerts.acknowledge(identifier) }
+
+    /// Acknowledge in the app's list of alerts that repeat. On a pump acknowledged on Dismiss (one with no
+    /// screen of its own), acknowledging a pump alert there is dismissing it, as Tandem's Mobi app's one
+    /// Dismiss does: the pump is sent its acknowledgement too. Anything else is acknowledged in the app only.
+    public func acknowledgeFromApp(_ identifier: String) async -> DismissOutcome? {
+        let base = AlertEngine.repeatedIdentifier(identifier)
+        if pump.capabilities.acknowledgesAlertsOnDismiss,
+            let pumpAlert = alertSnapshot?.active.first(where: { $0.identifier == base })?.pumpAlert,
+            pumpAlert.remoteClear == .available
+        {
+            await alerts.acknowledge(base)
+            return await session.dismiss(pumpAlert)
+        }
+        await alerts.acknowledge(identifier)
+        return nil
+    }
 
     /// Ask iOS to let faBolus sound alarms (AlarmKit), if it hasn't asked.
     public func requestAlarmPermission() async { await alerts.requestAlarmAuthorization() }

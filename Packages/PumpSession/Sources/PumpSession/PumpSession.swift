@@ -194,6 +194,10 @@ public actor PumpSession {
     var connectedAt: Uptime?
     /// When coming to the foreground last read the alerts.
     var lastForegroundAlertRead: Uptime?
+    /// When a remote's deliberate action last sent UserInteraction.
+    var lastRemoteInteraction: Uptime?
+    /// When the app coming to the foreground last sent UserInteraction.
+    var lastForegroundInteraction: Uptime?
     static let foregroundAlertReadGap: TimeInterval = 60
     /// The link's hold window: until a connection has held this long, it holds back untested commands.
     var holdWindow: TimeInterval = 10
@@ -326,6 +330,7 @@ public actor PumpSession {
     /// the foreground: the link assumes the background until told, because a background relaunch may
     /// never be told.
     public func setAppActive(_ active: Bool) async {
+        let cameForward = active && !appActive
         appActive = active
         await connection.setAppActive(active)
         // The stored pairing's code rejected once is tried once more on the next foreground: one
@@ -346,6 +351,7 @@ public actor PumpSession {
             lastForegroundAlertRead = uptime()
             due[.alerts] = uptime()
         }
+        if cameForward { foregroundInteraction() }
         tick()
     }
 

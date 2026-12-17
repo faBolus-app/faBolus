@@ -59,15 +59,20 @@ public struct PollPayload: Sendable, Hashable {
     public var freshGlucose: Bool
     /// The watch app's version, for diagnostics.
     public var appVersion: String
+    /// The user acted on the watch on purpose since its last poll: opened the app, tapped it or pressed a
+    /// button. Staying open and refreshing never set it. The phone counts it as an interaction with a pump
+    /// that tracks one.
+    public var userActed: Bool
     public init(
         configRevision: String?, awaitingRequestId: String?, wantsHistory: Bool, freshGlucose: Bool,
-        appVersion: String
+        appVersion: String, userActed: Bool = false
     ) {
         self.configRevision = configRevision
         self.awaitingRequestId = awaitingRequestId
         self.wantsHistory = wantsHistory
         self.freshGlucose = freshGlucose
         self.appVersion = appVersion
+        self.userActed = userActed
     }
 
     var wire: WireValue {
@@ -77,6 +82,8 @@ public struct PollPayload: Sendable, Hashable {
         w.set("history", wantsHistory)
         w.set("freshGlucose", freshGlucose)
         w.set("appVersion", appVersion)
+        // Absent when false, so a poll reads the same to a phone from before it.
+        w.set("userActed", userActed ? true : nil)
         return w.value
     }
 
@@ -87,6 +94,7 @@ public struct PollPayload: Sendable, Hashable {
         wantsHistory = try r.bool("history")
         freshGlucose = try r.bool("freshGlucose")
         appVersion = try r.string("appVersion", maxLength: WireLimits.maxIdLength)
+        userActed = try r.optionalBool("userActed") ?? false
     }
 }
 

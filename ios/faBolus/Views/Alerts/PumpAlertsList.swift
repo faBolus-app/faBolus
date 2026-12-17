@@ -5,11 +5,13 @@ import faBolusDesign
 
 /// The pump's open alerts, each with what the phone can do about it: Clear once this pump has accepted a
 /// clear, a secondary "Try clearing from phone" while that isn't known, and otherwise "Clear it on the
-/// pump". All three follow the alert's one `remoteClear` value.
+/// pump". All three follow the alert's one `remoteClear` value. A pump with no screen is acknowledged on
+/// Dismiss, asked first as Tandem's Mobi app asks it.
 struct PumpAlertsList: View {
     @Bindable var model: AppModel
     @State private var clearing: Set<String> = []
     @State private var messages: [String: String] = [:]
+    @State private var confirming: PumpAlert?
 
     private var alerts: [PumpAlert] { model.display.alerts?.value ?? [] }
 
@@ -33,6 +35,16 @@ struct PumpAlertsList: View {
             }
             ForEach(alerts, id: \.key) { alert in row(alert) }
         }
+        .confirmationDialog(
+            "Dismiss notification?",
+            isPresented: .init(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
+            titleVisibility: .visible, presenting: confirming
+        ) { alert in
+            Button("Dismiss") { clear(alert) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("faBolus asks the pump to clear it. It stays listed until the pump says it's cleared.")
+        }
     }
 
     private func row(_ alert: PumpAlert) -> some View {
@@ -55,19 +67,22 @@ struct PumpAlertsList: View {
                     Button("Try clearing from phone") { clear(alert) }
                         .font(.caption).buttonStyle(.borderless).disabled(clearing.contains(alert.key) || !canClear)
                 case .clearOnPump:
-                    Text(model.pumpWording.clearOnPump).font(.caption).foregroundStyle(.secondary)
+                    // A malfunction on a pump with no screen can't be cleared anywhere: its text says what to do.
+                    if !(alert.isMalfunction && model.pump.capabilities.controls == .phoneIsDisplay) {
+                        Text(model.pumpWording.clearOnPump).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 if let message = messages[alert.key] { Text(message).font(.caption).foregroundStyle(.orange) }
             }
             Spacer(minLength: 8)
             if AlertClearOffer(alert) == .clear {
                 Button {
-                    clear(alert)
+                    if model.pump.capabilities.acknowledgesAlertsOnDismiss { confirming = alert } else { clear(alert) }
                 } label: {
                     if clearing.contains(alert.key) {
                         ProgressView()
                     } else {
-                        Text("Clear").font(.caption).fontWeight(.semibold)
+                        Text(model.pumpWording.clearButton).font(.caption).fontWeight(.semibold)
                     }
                 }
                 .buttonStyle(.bordered).disabled(clearing.contains(alert.key) || !canClear)
@@ -113,6 +128,8 @@ extension PumpAlert {
 /// The Alerts tab: the pump's alerts, then the phone's own notifications that are showing.
 struct AlertsScreenView: View {
     @Bindable var model: AppModel
+    /// What the pump answered to an Acknowledge that dismissed its alert, when it didn't clear it.
+    @State private var acknowledgeMessage: String?
 
     private var phoneAlerts: [ActiveAlertRow] {
         (model.alertSnapshot?.active ?? []).filter { $0.pumpAlert == nil }.map {
@@ -132,7 +149,20 @@ struct AlertsScreenView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     if !repeating.isEmpty {
-                        RepeatingAlertsCard(rows: repeating) { id in Task { await model.acknowledgeAlert(id) } }
+                        RepeatingAlertsCard(rows: repeating) { id in
+                            Task {
+                                acknowledgeMessage = nil
+                                let outcome = await model.acknowledgeFromApp(id)
+                                acknowledgeMessage = outcome.flatMap {
+                                    AlertClearOffer.message(after: $0, wording: model.pumpWording)
+                                }
+                            }
+                        }
+                    }
+                    // Shown apart from the card, which goes once its alert no longer repeats.
+                    if let acknowledgeMessage {
+                        Text(acknowledgeMessage).font(.caption).foregroundStyle(.orange)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if (model.display.alerts?.value ?? []).isEmpty && phoneAlerts.isEmpty {
                         ContentUnavailableView(
@@ -161,7 +191,8 @@ struct AlertsScreenView: View {
 }
 
 /// The alerts that repeat until acknowledged, each with a button that stops its repeat and its alarm. The
-/// alert itself stays listed below while it holds: a pump alarm still needs dealing with on the pump.
+/// alert itself stays listed below while it holds. On a pump acknowledged on Dismiss, acknowledging a pump
+/// alert here dismisses it on the pump too.
 struct RepeatingAlertsCard: View {
     struct Row: Hashable {
         let identifier: String

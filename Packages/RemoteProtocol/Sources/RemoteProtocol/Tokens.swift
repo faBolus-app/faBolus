@@ -163,13 +163,16 @@ public enum OutcomeToken: String, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// What a remote may offer on a phone alert, and what it answers with in `alertAction`. Neither doses: the
-/// phone treats either as the alert addressed and withdraws it everywhere.
+/// What a remote may offer on a phone alert, and what it answers with in `alertAction`. None doses.
 public enum AlertActionToken: String, Sendable, Hashable, CaseIterable {
     /// The remote opens its own bolus entry, empty or with the phone's pre-fill, and confirms there as always.
+    /// The phone withdraws the alert everywhere.
     case bolus
-    /// The alert is set aside.
+    /// The alert is set aside: the phone withdraws it everywhere.
     case dismiss
+    /// The user has seen an alert that repeats until acknowledged: the phone stops its repeat and its alarm.
+    /// The alert stays listed while it holds.
+    case acknowledge
 }
 
 /// The result of a dismiss from the watch.

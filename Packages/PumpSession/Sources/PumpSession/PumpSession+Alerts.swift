@@ -59,6 +59,9 @@ extension PumpSession {
         switch await exchange(request, allowing: request.operationRisk, priority: .user) {
         case .reply(let reply):
             guard (reply.message as? DismissNotificationResponse)?.status == 0 else { return .refused }
+            // A pump with no screen of its own shows an alert as cleared only once it says so: its kind is read
+            // again, and the alert is cleared only if that read no longer lists it.
+            if connectionCapabilities?.acknowledgesAlertsOnDismiss == true { return await acknowledgementCheck(alert) }
             // Only an alert the session holds showing can be a trial: one it no longer holds may have been
             // cleared on the pump, and its absence after the clear would say nothing.
             guard alertLists.classClears == nil, current != nil else { return .cleared }
@@ -82,9 +85,23 @@ extension PumpSession {
         }
     }
 
-    /// Sets each alert's `remoteClear` from what's known for this pump's class and unit.
+    /// The pump took the acknowledgement of `alert`. The read of its kind that follows says whether it's
+    /// gone: only then is it cleared. Still listed (the pump kept it, or its condition raised it again) is
+    /// "not cleared", and the user may dismiss it again. A read that doesn't come back says nothing yet, so
+    /// the alert isn't shown as cleared; the reads that follow the dismiss decide what the app shows.
+    private func acknowledgementCheck(_ alert: PumpAlert) async -> DismissOutcome {
+        guard case .reply = await exchange(Self.statusRead(for: alert.kind), priority: .user) else {
+            return .unconfirmed
+        }
+        return isShowing(alert.kind, alert.id) ? .notCleared : .cleared
+    }
+
+    /// Sets each alert's `remoteClear` from what's known for this pump's class and unit. A pump that is
+    /// acknowledged on Dismiss (one with no screen of its own) takes every clear it can be sent, so nothing
+    /// is left to a trial.
     func refreshRemoteClear() {
         alertLists.classClears = identity.flatMap { id in
+            if connectionCapabilities?.acknowledgesAlertsOnDismiss == true { return .clears }
             guard let model = id.model, let api = id.apiVersion else { return nil }
             return config.remoteClearClasses[PumpClass(model: model, apiVersion: api)]
         }

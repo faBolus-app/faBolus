@@ -1,0 +1,37 @@
+{
+  "kind": "status",
+  "payload": {
+    "alerts": [
+      {
+        "actions": [
+          "acknowledge"
+        ],
+        "body": "Pump stopped. Call Tandem: 1-877-801-6901",
+        "dismissable": false,
+        "id": "pumpalert-malfunction-9",
+        "intent": "alert",
+        "severity": "critical",
+        "title": "Pump malfunction"
+      },
+      {
+        "actions": [
+          "acknowledge"
+        ],
+        "body": "Insulin flow is blocked.",
+        "dismissable": true,
+        "id": "pumpalert-2-3",
+        "intent": "alert",
+        "severity": "critical",
+        "title": "Occlusion"
+      }
+    ],
+    "bolus": {
+      "blockReason": "pumpCannotBolus",
+      "canBolus": false
+    },
+    "configRevision": "81cee7f84ea2a9d1",
+    "pumpLink": "connected",
+    "sentAt": 1793534400
+  },
+  "version": 2
+}

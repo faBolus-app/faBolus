@@ -22,9 +22,12 @@ public protocol RemoteHostServices: Sendable {
     func deliver(_ dose: ComposedDose) async -> DeliveryResult
     func cancelBolus() async -> CancelResult
     func dismiss(_ alert: PumpAlert) async -> DismissOutcome
-    /// The watch answered an action of one of the phone's own alerts (`ActiveAlert`). Either action addresses
-    /// it: withdrawn from the phone and every remote. Nothing here doses.
+    /// The watch answered an action of one of the phone's own alerts (`ActiveAlert`): Bolus or Dismiss
+    /// addresses it (withdrawn from the phone and every remote), Acknowledge stops its repeat and alarm.
+    /// Nothing here doses.
     func alertActionTaken(_ alert: ActiveAlert, action: AlertActionToken) async
+    /// The user acted on the watch on purpose: an interaction with a pump that tracks one.
+    func userInteraction() async
     func refreshGlucose() async
     func glucoseHistory(since: Date) async -> [faBolusCore.GlucoseReading]
     /// When Control-IQ last auto-corrected: the newest such event in the session's logbook projection,
@@ -263,9 +266,11 @@ public actor RemoteHost {
         case .alertAction(let p):
             // Only an action the alert offers, on an alert still showing; a repeat finds it gone.
             guard let alert = alerts.first(where: { StatusComposer.wireId($0.identifier) == p.alertId }),
-                alert.category == .missedMeal
+                StatusComposer.actions(for: alert).contains(p.action)
             else { return }
             Task { await self.services.alertActionTaken(alert, action: p.action) }
+        case .userInteraction:
+            Task { await self.services.userInteraction() }
         case .outcome(let id):
             Task { await self.resendOutcome(id) }
         case .history:
@@ -519,11 +524,18 @@ public actor RemoteHost {
             // A remote clears only what the session says can be cleared remotely; the first try on a pump
             // not yet known is the phone's, never a remote's.
             if let pump = alert.pumpAlert, pump.remoteClearOffered {
+                // Dismissing an alert that repeats until acknowledged acknowledges it: the user has seen it.
+                if alert.repeatsUntilAcknowledged { await services.alertActionTaken(alert, action: .acknowledge) }
                 switch await services.dismiss(pump) {
                 case .cleared: result = .cleared
                 case .refused: result = .refused
                 case .unconfirmed: result = .unconfirmed
-                case .unsupported, .notCleared: result = .unsupported
+                case .unsupported: result = .unsupported
+                case .notCleared:
+                    // A pump acknowledged on Dismiss took it but still lists the alert: it didn't clear, and
+                    // there's no pump screen to clear it on. Elsewhere it means this pump doesn't act on a
+                    // remote clear.
+                    result = await services.pump().0.capabilities.acknowledgesAlertsOnDismiss ? .refused : .unsupported
                 }
             } else {
                 result = .unsupported
