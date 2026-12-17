@@ -1206,3 +1206,38 @@ more.
   that touches delivery.
 - **Verify:** Mobi bench (saline): each write with status and the reread; Auto-Off set to 5 h and read back as 5;
   a meal-bolus window across midnight; a site change reminder from the end of a cartridge load; an empty reply.
+
+## 73. A Mobi's CGM alerts set from the phone
+
+- **The guess:** a Mobi takes its high and low glucose alerts (op 194: the level in mg/dL, u16; the repeat in
+  minutes, u16, 0 for never; type 0 high, 1 low; on; a mask with bit 0 on or off, bit 1 the level, bit 2 the
+  repeat), its rise and fall alerts (op 196: type 0 rise, 1 fall; on; the rate in mg/dL a minute, one byte; a mask
+  with bit 0 on or off, bit 1 the rate) and its out-of-range alert (op 198: on; the wait in minutes, one byte; a mask
+  with bit 0 on or off, bit 1 the wait) from faBolus as Tandem's Mobi app builds them. Every byte comes from the
+  app's readable cargo classes and matches TandemKit's; no real Mobi is on record answering any of the three, and
+  TandemKit lists them as untested. faBolus counts each as saved only on a reply with status 0; TandemKit reads an
+  empty reply as refused.
+- **The reads:** the settings come from CGMGlucoseAlertSettings (op 91, 12 bytes), CGMRateAlertSettings (op 93, 6
+  bytes) and CGMOORAlertSettings (op 95, 3 bytes), in the layouts Tandem's Mobi app parses. Each reply's last byte
+  per alert, which the app calls a default bitmask, isn't decoded. A reply shorter than its layout is ignored, since
+  TandemKit decodes it as zeros, which would read as every alert off.
+- **The masks:** each write marks only what changed from the pump's last report (every field when nothing has been
+  read), as Tandem's Mobi app does. A level, repeat, rate or wait the pump holds off Tandem's lists (a repeat of
+  90 minutes, which the pump's list has and the app never offers) is sent back as it is, unmarked. What the pump does
+  with an unmarked field, and whether its own checks refuse the out-of-list value it already holds, isn't known.
+- **Reads before and after:** Tandem's Mobi app shows these screens from values it already holds and reads one
+  setting when its screen opens; faBolus keeps no such store, so it reads all three when any of the screens opens.
+  After a save it reads that setting again whatever the answer, as the app does.
+- **Choices:** the repeat list is Tandem's without 90 minutes; the rates 2 and 3; the out-of-range wait in 5-minute
+  steps over 20 to 200 minutes (Tandem's hour and minute wheels allow any minute). Turning the out-of-range alert
+  off asks first, as the app asks; turning the others off doesn't.
+- **Stricter than Tandem's app:** none of these writes is sent while a bolus is followed. The pump's answer is
+  shown after every save; Tandem's app says nothing after a failure.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+CGMAlerts.swift`; `PumpCGMAlerts.swift` in
+  faBolusCore; `AppModel+CGMAlerts.swift`; `PumpCGMAlertsView`, reached from `PumpAlertsView`.
+- **Risk:** a refusal or op-77 shows as not saved, and the read shows what the pump holds. A pump that took a level
+  or rate in other units would alert at the wrong glucose: the read after the save shows the number the pump keeps.
+  These alerts are the pump's; faBolus's own glucose alerts on the phone don't depend on them.
+- **Verify:** Mobi bench (saline, a sensor running or not): each write with status and the reread; a high alert at
+  250 with a 2-hour repeat read back as 250 and 120; the out-of-range alert turned off and on; a held 90-minute
+  repeat left as it is when only the switch changes; an empty reply.
