@@ -287,6 +287,10 @@ public struct ComposedDose: Sendable, Equatable {
     /// dose (less than nothing when a low or below-target glucose reduced it) and the rounding down in the
     /// food's share. `nil` otherwise. Shown only.
     public var calculatorFoodUnits: Double? = nil
+    /// The food's insulin an extended bolus may spread: dialed units with no calculator, else the calculator's
+    /// food share, never a correction (`composePhone`). `nil` for a dose not composed on the phone, which isn't
+    /// offered one.
+    public var extendableFoodUnits: Double? = nil
 
     public var units: Double { request.totalUnits }
 }

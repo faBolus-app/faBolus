@@ -745,13 +745,16 @@ more.
 
 - **The guess:** on a Mobi, an unknown outcome is settled from the pump's status records, as jwoglom's driver
   settles an unanswered bolus: CurrentBolusStatus naming the bolus means it runs; LastBolusStatus C's standard
-  half, finished (4) and naming it with the requested amount, gives what went in; with no bolus running and a
-  finished record whose bolus ID comes before this one on the 16-bit counter (wrapping), it never started.
+  half, finished (4) and naming it with the requested amount, gives what went in; with no bolus running
+  (CurrentBolusStatus status 0 exactly: any other, on record or not, may be a bolus going on) and a finished
+  record dated no later than this bolus's acceptance whose bolus ID comes before this one on the 16-bit counter
+  (wrapping), it never started.
   That needs the pump to assign bolus IDs in order at each permission, to write LastBolusStatus C for every
   standard bolus that delivered anything (stopped ones too), and to keep no record only for one cancelled while
   `requesting`, which nothing delivered (on record: jwoglom 870b5bda). Not applied past a history-log restart
   (a pump reset may restart the counter), nor to an extended bolus, which settles only once both halves name
-  it finished.
+  it finished; history never settles one, as it holds a record per part. The in-app clear is refused while
+  CurrentBolusStatus or ExtendedBolusStatus names the bolus.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+History.swift` (`settleFromPumpRecords`,
   `pumpRecordsVerdict`, `precedes`), `RemoteBolusLedger.markNeverStarted`.
 - **Risk:** **dose path.** A bolus that delivered but left the record naming an earlier one would be settled as
@@ -766,8 +769,10 @@ more.
   add food and correction, which no capture shows. While it runs, ExtendedBolusStatus (op 46/47, the form
   pumpX2 calls V1, named after Tandem's Mobi app's `ExtendedBolusStatus`) reports it with any non-zero status and
   its bolus ID; when it ends, LastBolusStatus C's extended half (laid out as pumpX2 parses it) reads finished (4)
-  with what went in, and the standard half the now part. The scripted Mobi starts the later part when the now
-  part's time is up, delivers it evenly, and stops both parts on a cancel naming the bolus.
+  with what went in, and the standard half the now part. "Running" is believed only until the bolus's acceptance
+  plus its duration plus the longest a bolus is followed (30 minutes); past that a cancel isn't aimed at it. The
+  scripted Mobi starts the later part when the now part's time is up, delivers it evenly, and stops both parts
+  on a cancel naming the bolus.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/BolusCommands.swift`, `PumpSession+Delivery.swift`
   (`followLaterPart`, `extendedRunning`, `lastExtendedBolusDelivered`),
   `Packages/PumpSession/Sources/PumpScript/ScriptedPump.swift` (`ExtendedPart`).

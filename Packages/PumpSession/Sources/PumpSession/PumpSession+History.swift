@@ -517,11 +517,18 @@ extension PumpSession {
             last.cargo.count >= LastBolusStatusV3Response.props.size
         else { return look }
         for entry in entries {
-            if case .extended = entry.request.shape, let id = entry.bolusId,
-                let status = extendedStatus, Self.extendedRunning(status, bolusId: id)
-            {
-                look.add(entry.key, in: config.extendedPollInterval)
-                continue
+            if case .extended = entry.request.shape, let id = entry.bolusId {
+                // Without the later part's status nothing is settled, nor searched for this round: it may still run.
+                guard let status = extendedStatus else {
+                    look.keys.insert(entry.key)
+                    continue
+                }
+                // Running, as the pump says, while its own times allow; past them, "running" isn't believed,
+                // and the record or the user settles it.
+                if Self.extendedRunning(status, bolusId: id), extendedMayStillRun(entry) {
+                    look.add(entry.key, in: config.extendedPollInterval)
+                    continue
+                }
             }
             switch Self.pumpRecordsVerdict(
                 for: entry, current: current, last: last, notBefore: earliestRecordTime(for: entry),
@@ -551,7 +558,8 @@ extension PumpSession {
         notBefore: UInt32?, acceptedAt: UInt32?, logRestarted: Bool
     ) -> PumpRecordsVerdict {
         guard let id = entry.bolusId else { return .undecided }
-        if current.isActive, current.bolusId == id { return .running }
+        // Any status but "none" naming it may be it running, a status not on record (a pause) included.
+        if current.statusId != 0, current.bolusId == id { return .running }
         guard !logRestarted, let notBefore else { return .undecided }
         let recent = { (stamp: Int) in UInt32(truncatingIfNeeded: stamp) >= notBefore }
         switch entry.request.shape {
@@ -561,7 +569,8 @@ extension PumpSession {
             {
                 return .delivered(Double(last.standardBolusDeliveredVolume) / 1000)
             }
-            guard !current.isActive, last.standardBolusStatus == .finished, last.standardBolusId > 0,
+            // Nothing running: status 0 exactly. Any other, on record or not, may be a bolus going on.
+            guard current.statusId == 0, last.standardBolusStatus == .finished, last.standardBolusId > 0,
                 precedes(last.standardBolusId, id), let acceptedAt,
                 UInt32(truncatingIfNeeded: last.standardBolusTimestamp) <= acceptedAt
             else { return .undecided }
@@ -580,6 +589,14 @@ extension PumpSession {
             }
             return .delivered(delivered)
         }
+    }
+
+    /// Whether an extended bolus could still be running by its own times: no later than its acceptance on the
+    /// pump's clock, its duration and the longest a bolus is followed. With either clock unknown, it may.
+    func extendedMayStillRun(_ entry: RemoteBolusLedger.Entry) -> Bool {
+        guard case .extended(_, _, let duration) = entry.request.shape else { return false }
+        guard let accepted = entry.pumpClockAtAcceptance, let now = anchor?.pumpTime(at: clock()) else { return true }
+        return Double(now) <= Double(accepted) + duration + config.deliveryTrackingLimit
     }
 
     /// Whether bolus ID `earlier` comes before `later` on the pump's 16-bit counter, wrapping: by less than
@@ -625,6 +642,9 @@ extension PumpSession {
     /// (`earliestRecordTime`), in the log the bolus was recorded in (not one restarted since), and with the
     /// request's amount when the record states one. A bolus ID and amount alone may be an older bolus's.
     func names(_ found: HistoryBolus, _ entry: RemoteBolusLedger.Entry) -> Bool {
+        // An extended bolus is two records in history, one per part, and neither is the bolus: it settles only
+        // from the pump's last-bolus record with both halves finished.
+        if case .extended = entry.request.shape { return false }
         guard !record.beforeHistoryRestart.contains(entry.key), let earliest = earliestRecordTime(for: entry),
             found.pumpTime >= earliest
         else { return false }

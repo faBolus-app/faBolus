@@ -305,6 +305,8 @@ public struct PumpCapabilities: Sendable, Hashable {
         let cgm: CGMStatusForm = features.contains(.dynamicCGMWarmUp) ? .c : .b
         return PumpCapabilities(
             canConnect: connects, canDeliverBolus: connects && support.delivers.contains(.mobi) && inWindow == true,
+            // The 25 U maximum and the extended bolus's limits (`ExtendedBolus`) are Tandem's Mobi app's, kept as
+            // named exceptions to "the app adds no limit of its own" (owner decision).
             bolusMinimumUnits: 0.05, bolusStepUnits: 0.05, bolusMaximumUnits: 25,
             // As Tandem's Mobi app offers it, behind the same checks as any bolus.
             supportsExtendedBolus: true, lastBolusForm: api.map { _ in .c }, cgmStatusForm: cgm,

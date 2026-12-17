@@ -247,7 +247,9 @@ struct DashboardBanners: View {
                 Task {
                     let cleared = await model.clearUnknownOutcomesInApp(review)
                     outcomeReview = nil
-                    if !cleared { reviewProblem = Self.readTooOld }
+                    if !cleared {
+                        reviewProblem = review.stillRunning ? UnknownOutcomeReviewSheet.stillRunning : Self.readTooOld
+                    }
                 }
             } onCancel: {
                 outcomeReview = nil
@@ -291,18 +293,7 @@ struct DashboardBanners: View {
         "faBolus couldn't read the pump's last bolus just now. Keep the phone near the pump and try again."
     static let readTooOld = "The pump's reading is no longer fresh. Review the last bolus again."
 
-    private var bolusInProgress: Bool {
-        if case .inProgress = model.display.bolusState?.value { return true }
-        if let o = model.latestOutcome?.outcome, o.isInFlight { return true }
-        // A pump with no screen can't be stopped on the pump: while the last bolus's outcome is unknown (it may
-        // still run, an extended bolus's later part for hours) the cancel stays offered.
-        if model.display.capabilities.unknownOutcome == .pumpRecordsThenClearInApp,
-            model.latestOutcome?.outcome.isUnknown == true
-        {
-            return true
-        }
-        return false
-    }
+    private var bolusInProgress: Bool { model.offersBolusCancel }
 
     /// A cancel was tapped and the pump hasn't answered it yet.
     private var cancelInHand: Bool {
@@ -394,10 +385,26 @@ struct UnknownOutcomeReviewSheet: View {
                     } else {
                         LabeledContent("Last bolus", value: "None finished")
                     }
+                    if let later = review.pump.lastExtendedBolus {
+                        LabeledContent("Last extended part") {
+                            HStack(spacing: 0) {
+                                Text(
+                                    "\(formatUnits(later.deliveredUnits ?? 0)) of \(formatUnits(later.programmedUnits)), "
+                                )
+                                Text(later.endDate, style: .time)
+                            }
+                        }
+                    }
                     LabeledContent("Active insulin", value: formatUnits(review.pump.insulinOnBoardUnits))
                 }
                 Section {
-                    Button(wording.yesCheckedThePump, role: .destructive, action: onClear)
+                    // The pump still delivering one of them: a new bolus would stack on it, so there's nothing to
+                    // clear until it ends, only to cancel.
+                    if review.stillRunning {
+                        Text(Self.stillRunning).font(.subheadline).foregroundStyle(.orange)
+                    } else {
+                        Button(wording.yesCheckedThePump, role: .destructive, action: onClear)
+                    }
                 }
             }
             .navigationTitle("Unknown bolus")
@@ -407,6 +414,9 @@ struct UnknownOutcomeReviewSheet: View {
             }
         }
     }
+
+    static let stillRunning =
+        "The pump is still delivering this bolus. It can be cleared once the pump finishes it; to stop it, cancel it."
 
     /// When the outcome became unknown, which is when faBolus last heard of the bolus.
     private static func sentAt(_ entry: RemoteBolusLedger.Entry) -> Date {

@@ -583,13 +583,19 @@ extension PumpSession {
     }
 
     /// The bolus whose extended later part the pump reports running, on a pump that takes extended boluses;
-    /// `nil` otherwise or when it can't say.
+    /// `nil` otherwise, when it can't say, or when it names a bolus of the ledger's that is past its own times
+    /// (`extendedMayStillRun`): a cancel isn't aimed at a status no longer believed.
     private func runningExtendedBolus() async -> Int? {
         guard connectionCapabilities?.supportsExtendedBolus == true,
             case .reply(let reply) = await exchange(ExtendedBolusStatusRequest(), priority: .cancel),
             let status = reply.message as? ExtendedBolusStatusResponse, status.bolusId > 0,
             Self.extendedRunning(status, bolusId: status.bolusId)
         else { return nil }
+        if let entry = await ledger.ledger.allEntries.last(where: { $0.bolusId == status.bolusId }),
+            case .extended = entry.request.shape, !extendedMayStillRun(entry)
+        {
+            return nil
+        }
         return status.bolusId
     }
 

@@ -103,6 +103,53 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// Relaunched while an extended bolus's later part runs: nothing in memory says a bolus was sent and the
+    /// bolus status doesn't name it, but the ledger's unknown outcome keeps Cancel offered, and the review
+    /// can't clear it while the pump names it running.
+    @Test func aLaterPartRunningAfterARelaunchCanBeCancelledNotCleared() async throws {
+        let (phone, model) = await connected(.mobi())
+        let flow = BolusFlow(model: model)
+        _ = try #require(await review(flow, phone, model, units: "4"))
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        #expect(phone.mock.pump.activeExtended != nil)
+        await model.shutdown()
+
+        // The app stopped with the bolus delivering: on launch it is unknown, and the pump still runs it.
+        phone.mock.clock.advance(by: 5 * 60)
+        let relaunched = await phone.launch()
+        _ = await phone.until(relaunched) { relaunched.pump.link == .connected }
+        await phone.run(relaunched, for: 30)
+        #expect(phone.mock.pump.activeExtended != nil)
+        #expect(relaunched.latestOutcome == nil)
+        #expect(relaunched.offersBolusCancel)
+        let review = try #require(await relaunched.reviewUnknownOutcomes())
+        #expect(review.stillRunning)
+        #expect(!(await relaunched.clearUnknownOutcomesInApp(review)))
+        guard case .unknownOutcome? = relaunched.bolusBlock else {
+            Issue.record("expected the block to stay, got \(String(describing: relaunched.bolusBlock))")
+            return
+        }
+        // Cancel stops the later part.
+        await phone.driving(relaunched) { _ = await relaunched.cancelBolus() }
+        #expect(phone.mock.pump.activeExtended == nil)
+        await relaunched.shutdown()
+    }
+
+    /// A t:slim offers Cancel only for a bolus it can see going, as before.
+    @Test func aTslimOffersCancelOnlyForABolusGoing() async throws {
+        let (phone, model) = await connected(.tslimX2())
+        #expect(!model.offersBolusCancel)
+        phone.mock.pump.nextAnswers[MessageKey(InitiateBolusRequest.self)] = [.drop(acted: false)]
+        let flow = BolusFlow(model: model)
+        _ = try #require(await review(flow, phone, model, units: "1"))
+        await phone.driving(model) { await flow.deliver() }
+        await phone.run(model, for: 60, step: 5)
+        await model.refreshBolusBlock()
+        #expect(!model.offersBolusCancel)
+        await model.shutdown()
+    }
+
     /// A t:slim's unknown outcome is confirmed on the pump, never cleared in the app.
     @Test func aTslimsUnknownOutcomeIsntReviewedInTheApp() async throws {
         let (phone, model) = await connected(.tslimX2())

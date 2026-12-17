@@ -4,13 +4,23 @@ import Foundation
 public struct PumpRecordsReview: Sendable, Equatable {
     /// The pump's last finished bolus, or `nil` when it reports none.
     public let lastBolus: DoseEntry?
+    /// The pump's last finished extended bolus's later part, or `nil` when it reports none.
+    public let lastExtendedBolus: DoseEntry?
     public let insulinOnBoardUnits: Double
-    /// When both were read, on the phone's clock.
+    /// The bolus IDs the pump names as running: its bolus in progress and an extended bolus's later part. An
+    /// unknown outcome among them can't be cleared: the pump may still be delivering it.
+    public let runningBolusIds: Set<Int>
+    /// When all were read, on the phone's clock.
     public let readAt: Date
 
-    public init(lastBolus: DoseEntry?, insulinOnBoardUnits: Double, readAt: Date) {
+    public init(
+        lastBolus: DoseEntry?, lastExtendedBolus: DoseEntry? = nil, insulinOnBoardUnits: Double,
+        runningBolusIds: Set<Int> = [], readAt: Date
+    ) {
         self.lastBolus = lastBolus
+        self.lastExtendedBolus = lastExtendedBolus
         self.insulinOnBoardUnits = insulinOnBoardUnits
+        self.runningBolusIds = runningBolusIds
         self.readAt = readAt
     }
 

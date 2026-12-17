@@ -202,7 +202,74 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         // Without the earliest time a record can carry, or past a log restart, no record settles it.
         #expect(verdict(one, current(active: false, id: 0), last(id: 100, delivered: 600), nil, false) == .undecided)
         #expect(verdict(one, current(active: false, id: 0), last(id: 100, delivered: 600), 1000, true) == .undecided)
+        // Nothing is running only on status 0: any other (a pause not on record, say) may be a bolus going on.
+        func odd(_ status: UInt8, id: Int) -> CurrentBolusStatusResponse {
+            CurrentBolusStatusResponse(cargo: [status] + le16(id) + [UInt8](repeating: 0, count: 12))
+        }
+        #expect(verdict(one, odd(3, id: 7), last(id: 99), 1000, false) == .undecided)
+        #expect(verdict(one, odd(3, id: 100), last(id: 99), 1000, false) == .running)
         #expect(PumpSession.precedes(99, 100) && !PumpSession.precedes(100, 100) && !PumpSession.precedes(101, 100))
+    }
+
+    /// History holds a record per part of an extended bolus; neither is the bolus, so neither settles it, even
+    /// with a requested amount of 0 that names any bolus all now.
+    @Test func historyNeverSettlesAnExtendedBolus() async throws {
+        let rig = Rig(model: .mobi, configure: { $0.unsupportedReads = [] })
+        await rig.startHeld()
+        var ledger = RemoteBolusLedger()
+        let request = DoseRequest(
+            id: "x", origin: .phone, shape: .extended(nowUnits: 1, laterUnits: 1, duration: 900))
+        _ = ledger.begin(request)
+        ledger.markAccepted(request.ledgerKey, bolusId: 100, pumpKey: "p", pumpClock: 1000)
+        ledger.markUnknown(request.ledgerKey)
+        let entry = try #require(ledger.entry(request.ledgerKey))
+        for requested in [0.0, 1, 2] {
+            let found = HistoryBolus(
+                sequence: 1, bolusId: 100, pumpTime: 1100, deliveredUnits: 1, requestedUnits: requested)
+            #expect(!(await rig.session.names(found, entry)))
+        }
+    }
+
+    /// The review names the bolus the pump still runs, so it can't be cleared: here an extended bolus's later
+    /// part after a drop.
+    @Test func theReviewNamesABolusStillRunning() async throws {
+        let rig = Rig(model: .mobi, configure: { $0.unsupportedReads = [] })
+        await rig.startHeld()
+        _ = await rig.session.deliver(extended(now: 0.5, later: 2, over: 3600))
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        rig.transport.drop()
+        await rig.run(for: 5, step: 1)
+        await rig.untilConnected(limit: 30)
+        let id = try #require(await rig.session.ledger.ledger.entry(key)?.bolusId)
+        let review = try #require(await rig.session.readForUnknownOutcomeReview())
+        #expect(review.runningBolusIds.contains(id))
+        // Once it ends, it's no longer named, and the extended half shows.
+        await rig.run(for: 3600, step: 10)
+        let after = await rig.session.readForUnknownOutcomeReview()
+        #expect(after?.runningBolusIds.contains(id) == false)
+    }
+
+    /// A later part the pump goes on calling running past its own times isn't believed: the reconcile stops
+    /// looking at it as running, and a cancel isn't aimed at it.
+    @Test func runningPastItsOwnTimesIsntBelieved() async throws {
+        let rig = Rig(model: .mobi, configure: { $0.unsupportedReads = [] })
+        await rig.startHeld()
+        _ = await rig.session.deliver(extended(now: 0.5, later: 0.5, over: 900))
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        let id = try #require(await rig.session.ledger.ledger.entry(key)?.bolusId)
+        // From now on the pump's extended status always names this bolus as running.
+        rig.pump.answers[MessageKey(ExtendedBolusStatusRequest.self)] = .cargo(
+            [1] + le16(id) + [UInt8](repeating: 0, count: 15))
+        rig.transport.drop()
+        await rig.run(for: 5, step: 1)
+        await rig.untilConnected(limit: 30)
+        // Inside its times a cancel goes to it.
+        #expect(await rig.session.cancelBolus(onlyIf: nil).bolusId == id)
+        // Past acceptance + duration + the longest a bolus is followed, it's no longer aimed at.
+        await rig.run(for: 900 + 31 * 60, step: 15)
+        let late = await rig.session.cancelBolus(onlyIf: nil)
+        #expect(late.result == .noBolus)
+        #expect(late.bolusId == nil)
     }
 
     // MARK: - The extended bolus

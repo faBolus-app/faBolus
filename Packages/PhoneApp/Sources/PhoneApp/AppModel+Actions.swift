@@ -32,6 +32,20 @@ extension AppModel {
     /// carbs only, with nothing asked at Confirm (`.cgmStateNotRead` only until the state arrives).
     public var screenGlucoseCaution: PumpGlucoseCaution? { display.glucoseCaution() }
 
+    /// Whether the dashboard offers to cancel a bolus: the pump reports one in progress, or the last one sent is
+    /// still in flight. On a pump with no screen, also whenever the ledger blocks for an unknown outcome or a
+    /// bolus in progress, since nothing else can stop it: after a relaunch, an extended bolus's later part runs
+    /// with no status the app follows, and nothing in memory says a bolus was sent.
+    public var offersBolusCancel: Bool {
+        if case .inProgress = display.bolusState?.value { return true }
+        if let o = latestOutcome?.outcome, o.isInFlight { return true }
+        guard display.capabilities.unknownOutcome == .pumpRecordsThenClearInApp else { return false }
+        switch bolusBlock {
+        case .unknownOutcome?, .bolusInProgress?: return true
+        default: return false
+        }
+    }
+
     /// The extended bolus the review may offer for `dose`, from what's shown now: `nil` when the pump doesn't
     /// take one or the food's insulin is too little to spread. The composer checks the choice again.
     public func extendedOffer(for dose: ComposedDose) -> ExtendedOffer? {
@@ -134,13 +148,14 @@ extension AppModel {
 
     /// The user cleared the unknown outcomes `review` showed, beside its fresh read of the pump: they stop
     /// blocking and stay unknown, for the pump's records to settle later. Refused (false) on a pump with its
-    /// own screen, which is checked there (`confirmUnknownOutcomesOnPump`), and once the read is no longer
-    /// fresh, so a review left open never clears on an old reading.
+    /// own screen, which is checked there (`confirmUnknownOutcomesOnPump`); once the read is no longer fresh,
+    /// so a review left open never clears on an old reading; and while the pump names one of them as running,
+    /// so a new bolus never goes while it may still deliver.
     @discardableResult
     public func clearUnknownOutcomesInApp(_ review: UnknownOutcomeReview) async -> Bool {
         guard display.capabilities.unknownOutcome == .pumpRecordsThenClearInApp,
             now.timeIntervalSince(review.pump.readAt) <= PumpRecordsReview.usableFor,
-            review.pump.readAt <= now
+            review.pump.readAt <= now, !review.stillRunning
         else { return false }
         await confirmUnknownOutcomesOnPump(review.outcomes.map(\.key))
         return true
@@ -618,6 +633,9 @@ public struct UnknownOutcomeReview: Sendable, Equatable, Identifiable {
     public let outcomes: [RemoteBolusLedger.Entry]
     public let pump: PumpRecordsReview
     public var id: Date { pump.readAt }
+
+    /// The pump names one of the outcomes' boluses as running: nothing can be cleared until it ends.
+    public var stillRunning: Bool { outcomes.contains { $0.bolusId.map(pump.runningBolusIds.contains) ?? false } }
 
     public init(outcomes: [RemoteBolusLedger.Entry], pump: PumpRecordsReview) {
         self.outcomes = outcomes

@@ -137,6 +137,39 @@ import Testing
         #expect(DoseComposer.extendedOffer(for: six, context: F.context()) == nil)
     }
 
+    /// A correction is never spread: a correction alone has no food to extend, and a calculator dose the user
+    /// edited spreads at most the calculator's food share; what's above it (their own insulin) goes now.
+    @Test func aCorrectionIsNeverSpread() throws {
+        try mobi {
+            // 0 g at 250 mg/dL: (250 - 110) / 40 - 0.5 IOB = 3 U, all correction.
+            let correction = PhoneDoseEntry(
+                id: "phone-1",
+                amount: .calculator(carbsGrams: 0, glucose: .typed(mgdl: 250), recommendedUnits: 3, enteredUnits: 3))
+            let dose = try #require(DoseComposer.composePhone(correction, context: F.context()).dose)
+            #expect(dose.extendableFoodUnits == 0)
+            #expect(DoseComposer.extendedOffer(for: dose, context: F.context()) == nil)
+            var spread = correction
+            spread.extended = .initial
+            #expect(DoseComposer.composePhone(spread, context: F.context()).refusal == .extendedBolus(.tooLittleFood))
+
+            // 60 g at 180 mg/dL: 6 U food + 1.25 U correction = 7.25 U, edited down to 7 and up to 8: 6 U of food
+            // at most is spread, half of it later.
+            for (entered, now) in [(7.0, 4.0), (8.0, 5.0)] {
+                let edited = PhoneDoseEntry(
+                    id: "phone-1",
+                    amount: .calculator(
+                        carbsGrams: 60, glucose: .typed(mgdl: 180), recommendedUnits: 7.25, enteredUnits: entered),
+                    extended: .initial)
+                let split = try #require(DoseComposer.composePhone(edited, context: F.context()).dose)
+                #expect(split.request.shape == .extended(nowUnits: now, laterUnits: 3, duration: 7200))
+                #expect(split.extendableFoodUnits == 6)
+            }
+            // Units dialed with no calculator are all food, as they go to the pump.
+            let dialed = try #require(DoseComposer.composePhone(entry(6, extended: nil), context: F.context()).dose)
+            #expect(dialed.extendableFoodUnits == 6)
+        }
+    }
+
     @Test func theAppsBuildOffersAMobiNoExtendedBolus() {
         var pump = F.pump()
         pump.model = .mobi
