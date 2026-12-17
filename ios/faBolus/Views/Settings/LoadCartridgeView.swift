@@ -91,6 +91,8 @@ struct LoadCartridgeView: View {
             if let message { Section { Text(message).font(.footnote).foregroundStyle(.secondary) } }
         }
         .navigationTitle(PumpTherapyCopy.loadCartridge)
+        // Behind an open procedure, the procedure's own sheet shows the modal.
+        .modifier(FillAlertModal(model: model, active: flow == nil))
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 // As Tandem's: with insulin stopped, Done offers to resume it; otherwise it leaves.
@@ -178,6 +180,7 @@ private struct CartridgeStepsView: View {
         .padding()
         .navigationTitle(flow.title)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } } }
+        .modifier(FillAlertModal(model: model, active: true))
         .onChange(of: model.cartridgeProgress) { _, reports in follow(reports, at: current) }
         .confirmationDialog(
             PumpTherapyCopy.disconnectTitle, isPresented: $confirmDisconnected, titleVisibility: .visible
@@ -272,6 +275,42 @@ private struct CartridgeStepsView: View {
         case .insertSet: return PumpTherapyCopy.insertSetBody
         case .cannulaAmount: return PumpTherapyCopy.cannulaAmount
         case .preparing, .detecting, .changed, .cannulaFilling, .cannulaFilled: return nil
+        }
+    }
+}
+
+/// Tandem's Fill Tubing modals: the pump's prime-limit pause ("Release the Pump Button") and an incomplete tubing
+/// fill, each acknowledged on the phone by its OK. One the pump doesn't take says so and comes back, as Tandem's
+/// does.
+private struct FillAlertModal: ViewModifier {
+    @Bindable var model: AppModel
+    let active: Bool
+    @State private var acknowledging = false
+    @State private var failed = false
+
+    func body(content: Content) -> some View {
+        let alert = model.fillAlert
+        content
+            .safeAreaInset(edge: .bottom) {
+                if failed { Text(PumpTherapyCopy.stepFailed).font(.footnote).foregroundStyle(.orange).padding() }
+            }
+            .alert(
+                alert.flatMap(FillAlert.init)?.title ?? "",
+                isPresented: Binding(get: { active && alert != nil && !acknowledging }, set: { _ in }),
+                presenting: alert
+            ) { shown in
+                Button("OK") { acknowledge(shown) }
+            } message: { shown in
+                Text(FillAlert(shown)?.message ?? "")
+            }
+    }
+
+    private func acknowledge(_ alert: PumpAlert) {
+        acknowledging = true
+        failed = false
+        Task {
+            failed = !(await model.acknowledgeFillAlert(alert))
+            acknowledging = false
         }
     }
 }

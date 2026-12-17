@@ -53,6 +53,45 @@ import faBolusCore
         #expect(await phone.until(model) { model.cartridgeProgress.contains(.readyForCartridge) })
     }
 
+    /// The pump's prime-limit pause during a tubing fill brings up Tandem's "Release the Pump Button"; its OK
+    /// acknowledges the alert with the same bytes Tandem's app sends, and the modal goes once the pump has taken
+    /// it. An incomplete tubing fill comes after it.
+    @Test func theFillModalsAreAcknowledgedOnThePhone() async throws {
+        let (phone, model) = await connected(.mobi()) {
+            $0.suspended = true
+            $0.raisesNotices = true
+        }
+        phone.mock.pump.alertBitmap =
+            (1 << UInt64(FillAlert.primeLimit.alertId))
+            | (1 << UInt64(FillAlert.incompleteTubing.alertId))
+        #expect(await phone.until(model) { model.fillAlert != nil })
+        let alert = try #require(model.fillAlert)
+        #expect(FillAlert(alert) == .primeLimit)
+        #expect(FillAlert(alert)?.title == "Release the Pump Button")
+        var acknowledged = false
+        await phone.driving(model) { acknowledged = await model.acknowledgeFillAlert(alert) }
+        #expect(acknowledged)
+        #expect(
+            phone.mock.pump.arrivals(of: DismissNotificationRequest.self).last?.cargo
+                == DismissNotificationRequest.acknowledgingPrimeLimit().cargo)
+        #expect(await phone.until(model) { model.fillAlert.flatMap(FillAlert.init) == .incompleteTubing })
+        let next = try #require(model.fillAlert)
+        await phone.driving(model) { acknowledged = await model.acknowledgeFillAlert(next) }
+        #expect(acknowledged)
+        #expect(
+            phone.mock.pump.arrivals(of: DismissNotificationRequest.self).last?.cargo
+                == DismissNotificationRequest.acknowledgingIncompleteTubing().cargo)
+        #expect(model.fillAlert == nil)
+    }
+
+    /// A t:slim never shows them.
+    @Test func aTslimShowsNoFillModal() async {
+        let (phone, model) = await connected(.tslimX2()) { $0.raisesNotices = true }
+        phone.mock.pump.alertBitmap = 1 << UInt64(FillAlert.primeLimit.alertId)
+        #expect(await phone.until(model) { model.display.alerts?.value.contains { $0.id == 49 } == true })
+        #expect(model.fillAlert == nil)
+    }
+
     /// Read-only stops a resume and a cartridge step, never a stop.
     @Test func readOnlyStopsAResumeButNotAStop() async {
         let (phone, model) = await connected(.mobi())

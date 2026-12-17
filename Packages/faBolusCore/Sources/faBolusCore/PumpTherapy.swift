@@ -105,3 +105,45 @@ public enum PumpTherapyCopy {
     public static let cannulaFilledResume = "Cannula filled. You may now resume insulin."
     public static let stepFailed = "Something went wrong, please try again."
 }
+
+/// The two pump alerts Tandem's Mobi app answers with a modal during a tubing fill, each acknowledged by its OK:
+/// an ordinary alert dismissal of the alert's id.
+public enum FillAlert: Sendable, Hashable, CaseIterable {
+    /// The pump paused the fill so the user can check for drops (AlertStatus bit 49).
+    case primeLimit
+    /// A tubing fill was started and not completed (AlertStatus bit 14).
+    case incompleteTubing
+
+    /// The alert's id among the pump's alerts.
+    public var alertId: Int {
+        switch self {
+        case .primeLimit: return 49
+        case .incompleteTubing: return 14
+        }
+    }
+
+    /// Which fill alert `alert` is, or nil for any other.
+    public init?(_ alert: PumpAlert) {
+        guard alert.kind == .alert, !alert.isMalfunction,
+            let match = Self.allCases.first(where: { $0.alertId == alert.id })
+        else { return nil }
+        self = match
+    }
+
+    /// The modal's title and text, in Tandem's words.
+    public var title: String {
+        switch self {
+        case .primeLimit: return "Release the Pump Button"
+        case .incompleteTubing: return "Incomplete Fill Tubing"
+        }
+    }
+
+    public var message: String {
+        switch self {
+        case .primeLimit:
+            return "Filling has been paused so you can check for drops.\n\nThe fill process may pause again before "
+                + "drops appear."
+        case .incompleteTubing: return "The fill tubing process has not been completed."
+        }
+    }
+}

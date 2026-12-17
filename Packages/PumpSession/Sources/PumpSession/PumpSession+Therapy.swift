@@ -55,9 +55,32 @@ extension PumpSession {
     }
 
     /// Starts a cartridge change (Tandem's ChangeCartridge, op 144). Only with therapy stopped; the pump then
-    /// says when the old cartridge may come out (`CartridgeProgress.readyForCartridge`).
+    /// says when the old cartridge may come out (`CartridgeProgress.readyForCartridge`). A tubing fill left
+    /// under way is ended first, as Tandem's Mobi app ends it from a fresh LoadStatus read: PrimeTubingSuspend
+    /// (op 238) unless the fill is already paused, then SuspendPumping, then the change. A read that doesn't
+    /// come back sends nothing, and a write the pump doesn't take stops the sequence there.
     public func startCartridgeChange() async -> PumpWriteOutcome {
-        await cartridgeStep(EnterChangeCartridgeModeRequest(), needsCartridge: false) {
+        guard manages(.cartridgeChange) else { return .notSent }
+        guard case .reply(let reply) = await exchange(LoadStatusRequest(), priority: .user),
+            let load = reply.message as? LoadStatusResponse, load.cargo.count >= LoadStatusResponse.props.size
+        else { return .notSent }
+        if load.loadStateId == LoadStatusResponse.primeTubingLoadState {
+            if load.needsPrimeTubingSuspend {
+                let paused = await signedWrite(PrimeTubingSuspendRequest()) {
+                    ($0 as? PrimeTubingSuspendResponse)?.statusCode
+                }
+                guard paused == .accepted else {
+                    readTherapyState()
+                    return paused
+                }
+            }
+            let stopped = await signedWrite(SuspendPumpingRequest()) { ($0 as? SuspendPumpingResponse)?.status }
+            guard stopped == .accepted else {
+                readTherapyState()
+                return stopped
+            }
+        }
+        return await cartridgeStep(EnterChangeCartridgeModeRequest(), needsCartridge: false) {
             ($0 as? EnterChangeCartridgeModeResponse)?.status
         }
     }

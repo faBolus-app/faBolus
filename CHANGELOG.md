@@ -132,8 +132,9 @@ experimental and demonstration use.
 
 ### Changed
 
-- TandemKit 0.20.0, which adds a Mobi's malfunction acknowledgement and, from 0.19.0, a Mobi's management
-  writes. A t:slim is sent none of them.
+- TandemKit 0.21.0, which adds a Mobi's PrimeTubingSuspend (ending a tubing fill before a cartridge change);
+  from 0.20.0, a Mobi's malfunction acknowledgement; and from 0.19.0, a Mobi's management writes. A t:slim is
+  sent none of them.
 - TandemKit 0.18.0. The link checks the pump's model number and, for a Mobi, its API version and pairing
   code kind; the app says which it was when it refuses one ("The pump didn't report a Mobi's model
   number…", "faBolus doesn't connect to this Mobi at its firmware's API version 3.6.", "A Mobi pairs only
