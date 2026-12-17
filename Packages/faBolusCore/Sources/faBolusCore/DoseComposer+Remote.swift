@@ -232,13 +232,15 @@ extension DoseComposer {
     }
 
     /// What a remote's status offers of an extended bolus on this pump: the longest duration its Control-IQ
-    /// state allows, and its bolus step. `nil` when `surface` may not ask for one. The composer checks every
-    /// request again from fresh reads, so this only decides what the remote shows.
+    /// state allows, and its bolus step. `nil` when `surface` may not ask for one, or while an extended bolus is
+    /// being delivered, which the composer refuses a second of (`extendedShape`). The composer checks every request
+    /// again from fresh reads, so this only decides what the remote shows.
     public static func remoteExtendedOffer(
-        surface: AccessPolicy.Surface, pump: PumpState, access: AccessPolicy.AccessContext
+        surface: AccessPolicy.Surface, pump: PumpState, access: AccessPolicy.AccessContext,
+        extendedBolusRunning: Bool = false
     ) -> (longest: TimeInterval, step: Double)? {
         let caps = pump.capabilities
-        guard surface.isRemote, caps.offersRemoteBolus,
+        guard surface.isRemote, caps.offersRemoteBolus, !extendedBolusRunning,
             AccessPolicy.evaluate(.deliverExtendedBolus, surface: surface, context: access).allowed,
             GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: caps)
         else { return nil }

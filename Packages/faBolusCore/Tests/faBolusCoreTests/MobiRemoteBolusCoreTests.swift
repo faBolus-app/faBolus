@@ -72,6 +72,23 @@ import Testing
         }
     }
 
+    /// While an extended bolus is being delivered a remote's second extended bolus is refused, as the phone's is;
+    /// a bolus all now still composes (the ledger decides whether it may start beside the later part).
+    @Test func aSecondExtendedBolusIsRefusedFromARemote() {
+        mobi {
+            var context = F.context()
+            context.extendedBolusRunning = true
+            #expect(compose(request(), context: context) == .refused(.extendedBolus(.extendedBolusRunning)))
+            var now = request()
+            now.extended = nil
+            guard case .deliver(let dose) = compose(now, context: context) else {
+                Issue.record("a bolus all now not delivered: \(compose(now, context: context))")
+                return
+            }
+            #expect(dose.request.shape == .now(units: 7.25))
+        }
+    }
+
     @Test func aTslimIsNeverSentAnExtendedBolusFromARemote() {
         #expect(compose(request()) == .refused(.extendedBolus(.notOffered)))
     }
@@ -122,6 +139,10 @@ import Testing
             pump.controlIQ = F.observed(ControlIQStatus(isEnabled: false, activity: .normal), age: 2)
             #expect(
                 DoseComposer.remoteExtendedOffer(surface: .garmin, pump: pump, access: F.openAccess)?.longest == 28_800)
+            // Not while one is being delivered: the composer refuses a second.
+            #expect(
+                DoseComposer.remoteExtendedOffer(
+                    surface: .garmin, pump: pump, access: F.openAccess, extendedBolusRunning: true) == nil)
             // Never to the phone's own surface, which offers it in its review.
             #expect(DoseComposer.remoteExtendedOffer(surface: .phoneUI, pump: pump, access: F.openAccess) == nil)
         }

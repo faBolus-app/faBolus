@@ -182,7 +182,7 @@ public enum StatusComposer {
             bolusBlock: refusal.map(blockToken), activeBolus: active,
             alerts: alertItems(inputs.alerts, missedMealPrefill: inputs.missedMealPrefill),
             remoteLimitMilliunits: inputs.remoteSizeLimitUnits.flatMap(milliunits),
-            extendedOffer: extendedOffer(pump: pump, access: inputs.access),
+            extendedOffer: extendedOffer(pump: pump, access: inputs.access, running: inputs.extendedInFlight != nil),
             unknownReviewable: unknownReviewable(refusal, pump: pump),
             noPumpScreen: pump.capabilities.controls == .phoneIsDisplay, laterPart: laterPart)
     }
@@ -207,9 +207,14 @@ public enum StatusComposer {
             startedAt: started, extended: ExtendedPart(laterMilliunits: later, durationSeconds: Int(duration)))
     }
 
-    /// What the watch may offer of an extended bolus: offered only where the phone would deliver one from it.
-    static func extendedOffer(pump: PumpState, access: AccessPolicy.AccessContext) -> ExtendedBolusOffer? {
-        guard let offer = DoseComposer.remoteExtendedOffer(surface: .garmin, pump: pump, access: access),
+    /// What the watch may offer of an extended bolus: offered only where the phone would deliver one from it, so
+    /// not while one is being delivered (`running`); a bolus all now may still go beside its later part.
+    static func extendedOffer(
+        pump: PumpState, access: AccessPolicy.AccessContext, running: Bool = false
+    ) -> ExtendedBolusOffer? {
+        guard
+            let offer = DoseComposer.remoteExtendedOffer(
+                surface: .garmin, pump: pump, access: access, extendedBolusRunning: running),
             offer.longest.isFinite, WireLimits.extendedSeconds.contains(Int(offer.longest)),
             let step = milliunits(offer.step), step > 0
         else { return nil }

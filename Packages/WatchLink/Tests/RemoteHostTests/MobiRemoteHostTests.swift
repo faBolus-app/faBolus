@@ -66,6 +66,17 @@ import Testing
         return ledger.entry(request.ledgerKey)!
     }
 
+    /// The ledger with `extendedEntry`'s bolus in its later part: its now part ended, having delivered 2 U.
+    static func laterPartLedger() -> RemoteBolusLedger {
+        var ledger = RemoteBolusLedger()
+        let entry = extendedEntry()
+        _ = ledger.begin(entry.request, usedIncludedStaleBG: false, now: now.addingTimeInterval(-600))
+        _ = ledger.markAccepted(entry.key, bolusId: 12, pumpKey: "p", pumpClock: nil, now: now.addingTimeInterval(-600))
+        _ = ledger.markDelivering(entry.key, now: now.addingTimeInterval(-600))
+        _ = ledger.markLaterPart(entry.key, nowDelivered: 2, now: now.addingTimeInterval(-480))
+        return ledger
+    }
+
     static func review(read age: TimeInterval = 5) -> UnknownOutcomeReview {
         var ledger = RemoteBolusLedger()
         let request = DoseRequest(
@@ -154,6 +165,20 @@ import Testing
                 == LaterPart(laterMilliunits: 2000, durationSeconds: 7200, startedAt: GoldenFixtures.now - 600))
         // Finished: nothing going.
         #expect(Self.status(Self.mobi(), extended: Self.extendedEntry(outcome: false)).activeBolus == nil)
+    }
+
+    /// During a later part running alone the watch may start a bolus all now where the phone would, with the
+    /// later part shown going and cancellable; a second extended bolus isn't offered, as the phone refuses it.
+    @Test func aLaterPartAloneAllowsABolusAllNowButNoSecondExtended() throws {
+        let ledger = Self.laterPartLedger()
+        let entry = try #require(ledger.laterParts.first)
+        let status = Self.status(Self.mobi(), block: ledger.block, extended: entry)
+        #expect(status.bolusBlock == nil)
+        #expect(status.activeBolus?.extended == ExtendedPart(laterMilliunits: 2000, durationSeconds: 7200))
+        #expect(status.extendedOffer == nil)
+        // Before its now part ends, nothing may start beside it.
+        let nowPart = Self.status(Self.mobi(), block: .bolusInProgress, extended: Self.extendedEntry())
+        #expect(nowPart.bolusBlock == .bolusInProgress && nowPart.extendedOffer == nil)
     }
 
     // MARK: - The words

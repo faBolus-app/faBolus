@@ -26,11 +26,17 @@ import faBolusCore
         return (phone, model)
     }
 
-    private func bolus(_ id: String, _ model: AppModel, extended: ExtendedRequest? = nil) -> RemoteMessage {
+    private func bolus(
+        _ id: String, _ model: AppModel, milliunits: Int = 2000, extended: ExtendedRequest? = nil
+    ) -> RemoteMessage {
         .bolus(
             BolusRequestPayload(
-                requestId: id, sentAt: Int(model.now.timeIntervalSince1970) - 2, amount: .units(milliunits: 2000),
+                requestId: id, sentAt: Int(model.now.timeIntervalSince1970) - 2, amount: .units(milliunits: milliunits),
                 glucoseMgdl: nil, includeStaleGlucose: false, extended: extended))
+    }
+
+    private func lastStatus(_ phone: Phone) -> StatusPayload? {
+        phone.watch.sent.compactMap { if case .status(let s) = $0 { s } else { nil } }.last
     }
 
     private func outcomes(_ phone: Phone, _ id: String) -> [BolusOutcomePayload] {
@@ -53,6 +59,50 @@ import faBolusCore
         // The status shows it going, with its later part, so the watch keeps its Cancel.
         let status = phone.watch.sent.compactMap { if case .status(let s) = $0 { s } else { nil } }.last
         #expect(status?.activeBolus?.extended == ExtendedPart(laterMilliunits: 1000, durationSeconds: 7200))
+        await model.shutdown()
+    }
+
+    /// Once the extended bolus's now part has ended the watch may bolus again, as the phone may: the status lets
+    /// a bolus all now start, offers no second extended bolus, and keeps the later part going with its Cancel. A
+    /// watch Cancel then stops the bolus all now first, and a second one the later part.
+    @Test func theWatchBolusesBesideTheLaterPartAndCancelsEachInTurn() async throws {
+        let (phone, model) = await connected()
+        let split = ExtendedRequest(nowPercent: 50, durationSeconds: 7200, nowMilliunits: 1000, laterMilliunits: 1000)
+        await phone.driving(model) {
+            phone.watch.receive(bolus("w-ext", model, extended: split))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: phone.mock.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        await model.refreshBolusBlock()
+        #expect(model.bolusBlock == nil && model.extendedBolusRunning)
+        let alone = try #require(lastStatus(phone))
+        #expect(alone.bolusBlock == nil, "a bolus all now may start beside the later part")
+        #expect(alone.extendedOffer == nil, "no second extended bolus")
+        #expect(alone.activeBolus?.extended == ExtendedPart(laterMilliunits: 1000, durationSeconds: 7200))
+
+        await phone.driving(model) {
+            phone.watch.receive(bolus("w-now", model, milliunits: 500))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 5)
+        #expect(phone.mock.pump.activeBolus != nil && phone.mock.pump.activeExtended != nil)
+        let beside = try #require(lastStatus(phone))
+        #expect(beside.activeBolus?.requestedMilliunits == 500 && beside.activeBolus?.extended == nil)
+        #expect(beside.laterPart?.laterMilliunits == 1000)
+
+        await phone.driving(model) {
+            phone.watch.receive(.cancel(CancelPayload(requestId: "x-1", bolusRequestId: "w-now")))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 5)
+        #expect(phone.mock.pump.activeBolus == nil, "the bolus all now first")
+        #expect(phone.mock.pump.activeExtended != nil, "the later part goes on")
+        await phone.driving(model) {
+            phone.watch.receive(.cancel(CancelPayload(requestId: "x-2", bolusRequestId: "w-ext")))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 5)
+        #expect(phone.mock.pump.activeExtended == nil)
         await model.shutdown()
     }
 
