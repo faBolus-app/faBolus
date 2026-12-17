@@ -197,6 +197,17 @@ public struct PumpDisplay: Sendable {
         return "\(shown) · \(amount) \(minutes < 0 ? "behind" : "ahead of") the phone"
     }
 
+    /// Minutes after midnight by the pump's own wall clock now, for placing its profile's segments; nil before a
+    /// fresh read of its clock on a pump whose plan keeps it.
+    public var pumpMinuteOfDay: Int? {
+        guard readPlan.recordsPumpClock,
+            let read = pump.pumpTime, !read.isStale(after: freshness.settingsStatusStaleAfter, now: now),
+            let age = read.age(now: now)
+        else { return nil }
+        let seconds = Int(TimeInterval(read.value) + age)
+        return (seconds % 86_400) / 60
+    }
+
     /// The pump's clock starts at 2008-01-01 00:00, in its own local time.
     static let tandemEpoch = Date(timeIntervalSince1970: 1_199_145_600)
 

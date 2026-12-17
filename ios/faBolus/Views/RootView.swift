@@ -2,14 +2,14 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The tabs: Dashboard, Bolus, Alerts, Logbook, Settings. The Bolus tab is there only when the phone may
-/// bolus this pump (not read-only, and a model that takes a dose or none paired yet), so a pump without its
-/// own screen can get its own screens later without a redesign.
+/// The tabs: Dashboard, Bolus, Actions, Alerts, Logbook, Settings. The Bolus tab is there only when the phone may
+/// bolus this pump (not read-only, and a model that takes a dose or none paired yet); the Actions tab only for a
+/// pump with no screen of its own, whose actions have nowhere else to be.
 struct RootView: View {
     @Bindable var model: AppModel
     @State private var selection = Tab.dashboard
 
-    enum Tab: Hashable { case dashboard, bolus, alerts, logbook, settings }
+    enum Tab: Hashable { case dashboard, bolus, actions, alerts, logbook, settings }
 
     var body: some View {
         // Read here, in the body, so a change re-renders and the cover and sheet follow it.
@@ -24,6 +24,10 @@ struct RootView: View {
             if showsBolus {
                 NavigationStack { BolusEntryView(model: model) }
                     .tabItem { Label("Bolus", systemImage: "drop.fill") }.tag(Tab.bolus)
+            }
+            if model.offersActionsTab {
+                ActionsView(model: model)
+                    .tabItem { Label("Actions", systemImage: "slider.horizontal.3") }.tag(Tab.actions)
             }
             AlertsScreenView(model: model)
                 .tabItem { Label("Alerts", systemImage: "bell.fill") }
@@ -45,6 +49,9 @@ struct RootView: View {
         }
         .onChange(of: showsBolus) { _, shows in
             if !shows, selection == .bolus { selection = .dashboard }
+        }
+        .onChange(of: model.offersActionsTab) { _, shows in
+            if !shows, selection == .actions { selection = .dashboard }
         }
         .fullScreenCover(isPresented: .init(get: { showOnboarding }, set: { _ in })) {
             ConnectPumpOnboardingView(model: model)
