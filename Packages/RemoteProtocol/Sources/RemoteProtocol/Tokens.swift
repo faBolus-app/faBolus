@@ -190,6 +190,9 @@ public enum UnknownReviewProblemToken: String, Sendable, Hashable, CaseIterable 
     case pumpNotRead
     /// More unknown outcomes than a remote's review lists: they're reviewed in faBolus on the phone.
     case reviewOnPhone
+    /// The pump names one of them as still running: nothing is cleared until it ends, and the remote offers its
+    /// Cancel, which is never gated.
+    case bolusRunning
 }
 
 /// The phone's answer to a remote's clear of the unknown outcomes it reviewed.

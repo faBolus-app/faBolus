@@ -142,7 +142,8 @@ extension DoseComposer {
         var foodInsulin: Double?
         var iob: Double?
         var carbPart: Double?
-        var foodShare: Double?
+        // What an extended bolus may spread: units dialed with no calculator are all food, as on the phone.
+        var extendable: Double?
         var correction: Int?
         var usedStale = false
         switch amount {
@@ -182,8 +183,7 @@ extension DoseComposer {
             foodInsulin = food.isInsulin ? food.amount : nil
             iob = inputs.calculatorInsulinOnBoardUnits
             carbPart = inputs.carbPart(of: dose, food: food, glucoseMgdl: correction)
-            // A correction only has no food to spread: the correction always goes now.
-            foodShare = food.amount > 0 ? inputs.foodShare(of: dose, food: food, glucoseMgdl: correction) : 0
+            extendable = inputs.extendableFood(of: dose, food: food, glucoseMgdl: correction)
         }
 
         if let refusal = bounds(units, context: context) { return .refused(refusal) }
@@ -197,7 +197,7 @@ extension DoseComposer {
         var shape = DoseRequest.Shape.now(units: units)
         if let asked = request.extended {
             switch extendedShape(
-                asked.choice, units: units, foodUnits: foodShare, context: context, surface: request.surface)
+                asked.choice, units: units, foodUnits: extendable ?? units, context: context, surface: request.surface)
             {
             case .failure(let refusal): return .refused(.extendedBolus(refusal))
             case .success(let extended):

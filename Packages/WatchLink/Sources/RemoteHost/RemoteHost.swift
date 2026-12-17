@@ -621,6 +621,8 @@ public actor RemoteHost {
     /// The pump read for a review, and what it shows the watch; no review to keep when it can't be shown whole.
     private func readReview() async -> (answer: UnknownReviewPayload.Answer, review: UnknownOutcomeReview?) {
         guard let read = await services.reviewUnknownOutcomes() else { return (.none(.pumpNotRead), nil) }
+        // The pump may still be delivering one of them: nothing is cleared, and the watch offers its Cancel.
+        guard !read.stillRunning else { return (.none(.bolusRunning), nil) }
         guard read.outcomes.count <= WireLimits.maxReviewOutcomes else { return (.none(.reviewOnPhone), nil) }
         guard let shown = Self.reviewWire(read) else { return (.none(.pumpNotRead), nil) }
         return (.review(shown), read)
@@ -667,10 +669,18 @@ public actor RemoteHost {
             else { return nil }
             last = .init(requestedMilliunits: requested, deliveredMilliunits: delivered, at: at)
         }
+        var later: UnknownReviewPayload.PumpBolus?
+        if let part = review.pump.lastExtendedBolus {
+            guard let requested = milliunits(part.programmedUnits),
+                let delivered = part.deliveredUnits.flatMap(milliunits), let at = epoch(part.endDate)
+            else { return nil }
+            later = .init(requestedMilliunits: requested, deliveredMilliunits: delivered, at: at)
+        }
         guard !outcomes.isEmpty, let iob = milliunits(review.pump.insulinOnBoardUnits),
             let readAt = epoch(review.pump.readAt)
         else { return nil }
-        return .init(readAt: readAt, outcomes: outcomes, lastBolus: last, insulinOnBoardMilliunits: iob)
+        return .init(
+            readAt: readAt, outcomes: outcomes, lastBolus: last, lastExtended: later, insulinOnBoardMilliunits: iob)
     }
 
     private func sendHistory() async {

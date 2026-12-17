@@ -199,9 +199,11 @@ A pump with no screen of its own can't be checked for a bolus whose outcome is u
 cleared from an app, beside the pump's last bolus and IOB read just now. Where the status says
 `bolus.reviewUnknown`, a remote may send `reviewUnknown`. The phone reads the pump and answers `unknownReview`:
 `readAt`, `outcomes` (each unknown outcome: `mU` asked for, `at` when it became unknown, oldest first, at most
-8), `lastBolus` (the pump's last finished bolus: `mU`, `deliveredMU`, `at`; absent when it reports none) and
-`iobMU`; or `problem`: `checkOnPump` (the pump has its own screen), `nothingToReview`, `pumpNotRead`, or
-`reviewOnPhone` (more than a remote lists). A repeat of the request gets the same answer, never a new read.
+8), `lastBolus` (the pump's last finished bolus: `mU`, `deliveredMU`, `at`; absent when it reports none),
+`lastExtended` (the pump's last finished extended bolus's later part, the same fields, `at` when it ended;
+absent when none was read) and `iobMU`; or `problem`: `checkOnPump` (the pump has its own screen),
+`nothingToReview`, `pumpNotRead`, `reviewOnPhone` (more than a remote lists), or `bolusRunning` (the pump names
+one of them as still running: nothing is cleared until it ends, and the remote offers Cancel, never gated). A repeat of the request gets the same answer, never a new read.
 
 If the user clears it, the remote sends `clearUnknown` naming that review. The phone clears only the outcomes
 the review listed, and only while its read is at most two minutes old, as the phone's own review does; each

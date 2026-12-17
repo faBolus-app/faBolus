@@ -452,6 +452,20 @@ public struct UnknownReviewPayload: Sendable, Hashable {
             self.deliveredMilliunits = deliveredMilliunits
             self.at = at
         }
+
+        var wire: WireValue {
+            var o = FieldWriter()
+            o.set("mU", requestedMilliunits)
+            o.set("deliveredMU", deliveredMilliunits)
+            o.set("at", at)
+            return o.value
+        }
+
+        init(_ o: FieldReader) throws(DecodeError) {
+            requestedMilliunits = try o.int("mU", in: milliunitRange)
+            deliveredMilliunits = try o.int("deliveredMU", in: milliunitRange)
+            at = try o.int("at", in: epochRange)
+        }
     }
 
     /// What was read.
@@ -462,11 +476,17 @@ public struct UnknownReviewPayload: Sendable, Hashable {
         public var outcomes: [Outcome]
         /// The pump's last finished bolus; `nil` when it reports none.
         public var lastBolus: PumpBolus?
+        /// The pump's last finished extended bolus's later part, `at` when it ended; `nil` when it reports none.
+        public var lastExtended: PumpBolus?
         public var insulinOnBoardMilliunits: Int
-        public init(readAt: Int, outcomes: [Outcome], lastBolus: PumpBolus?, insulinOnBoardMilliunits: Int) {
+        public init(
+            readAt: Int, outcomes: [Outcome], lastBolus: PumpBolus?, lastExtended: PumpBolus? = nil,
+            insulinOnBoardMilliunits: Int
+        ) {
             self.readAt = readAt
             self.outcomes = outcomes
             self.lastBolus = lastBolus
+            self.lastExtended = lastExtended
             self.insulinOnBoardMilliunits = insulinOnBoardMilliunits
         }
     }
@@ -505,13 +525,8 @@ public struct UnknownReviewPayload: Sendable, Hashable {
                         o.set("at", $0.at)
                         return o.value
                     }))
-            if let last = review.lastBolus {
-                var o = FieldWriter()
-                o.set("mU", last.requestedMilliunits)
-                o.set("deliveredMU", last.deliveredMilliunits)
-                o.set("at", last.at)
-                w.set("lastBolus", o.value)
-            }
+            w.set("lastBolus", review.lastBolus?.wire)
+            w.set("lastExtended", review.lastExtended?.wire)
             w.set("iobMU", review.insulinOnBoardMilliunits)
         }
         return w.value
@@ -523,7 +538,8 @@ public struct UnknownReviewPayload: Sendable, Hashable {
         sentAt = try r.int("sentAt", in: epochRange)
         // A problem or a review, never both.
         if let problem = try r.optionalToken("problem", as: UnknownReviewProblemToken.self) {
-            guard !r.has("readAt"), !r.has("outcomes"), !r.has("lastBolus"), !r.has("iobMU") else {
+            guard !r.has("readAt"), !r.has("outcomes"), !r.has("lastBolus"), !r.has("lastExtended"), !r.has("iobMU")
+            else {
                 throw .outOfRange(field: "payload.problem")
             }
             answer = .none(problem)
@@ -540,12 +556,9 @@ public struct UnknownReviewPayload: Sendable, Hashable {
         answer = .review(
             Review(
                 readAt: try r.int("readAt", in: epochRange), outcomes: outcomes,
-                lastBolus: try r.optionalObject("lastBolus").map { o throws(DecodeError) in
-                    PumpBolus(
-                        requestedMilliunits: try o.int("mU", in: milliunitRange),
-                        deliveredMilliunits: try o.int("deliveredMU", in: milliunitRange),
-                        at: try o.int("at", in: epochRange))
-                }, insulinOnBoardMilliunits: try r.int("iobMU", in: milliunitRange)))
+                lastBolus: try r.optionalObject("lastBolus").map { o throws(DecodeError) in try PumpBolus(o) },
+                lastExtended: try r.optionalObject("lastExtended").map { o throws(DecodeError) in try PumpBolus(o) },
+                insulinOnBoardMilliunits: try r.int("iobMU", in: milliunitRange)))
     }
 }
 

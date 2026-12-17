@@ -257,6 +257,22 @@ public enum GoldenFixtures {
                         .init(
                             readAt: now - 5, outcomes: [.init(requestedMilliunits: 2500, at: now - 300)],
                             lastBolus: nil, insulinOnBoardMilliunits: 0)), sentAt: now))),
+        // An extended bolus's outcome unknown: the pump's last extended part beside its last bolus.
+        v2(
+            "unknownReview-extended",
+            .unknownReview(
+                UnknownReviewPayload(
+                    requestId: "1793534395-u4-119430",
+                    answer: .review(
+                        .init(
+                            readAt: now - 5, outcomes: [.init(requestedMilliunits: 6000, at: now - 900)],
+                            lastBolus: .init(requestedMilliunits: 3000, deliveredMilliunits: 3000, at: now - 7400),
+                            lastExtended: .init(requestedMilliunits: 3000, deliveredMilliunits: 3000, at: now - 200),
+                            insulinOnBoardMilliunits: 4100)), sentAt: now))),
+        v2(
+            "unknownReview-still-running",
+            .unknownReview(
+                UnknownReviewPayload(requestId: "1793534395-u5-119440", answer: .none(.bolusRunning), sentAt: now))),
         v2(
             "unknownReview-not-read",
             .unknownReview(

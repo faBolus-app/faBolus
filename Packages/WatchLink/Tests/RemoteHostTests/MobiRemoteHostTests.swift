@@ -257,6 +257,44 @@ import Testing
         #expect(reviews(rig).last?.answer == .none(.pumpNotRead))
     }
 
+    /// The pump still running one of them: nothing to clear, and the watch offers its Cancel instead.
+    @Test func aBolusStillRunningIsNotReviewedForClearing() async {
+        let full = Self.review()
+        let running = UnknownOutcomeReview(
+            outcomes: full.outcomes,
+            pump: PumpRecordsReview(
+                lastBolus: full.pump.lastBolus, insulinOnBoardUnits: 3.6, runningBolusIds: [9],
+                readAt: full.pump.readAt))
+        let rig = await unknownRig(review: running)
+        await rig.receive(.reviewUnknown(.init(requestId: "r-1")))
+        #expect(reviews(rig).last?.answer == .none(.bolusRunning))
+        await rig.receive(.clearUnknown(.init(requestId: "c-1", reviewId: "r-1")))
+        #expect(clears(rig).last?.result == .stale)
+        #expect(await rig.services.cleared.isEmpty)
+    }
+
+    /// An extended bolus's later part, as the pump last recorded it, goes beside its last bolus.
+    @Test func theLastExtendedPartIsShown() async throws {
+        let full = Self.review()
+        let later = DoseEntry(
+            startDate: Self.now.addingTimeInterval(-7400), endDate: Self.now.addingTimeInterval(-200),
+            programmedUnits: 3, deliveredUnits: 3)
+        let withLater = UnknownOutcomeReview(
+            outcomes: full.outcomes,
+            pump: PumpRecordsReview(
+                lastBolus: full.pump.lastBolus, lastExtendedBolus: later, insulinOnBoardUnits: 3.6,
+                readAt: full.pump.readAt))
+        let rig = await unknownRig(review: withLater)
+        await rig.receive(.reviewUnknown(.init(requestId: "r-1")))
+        guard case .review(let shown)? = reviews(rig).last?.answer else {
+            Issue.record("no review")
+            return
+        }
+        #expect(
+            shown.lastExtended
+                == .init(requestedMilliunits: 3000, deliveredMilliunits: 3000, at: GoldenFixtures.now - 200))
+    }
+
     @Test func noReviewSaysWhy() async {
         // Unread pump.
         let unread = await unknownRig(review: nil)

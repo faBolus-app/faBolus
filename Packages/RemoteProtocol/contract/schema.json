@@ -1219,7 +1219,8 @@
             "checkOnPump",
             "nothingToReview",
             "pumpNotRead",
-            "reviewOnPhone"
+            "reviewOnPhone",
+            "bolusRunning"
           ]
         },
         "readAt": {
@@ -1253,6 +1254,32 @@
           }
         },
         "lastBolus": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at",
+            "deliveredMU",
+            "mU"
+          ],
+          "properties": {
+            "mU": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "deliveredMU": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "at": {
+              "type": "integer",
+              "minimum": 1577836800,
+              "maximum": 2147483647
+            }
+          }
+        },
+        "lastExtended": {
           "type": "object",
           "additionalProperties": false,
           "required": [
