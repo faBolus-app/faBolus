@@ -133,6 +133,90 @@ extension AppModel {
     }
 }
 
+// MARK: - The pump's Dexcom sensor
+
+/// How a Dexcom write from the phone went, in Tandem's Mobi app's words.
+public struct DexcomResult: Sendable, Equatable {
+    public let succeeded: Bool
+    /// A title when Tandem's app shows a modal rather than a one-line message.
+    public let title: String?
+    public let message: String
+}
+
+extension AppModel {
+    /// The pump's Dexcom sensor is managed from the phone: a pump with no screen of its own, as in Tandem's Mobi
+    /// app. Never a t:slim, whose sensor is managed on the pump.
+    public var managesPumpCGM: Bool {
+        pairing != nil && display.capabilities.managementActions.contains(.cgmSession)
+    }
+
+    /// The sensor type the pump reports, when it has said.
+    public var pumpCGMSensor: PumpCGMSession.Sensor? { pump.cgmSession?.value.sensor }
+
+    /// Start Sensor is offered, as Tandem's Mobi app offers it: connected, and for a G6 a transmitter set.
+    public var canStartPumpCGMSession: Bool {
+        guard managesPumpCGM, pump.link == .connected else { return false }
+        switch pumpCGMSensor {
+        case .g6: return DexcomSensorEntry.transmitterIsSet(pump.cgmHardwareInfo?.value)
+        case .g7: return true
+        default: return false
+        }
+    }
+
+    private var mayManageCGM: Bool {
+        AccessPolicy.evaluate(.manageCGMSession, surface: .phoneUI, context: access).allowed
+    }
+
+    /// Sets the G6 transmitter ID, entered twice. Only an ID entered the same both times, and one Tandem's app
+    /// would take, is sent.
+    public func setG6TransmitterID(_ id: String, verify: String) async -> DexcomResult {
+        guard id.uppercased() == verify.uppercased() else {
+            return DexcomResult(succeeded: false, title: nil, message: DexcomCopy.transmitterMismatch)
+        }
+        guard mayManageCGM else {
+            return DexcomResult(succeeded: false, title: nil, message: DexcomCopy.transmitterNotSaved)
+        }
+        let ok = await session.setG6TransmitterID(id) == .accepted
+        return DexcomResult(
+            succeeded: ok, title: nil, message: ok ? DexcomCopy.transmitterSaved : DexcomCopy.transmitterNotSaved)
+    }
+
+    /// Starts a G6 session with its sensor code, or none (blank).
+    public func startG6Session(code: String) async -> DexcomResult {
+        guard let sensorCode = DexcomSensorEntry.sensorCode(code) else {
+            return DexcomResult(succeeded: false, title: nil, message: DexcomCopy.sensorCodeInvalid)
+        }
+        guard mayManageCGM, await session.startG6Session(sensorCode: sensorCode) == .accepted else {
+            return DexcomResult(
+                succeeded: false, title: DexcomCopy.unableToStartTitle, message: DexcomCopy.unableToStart)
+        }
+        return DexcomResult(succeeded: true, title: nil, message: DexcomCopy.started)
+    }
+
+    /// Pairs a G7 with its code, entered twice.
+    public func joinG7(code: String, verify: String) async -> DexcomResult {
+        guard code == verify, DexcomSensorEntry.isG7PairingCode(code) else {
+            return DexcomResult(succeeded: false, title: nil, message: DexcomCopy.g7Invalid)
+        }
+        guard mayManageCGM else {
+            return DexcomResult(succeeded: false, title: DexcomCopy.g7NotStartedTitle, message: DexcomCopy.g7NotStarted)
+        }
+        switch await session.joinG7(pairingCode: code) {
+        case .accepted: return DexcomResult(succeeded: true, title: nil, message: DexcomCopy.g7Paired)
+        case .unconfirmed:
+            return DexcomResult(succeeded: false, title: DexcomCopy.timeOutTitle, message: DexcomCopy.timeOut)
+        case .refused, .notSent:
+            return DexcomResult(succeeded: false, title: DexcomCopy.g7NotStartedTitle, message: DexcomCopy.g7NotStarted)
+        }
+    }
+
+    /// Stops the sensor session, after the two questions Tandem's app asks.
+    public func stopPumpCGMSession() async -> DexcomResult {
+        let ok = mayManageCGM ? await session.stopCGMSession() == .accepted : false
+        return DexcomResult(succeeded: ok, title: nil, message: ok ? DexcomCopy.stopped : DexcomCopy.notStopped)
+    }
+}
+
 // MARK: - Find My Pump
 
 extension AppModel {

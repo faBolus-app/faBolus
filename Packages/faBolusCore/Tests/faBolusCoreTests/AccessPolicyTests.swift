@@ -165,12 +165,12 @@ import Testing
         var ctx = openCtx()
         for caps in [PumpCapabilities.tslimX2, .unknown] {
             ctx.capabilities = caps
-            for a in [A.findMyPump, .unpairOnPump, .acknowledgeMalfunction, .setPumpClock] {
+            for a in [A.findMyPump, .unpairOnPump, .acknowledgeMalfunction, .setPumpClock, .manageCGMSession] {
                 #expect(P.evaluate(a, surface: .phoneUI, context: ctx).reason == .capabilityUnavailable, "\(a)")
             }
         }
         ctx.capabilities = .mobi
-        for a in [A.findMyPump, .unpairOnPump, .acknowledgeMalfunction, .setPumpClock] {
+        for a in [A.findMyPump, .unpairOnPump, .acknowledgeMalfunction, .setPumpClock, .manageCGMSession] {
             #expect(P.evaluate(a, surface: .phoneUI, context: ctx).allowed, "\(a)")
         }
     }
