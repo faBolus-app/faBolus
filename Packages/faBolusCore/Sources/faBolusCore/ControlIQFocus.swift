@@ -220,7 +220,9 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             // The read straight after the write is the freshest there is.
             reconcile(send.activity, activity: after, fresh: true, scheduleOn: conditions.scheduleOn, into: &reports)
         }
-        return advance(conditions, now: now, into: reports)
+        // A write the session held back goes again on the next update, not at once: the session checks its own
+        // state, which the app's may not have caught up with yet, and sending again now would only loop.
+        return advance(conditions, now: now, into: reports, mayWrite: change.outcome != .notSent)
     }
 
     // MARK: - Steps
@@ -259,7 +261,9 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
     }
 
     /// Settles each wish against the pump's report, then picks the next write: stops before starts.
-    private mutating func advance(_ conditions: Conditions, now: Date, into reports: [Report]) -> Step {
+    private mutating func advance(
+        _ conditions: Conditions, now: Date, into reports: [Report], mayWrite: Bool = true
+    ) -> Step {
         var reports = reports
         if let activity = conditions.activity {
             for each in ControlIQSwitch.allCases {
@@ -269,7 +273,8 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             }
         }
         guard conditions.offered, !isSending else { return Step(reports: reports) }
-        let order = ControlIQSwitch.allCases.filter { track($0).wish == false }
+        let order =
+            ControlIQSwitch.allCases.filter { track($0).wish == false }
             + ControlIQSwitch.allCases.filter { track($0).wish == true }
         for activity in order {
             let t = track(activity)
@@ -282,6 +287,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
                 }
                 continue
             }
+            guard mayWrite else { continue }
             modify(activity) {
                 $0.sending = true
                 $0.sends += 1
@@ -315,7 +321,8 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             }
             let kind: Report.Kind?
             if wish {
-                kind = ours ? .started : .alreadyOn
+                // Still on from an earlier Focus whose stop hadn't gone yet: still faBolus's, nothing new to say.
+                kind = ours ? .started : (t.startedByFocus ? nil : .alreadyOn)
             } else {
                 // A start that may have taken as the Focus ended, and didn't, has nothing to say.
                 kind = ours ? .stopped : (t.startedByFocus ? .alreadyOff : nil)

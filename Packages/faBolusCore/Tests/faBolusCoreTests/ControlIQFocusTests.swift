@@ -163,6 +163,31 @@ import Testing
         #expect(late.send == P.Send(.sleep, on: true))
     }
 
+    /// The session held a write back though the app's checks passed: it isn't sent again until the next update.
+    @Test func notSentWithTheChecksPassingWaitsForTheNextUpdate() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        let notSent = p.sent(.init(.sleep, on: true), change: change(.notSent, nil), conditions: ready(), now: at(2))
+        #expect(notSent == P.Step())
+        #expect(!p.isSending && p.pending(.sleep) == true)
+        #expect(p.update(asks: sleepOn, conditions: ready(readAt: 3), now: at(4)).send == P.Send(.sleep, on: true))
+    }
+
+    /// A Focus back on before the stop for the last one went: what faBolus started stays faBolus's, with no
+    /// notice saying it will be left on, and is stopped when this Focus ends.
+    @Test func aFocusBackOnBeforeTheStopKeepsItFaBoluss() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = answer(&p, .init(.sleep, on: true), .accepted, .sleep, now: 2)
+        _ = p.update(asks: none, conditions: ready(.sleep, readAt: 2, waiting: .notConnected), now: at(3))
+        #expect(p.pending(.sleep) == false)
+        let back = p.update(asks: sleepOn, conditions: ready(.sleep, readAt: 4), now: at(5))
+        #expect(back == P.Step())
+        #expect(p.startedByFocus(.sleep) && p.pending(.sleep) == nil)
+        #expect(
+            p.update(asks: none, conditions: ready(.sleep, readAt: 4), now: at(6)).send == P.Send(.sleep, on: false))
+    }
+
     /// The Focus ends while a start is out: if it took, it is stopped.
     @Test func aFocusEndingWhileAStartIsOutStopsItIfItTook() {
         var p = P()
