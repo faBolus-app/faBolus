@@ -57,6 +57,25 @@ public struct PumpSupport: Sendable, Hashable, Codable {
         self.remoteDelivers = remoteDelivers.intersection(self.delivers)
     }
 
+    #if DEBUG
+    /// DEBUG builds only, off by default: the Debug menu's own API window for a Mobi, for connecting and
+    /// delivering alike, as Tandem's developer menu offers one. Never saved with the value.
+    public var mobiAPIWindowOverride: MobiAPIWindowOverride?
+    /// DEBUG builds only, off by default: the Debug menu may send Tandem's Mobi app's developer-menu writes. The
+    /// one place both TandemKit's switch for them and faBolus's capability (`PumpManagementAction.developerWrites`)
+    /// are taken from. Never saved with the value.
+    public var allowsDeveloperWrites = false
+    #endif
+
+    /// The API versions a Mobi is connected to and delivered to: Tandem's window, or in a DEBUG build the Debug
+    /// menu's override of it; nil for no limit.
+    public var mobiAPIWindow: Range<PumpAPIVersion>? {
+        #if DEBUG
+        if let mobiAPIWindowOverride { return mobiAPIWindowOverride.window }
+        #endif
+        return PumpCapabilities.mobiAPIWindow
+    }
+
     private enum CodingKeys: String, CodingKey { case connects, delivers, remoteDelivers }
 
     /// Decoded through the initializer, so `delivers` is never wider than `connects`, nor `remoteDelivers`
@@ -173,6 +192,9 @@ public enum PumpManagementAction: String, Sendable, Hashable, CaseIterable {
     case controlIQSettings
     /// The pump's quick bolus turned on or off from the phone, with the step each press of its button adds.
     case quickBolus
+    /// Tandem's Mobi app's developer-menu writes from faBolus's Debug menu: a Mobi has it only in a DEBUG build
+    /// whose Debug menu turned them on (`PumpSupport.allowsDeveloperWrites`), never in a release build.
+    case developerWrites
 }
 
 /// What the app does with the connected pump. One value, derived from the model, its API version and its
@@ -325,9 +347,17 @@ public struct PumpCapabilities: Sendable, Hashable {
     ) -> PumpCapabilities {
         // Before the pump says its version, a supported Mobi may connect, and the version is checked when
         // it does; a dose needs the version known and inside the window.
-        let inWindow = api.map(mobiAPIWindow.contains)
+        let inWindow = api.map { support.mobiAPIWindow?.contains($0) ?? true }
         let connects = support.connects.contains(.mobi) && inWindow != false
         let cgm: CGMStatusForm = features.contains(.dynamicCGMWarmUp) ? .c : .b
+        var managementActions: Set<PumpManagementAction> = [
+            .unpairOnPump, .findMyPump, .setClock, .cgmSession, .suspendResume, .cartridgeChange, .tempBasal,
+            .controlIQActivity, .sleepSchedule, .profiles, .pumpAlerts, .deliveryLimits, .controlIQSettings,
+            .quickBolus
+        ]
+        #if DEBUG
+        if support.allowsDeveloperWrites { managementActions.insert(.developerWrites) }
+        #endif
         return PumpCapabilities(
             canConnect: connects, canDeliverBolus: connects && support.delivers.contains(.mobi) && inWindow == true,
             // The 25 U maximum and the extended bolus's limits (`ExtendedBolus`) are Tandem's Mobi app's, kept as
@@ -351,12 +381,7 @@ public struct PumpCapabilities: Sendable, Hashable {
             // Control-IQ's Exercise and Sleep and its sleep schedules, as Tandem's Mobi app sets them from its
             // Actions screen, its personal profiles, its alerts and reminders, its delivery limits, its
             // Control-IQ settings and its quick bolus.
-            controls: .phoneIsDisplay, maxAlertEscalation: .critical,
-            managementActions: [
-                .unpairOnPump, .findMyPump, .setClock, .cgmSession, .suspendResume, .cartridgeChange, .tempBasal,
-                .controlIQActivity, .sleepSchedule, .profiles, .pumpAlerts, .deliveryLimits,
-                .controlIQSettings, .quickBolus
-            ],
+            controls: .phoneIsDisplay, maxAlertEscalation: .critical, managementActions: managementActions,
             readPlan: .mobi,
             // A Mobi cartridge holds 200 U (the owner's figure; no Tandem document we have states it).
             cartridgeFullScaleUnits: 200, checksRecallList: true, unknownOutcome: .pumpRecordsThenClearInApp,
