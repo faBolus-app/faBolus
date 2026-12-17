@@ -55,7 +55,8 @@ import Testing
     static func extendedEntry(outcome delivering: Bool = true) -> RemoteBolusLedger.Entry {
         var ledger = RemoteBolusLedger()
         let request = DoseRequest(
-            id: "ext-1", origin: .remote(peerId: "garmin", sentAt: now), shape: .extended(
+            id: "ext-1", origin: .remote(peerId: "garmin", sentAt: now),
+            shape: .extended(
                 nowUnits: 2, laterUnits: 2, duration: 7200), carbsGrams: 40, bgMgdl: nil)
         let started = now.addingTimeInterval(-600)
         _ = ledger.begin(request, usedIncludedStaleBG: false, now: started)
@@ -80,6 +81,12 @@ import Testing
     }
 
     // MARK: - The status
+
+    @Test func aMobiIsAPumpWithNoScreenToTheWatch() {
+        #expect(Self.status(Self.mobi()).noPumpScreen)
+        #expect(!Self.status(Self.tslim()).noPumpScreen)
+        #expect(!Self.status(PumpState()).noPumpScreen, "not identified yet: the generic words")
+    }
 
     @Test func aMobiReadingIsCautionedAsNeverReported() {
         var pump = Self.mobi()
@@ -159,7 +166,8 @@ import Testing
         let composed = await rig.services.composed.last
         #expect(
             composed?.extended
-                == RemoteDoseRequest.Extended(choice: .init(nowPercent: 50, duration: 7200), nowUnits: 3, laterUnits: 3))
+                == RemoteDoseRequest.Extended(choice: .init(nowPercent: 50, duration: 7200), nowUnits: 3, laterUnits: 3)
+        )
     }
 
     // MARK: - Reviewing and clearing an unknown outcome
@@ -192,7 +200,9 @@ import Testing
             return
         }
         #expect(shown.outcomes == [.init(requestedMilliunits: 4000, at: GoldenFixtures.now - 600)])
-        #expect(shown.lastBolus == .init(requestedMilliunits: 4000, deliveredMilliunits: 4000, at: GoldenFixtures.now - 640))
+        #expect(
+            shown.lastBolus == .init(requestedMilliunits: 4000, deliveredMilliunits: 4000, at: GoldenFixtures.now - 640)
+        )
         #expect(shown.insulinOnBoardMilliunits == 3600 && shown.readAt == GoldenFixtures.now - 5)
 
         await rig.receive(.clearUnknown(.init(requestId: "c-1", reviewId: "r-1")))

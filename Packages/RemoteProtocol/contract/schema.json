@@ -797,6 +797,9 @@
             }
           },
           "maxItems": 32
+        },
+        "pumpScreen": {
+          "type": "boolean"
         }
       }
     },

@@ -30,6 +30,7 @@
       "mU": 3100
     },
     "pumpLink": "connected",
+    "pumpScreen": false,
     "sentAt": 1793534400
   },
   "version": 2

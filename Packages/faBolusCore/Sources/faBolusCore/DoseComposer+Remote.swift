@@ -200,7 +200,9 @@ extension DoseComposer {
             {
             case .failure(let refusal): return .refused(.extendedBolus(refusal))
             case .success(let extended):
-                guard case .extended(let now, let later, let duration) = extended else { return .refused(.noDoseSpecified) }
+                guard case .extended(let now, let later, let duration) = extended else {
+                    return .refused(.noDoseSpecified)
+                }
                 guard abs(now - asked.nowUnits) < mismatchSlack, abs(later - asked.laterUnits) < mismatchSlack else {
                     return .refused(
                         .extendedBolus(.splitChanged(.init(nowUnits: now, laterUnits: later, duration: duration))))

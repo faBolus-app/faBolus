@@ -71,7 +71,9 @@ import Testing
         mobi {
             var access = F.openAccess
             access.garminBolusEnabled = false
-            #expect(compose(request(), context: F.context(access: access)) == .refused(.unavailable(.accessDenied(.remoteBolusDisabled))))
+            #expect(
+                compose(request(), context: F.context(access: access))
+                    == .refused(.unavailable(.accessDenied(.remoteBolusDisabled))))
             #expect(DoseComposer.remoteExtendedOffer(surface: .garmin, pump: F.pump(), access: access) == nil)
         }
     }
@@ -105,7 +107,8 @@ import Testing
     @Test func theStatusOffersTheLongestDurationControlIQAllows() throws {
         try mobi {
             var pump = F.pump()
-            let unread = try #require(DoseComposer.remoteExtendedOffer(surface: .garmin, pump: pump, access: F.openAccess))
+            let unread = try #require(
+                DoseComposer.remoteExtendedOffer(surface: .garmin, pump: pump, access: F.openAccess))
             #expect(unread.longest == 7200 && unread.step == 0.05)
             pump.controlIQ = F.observed(ControlIQStatus(isEnabled: false, activity: .normal), age: 2)
             #expect(

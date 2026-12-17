@@ -109,12 +109,12 @@ public enum GoldenFixtures {
         activeBolus: ActiveBolus(
             requestedMilliunits: 4000, deliveredMilliunits: nil, startedAt: now - 1800,
             extended: ExtendedPart(laterMilliunits: 2000, durationSeconds: 7200)),
-        extendedOffer: ExtendedBolusOffer(longestSeconds: 7200, stepMilliunits: 50))
+        extendedOffer: ExtendedBolusOffer(longestSeconds: 7200, stepMilliunits: 50), noPumpScreen: true)
 
     /// A pump with no screen whose last bolus's outcome is unknown: the remote may review and clear it.
     public static let statusOutcomeUnknownReviewable = StatusPayload(
         sentAt: now, configRevision: config.revision, pumpLink: .connected, bolusBlock: .outcomeUnknown,
-        unknownReviewable: true)
+        unknownReviewable: true, noPumpScreen: true)
 
     /// A pump that takes a bolus from the phone only.
     public static let statusRemoteBolusNotOffered = StatusPayload(

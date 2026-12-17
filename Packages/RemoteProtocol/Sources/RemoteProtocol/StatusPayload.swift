@@ -202,6 +202,9 @@ public struct StatusPayload: Sendable, Hashable {
     /// may review it beside a fresh read of the pump and clear its block (`reviewUnknown`, `clearUnknown`).
     /// False on a pump with its own screen, where it is checked on the pump.
     public var unknownReviewable: Bool
+    /// The pump has no screen of its own (its display is the phone): the remote's own words never send the
+    /// user to the pump to check, clear or stop anything. False for a pump with one, or not yet identified.
+    public var noPumpScreen: Bool
 
     public init(
         sentAt: Int, configRevision: String, pumpLink: PumpLinkToken, glucose: Timed<GlucoseReading>? = nil,
@@ -212,7 +215,8 @@ public struct StatusPayload: Sendable, Hashable {
         cgmSession: Timed<CGMSessionTimes>? = nil, lastAutoCorrectionAt: Int? = nil, bolusBlock: BolusBlockToken?,
         activeBolus: ActiveBolus? = nil,
         alerts: [AlertItem] = [],
-        remoteLimitMilliunits: Int? = nil, extendedOffer: ExtendedBolusOffer? = nil, unknownReviewable: Bool = false
+        remoteLimitMilliunits: Int? = nil, extendedOffer: ExtendedBolusOffer? = nil, unknownReviewable: Bool = false,
+        noPumpScreen: Bool = false
     ) {
         self.sentAt = sentAt
         self.configRevision = configRevision
@@ -234,6 +238,7 @@ public struct StatusPayload: Sendable, Hashable {
         self.remoteLimitMilliunits = remoteLimitMilliunits
         self.extendedOffer = extendedOffer
         self.unknownReviewable = unknownReviewable
+        self.noPumpScreen = noPumpScreen
     }
 }
 
@@ -348,6 +353,8 @@ extension StatusPayload {
         bolus.set("reviewUnknown", unknownReviewable ? true : nil)
         w.set("bolus", bolus.value)
         w.set("alerts", .array(alerts.map(\.wire)))
+        // Absent for a pump with its own screen, so a status reads the same to a remote from before it.
+        w.set("pumpScreen", noPumpScreen ? false : nil)
         return w.value
     }
 
@@ -452,6 +459,7 @@ extension StatusPayload {
             items.append(try AlertItem(wire: element, path: "payload.alerts[\(index)]"))
         }
         alerts = items
+        noPumpScreen = try r.optionalBool("pumpScreen") == false
     }
 }
 

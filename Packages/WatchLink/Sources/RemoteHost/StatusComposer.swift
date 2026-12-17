@@ -167,7 +167,8 @@ public enum StatusComposer {
             alerts: alertItems(inputs.alerts, missedMealPrefill: inputs.missedMealPrefill),
             remoteLimitMilliunits: inputs.remoteSizeLimitUnits.flatMap(milliunits),
             extendedOffer: extendedOffer(pump: pump, access: inputs.access),
-            unknownReviewable: unknownReviewable(refusal, pump: pump))
+            unknownReviewable: unknownReviewable(refusal, pump: pump),
+            noPumpScreen: pump.capabilities.controls == .phoneIsDisplay)
     }
 
     /// The extended bolus in flight as the status shows it: every unit asked for, and its later part. While
