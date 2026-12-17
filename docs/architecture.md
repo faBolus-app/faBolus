@@ -7,7 +7,7 @@ A plain-language picture of who talks to whom. The developer version is
 
 ```mermaid
 flowchart LR
-  pump["t:slim X2"] <-- "Bluetooth, signed for a bolus" --> phone["faBolus on the iPhone"]
+  pump["t:slim X2 or Mobi"] <-- "Bluetooth, signed for a bolus" --> phone["faBolus on the iPhone"]
   phone -- "status" --> watch["Garmin Venu 3S"]
   watch -- "bolus request, cancel, clear" --> phone
   phone -- "what to show" --> widgets["Widgets and Live Activity"]

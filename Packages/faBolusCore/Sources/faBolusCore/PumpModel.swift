@@ -73,10 +73,10 @@ public struct PumpSupport: Sendable, Hashable, Codable {
         }
     }
 
-    /// This build: a t:slim X2 only. A Mobi is identified, and refused. Turning the Mobi monitor on is
-    /// `connects: [.tslimX2, .mobi]` here (delivery stays `[.tslimX2]`), with TandemKit's
-    /// `LinkConfiguration.supportedModels` taking `.mobi` where the app builds its link.
-    public static let thisBuild = PumpSupport(connects: [.tslimX2], delivers: [.tslimX2])
+    /// This build: a t:slim X2 and a Mobi, each connected to and delivered to (the owner's decision, 2026-12-16,
+    /// taken before the Mobi's saline bench). A remote boluses a t:slim only (`remoteDelivers`' default) until
+    /// the remotes' flow for a pump with no screen is built.
+    public static let thisBuild = PumpSupport(connects: [.tslimX2, .mobi], delivers: [.tslimX2, .mobi])
 
     /// The names of the models this build delivers to, for the words that name the paired pump.
     public var deliverableNames: String {
@@ -143,7 +143,18 @@ public enum UnknownOutcomeRule: Sendable, Hashable {
 
 /// A pump-management action the app could own (rather than leaving it to the pump or Tandem's app).
 public enum PumpManagementAction: String, Sendable, Hashable, CaseIterable {
-    case setClock, cgmSession, cartridgeChange, suspendResume
+    /// The pump's clock follows the phone's local time, time zone changes included.
+    case setClock
+    /// A Dexcom G6 transmitter ID set, a G6 session started, a G7 paired, a session stopped.
+    case cgmSession
+    /// A cartridge changed and its tubing and cannula filled, from the phone.
+    case cartridgeChange
+    /// Insulin stopped and resumed from the phone.
+    case suspendResume
+    /// Unpairing tells the pump to forget the phone (DisconnectPump) before faBolus forgets the pump.
+    case unpairOnPump
+    /// A button that makes the pump beep and vibrate so the user can find it.
+    case findMyPump
 }
 
 /// What the app does with the connected pump. One value, derived from the model, its API version and its
@@ -155,8 +166,8 @@ public enum PumpManagementAction: String, Sendable, Hashable, CaseIterable {
 public struct PumpCapabilities: Sendable, Hashable {
     /// This build pairs with and connects to the pump.
     public var canConnect: Bool
-    /// The app may deliver a bolus to the pump. Only a t:slim X2 can: an unknown pump or a Mobi never
-    /// receives a dose.
+    /// The app may deliver a bolus to the pump: a model the build delivers to, and for a Mobi an API version
+    /// inside Tandem's window. An unknown pump never receives a dose.
     public var canDeliverBolus: Bool
     /// The pump's smallest bolus, units.
     public var bolusMinimumUnits: Double
@@ -198,7 +209,8 @@ public struct PumpCapabilities: Sendable, Hashable {
     /// alarms that repeat until acknowledged and sound through silent mode; a pump that sounds its own keeps
     /// every alert at one notification.
     public var maxAlertEscalation: AlertEscalation
-    /// The management actions the app owns for this pump. None in this release.
+    /// The management actions the app owns for this pump: none for a pump with its own screen, where they
+    /// are done.
     public var managementActions: Set<PumpManagementAction>
     /// How the pump is read, and what its replies mean.
     public var readPlan: PumpReadPlan
@@ -294,7 +306,7 @@ public struct PumpCapabilities: Sendable, Hashable {
     /// Mobi app has it.
     static let mobiAPIWindow = PumpAPIVersion(major: 3, minor: 8)..<PumpAPIVersion(major: 4, minor: 0)
 
-    /// The Mobi, as Tandem's Mobi app treats it. This build neither connects nor delivers to one.
+    /// The Mobi, as Tandem's Mobi app treats it.
     private static func mobi(
         apiVersion api: PumpAPIVersion?, features: PumpFeatures, support: PumpSupport
     ) -> PumpCapabilities {
@@ -319,7 +331,12 @@ public struct PumpCapabilities: Sendable, Hashable {
             acknowledgesAlertsOnDismiss: true,
             pairingCodes: [.jpake6], hasReusablePairingCode: true, repairNeedsChargingPad: true,
             // No screen: its alarms repeat until acknowledged and may sound through silent mode.
-            controls: .phoneIsDisplay, maxAlertEscalation: .critical, managementActions: [], readPlan: .mobi,
+            // Unpairing tells the pump, and Find My Pump shows on every Mobi, as in Tandem's Mobi app (which
+            // reads no feature bit for it). Its clock, its Dexcom sensor, stopping and resuming insulin and its
+            // cartridge are managed from the phone: it has no screen to do any of them on.
+            controls: .phoneIsDisplay, maxAlertEscalation: .critical,
+            managementActions: [.unpairOnPump, .findMyPump, .setClock, .cgmSession, .suspendResume, .cartridgeChange],
+            readPlan: .mobi,
             // A Mobi cartridge holds 200 U (the owner's figure; no Tandem document we have states it).
             cartridgeFullScaleUnits: 200, checksRecallList: true, unknownOutcome: .pumpRecordsThenClearInApp,
             offersRemoteBolus: connects && support.remoteDelivers.contains(.mobi))

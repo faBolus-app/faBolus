@@ -358,8 +358,15 @@ public struct AlertEngine: Sendable {
             state.clearFailed.formIntersection(alerts.map(Self.pumpAlertIdentifier))
         case .bolusOutcome(let key, let outcome):
             bolusMoved(key, to: outcome, into: &announcements)
+        case .pumpClockSet(let change):
+            let id = "pumpClock-\(Int(change.at.timeIntervalSince1970))"
+            if !state.recentlyAnnounced.contains(id) {
+                remember(id)
+                announcements += announce(
+                    .pumpClock, .info, id: id, title: PumpClockChange.logbookTitle, body: change.notice)
+            }
         case .linkFailed, .identified, .readingsChanged, .alertDismissed, .pumpFound, .historySync,
-            .bolusOutcomesSaved, .bolusLaterPart:
+            .bolusOutcomesSaved, .bolusLaterPart, .cartridgeProgress:
             break
         }
     }
@@ -500,14 +507,20 @@ public struct AlertEngine: Sendable {
 
     /// The gentle copy for an unknown outcome (R11): never "failed", and what to do.
     public static let unknownOutcomeTitle = "Bolus outcome unknown"
-    /// Scheduled with no pump at hand, so in the words for a pump with its own screen, the only kind this build
-    /// connects to.
-    public static let unknownOutcomeBody = PumpWording.ownScreen.unknownOutcome
+    /// In the paired pump's words (`wording`).
+    public static func unknownOutcomeBody(_ wording: PumpWording = .ownScreen) -> String { wording.unknownOutcome }
+
+    /// The words for the paired pump, from the ceiling the alerts keep (saved across launches): a pump whose
+    /// alarms the phone must sound (`.critical`) has no screen of its own, the one capability setting both, so it
+    /// gets the words that point back to faBolus; any other the words for a pump with its own screen.
+    var wording: PumpWording { state.escalationCeiling == .critical ? PumpWording(.mobi) : .ownScreen }
 
     // MARK: - Pump notifications
 
     /// What a pump notification says once a clear from the phone failed.
-    public static let clearFailedBody = PumpWording.ownScreen.clearFailedNotification
+    public static func clearFailedBody(_ wording: PumpWording = .ownScreen) -> String {
+        wording.clearFailedNotification
+    }
 
     /// A pump notification's identifier. A malfunction is keyed by its code, because an alarm and a
     /// malfunction on the same bit are two notifications.
@@ -581,16 +594,16 @@ public struct AlertEngine: Sendable {
         for bolus in state.boluses.values where bolus.phase == .unknown {
             add(
                 .bolusReconciliation, .warning, id: Self.bolusIdentifier(bolus.key), title: Self.unknownOutcomeTitle,
-                body: Self.unknownOutcomeBody)
+                body: Self.unknownOutcomeBody(wording))
         }
         if state.ledgerUnreadable {
             add(
                 .bolusReconciliation, .warning, id: RemoteBolusLedger.unreadableLedgerReconciliationDedupeKey,
                 title: Self.unknownOutcomeTitle,
-                body: PumpWording.ownScreen.ledgerUnreadableNotification)
+                body: wording.ledgerUnreadableNotification)
         }
         if let down = state.linkDownSince {
-            let schedule = DisconnectEscalation.schedule(delay: policy.pumpDisconnectDelay)
+            let schedule = DisconnectEscalation.schedule(delay: policy.pumpDisconnectDelay, wording: wording)
             // Only the latest notice already due is posted; one the user has seen is left as it is. Both
             // matter only when the delay changes while the pump is down: without them a shorter delay would
             // post several notices at once, and a longer one would re-post one already delivered.
@@ -613,7 +626,7 @@ public struct AlertEngine: Sendable {
                 .pumpConnectionUnstable, .warning, id: Self.connectionUnstableId,
                 title: "Can’t hold a connection to this pump",
                 body: "faBolus keeps losing and re-establishing the link to your pump and can’t hold a stable "
-                    + "connection. \(DisconnectEscalation.pumpButtonsInstruction)")
+                    + "connection. \(DisconnectEscalation.instruction(wording))")
         }
         if state.urgentLow {
             add(
@@ -642,7 +655,7 @@ public struct AlertEngine: Sendable {
             let id = Self.pumpAlertIdentifier(alert)
             let body =
                 state.clearFailed.contains(id)
-                ? Self.clearFailedBody : alert.detail.isEmpty ? "Active pump alert" : alert.detail
+                ? Self.clearFailedBody(wording) : alert.detail.isEmpty ? "Active pump alert" : alert.detail
             // A malfunction with Tandem's text (a pump with no screen) is too long for the watch's card, which
             // gets what to do and the number instead.
             let watchBody =

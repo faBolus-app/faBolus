@@ -31,6 +31,20 @@ import faBolusCore
         await h.send(.bolusOutcome(key, .unknown(since: h.clock.now)))
     }
 
+    /// The notice is in the paired pump's words: a pump with its own screen is checked there; one whose alarms
+    /// the phone sounds (no screen of its own) is checked in faBolus.
+    @Test func anUnknownOutcomeIsInThePumpsWords() async throws {
+        let tslim = await Harness.launch()
+        try await goUnknown(tslim)
+        #expect(await tslim.scheduler.adds.first?.body == PumpWording(.tslimX2).unknownOutcome)
+        let mobi = await Harness.launch()
+        await mobi.coordinator.escalationCeilingChanged(.critical)
+        try await goUnknown(mobi)
+        let body = await mobi.scheduler.adds.first { $0.category == .bolusReconciliation }?.body
+        #expect(body == PumpWording(.mobi).unknownOutcome)
+        #expect(body != PumpWording(.tslimX2).unknownOutcome)
+    }
+
     @Test func anUnknownOutcomeIsAnnouncedRightAwayTimeSensitive() async throws {
         let h = await Harness.launch()
         try await goUnknown(h)
@@ -233,6 +247,24 @@ import faBolusCore
         await h.coordinator.setPolicy(policy)
         await h.scheduler.clearCalls()
         await h.coordinator.remoteBolusRefused(peerId: "garmin", requestId: "r10", reason: "x")
+        #expect(await h.scheduler.adds.isEmpty)
+    }
+
+    /// A pump-clock change is announced once, with what moved, under its own switch.
+    @Test func aPumpClockChangeIsAnnouncedOnce() async {
+        let h = await Harness.launch()
+        let change = PumpClockChange(movedBySeconds: 3600, at: h.clock.now)
+        await h.send(.pumpClockSet(change))
+        await h.send(.pumpClockSet(change))
+        let notices = await h.scheduler.adds.filter { $0.category == .pumpClock }
+        #expect(notices.count == 1)
+        #expect(notices.first?.title == "Pump clock set")
+        #expect(notices.first?.body == "faBolus set the pump's clock to this phone's time. Moved forward 1 h.")
+        var policy = AlertPolicy()
+        policy.setOn(false, for: .pumpClock)
+        await h.coordinator.setPolicy(policy)
+        await h.scheduler.clearCalls()
+        await h.send(.pumpClockSet(PumpClockChange(movedBySeconds: -3600, at: h.clock.now.addingTimeInterval(60))))
         #expect(await h.scheduler.adds.isEmpty)
     }
 }

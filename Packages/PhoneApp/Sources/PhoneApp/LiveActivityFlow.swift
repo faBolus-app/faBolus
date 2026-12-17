@@ -820,7 +820,7 @@ final class LiveActivityFlow {
             case .noCartridge: return "Cartridge not ready"
             case .accessDenied(.remotesReadOnly), .accessDenied(.phoneReadOnly): return "Read-only"
             case .accessDenied(.remoteBolusDisabled): return "Bolusing off"
-            case .accessDenied(.remoteBolusNotOffered): return "Bolus on the phone"
+            case .accessDenied(.remoteBolusNotOffered), .accessDenied(.phoneOnly): return "Bolus on the phone"
             case .accessDenied(.capabilityUnavailable), .belowMinimum, .aboveMax: return "Pump can't bolus"
             }
         case .blocked(let block):

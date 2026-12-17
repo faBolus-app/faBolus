@@ -73,6 +73,15 @@ struct PumpAlertsList: View {
                     }
                 }
                 if let message = messages[alert.key] { Text(message).font(.caption).foregroundStyle(.orange) }
+                if alert.isMalfunction, let outcome = model.malfunctionAcknowledgement(alert) {
+                    Text(PumpMalfunctionCopy.acknowledgement(outcome)).font(.caption).foregroundStyle(
+                        outcome == .cleared ? Color.secondary : Color.orange)
+                }
+                // A malfunction's acknowledgement to a pump with no screen, offered again until the pump takes it.
+                if model.malfunctionNeedsAcknowledging(alert) {
+                    Button(PumpMalfunctionCopy.acknowledgeButton) { acknowledge(alert) }
+                        .font(.caption).buttonStyle(.borderless).disabled(clearing.contains(alert.key) || !canClear)
+                }
             }
             Spacer(minLength: 8)
             if AlertClearOffer(alert) == .clear {
@@ -98,6 +107,14 @@ struct PumpAlertsList: View {
         Task {
             let outcome = await model.dismiss(alert)
             messages[alert.key] = AlertClearOffer.message(after: outcome, wording: model.pumpWording)
+            clearing.remove(alert.key)
+        }
+    }
+
+    private func acknowledge(_ alert: PumpAlert) {
+        clearing.insert(alert.key)
+        Task {
+            await model.acknowledgeMalfunction(alert)
             clearing.remove(alert.key)
         }
     }

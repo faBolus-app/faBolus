@@ -82,9 +82,11 @@ extension AppModel {
     /// Everything `eraseHistory` deletes, plus the pump's pairing and the Dexcom Share account.
     public func fullReset() async -> EraseResult {
         if let refusal = await eraseBlocked() { return .refused(refusal) }
+        // Forgotten first: a pump with no screen is refused while a bolus is in flight (`forgetPump`), and then
+        // nothing is reset.
+        if let refusal = await forgetPump() { return .refused(refusal) }
         await selectBackupSource(nil)
         try? environment.glucoseSources.account.clear()
-        await forgetPump()
         return await eraseHistory()
     }
 }

@@ -63,12 +63,20 @@ struct PumpCapabilitiesTests {
         #expect(caps(Self.api(4, 0)).sendsUserInteractionOnBolusScreen)
     }
 
-    @Test func thisBuildNeitherConnectsNorDeliversToAMobi() {
-        for version in [nil, Self.api(3, 5), Self.api(3, 8), Self.api(3, 11), Self.api(4, 0)] {
+    /// This build connects and delivers to a Mobi inside Tandem's window (the owner's decision of 2026-12-16), and
+    /// to none outside it; a remote boluses a t:slim only.
+    @Test func thisBuildTakesAMobiInsideTandemsWindow() {
+        for version in [Self.api(3, 8), Self.api(3, 11)] {
             let caps = PumpCapabilities.derive(model: .mobi, apiVersion: version, features: [])
-            #expect(!caps.canConnect, "\(String(describing: version))")
-            #expect(!caps.canDeliverBolus, "\(String(describing: version))")
+            #expect(caps.canConnect && caps.canDeliverBolus, "\(String(describing: version))")
+            #expect(!caps.offersRemoteBolus, "\(String(describing: version))")
         }
+        for version in [Self.api(3, 5), Self.api(4, 0)] {
+            let caps = PumpCapabilities.derive(model: .mobi, apiVersion: version, features: [])
+            #expect(!caps.canConnect && !caps.canDeliverBolus, "\(String(describing: version))")
+        }
+        // Before its version is known a Mobi may connect, and the version is checked then; no dose till it is.
+        #expect(PumpCapabilities.mobi.canConnect && !PumpCapabilities.mobi.canDeliverBolus)
     }
 
     /// What a Mobi is once a build turns it on: Tandem's window (3.8 up to below 4.0), J-PAKE only with a
@@ -100,7 +108,9 @@ struct PumpCapabilitiesTests {
         #expect(mobi.maxAlertEscalation == .critical, "no screen: its alarms repeat and sound until acknowledged")
         #expect(mobi.acknowledgesAlertsOnDismiss)
         #expect(mobi.sendsUserInteractionOnForeground)
-        #expect(mobi.managementActions.isEmpty)
+        #expect(
+            mobi.managementActions == Set(PumpManagementAction.allCases),
+            "Find My Pump as Tandem's: no feature bit")
         #expect(mobi.lastBolusForm == .c)
         #expect(caps(nil).lastBolusForm == nil)
         #expect(mobi.cgmStatusForm == .b)
@@ -116,8 +126,9 @@ struct PumpCapabilitiesTests {
         #expect(
             !PumpCapabilities.derive(model: .mobi, apiVersion: Self.api(3, 8), features: [], support: support)
                 .canDeliverBolus)
-        #expect(PumpSupport.thisBuild.connects == [.tslimX2])
-        #expect(PumpSupport.thisBuild.delivers == [.tslimX2])
+        #expect(PumpSupport.thisBuild.connects == [.tslimX2, .mobi])
+        #expect(PumpSupport.thisBuild.delivers == [.tslimX2, .mobi])
+        #expect(PumpSupport.thisBuild.remoteDelivers == [.tslimX2])
     }
 
     @Test func anUnknownPumpIsOfferedNothing() {

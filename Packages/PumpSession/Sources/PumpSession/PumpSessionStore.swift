@@ -73,6 +73,9 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
     /// The active insulin delivery profile last read from each unit, so a reconnect reads ProfileStatus
     /// alone when the profile hasn't changed. Per unit and firmware, like the support matrix.
     public var profiles: [PumpUnit: CachedProfile] = [:]
+    /// How many times faBolus has set this pairing's pump clock: each change's logbook entry takes the next
+    /// number above `PumpSession.clockChangeEventBase`.
+    public var clockChanges: UInt32 = 0
 
     public init(
         pairing: StoredPairing? = nil, support: SupportMatrix = SupportMatrix(),
@@ -89,12 +92,12 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case pairing, support, coverage, lastHistorySync, remoteClearTrials, beforeHistoryRestart, historySearches
-        case profiles
+        case profiles, clockChanges
     }
 
     /// A record saved before `remoteClearTrials` existed reads as unknown for every unit, one saved before
     /// `beforeHistoryRestart` as no restart seen, one saved before `historySearches` as no search yet, and
-    /// one saved before `profiles` as no profile read.
+    /// one saved before `profiles` as no profile read, one saved before `clockChanges` as none.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         pairing = try c.decodeIfPresent(StoredPairing.self, forKey: .pairing)
@@ -109,6 +112,7 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
             try c.decodeIfPresent([RemoteBolusLedger.Key: Int].self, forKey: .historySearches) ?? [:]
         // A kept profile that no longer decodes is read again, never a reason to lose the pairing.
         profiles = (try? c.decodeIfPresent([PumpUnit: CachedProfile].self, forKey: .profiles)) ?? [:]
+        clockChanges = try c.decodeIfPresent(UInt32.self, forKey: .clockChanges) ?? 0
     }
 }
 

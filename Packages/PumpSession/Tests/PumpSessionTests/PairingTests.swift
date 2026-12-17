@@ -74,13 +74,13 @@ import Testing
         await rig.stop()
     }
 
-    /// This release doesn't pair with a Mobi: refused before anything is sent.
-    @Test func aMobiIsRefusedAtPairing() async {
+    /// A Mobi pairs with a 6-digit code only: the 16-character kind is refused before anything is sent.
+    @Test func aMobiIsRefusedTheLongCode() async {
         let rig = Rig(paired: false)
         await rig.start()
-        await #expect(throws: PumpSession.PairingRefusal.mobiNotSupported) {
+        await #expect(throws: PumpSession.PairingRefusal.invalidCode) {
             try await rig.session.pair(
-                peripheralID: ScriptedPump.peripheralID, advertisedName: "Tandem Mobi 1234", code: "123456")
+                peripheralID: ScriptedPump.peripheralID, advertisedName: "Tandem Mobi 1234", code: "abcd1234ijkl5678")
         }
         #expect(!rig.transport.commands.contains(.connect(ScriptedPump.peripheralID)))
         #expect(rig.store.load()?.pairing == nil)

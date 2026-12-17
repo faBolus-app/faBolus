@@ -51,7 +51,7 @@ import faBolusCore
         await h.send(.alertsChanged([Self.lowInsulin]))
         await h.coordinator.pumpClearFailed(Self.lowInsulin)
         let id = AlertEngine.pumpAlertIdentifier(Self.lowInsulin)
-        #expect(await h.scheduler.held[id]?.body == AlertEngine.clearFailedBody)
+        #expect(await h.scheduler.held[id]?.body == AlertEngine.clearFailedBody())
         await h.send(.alertsChanged([]))
         #expect(await h.scheduler.held[id] == nil)
         #expect(await h.coordinator.snapshot.active.isEmpty)

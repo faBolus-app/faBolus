@@ -85,6 +85,52 @@ extension PumpSession {
         }
     }
 
+    /// Acknowledges a malfunction to a pump with no screen of its own, as Tandem's Mobi app does from its
+    /// malfunction screen's Dismiss: the acknowledgement names the malfunction the pump's HighestAAM names
+    /// (`DismissNotificationRequest(acknowledging:)`), read fresh here. Nothing is sent when HighestAAM names no
+    /// malfunction it can acknowledge, or names one other than `alert`: the user acknowledges the malfunction
+    /// they were shown, never another. The malfunction stays (it stops the pump for good); it counts as
+    /// acknowledged only once a read of the pump's unacknowledged malfunctions no longer has its bit.
+    /// No real Mobi is on record taking this acknowledgement.
+    public func acknowledgeMalfunction(_ alert: PumpAlert) async -> DismissOutcome {
+        let outcome = await sendMalfunctionAcknowledgement(alert)
+        due[.alerts] = uptime()
+        emit(.alertDismissed(alert, outcome))
+        return outcome
+    }
+
+    private func sendMalfunctionAcknowledgement(_ alert: PumpAlert) async -> DismissOutcome {
+        guard alert.isMalfunction, connectionCapabilities?.acknowledgesAlertsOnDismiss == true else {
+            return .unsupported
+        }
+        guard state.link.isConnected else { return .unconfirmed }
+        guard case .reply(let reply) = await exchange(HighestAamRequest(), priority: .user),
+            let highest = reply.message as? HighestAamResponse
+        else { return .unconfirmed }
+        guard let request = DismissNotificationRequest(acknowledging: highest), request.notificationId == alert.id
+        else { return .unsupported }
+        // A signed request is checked against the pump's clock, so it is read first.
+        _ = await exchange(TimeSinceResetRequest(), priority: .user)
+        switch await exchange(request, allowing: request.operationRisk, priority: .user) {
+        case .reply(let reply):
+            guard (reply.message as? DismissNotificationResponse)?.status == 0 else { return .refused }
+            let read = ActiveAamBitsRequest(aamType: .malfunction)
+            guard case .reply(let bits) = await exchange(read, priority: .user),
+                let active = bits.message as? ActiveAamBitsResponse, active.cargo.count >= 17
+            else { return .unconfirmed }
+            return active.unacknowledgedBitmask & (1 << UInt64(alert.id)) == 0 ? .cleared : .notCleared
+        case .pumpError(let error):
+            return error.errorCodeId == 0 ? .unconfirmed : .refused
+        case .notSent(let reason):
+            switch reason {
+            case .unsupported, .signedWriteNotAllowed, .identityUnknown, .characteristicUnavailable: return .unsupported
+            default: return .unconfirmed
+            }
+        case .unknown:
+            return .unconfirmed
+        }
+    }
+
     /// The pump took the acknowledgement of `alert`. The read of its kind that follows says whether it's
     /// gone: only then is it cleared. Still listed (the pump kept it, or its condition raised it again) is
     /// "not cleared", and the user may dismiss it again. A read that doesn't come back says nothing yet, so

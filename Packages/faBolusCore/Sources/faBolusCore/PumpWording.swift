@@ -15,9 +15,9 @@ public struct PumpWording: Sendable, Hashable {
         }
     }
 
-    /// The words for a pump with its own screen and buttons: the t:slim's. Used where no pump is at hand,
-    /// such as notifications scheduled ahead and the saved status snapshot, while this build connects only
-    /// to such a pump.
+    /// The words for a pump with its own screen and buttons: the t:slim's. Used where no pump is at hand and
+    /// nothing says which kind it is (the saved status snapshot), and for what only a t:slim reaches (a remote's
+    /// bolus).
     public static let ownScreen = PumpWording(.tslimX2)
 
     private func pick(_ screen: String, phone: String) -> String { ownScreen ? screen : phone }
@@ -354,11 +354,51 @@ public struct PumpWording: Sendable, Hashable {
         pick("To use the pump again you pair with a new code.", phone: "To use the pump again you pair it again.")
     }
 
-    // MARK: - Naming pumps this build doesn't take
+    /// The button that forgets the pump. A pump with no screen is told to unpair first, as Tandem's Mobi app
+    /// does, and asked about twice, as it is there (in faBolus's own words).
+    public var forgetButton: String { pick("Forget this pump", phone: "Unpair this pump") }
 
-    /// The connected pump isn't the paired one this build delivers to.
+    /// The question before forgetting `name` (the pump's advertised name, when known).
+    public func forgetTitle(name: String?) -> String {
+        pick("Forget this pump?", phone: "Unpair \(name ?? "the pump") from this phone?")
+    }
+
+    /// The button that answers it.
+    public var forgetConfirm: String { pick("Forget pump", phone: "Unpair it") }
+
+    /// What forgetting does, before `pairingAgain`.
+    public var forgetBody: String {
+        pick(
+            "faBolus disconnects and removes the pairing and the logbook.",
+            phone: "The pump keeps delivering insulin with the settings it has now, but nothing can change them "
+                + "until it's paired again. faBolus removes the pairing and the logbook.")
+    }
+
+    /// Why a pump with no screen isn't unpaired while a bolus is in flight: only this app can stop it.
+    public var forgetRefusal: String {
+        "A bolus is being delivered. Cancel it or wait for it to finish before unpairing the pump: only faBolus "
+            + "can stop it."
+    }
+
+    /// The second question Tandem's Mobi app asks before unpairing, or nil where the first is the only one.
+    public var forgetSecondQuestion: (title: String, body: String, confirm: String)? {
+        ownScreen
+            ? nil
+            : (
+                "Really unpair?",
+                "This phone can't control the pump again until you pair them once more.",
+                "Unpair now"
+            )
+    }
+
+    // MARK: - Naming the pumps this build takes
+
+    /// The connected pump isn't the paired one this build delivers to. With more than one model it doesn't say
+    /// which was paired: it isn't known here.
     public static func notThePairedPump(_ support: PumpSupport = .thisBuild) -> String {
-        "The connected pump isn't the paired \(support.deliverableNames)"
+        support.delivers.count > 1
+            ? "The connected pump isn't the paired pump"
+            : "The connected pump isn't the paired \(support.deliverableNames)"
     }
 
     /// The models this build connects to.

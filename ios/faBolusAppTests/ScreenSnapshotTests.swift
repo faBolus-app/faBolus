@@ -337,7 +337,7 @@ import faBolusCore
 
     /// A Mobi's review with the extended bolus chosen: the split above, the switch with its share and duration.
     @Test func bolusReviewExtended() async throws {
-        let model = await SnapshotFixture.model(profile: .mobi()) { $0.deliversToMobi = true }
+        let model = await SnapshotFixture.model(profile: .mobi())
         let context = DoseContext(
             pump: model.display, access: model.access, bolusBlock: nil, inputsRequestedAt: .distantPast,
             lastDeliveryAt: nil, remoteSizeLimitUnits: nil, freshness: model.freshness, now: model.now)
@@ -364,7 +364,6 @@ import faBolusCore
     /// for the bolus it stops; and the review of a bolus then says it goes alongside.
     @Test func dashboardTwoBoluses() async throws {
         let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
-            mock.deliversToMobi = true
             mock.pump.wallClockAtStart = Self.mobiClock
         }
         // The flow waits on the pump, whose clock moves only when run.
@@ -539,10 +538,10 @@ import faBolusCore
         check("disclosure", NotificationDisclosureView {})
     }
 
-    // MARK: - A Mobi, under the mock's test-only support
+    // MARK: - A Mobi
 
     /// The scripted Mobi's clock 3 minutes behind the phone's local time (the fixture's Los Angeles, in winter),
-    /// in its seconds since 2008.
+    /// in its seconds since 2008. faBolus sets it to the phone's as the link settles, so the card shows it in step.
     static let mobiClock = UInt32(SnapshotFixture.origin.timeIntervalSince1970 - 8 * 3600 - 1_199_145_600 - 180)
 
     /// The dashboard of a pump with no screen: its card shows everything the pump would, a temp rate with its
@@ -568,6 +567,12 @@ import faBolusCore
         check(
             "mobi-settings", NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now)) },
             height: 1150)
+        // Find My Pump's beep button, and Unpair asked twice.
+        check("mobi-pump", NavigationStack { PumpSettingsView(model: model) })
+        // The pump's G7 managed from the phone, above the backup CGM.
+        check("mobi-cgm", NavigationStack { CgmSettingsView(model: model) })
+        // The cartridge and priming menu.
+        check("mobi-cartridge", NavigationStack { LoadCartridgeView(model: model) })
     }
 
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.

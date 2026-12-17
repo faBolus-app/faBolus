@@ -10,8 +10,7 @@ import StatusContent
 import faBolusCore
 
 /// A scripted t:slim X2, or a scripted Mobi, under the real session and link, for the simulator and the tests.
-/// Debug builds only: a release build has no mock pump. The Mobi runs with a test-only support that connects
-/// to it, in the session and the link; the app's own build stays t:slim only.
+/// Debug builds only: a release build has no mock pump. Both run with this build's support.
 @MainActor
 public final class MockPump {
     public let clock: ScriptClock
@@ -31,14 +30,8 @@ public final class MockPump {
         pairedAt: Date(timeIntervalSince1970: 1_800_000_000))
     static let mobiSecret = [UInt8](repeating: 0x42, count: 32)
 
-    /// What a session over the mock connects to: this build's for a t:slim, a Mobi as well for the Mobi.
-    public var support: PumpSupport {
-        guard pump.isMobi else { return .thisBuild }
-        return PumpSupport(connects: [.tslimX2, .mobi], delivers: deliversToMobi ? [.tslimX2, .mobi] : [.tslimX2])
-    }
-    /// The session over the mock may deliver to the Mobi: for the tests of a Mobi's bolus flow only. Set before
-    /// the environment is made.
-    public var deliversToMobi = false
+    /// What a session over the mock connects and delivers to: this build's, which takes both pumps.
+    public var support: PumpSupport { .thisBuild }
 
     public init(origin: Date = Date(), profile: ScriptedPump.Profile = .tslimX2()) {
         clock = ScriptClock(origin: origin)

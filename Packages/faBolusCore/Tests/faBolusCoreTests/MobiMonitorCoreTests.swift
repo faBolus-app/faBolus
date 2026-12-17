@@ -90,13 +90,18 @@ struct MobiMonitorCoreTests {
     // MARK: Support
 
     /// The build's support reaches an empty state through one initializer, and the shipped build connects
-    /// to a t:slim only.
+    /// to a t:slim and a Mobi.
     @Test func supportComesFromOnePlace() {
         let wide = PumpSupport(connects: [.tslimX2, .mobi], delivers: [.tslimX2])
         #expect(PumpState(support: wide).support == wide)
         #expect(PumpState().support == .thisBuild)
-        #expect(PumpSupport.thisBuild.connects == [.tslimX2])
-        #expect(!PumpCapabilities.mobi.canConnect)
+        #expect(PumpSupport.thisBuild.connects == [.tslimX2, .mobi])
+        #expect(
+            PumpCapabilities.derive(
+                model: .mobi, apiVersion: nil, features: [],
+                support: PumpSupport(connects: [.tslimX2], delivers: [.tslimX2])
+            ).canConnect
+                == false)
         #expect(PumpCapabilities.derive(model: .mobi, apiVersion: nil, features: [], support: wide).canConnect)
         #expect(!PumpCapabilities.derive(model: .mobi, apiVersion: nil, features: [], support: wide).canDeliverBolus)
     }

@@ -3,8 +3,8 @@ import Testing
 
 @testable import faBolusCore
 
-/// The pump a fixture is for. The Mobi comes with a test-only support that delivers to it at API 3.8, so
-/// the dose rules run on it while the app's build stays t:slim only.
+/// The pump a fixture is for. The Mobi comes with a test-only support that also lets a remote bolus it at
+/// API 3.8, so the remote dose rules run on it; the app's build boluses a Mobi from the phone only.
 enum FixturePump: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case tslim, mobi
 

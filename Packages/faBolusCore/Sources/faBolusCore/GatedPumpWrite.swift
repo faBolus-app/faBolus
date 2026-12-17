@@ -6,31 +6,66 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     // Delivery: the durable ledger, the one-at-a-time and unknown-outcome blocks, then the dose checks.
     case deliverBolus, deliverExtendedBolus
 
-    // Never blocked by a gate: cancelling is a safety stop, and clearing an alert is low-risk.
-    case cancelBolus, dismissNotification
+    // Never blocked by a gate: cancelling is a safety stop, and clearing an alert is low-risk. Acknowledging
+    // a malfunction stops nothing and starts nothing. Unpairing must stay possible whatever the settings say:
+    // the user may be done with the pump.
+    case cancelBolus, dismissNotification, acknowledgeMalfunction, unpairOnPump
+
+    // Stopping insulin is a safety stop, like a cancel: never blocked by a gate, but the phone's alone.
+    case suspendInsulin
+
+    // The pump managed from the phone: no delivery, but a write the read-only switch stops. The pump's clock
+    // follows the phone's on its own, and moves when the pump's records are dated, so it is on the dose path.
+    case findMyPump, setPumpClock
+    // The Dexcom sensor managed from the phone: its transmitter ID, starting, pairing and stopping a session.
+    // The pump's CGM feeds Control-IQ, so it is on the dose path.
+    case manageCGMSession
+    // Insulin started again, a cartridge changed, its tubing and cannula filled: each delivers insulin.
+    case resumeInsulin, cartridgeAndFill
 
     /// The gate an action goes through.
     public enum Gate: String, Sendable, CaseIterable {
         case ledgeredDelivery
         case alwaysAllowed
+        /// A management write from the phone, which the phone's read-only switch stops.
+        case pumpManagement
     }
 
     /// Exhaustive, so a new case can't be added without classifying it.
     public var gate: Gate {
         switch self {
         case .deliverBolus, .deliverExtendedBolus: return .ledgeredDelivery
-        case .cancelBolus, .dismissNotification: return .alwaysAllowed
+        case .cancelBolus, .dismissNotification, .acknowledgeMalfunction, .unpairOnPump, .suspendInsulin:
+            return .alwaysAllowed
+        case .findMyPump, .setPumpClock, .manageCGMSession, .resumeInsulin, .cartridgeAndFill: return .pumpManagement
+        }
+    }
+
+    /// Managing the pump is the phone's alone: no remote offers it, so one asking is refused.
+    public var isPhoneOnly: Bool {
+        switch self {
+        case .deliverBolus, .deliverExtendedBolus, .cancelBolus, .dismissNotification: return false
+        case .acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession, .suspendInsulin,
+            .resumeInsulin, .cartridgeAndFill:
+            return true
         }
     }
 
     /// Whether the connected model's capabilities permit this action. Delivery needs a model that can
-    /// take a dose, and an extended bolus also needs the model to offer one (a Mobi; never a t:slim).
-    /// Cancel and dismiss need nothing.
+    /// take a dose, and an extended bolus also needs the model to offer one (a Mobi; never a t:slim). A
+    /// management write needs the model to be one the app manages that way. Cancel and dismiss need nothing.
     public func hasRequiredCapability(in caps: PumpCapabilities) -> Bool {
         switch self {
         case .deliverBolus: return caps.canDeliverBolus
         case .deliverExtendedBolus: return caps.canDeliverBolus && caps.supportsExtendedBolus
         case .cancelBolus, .dismissNotification: return true
+        case .acknowledgeMalfunction: return caps.acknowledgesAlertsOnDismiss
+        case .unpairOnPump: return caps.managementActions.contains(.unpairOnPump)
+        case .findMyPump: return caps.managementActions.contains(.findMyPump)
+        case .setPumpClock: return caps.managementActions.contains(.setClock)
+        case .manageCGMSession: return caps.managementActions.contains(.cgmSession)
+        case .suspendInsulin, .resumeInsulin: return caps.managementActions.contains(.suspendResume)
+        case .cartridgeAndFill: return caps.managementActions.contains(.cartridgeChange)
         }
     }
 }

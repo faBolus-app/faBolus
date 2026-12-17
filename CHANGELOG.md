@@ -10,8 +10,32 @@ experimental and demonstration use.
 
 ### Added
 
-- A bolus on a pump with no screen of its own, built against the simulated Mobi (a Mobi stays off in this
-  build). A bolus whose outcome is unknown is settled from the pump's own records at once and on every
+- faBolus connects to and boluses a **Tandem Mobi** as well as a t:slim X2 (at firmware API 3.8 up to below 4.0,
+  as Tandem's Mobi app takes it). This is new and hasn't been tested on a real Mobi yet: the Mobi parts listed
+  below were built against a simulated Mobi. Bolusing a Mobi from the watch or the Live Activity comes later.
+- A pump with no screen of its own is stopped, resumed and loaded from Settings → Pump, as Tandem's Mobi app
+  does (built against the simulated Mobi): stopping and restarting insulin
+  (refused without a cartridge or with its tubing unprimed), and "Cartridge and priming", which replaces the
+  cartridge, primes the tubing while you hold the pump button and primes the cannula (0.1 to 1.0 U), each only with insulin
+  stopped, following what the pump reports at every step, then offers to resume. A t:slim is still loaded on the
+  pump.
+- A pump with no screen of its own has its Dexcom sensor managed from Settings → CGM & backup → Pump CGM, as
+  Tandem's Mobi app does (built against the simulated Mobi): a G6's transmitter
+  ID (entered twice), Start Sensor with or without its sensor code, a G7 paired with its 4-digit code (entered
+  twice), and Stop Sensor after two questions. A t:slim's sensor is still managed on the pump.
+- A pump with no screen of its own keeps its clock on the phone's local time, time zone changes included
+  (built against the simulated Mobi). faBolus sets it once it is a minute or
+  more off, but never while a bolus is going or a bolus's outcome is unsettled, and only after it has the
+  pump's whole history, so no record is redated. Each change comes with a notice saying how far the clock moved
+  (Settings → Notifications → Pump clock set) and an entry in the logbook. Read-only mode stops it. A t:slim's
+  clock is never set.
+- Managing a pump with no screen of its own, built against the simulated Mobi.
+  Closing a malfunction's full-screen message sends the pump its acknowledgement, as Tandem's Mobi app does; the
+  Alerts tab shows whether the pump took it and offers it again until it has. Unpairing tells the pump to forget
+  the phone before faBolus forgets the pump, whatever it answers. Settings → Pump has "Beep the pump", which makes the
+  pump beep and vibrate so you can find it, locked for 10 seconds after each press. A t:slim gets none of these.
+
+- A bolus on a pump with no screen of its own, built against the simulated Mobi. A bolus whose outcome is unknown is settled from the pump's own records at once and on every
   reconnect: the bolus running, its last-bolus record, its bolus counter, then history. What they can't settle
   stays blocked, across restarts, until you review it in faBolus beside the pump's last bolus and active
   insulin read just then, and clear it. An extended bolus (part now, the rest over 15 minutes to 8 hours, or up
@@ -29,11 +53,10 @@ experimental and demonstration use.
   choice in Settings → Notifications → Repeat every; with Don't repeat an alarm rings once and an unknown
   bolus outcome still repeats every 5 minutes until it's settled or cleared), until you tap or swipe the
   notification, stop the alarm or acknowledge it in the Alerts tab or on the watch. Each kind's repeat and
-  each alarm sound can be turned down or off. No pump in this build uses it: a t:slim sounds its own alarms,
-  so its alerts still come once. Settings → Notifications → Permissions shows notifications, Time Sensitive,
+  each alarm sound can be turned down or off. A Mobi uses it; a t:slim sounds its own
+  alarms, so its alerts still come once. Settings → Notifications → Permissions shows notifications, Time Sensitive,
   Critical Alerts and Alarms, and warns when nothing would sound an alarm with the app closed.
-- Alerts for a pump with no screen of its own, built against the simulated Mobi (a Mobi stays off in this
-  build). Dismissing one of its alerts on the phone or the watch sends the pump its acknowledgement, and the
+- Alerts for a pump with no screen of its own, built against the simulated Mobi. Dismissing one of its alerts on the phone or the watch sends the pump its acknowledgement, and the
   alert shows as cleared only once the pump's next read no longer lists it. Its alarms repeat until
   acknowledged. A malfunction comes up full screen with the part that failed, Tandem's code and the support
   number to call. Each move of faBolus to the foreground with the pump connected tells the pump the user is
@@ -110,6 +133,9 @@ experimental and demonstration use.
 
 ### Changed
 
+- TandemKit 0.21.0, which adds a Mobi's PrimeTubingSuspend (ending a tubing fill before a cartridge change);
+  from 0.20.0, a Mobi's malfunction acknowledgement; and from 0.19.0, a Mobi's management writes. A t:slim is
+  sent none of them.
 - TandemKit 0.18.0. The link checks the pump's model number and, for a Mobi, its API version and pairing
   code kind; the app says which it was when it refuses one ("The pump didn't report a Mobi's model
   number…", "faBolus doesn't connect to this Mobi at its firmware's API version 3.6.", "A Mobi pairs only
