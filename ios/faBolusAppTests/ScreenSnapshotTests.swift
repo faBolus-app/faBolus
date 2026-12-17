@@ -567,6 +567,11 @@ import faBolusCore
         check(
             "mobi-settings", NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now)) },
             height: 1150)
+        // With the app: the profiles, the alerts and reminders and the sleep schedules open from here.
+        check(
+            "mobi-settings-editable",
+            NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now), model: model) },
+            height: 1150)
         // Find My Pump's beep button, and Unpair asked twice.
         check("mobi-pump", NavigationStack { PumpSettingsView(model: model) })
         // The pump's G7 managed from the phone, above the backup CGM.
