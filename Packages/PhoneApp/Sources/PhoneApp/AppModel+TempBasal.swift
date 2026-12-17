@@ -53,7 +53,8 @@ extension AppModel {
                 canStart: false)
         }
         let start = pumpDisplay(now: now).pumpMinuteOfDay ?? phoneMinuteOfDay
-        let limit = pump.maxBasalUnitsPerHour?.value
+        // A limit read too long ago isn't trusted to cap the percent; the pump enforces its own.
+        let limit = pump.maxBasalUnitsPerHour?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
         let asked = TempBasal.affectedSegments(profile.segments, startMinute: start, minutes: minutes, percent: percent)
         let adjusted = TempBasal.adjust(percent: percent, over: asked, basalLimitUnitsPerHour: limit)
         let stretches =
@@ -84,9 +85,13 @@ extension AppModel {
     /// Starts a temp rate, only one the plan keeps as asked (the screen shows a changed percent before Start).
     public func startTempBasal(percent: Int, minutes: Int) async -> TempBasalResult {
         let plan = tempBasalPlan(percent: percent, minutes: minutes)
-        guard plan.canStart, plan.percent == percent,
-            AccessPolicy.evaluate(.setTempBasal, surface: .phoneUI, context: access).allowed
-        else { return TempBasalResult(succeeded: false, message: TempBasalCopy.notStarted(nil)) }
+        // The time covered may have moved on since the screen drew it: say why rather than refuse silently.
+        guard plan.canStart, plan.percent == percent else {
+            return TempBasalResult(succeeded: false, message: plan.note ?? TempBasalCopy.notStarted(nil))
+        }
+        guard AccessPolicy.evaluate(.setTempBasal, surface: .phoneUI, context: access).allowed else {
+            return TempBasalResult(succeeded: false, message: TempBasalCopy.notStarted(nil))
+        }
         let start = await session.setTempBasal(percent: percent, minutes: minutes)
         switch start.outcome {
         case .accepted:
