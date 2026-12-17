@@ -84,8 +84,17 @@ actor FakeServices: RemoteHostServices {
         }
         return decision
     }
+    /// How long a delivery takes to start, and the entry the ledger then holds for it (its bolus ID recorded).
+    var deliverDelay: Duration = .zero
+    var deliveredEntry: RemoteBolusLedger.Entry?
+    func set(deliverDelay: Duration, entry: RemoteBolusLedger.Entry?) {
+        self.deliverDelay = deliverDelay
+        deliveredEntry = entry
+    }
     func deliver(_ dose: ComposedDose) async -> DeliveryResult {
         delivered.append(dose)
+        if deliverDelay != .zero { try? await Task.sleep(for: deliverDelay) }
+        if let entry = deliveredEntry { entries[entry.key] = entry }
         return delivery ?? .notStarted(.notConnected)
     }
     var cancelDelay: Duration = .zero
@@ -147,6 +156,10 @@ actor FakeServices: RemoteHostServices {
     var extended: RemoteBolusLedger.Entry?
     func set(extended: RemoteBolusLedger.Entry?) { self.extended = extended }
     func extendedInFlight() async -> RemoteBolusLedger.Entry? { extended }
+    /// Whether an extended bolus may still be running; by default, whether one is in flight.
+    var mayRun: Bool?
+    func set(mayRun: Bool?) { self.mayRun = mayRun }
+    func extendedBolusMayBeRunning() async -> Bool { mayRun ?? (extended != nil) }
     /// What successive reviews read; none once it runs out.
     var reviewReads: [UnknownOutcomeReview?] = []
     var reviewsRead = 0

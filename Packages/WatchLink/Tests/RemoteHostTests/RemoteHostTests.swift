@@ -758,6 +758,78 @@ import faBolusCore
         #expect(await rig.services.cancelTargets == [12])
     }
 
+    /// A cancel naming a request just handed to the session, before its ledger entry is written, isn't lost: once
+    /// the delivery has started it goes to that bolus by its ID.
+    @Test func aCancelInTheHandOffWindowReachesItsBolus() async {
+        let rig = HostRig()
+        await rig.services.set(extended: Self.later)
+        await rig.services.set(
+            decision: .deliver(composed("b1")),
+            delivery: .started(.init(peerId: "garmin", requestId: "b1"), .delivering))
+        await rig.services.set(deliverDelay: .milliseconds(300), entry: Self.goingEntry("b1", bolusId: 7))
+        await rig.start()
+        rig.transport.handler?(.received(bolus("b1").wire))
+        for _ in 0..<100 where await rig.services.delivered.isEmpty {
+            try? await Task.sleep(for: .milliseconds(5))
+            await rig.settle()
+        }
+        await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "b1")))
+        try? await Task.sleep(for: .milliseconds(600))
+        await rig.settle()
+        #expect(await rig.services.cancelTargets == [7])
+    }
+
+    /// Asks made during a pass run in order once it returns: one for a delivery still being started (its entry
+    /// has no bolus ID) names no bolus, so the session stops that start; one for a bolus by ID goes to it.
+    @Test func asksDuringAPassRunInOrder() async {
+        let rig = HostRig()
+        await rig.services.set(extended: Self.later)
+        var ledger = RemoteBolusLedger()
+        let starting = DoseRequest(
+            id: "s-1", origin: .remote(peerId: "garmin", sentAt: HostRig.now), shape: .now(units: 1), carbsGrams: nil,
+            bgMgdl: nil)
+        _ = ledger.begin(starting, usedIncludedStaleBG: false, now: HostRig.now)
+        await rig.services.set(entry: ledger.entry(starting.ledgerKey)!)
+        await rig.services.set(entry: Self.goingEntry("e-1", bolusId: 12))
+        await rig.services.set(cancelDelay: .milliseconds(150))
+        await rig.services.set(cancelNames: 10)
+        await rig.start()
+        await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: nil)))
+        await rig.receive(.cancel(CancelPayload(requestId: "c-2", bolusRequestId: "s-1")))
+        await rig.receive(.cancel(CancelPayload(requestId: "c-3", bolusRequestId: "e-1")))
+        try? await Task.sleep(for: .milliseconds(800))
+        await rig.settle()
+        #expect(await rig.services.cancelTargets == [nil, nil, 12])
+    }
+
+    /// With one bolus at a time (no extended bolus may be running, as on a t:slim) a cancel stops whatever runs,
+    /// whatever request it names, as it always has.
+    @Test func withOneBolusAtATimeACancelStopsWhateverRuns() async {
+        let rig = HostRig()
+        await rig.services.set(entry: Self.goingEntry("e-1", bolusId: 7))
+        await rig.start()
+        await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "e-1")))
+        try? await Task.sleep(for: .milliseconds(100))
+        await rig.settle()
+        #expect(await rig.services.cancelTargets == [nil])
+    }
+
+    /// An extended bolus whose outcome turned unknown (a link drop, a relaunch) may still be running: a cancel
+    /// for a request still being composed then asks the pump nothing, as beside one in flight.
+    @Test func anUnknownExtendedBolusStillCountsAsRunning() async {
+        let rig = HostRig()
+        await rig.services.set(mayRun: true)
+        await rig.services.set(
+            decision: .refused(.blocked(.unknownOutcome(since: HostRig.now))), delay: .milliseconds(300))
+        await rig.start()
+        rig.transport.handler?(.received(bolus("b1").wire))
+        await rig.settle()
+        await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "b1")))
+        try? await Task.sleep(for: .milliseconds(600))
+        await rig.settle()
+        #expect(await rig.services.cancels == 0)
+    }
+
     /// A press made while the session is answering the status refresh after a pass starts a pass of its own; it
     /// isn't lost to the one that just ended.
     @Test func aPressDuringTheRefreshAfterAPassIsntLost() async {

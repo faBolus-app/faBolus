@@ -622,6 +622,18 @@ extension PumpSession {
 
     /// `cancelBolus()`, also naming the bolus it cancelled by (`nil` when it sent no cancel).
     ///
+    /// Two boluses may be going: an extended bolus may still be running beside another. The one source for
+    /// whether a remote's cancel has to be aimed (the watch host and the Live Activity both ask it): the later
+    /// part this session follows, or the ledger's extended bolus in flight or unknown within its own times
+    /// (`RemoteBolusLedger.extendedMayBeRunning`). A ledger that can't be read may hold one, so on a pump that
+    /// takes an extended bolus it counts; a t:slim never runs one.
+    public func extendedBolusMayBeRunning() async -> Bool {
+        if trackedLater != nil { return true }
+        if await ledger.ledger.extendedMayBeRunning(now: clock()) { return true }
+        guard GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: state.capabilities) else { return false }
+        return await ledger.block == .ledgerUnreadable
+    }
+
     /// - Parameter expected: the bolus to cancel: the one a tap named (with two running, each has its own
     ///   cancel), or a retry's, as the first try named it. When that bolus isn't found now (it ended, and maybe a
     ///   newer one started), nothing is sent and the answer is `.noBolus`: an old tap never stops a newer bolus.

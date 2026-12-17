@@ -111,9 +111,6 @@ extension AppModel {
         return result
     }
 
-    /// How long after its outcome became unknown a bolus all now may still be running, as long as the session
-    /// follows one (`PumpSession.Config.deliveryTrackingLimit`); an extended bolus adds its duration.
-    static let unknownMayRunFor: TimeInterval = 30 * 60
 
     /// Never gated (R10).
     public func cancelBolus() async -> CancelResult { await session.cancelBolus() }
@@ -123,6 +120,9 @@ extension AppModel {
 
     /// A cancel that names the bolus it went to, and for a retry, goes only to `expected`
     /// (`PumpSession.cancelBolus(onlyIf:)`).
+    /// Two boluses may be going (`PumpSession.extendedBolusMayBeRunning`): a remote's cancel is then aimed.
+    func extendedBolusMayBeRunning() async -> Bool { await session.extendedBolusMayBeRunning() }
+
     public func cancelBolus(onlyIf expected: Int?) async -> (result: CancelResult, bolusId: Int?) {
         await session.cancelBolus(onlyIf: expected)
     }
@@ -194,11 +194,7 @@ extension AppModel {
                 continue
             }
             var mayRun = entry.outcome == .accepted || entry.outcome == .delivering
-            if screenless, case .unknown(let since) = entry.outcome, entry.confirmedOnPumpAt == nil {
-                var runs = Self.unknownMayRunFor
-                if case .extended(_, _, let duration) = entry.request.shape { runs += duration }
-                mayRun = now.timeIntervalSince(since) <= runs
-            }
+            if screenless, entry.outcome.isUnknown { mayRun = entry.mayStillRun(now: now) }
             guard mayRun else { continue }
             cancellable.insert(CancellableBolus(key: entry.key, bolusId: bolusId, shape: entry.request.shape), at: 0)
         }

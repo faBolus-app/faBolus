@@ -162,6 +162,43 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// Relaunched while the watch's extended bolus runs: its outcome is unknown, but it may still be running, so a
+    /// cancel for a new request still being composed asks the pump nothing and the later part goes on.
+    @Test func afterARelaunchACancelDuringComposeLeavesTheLaterPart() async throws {
+        let (phone, model) = await connected()
+        let split = ExtendedRequest(nowPercent: 50, durationSeconds: 7200, nowMilliunits: 1000, laterMilliunits: 1000)
+        await phone.driving(model) {
+            phone.watch.receive(bolus("w-ext", model, extended: split))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: phone.mock.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        #expect(phone.mock.pump.activeExtended != nil)
+        await model.shutdown()
+
+        phone.mock.clock.advance(by: 60)
+        let relaunched = await phone.launch()
+        relaunched.settings.garminBolusEnabled = true
+        await relaunched.settingsChanged()
+        phone.watch.connect()
+        _ = await phone.until(relaunched) { relaunched.pump.link == .connected }
+        await phone.run(relaunched, for: 25)
+        phone.watch.receive(poll(relaunched, handlesNoScreenPump: true))
+        await phone.settle(relaunched)
+        await relaunched.refreshBolusBlock()
+        guard case .unknownOutcome? = relaunched.bolusBlock else {
+            Issue.record("expected the unknown outcome, got \(String(describing: relaunched.bolusBlock))")
+            return
+        }
+        await phone.driving(relaunched) {
+            phone.watch.receive(bolus("w-now", relaunched, milliunits: 500))
+            phone.watch.receive(.cancel(CancelPayload(requestId: "x-1", bolusRequestId: "w-now")))
+            await phone.settle(relaunched)
+        }
+        await phone.run(relaunched, for: 10)
+        #expect(phone.mock.pump.activeExtended != nil, "the later part goes on")
+        await relaunched.shutdown()
+    }
+
     @Test func aSplitTheWatchShowedWronglyIsntSent() async throws {
         let (phone, model) = await connected()
         let wrong = ExtendedRequest(nowPercent: 50, durationSeconds: 7200, nowMilliunits: 1500, laterMilliunits: 500)

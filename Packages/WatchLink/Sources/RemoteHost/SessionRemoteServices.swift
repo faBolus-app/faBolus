@@ -113,6 +113,8 @@ public struct SessionRemoteServices: RemoteHostServices {
         }
     }
 
+    public func extendedBolusMayBeRunning() async -> Bool { await session.extendedBolusMayBeRunning() }
+
     public func reviewUnknownOutcomes() async -> UnknownOutcomeReview? { await reviewUnknown() }
 
     public func clearUnknownOutcomes(_ review: UnknownOutcomeReview) async -> Bool { await clearUnknown(review) }

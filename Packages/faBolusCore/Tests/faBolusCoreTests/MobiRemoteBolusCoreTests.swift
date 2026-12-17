@@ -106,6 +106,31 @@ import Testing
         }
     }
 
+    /// An extended bolus may still be running while in flight, and while unknown within its own times (30
+    /// minutes plus its duration from when it turned unknown); one confirmed, or past its times, isn't. A bolus all
+    /// now never counts: only an extended bolus lets two run.
+    @Test func anExtendedBolusMayBeRunningWhileUnknownWithinItsTimes() {
+        let start = F.now
+        func ledger(extended: Bool, confirm: Bool = false) -> RemoteBolusLedger {
+            var ledger = RemoteBolusLedger()
+            let request = DoseRequest(
+                id: "e", origin: .remote(peerId: "garmin", sentAt: start),
+                shape: extended ? .extended(nowUnits: 1, laterUnits: 1, duration: 3600) : .now(units: 1),
+                carbsGrams: nil, bgMgdl: nil)
+            _ = ledger.begin(request, usedIncludedStaleBG: false, now: start)
+            _ = ledger.markAccepted(request.ledgerKey, bolusId: 3, pumpKey: "p", pumpClock: nil, now: start)
+            _ = ledger.markDelivering(request.ledgerKey, now: start)
+            #expect(ledger.extendedMayBeRunning(now: start) == extended)
+            _ = ledger.markUnknown(request.ledgerKey, now: start)
+            if confirm { _ = ledger.confirmOnPump(request.ledgerKey, now: start) }
+            return ledger
+        }
+        #expect(ledger(extended: true).extendedMayBeRunning(now: start.addingTimeInterval(1800 + 3600)))
+        #expect(!ledger(extended: true).extendedMayBeRunning(now: start.addingTimeInterval(1800 + 3600 + 1)))
+        #expect(!ledger(extended: true, confirm: true).extendedMayBeRunning(now: start))
+        #expect(!ledger(extended: false).extendedMayBeRunning(now: start))
+    }
+
     @Test func aTslimIsNeverSentAnExtendedBolusFromARemote() {
         #expect(compose(request()) == .refused(.extendedBolus(.notOffered)))
     }

@@ -563,15 +563,17 @@ final class LiveActivityFlow {
     private func cancelBolus(screen: String) async {
         // Two boluses can run only beside an extended bolus's later part; with one at a time, a cancel naming no
         // bolus stops the one the user sees going, as before.
-        let beside = model.extendedBolusRunning
-        if composing {
+        // Read before any wait, so a compose finishing meanwhile can't move this tap past the hand-off unseen.
+        let wasComposing = composing
+        if wasComposing { cancelledBeforeStart = true }
+        let beside = await model.extendedBolusMayBeRunning()
+        if wasComposing, beside {
             // Stopped before the hand-off: the pump has nothing of this dose to stop, and a cancel naming no bolus
-            // would stop the later part it was going beside. Held until the compose says it wasn't sent.
-            cancelledBeforeStart = true
-            if beside {
-                model.publishSurfaces()
-                return
-            }
+            // would stop the later part it was going beside. Held until the compose says it wasn't sent. A copy of
+            // this tap arriving after the compose returns is the same press.
+            lastCancelScreen = screen
+            model.publishSurfaces()
+            return
         }
         guard cancelling == nil || cancelling?.answered == true else {
             cancelAgain = true
@@ -665,6 +667,9 @@ final class LiveActivityFlow {
         if model.bolusBlock == .bolusInProgress { return true }
         // An extended bolus's later part, which blocks no bolus all now and which a Mobi's bolus state doesn't name.
         if model.extendedBolusRunning { return true }
+        // One the dashboard offers to cancel: on a pump with no screen, one whose outcome turned unknown that may
+        // still run by its own times (a link drop mid extended bolus), which only the app can stop.
+        if !model.cancellableBoluses.isEmpty { return true }
         if case .inProgress? = model.display.bolusState?.value { return true }
         return false
     }

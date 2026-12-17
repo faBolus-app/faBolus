@@ -460,6 +460,7 @@ import faBolusCore
             Issue.record("expected the dose being sent, got \(r.view)")
             return
         }
+        let cancelScreen = r.panel.screen
         await r.tap(.cancelBolus, unlocked: false)
         // Shown as cancelling while the compose finishes.
         if case .result(let held) = r.view, held.headline == "Sending…" { #expect(held.button == .cancelling) }
@@ -468,6 +469,12 @@ import faBolusCore
         #expect(await r.result("Not delivered"))
         #expect(r.pump.activeExtended != nil, "the later part goes on")
         #expect(r.initiates == 1, "only the extended bolus was sent")
+        // A copy of the cancel tap arriving after the compose returned is the same press: it stops nothing.
+        let copy = LiveActivityTap(screen: cancelScreen, action: .cancelBolus)
+        await r.phone.run(model, for: 60, step: 1)
+        await r.deliver(copy, unlocked: false)
+        await r.phone.run(model, for: 5)
+        #expect(r.pump.activeExtended != nil, "a late copy of the cancel leaves the later part")
         await model.shutdown()
     }
 
@@ -518,6 +525,24 @@ import faBolusCore
         await r.tap(.cancelBolus, unlocked: false)
         await r.phone.run(r.model, for: 5)
         #expect(r.pump.activeExtended == nil)
+        await r.model.shutdown()
+    }
+
+    /// After a link drop the bolus all now and the extended bolus beside it are unknown, but the extended one may
+    /// still run: a cancel tap delivered twice, the copy after the first was answered, stops only one.
+    @Test func afterALinkDropATapDeliveredTwiceStopsOnlyOne() async throws {
+        let r = try await besideALaterPart()
+        r.phone.mock.transport.drop()
+        _ = await r.phone.until(r.model) { r.model.pump.link == .connected }
+        await r.phone.run(r.model, for: 10)
+        await r.model.refreshBolusBlock()
+        let tap = r.drawnTap(.cancelBolus)
+        await r.deliver(tap, unlocked: false)
+        #expect(r.pump.activeBolus == nil)
+        await r.phone.run(r.model, for: 60, step: 1)
+        await r.deliver(tap, unlocked: false)
+        await r.phone.run(r.model, for: 5)
+        #expect(r.pump.activeExtended != nil, "the later part goes on")
         await r.model.shutdown()
     }
 

@@ -108,6 +108,16 @@ public struct RemoteBolusLedger: Sendable, Codable {
         /// An extended bolus still being delivered whose now part has ended: only its later part runs.
         public var isInLaterPart: Bool { laterPartSince != nil && outcome.isInFlight }
 
+        /// The pump may still be delivering this bolus: in flight, or unknown, not confirmed or cleared, and
+        /// recent enough to run by its own times (`unknownMayRunFor`, and an extended bolus's duration on top).
+        public func mayStillRun(now: Date) -> Bool {
+            if outcome.isInFlight { return true }
+            guard case .unknown(let since) = outcome, confirmedOnPumpAt == nil else { return false }
+            var runs = RemoteBolusLedger.unknownMayRunFor
+            if case .extended(_, _, let duration) = request.shape { runs += duration }
+            return now.timeIntervalSince(since) <= runs
+        }
+
         /// This entry stops a new bolus of `shape` from starting. An extended bolus in its later part stops
         /// only another extended bolus.
         public func blocksNewBolus(_ shape: DoseRequest.Shape) -> Bool {
@@ -441,6 +451,19 @@ public struct RemoteBolusLedger: Sendable, Codable {
 
     /// Extended boluses still being delivered whose now part has ended, oldest first.
     public var laterParts: [Entry] { allEntries.filter(\.isInLaterPart) }
+
+    /// How long after its outcome turned unknown a bolus all now may still be running, as long as the session
+    /// follows one (`PumpSession.Config.deliveryTrackingLimit`); an extended bolus adds its duration.
+    public static let unknownMayRunFor: TimeInterval = 30 * 60
+
+    /// An extended bolus may still be running on the pump: in flight, or unknown but still within its own times
+    /// (a link drop or a relaunch makes it unknown while its later part runs on). Two boluses may then be going.
+    public func extendedMayBeRunning(now: Date) -> Bool {
+        allEntries.contains {
+            guard case .extended = $0.request.shape else { return false }
+            return $0.mayStillRun(now: now)
+        }
+    }
 
     /// An extended bolus is being delivered (any part of it): a second one can't start.
     public var extendedInFlight: Bool {
