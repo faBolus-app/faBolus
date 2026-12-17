@@ -144,6 +144,25 @@ actor FakeServices: RemoteHostServices {
         _ = try? await refusalLedger.recordRemoteRefusal(
             key, reason: reason, confirmations: confirmations, now: HostRig.now)
     }
+    var extended: RemoteBolusLedger.Entry?
+    func set(extended: RemoteBolusLedger.Entry?) { self.extended = extended }
+    func extendedInFlight() async -> RemoteBolusLedger.Entry? { extended }
+    /// What successive reviews read; none once it runs out.
+    var reviewReads: [UnknownOutcomeReview?] = []
+    var reviewsRead = 0
+    func set(reviewReads: [UnknownOutcomeReview?]) { self.reviewReads = reviewReads }
+    func reviewUnknownOutcomes() async -> UnknownOutcomeReview? {
+        reviewsRead += 1
+        return reviewReads.isEmpty ? nil : reviewReads.removeFirst()
+    }
+    /// What a clear answers, and the reviews cleared.
+    var clearAnswer = true
+    var cleared: [UnknownOutcomeReview] = []
+    func set(clearAnswer: Bool) { self.clearAnswer = clearAnswer }
+    func clearUnknownOutcomes(_ review: UnknownOutcomeReview) async -> Bool {
+        cleared.append(review)
+        return clearAnswer
+    }
 }
 
 @MainActor

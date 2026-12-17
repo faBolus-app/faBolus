@@ -17,11 +17,18 @@ experimental and demonstration use.
   insulin read just then, and clear it. An extended bolus (part now, the rest over 15 minutes to 8 hours, or up
   to 2 with Control-IQ on) can be chosen at review and is reviewed again before it goes; a t:slim is never offered
   one. A Mobi's own CGM reading never fills a correction, as the pump reports no sensor state with it: type a
-  BG to correct. Bolusing a Mobi from the watch or the Live Activity comes later.
+  BG to correct.
 - During an extended bolus's later part a Mobi can be given a bolus all now from the phone, as Tandem's Mobi
   app allows. Each bolus keeps its own outcome; the dashboard then shows a Cancel button for each, naming the
   bolus it stops, and a second extended bolus isn't offered until the first ends or is cancelled. A t:slim never
   runs an extended bolus, so it still takes one bolus at a time.
+- The watch and the Live Activity bolus a pump with no screen of its own too, once the build delivers to one.
+  On the watch, its CGM reading says it doesn't correct and the dose is carbs only; an extended bolus can be
+  chosen and its split is shown for a second look before it goes, and the phone refuses any other split; an
+  extended bolus shows as going, with its Cancel, all through its later part; and a bolus whose outcome is
+  unknown can be reviewed on the watch beside the pump's last bolus and active insulin read just then, and
+  cleared there, by the same two-minute rule as on the phone. The phone's words to the watch name faBolus,
+  never the pump's screen, for such a pump.
 - Alerts that repeat until acknowledged, for a pump without its own screen: pump alarms, malfunctions and
   the backup urgent low sound as an alarm through silent mode (a Critical Alert in a build with Apple's
   entitlement, else an iOS alarm on iOS 26 and later, else a sound the app plays while it runs), and pump

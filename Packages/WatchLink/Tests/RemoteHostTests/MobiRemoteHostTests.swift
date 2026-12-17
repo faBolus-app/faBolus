@@ -1,0 +1,250 @@
+import Foundation
+import RemoteProtocol
+import Testing
+
+@testable import RemoteHost
+@testable import faBolusCore
+
+/// The watch on a Mobi: its words, its CGM caution, the extended bolus it may ask for and see running, and
+/// clearing an unknown outcome from the watch beside a fresh read of the pump.
+@MainActor
+@Suite struct MobiRemoteHostTests {
+    static let now = HostRig.now
+    static let mobiSupport = PumpSupport(
+        connects: [.tslimX2, .mobi], delivers: [.tslimX2, .mobi], remoteDelivers: [.tslimX2, .mobi])
+
+    static func observed<V>(_ v: V, age: TimeInterval) -> Observed<V> {
+        Observed(v, measuredAt: now.addingTimeInterval(-age), receivedAt: now)
+    }
+
+    static func mobi(support: PumpSupport = mobiSupport) -> PumpState {
+        var p = PumpState()
+        p.link = .connected
+        p.model = .mobi
+        p.support = support
+        p.apiVersion = observed(PumpAPIVersion(major: 3, minor: 8), age: 60)
+        p.cartridge = observed(CartridgeLoadState(rawValue: 5), age: 2)
+        return p
+    }
+
+    static func tslim() -> PumpState {
+        var p = PumpState()
+        p.link = .connected
+        p.model = .tslimX2
+        p.support = .thisBuild
+        p.cartridge = observed(CartridgeLoadState(rawValue: 5), age: 2)
+        return p
+    }
+
+    static func access(_ pump: PumpState, enabled: Bool = true) -> AccessPolicy.AccessContext {
+        AccessPolicy.AccessContext(
+            phoneReadOnly: false, remotesReadOnly: false, capabilities: pump.capabilities, garminBolusEnabled: enabled)
+    }
+
+    static func status(_ pump: PumpState, block: BolusBlock? = nil, extended: RemoteBolusLedger.Entry? = nil)
+        -> StatusPayload
+    {
+        StatusComposer.compose(
+            StatusInputs(
+                pump: pump, glucoseProvenance: .pump, access: access(pump), bolusBlock: block, alerts: [],
+                lastAutoCorrection: nil, configRevision: "0123456789abcdef", remoteSizeLimitUnits: nil, now: now,
+                extendedInFlight: extended))
+    }
+
+    /// An extended bolus of 4 U, 2 U of it over 2 hours, delivering since 10 minutes ago.
+    static func extendedEntry(outcome delivering: Bool = true) -> RemoteBolusLedger.Entry {
+        var ledger = RemoteBolusLedger()
+        let request = DoseRequest(
+            id: "ext-1", origin: .remote(peerId: "garmin", sentAt: now), shape: .extended(
+                nowUnits: 2, laterUnits: 2, duration: 7200), carbsGrams: 40, bgMgdl: nil)
+        let started = now.addingTimeInterval(-600)
+        _ = ledger.begin(request, usedIncludedStaleBG: false, now: started)
+        _ = ledger.markAccepted(request.ledgerKey, bolusId: 12, pumpKey: "p", pumpClock: nil, now: started)
+        _ = ledger.markDelivering(request.ledgerKey, now: started)
+        if !delivering { _ = ledger.markDelivered(request.ledgerKey, units: 4, now: now) }
+        return ledger.entry(request.ledgerKey)!
+    }
+
+    static func review(read age: TimeInterval = 5) -> UnknownOutcomeReview {
+        var ledger = RemoteBolusLedger()
+        let request = DoseRequest(
+            id: "u-1", origin: .remote(peerId: "garmin", sentAt: now), shape: .now(units: 4), carbsGrams: 40,
+            bgMgdl: nil)
+        _ = ledger.begin(request, usedIncludedStaleBG: false, now: now.addingTimeInterval(-700))
+        _ = ledger.markAccepted(request.ledgerKey, bolusId: 9, pumpKey: "p", pumpClock: nil, now: now)
+        _ = ledger.markUnknown(request.ledgerKey, now: now.addingTimeInterval(-600))
+        let last = DoseEntry(startDate: now.addingTimeInterval(-640), programmedUnits: 4, deliveredUnits: 4)
+        return UnknownOutcomeReview(
+            outcomes: [ledger.entry(request.ledgerKey)!],
+            pump: PumpRecordsReview(lastBolus: last, insulinOnBoardUnits: 3.6, readAt: now.addingTimeInterval(-age)))
+    }
+
+    // MARK: - The status
+
+    @Test func aMobiReadingIsCautionedAsNeverReported() {
+        var pump = Self.mobi()
+        pump.glucose = Self.observed(PumpGlucose(mgdl: 142, trend: nil), age: 60)
+        #expect(Self.status(pump).glucose?.value.caution == .notReported)
+    }
+
+    @Test func aMobiOffersTheWatchAnExtendedBolusAndATslimNever() {
+        #expect(Self.status(Self.mobi()).extendedOffer == ExtendedBolusOffer(longestSeconds: 7200, stepMilliunits: 50))
+        var off = Self.mobi()
+        off.controlIQ = Self.observed(ControlIQStatus(isEnabled: false, activity: .normal), age: 30)
+        #expect(Self.status(off).extendedOffer?.longestSeconds == 28_800)
+        #expect(Self.status(Self.tslim()).extendedOffer == nil)
+        // Not while the watch may not bolus.
+        let pump = Self.mobi()
+        let disabled = StatusComposer.compose(
+            StatusInputs(
+                pump: pump, glucoseProvenance: .pump, access: Self.access(pump, enabled: false), bolusBlock: nil,
+                alerts: [], lastAutoCorrection: nil, configRevision: "0123456789abcdef", remoteSizeLimitUnits: nil,
+                now: Self.now))
+        #expect(disabled.extendedOffer == nil)
+    }
+
+    @Test func aPumpTheBuildBolusesOnlyFromThePhoneSaysSo() {
+        let phoneOnly = PumpSupport(connects: [.tslimX2, .mobi], delivers: [.tslimX2, .mobi])
+        #expect(Self.status(Self.mobi(support: phoneOnly)).bolusBlock == .remoteBolusNotOffered)
+        #expect(Self.status(Self.mobi()).bolusBlock == nil)
+    }
+
+    @Test func anUnknownOutcomeIsReviewableOnAMobiOnly() {
+        let unknown = BolusBlock.unknownOutcome(since: Self.now)
+        let mobi = Self.status(Self.mobi(), block: unknown)
+        #expect(mobi.bolusBlock == .outcomeUnknown && mobi.unknownReviewable)
+        let tslim = Self.status(Self.tslim(), block: unknown)
+        #expect(tslim.bolusBlock == .outcomeUnknown && !tslim.unknownReviewable)
+        #expect(!Self.status(Self.mobi(), block: .bolusInProgress).unknownReviewable)
+    }
+
+    @Test func anExtendedBolusShowsAsGoingThroughItsLaterPart() throws {
+        // The later part: the pump's bolus status no longer names it.
+        let later = try #require(Self.status(Self.mobi(), extended: Self.extendedEntry()).activeBolus)
+        #expect(later.requestedMilliunits == 4000)
+        #expect(later.extended == ExtendedPart(laterMilliunits: 2000, durationSeconds: 7200))
+        #expect(later.startedAt == GoldenFixtures.now - 600)
+        // The now part: its progress and start from the pump's bolus status.
+        var pump = Self.mobi()
+        let nowPart = DoseEntry(
+            startDate: Self.now.addingTimeInterval(-30), programmedUnits: 2, deliveredUnits: 0.5, syncIdentifier: "12")
+        pump.bolusState = Self.observed(.inProgress(nowPart), age: 1)
+        let running = try #require(Self.status(pump, extended: Self.extendedEntry()).activeBolus)
+        #expect(running.requestedMilliunits == 4000 && running.deliveredMilliunits == 500)
+        #expect(running.startedAt == GoldenFixtures.now - 30)
+        // Finished: nothing going.
+        #expect(Self.status(Self.mobi(), extended: Self.extendedEntry(outcome: false)).activeBolus == nil)
+    }
+
+    // MARK: - The words
+
+    @Test func anUnknownOutcomeOnAMobiPointsBackToFaBolus() async {
+        let rig = HostRig()
+        await rig.services.set(state: Self.mobi())
+        await rig.services.set(decision: .alreadyRecorded(.unknown(since: Self.now)))
+        await rig.start()
+        await rig.receive(bolus("m-1"))
+        let message = rig.transport.outcomes.last?.message
+        #expect(message == PumpWording(.mobi).unknownOutcomeOnRemote)
+        #expect(message?.contains("faBolus") == true)
+    }
+
+    // MARK: - The extended request
+
+    @Test func theWatchsSplitReachesTheComposer() async {
+        let rig = HostRig()
+        await rig.services.set(state: Self.mobi())
+        await rig.start()
+        await rig.receive(fixture: "bolus-carbs-extended")
+        let composed = await rig.services.composed.last
+        #expect(
+            composed?.extended
+                == RemoteDoseRequest.Extended(choice: .init(nowPercent: 50, duration: 7200), nowUnits: 3, laterUnits: 3))
+    }
+
+    // MARK: - Reviewing and clearing an unknown outcome
+
+    private func unknownRig(review: UnknownOutcomeReview? = review(), settings: RemoteSettings = HostRig.settings())
+        async -> HostRig
+    {
+        let rig = HostRig(settings: settings)
+        await rig.services.set(state: Self.mobi())
+        await rig.services.set(block: .unknownOutcome(since: Self.now))
+        await rig.services.set(reviewReads: [review])
+        await rig.start()
+        return rig
+    }
+
+    private func reviews(_ rig: HostRig) -> [UnknownReviewPayload] {
+        rig.transport.messages.compactMap { if case .unknownReview(let p) = $0 { p } else { nil } }
+    }
+
+    private func clears(_ rig: HostRig) -> [ClearUnknownResultPayload] {
+        rig.transport.messages.compactMap { if case .clearUnknownResult(let p) = $0 { p } else { nil } }
+    }
+
+    @Test func theWatchReviewsThenClearsWhatItSaw() async throws {
+        let rig = await unknownRig()
+        await rig.receive(.reviewUnknown(.init(requestId: "r-1")))
+        let sent = try #require(reviews(rig).last)
+        guard case .review(let shown) = sent.answer else {
+            Issue.record("no review: \(sent.answer)")
+            return
+        }
+        #expect(shown.outcomes == [.init(requestedMilliunits: 4000, at: GoldenFixtures.now - 600)])
+        #expect(shown.lastBolus == .init(requestedMilliunits: 4000, deliveredMilliunits: 4000, at: GoldenFixtures.now - 640))
+        #expect(shown.insulinOnBoardMilliunits == 3600 && shown.readAt == GoldenFixtures.now - 5)
+
+        await rig.receive(.clearUnknown(.init(requestId: "c-1", reviewId: "r-1")))
+        #expect(clears(rig).last?.result == .cleared)
+        #expect(await rig.services.cleared == [Self.review()])
+        // A repeat of either is answered as before: no second read, no second clear.
+        await rig.receive(.reviewUnknown(.init(requestId: "r-1")))
+        await rig.receive(.clearUnknown(.init(requestId: "c-1", reviewId: "r-1")))
+        #expect(await rig.services.reviewsRead == 1)
+        #expect(await rig.services.cleared.count == 1)
+        #expect(reviews(rig).last == sent)
+    }
+
+    @Test func aClearOfAReviewThePhoneDoesntHoldOrTooOldIsStale() async {
+        let rig = await unknownRig()
+        await rig.receive(.clearUnknown(.init(requestId: "c-1", reviewId: "never-sent")))
+        #expect(clears(rig).last?.result == .stale)
+        #expect(await rig.services.cleared.isEmpty)
+        // The app refuses a read over two minutes old.
+        await rig.receive(.reviewUnknown(.init(requestId: "r-1")))
+        await rig.services.set(clearAnswer: false)
+        await rig.receive(.clearUnknown(.init(requestId: "c-2", reviewId: "r-1")))
+        #expect(clears(rig).last?.result == .stale)
+    }
+
+    @Test func aWatchThatMayNotBolusClearsNothing() async {
+        for settings in [HostRig.settings(readOnly: true), HostRig.settings(enabled: false)] {
+            let rig = await unknownRig(settings: settings)
+            await rig.receive(.reviewUnknown(.init(requestId: "r-1")))
+            await rig.receive(.clearUnknown(.init(requestId: "c-1", reviewId: "r-1")))
+            #expect(clears(rig).last?.result == .refused)
+            #expect(await rig.services.cleared.isEmpty)
+        }
+    }
+
+    @Test func noReviewSaysWhy() async {
+        // Unread pump.
+        let unread = await unknownRig(review: nil)
+        await unread.receive(.reviewUnknown(.init(requestId: "r-1")))
+        #expect(reviews(unread).last?.answer == .none(.pumpNotRead))
+        // A t:slim is checked on the pump.
+        let tslim = await unknownRig()
+        await tslim.services.set(state: Self.tslim())
+        await tslim.receive(.reviewUnknown(.init(requestId: "r-2")))
+        #expect(reviews(tslim).last?.answer == .none(.checkOnPump))
+        await tslim.receive(.clearUnknown(.init(requestId: "c-2", reviewId: "r-2")))
+        #expect(clears(tslim).last?.result == .refused)
+        // Nothing blocking.
+        let clear = await unknownRig()
+        await clear.services.set(block: nil)
+        await clear.receive(.reviewUnknown(.init(requestId: "r-3")))
+        #expect(reviews(clear).last?.answer == .none(.nothingToReview))
+        #expect(await clear.services.reviewsRead == 0)
+    }
+}

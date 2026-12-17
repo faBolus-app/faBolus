@@ -48,8 +48,7 @@ public struct PumpSupport: Sendable, Hashable, Codable {
     /// The models this build may deliver a bolus to. Never wider than `connects`.
     public var delivers: Set<PumpModel>
     /// The models a remote (the watch, the Live Activity) may bolus in this build. Never wider than
-    /// `delivers`. A t:slim only: the remotes' flow for a pump with no screen (its words, clearing an unknown
-    /// outcome's block from the watch) isn't built, so a Mobi takes a bolus from the phone alone.
+    /// `delivers`, so a model a remote may bolus still takes no dose until the build delivers to it.
     public var remoteDelivers: Set<PumpModel>
 
     public init(connects: Set<PumpModel>, delivers: Set<PumpModel>, remoteDelivers: Set<PumpModel> = [.tslimX2]) {
@@ -75,8 +74,11 @@ public struct PumpSupport: Sendable, Hashable, Codable {
 
     /// This build: a t:slim X2 only. A Mobi is identified, and refused. Turning the Mobi monitor on is
     /// `connects: [.tslimX2, .mobi]` here (delivery stays `[.tslimX2]`), with TandemKit's
-    /// `LinkConfiguration.supportedModels` taking `.mobi` where the app builds its link.
-    public static let thisBuild = PumpSupport(connects: [.tslimX2], delivers: [.tslimX2])
+    /// `LinkConfiguration.supportedModels` taking `.mobi` where the app builds its link. The remotes take
+    /// both models: a Mobi's watch flow (its words, its CGM caution, the extended bolus, clearing an unknown
+    /// outcome from the watch) is built, so the watch and the Live Activity bolus a Mobi once `delivers` has it.
+    public static let thisBuild = PumpSupport(
+        connects: [.tslimX2], delivers: [.tslimX2], remoteDelivers: [.tslimX2, .mobi])
 
     /// The names of the models this build delivers to, for the words that name the paired pump.
     public var deliverableNames: String {

@@ -99,6 +99,27 @@ public enum GoldenFixtures {
                 intent: .alert, dismissable: true, actions: [.acknowledge])
         ])
 
+    /// A status from a pump with no screen of its own: its CGM reading never corrects a dose, it takes an
+    /// extended bolus from the remote (2 hours at most with Control-IQ on), and an extended bolus's later part
+    /// runs.
+    public static let statusMobiExtended = StatusPayload(
+        sentAt: now, configRevision: config.revision, pumpLink: .connected,
+        glucose: Timed(GlucoseReading(mgdl: 142, trend: nil, backup: false, caution: .notReported), at: now - 80),
+        insulinOnBoardMilliunits: Timed(3100, at: now - 20), bolusBlock: .bolusInProgress,
+        activeBolus: ActiveBolus(
+            requestedMilliunits: 4000, deliveredMilliunits: nil, startedAt: now - 1800,
+            extended: ExtendedPart(laterMilliunits: 2000, durationSeconds: 7200)),
+        extendedOffer: ExtendedBolusOffer(longestSeconds: 7200, stepMilliunits: 50))
+
+    /// A pump with no screen whose last bolus's outcome is unknown: the remote may review and clear it.
+    public static let statusOutcomeUnknownReviewable = StatusPayload(
+        sentAt: now, configRevision: config.revision, pumpLink: .connected, bolusBlock: .outcomeUnknown,
+        unknownReviewable: true)
+
+    /// A pump that takes a bolus from the phone only.
+    public static let statusRemoteBolusNotOffered = StatusPayload(
+        sentAt: now, configRevision: config.revision, pumpLink: .connected, bolusBlock: .remoteBolusNotOffered)
+
     /// A status before anything has been read, with bolusing blocked.
     public static let statusMinimal = StatusPayload(
         sentAt: now, configRevision: config.revision, pumpLink: .connecting, bolusBlock: .pumpNotConnected)
@@ -160,6 +181,9 @@ public enum GoldenFixtures {
         v2("status-missed-meal", .status(statusMissedMeal)),
         v2("status-acknowledge", .status(statusAcknowledge)),
         v2("status-delivering", .status(statusDelivering)),
+        v2("status-mobi-extended", .status(statusMobiExtended)),
+        v2("status-outcome-unknown-reviewable", .status(statusOutcomeUnknownReviewable)),
+        v2("status-remote-bolus-not-offered", .status(statusRemoteBolusNotOffered)),
         v2("status-glucose-caution", .status(statusGlucoseCaution)),
         v2("status-carbs-off", .status(statusCarbsOff)),
         v2("status-temp-rate", .status(statusTempRate)),
@@ -212,6 +236,39 @@ public enum GoldenFixtures {
             .dismissResult(
                 DismissResultPayload(requestId: "1793534395-r3-119001", alertId: "pump.alert.2", result: .cleared))),
         v2("incompatible", .incompatible(IncompatiblePayload(peerVersion: 3))),
+        // The review of an unknown outcome on a pump with no screen, and why there may be none.
+        v2(
+            "unknownReview",
+            .unknownReview(
+                UnknownReviewPayload(
+                    requestId: "1793534395-u1-119400",
+                    answer: .review(
+                        .init(
+                            readAt: now - 5,
+                            outcomes: [.init(requestedMilliunits: 4000, at: now - 600)],
+                            lastBolus: .init(requestedMilliunits: 4000, deliveredMilliunits: 4000, at: now - 640),
+                            insulinOnBoardMilliunits: 3600)), sentAt: now))),
+        v2(
+            "unknownReview-no-bolus",
+            .unknownReview(
+                UnknownReviewPayload(
+                    requestId: "1793534395-u2-119410",
+                    answer: .review(
+                        .init(
+                            readAt: now - 5, outcomes: [.init(requestedMilliunits: 2500, at: now - 300)],
+                            lastBolus: nil, insulinOnBoardMilliunits: 0)), sentAt: now))),
+        v2(
+            "unknownReview-not-read",
+            .unknownReview(
+                UnknownReviewPayload(requestId: "1793534395-u3-119420", answer: .none(.pumpNotRead), sentAt: now))),
+        v2(
+            "clearUnknownResult",
+            .clearUnknownResult(
+                ClearUnknownResultPayload(requestId: "1793534395-c1-119500", result: .cleared, sentAt: now))),
+        v2(
+            "clearUnknownResult-stale",
+            .clearUnknownResult(
+                ClearUnknownResultPayload(requestId: "1793534395-c2-119510", result: .stale, sentAt: now))),
         // A remote's poll carries its app version, which a release keeps equal to the phone's
         // MARKETING_VERSION; the watch writes its poll from that constant, so its tests compare this one.
         v2(
@@ -283,6 +340,20 @@ public enum GoldenFixtures {
                     requestId: "1793534390-15-121700", sentAt: now - 10,
                     amount: .insulinCalculator(foodMilliunits: 3000, estimateMilliunits: 3800), glucoseMgdl: 142,
                     includeStaleGlucose: false))),
+        // An extended bolus: 45 g, half the food's insulin now with the whole correction, the rest over 2 hours.
+        v2(
+            "bolus-carbs-extended",
+            .bolus(
+                BolusRequestPayload(
+                    requestId: "1793534390-17-121800", sentAt: now - 10,
+                    amount: .calculator(carbsGrams: 45, estimateMilliunits: 6000), glucoseMgdl: nil,
+                    includeStaleGlucose: false,
+                    extended: ExtendedRequest(
+                        nowPercent: 50, durationSeconds: 7200, nowMilliunits: 3000, laterMilliunits: 3000)))),
+        v2("reviewUnknown", .reviewUnknown(ReviewUnknownPayload(requestId: "1793534395-u1-119400"))),
+        v2(
+            "clearUnknown",
+            .clearUnknown(ClearUnknownPayload(requestId: "1793534395-c1-119500", reviewId: "1793534395-u1-119400"))),
         v2("cancel", .cancel(CancelPayload(requestId: "1793534399-11-121000", bolusRequestId: "1793534390-7-118220"))),
         v2("dismiss", .dismiss(DismissPayload(requestId: "1793534395-r3-119001", alertId: "pump.alert.2"))),
         // The missed-meal alert's actions, answered on the watch. Neither doses.

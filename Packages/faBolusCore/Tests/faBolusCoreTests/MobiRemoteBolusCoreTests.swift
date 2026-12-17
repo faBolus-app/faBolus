@@ -1,0 +1,119 @@
+import Foundation
+import Testing
+
+@testable import faBolusCore
+
+/// A remote's bolus on a Mobi: the extended bolus by the phone's rules, checked against the split the user
+/// confirmed on the remote, and what the remote's status offers.
+@Suite struct MobiRemoteBolusCoreTests {
+    typealias F = DoseFixtures
+
+    private func mobi<T>(_ body: () throws -> T) rethrows -> T { try F.$under.withValue(.mobi, operation: body) }
+
+    /// 60 g at 180 mg/dL is 7.25 U, of which 6.00 U food (the fixtures' calculator).
+    private func request(
+        nowPercent: Int = 50, duration: TimeInterval = 7200, now: Double = 4.25, later: Double = 3,
+        amount: RemoteDoseRequest.Amount = F.carbs(60, estimate: 7.25), id: String = "watch-ext"
+    ) -> RemoteDoseRequest {
+        var r = F.remote(amount, id: id)
+        r.extended = .init(
+            choice: .init(nowPercent: nowPercent, duration: duration), nowUnits: now, laterUnits: later)
+        return r
+    }
+
+    private func compose(_ request: RemoteDoseRequest, context: DoseContext = F.context()) -> RemoteDoseDecision {
+        DoseComposer.composeRemote(request, ledger: RemoteBolusLedger(), context: context)
+    }
+
+    @Test func aWatchExtendsTheFoodOnAMobiWithTheCorrectionNow() {
+        mobi {
+            guard case .deliver(let dose) = compose(request()) else {
+                Issue.record("not delivered: \(compose(request()))")
+                return
+            }
+            #expect(dose.request.shape == .extended(nowUnits: 4.25, laterUnits: 3, duration: 7200))
+            #expect(dose.request.carbsGrams == 60)
+            // Units the user dialed are all food, as on the phone.
+            let units = request(nowPercent: 50, now: 2, later: 2, amount: .units(4))
+            guard case .deliver(let dialed) = compose(units) else {
+                Issue.record("units not delivered: \(compose(units))")
+                return
+            }
+            #expect(dialed.request.shape == .extended(nowUnits: 2, laterUnits: 2, duration: 7200))
+        }
+    }
+
+    @Test func aSplitOtherThanThePhonesIsRefusedWithThePhonesSplit() {
+        mobi {
+            // The user saw 4.00 now and 3.25 later; the phone's split is 4.25 and 3.00.
+            #expect(
+                compose(request(now: 4, later: 3.25))
+                    == .refused(.extendedBolus(.splitChanged(.init(nowUnits: 4.25, laterUnits: 3, duration: 7200)))))
+        }
+    }
+
+    @Test func theRulesAreThePhonesOnARemote() {
+        mobi {
+            // Over 2 hours with Control-IQ not read.
+            #expect(
+                compose(request(duration: 3 * 3600))
+                    == .refused(.extendedBolus(.durationOutOfRange(900...7200))))
+            // A share the screen doesn't offer.
+            #expect(compose(request(nowPercent: 55)) == .refused(.extendedBolus(.nowShareNotAllowed)))
+        }
+    }
+
+    @Test func aTslimIsNeverSentAnExtendedBolusFromARemote() {
+        #expect(compose(request()) == .refused(.extendedBolus(.notOffered)))
+    }
+
+    @Test func aWatchWithBolusingOffGetsNoExtendedBolus() {
+        mobi {
+            var access = F.openAccess
+            access.garminBolusEnabled = false
+            #expect(compose(request(), context: F.context(access: access)) == .refused(.unavailable(.accessDenied(.remoteBolusDisabled))))
+            #expect(DoseComposer.remoteExtendedOffer(surface: .garmin, pump: F.pump(), access: access) == nil)
+        }
+    }
+
+    @Test func theRemoteLimitCountsEveryUnitOfAnExtendedBolus() {
+        mobi {
+            #expect(compose(request(), context: F.context(remoteSizeLimitUnits: 5)) == .refused(.aboveRemoteLimit(5)))
+        }
+    }
+
+    @Test func aResendIsTheSameRequestOnlyWithTheSameSplit() {
+        mobi {
+            guard case .deliver(let dose) = compose(request()) else {
+                Issue.record("not delivered")
+                return
+            }
+            #expect(request().isSameRequest(as: dose.request))
+            #expect(!request(nowPercent: 40, now: 4.85, later: 2.4).isSameRequest(as: dose.request))
+            var allNow = request()
+            allNow.extended = nil
+            #expect(!allNow.isSameRequest(as: dose.request))
+            // One all now isn't the same as an extended one under its ID.
+            guard case .deliver(let now) = compose(allNow) else {
+                Issue.record("all now not delivered")
+                return
+            }
+            #expect(!request().isSameRequest(as: now.request))
+        }
+    }
+
+    @Test func theStatusOffersTheLongestDurationControlIQAllows() throws {
+        try mobi {
+            var pump = F.pump()
+            let unread = try #require(DoseComposer.remoteExtendedOffer(surface: .garmin, pump: pump, access: F.openAccess))
+            #expect(unread.longest == 7200 && unread.step == 0.05)
+            pump.controlIQ = F.observed(ControlIQStatus(isEnabled: false, activity: .normal), age: 2)
+            #expect(
+                DoseComposer.remoteExtendedOffer(surface: .garmin, pump: pump, access: F.openAccess)?.longest == 28_800)
+            // Never to the phone's own surface, which offers it in its review.
+            #expect(DoseComposer.remoteExtendedOffer(surface: .phoneUI, pump: pump, access: F.openAccess) == nil)
+        }
+        // Never for a t:slim.
+        #expect(DoseComposer.remoteExtendedOffer(surface: .garmin, pump: F.pump(), access: F.openAccess) == nil)
+    }
+}

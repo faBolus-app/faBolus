@@ -33,11 +33,26 @@ public struct RemoteDoseRequest: Sendable, Equatable {
     public var confirmed: Set<DoseConfirmation.Kind>
     /// The user chose carbs only when the remote asked whether to correct from `glucoseMgdl`.
     public var declineCorrection: Bool
+    /// An extended bolus, with the split the user confirmed on the remote; `nil`: all of it now.
+    public var extended: Extended?
+
+    /// An extended bolus a remote asks for: the user's choice and the split the remote showed for it, which
+    /// the phone's own split must equal.
+    public struct Extended: Sendable, Equatable {
+        public var choice: ExtendedBolus.Choice
+        public var nowUnits: Double
+        public var laterUnits: Double
+        public init(choice: ExtendedBolus.Choice, nowUnits: Double, laterUnits: Double) {
+            self.choice = choice
+            self.nowUnits = nowUnits
+            self.laterUnits = laterUnits
+        }
+    }
 
     public init(
         id: String, peerId: String, surface: AccessPolicy.Surface, sentAt: Date?, amount: Amount?,
         glucoseMgdl: Int? = nil, includeStaleGlucose: Bool = false, confirmed: Set<DoseConfirmation.Kind> = [],
-        declineCorrection: Bool = false
+        declineCorrection: Bool = false, extended: Extended? = nil
     ) {
         self.id = id
         self.peerId = peerId
@@ -48,6 +63,7 @@ public struct RemoteDoseRequest: Sendable, Equatable {
         self.includeStaleGlucose = includeStaleGlucose
         self.confirmed = confirmed
         self.declineCorrection = declineCorrection
+        self.extended = extended
     }
 
     public var ledgerKey: RemoteBolusLedger.Key { .init(peerId: peerId, requestId: id) }
@@ -56,6 +72,15 @@ public struct RemoteDoseRequest: Sendable, Equatable {
     /// computed from it.
     public func isSameRequest(as recorded: DoseRequest) -> Bool {
         guard recorded.ledgerKey == ledgerKey, recorded.bgMgdl == glucoseMgdl else { return false }
+        // An extended bolus is the same request only as the same split; one all now only as one all now.
+        switch (recorded.shape, extended) {
+        case (.now, nil): break
+        case (.extended(let now, let later, let duration), let asked?):
+            guard now == asked.nowUnits, later == asked.laterUnits, duration == asked.choice.duration else {
+                return false
+            }
+        default: return false
+        }
         switch amount {
         case .units(let units): return recorded.carbsGrams == nil && recorded.shape == .now(units: units)
         case .calculator(.carbs(let grams), _): return recorded.carbsGrams == grams
@@ -117,6 +142,7 @@ extension DoseComposer {
         var foodInsulin: Double?
         var iob: Double?
         var carbPart: Double?
+        var foodShare: Double?
         var correction: Int?
         var usedStale = false
         switch amount {
@@ -156,6 +182,7 @@ extension DoseComposer {
             foodInsulin = food.isInsulin ? food.amount : nil
             iob = inputs.calculatorInsulinOnBoardUnits
             carbPart = inputs.carbPart(of: dose, food: food, glucoseMgdl: correction)
+            foodShare = inputs.foodShare(of: dose, food: food, glucoseMgdl: correction)
         }
 
         if let refusal = bounds(units, context: context) { return .refused(refusal) }
@@ -164,8 +191,26 @@ extension DoseComposer {
             return .refused(.aboveRemoteLimit(limit.isFinite ? limit : 0))
         }
 
+        // An extended bolus by the same rules and checks as the phone's, split from these fresh reads. The
+        // user confirmed a split on the remote: any other is refused with the new one, never delivered.
+        var shape = DoseRequest.Shape.now(units: units)
+        if let asked = request.extended {
+            switch extendedShape(
+                asked.choice, units: units, foodUnits: foodShare, context: context, surface: request.surface)
+            {
+            case .failure(let refusal): return .refused(.extendedBolus(refusal))
+            case .success(let extended):
+                guard case .extended(let now, let later, let duration) = extended else { return .refused(.noDoseSpecified) }
+                guard abs(now - asked.nowUnits) < mismatchSlack, abs(later - asked.laterUnits) < mismatchSlack else {
+                    return .refused(
+                        .extendedBolus(.splitChanged(.init(nowUnits: now, laterUnits: later, duration: duration))))
+                }
+                shape = extended
+            }
+        }
+
         let dose = DoseRequest(
-            id: request.id, origin: .remote(peerId: request.peerId, sentAt: sentAt), shape: .now(units: units),
+            id: request.id, origin: .remote(peerId: request.peerId, sentAt: sentAt), shape: shape,
             carbsGrams: carbsGrams, bgMgdl: request.glucoseMgdl, foodInsulinUnits: foodInsulin)
         // A remote that missed the outcome and resends under a new ID would otherwise dose twice.
         if ledger.hasRecentlyDeliveredDuplicate(peerId: request.peerId, doseKey: dose.doseKey, now: context.now) {
@@ -181,6 +226,20 @@ extension DoseComposer {
                 request: dose, calculatorIOBUnits: iob, correctionGlucoseMgdl: correction,
                 calculatorCarbUnits: carbPart, usedIncludedStaleGlucose: usedStale,
                 notices: pumpNotices(units: units, context: context)))
+    }
+
+    /// What a remote's status offers of an extended bolus on this pump: the longest duration its Control-IQ
+    /// state allows, and its bolus step. `nil` when `surface` may not ask for one. The composer checks every
+    /// request again from fresh reads, so this only decides what the remote shows.
+    public static func remoteExtendedOffer(
+        surface: AccessPolicy.Surface, pump: PumpState, access: AccessPolicy.AccessContext
+    ) -> (longest: TimeInterval, step: Double)? {
+        let caps = pump.capabilities
+        guard surface.isRemote, caps.offersRemoteBolus,
+            AccessPolicy.evaluate(.deliverExtendedBolus, surface: surface, context: access).allowed,
+            GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: caps)
+        else { return nil }
+        return (ExtendedBolus.longestDuration(controlIQEnabled: pump.controlIQ?.value.isEnabled), caps.bolusStepUnits)
     }
 
     /// The glucose a remote carb dose corrects from. A fresh reading the pump doesn't caution against

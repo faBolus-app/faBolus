@@ -70,6 +70,14 @@ import Testing
         #expect(try Data(contentsOf: ours) == Data(contentsOf: core))
     }
 
+    /// The extended bolus rows the watch vendors are the ones faBolusCore writes from `ExtendedBolus`.
+    @Test func extendedOracleFixturesAreTheCoreOnes() throws {
+        let core = Self.contract.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("faBolusCore/Tests/faBolusCoreTests/Fixtures/extended_oracle_fixtures.jsonl")
+        let ours = Self.contract.appendingPathComponent("extended_oracle_fixtures.jsonl")
+        #expect(try Data(contentsOf: ours) == Data(contentsOf: core))
+    }
+
     /// Every calculator input in the fixtures is exact on the wire, which carries the carb ratio in mg/U
     /// and IOB in milliunits, so the watch computes from the same numbers as the phone.
     @Test func oracleFixtureInputsAreExactOnTheWire() throws {

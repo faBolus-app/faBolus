@@ -389,27 +389,11 @@ extension DoseComposer {
         }
         // The carbs' share, for the review's split, only when the dose is the calculator's own: the dose less
         // the calculator's correction, so the shares add up to the dose with the rounding down in the food's.
-        let foodUnits = calculator.flatMap { c in
-            carbUnits.flatMap { _ in
-                c.inputs.calculate(c.food, glucoseMgdl: correction).map { r in
-                    max(0, units - (r.totalUnits - r.fromCarbs))
-                }
-            }
-        }
+        let foodUnits = calculator.flatMap { $0.inputs.foodShare(of: units, food: $0.food, glucoseMgdl: correction) }
         // What an extended bolus may spread: the food's insulin only, never a correction. Units the user dialed
-        // with no calculator are all food, as they go to the pump. With the calculator, its food share: the dose
-        // less its correction when the dose is its own, else at most what the calculator gives the food (a dose
-        // edited up adds the user's own insulin, which goes now), and none for a correction alone.
-        let extendable: Double =
-            if let calculator {
-                calculator.food.amount > 0
-                    ? min(
-                        units,
-                        foodUnits ?? calculator.inputs.calculate(calculator.food, glucoseMgdl: correction)?.fromCarbs
-                            ?? 0) : 0
-            } else {
-                units
-            }
+        // with no calculator are all food, as they go to the pump.
+        let extendable =
+            calculator.map { $0.inputs.extendableFood(of: units, food: $0.food, glucoseMgdl: correction) } ?? units
         let shape: DoseRequest.Shape
         if let choice = entry.extended {
             switch extendedShape(choice, units: units, foodUnits: extendable, context: context) {
@@ -437,10 +421,11 @@ extension DoseComposer {
     /// The extended shape for `choice`, behind the same access and capability checks as any bolus plus the
     /// pump's offer of an extended one. `foodUnits` is the food's insulin it may spread; the rest goes now.
     static func extendedShape(
-        _ choice: ExtendedBolus.Choice, units: Double, foodUnits: Double, context: DoseContext
+        _ choice: ExtendedBolus.Choice, units: Double, foodUnits: Double, context: DoseContext,
+        surface: AccessPolicy.Surface = .phoneUI
     ) -> Result<DoseRequest.Shape, ExtendedBolus.Refusal> {
         let caps = context.pump.capabilities
-        guard AccessPolicy.evaluate(.deliverExtendedBolus, surface: .phoneUI, context: context.access).allowed,
+        guard AccessPolicy.evaluate(.deliverExtendedBolus, surface: surface, context: context.access).allowed,
             GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: caps)
         else { return .failure(.notOffered) }
         guard !context.extendedBolusRunning else { return .failure(.extendedBolusRunning) }

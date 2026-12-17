@@ -36,6 +36,12 @@ public enum WireLimits {
     public static let calculatorMgdl = 0...1000
     /// Carb ratio, milligrams per unit.
     public static let carbRatioMilligrams = 0...1_000_000
+    /// An extended bolus's duration, seconds: up to a day, far past any pump's longest.
+    public static let extendedSeconds = 0...86_400
+    /// Percent of a dose's food insulin delivered now.
+    public static let percent = 0...100
+    /// Unknown outcomes listed in a review.
+    public static let maxReviewOutcomes = 8
 }
 
 /// Reads one object's fields, each with its expected type and bounds.

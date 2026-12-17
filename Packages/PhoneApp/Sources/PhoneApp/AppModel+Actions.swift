@@ -513,6 +513,8 @@ extension AppModel {
             historyBolus: { [weak self] in
                 await MainActor.run { self.flatMap { LastBolus.newestRecord($0.bolusMarkers, now: $0.now) } }
             },
+            reviewUnknown: { [weak self] in await self?.reviewUnknownOutcomes() },
+            clearUnknown: { [weak self] review in await self?.clearUnknownOutcomesInApp(review) ?? false },
             clock: environment.clock)
         let host = RemoteHost(
             link: link, services: services, settings: remoteSettings, dismissResults: dismissResultStore,
@@ -659,22 +661,5 @@ extension AppModel {
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"
         return "\(version) (\(build))"
-    }
-}
-
-/// An unknown outcome review for a pump with no screen: what faBolus sent and the pump's own record, side by
-/// side.
-public struct UnknownOutcomeReview: Sendable, Equatable, Identifiable {
-    /// The unknown outcomes the review clears, oldest first.
-    public let outcomes: [RemoteBolusLedger.Entry]
-    public let pump: PumpRecordsReview
-    public var id: Date { pump.readAt }
-
-    /// The pump names one of the outcomes' boluses as running: nothing can be cleared until it ends.
-    public var stillRunning: Bool { outcomes.contains { $0.bolusId.map(pump.runningBolusIds.contains) ?? false } }
-
-    public init(outcomes: [RemoteBolusLedger.Entry], pump: PumpRecordsReview) {
-        self.outcomes = outcomes
-        self.pump = pump
     }
 }

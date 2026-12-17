@@ -185,6 +185,27 @@ public struct CalculatorInputs: Sendable, Equatable {
         return min(result.fromCarbs, units)
     }
 
+    /// The food's share of `units`, for the review's split and an extended bolus: the dose less the
+    /// calculator's correction, so the shares add up to the dose with the rounding down in the food's, and a
+    /// correction always goes now. `nil` when the dose isn't the calculator's own.
+    func foodShare(of units: Double, food: CalculatorFood, glucoseMgdl: Int?) -> Double? {
+        guard carbPart(of: units, food: food, glucoseMgdl: glucoseMgdl) != nil,
+            let result = calculate(food, glucoseMgdl: glucoseMgdl)
+        else { return nil }
+        return max(0, units - (result.totalUnits - result.fromCarbs))
+    }
+
+    /// The food's insulin an extended bolus may spread from `units`: the food share when the dose is the
+    /// calculator's own, else at most what the calculator gives the food (a dose edited up adds the user's own
+    /// insulin, which goes now), and none for a correction alone. The phone and a remote spread by this one rule.
+    func extendableFood(of units: Double, food: CalculatorFood, glucoseMgdl: Int?) -> Double {
+        guard food.amount > 0 else { return 0 }
+        return min(
+            units,
+            foodShare(of: units, food: food, glucoseMgdl: glucoseMgdl)
+                ?? calculate(food, glucoseMgdl: glucoseMgdl)?.fromCarbs ?? 0)
+    }
+
     /// The calculated dose rounded down to the pump's step, or `nil` when it can't be sized.
     func units(_ food: CalculatorFood, glucoseMgdl: Int?) -> Double? {
         guard let result = calculate(food, glucoseMgdl: glucoseMgdl), !result.sanityFailed else { return nil }
@@ -346,8 +367,7 @@ public enum DoseRefusal: Sendable, Equatable {
     case recentlyDelivered
     /// A remote request that names the phone's own surface or peer.
     case notARemote
-    /// A remote request named neither units nor carbs, or asked for an extended bolus, which a remote
-    /// can't.
+    /// A remote request named neither units nor carbs.
     case noDoseSpecified
     /// An extended bolus the pump doesn't take, or whose split or duration it doesn't.
     case extendedBolus(ExtendedBolus.Refusal)
@@ -451,6 +471,9 @@ extension DoseRefusal {
             let f = formatDuration
             return "Choose a duration from \(f(range.lowerBound)) to \(f(range.upperBound))."
         case .durationOutOfRange(nil): return "No duration fits this split. Choose another share now."
+        case .splitChanged(let split):
+            return "The split is now \(formatUnits(split.nowUnits)) now and \(formatUnits(split.laterUnits)) over "
+                + "\(formatDuration(split.duration)). Review it again."
         }
     }
 }

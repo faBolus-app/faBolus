@@ -499,7 +499,7 @@ final class LiveActivityFlow {
             case .alreadyRecorded(let outcome):
                 await showCurrent(outcome, key: dose.request.ledgerKey, units: dose.units)
             case .notStarted(let refusal):
-                notSent("Not delivered", RemoteHost.message(refusal), units: dose.units)
+                notSent("Not delivered", RemoteHost.message(refusal, model.pumpWording), units: dose.units)
             }
         }
     }

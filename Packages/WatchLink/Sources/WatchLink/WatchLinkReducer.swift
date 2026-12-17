@@ -253,7 +253,11 @@ private struct Step {
             case .cancel(let p): effects.append(.host(.cancel(p)))
             case .dismiss(let p): effects.append(.host(.dismiss(p)))
             case .alertAction(let p): effects.append(.host(.alertAction(p)))
-            case .status, .config, .history, .bolusOutcome, .dismissResult, .incompatible: break
+            case .reviewUnknown(let p): effects.append(.host(.reviewUnknown(p)))
+            case .clearUnknown(let p): effects.append(.host(.clearUnknown(p)))
+            case .status, .config, .history, .bolusOutcome, .dismissResult, .incompatible, .unknownReview,
+                .clearUnknownResult:
+                break
             }
         case .legacy(let message):
             state.telemetry.receivedLegacy += 1
@@ -384,7 +388,7 @@ private struct Step {
 
     private func wire(for item: OutboxItem, _ pending: WatchLinkState.Pending, _ state: WatchLinkState) -> WireValue? {
         switch item {
-        case .outcome, .dismissResult, .incompatible: return pending.message?.wire
+        case .outcome, .dismissResult, .unknownOutcomeAnswer, .incompatible: return pending.message?.wire
         case .legacyReply: return pending.legacy
         case .config: return state.config.map { RemoteMessage.config($0).wire }
         // Stamped as it goes, not as it was built: the watch ages each value from the status's sentAt plus the
@@ -473,17 +477,22 @@ private struct Step {
             }
         case .dismissResult(let p):
             item = .dismissResult(requestId: p.requestId)
+        case .unknownReview(let p):
+            item = .unknownOutcomeAnswer(requestId: p.requestId)
+        case .clearUnknownResult(let p):
+            item = .unknownOutcomeAnswer(requestId: p.requestId)
         default:
             return
         }
         if !state.resultOrder.contains(item) { state.resultOrder.append(item) }
         setDue(item, &state, message: message)
-        // Over the cap, dismiss results go before bolus outcomes, oldest first, never the one in flight.
+        // Over the cap, the other answers go before bolus outcomes, oldest first, never the one in flight.
         while state.resultOrder.count > configuration.maxQueuedResults {
             let candidates = state.resultOrder.filter { state.inFlight?.item != $0 }
             guard
-                let oldest = candidates.first(where: { if case .dismissResult = $0 { true } else { false } })
-                    ?? candidates.first
+                let oldest = candidates.first(where: {
+                    if case .outcome = $0 { false } else { true }
+                }) ?? candidates.first
             else { break }
             remove(oldest, &state)
             state.telemetry.dropped += 1
@@ -493,7 +502,7 @@ private struct Step {
     private mutating func remove(_ item: OutboxItem, _ state: inout WatchLinkState) {
         state.due[item] = nil
         switch item {
-        case .outcome, .dismissResult: state.resultOrder.removeAll { $0 == item }
+        case .outcome, .dismissResult, .unknownOutcomeAnswer: state.resultOrder.removeAll { $0 == item }
         case .legacyReply(let n): state.legacyOrder.removeAll { $0 == n }
         case .incompatible, .config, .status, .history: break
         }

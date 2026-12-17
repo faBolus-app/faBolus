@@ -20,8 +20,16 @@ import Testing
         #expect(mobi.supportsExtendedBolus)
         #expect(mobi.unknownOutcome == .pumpRecordsThenClearInApp)
         #expect(!mobi.reportsCGMState)
-        // A remote doesn't bolus a Mobi until the remotes' flow for one is built.
+        // A support that names no remote for a Mobi keeps its bolus on the phone.
         #expect(mobi.canDeliverBolus && !mobi.offersRemoteBolus)
+        // This build's remotes take a Mobi, though nothing delivers to one until the build does.
+        #expect(PumpSupport.thisBuild.remoteDelivers == PumpSupport.thisBuild.delivers)
+        let remotes = PumpCapabilities.derive(
+            model: .mobi, apiVersion: Self.api38, features: [],
+            support: PumpSupport(
+                connects: [.tslimX2, .mobi], delivers: [.tslimX2, .mobi],
+                remoteDelivers: PumpSupport.thisBuild.remoteDelivers.union([.mobi])))
+        #expect(remotes.offersRemoteBolus)
 
         let tslim = PumpCapabilities.derive(model: .tslimX2, apiVersion: nil, features: [])
         #expect(!tslim.supportsExtendedBolus)
@@ -222,7 +230,7 @@ import Testing
 
     // MARK: - The remotes
 
-    @Test func aRemoteDoesntBolusAMobiYet() {
+    @Test func aRemoteDoesntBolusAMobiItsSupportDoesntName() {
         var pump = F.pump()
         pump.model = .mobi
         pump.apiVersion = F.observed(Self.api38, age: 2)

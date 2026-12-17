@@ -62,8 +62,8 @@ public enum WatchLinkInput: Sendable {
     case setConfig(WatchConfig)
     case setStatus(StatusPayload)
     case setHistory(HistoryPayload)
-    /// A bolus outcome or a dismiss result for one request. A newer one for the same request replaces one
-    /// not yet sent.
+    /// A bolus outcome, a dismiss result or an unknown-outcome answer for one request. A newer one for the same
+    /// request replaces one not yet sent.
     case sendResult(RemoteMessage)
     case tick
 }
@@ -76,6 +76,10 @@ public enum HostRequest: Sendable, Hashable {
     /// The watch answered an alert's action (the missed-meal alert's Bolus or Dismiss, or Acknowledge on an
     /// alert repeating until acknowledged).
     case alertAction(AlertActionPayload)
+    /// The watch asks to review the unknown outcomes blocking a bolus, on a pump with no screen.
+    case reviewUnknown(ReviewUnknownPayload)
+    /// The watch clears the unknown outcomes a review showed.
+    case clearUnknown(ClearUnknownPayload)
     /// The watch is waiting on this request's outcome; send it again.
     case outcome(requestId: String)
     case history

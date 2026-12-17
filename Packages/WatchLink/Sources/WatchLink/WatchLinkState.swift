@@ -3,10 +3,13 @@ import RemoteProtocol
 
 /// One thing waiting to go to the watch. Status, config and history each hold one slot whose content is
 /// always the newest, so a status sent in reply to a poll and one pushed on a change are the same message
-/// and coalescing them loses nothing. Outcomes and dismiss results are kept per request.
+/// and coalescing them loses nothing. Outcomes, dismiss results and unknown-outcome answers are kept per
+/// request.
 public enum OutboxItem: Sendable, Hashable {
     case outcome(requestId: String)
     case dismissResult(requestId: String)
+    /// A review of the unknown outcomes, or the answer to clearing them, for one request.
+    case unknownOutcomeAnswer(requestId: String)
     case legacyReply(Int)
     case incompatible
     case config
