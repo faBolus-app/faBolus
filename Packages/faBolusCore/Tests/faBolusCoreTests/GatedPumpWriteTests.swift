@@ -12,7 +12,7 @@ import Testing
 
     @Test func declaredSetIsStableAndFullyClassified() {
         // Pin the size: adding a reachable pump-write entry point without classifying it here fails visibly.
-        #expect(GatedPumpWrite.allCases.count == 18)
+        #expect(GatedPumpWrite.allCases.count == 19)
         for w in GatedPumpWrite.allCases { _ = w.gate }  // exhaustive switch → also proves no crash
     }
 
@@ -26,7 +26,8 @@ import Testing
         #expect(
             names(.pumpManagement) == [
                 "findMyPump", "setPumpClock", "manageCGMSession", "resumeInsulin", "cartridgeAndFill", "setTempBasal",
-                "stopTempBasal", "setControlIQActivity", "editSleepSchedule", "editProfiles", "activateProfile"
+                "stopTempBasal", "setControlIQActivity", "editSleepSchedule", "editProfiles", "activateProfile",
+                "editPumpAlerts"
             ])
         // The partition is total and disjoint.
         #expect(
@@ -50,7 +51,7 @@ import Testing
         for w in [
             GatedPumpWrite.acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession,
             .suspendInsulin, .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal, .setControlIQActivity,
-            .editSleepSchedule, .editProfiles, .activateProfile
+            .editSleepSchedule, .editProfiles, .activateProfile, .editPumpAlerts
         ] {
             #expect(w.hasRequiredCapability(in: .mobi), "\(w)")
             #expect(!w.hasRequiredCapability(in: .tslimX2), "\(w)")

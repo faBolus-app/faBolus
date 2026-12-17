@@ -11,6 +11,9 @@ struct SettingsView: View {
             List {
                 Section {
                     link("Pump", "cross.case.fill") { PumpSettingsView(model: model) }
+                    if model.offersPumpAlerts {
+                        link(PumpAlertsCopy.title, "bell.badge") { PumpAlertsView(model: model) }
+                    }
                     link("Bolus & entry", "syringe.fill") { BolusSettingsView(settings: model.settings) }
                     link("CGM & backup", "sensor.tag.radiowaves.forward.fill") { CgmSettingsView(model: model) }
                     link("Freshness", "clock.badge.exclamationmark") { FreshnessSettingsView(settings: model.settings) }
