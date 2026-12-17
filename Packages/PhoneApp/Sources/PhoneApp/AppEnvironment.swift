@@ -21,8 +21,9 @@ public struct AppEnvironment {
     public var historyInMemory = false
     /// The first-launch wipe, run before anything else is built; `nil` skips it.
     public var wipe: FirstLaunchWipe?
-    /// The one pump link, created once at launch with the pump's restore identifier.
-    public var makeConnection: () -> PumpConnection
+    /// The one pump link, created once at launch with the pump's restore identifier, for the models the session
+    /// connects to (`sessionConfiguration.support`), so the link and the session's gates take them from one value.
+    public var makeConnection: (PumpSupport) -> PumpConnection
     public var pairingSecrets: PairingSecrets
     public var notifications: any NotificationScheduling
     public var glucoseSources: GlucoseSourceRegistry
@@ -51,7 +52,8 @@ public struct AppEnvironment {
 
     public init(
         appGroupID: String?, dataDirectory: URL?, settingsDefaults: UserDefaults, historyStoreURL: URL? = nil,
-        wipe: FirstLaunchWipe?, makeConnection: @escaping () -> PumpConnection, pairingSecrets: PairingSecrets,
+        wipe: FirstLaunchWipe?, makeConnection: @escaping (PumpSupport) -> PumpConnection,
+        pairingSecrets: PairingSecrets,
         notifications: any NotificationScheduling, glucoseSources: GlucoseSourceRegistry,
         watchTransport: (any WatchTransport)?, watchClock: (any WatchLinkClock)? = nil,
         statusStore: StatusSnapshotStore,
@@ -88,12 +90,10 @@ public struct AppEnvironment {
         return AppEnvironment(
             appGroupID: group, dataDirectory: directory, settingsDefaults: .standard,
             wipe: FirstLaunchWipe(appGroupID: group, appGroupDirectory: directory),
-            makeConnection: {
-                // The models the link may connect to come from the same support as the session's gates.
+            makeConnection: { support in
                 PumpConnection(
                     restoreIdentifier: AppModel.pumpRestoreIdentifier,
-                    config: PumpSession.linkConfiguration(for: PumpSession.Configuration().support),
-                    backgroundTime: backgroundTime)
+                    config: PumpSession.linkConfiguration(for: support), backgroundTime: backgroundTime)
             },
             pairingSecrets: PairingSecrets(), notifications: Self.deviceNotifications(),
             glucoseSources: GlucoseSourceRegistry(), watchTransport: nil, statusStore: StatusSnapshotStore(),

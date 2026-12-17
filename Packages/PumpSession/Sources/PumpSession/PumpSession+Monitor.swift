@@ -1,4 +1,5 @@
 import Foundation
+import TandemLink
 import TandemMessages
 import faBolusCore
 
@@ -65,21 +66,67 @@ extension PumpSession {
     }
 
     /// A notification went from its list on a pump that reports twins: the malfunctions are read again at once,
-    /// so its twin, still in the list read before, can't stand as a malfunction of the pump's own.
+    /// so its twin, still in the list read before, can't stand as a malfunction of the pump's own. Not again for
+    /// a request deadline after that read ended without an answer (an op-77, a drop, a timeout), so a pump that
+    /// won't answer it isn't asked after every reply; the timed status reads still ask.
     func readMalfunctionsAfterAClear() {
         let read = MalfunctionStatusRequest()
         guard alertLists.needsMalfunctionRead, !isQueued(MalfunctionStatusRequest.self),
-            !restingAfterNoAnswer(read, now: uptime())
+            !restingAfterNoAnswer(read, now: uptime()), malfunctionRereadNotBefore.map({ uptime() >= $0 }) ?? true
         else { return }
         enqueue([read], priority: isSuspected(read) ? .probe : .alerts)
     }
 
-    /// A malfunction that isn't another notification's twin is showing: its code (the highest alarm, alert or
-    /// malfunction, HighestAAM) is read, the code Tandem's support asks for.
-    func readMalfunctionCode(after message: any TandemMessages.Message, plan: PumpReadPlan) {
-        guard plan.readsMalfunctionCode, message is MalfunctionBitmaskStatusResponse,
-            alertLists.merged.contains(where: \.isMalfunction)
-        else { return }
+    /// A new malfunction bit no list explains yet: every list is read again before it may stand, and the wait
+    /// is timed so a list the pump doesn't answer can't hide a real malfunction for long.
+    func readListsForPendingMalfunctions() {
+        guard !alertLists.listsToReadForPending.isEmpty else {
+            pendingMalfunctionsSince = nil
+            return
+        }
+        if pendingMalfunctionsSince == nil { pendingMalfunctionsSince = uptime() }
+        for kind in PumpAlertKind.allCases where alertLists.listsToReadForPending.contains(kind) {
+            let read = Self.statusRead(for: kind)
+            guard !queue.contains(where: { MessageKey($0.message) == MessageKey(read) }) else { continue }
+            enqueue([read], priority: isSuspected(read) ? .probe : .alerts)
+        }
+    }
+
+    /// The malfunctions held back stand once a list they wait for ends without an answer, or once they have
+    /// waited a request deadline: a real malfunction is never hidden for long behind a list that can't be read.
+    func releasePendingMalfunctions(after job: Job? = nil, result: RequestResult? = nil, now: Uptime) {
+        guard !alertLists.pendingMalfunctions.isEmpty else { return }
+        let listFailed: Bool = {
+            guard let job, let result else { return false }
+            if case .reply = result { return false }
+            let key = MessageKey(job.message)
+            return alertLists.listsToReadForPending.contains { MessageKey(Self.statusRead(for: $0)) == key }
+        }()
+        let waitedTooLong =
+            pendingMalfunctionsSince.map { now.timeIntervalSince($0) >= config.requestDeadline } ?? false
+        guard listFailed || waitedTooLong else { return }
+        alertLists.releasePendingMalfunctions()
+        pendingMalfunctionsSince = nil
+        republishAlerts()
+    }
+
+    /// The alert lists changed outside a reply: the state and the events follow.
+    func republishAlerts() {
+        let merged = alertLists.merged
+        guard state.alerts?.value != merged else { return }
+        let at = clock()
+        state.alerts = Observed(merged, measuredAt: at, receivedAt: at)
+        emitReadings([.alerts])
+        readMalfunctionCode()
+    }
+
+    /// A malfunction stands: its code (the highest alarm, alert or malfunction, HighestAAM) is read, the code
+    /// Tandem's support asks for. Once for each set of malfunctions standing, so neither two malfunctions (the
+    /// reply names one) nor a code with no malfunction behind it asks again after every reply.
+    func readMalfunctionCode() {
+        let standing = alertLists.malfunctionsNeedingCode
+        guard !standing.isEmpty, standing != malfunctionCodeAskedFor else { return }
+        malfunctionCodeAskedFor = standing
         let read = HighestAamRequest()
         guard !isQueued(HighestAamRequest.self), !restingAfterNoAnswer(read, now: uptime()) else { return }
         enqueue([read], priority: isSuspected(read) ? .probe : .alerts)

@@ -74,11 +74,10 @@ public final class MockPump {
         }
         let transport = transport
         let clock = clock
-        let support = support
         var env = AppEnvironment(
             appGroupID: nil, dataDirectory: directory, settingsDefaults: settings, historyStoreURL: historyStoreURL,
             wipe: wipe,
-            makeConnection: {
+            makeConnection: { support in
                 let connection = PumpConnection(
                     transport: transport, clock: clock, config: PumpSession.linkConfiguration(for: support))
                 transport.start()

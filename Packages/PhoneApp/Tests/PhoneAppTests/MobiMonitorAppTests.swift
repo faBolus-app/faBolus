@@ -1,6 +1,7 @@
 import Alerts
 import Foundation
 import PumpScript
+import TandemMessages
 import Testing
 import faBolusCore
 
@@ -64,6 +65,48 @@ import faBolusCore
         #expect(model.pump.alerts?.value.contains { $0.kind == .alarm && $0.id == 5 } == true)
     }
 
+    /// The pump-state card is for a paired pump whose display is the phone: never a paired t:slim, not even
+    /// before its model is read back at launch (its empty state is an unknown pump, which has no screen either).
+    @Test func thePumpStateCardIsOnlyForAPumpWhoseDisplayIsThePhone() async {
+        let tslim = Phone()
+        let env = tslim.mock.environment(directory: tslim.directory, settings: tslim.settings, paired: true)
+        let fresh = AppModel(environment: env)
+        fresh.pairing = MockPump.pairing
+        #expect(fresh.display.model == .unknown)
+        #expect(!fresh.showsPumpStateCard)
+        let launched = await tslim.launch()
+        #expect(await tslim.until(launched) { launched.pump.link == .connected })
+        #expect(!launched.showsPumpStateCard)
+
+        let mobi = Phone(profile: .mobi())
+        let model = await mobi.launch()
+        #expect(model.showsPumpStateCard)
+    }
+
+    /// A malfunction is posted once: its code, read after it, changes no notification, and a reconnect with
+    /// the malfunction still standing posts nothing new.
+    @Test func aMobisMalfunctionIsPostedOnceAndNotAgainOnReconnect() async {
+        let phone = Phone(profile: .mobi())
+        phone.mock.pump.raisesNotices = true
+        let model = await phone.launch()
+        #expect(await phone.until(model) { model.pump.link == .connected })
+        phone.mock.pump.highestAam = (9, 0x1234)
+        phone.mock.pump.malfunctionBitmap = 1 << 9
+        #expect(await phone.until(model) { model.pump.alerts?.value.contains { $0.faultCode == "9-0x1234" } == true })
+        await phone.run(model, for: 10)
+        func malfunctionPosts() async -> Int {
+            await phone.notifications.added.filter { $0.title == PumpMalfunctionCopy.title }.count
+        }
+        #expect(await malfunctionPosts() == 1)
+        // A Mobi reconnects at once: the drop shows as a second handshake.
+        let handshakes = phone.mock.pump.arrivals(of: ApiVersionRequest.self).count
+        phone.mock.transport.drop()
+        #expect(await phone.until(model) { phone.mock.pump.arrivals(of: ApiVersionRequest.self).count > handshakes })
+        #expect(await phone.until(model) { model.pump.link == .connected })
+        await phone.run(model, for: 30)
+        #expect(await malfunctionPosts() == 1)
+    }
+
     /// A paired Mobi on the FDA's recall list is warned about until the user goes on with it, across launches;
     /// one not on the list never is.
     @Test func aRecalledMobiIsWarnedAboutUntilTheUserGoesOn() async {
@@ -123,7 +166,7 @@ import faBolusCore
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let la = TimeZone(identifier: "America/Los_Angeles")!
 
-    func display(pumpTime: UInt32, model: PumpModel = .mobi) -> PumpDisplay {
+    func display(pumpTime: UInt32, model: faBolusCore.PumpModel = .mobi) -> PumpDisplay {
         var state = PumpState(support: PumpSupport(connects: [.tslimX2, .mobi], delivers: [.tslimX2]))
         state.model = model
         state.pumpTime = Observed(

@@ -27,12 +27,11 @@ public enum PumpMalfunctionCopy {
     /// Tandem's code for it, "id-0xfault" (lowercase hex), as Tandem's Mobi app shows it.
     public static func code(id: Int, fault: Int) -> String { "\(id)-0x\(String(fault, radix: 16))" }
 
-    /// The text for malfunction `bit`, with Tandem's code when it has been read.
-    public static func detail(bit: Int, code: String?) -> String {
+    /// The text for malfunction `bit`. Its code isn't in it: the app shows the code beside it
+    /// (`PumpAlert.faultCode`), and a notification's text stays the same when the code arrives.
+    public static func detail(bit: Int) -> String {
         let part = names[bit].map { "\($0) malfunction" } ?? "Malfunction \(bit)"
-        let codeText = code.map { " Code \($0) (\(part))." } ?? " \(part)."
-        return "The pump has stopped and can't deliver insulin or show CGM readings." + codeText
-            + " Call Tandem Diabetes Care Technical Support at \(supportPhone), and use your backup plan for "
-            + "insulin."
+        return "The pump has stopped and can't deliver insulin or show CGM readings (\(part)). Call Tandem Diabetes "
+            + "Care Technical Support at \(supportPhone), and use your backup plan for insulin."
     }
 }

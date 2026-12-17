@@ -666,6 +666,11 @@ more.
   settings (op 116 on a Mobi) are read on bit 25 and once a connection; no real Mobi is on record answering
   them. faBolus adds reads the Mobi app's table doesn't have: the basal status on a suspend or resume notice,
   and the last bolus (form C) with the status reads and on a bolus notice.
+  A gap, not a guess: with no home-screen mirror, only the basal status's bit 0 (suspended by the user) shows
+  delivery stopped. An occlusion, a malfunction or the cartridge mode shows as delivering at its rate (its
+  alarm or malfunction shows on its own). Tandem's Mobi app's readable code uses PumpStatus only to refuse a
+  resume (cartridge installed, ready for therapy), not to show delivery stopped, so faBolus doesn't read
+  "not delivering" from PumpStatus's bit 0 or 5 either.
 - **Where:** `Packages/faBolusCore/Sources/faBolusCore/PumpReadPlan.swift`,
   `Packages/PumpSession/Sources/PumpSession/PumpSession+Reads.swift` (`ReadGroup`, `NoticeReads`),
   `PumpReadings.swift`, `PumpSession+Monitor.swift`.

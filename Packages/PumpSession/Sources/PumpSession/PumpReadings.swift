@@ -120,12 +120,26 @@ struct PumpAlertLists: Sendable, Equatable {
 
     /// A notification went on a pump that reports twins: the malfunctions read before may hold its twin.
     var needsMalfunctionRead: Bool { plan.filtersMalfunctionTwins && !clearedSinceMalfunctionRead.isEmpty }
+    /// New malfunction bits no notification read so far explains, on a pump that reports twins: each may be the
+    /// twin of a notification whose list hasn't been read since (a notice lost, or the malfunction read already
+    /// on the wire when it was raised). Held back until every list has been read after the malfunction reply
+    /// (`listsToReadForPending`), or until the session gives up waiting and lets them stand.
+    var pendingMalfunctions: Set<Int> = []
+    /// The lists still to be read before the pending malfunctions may stand.
+    var listsToReadForPending: Set<PumpAlertKind> = []
 
     static func == (a: Self, b: Self) -> Bool {
         a.byKind == b.byKind && a.malfunctions == b.malfunctions && a.classClears == b.classClears
             && a.unitClears == b.unitClears && a.graceEndsAt == b.graceEndsAt && a.asOf == b.asOf
             && a.plan == b.plan && a.highestAam?.id == b.highestAam?.id && a.highestAam?.fault == b.highestAam?.fault
             && a.clearedSinceMalfunctionRead == b.clearedSinceMalfunctionRead
+            && a.pendingMalfunctions == b.pendingMalfunctions && a.listsToReadForPending == b.listsToReadForPending
+    }
+
+    /// Lets the pending malfunctions stand: every list was read after them, or the wait for one ended.
+    mutating func releasePendingMalfunctions() {
+        pendingMalfunctions = []
+        listsToReadForPending = []
     }
 
     /// Moves the grace period's times with the phone's clock, as `PumpState.phoneClockSet(by:)` moves the
@@ -151,18 +165,25 @@ struct PumpAlertLists: Sendable, Equatable {
     var realMalfunctions: [PumpAlert] {
         guard plan.filtersMalfunctionTwins else { return malfunctions }
         let notificationIds = Set(PumpAlertKind.allCases.flatMap { byKind[$0] ?? [] }.map(\.id))
-            .union(clearedSinceMalfunctionRead)
+            .union(clearedSinceMalfunctionRead).union(pendingMalfunctions)
         return malfunctions.filter { !notificationIds.contains($0.id) }.map(describedMalfunction)
     }
 
-    /// Tandem's table and code for a malfunction, on a pump whose plan reads its code; otherwise as decoded.
+    /// Tandem's table and code for a malfunction, on a pump whose plan reads its code; otherwise as decoded. The
+    /// code goes in `faultCode`, which the app shows, never in the text a notification posts: the code arrives
+    /// after the malfunction, and a notification whose text changed would be posted again.
     private func describedMalfunction(_ alert: PumpAlert) -> PumpAlert {
         guard plan.readsMalfunctionCode else { return alert }
         let code = highestAam.flatMap { $0.id == alert.id ? PumpMalfunctionCopy.code(id: $0.id, fault: $0.fault) : nil }
         return PumpAlert(
             id: alert.id, kind: alert.kind, title: PumpMalfunctionCopy.title,
-            detail: PumpMalfunctionCopy.detail(bit: alert.id, code: code), isDismissable: false,
-            malfunctionCode: alert.malfunctionCode, escalation: alert.escalation)
+            detail: PumpMalfunctionCopy.detail(bit: alert.id), isDismissable: false,
+            malfunctionCode: alert.malfunctionCode, escalation: alert.escalation, faultCode: code)
+    }
+
+    /// The malfunctions standing, on a pump whose plan reads their code: the set the code is asked for.
+    var malfunctionsNeedingCode: Set<Int> {
+        plan.readsMalfunctionCode ? Set(realMalfunctions.map(\.id)) : []
     }
 
     var merged: [PumpAlert] {
@@ -541,8 +562,18 @@ enum PumpReadings {
             return setAlerts(.reminder, m.notifications, state: &state, alerts: &alerts, at: at)
         case let m as MalfunctionBitmaskStatusResponse:
             let before = alerts.merged
+            let previous = Set(alerts.malfunctions.map(\.id))
             alerts.malfunctions = m.notifications.map(PumpAlertLists.malfunction)
             alerts.clearedSinceMalfunctionRead = []
+            if plan.filtersMalfunctionTwins {
+                // A bit that is new and that no list read so far explains waits for every list to be read again.
+                let now = Set(alerts.malfunctions.map(\.id))
+                let explained = Set(PumpAlertKind.allCases.flatMap { alerts.byKind[$0] ?? [] }.map(\.id))
+                let fresh = now.subtracting(previous).subtracting(explained)
+                alerts.pendingMalfunctions = alerts.pendingMalfunctions.intersection(now).union(fresh)
+                if !fresh.isEmpty { alerts.listsToReadForPending = Set(PumpAlertKind.allCases) }
+                if alerts.pendingMalfunctions.isEmpty { alerts.releasePendingMalfunctions() }
+            }
             // A code read for a malfunction that has gone says nothing about the next one.
             if !alerts.realMalfunctions.contains(where: { $0.id == alerts.highestAam?.id }) { alerts.highestAam = nil }
             state.alerts = observed(alerts.merged)
@@ -636,6 +667,8 @@ enum PumpReadings {
         alerts.byKind[kind] = notifications.map(PumpAlertLists.alert)
         if alerts.plan.filtersMalfunctionTwins {
             alerts.clearedSinceMalfunctionRead.formUnion(was.subtracting(notifications.map(\.id)))
+            alerts.listsToReadForPending.remove(kind)
+            if alerts.listsToReadForPending.isEmpty { alerts.releasePendingMalfunctions() }
         }
         alerts.asOf = at
         state.alerts = Observed(alerts.merged, measuredAt: at, receivedAt: at)

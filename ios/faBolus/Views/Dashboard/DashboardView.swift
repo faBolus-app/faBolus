@@ -30,7 +30,7 @@ struct DashboardView: View {
                             bolusInProgress: bolusInProgress)
                         DashboardBanners(model: model, cancelMessage: initialCancelMessage)
                         // A pump with no screen of its own: the phone shows everything it would.
-                        if let pairing = model.pairing, !model.display.capabilities.hasOwnScreen {
+                        if let pairing = model.pairing, model.showsPumpStateCard {
                             ScreenlessPumpCard(
                                 display: display, pumpName: pairing.advertisedName ?? pairing.model.displayName,
                                 wording: model.pumpWording

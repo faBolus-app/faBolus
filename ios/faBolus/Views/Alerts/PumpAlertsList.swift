@@ -45,6 +45,10 @@ struct PumpAlertsList: View {
                     Text(alert.detail).font(.caption).foregroundStyle(.secondary).fixedSize(
                         horizontal: false, vertical: true)
                 }
+                // Tandem's code for a malfunction, which its support asks for; in the app only, never posted.
+                if let code = alert.faultCode {
+                    Text("Code \(code)").font(.caption.monospaced()).foregroundStyle(.secondary)
+                }
                 switch AlertClearOffer(alert) {
                 case .clear: EmptyView()
                 case .tryFromPhone:

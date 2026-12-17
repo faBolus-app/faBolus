@@ -65,11 +65,10 @@ struct MobiMonitorCoreTests {
 
     @Test func aMalfunctionGetsTandemsNameCodeAndNumber() {
         #expect(PumpMalfunctionCopy.code(id: 9, fault: 0x1234) == "9-0x1234")
-        let detail = PumpMalfunctionCopy.detail(bit: 9, code: "9-0x1234")
+        let detail = PumpMalfunctionCopy.detail(bit: 9)
         #expect(detail.contains("Motor malfunction"))
-        #expect(detail.contains("9-0x1234"))
         #expect(detail.contains(PumpMalfunctionCopy.supportPhone))
-        #expect(PumpMalfunctionCopy.detail(bit: 40, code: nil).contains("Malfunction 40"))
+        #expect(PumpMalfunctionCopy.detail(bit: 40).contains("Malfunction 40"))
         #expect(PumpMalfunctionCopy.names.count == 27)
     }
 

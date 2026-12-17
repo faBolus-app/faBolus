@@ -4,6 +4,11 @@ import faBolusCore
 // MARK: - A pump with no screen: its fixed pairing code and the recall check
 
 extension AppModel {
+    /// The dashboard shows the pump's own state in a card: a paired pump whose display is the phone. Asked of
+    /// the controls, not of `hasOwnScreen`, which is false too for a pump not identified yet: a paired t:slim
+    /// right after launch, before its model is read back, mustn't flash the card.
+    public var showsPumpStateCard: Bool { pairing != nil && display.capabilities.controls == .phoneIsDisplay }
+
     /// The pairing code the user saved for a pump whose code doesn't change, to fill in when pairing again.
     public var savedPairingCode: String? { environment.pairingSecrets.savedCode }
 

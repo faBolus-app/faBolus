@@ -177,7 +177,7 @@ public final class AppModel {
             appLog.error("history store unavailable: \(error)")
             historyStore = nil
         }
-        connection = environment.makeConnection()
+        connection = environment.makeConnection(environment.sessionConfiguration.support)
         let sessionStore: any PumpSessionPersisting =
             directory.map { FilePumpSessionStore(url: $0.appendingPathComponent("pump-session.json")) }
             ?? MemoryPumpSessionStore()

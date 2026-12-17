@@ -204,6 +204,13 @@ public actor PumpSession {
     var bolusEndReread: (bolusId: Int, at: Uptime)?
     /// The last PumpStatus bitmask read on this connection, on a pump whose plan reads it.
     var lastPumpStatus: UInt32?
+    /// The malfunction read after a cleared notification isn't asked again before this, after it ended without
+    /// an answer.
+    var malfunctionRereadNotBefore: Uptime?
+    /// The malfunctions standing when their code was last asked for, this connection.
+    var malfunctionCodeAskedFor: Set<Int>?
+    /// When new malfunction bits started waiting for the lists to be read (`readListsForPendingMalfunctions`).
+    var pendingMalfunctionsSince: Uptime?
 
     // Delivery
     var delivery: DeliveryInProgress?
@@ -557,6 +564,14 @@ public actor PumpSession {
         }
         // Any end but an answer, an op-77 or a refusal included, ends a profile read's chain.
         if case .reply = result {} else { profileRequestFailed(job.message) }
+        if job.message is MalfunctionStatusRequest {
+            if case .reply = result {
+                malfunctionRereadNotBefore = nil
+            } else {
+                malfunctionRereadNotBefore = uptime().addingTimeInterval(config.requestDeadline)
+            }
+        }
+        releasePendingMalfunctions(after: job, result: result, now: uptime())
         job.continuation?.resume(returning: result)
         runQueue()
     }
@@ -659,7 +674,8 @@ public actor PumpSession {
         readAfterBasalFlags(message, plan: plan)
         readAfterPumpStatus(message)
         readMalfunctionsAfterAClear()
-        readMalfunctionCode(after: message, plan: plan)
+        readListsForPendingMalfunctions()
+        readMalfunctionCode()
         // t:connect reads TempRate when the home screen shows a temp rate: its percent is shown with it. Only
         // after a mirror: a TempRate the pump refuses would otherwise go again after every other reply.
         if plan.basal == .homeScreenMirror, message is HomeScreenMirrorResponse, basalParts.needsTempPercent,
@@ -894,8 +910,9 @@ public actor PumpSession {
         identity = nil
         bolusEndReread = nil
         lastPumpStatus = nil
-        // The code is read again for a malfunction showing on the next connection.
-        alertLists.highestAam = nil
+        malfunctionCodeAskedFor = nil
+        // `pendingMalfunctionsSince` stays: the wait for the lists keeps its time across a drop, so a real
+        // malfunction held back can't stay hidden while the link is down.
         identityTrusted = false
         connectedAt = nil
         pendingTrial = nil

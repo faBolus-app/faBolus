@@ -323,6 +323,9 @@ extension PumpSession {
         resumeQueue()
         historyTick(now: now)
         ledgerSaveTick(now: now)
+        // Before the link check: a drop takes the list reads a pending malfunction waits for with it, and the
+        // wait mustn't hide a real malfunction while the link is down.
+        releasePendingMalfunctions(now: now)
         guard state.link.isConnected, identity != nil else { return }
         deliveryTick(now: now)
         profileTick(now: now)

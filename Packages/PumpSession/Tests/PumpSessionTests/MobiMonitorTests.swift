@@ -386,7 +386,9 @@ import Testing
         if model == .mobi {
             #expect(real.map(\.id) == [9])
             #expect(real.first?.title == PumpMalfunctionCopy.title)
-            #expect(real.first?.detail.contains("9-0x1234") == true)
+            // The code is shown in the app, never in the text a notification posts.
+            #expect(real.first?.faultCode == "9-0x1234")
+            #expect(real.first?.detail.contains("0x1234") == false)
             #expect(real.first?.detail.contains("Motor") == true)
             #expect(real.first?.detail.contains(PumpMalfunctionCopy.supportPhone) == true)
             #expect(count(rig, HighestAamRequest.self) >= 1)
@@ -394,6 +396,78 @@ import Testing
             #expect(Set(real.map(\.id)) == [2, 9])
             #expect(count(rig, HighestAamRequest.self) == 0)
         }
+    }
+
+    /// A notice lost, or the malfunction read on the wire as an alarm is raised: the malfunction reply brings
+    /// the alarm's twin before the alarm's list is read. The twin never stands, not even for a moment: a new bit
+    /// no list explains waits until every list has been read after it.
+    @Test func aTwinReadBeforeItsAlarmNeverStands() async {
+        let rig = await heldRig(.mobi)
+        rig.pump.alarmBitmap = 1 << 5
+        rig.pump.malfunctionBitmap = 1 << 5
+        // Only the malfunction's notice arrives; the alarm's is lost.
+        rig.transport.qualifyingEvents(.malfunction)
+        await rig.settle()
+        let shownMalfunction = await rig.events.contains {
+            if case .alertsChanged(let alerts) = $0 { return alerts.contains(where: \.isMalfunction) }
+            return false
+        }
+        #expect(!shownMalfunction)
+        #expect(await rig.session.state.alerts?.value.contains { $0.kind == .alarm && $0.id == 5 } == true)
+    }
+
+    /// A malfunction of the pump's own still stands once the lists are read, and stands even when a list can't
+    /// be read: waiting for the lists never hides it for long.
+    @Test func aRealMalfunctionStandsOnceTheListsAreReadOrCantBe() async {
+        let rig = await heldRig(.mobi)
+        rig.pump.malfunctionBitmap = 1 << 9
+        rig.transport.qualifyingEvents(.malfunction)
+        await rig.settle()
+        #expect(await rig.session.state.alerts?.value.contains { $0.isMalfunction && $0.id == 9 } == true)
+
+        let stuck = await heldRig(.mobi)
+        stuck.pump.answers[MessageKey(ReminderStatusRequest.self)] = .error(code: 0, drops: true)
+        stuck.pump.malfunctionBitmap = 1 << 9
+        stuck.transport.qualifyingEvents(.malfunction)
+        await stuck.settle()
+        // A Mobi drops the link after the op-77, taking the other list reads with it: the malfunction stands
+        // within a request deadline whether or not the link is back.
+        await stuck.run(for: 65, step: 1)
+        #expect(await stuck.session.state.alerts?.value.contains { $0.isMalfunction && $0.id == 9 } == true)
+    }
+
+    /// A malfunction held back for the lists stands within a request deadline when the link drops before any
+    /// of them goes out (so no failed read releases it) and doesn't come back: the wait keeps its time across
+    /// the drop.
+    @Test func aPendingMalfunctionStandsWhileTheLinkIsDown() async {
+        let rig = await heldRig(.mobi)
+        await rig.session.holdMalfunctionPending(9)
+        rig.transport.pumpWalksAway()
+        await rig.settle()
+        #expect(await rig.session.state.alerts?.value.contains(where: \.isMalfunction) != true)
+        await rig.run(for: 65, step: 1)
+        #expect(await rig.session.state.link != .connected)
+        #expect(await rig.session.state.alerts?.value.contains { $0.isMalfunction && $0.id == 9 } == true)
+    }
+
+    /// The malfunction read after a cleared notification isn't asked after every reply when the pump refuses
+    /// it: it waits a request deadline after a refusal.
+    @Test func aRefusedMalfunctionReadAfterAClearBacksOff() async {
+        let rig = await heldRig(.mobi)
+        rig.pump.alarmBitmap = 1 << 5
+        rig.transport.qualifyingEvents(.alarm)
+        await rig.settle()
+        rig.pump.answers[MessageKey(MalfunctionStatusRequest.self)] = .error(code: 0, drops: false)
+        let before = count(rig, MalfunctionStatusRequest.self)
+        rig.pump.alarmBitmap = 0
+        rig.transport.qualifyingEvents(.alarm)
+        await rig.settle()
+        // Plenty of other replies meanwhile.
+        for _ in 0..<5 {
+            rig.transport.qualifyingEvents([.iobChange, .battery])
+            await rig.settle()
+        }
+        #expect(count(rig, MalfunctionStatusRequest.self) - before == 1)
     }
 
     // MARK: - Pairing
@@ -451,5 +525,18 @@ import Testing
             PumpSession.linkConfiguration(for: model.support).supportedModels == model.linkConfiguration.supportedModels
         )
         #expect(PumpSession.linkConfiguration(for: .thisBuild).supportedModels == LinkConfiguration().supportedModels)
+    }
+}
+
+extension PumpSession {
+    /// A malfunction bit read and held for the lists, as a malfunction reply no list explains leaves it, with
+    /// no list read sent yet.
+    func holdMalfunctionPending(_ bit: Int) {
+        alertLists.malfunctions = [
+            PumpAlert(id: bit, kind: .alarm, title: "", isDismissable: false, malfunctionCode: bit)
+        ]
+        alertLists.pendingMalfunctions = [bit]
+        alertLists.listsToReadForPending = Set(PumpAlertKind.allCases)
+        pendingMalfunctionsSince = uptime()
     }
 }
