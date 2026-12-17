@@ -633,6 +633,8 @@ final class LiveActivityFlow {
     /// A bolus is going, from any surface.
     private var bolusGoing: Bool {
         if model.bolusBlock == .bolusInProgress { return true }
+        // An extended bolus's later part, which blocks no bolus all now and which a Mobi's bolus state doesn't name.
+        if model.extendedBolusRunning { return true }
         if case .inProgress? = model.display.bolusState?.value { return true }
         return false
     }

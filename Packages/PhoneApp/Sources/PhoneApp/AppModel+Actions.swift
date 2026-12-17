@@ -111,6 +111,10 @@ extension AppModel {
         return result
     }
 
+    /// How long after its outcome became unknown a bolus all now may still be running, as long as the session
+    /// follows one (`PumpSession.Config.deliveryTrackingLimit`); an extended bolus adds its duration.
+    static let unknownMayRunFor: TimeInterval = 30 * 60
+
     /// Never gated (R10).
     public func cancelBolus() async -> CancelResult { await session.cancelBolus() }
 
@@ -181,15 +185,22 @@ extension AppModel {
         bolusBlock = await ledger.block
         let record = await ledger.ledger
         extendedBolusRunning = record.extendedInFlight
-        // Being delivered, or on a pump with no screen of its own unknown and not cleared: it may still run, and
-        // nothing but the app can stop it.
+        // Being delivered, or on a pump with no screen of its own unknown, not cleared and recent enough to still
+        // run by its own times: nothing but the app can stop it. One per bolus ID, the newest.
         let screenless = display.capabilities.unknownOutcome == .pumpRecordsThenClearInApp
-        let cancellable = record.allEntries.compactMap { entry -> CancellableBolus? in
-            guard let bolusId = entry.bolusId,
-                entry.outcome == .accepted || entry.outcome == .delivering
-                    || (screenless && entry.outcome.isUnknown && entry.confirmedOnPumpAt == nil)
-            else { return nil }
-            return CancellableBolus(key: entry.key, bolusId: bolusId, shape: entry.request.shape)
+        var cancellable: [CancellableBolus] = []
+        for entry in record.allEntries.reversed() {
+            guard let bolusId = entry.bolusId, !cancellable.contains(where: { $0.bolusId == bolusId }) else {
+                continue
+            }
+            var mayRun = entry.outcome == .accepted || entry.outcome == .delivering
+            if screenless, case .unknown(let since) = entry.outcome, entry.confirmedOnPumpAt == nil {
+                var runs = Self.unknownMayRunFor
+                if case .extended(_, _, let duration) = entry.request.shape { runs += duration }
+                mayRun = now.timeIntervalSince(since) <= runs
+            }
+            guard mayRun else { continue }
+            cancellable.insert(CancellableBolus(key: entry.key, bolusId: bolusId, shape: entry.request.shape), at: 0)
         }
         if cancellable != cancellableBoluses { cancellableBoluses = cancellable }
         let unreadable = bolusBlock == .ledgerUnreadable

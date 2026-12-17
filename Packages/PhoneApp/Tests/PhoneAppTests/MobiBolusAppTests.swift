@@ -119,6 +119,9 @@ import faBolusCore
         #expect(phone.mock.pump.activeExtended != nil)
         #expect(model.cancellableBoluses.count == 1)
         #expect(model.offersBolusCancel)
+        // Nothing is erased while it runs, the pairing least of all: only the app can stop it.
+        if case .refused = await model.fullReset() {} else { Issue.record("a reset must be refused") }
+        #expect(model.pairing != nil)
         await model.shutdown()
     }
 
