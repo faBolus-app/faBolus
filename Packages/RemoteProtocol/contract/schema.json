@@ -653,7 +653,8 @@
                   "type": "string",
                   "enum": [
                     "bolus",
-                    "dismiss"
+                    "dismiss",
+                    "acknowledge"
                   ]
                 },
                 "maxItems": 32
@@ -1094,6 +1095,9 @@
         "appVersion": {
           "type": "string",
           "maxLength": 64
+        },
+        "userActed": {
+          "type": "boolean"
         }
       }
     },
@@ -1267,7 +1271,8 @@
           "type": "string",
           "enum": [
             "bolus",
-            "dismiss"
+            "dismiss",
+            "acknowledge"
           ]
         }
       }

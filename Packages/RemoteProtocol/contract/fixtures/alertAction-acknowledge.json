@@ -1,0 +1,9 @@
+{
+  "kind": "alertAction",
+  "payload": {
+    "action": "acknowledge",
+    "alertId": "pumpalert-malfunction-9",
+    "requestId": "1793534395-r7-119300"
+  },
+  "version": 2
+}
