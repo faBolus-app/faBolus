@@ -45,7 +45,8 @@ extension PumpSession {
     /// tubing not filled, from a fresh read of the pump's status.
     public func resumeInsulin() async -> ResumeOutcome {
         guard manages(.suspendResume) else { return .sent(.notSent) }
-        guard let status = await freshPumpStatus() else { return .sent(.unconfirmed) }
+        // Without the pump's status nothing is sent: the refusals can't be judged.
+        guard let status = await freshPumpStatus() else { return .sent(.notSent) }
         if !status.isCartridgeInstalled { return .refused(.cartridgeNotInstalled) }
         if !status.isReadyForTherapy { return .refused(.tubingNotFilled) }
         let outcome = await signedWrite(ResumePumpingRequest()) { ($0 as? ResumePumpingResponse)?.status }

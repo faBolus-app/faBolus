@@ -59,6 +59,7 @@ struct InsulinSection: View {
 /// each only with insulin stopped, then the offer to resume.
 struct LoadCartridgeView: View {
     @Bindable var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     @State private var flow: Flow?
     @State private var stopFirst: Flow?
     @State private var offerResume = false
@@ -92,7 +93,8 @@ struct LoadCartridgeView: View {
         .navigationTitle(PumpTherapyCopy.loadCartridge)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { offerResume = model.insulinStopped }
+                // As Tandem's: with insulin stopped, Done offers to resume it; otherwise it leaves.
+                Button("Done") { if model.insulinStopped { offerResume = true } else { dismiss() } }
             }
         }
         .sheet(item: $flow) { which in
@@ -219,7 +221,13 @@ private struct CartridgeStepsView: View {
     private func send(_ write: CartridgeStep, then next: Step) {
         failed = false
         Task {
-            if await model.cartridgeStep(write) { step = next } else { failed = true }
+            guard await model.cartridgeStep(write) else {
+                failed = true
+                return
+            }
+            step = next
+            // The pump may have reported the step's progress before its answer reached this task.
+            follow(model.cartridgeProgress, at: next)
         }
     }
 
