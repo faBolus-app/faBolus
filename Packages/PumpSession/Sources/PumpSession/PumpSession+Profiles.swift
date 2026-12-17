@@ -111,9 +111,13 @@ extension PumpSession {
     /// quiet, as after a profile notice.
     public func writeProfile(_ write: ProfileWrite) async -> ProfileWriteResult {
         let profiles = state.personalProfiles?.value ?? []
-        guard managesProfiles, Self.mayWrite(write, over: profiles), let request = Self.request(for: write) else {
-            return ProfileWriteResult(outcome: .notSent)
-        }
+        // Activating a profile, or changing the active one's basal, changes delivery at once, so, as for a temp
+        // rate, nothing goes while a bolus is under way or being prepared, nor beside another profile write.
+        guard managesProfiles, !profileWriteUnderway, !bolusUnderway, preparingDose == 0,
+            Self.mayWrite(write, over: profiles), let request = Self.request(for: write)
+        else { return ProfileWriteResult(outcome: .notSent) }
+        profileWriteUnderway = true
+        defer { profileWriteUnderway = false }
         var refusal: ProfileWriteRefusal?
         let outcome = await signedWrite(request) { message in
             guard let reply = Self.profileReply(message) else { return nil }
@@ -126,7 +130,7 @@ extension PumpSession {
         }
         guard outcome != .notSent else { return ProfileWriteResult(outcome: .notSent) }
         profileReading.askAfterEdit(now: uptime())
-        await readProfiles()
+        let readWhole = await readProfiles()
         tick()
         var created: PersonalProfile?
         switch write {
@@ -135,7 +139,9 @@ extension PumpSession {
             created = state.personalProfiles?.value.first { !before.contains($0.profileID) && $0.name == name }
         default: break
         }
-        return ProfileWriteResult(outcome: outcome, refusal: refusal, created: created)
+        return ProfileWriteResult(
+            outcome: outcome, refusal: refusal, created: created,
+            after: readWhole ? state.personalProfiles?.value : nil)
     }
 
     /// The screens' own limits, checked again here so no caller sends past them: six profiles, and never the

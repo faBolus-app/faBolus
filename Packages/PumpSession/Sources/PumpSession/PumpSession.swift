@@ -263,6 +263,8 @@ public actor PumpSession {
     var preparingDose = 0
     /// A temp rate start or stop is out, with its read-back: a second one isn't sent until both are in.
     var tempRateWriteUnderway = false
+    /// A profile write is out, with its read of every slot after: a second one isn't sent until both are in.
+    var profileWriteUnderway = false
     /// When the last temp rate write's read-back came in whole (the basal's flags, and the temp rate when they
     /// show one); nil when it didn't. What the app shows from then on is what the pump runs.
     public internal(set) var tempRateReadBackAt: Date?

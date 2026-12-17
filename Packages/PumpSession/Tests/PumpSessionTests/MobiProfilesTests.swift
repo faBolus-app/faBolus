@@ -112,7 +112,9 @@ import Testing
         let rig = await heldRig { $0.profileWriteStatusType = type }
         _ = await read(rig)
         let result = await write(rig, .rename(profileID: 3, slot: 1, name: "Away"))
-        #expect(result == ProfileWriteResult(outcome: .refused, refusal: reason))
+        #expect(result?.outcome == .refused && result?.refusal == reason)
+        // The read after the refusal comes back with the result, unchanged.
+        #expect(result?.after?.last?.name == "Weekend")
         #expect(await profiles(rig).last?.name == "Weekend")
     }
 
@@ -129,6 +131,40 @@ import Testing
         #expect(await write(rig, .delete(profileID: 1, slot: 1))?.outcome == .accepted)
         #expect(rig.pump.arrivals(of: DeleteIDPRequest.self).map(\.cargo) == [[1, 1]])
         #expect(await profiles(rig).map(\.profileID) == [3])
+    }
+
+    /// Nothing is sent while a bolus is followed: activating or editing a profile can change delivery at once.
+    @Test func nothingIsSentWhileABolusIsFollowed() async {
+        let rig = await heldRig { $0.unsupportedReads = [] }
+        _ = await read(rig)
+        let dose = ComposedDose(
+            request: DoseRequest(
+                id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 2, duration: 1800)),
+            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+            usedIncludedStaleGlucose: false, notices: [])
+        guard case .started = await rig.session.deliver(dose) else {
+            Issue.record("the extended bolus must start")
+            return
+        }
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        #expect(await write(rig, .activate(profileID: 3, slot: 1))?.outcome == .notSent)
+        #expect(await write(rig, .rename(profileID: 3, slot: 1, name: "Away"))?.outcome == .notSent)
+        #expect(rig.pump.arrivals(of: SetActiveIDPRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: RenameIDPRequest.self).isEmpty)
+    }
+
+    /// A second write isn't sent while one is out with its read after.
+    @Test func aSecondWriteWhileOneIsOutIsntSent() async {
+        let rig = await heldRig()
+        _ = await read(rig)
+        let session = rig.session
+        let results = await rig.run(upTo: 90) {
+            async let first = session.writeProfile(.rename(profileID: 3, slot: 1, name: "Away"))
+            async let second = session.writeProfile(.rename(profileID: 3, slot: 1, name: "Home"))
+            return await [first.outcome, second.outcome]
+        }
+        #expect(results?.sorted { "\($0)" < "\($1)" } == [.accepted, .notSent])
+        #expect(rig.pump.arrivals(of: RenameIDPRequest.self).count == 1)
     }
 
     /// The active profile is never deleted, and a seventh profile is never asked for.

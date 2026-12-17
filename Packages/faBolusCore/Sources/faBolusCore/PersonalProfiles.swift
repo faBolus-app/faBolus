@@ -185,11 +185,18 @@ public struct ProfileWriteResult: Sendable, Hashable {
     public let refusal: ProfileWriteRefusal?
     /// A profile in the read after the write that wasn't in the read before it, with the name asked for.
     public let created: PersonalProfile?
+    /// Every slot as the read after the write found them; nil when that read didn't come in whole. The words come
+    /// from this, not from the app's copy, which hears of the read a moment later.
+    public let after: [PersonalProfile]?
 
-    public init(outcome: PumpWriteOutcome, refusal: ProfileWriteRefusal? = nil, created: PersonalProfile? = nil) {
+    public init(
+        outcome: PumpWriteOutcome, refusal: ProfileWriteRefusal? = nil, created: PersonalProfile? = nil,
+        after: [PersonalProfile]? = nil
+    ) {
         self.outcome = outcome
         self.refusal = refusal
         self.created = created
+        self.after = after
     }
 }
 
