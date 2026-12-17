@@ -290,6 +290,69 @@ extension AppModel {
     }
 }
 
+// MARK: - Stopping and resuming insulin, and the cartridge
+
+extension AppModel {
+    /// Insulin is stopped and resumed from the phone: a pump with no screen of its own. Never a t:slim.
+    public var managesInsulin: Bool {
+        pairing != nil && display.capabilities.managementActions.contains(.suspendResume)
+    }
+
+    /// The cartridge is changed and filled from the phone: a pump with no screen of its own. Never a t:slim.
+    public var managesCartridge: Bool {
+        pairing != nil && display.capabilities.managementActions.contains(.cartridgeChange)
+    }
+
+    /// The pump reports insulin stopped by the user.
+    public var insulinStopped: Bool { pump.basalDeliveryState?.value.isSuspended == true }
+
+    /// Stops all insulin delivery: a safety stop, never blocked by read-only.
+    public func stopInsulin() async -> String {
+        guard AccessPolicy.evaluate(.suspendInsulin, surface: .phoneUI, context: access).allowed else {
+            return PumpTherapyCopy.notStopped
+        }
+        return await session.suspendInsulin() == .accepted ? PumpTherapyCopy.stopped : PumpTherapyCopy.notStopped
+    }
+
+    /// Resumes insulin, refused first as Tandem's Mobi app refuses it. `afterCartridge` uses the cartridge
+    /// flow's words, which add the BG check.
+    public func resumeInsulin(afterCartridge: Bool = false) async -> (title: String?, message: String) {
+        guard AccessPolicy.evaluate(.resumeInsulin, surface: .phoneUI, context: access).allowed else {
+            return (nil, PumpTherapyCopy.notResumed)
+        }
+        switch await session.resumeInsulin() {
+        case .refused(let refusal): return (refusal.title, refusal.message)
+        case .sent(.accepted): return (nil, afterCartridge ? PumpTherapyCopy.resumedTestBG : PumpTherapyCopy.resumed)
+        case .sent: return (nil, PumpTherapyCopy.notResumed)
+        }
+    }
+
+    /// Therapy is delivering, read fresh: a cartridge step asks to stop it first.
+    public func deliveringTherapy() async -> Bool? { await session.deliveringTherapy() }
+
+    /// One step of the cartridge procedure, through the policy. The pump's reports from here on are collected
+    /// afresh in `cartridgeProgress`.
+    public func cartridgeStep(_ step: CartridgeStep) async -> Bool {
+        guard AccessPolicy.evaluate(.cartridgeAndFill, surface: .phoneUI, context: access).allowed else { return false }
+        cartridgeProgress = []
+        let outcome: PumpWriteOutcome =
+            switch step {
+            case .startChange: await session.startCartridgeChange()
+            case .load: await session.loadCartridge()
+            case .startFillTubing: await session.startFillTubing()
+            case .finishFillTubing: await session.finishFillTubing()
+            case .fillCannula(let units): await session.fillCannula(units: units)
+            }
+        return outcome == .accepted
+    }
+}
+
+/// A step of the cartridge procedure the app sends.
+public enum CartridgeStep: Sendable, Hashable {
+    case startChange, load, startFillTubing, finishFillTubing
+    case fillCannula(units: Double)
+}
+
 // MARK: - Find My Pump
 
 extension AppModel {
