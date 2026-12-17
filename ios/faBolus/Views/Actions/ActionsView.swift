@@ -57,12 +57,13 @@ struct ActionsView: View {
                     .disabled(switching || !model.canSwitchControlIQActivity)
             }
         } footer: {
-            if let activityMessage {
-                Text(activityMessage)
-            } else if model.pump.link == .connected, let closed = model.controlIQActivitiesClosed {
+            if model.pump.link == .connected, let closed = model.controlIQActivitiesClosed {
                 Text(ControlIQActivityCopy.closed(closed))
+            } else if let activityMessage {
+                Text(activityMessage)
             }
         }
+        .onChange(of: model.controlIQActivitiesClosed) { activityMessage = nil }
     }
 
     private func switchBinding(_ activity: ControlIQSwitch) -> Binding<Bool> {

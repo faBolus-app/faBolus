@@ -115,6 +115,11 @@ struct SleepScheduleDetailView: View {
                     next.startMinutes = SleepSchedules.defaultStartMinutes
                     next.endMinutes = SleepSchedules.defaultEndMinutes
                 }
+                // Back off on a slot that was off: the offered times go, so nothing is left to save.
+                if !on, let read, !read.enabled, read.startMinutes == read.endMinutes {
+                    next.startMinutes = read.startMinutes
+                    next.endMinutes = read.endMinutes
+                }
                 edit = next
                 message = nil
             })
@@ -127,8 +132,9 @@ struct SleepScheduleDetailView: View {
         Task {
             let result = await model.saveSleepSchedule(slot: slot, edit)
             message = result.message
-            // Taken: the pump's report shows from here. Not taken: the edit stays to try again.
-            if result.succeeded { self.edit = nil }
+            // Sent (taken, or unanswered): the pump's report shows from here, never what was asked. Refused or
+            // not sent: the edit stays to try again.
+            if result.wasSent { self.edit = nil }
             working = false
         }
     }

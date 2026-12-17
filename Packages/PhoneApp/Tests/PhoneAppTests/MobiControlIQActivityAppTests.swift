@@ -32,6 +32,27 @@ import faBolusCore
         #expect(model.sleepSchedulesSummary == "Schedule 1 on")
     }
 
+    /// Before Control-IQ and the schedules are read, the line says it doesn't know, never "Off".
+    @Test func theSummaryIsUnknownUntilRead() async {
+        let phone = Phone(profile: .mobi())
+        let model = await phone.launch()
+        #expect(model.pump.controlIQ == nil)
+        #expect(model.sleepSchedulesSummary == PumpDisplay.unknown)
+    }
+
+    /// A refused save leaves the edit to retry; a taken one, even if the pump keeps it differently, shows the
+    /// pump's report from then on.
+    @Test func aSentSaveIsMarkedSent() async {
+        let (phone, model) = await connected(.mobi()) { $0.sleepScheduleWriteStatus = 1 }
+        let edit = ControlIQSleepSchedule(enabled: true, days: 0x60, startMinutes: 13 * 60, endMinutes: 15 * 60)
+        var result = ControlIQActivityResult(succeeded: true, message: "")
+        await phone.driving(model) { result = await model.saveSleepSchedule(slot: 1, edit) }
+        #expect(!result.succeeded && !result.wasSent)
+        phone.mock.pump.sleepScheduleWriteStatus = 0
+        await phone.driving(model) { result = await model.saveSleepSchedule(slot: 1, edit) }
+        #expect(result.succeeded && result.wasSent)
+    }
+
     /// Starting Sleep while Exercise runs says what the pump's next read shows: Sleep on, Exercise off.
     @Test func sleepStartsAndTheWordsComeFromTheRead() async {
         let (phone, model) = await connected(.mobi()) { $0.controlIQUserMode = 2 }
