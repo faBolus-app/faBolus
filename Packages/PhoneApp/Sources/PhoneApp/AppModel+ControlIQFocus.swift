@@ -190,14 +190,22 @@ extension AppModel {
     /// as asked posts nothing: the Actions tab and the logbook show it. An overdue stop's notice is held with the
     /// stop instead (`holdOverdueStopNotices`), so it goes once the stop no longer waits.
     private func tell(_ report: ControlIQFocusPlanner.Report) {
-        let title = ControlIQFocusCopy.title(report)
-        let body = ControlIQFocusCopy.body(report)
-        let at = now
+        let identifier =
+            report.kind == .bothAsked ? "controlIQFocus-both" : "controlIQFocus-\(report.activity.rawValue)"
+        // An overdue stop's notice is the one held with the stop (handed to the alerts with the others), so its
+        // report goes to the logbook only.
         var heldWithTheStop = false
         if case .stopOverdue = report.kind { heldWithTheStop = true }
-        if report.isFailure, !heldWithTheStop {
-            let identifier =
-                report.kind == .bothAsked ? "controlIQFocus-both" : "controlIQFocus-\(report.activity.rawValue)"
+        tellControlIQActivity(
+            identifier: identifier, title: ControlIQFocusCopy.title(report), body: ControlIQFocusCopy.body(report),
+            notice: report.isFailure && !heldWithTheStop)
+    }
+
+    /// A logbook entry, and when `notice` a notice too, replacing the last one with the same identifier whether a
+    /// Focus or a Shortcut posted it, so the one showing is the last thing an automation did with that activity.
+    func tellControlIQActivity(identifier: String, title: String, body: String, notice: Bool) {
+        let at = now
+        if notice {
             toAlerts.send { [alerts] in
                 await alerts.controlIQFocusNotice(identifier: identifier, title: title, body: body)
             }

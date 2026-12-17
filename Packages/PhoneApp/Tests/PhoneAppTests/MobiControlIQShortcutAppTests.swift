@@ -1,0 +1,130 @@
+import Alerts
+import Foundation
+import PumpScript
+import TandemMessages
+import Testing
+import faBolusCore
+
+@testable import PhoneApp
+
+/// Exercise and Sleep from a Shortcuts action, through the app: the Actions switch's path and policy, one write or
+/// none, words from the pump's next read, and a notice and a logbook entry for every run. A t:slim gets nothing.
+@MainActor
+@Suite struct MobiControlIQShortcutAppTests {
+    func connected(_ profile: ScriptedPump.Profile, configure: (ScriptedPump) -> Void = { _ in }) async
+        -> (Phone, AppModel)
+    {
+        let phone = Phone(profile: profile)
+        phone.mock.pump.controlIQEnabled = true
+        configure(phone.mock.pump)
+        let model = await phone.launch()
+        _ = await phone.until(model) { model.pump.link == .connected }
+        await phone.run(model, for: 25)
+        _ = await phone.until(model) { model.pump.controlIQ != nil && model.pump.cgmSessionActive != nil }
+        return (phone, model)
+    }
+
+    func notices(_ phone: Phone) async -> [String] {
+        await phone.notifications.added.filter { $0.category == .controlIQFocus }.map(\.title)
+    }
+
+    func run(_ activity: ControlIQSwitch, on: Bool, _ phone: Phone, _ model: AppModel) async
+        -> ControlIQActivityResult
+    {
+        var result = ControlIQActivityResult(succeeded: false, message: "")
+        await phone.driving(model) { result = await model.runControlIQShortcut(activity, on: on) }
+        return result
+    }
+
+    @Test func exerciseStartsAndStops() async {
+        let (phone, model) = await connected(.mobi())
+        #expect(!model.controlIQShortcutWaits)
+        var result = await run(.exercise, on: true, phone, model)
+        #expect(result == ControlIQActivityResult(succeeded: true, message: "Exercise started."))
+        #expect(phone.mock.pump.modesSet == [3])
+        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Exercise on" })
+        #expect(
+            await phone.until(model) {
+                model.logbook.contains {
+                    $0.title == "Control-IQ Exercise on" && $0.detail.hasPrefix("From a Shortcut")
+                }
+            })
+
+        result = await run(.exercise, on: false, phone, model)
+        #expect(result == ControlIQActivityResult(succeeded: true, message: "Exercise stopped."))
+        #expect(phone.mock.pump.modesSet == [3, 4])
+        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Exercise off" })
+        await model.shutdown()
+    }
+
+    /// Sleep already on, by the pump's report: nothing is sent, and the run still says so.
+    @Test func anActivityAlreadyOnIsNotSentAgain() async {
+        let (phone, model) = await connected(.mobi()) { $0.controlIQUserMode = 1 }
+        _ = await phone.until(model) { model.controlIQSwitchIsOn(.sleep) }
+        let result = await run(.sleep, on: true, phone, model)
+        #expect(result.succeeded)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Sleep already on" })
+        await model.shutdown()
+    }
+
+    /// The phone read-only stops it, as it stops a tap; the notice says why.
+    @Test func readOnlyStopsIt() async {
+        let (phone, model) = await connected(.mobi())
+        model.settings.phoneReadOnly = true
+        await phone.settle(model)
+        let result = await run(.sleep, on: true, phone, model)
+        let said = "Nothing was sent: faBolus is read-only on this phone."
+        #expect(result == ControlIQActivityResult(succeeded: false, message: said))
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Sleep not started" })
+        await model.shutdown()
+    }
+
+    /// With Control-IQ off nothing is sent, and nothing is kept to send later, unlike a Focus.
+    @Test func aClosedSwitchSendsNothingNowOrLater() async {
+        let (phone, model) = await connected(.mobi()) { $0.controlIQEnabled = false }
+        let result = await run(.exercise, on: true, phone, model)
+        #expect(result == ControlIQActivityResult(succeeded: false, message: "Nothing was sent: Control-IQ is off."))
+        phone.mock.pump.controlIQEnabled = true
+        await phone.run(model, for: 60)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
+    @Test func aRefusalIsSaid() async {
+        let (phone, model) = await connected(.mobi()) { $0.setModesStatus = 1 }
+        let result = await run(.sleep, on: true, phone, model)
+        #expect(result == ControlIQActivityResult(succeeded: false, message: "Sleep didn't start."))
+        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Sleep not started" })
+        await model.shutdown()
+    }
+
+    /// A Sleep a Shortcut started is the user's: a Focus ending later leaves it on.
+    @Test func aFocusEndingLeavesAShortcutsSleepAlone() async {
+        let (phone, model) = await connected(.mobi())
+        _ = await run(.sleep, on: true, phone, model)
+        var focus = NightFocus.saved(phone.settings)
+        focus.controlIQSleep = true
+        focus.save(phone.settings)
+        await phone.settle(model)
+        await phone.run(model, for: 5)
+        focus.controlIQSleep = false
+        focus.save(phone.settings)
+        await phone.settle(model)
+        await phone.run(model, for: 10)
+        #expect(phone.mock.pump.modesSet == [1])
+        #expect(model.controlIQSwitchIsOn(.sleep))
+        await model.shutdown()
+    }
+
+    @Test func aTslimGetsNothing() async {
+        let (phone, model) = await connected(.tslimX2())
+        let result = await run(.sleep, on: true, phone, model)
+        #expect(result == ControlIQActivityResult(succeeded: false, message: ControlIQShortcutCopy.notOffered))
+        await phone.run(model, for: 5)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        #expect(await notices(phone).isEmpty)
+        await model.shutdown()
+    }
+}
