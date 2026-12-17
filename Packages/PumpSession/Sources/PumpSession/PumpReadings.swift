@@ -584,6 +584,35 @@ enum PumpReadings {
                     highGlucoseMgdl: m.highBGThreshold, siteChangeDays: m.siteChangeDays))
             return [.reminders]
 
+        // The pump's CGM alerts, read only where faBolus sets them. TandemKit decodes too short a reply as zeros,
+        // which would read as alerts turned off.
+        case let m as CGMGlucoseAlertSettingsResponse:
+            guard m.cargo.count >= CGMGlucoseAlertSettingsResponse.props.size else { return [] }
+            state.cgmGlucoseAlerts = observed(
+                PumpCGMGlucoseAlerts(
+                    high: PumpCGMGlucoseAlert(
+                        enabled: m.highGlucoseAlertEnabled != 0, thresholdMgdl: m.highGlucoseAlertThreshold,
+                        repeatMinutes: m.highGlucoseRepeatDuration),
+                    low: PumpCGMGlucoseAlert(
+                        enabled: m.lowGlucoseAlertEnabled != 0, thresholdMgdl: m.lowGlucoseAlertThreshold,
+                        repeatMinutes: m.lowGlucoseRepeatDuration)))
+            return [.cgmGlucoseAlerts]
+
+        case let m as CGMRateAlertSettingsResponse:
+            guard m.cargo.count >= CGMRateAlertSettingsResponse.props.size else { return [] }
+            state.cgmRateAlerts = observed(
+                PumpCGMRateAlerts(
+                    rise: PumpCGMRateAlert(enabled: m.riseRateEnabled != 0, mgdlPerMinute: m.riseRateThreshold),
+                    fall: PumpCGMRateAlert(enabled: m.fallRateEnabled != 0, mgdlPerMinute: m.fallRateThreshold)))
+            return [.cgmRateAlerts]
+
+        case let m as CGMOORAlertSettingsResponse:
+            guard m.cargo.count >= CGMOORAlertSettingsResponse.props.size else { return [] }
+            state.cgmOutOfRangeAlert = observed(
+                PumpCGMOutOfRangeAlert(
+                    enabled: m.sensorTimeoutAlertEnabled != 0, minutes: m.sensorTimeoutAlertThreshold))
+            return [.cgmOutOfRangeAlert]
+
         case let m as ControlIQSleepScheduleResponse:
             guard m.schedules.count == 4 else { return [] }
             state.sleepSchedules = observed(

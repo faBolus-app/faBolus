@@ -513,6 +513,11 @@ public struct PumpState: Sendable, Hashable, Codable {
     public var personalProfiles: Observed<[PersonalProfile]>?
     /// The pump's reminders, read while their screens are open and after each change to one. Display only.
     public var reminders: Observed<PumpReminders>?
+    /// The pump's own CGM alerts (high and low, rise and fall, out of range), each read while its screen is open
+    /// and after each change to it. Display only.
+    public var cgmGlucoseAlerts: Observed<PumpCGMGlucoseAlerts>?
+    public var cgmRateAlerts: Observed<PumpCGMRateAlerts>?
+    public var cgmOutOfRangeAlert: Observed<PumpCGMOutOfRangeAlert>?
 
     /// - Parameter support: the models the build connects to and delivers to. One place gives it to the app
     ///   and the session alike (`PumpSession.support`), so an empty state never disagrees with the session's.
@@ -571,6 +576,9 @@ public struct PumpState: Sendable, Hashable, Codable {
         move(&alertSnooze)
         move(&personalProfiles)
         move(&reminders)
+        move(&cgmGlucoseAlerts)
+        move(&cgmRateAlerts)
+        move(&cgmOutOfRangeAlert)
         // Placed by the pump-clock anchor in the clock before the step, like the last bolus's times.
         if let rate = tempRate?.value, let ends = rate.endsAt {
             tempRate?.value = PumpTempRate(percent: rate.percent, endsAt: ends.addingTimeInterval(seconds))
@@ -594,6 +602,7 @@ public struct PumpState: Sendable, Hashable, Codable {
         case insulinLowThresholdUnits, insulinPlus, cgmSession, pumpSettings, sleepSchedules, profile
         case features, cartridgeGauge, tempRate, pumpTime, maxBolusUnits, alertSnooze, cgmSessionRunning
         case personalProfiles, reminders
+        case cgmGlucoseAlerts, cgmRateAlerts, cgmOutOfRangeAlert
     }
 
     /// What the app does with this pump: its model (from the pairing) at the API version it reported, with
