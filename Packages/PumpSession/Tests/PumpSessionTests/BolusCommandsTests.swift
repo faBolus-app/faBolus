@@ -90,13 +90,64 @@ import Testing
         #expect(throws: BolusCommands.Refusal.carbsOutOfRange) { try make(1, bolusId: 1, carbs: 1500) }
         #expect(throws: BolusCommands.Refusal.invalidAmount) { try make(.nan, bolusId: 1) }
         #expect(throws: BolusCommands.Refusal.invalidAmount) { try make(0, bolusId: 1) }
-        let extended = ComposedDose(
+        // An extended bolus is built (the session's capability gate keeps it off a t:slim), but not one whose
+        // later part or duration the pump can't be told.
+        for (later, duration) in [(1.0, 0.0), (0, 3600), (1, 3600.5), (.nan, 3600)] {
+            #expect(throws: BolusCommands.Refusal.invalidExtended) {
+                try BolusCommands.make(extendedDose(now: 1, later: later, duration: duration), bolusId: 1, uptime: 0)
+            }
+        }
+    }
+
+    /// Tandem's Mobi app's extended bolus: the now part is the total volume, the later part the extended
+    /// volume over its duration in seconds, with the extended bit. With no carbs, type bits 12 and no food or
+    /// correction volume, as both captured extended boluses carry.
+    @Test func anExtendedBolusIsBuiltAsTandemsMobiAppBuildsIt() throws {
+        // The 2024-03-28 capture's cargo, from its frames (pumpX2 `testInitiateBolusRequest_Mobi_Extended`).
+        let captured = hex(
+            "fa000000" + "f501" + "0000" + "0c" + "00000000" + "00000000" + "0000" + "aa00" + "fa0a0000" + "fa000000"
+                + "201c0000" + "00000000")
+        let halfNow = try BolusCommands.make(
+            extendedDose(now: 0.25, later: 0.25, duration: 7200, bg: 170, iob: 2.81), bolusId: 501, uptime: 0)
+        #expect(halfNow.initiate.cargo == captured)
+        #expect(halfNow.initiate.totalVolume == 250)
+        #expect(halfNow.initiate.extendedVolume == 250)
+        #expect(halfNow.initiate.extendedSeconds == 7200)
+        #expect(halfNow.initiate.bolusTypeBitmask == 12)
+        #expect(halfNow.initiate.foodVolume == 0 && halfNow.initiate.correctionVolume == 0)
+
+        let allLater = try BolusCommands.make(extendedDose(now: 0, later: 2, duration: 28800), bolusId: 248, uptime: 0)
+        #expect(allLater.initiate.totalVolume == 0)
+        #expect(allLater.initiate.extendedVolume == 2000)
+        #expect(allLater.initiate.extendedSeconds == 28800)
+        #expect(allLater.initiate.bolusTypeBitmask == 12)
+
+        // With carbs, the food and the correction split the whole dose, now and later together.
+        let carbs = try BolusCommands.make(
+            extendedDose(now: 1.5, later: 1, duration: 3600, carbs: 30, carbUnits: 2), bolusId: 7, uptime: 0)
+        #expect(carbs.initiate.bolusTypeBitmask == 1 | 2 | 4)
+        #expect(carbs.initiate.foodVolume == 2000)
+        #expect(carbs.initiate.correctionVolume == 500)
+        #expect(carbs.initiate.totalVolume == 1500)
+        #expect(carbs.initiate.extendedVolume == 1000)
+    }
+
+    private func extendedDose(
+        now: Double, later: Double, duration: TimeInterval, carbs: Double? = nil, carbUnits: Double? = nil,
+        bg: Int? = nil, iob: Double? = nil
+    ) -> ComposedDose {
+        ComposedDose(
             request: DoseRequest(
-                id: "x", origin: .phone, shape: .extended(nowUnits: 1, laterUnits: 1, duration: 3600)),
-            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+                id: "x", origin: .phone, shape: .extended(nowUnits: now, laterUnits: later, duration: duration),
+                carbsGrams: carbs, bgMgdl: bg),
+            calculatorIOBUnits: iob, correctionGlucoseMgdl: bg, calculatorCarbUnits: carbUnits,
             usedIncludedStaleGlucose: false, notices: [])
-        #expect(throws: BolusCommands.Refusal.extendedNotSupported) {
-            try BolusCommands.make(extended, bolusId: 1, uptime: 0)
+    }
+
+    private func hex(_ s: String) -> [UInt8] {
+        stride(from: 0, to: s.count, by: 2).map {
+            let i = s.index(s.startIndex, offsetBy: $0)
+            return UInt8(s[i..<s.index(i, offsetBy: 2)], radix: 16)!
         }
     }
 }

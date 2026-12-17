@@ -446,6 +446,61 @@ public final class ScriptedPump {
     /// Boluses a Mobi dropped on a cancel during `requesting`: it keeps no record of them.
     public internal(set) var cancelledWhileRequesting: [Bolus] = []
 
+    /// An extended bolus's later part. Tandem's Mobi app has delivered and cancelled one on record, but how
+    /// the pump runs it isn't: here it starts when the now part's full time is up (with no now part, after
+    /// the pending phase), delivers evenly over its duration, is reported by ExtendedBolusStatus as status 1
+    /// from acceptance to its end, and a cancel naming the bolus stops both parts. All of it is a guess
+    /// (docs/UNVERIFIED-GUESSES.md), so a test that depends on it tests a guess.
+    public struct ExtendedPart: Sendable, Equatable {
+        public let id: Int
+        public let requestedMilliunits: UInt32
+        public let durationSeconds: UInt32
+        public let acceptedAt: LinkTime
+        public let startsAt: LinkTime
+        public var stop: Stop?
+        public var ended: Stop?
+        public var endsAt: LinkTime { startsAt + Double(durationSeconds) }
+    }
+    public internal(set) var activeExtended: ExtendedPart?
+    public private(set) var completedExtended: [ExtendedPart] = []
+
+    /// The units of `part` delivered by `time` (now), evenly over its duration.
+    public func deliveredMilliunits(_ part: ExtendedPart, at time: LinkTime? = nil) -> UInt32 {
+        let t = min(time ?? clock.now, part.stop?.at ?? .infinity, part.endsAt)
+        guard t > part.startsAt, part.durationSeconds > 0 else { return 0 }
+        if t >= part.endsAt { return part.requestedMilliunits }
+        let share = (t - part.startsAt) / Double(part.durationSeconds)
+        return min(part.requestedMilliunits, UInt32((Double(part.requestedMilliunits) * share).rounded(.down)))
+    }
+
+    /// Ends the later part once its time is up or it was stopped.
+    func settleExtended() {
+        guard var part = activeExtended else { return }
+        let end = min(part.stop?.at ?? part.endsAt, part.endsAt)
+        guard clock.now >= end else { return }
+        part.ended = Stop(
+            at: end,
+            completionStatus: end < part.endsAt
+                ? (part.stop?.completionStatus ?? CompletionStatus.cancelled) : CompletionStatus.delivered)
+        activeExtended = nil
+        completedExtended.append(part)
+        notice(.bolusChange)
+    }
+
+    /// Accepts an extended bolus's later part, with its now part (if any) already accepted.
+    func acceptExtended(id: Int, milliunits: UInt32, seconds: UInt32, nowMilliunits: UInt32) {
+        let starts =
+            activeBolus.map { $0.deliversFrom + Double(nowMilliunits) / deliveryRate(milliunits: nowMilliunits) }
+            ?? clock.now + pendingSeconds
+        activeExtended = ExtendedPart(
+            id: id, requestedMilliunits: milliunits, durationSeconds: seconds, acceptedAt: clock.now, startsAt: starts)
+        if raisesNotices {
+            let end = starts + Double(seconds)
+            _ = clock.schedule(after: end - clock.now) { [weak self] in self?.settleExtended() }
+        }
+        notice(.bolusChange)
+    }
+
     // MARK: History
 
     public var firstSequence: UInt32 = 1000
@@ -982,6 +1037,7 @@ public final class ScriptedTransport: LinkTransport {
     /// What the pump does with a request, and the reply it makes. Nil when it has no reply for it.
     private func respond(_ c: Characteristic, _ opCode: UInt8, _ cargo: [UInt8]) -> (any ResponseMessage)? {
         pump.settleBolus()
+        pump.settleExtended()
         switch (c, opCode) {
         // A 6-digit pump doesn't answer the legacy pairing (unconfirmed: it may answer differently).
         case (.authorization, _) where pump.jpakeCode != nil:
@@ -1203,7 +1259,34 @@ public final class ScriptedTransport: LinkTransport {
                     v.replaceSubrange(45..<49, with: le32(.max))
                 }
             }
+            if pump.isMobi, let x = pump.completedExtended.last, let ended = x.ended {
+                // The extended half, laid out as the standard one (pumpX2's field order), finished (4): not on
+                // record from a Mobi.
+                v[0] |= 4
+                v[25] = 4
+                v.replaceSubrange(26..<28, with: le16(x.id))
+                v.replaceSubrange(30..<34, with: le32(pump.wallClockAtStart &+ UInt32(ended.at)))
+                v.replaceSubrange(34..<38, with: le32(pump.deliveredMilliunits(x)))
+                v[38] = ended.completionStatus == ScriptedPump.CompletionStatus.delivered ? 3 : 0
+                v[39] = 8
+                v[40] = 4
+                v.replaceSubrange(41..<45, with: le32(x.requestedMilliunits))
+                v.replaceSubrange(45..<49, with: le32(pump.uptimeAtStart &+ UInt32(ended.at)))
+                v.replaceSubrange(49..<53, with: le32(x.durationSeconds))
+            }
             return LastBolusStatusV3Response(cargo: v)
+        case (.currentStatus, ExtendedBolusStatusRequest.props.opCode):
+            // pumpX2's layout: status, the bolus ID, its time, the later part and its duration, the source.
+            var v = [UInt8](repeating: 0, count: 18)
+            if let x = pump.activeExtended {
+                v[0] = 1
+                v.replaceSubrange(1..<3, with: le16(x.id))
+                v.replaceSubrange(5..<9, with: le32(pump.wallClockAtStart &+ UInt32(x.acceptedAt)))
+                v.replaceSubrange(9..<13, with: le32(x.requestedMilliunits))
+                v.replaceSubrange(13..<17, with: le32(x.durationSeconds))
+                v[17] = 8
+            }
+            return ExtendedBolusStatusResponse(cargo: v)
         case (.currentStatus, HistoryLogStatusRequest.props.opCode):
             let count = UInt32(pump.historyRecords.count)
             return HistoryLogStatusResponse(
@@ -1241,19 +1324,37 @@ public final class ScriptedTransport: LinkTransport {
         case (.control, InitiateBolusRequest.props.opCode):
             let total = readU32(cargo, 0)
             let id = readU16(cargo, 4)
-            guard pump.grantedPermission == id, pump.activeBolus == nil else {
+            let extended = readU32(cargo, 25)
+            guard pump.grantedPermission == id, pump.activeBolus == nil, extended == 0 || pump.activeExtended == nil
+            else {
                 return InitiateBolusResponse(cargo: [1] + le16(id) + [0, 0, 1])
             }
             pump.grantedPermission = nil
-            pump.acceptBolus(
-                ScriptedPump.Bolus(
-                    id: id, requestedMilliunits: total, startedAt: clock.now,
-                    deliversFrom: clock.now + pump.pendingSeconds, source: 8, carbs: readU16(cargo, 17),
-                    bg: readU16(cargo, 19), typeBitmask: Int(cargo[8]), foodMilliunits: readU32(cargo, 9),
-                    correctionMilliunits: readU32(cargo, 13), iobMilliunits: readU32(cargo, 21)))
+            if total > 0 {
+                pump.acceptBolus(
+                    ScriptedPump.Bolus(
+                        id: id, requestedMilliunits: total, startedAt: clock.now,
+                        deliversFrom: clock.now + pump.pendingSeconds, source: 8, carbs: readU16(cargo, 17),
+                        bg: readU16(cargo, 19), typeBitmask: Int(cargo[8]), foodMilliunits: readU32(cargo, 9),
+                        correctionMilliunits: readU32(cargo, 13), iobMilliunits: readU32(cargo, 21)))
+            }
+            if extended > 0 {
+                pump.acceptExtended(id: id, milliunits: extended, seconds: readU32(cargo, 29), nowMilliunits: total)
+            }
             return InitiateBolusResponse(cargo: [0] + le16(id) + [0, 0, 0])
         case (.control, CancelBolusRequest.props.opCode):
             let id = readU16(cargo, 0)
+            if var x = pump.activeExtended, x.id == id {
+                x.stop = ScriptedPump.Stop(at: clock.now, completionStatus: ScriptedPump.CompletionStatus.cancelled)
+                pump.activeExtended = x
+                if var b = pump.activeBolus, b.id == id {
+                    b.stop = x.stop
+                    pump.activeBolus = b
+                    pump.settleBolus()
+                }
+                pump.settleExtended()
+                return CancelBolusResponse(cargo: [0] + le16(id) + [0, 0])
+            }
             guard var b = pump.activeBolus, b.id == id else {
                 return CancelBolusResponse(cargo: [1] + le16(id) + [2, 0])
             }

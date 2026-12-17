@@ -309,6 +309,19 @@ public struct RemoteBolusLedger: Sendable, Codable {
 
     public static let absentFromHistoryReason = "Pump history shows this bolus was never delivered."
 
+    /// The pump identified by `pumpKey` shows in its own status records that this unknown bolus never
+    /// started: none is running, and its last bolus comes before this one on its bolus-id counter. The same
+    /// guards as `markAbsentFromHistory`: only the pump that assigned the ID can say so.
+    @discardableResult
+    public mutating func markNeverStarted(_ key: Key, pumpKey: String, now: Date = Date()) -> Bool {
+        guard let entry = entries[key], entry.outcome.isUnknown,
+            Self.comparePumpKey(entry.pumpKey, to: pumpKey) == .matches
+        else { return false }
+        return move(key, to: .failed(reason: Self.neverStartedReason), now: now)
+    }
+
+    public static let neverStartedReason = "The pump shows this bolus never started, so nothing was delivered."
+
     /// The user checked the pump and confirms an unknown outcome there. New boluses are no longer
     /// blocked by it. It stays `unknown`, and history can still settle it.
     @discardableResult

@@ -114,6 +114,10 @@ struct DashboardBanners: View {
     /// The unknown outcomes on record when "I checked the pump" was tapped: only these are confirmed.
     @State private var shownOutcomes: [RemoteBolusLedger.Key] = []
     @State private var confirmingUnreadable = false
+    /// On a pump with no screen: the review of the unknown outcomes beside a fresh read of the pump.
+    @State private var outcomeReview: UnknownOutcomeReview?
+    /// Why a review couldn't be shown or cleared, for its alert.
+    @State private var reviewProblem: String?
 
     /// - Parameter cancelMessage: what the cancel line says at first (the snapshot of a cancel waiting).
     init(model: AppModel, cancelMessage: String? = nil) {
@@ -162,7 +166,24 @@ struct DashboardBanners: View {
                         }
                         .buttonStyle(.bordered)
                     }
-                    if banner == .unknownBolusOutcome {
+                    if banner == .unknownBolusOutcome,
+                        model.display.capabilities.unknownOutcome == .pumpRecordsThenClearInApp
+                    {
+                        // A pump with no screen can't be checked: the outcome is cleared here, beside the
+                        // pump's last bolus and IOB read just now.
+                        Button(model.pumpWording.checkedThePump) {
+                            Task {
+                                if let review = await model.reviewUnknownOutcomes() {
+                                    outcomeReview = review
+                                } else if await model.unresolvedOutcomes().isEmpty {
+                                    await model.confirmUnknownOutcomesOnPump([])
+                                } else {
+                                    reviewProblem = Self.couldNotRead
+                                }
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    } else if banner == .unknownBolusOutcome {
                         Button(model.pumpWording.checkedThePump) {
                             Task {
                                 shownOutcomes = await model.unresolvedOutcomes().map(\.key)
@@ -217,6 +238,24 @@ struct DashboardBanners: View {
         }
         .padding(.horizontal)
         .sheet(isPresented: $showPairing) { PairingSheet(model: model) { showPairing = false } }
+        .sheet(item: $outcomeReview) { review in
+            UnknownOutcomeReviewSheet(review: review, wording: model.pumpWording) {
+                Task {
+                    let cleared = await model.clearUnknownOutcomesInApp(review)
+                    outcomeReview = nil
+                    if !cleared { reviewProblem = Self.readTooOld }
+                }
+            } onCancel: {
+                outcomeReview = nil
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .alert(
+            reviewProblem ?? "",
+            isPresented: Binding(get: { reviewProblem != nil }, set: { if !$0 { reviewProblem = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        }
         .confirmationDialog(
             model.pumpWording.checkedThisBolusQuestion, isPresented: $confirmingOnPump,
             titleVisibility: .visible
@@ -243,6 +282,10 @@ struct DashboardBanners: View {
                     + "Confirming starts a new record and lets you bolus again.")
         }
     }
+
+    static let couldNotRead =
+        "faBolus couldn't read the pump's last bolus just now. Keep the phone near the pump and try again."
+    static let readTooOld = "The pump's reading is no longer fresh. Review the last bolus again."
 
     private var bolusInProgress: Bool {
         if case .inProgress = model.display.bolusState?.value { return true }
@@ -303,5 +346,57 @@ struct BolusBannerView: View {
         .padding().frame(maxWidth: .infinity)
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// An unknown outcome beside the pump's own record, read just now, for a pump with no screen: what faBolus
+/// sent, the pump's last bolus and its IOB. Clearing lets the user bolus again; the outcome stays unknown.
+struct UnknownOutcomeReviewSheet: View {
+    let review: UnknownOutcomeReview
+    let wording: PumpWording
+    let onClear: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let explanation = wording.clearInAppExplanation {
+                    Section { Text(explanation).font(.subheadline) }
+                }
+                Section("Sent by faBolus, outcome unknown") {
+                    ForEach(review.outcomes, id: \.key) { entry in
+                        LabeledContent(formatUnits(entry.request.totalUnits)) {
+                            Text(Self.sentAt(entry), style: .time)
+                        }
+                    }
+                }
+                Section("The pump, read just now") {
+                    if let last = review.pump.lastBolus {
+                        LabeledContent("Last bolus") {
+                            Text(
+                                "\(formatUnits(last.deliveredUnits ?? 0)) of \(formatUnits(last.programmedUnits)), "
+                                    + "\(last.startDate.formatted(date: .omitted, time: .shortened))")
+                        }
+                    } else {
+                        LabeledContent("Last bolus", value: "None finished")
+                    }
+                    LabeledContent("Active insulin", value: formatUnits(review.pump.insulinOnBoardUnits))
+                }
+                Section {
+                    Button(wording.yesCheckedThePump, role: .destructive, action: onClear)
+                }
+            }
+            .navigationTitle("Unknown bolus")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Not now", action: onCancel) }
+            }
+        }
+    }
+
+    /// When the outcome became unknown, which is when faBolus last heard of the bolus.
+    private static func sentAt(_ entry: RemoteBolusLedger.Entry) -> Date {
+        if case .unknown(let since) = entry.outcome { return since }
+        return entry.updatedAt
     }
 }

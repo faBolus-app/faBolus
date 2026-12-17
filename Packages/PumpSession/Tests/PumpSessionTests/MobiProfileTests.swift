@@ -125,9 +125,9 @@ private func isRefused(_ outcome: BolusOutcome) -> Bool {
     }
 
     /// A cancel while the pump still answers `requesting` is taken, and the pump keeps no record of the
-    /// bolus: LastBolusStatus names the one before. This build can't settle that from the pump yet, so the
-    /// outcome stays unknown (never delivered or failed) for history or the user to settle.
-    @Test func aCancelWhileRequestingLeavesNoRecordAndTheOutcomeUnknown() async throws {
+    /// bolus: LastBolusStatus names the one before. With nothing running, that record's bolus coming before
+    /// this one on the pump's counter settles it as never started.
+    @Test func aCancelWhileRequestingLeavesNoRecordAndIsSettledAsNeverStarted() async throws {
         let rig = Rig(model: .mobi)
         await rig.startHeld()
         let earlier = RemoteBolusLedger.Key(peerId: "phone", requestId: "earlier")
@@ -144,8 +144,8 @@ private func isRefused(_ outcome: BolusOutcome) -> Bool {
         #expect(rig.pump.completed.last == previous)
         #expect(rig.pump.activeBolus == nil)
         await rig.run(for: 10)
-        let outcome = await rig.session.ledger.ledger.outcome(key)
-        #expect(outcome?.isUnknown == true)
+        #expect(
+            await rig.session.ledger.ledger.outcome(key) == .failed(reason: RemoteBolusLedger.neverStartedReason))
     }
 
     /// A wrong code: the Mobi drops the link at key confirmation, twice, and the pairing stops as dropped.

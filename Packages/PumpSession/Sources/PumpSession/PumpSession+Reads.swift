@@ -344,6 +344,26 @@ extension PumpSession {
         return true
     }
 
+    /// Reads the pump's last bolus and IOB now, for the user to compare with an unknown outcome before they
+    /// clear its block on a pump with no screen. `nil` unless both answered on this connection, so a review
+    /// never shows an older reading as just read.
+    public func readForUnknownOutcomeReview() async -> PumpRecordsReview? {
+        guard state.link.isConnected, identityTrusted, connectionCapabilities?.lastBolusForm == .c else { return nil }
+        let asked = clock()
+        guard case .reply(let lastReply) = await exchange(LastBolusStatusV3Request(), priority: .user),
+            let last = lastReply.message as? LastBolusStatusV3Response,
+            last.cargo.count >= LastBolusStatusV3Response.props.size,
+            case .reply = await exchange(ControlIQIOBRequest(), priority: .user),
+            let iob = state.insulinOnBoard, iob.receivedAt >= asked, iob.value.isFinite
+        else { return nil }
+        // The record's bolus as the readings took it, when this reply was a finished one; none otherwise (the
+        // pump has no finished bolus to show).
+        let lastBolus =
+            last.standardBolusStatus == .finished
+            ? state.lastBolus.flatMap { $0.receivedAt >= asked ? $0.value : nil } : nil
+        return PumpRecordsReview(lastBolus: lastBolus, insulinOnBoardUnits: iob.value, readAt: clock())
+    }
+
     /// Reads the pump's CGM glucose now, ahead of the routine schedule.
     public func refreshGlucose() async {
         guard state.link.isConnected else { return }
@@ -364,7 +384,9 @@ extension PumpSession {
     // MARK: - The tick
 
     var tickInterval: TimeInterval {
-        tracked != nil || page != nil || delivery != nil ? config.busyTick : config.idleTick
+        // An extended bolus's later part, polled every half minute for up to hours, doesn't need the busy pace.
+        let following = tracked.map { $0.extended?.laterOnly != true } ?? false
+        return following || page != nil || delivery != nil ? config.busyTick : config.idleTick
     }
 
     /// Does whatever has come due by the clock: routine reads, a delivering bolus's status, a history page

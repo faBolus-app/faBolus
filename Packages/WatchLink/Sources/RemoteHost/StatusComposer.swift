@@ -57,6 +57,9 @@ public enum StatusComposer {
         case .checkBG: return .checkBG
         case .autoFillOff: return .autoFillOff
         case .cgmStateNotRead: return .notRead
+        // A pump that never reports its CGM's state: carbs only, every time, as for auto-fill off. The
+        // protocol has no token of its own for it yet; a remote doesn't bolus such a pump meanwhile.
+        case .cgmStateNotReported: return .autoFillOff
         }
     }
 
@@ -226,7 +229,10 @@ public enum StatusComposer {
             case .noCartridge: return .cartridgeNotReady
             case .accessDenied(.remotesReadOnly), .accessDenied(.phoneReadOnly): return .readOnly
             case .accessDenied(.remoteBolusDisabled): return .watchBolusOff
-            case .accessDenied(.capabilityUnavailable), .belowMinimum, .aboveMax: return .pumpCannotBolus
+            // A pump that takes no bolus from a remote yet says so with the refusal's own words; the token is
+            // the nearest the protocol has.
+            case .accessDenied(.capabilityUnavailable), .accessDenied(.remoteBolusNotOffered), .belowMinimum, .aboveMax:
+                return .pumpCannotBolus
             }
         case .blocked(let block):
             switch block {

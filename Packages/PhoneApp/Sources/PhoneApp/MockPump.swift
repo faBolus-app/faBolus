@@ -33,8 +33,12 @@ public final class MockPump {
 
     /// What a session over the mock connects to: this build's for a t:slim, a Mobi as well for the Mobi.
     public var support: PumpSupport {
-        pump.isMobi ? PumpSupport(connects: [.tslimX2, .mobi], delivers: [.tslimX2]) : .thisBuild
+        guard pump.isMobi else { return .thisBuild }
+        return PumpSupport(connects: [.tslimX2, .mobi], delivers: deliversToMobi ? [.tslimX2, .mobi] : [.tslimX2])
     }
+    /// The session over the mock may deliver to the Mobi: for the tests of a Mobi's bolus flow only. Set before
+    /// the environment is made.
+    public var deliversToMobi = false
 
     public init(origin: Date = Date(), profile: ScriptedPump.Profile = .tslimX2()) {
         clock = ScriptClock(origin: origin)

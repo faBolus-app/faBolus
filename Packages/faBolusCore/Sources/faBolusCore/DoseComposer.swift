@@ -320,9 +320,11 @@ public enum DoseRefusal: Sendable, Equatable {
     case recentlyDelivered
     /// A remote request that names the phone's own surface or peer.
     case notARemote
-    /// A remote request named neither units nor carbs, or asked for an extended bolus, which no model
-    /// offers.
+    /// A remote request named neither units nor carbs, or asked for an extended bolus, which a remote
+    /// can't.
     case noDoseSpecified
+    /// An extended bolus the pump doesn't take, or whose split or duration it doesn't.
+    case extendedBolus(ExtendedBolus.Refusal)
     /// An amount, carb count or estimate that isn't a usable number.
     case invalidAmount
     /// A remote request ID already recorded for a different dose.
@@ -377,6 +379,7 @@ public enum DoseRefusal: Sendable, Equatable {
             return "A matching bolus was just delivered — if you meant to dose again, wait a moment and resend."
         case .notARemote: return "This request didn't come from a paired remote."
         case .noDoseSpecified: return "No dose this pump can take was specified."
+        case .extendedBolus(let refusal): return Self.extendedMessage(refusal)
         case .invalidAmount: return "That amount isn't a number the pump can take."
         case .requestIdReused: return "This request doesn't match the one already received — send it again."
         case .missingEstimate: return "Missing dose estimate — reopen the remote and try again."
@@ -410,6 +413,20 @@ public enum DoseRefusal: Sendable, Equatable {
     }
 }
 
+extension DoseRefusal {
+    static func extendedMessage(_ refusal: ExtendedBolus.Refusal) -> String {
+        switch refusal {
+        case .notOffered: return "This pump doesn't take an extended bolus."
+        case .tooLittleFood: return "There's too little food insulin to extend. Deliver it all now."
+        case .nowShareNotAllowed: return "That split can't be delivered. Choose another share now."
+        case .durationOutOfRange(let range?):
+            let f = formatDuration
+            return "Choose a duration from \(f(range.lowerBound)) to \(f(range.upperBound))."
+        case .durationOutOfRange(nil): return "No duration fits this split. Choose another share now."
+        }
+    }
+}
+
 extension DoseComposer {
     /// The checks that come before any dose is sized: access from `surface`, the pump link, the ledger
     /// and the cartridge.
@@ -427,6 +444,10 @@ extension DoseComposer {
         // The model the pump itself was identified as must take a dose too, whatever capabilities the
         // caller put in the access context.
         if access.allowed && !pump.capabilities.canDeliverBolus { access = .deny(.capabilityUnavailable) }
+        // And a remote only where that pump takes a remote's bolus.
+        if access.allowed && surface.isRemote && !pump.capabilities.offersRemoteBolus {
+            access = .deny(.remoteBolusNotOffered)
+        }
         if let reason = BolusGate.availability(
             reachable: true, linked: pump.link.isConnected, bolusInFlight: bolusBlock == .bolusInProgress,
             cartridgeReady: pump.cartridgeReadiness != .notReady, access: access)

@@ -454,6 +454,7 @@ public final class BolusFlow {
         }
         attempt = entry
         attemptAutoChoice = correctionAnswer == nil ? correction : nil
+        chosenFrom = nil
         await compose()
     }
 
@@ -527,6 +528,38 @@ public final class BolusFlow {
         }
     }
 
+    // MARK: Extended bolus
+
+    /// The extended bolus the review may offer for the dose it shows, or `nil` when none is (a t:slim, or too
+    /// little food insulin to spread).
+    public var extendedOffer: ExtendedOffer? {
+        guard case .review(let dose) = phase else { return nil }
+        // Offered for the dose all now: once extended, the offer is the one it was chosen from.
+        if case .extended = dose.request.shape, let offer = chosenFrom { return offer }
+        return model.extendedOffer(for: dose)
+    }
+    /// The offer an extended choice was made from, kept while the review shows the extended dose.
+    private var chosenFrom: ExtendedOffer?
+
+    /// The extended choice of the dose under review, or `nil` for all now.
+    public var extendedChoice: ExtendedBolus.Choice? { attempt?.extended }
+
+    /// Deliver pressed with `extended` chosen on the review (`nil`: all now). A choice other than the
+    /// reviewed dose's is composed from fresh pump reads first and shown for review again, so an extended
+    /// bolus is confirmed twice, as Tandem's Mobi app confirms it, and what goes is exactly what was shown.
+    public func deliver(extended choice: ExtendedBolus.Choice?) async {
+        guard case .review = phase, var entry = attempt else { return }
+        guard entry.extended != choice else {
+            await deliver()
+            return
+        }
+        if choice != nil, chosenFrom == nil { chosenFrom = extendedOffer }
+        if choice == nil { chosenFrom = nil }
+        entry.extended = choice
+        attempt = entry
+        await compose()
+    }
+
     /// The user's answer to the prompt showing; composed again with it.
     public func answer(_ answer: Answer) async {
         guard take(answer) else { return }
@@ -596,6 +629,7 @@ public final class BolusFlow {
             case .notStarted: nil
             }
         attempt = nil
+        chosenFrom = nil
         switch outcome {
         case .refused?, .failed?, nil: break
         case .requested?, .accepted?, .delivering?, .delivered?, .stopped?, .unknown?: reset()
@@ -623,7 +657,9 @@ public final class BolusFlow {
     /// The same units, correcting from the same glucose, with the same kinds of notice.
     static func sameDose(_ a: ComposedDose, _ b: ComposedDose) -> Bool {
         func kinds(_ d: ComposedDose) -> [Int] { d.notices.map(rank).sorted() }
-        return a.units == b.units && a.correctionGlucoseMgdl == b.correctionGlucoseMgdl && kinds(a) == kinds(b)
+        // The shape too: an extended split that moved (the food's share changed) isn't the dose reviewed.
+        return a.request.shape == b.request.shape && a.units == b.units
+            && a.correctionGlucoseMgdl == b.correctionGlucoseMgdl && kinds(a) == kinds(b)
     }
 
     /// The glucose the attempt's dose was computed from on the screen, if any.
@@ -640,6 +676,7 @@ public final class BolusFlow {
     public func cancel() {
         attempt = nil
         attemptAutoChoice = nil
+        chosenFrom = nil
         phase = .editing
     }
 
@@ -739,6 +776,8 @@ public final class BolusFlow {
         case .checkBG: return "The CGM says to check your BG: its reading may not be accurate."
         case .autoFillOff: return "The pump doesn't allow its CGM reading in the bolus calculator right now."
         case .cgmStateNotRead: return "The pump's CGM state couldn't be read for this dose."
+        case .cgmStateNotReported:
+            return "This pump doesn't report its CGM's state, so faBolus doesn't correct from its reading."
         case .sensorState(let state): return "The pump shows \(cgmStateName(state)) instead of a CGM reading."
         }
     }
@@ -754,6 +793,7 @@ public final class BolusFlow {
         case .autoFillOff: return "Pump won't use its CGM in the calculator: \(only)"
         case .sensorState(let state): return "Pump shows \(cgmStateName(state)): \(only)"
         case .cgmStateNotRead: return nil
+        case .cgmStateNotReported: return "Pump doesn't report its CGM's state: \(only). Type a BG to correct."
         }
     }
 

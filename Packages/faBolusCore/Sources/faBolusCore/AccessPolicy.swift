@@ -67,6 +67,8 @@ public enum AccessPolicy {
         case remotesReadOnly
         case capabilityUnavailable
         case remoteBolusDisabled  // bolusing from this remote is turned off
+        /// The connected pump takes no bolus from a remote yet (`PumpCapabilities.offersRemoteBolus`).
+        case remoteBolusNotOffered
 
         public var userMessage: String {
             switch self {
@@ -75,6 +77,8 @@ public enum AccessPolicy {
             case .capabilityUnavailable: return "This pump doesn't support that action."
             case .remoteBolusDisabled:
                 return "Bolusing from this device is turned off — enable it in faBolus on the phone."
+            case .remoteBolusNotOffered:
+                return "Bolusing this pump from a remote isn't available yet. Bolus from faBolus on the phone."
             }
         }
     }
@@ -126,6 +130,11 @@ public enum AccessPolicy {
         // dose receives one, and an action never needs a capability to be cancelled or dismissed.
         if !action.hasRequiredCapability(in: context.capabilities) {
             return .deny(.capabilityUnavailable)
+        }
+
+        // A pump whose remote flow isn't built takes a bolus from the phone only.
+        if action.gate == .ledgeredDelivery, surface.isRemote, !context.capabilities.offersRemoteBolus {
+            return .deny(.remoteBolusNotOffered)
         }
 
         return .allow

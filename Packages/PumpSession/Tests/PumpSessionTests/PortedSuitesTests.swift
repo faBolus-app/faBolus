@@ -22,11 +22,17 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
     @Test(arguments: TestPump.allCases) func aDoseThePumpCantBeToldWritesNothing(_ model: TestPump) async {
         let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
+        // An extended bolus: a t:slim is never sent one; a Mobi takes one, but not with a duration the pump
+        // can't be told (whole seconds). Changed from the old app, where no model took an extended bolus.
         let extended = ComposedDose(
-            request: DoseRequest(id: "x", origin: .phone, shape: .extended(nowUnits: 1, laterUnits: 1, duration: 600)),
+            request: DoseRequest(
+                id: "x", origin: .phone,
+                shape: .extended(nowUnits: 1, laterUnits: 1, duration: model == .mobi ? 600.5 : 600)),
             calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
             usedIncludedStaleGlucose: false, notices: [])
-        #expect(await rig.session.deliver(extended) == .notStarted(.invalidDose))
+        #expect(
+            await rig.session.deliver(extended)
+                == .notStarted(model == .mobi ? .invalidDose : .extendedNotOffered))
         #expect(rig.pump.arrivals.filter { $0.characteristic == .control }.isEmpty)
         #expect(await rig.ledger.ledger.allEntries.isEmpty)
     }

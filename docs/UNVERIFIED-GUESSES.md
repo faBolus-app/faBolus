@@ -741,6 +741,51 @@ more.
   go on (owner decision).
 - **Verify:** compare the list with the FDA's page before each Mobi release.
 
+## 58. Settling a Mobi's unknown bolus from its status records
+
+- **The guess:** on a Mobi, an unknown outcome is settled from the pump's status records, as jwoglom's driver
+  settles an unanswered bolus: CurrentBolusStatus naming the bolus means it runs; LastBolusStatus C's standard
+  half, finished (4) and naming it with the requested amount, gives what went in; with no bolus running and a
+  finished record whose bolus ID comes before this one on the 16-bit counter (wrapping), it never started.
+  That needs the pump to assign bolus IDs in order at each permission, to write LastBolusStatus C for every
+  standard bolus that delivered anything (stopped ones too), and to keep no record only for one cancelled while
+  `requesting`, which nothing delivered (on record: jwoglom 870b5bda). Not applied past a history-log restart
+  (a pump reset may restart the counter), nor to an extended bolus, which settles only once both halves name
+  it finished.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+History.swift` (`settleFromPumpRecords`,
+  `pumpRecordsVerdict`, `precedes`), `RemoteBolusLedger.markNeverStarted`.
+- **Risk:** **dose path.** A bolus that delivered but left the record naming an earlier one would be settled as
+  never started, freeing a new bolus while insulin went in.
+- **Verify:** BENCH-MOBI C7: an unknown outcome made on purpose (link cut before InitiateBolus's reply, the
+  pump acted and didn't), with the reads on reconnect recorded; a Control-IQ automatic bolus in between.
+
+## 59. How a Mobi runs an extended bolus
+
+- **The guess:** faBolus's extended InitiateBolus matches Tandem's Mobi app's two captured ones byte for byte
+  (no carbs); with carbs, the food and correction volumes split the whole dose (now and later) and the type bits
+  add food and correction, which no capture shows. While it runs, ExtendedBolusStatus (op 46/47, the form
+  pumpX2 calls V1, named after Tandem's Mobi app's `ExtendedBolusStatus`) reports it with any non-zero status and
+  its bolus ID; when it ends, LastBolusStatus C's extended half (laid out as pumpX2 parses it) reads finished (4)
+  with what went in, and the standard half the now part. The scripted Mobi starts the later part when the now
+  part's time is up, delivers it evenly, and stops both parts on a cancel naming the bolus.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/BolusCommands.swift`, `PumpSession+Delivery.swift`
+  (`followLaterPart`, `extendedRunning`, `lastExtendedBolusDelivered`),
+  `Packages/PumpSession/Sources/PumpScript/ScriptedPump.swift` (`ExtendedPart`).
+- **Risk:** **dose path.** A status that reads as not running while the later part goes on settles the bolus
+  early (as stopped, or unknown when the record doesn't name it yet), freeing a new bolus; an extended status
+  read the pump doesn't answer draws op-77 and can drop the link.
+- **Verify:** BENCH-MOBI C6: the cargo sent, CurrentBolusStatus and ExtendedBolusStatus during both parts,
+  LastBolusStatus C after, and a cancel in each part.
+
+## 60. The extended bolus's longest duration with Control-IQ
+
+- **The guess:** Tandem's Mobi app allows 8 hours with Control-IQ off or at its later version and 2 hours at
+  its first version, which it tells from a feature bit faBolus can't name yet. So faBolus allows 8 hours only
+  with Control-IQ read as off, and 2 hours with it on or not read.
+- **Where:** `Packages/faBolusCore/Sources/faBolusCore/ExtendedBolus.swift` (`longestDuration`).
+- **Risk:** a Mobi user with the later Control-IQ is offered less than Tandem's app offers; never more.
+- **Verify:** find the bit in the decompile (`ExtendedBolusDurationCapability`) or on the bench with Control-IQ on.
+
 ## 61. A Mobi takes the acknowledgement of every kind of notification
 
 - **The guess:** dismissing a Mobi's reminder, alert, alarm or CGM alert in faBolus, on the phone or the

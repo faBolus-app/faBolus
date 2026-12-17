@@ -17,7 +17,10 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
     var testDescription: String { rawValue }
 
     var support: PumpSupport {
-        self == .mobi ? PumpSupport(connects: [.tslimX2, .mobi], delivers: [.tslimX2, .mobi]) : .thisBuild
+        // A remote boluses the Mobi too, so the status's gate runs over both pumps.
+        self == .mobi
+            ? PumpSupport(connects: [.tslimX2, .mobi], delivers: [.tslimX2, .mobi], remoteDelivers: [.tslimX2, .mobi])
+            : .thisBuild
     }
 
     var capabilities: PumpCapabilities {

@@ -209,8 +209,11 @@ struct BolusEntryView: View {
             }
         }
         .sheet(item: reviewBinding(flow)) { review in
-            BolusReviewSheet(dose: review.dose, notices: BolusFlow.notices(review.dose)) {
-                Task { await flow.deliver() }
+            BolusReviewSheet(
+                dose: review.dose, notices: BolusFlow.notices(review.dose), extendedOffer: flow.extendedOffer,
+                extendedChoice: flow.extendedChoice
+            ) { extended in
+                Task { await flow.deliver(extended: extended) }
             } onCancel: {
                 flow.cancel()
             }
@@ -510,12 +513,32 @@ struct BolusEntryView: View {
     }
 }
 
-/// The last look before a dose is sent: the dose, what it's for, and its notices above the button.
+/// The last look before a dose is sent: the dose, what it's for, and its notices above the button. On a pump
+/// that takes an extended bolus, a switch to spread the food's insulin, which is shown for review again
+/// before it goes.
 struct BolusReviewSheet: View {
     let dose: ComposedDose
     let notices: [String]
-    let onDeliver: () -> Void
+    var extendedOffer: ExtendedOffer? = nil
+    var extendedChoice: ExtendedBolus.Choice? = nil
+    let onDeliver: (ExtendedBolus.Choice?) -> Void
     let onCancel: () -> Void
+
+    @State private var choice: ExtendedBolus.Choice?
+
+    init(
+        dose: ComposedDose, notices: [String], extendedOffer: ExtendedOffer? = nil,
+        extendedChoice: ExtendedBolus.Choice? = nil, onDeliver: @escaping (ExtendedBolus.Choice?) -> Void,
+        onCancel: @escaping () -> Void
+    ) {
+        self.dose = dose
+        self.notices = notices
+        self.extendedOffer = extendedOffer
+        self.extendedChoice = extendedChoice
+        self.onDeliver = onDeliver
+        self.onCancel = onCancel
+        _choice = State(initialValue: extendedChoice)
+    }
 
     var body: some View {
         NavigationStack {
@@ -523,6 +546,10 @@ struct BolusReviewSheet: View {
                 Text(formatUnits(dose.units)).font(.system(size: 48, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .frame(maxWidth: .infinity)
+                if case .extended(let now, let later, let duration) = dose.request.shape, choice == extendedChoice {
+                    Text("\(formatUnits(now)) now, \(formatUnits(later)) over \(formatDuration(duration))")
+                        .font(.headline).foregroundStyle(.secondary)
+                }
                 // What the dose is for, as rows, once: carbs, the correction (or none), and the IOB counted.
                 if !details.isEmpty {
                     VStack(spacing: 0) {
@@ -548,12 +575,13 @@ struct BolusReviewSheet: View {
                         .foregroundStyle(.orange)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                if let offer = extendedOffer { extendedSection(offer) }
                 Spacer(minLength: 0)
                 // The sheet closes when the flow leaves the review; dismissing here first would read as a cancel.
                 Button {
-                    onDeliver()
+                    onDeliver(choice)
                 } label: {
-                    Text("Deliver \(formatUnits(dose.units))").frame(maxWidth: .infinity)
+                    Text(deliverLabel).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent).tint(AppTheme.insulin).controlSize(.large)
             }
@@ -567,6 +595,58 @@ struct BolusReviewSheet: View {
                 }
             }
         }
+    }
+
+    /// A choice other than the reviewed dose's goes back for review first: the button says so.
+    private var deliverLabel: String {
+        guard choice != extendedChoice else { return "Deliver \(formatUnits(dose.units))" }
+        return choice == nil ? "Review all now" : "Review extended bolus"
+    }
+
+    /// The switch, the share now and the duration, each offered only where the split is one the pump takes.
+    @ViewBuilder private func extendedSection(_ offer: ExtendedOffer) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(
+                "Extend the food insulin",
+                isOn: Binding(
+                    get: { choice != nil }, set: { choice = $0 ? (extendedChoice ?? offer.initialChoice) : nil })
+            )
+            .disabled(offer.initialChoice == nil)
+            if let current = choice {
+                Picker("Now", selection: Binding(get: { current.nowPercent }, set: { pick(offer, percent: $0) })) {
+                    ForEach(offer.nowPercents(duration: current.duration), id: \.self) { Text("\($0)%").tag($0) }
+                }
+                Picker("Over", selection: Binding(get: { current.duration }, set: { pick(offer, duration: $0) })) {
+                    ForEach(offer.durations(nowPercent: current.nowPercent), id: \.self) {
+                        Text(formatDuration($0)).tag($0)
+                    }
+                }
+                if let split = offer.split(current) {
+                    Text(
+                        "\(formatUnits(split.nowUnits)) now, \(formatUnits(split.laterUnits)) over \(formatDuration(split.duration))"
+                    )
+                    .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 12))
+    }
+
+    /// A new share now, with the duration moved to the nearest one that fits it.
+    private func pick(_ offer: ExtendedOffer, percent: Int) {
+        let durations = offer.durations(nowPercent: percent)
+        let wanted = choice?.duration ?? ExtendedBolus.Choice.initial.duration
+        guard let duration = durations.min(by: { abs($0 - wanted) < abs($1 - wanted) }) else { return }
+        choice = .init(nowPercent: percent, duration: duration)
+    }
+
+    /// A new duration, with the share now moved to the nearest one that fits it.
+    private func pick(_ offer: ExtendedOffer, duration: TimeInterval) {
+        let percents = offer.nowPercents(duration: duration)
+        let wanted = choice?.nowPercent ?? ExtendedBolus.Choice.initial.nowPercent
+        guard let percent = percents.min(by: { abs($0 - wanted) < abs($1 - wanted) }) else { return }
+        choice = .init(nowPercent: percent, duration: duration)
     }
 
     /// A row of the split: what it is, a detail, and its share of the dose, the shares adding up to the

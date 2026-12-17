@@ -32,6 +32,17 @@ extension AppModel {
     /// carbs only, with nothing asked at Confirm (`.cgmStateNotRead` only until the state arrives).
     public var screenGlucoseCaution: PumpGlucoseCaution? { display.glucoseCaution() }
 
+    /// The extended bolus the review may offer for `dose`, from what's shown now: `nil` when the pump doesn't
+    /// take one or the food's insulin is too little to spread. The composer checks the choice again.
+    public func extendedOffer(for dose: ComposedDose) -> ExtendedOffer? {
+        DoseComposer.extendedOffer(
+            for: dose,
+            context: DoseContext(
+                pump: display, access: settings.access(capabilities: display.capabilities), bolusBlock: bolusBlock,
+                inputsRequestedAt: .distantPast, lastDeliveryAt: nil, remoteSizeLimitUnits: nil, freshness: freshness,
+                now: now))
+    }
+
     private var screenContext: DoseContext {
         DoseContext(
             pump: display, access: access, bolusBlock: bolusBlock, inputsRequestedAt: .distantPast,
@@ -109,6 +120,30 @@ extension AppModel {
             appLog.error("unreadable record not replaced: \(error)")
         }
         await refreshBolusBlock(tellingAlerts: true)
+    }
+
+    /// On a pump with no screen, what the user compares an unknown outcome with before clearing its block:
+    /// the unknown outcomes still blocking, and the pump's last bolus and IOB read just now. `nil` when the
+    /// pump isn't one whose block is cleared in the app, or it couldn't be read: then nothing can be cleared.
+    public func reviewUnknownOutcomes() async -> UnknownOutcomeReview? {
+        guard display.capabilities.unknownOutcome == .pumpRecordsThenClearInApp else { return nil }
+        let unresolved = await ledger.ledger.unresolved
+        guard !unresolved.isEmpty, let pump = await session.readForUnknownOutcomeReview() else { return nil }
+        return UnknownOutcomeReview(outcomes: unresolved, pump: pump)
+    }
+
+    /// The user cleared the unknown outcomes `review` showed, beside its fresh read of the pump: they stop
+    /// blocking and stay unknown, for the pump's records to settle later. Refused (false) on a pump with its
+    /// own screen, which is checked there (`confirmUnknownOutcomesOnPump`), and once the read is no longer
+    /// fresh, so a review left open never clears on an old reading.
+    @discardableResult
+    public func clearUnknownOutcomesInApp(_ review: UnknownOutcomeReview) async -> Bool {
+        guard display.capabilities.unknownOutcome == .pumpRecordsThenClearInApp,
+            now.timeIntervalSince(review.pump.readAt) <= PumpRecordsReview.usableFor,
+            review.pump.readAt <= now
+        else { return false }
+        await confirmUnknownOutcomesOnPump(review.outcomes.map(\.key))
+        return true
     }
 
     /// Reads the ledger's block again. Any read of the ledger (by the session too) may adopt a record that
@@ -573,5 +608,19 @@ extension AppModel {
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"
         return "\(version) (\(build))"
+    }
+}
+
+/// An unknown outcome review for a pump with no screen: what faBolus sent and the pump's own record, side by
+/// side.
+public struct UnknownOutcomeReview: Sendable, Equatable, Identifiable {
+    /// The unknown outcomes the review clears, oldest first.
+    public let outcomes: [RemoteBolusLedger.Entry]
+    public let pump: PumpRecordsReview
+    public var id: Date { pump.readAt }
+
+    public init(outcomes: [RemoteBolusLedger.Entry], pump: PumpRecordsReview) {
+        self.outcomes = outcomes
+        self.pump = pump
     }
 }

@@ -56,6 +56,9 @@ public actor PumpSession {
         public var deliveryStatusSilence: TimeInterval { requestDeadline * 1.5 }
         /// A bolus still reported active after this long is left to history. Guess: far past any bolus.
         public var deliveryTrackingLimit: TimeInterval = 30 * 60
+        /// How often an extended bolus's later part is polled once its now part has ended. It runs up to 8
+        /// hours, so not every second; the cancel button doesn't wait for a poll.
+        public var extendedPollInterval: TimeInterval = 30
         /// Routine history sync, every minute as Mobi's refresh reads the log's status. A sync with nothing
         /// new is that one read. A sync runs until the phone holds the pump's whole log, as Mobi's does.
         public var historySyncInterval: TimeInterval = 60

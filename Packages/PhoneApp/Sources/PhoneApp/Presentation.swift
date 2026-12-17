@@ -105,6 +105,7 @@ public enum PumpMessages {
         case .requestIdReused: return "This request was already used for a different dose. Start again."
         case .notRecorded: return "The bolus couldn't be recorded on this phone, so it wasn't sent."
         case .invalidDose: return "The pump can't take that dose."
+        case .extendedNotOffered: return "This pump doesn't take an extended bolus."
         }
     }
 

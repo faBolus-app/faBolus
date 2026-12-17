@@ -294,7 +294,7 @@ import faBolusCore
         // At the sheet's height as the app shows it (half the screen).
         check(
             "review-carbs-only",
-            BolusReviewSheet(dose: d, notices: BolusFlow.notices(d)) {
+            BolusReviewSheet(dose: d, notices: BolusFlow.notices(d)) { _ in
             } onCancel: {
             }, height: 470)
         var corrected = entry
@@ -311,7 +311,7 @@ import faBolusCore
         }
         check(
             "review-corrected",
-            BolusReviewSheet(dose: c, notices: BolusFlow.notices(c)) {
+            BolusReviewSheet(dose: c, notices: BolusFlow.notices(c)) { _ in
             } onCancel: {
             }, height: 470)
     }
@@ -329,10 +329,55 @@ import faBolusCore
         if case .deliver(let d) = dose {
             check(
                 "review",
-                BolusReviewSheet(dose: d, notices: BolusFlow.notices(d)) {
+                BolusReviewSheet(dose: d, notices: BolusFlow.notices(d)) { _ in
                 } onCancel: {
                 }, height: 470)
         }
+    }
+
+    /// A Mobi's review with the extended bolus chosen: the split above, the switch with its share and duration.
+    @Test func bolusReviewExtended() async throws {
+        let model = await SnapshotFixture.model(profile: .mobi()) { $0.deliversToMobi = true }
+        let context = DoseContext(
+            pump: model.display, access: model.access, bolusBlock: nil, inputsRequestedAt: .distantPast,
+            lastDeliveryAt: nil, remoteSizeLimitUnits: nil, freshness: model.freshness, now: model.now)
+        let allNow = try #require(
+            DoseComposer.composePhone(PhoneDoseEntry(id: "snap", amount: .units(4)), context: context).dose)
+        let offer = try #require(DoseComposer.extendedOffer(for: allNow, context: context))
+        let split = try #require(
+            DoseComposer.composePhone(
+                PhoneDoseEntry(id: "snap", amount: .units(4), extended: .initial), context: context
+            )
+            .dose)
+        check(
+            "review-extended",
+            BolusReviewSheet(
+                dose: split, notices: BolusFlow.notices(split), extendedOffer: offer, extendedChoice: .initial
+            ) { _ in
+            } onCancel: {
+            }, height: 640)
+    }
+
+    /// A Mobi's unknown bolus beside the pump's last bolus and IOB, read just now.
+    @Test func unknownOutcomeReview() async throws {
+        var ledger = RemoteBolusLedger()
+        let request = DoseRequest(id: "snap", origin: .phone, shape: .now(units: 2.5))
+        _ = ledger.begin(request, now: SnapshotFixture.origin)
+        ledger.markAccepted(request.ledgerKey, bolusId: 501, pumpKey: "mobi", now: SnapshotFixture.origin)
+        ledger.markUnknown(request.ledgerKey, now: SnapshotFixture.origin.addingTimeInterval(20))
+        let entry = try #require(ledger.entry(request.ledgerKey))
+        let review = UnknownOutcomeReview(
+            outcomes: [entry],
+            pump: PumpRecordsReview(
+                lastBolus: DoseEntry(
+                    startDate: SnapshotFixture.origin.addingTimeInterval(-3 * 3600), programmedUnits: 4,
+                    deliveredUnits: 4, syncIdentifier: "500"),
+                insulinOnBoardUnits: 1.85, readAt: SnapshotFixture.origin.addingTimeInterval(60)))
+        check(
+            "unknown-outcome-review",
+            UnknownOutcomeReviewSheet(review: review, wording: PumpWording(.mobi)) {
+            } onCancel: {
+            }, height: 640)
     }
 
     @Test func alerts() async {
