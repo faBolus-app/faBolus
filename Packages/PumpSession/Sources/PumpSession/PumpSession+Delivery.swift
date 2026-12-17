@@ -43,7 +43,8 @@ public enum CancelResult: Sendable, Equatable {
     /// The pump has no bolus in progress.
     case noBolus
     case notConnected
-    /// The cancel went out with no definite answer. The bolus's outcome still comes from the pump.
+    /// The cancel went out with no definite answer, or couldn't be built for the bolus ID (TandemKit refuses an
+    /// ID past 16 bits; the pump's own never is). The bolus's outcome still comes from the pump.
     case unconfirmed
 }
 
@@ -224,9 +225,11 @@ extension PumpSession {
         delivery?.bolusId = bolusId
 
         func abandon(_ reason: String) async -> BolusOutcome {
-            // Close the permission the pump granted, as Tandem's app does when no bolus follows.
-            let release = BolusPermissionReleaseRequest(bolusID: bolusId)
-            _ = await send(release)
+            // Close the permission the pump granted, as Tandem's app does when no bolus follows. A release that
+            // can't be built for the ID (TandemKit refuses one past 16 bits; the pump's own never is) is skipped:
+            // the pump lets the permission lapse, and the bolus settles failed either way.
+            let release: BolusPermissionReleaseRequest? = BolusPermissionReleaseRequest(bolusID: bolusId)
+            if let release { _ = await send(release) }
             return await settle(key, .failed(reason))
         }
         if let reason = delivery?.stopReason { return await abandon(reason) }
@@ -688,7 +691,10 @@ extension PumpSession {
         guard let bolusId else { return .noBolus }
         if let expected, bolusId != expected { return .noBolus }
         named = bolusId
-        let request = CancelBolusRequest(bolusId: bolusId)
+        // A cancel that can't be built for the ID isn't sent, and isn't reported as stopped: the user is told to
+        // check the pump and cancel there (`unconfirmed`).
+        let built: CancelBolusRequest? = CancelBolusRequest(bolusId: bolusId)
+        guard let request = built else { return .unconfirmed }
         let result = await exchange(request, allowing: request.operationRisk, priority: priority, owner: owner)
         // The bolus cancelled is looked at again at once, in whichever slot it is followed.
         if tracked?.bolusId == bolusId { tracked?.lastPollAt = nil }
