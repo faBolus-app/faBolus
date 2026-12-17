@@ -74,7 +74,7 @@ struct NotificationSettingsView: View {
                 ForEach(AlertPolicy.PumpDisconnectDelay.allCases, id: \.self) { Text(label($0)).tag($0) }
             }
             ForEach(
-                model.switchableAlertCategories.filter { $0 != .pumpDisconnect && $0 != .missedMeal }, id: \.self
+                model.alertSwitches.filter { $0 != .pumpDisconnect && $0 != .missedMeal }, id: \.self
             ) { category in
                 Toggle(category.label, isOn: binding(category))
             }
@@ -103,7 +103,7 @@ struct NotificationSettingsView: View {
         }
         Section {
             LabeledContent("Bolus result", value: "Always alerts")
-            ForEach(model.switchableAlertCategories, id: \.self) { category in
+            ForEach(model.alertSwitches, id: \.self) { category in
                 Toggle(category.label, isOn: whileQuiet(category))
                     .disabled(!model.sends(category, policy: policy))
             }

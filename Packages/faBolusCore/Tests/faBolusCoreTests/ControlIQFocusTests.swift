@@ -1,0 +1,261 @@
+import Foundation
+import Testing
+@testable import faBolusCore
+
+/// Exercise and Sleep following a Focus: started while the Focus lasts and the Actions switch's checks pass,
+/// never after it ends; stopped only when faBolus started it; the pump's report settles each write, with one more
+/// try when it says a write didn't take; and what to tell at each step.
+@Suite struct ControlIQFocusTests {
+    typealias P = ControlIQFocusPlanner
+
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    private let sleepOn = P.Asks(sleep: true)
+    private let none = P.Asks()
+
+    /// The app's state: connected, open, the Focus known, the pump reporting `activity` as read at `readAt`.
+    private func ready(
+        _ activity: ControlIQActivity? = .normal, readAt: TimeInterval = 0, waiting: P.Waiting? = nil,
+        focusKnown: Bool = true, offered: Bool = true, scheduleOn: Bool = false
+    ) -> P.Conditions {
+        P.Conditions(
+            offered: offered, activity: activity, readAt: t0.addingTimeInterval(readAt), waiting: waiting,
+            focusKnown: focusKnown, scheduleOn: scheduleOn)
+    }
+
+    private func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
+
+    private func change(_ outcome: PumpWriteOutcome, _ after: ControlIQActivity?) -> ControlIQActivityChange {
+        ControlIQActivityChange(outcome: outcome, after: after.map { ControlIQStatus(isEnabled: true, activity: $0) })
+    }
+
+    private func kinds(_ step: P.Step) -> [P.Report.Kind] { step.reports.map(\.kind) }
+
+    /// The write's answer, with the app as `ready()` (a report from before it) unless said otherwise.
+    private func answer(
+        _ p: inout P, _ send: P.Send, _ outcome: PumpWriteOutcome, _ after: ControlIQActivity?, now: TimeInterval
+    ) -> P.Step {
+        p.sent(send, change: change(outcome, after), conditions: ready(), now: at(now))
+    }
+
+    @Test func aFocusStartsSleepAndStopsWhatItStarted() {
+        var p = P()
+        let step = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        #expect(step.send == P.Send(.sleep, on: true))
+        #expect(step.reports.isEmpty)
+        let started = answer(&p, .init(.sleep, on: true), .accepted, .sleep, now: 2)
+        #expect(kinds(started) == [.started])
+        #expect(started.send == nil)
+        #expect(p.startedByFocus(.sleep))
+        // The pump's later reports change nothing while the Focus lasts.
+        #expect(p.update(asks: sleepOn, conditions: ready(.sleep, readAt: 3), now: at(4)) == P.Step())
+        let off = p.update(asks: none, conditions: ready(.sleep, readAt: 3), now: at(5))
+        #expect(off.send == P.Send(.sleep, on: false))
+        let stopped = answer(&p, .init(.sleep, on: false), .accepted, .normal, now: 6)
+        #expect(kinds(stopped) == [.stopped])
+        #expect(!p.startedByFocus(.sleep) && p.pending(.sleep) == nil)
+    }
+
+    /// A Sleep the user (or a schedule) started before the Focus is left alone, then and when the Focus ends.
+    @Test func sleepAlreadyOnIsLeftAlone() {
+        var p = P()
+        let step = p.update(asks: sleepOn, conditions: ready(.sleep), now: at(1))
+        #expect(step.send == nil)
+        #expect(kinds(step) == [.alreadyOn])
+        #expect(!p.startedByFocus(.sleep))
+        #expect(p.update(asks: none, conditions: ready(.sleep), now: at(2)) == P.Step())
+    }
+
+    /// One faBolus started and the user stopped by hand isn't stopped again, nor started again, by the Focus.
+    @Test func endedByHandIsNoLongerFaBolussToStop() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = answer(&p, .init(.sleep, on: true), .accepted, .sleep, now: 2)
+        #expect(p.update(asks: sleepOn, conditions: ready(.normal, readAt: 10), now: at(11)) == P.Step())
+        #expect(!p.startedByFocus(.sleep))
+        #expect(p.update(asks: none, conditions: ready(.normal, readAt: 10), now: at(12)) == P.Step())
+    }
+
+    /// Not connected, or a check failing: the wish waits, said once, and goes when the check passes.
+    @Test func aWishWaitsForTheChecksAndIsToldOnce() {
+        var p = P()
+        let first = p.update(asks: sleepOn, conditions: ready(waiting: .notConnected), now: at(1))
+        #expect(first.send == nil)
+        #expect(kinds(first) == [.waiting(.notConnected)])
+        let again = p.update(asks: sleepOn, conditions: ready(waiting: .closed(.noCGMSession)), now: at(2))
+        #expect(again == P.Step())
+        #expect(p.pending(.sleep) == true)
+        let goes = p.update(asks: sleepOn, conditions: ready(), now: at(3))
+        #expect(goes.send == P.Send(.sleep, on: true))
+    }
+
+    /// A start still waiting when the Focus ends is dropped, and said so; nothing is sent afterwards.
+    @Test func neverAfterTheFocusEnded() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(waiting: .notConnected), now: at(1))
+        let ended = p.update(asks: none, conditions: ready(waiting: .notConnected), now: at(2))
+        #expect(kinds(ended) == [.dropped])
+        #expect(p.pending(.sleep) == nil)
+        #expect(p.update(asks: none, conditions: ready(), now: at(3)) == P.Step())
+    }
+
+    /// A start saved by an earlier process waits, untold, until iOS says which Focus is on.
+    @Test func aStartWaitsUntilTheFocusIsKnown() {
+        var p = P()
+        let unknown = p.update(asks: sleepOn, conditions: ready(focusKnown: false), now: at(1))
+        #expect(unknown == P.Step())
+        #expect(p.update(asks: sleepOn, conditions: ready(), now: at(2)).send == P.Send(.sleep, on: true))
+    }
+
+    /// A stop doesn't wait for the Focus to be known: it follows an edge this process saw.
+    @Test func aStopDoesntWaitForTheFocusToBeKnown() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = answer(&p, .init(.sleep, on: true), .accepted, .sleep, now: 2)
+        let off = p.update(asks: none, conditions: ready(.sleep, readAt: 3, focusKnown: false), now: at(4))
+        #expect(off.send == P.Send(.sleep, on: false))
+    }
+
+    /// The pump refused: given up and said so.
+    @Test func aRefusalIsGivenUp() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        let refused = answer(&p, .init(.sleep, on: true), .refused, .normal, now: 2)
+        #expect(kinds(refused) == [.refused])
+        #expect(refused.send == nil && p.pending(.sleep) == nil)
+    }
+
+    /// An unanswered write is settled by the next report after it: sent once more if it didn't take, then given up.
+    @Test func anUnconfirmedWriteIsTriedOnceMore() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(readAt: 0), now: at(1))
+        let unanswered = answer(&p, .init(.sleep, on: true), .unconfirmed, nil, now: 2)
+        #expect(unanswered == P.Step())
+        // A report from before the write says nothing about it.
+        #expect(p.update(asks: sleepOn, conditions: ready(.normal, readAt: 0), now: at(3)) == P.Step())
+        let retry = p.update(asks: sleepOn, conditions: ready(.normal, readAt: 5), now: at(6))
+        #expect(retry.send == P.Send(.sleep, on: true))
+        let second = answer(&p, .init(.sleep, on: true), .accepted, .normal, now: 7)
+        #expect(kinds(second) == [.notConfirmed])
+        #expect(second.send == nil && p.pending(.sleep) == nil)
+    }
+
+    /// An unanswered write that did take is counted as faBolus's: stopped when the Focus ends.
+    @Test func anUnconfirmedWriteThatTookIsFaBoluss() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(readAt: 0), now: at(1))
+        _ = answer(&p, .init(.sleep, on: true), .unconfirmed, nil, now: 2)
+        let took = p.update(asks: sleepOn, conditions: ready(.sleep, readAt: 5), now: at(6))
+        #expect(kinds(took) == [.started])
+        #expect(p.startedByFocus(.sleep))
+    }
+
+    /// Nothing reached the pump: it waits for the checks again with its tries as they were.
+    @Test func notSentWaitsWithoutSpendingATry() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        let notSent = p.sent(
+            .init(.sleep, on: true), change: change(.notSent, nil), conditions: ready(waiting: .notConnected),
+            now: at(2))
+        #expect(kinds(notSent) == [.waiting(.notConnected)])
+        _ = p.update(asks: sleepOn, conditions: ready(readAt: 3), now: at(4))
+        let late = answer(&p, .init(.sleep, on: true), .accepted, .normal, now: 5)
+        // The first real try didn't take: one more goes.
+        #expect(late.send == P.Send(.sleep, on: true))
+    }
+
+    /// The session held a write back though the app's checks passed: it isn't sent again until the next update.
+    @Test func notSentWithTheChecksPassingWaitsForTheNextUpdate() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        let notSent = p.sent(.init(.sleep, on: true), change: change(.notSent, nil), conditions: ready(), now: at(2))
+        #expect(notSent == P.Step())
+        #expect(!p.isSending && p.pending(.sleep) == true)
+        #expect(p.update(asks: sleepOn, conditions: ready(readAt: 3), now: at(4)).send == P.Send(.sleep, on: true))
+    }
+
+    /// A Focus back on before the stop for the last one went: what faBolus started stays faBolus's, with no
+    /// notice saying it will be left on, and is stopped when this Focus ends.
+    @Test func aFocusBackOnBeforeTheStopKeepsItFaBoluss() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = answer(&p, .init(.sleep, on: true), .accepted, .sleep, now: 2)
+        _ = p.update(asks: none, conditions: ready(.sleep, readAt: 2, waiting: .notConnected), now: at(3))
+        #expect(p.pending(.sleep) == false)
+        let back = p.update(asks: sleepOn, conditions: ready(.sleep, readAt: 4), now: at(5))
+        #expect(back == P.Step())
+        #expect(p.startedByFocus(.sleep) && p.pending(.sleep) == nil)
+        #expect(
+            p.update(asks: none, conditions: ready(.sleep, readAt: 4), now: at(6)).send == P.Send(.sleep, on: false))
+    }
+
+    /// The Focus ends while a start is out: if it took, it is stopped.
+    @Test func aFocusEndingWhileAStartIsOutStopsItIfItTook() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        #expect(p.isSending)
+        #expect(p.update(asks: none, conditions: ready(), now: at(2)) == P.Step())
+        let took = answer(&p, .init(.sleep, on: true), .accepted, .sleep, now: 3)
+        #expect(took.send == P.Send(.sleep, on: false))
+        #expect(took.reports.isEmpty)
+    }
+
+    /// While a write is out, nothing else goes and the reports don't settle it.
+    @Test func oneWriteAtATime() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        #expect(p.update(asks: sleepOn, conditions: ready(.sleep, readAt: 2), now: at(2)) == P.Step())
+        #expect(p.pending(.sleep) == true)
+    }
+
+    /// A Focus asking for both gets Sleep; moving from an Exercise Focus to a Sleep one stops Exercise first.
+    @Test func sleepWinsAndStopsGoFirst() {
+        var p = P()
+        let both = p.update(asks: P.Asks(sleep: true, exercise: true), conditions: ready(), now: at(1))
+        #expect(both.send == P.Send(.sleep, on: true))
+
+        var q = P()
+        _ = q.update(asks: P.Asks(exercise: true), conditions: ready(), now: at(1))
+        _ = answer(&q, .init(.exercise, on: true), .accepted, .exercise, now: 2)
+        let moved = q.update(asks: sleepOn, conditions: ready(.exercise, readAt: 2), now: at(3))
+        #expect(moved.send == P.Send(.exercise, on: false))
+        let stopped = q.sent(
+            .init(.exercise, on: false), change: change(.accepted, .normal), conditions: ready(.normal, readAt: 4),
+            now: at(4))
+        #expect(kinds(stopped) == [.stopped])
+        #expect(stopped.send == P.Send(.sleep, on: true))
+    }
+
+    /// A pump managed elsewhere (a t:slim) gets nothing, and an edge it saw isn't acted on later.
+    @Test func aPumpNotOfferedGetsNothing() {
+        var p = P()
+        #expect(p.update(asks: sleepOn, conditions: ready(offered: false), now: at(1)) == P.Step())
+        #expect(p.pending(.sleep) == nil)
+        #expect(p.update(asks: sleepOn, conditions: ready(), now: at(2)) == P.Step())
+    }
+
+    /// A write out when the last process ended is settled by the next report, like one the pump didn't answer.
+    @Test func aRelaunchSettlesAWriteThatWasOut() throws {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        let saved = try JSONDecoder().decode(P.self, from: JSONEncoder().encode(p))
+        var again = saved.relaunched()
+        #expect(!again.isSending)
+        #expect(again.update(asks: sleepOn, conditions: ready(.normal, readAt: 0), now: at(2)) == P.Step())
+        #expect(again.update(asks: sleepOn, conditions: ready(.normal, readAt: 3), now: at(4)).send != nil)
+    }
+
+    @Test func theWords() {
+        let started = P.Report(.sleep, on: true, kind: .started, scheduleMayEnd: true)
+        #expect(ControlIQFocusCopy.title(started) == "Control-IQ Sleep on")
+        #expect(ControlIQFocusCopy.body(started).contains("sleep schedule"))
+        let waiting = P.Report(.exercise, on: true, kind: .waiting(.closed(.controlIQOff)))
+        #expect(ControlIQFocusCopy.title(waiting) == "Control-IQ Exercise waiting")
+        #expect(
+            ControlIQFocusCopy.body(waiting)
+                == "faBolus will start Exercise once Control-IQ is on. Nothing is sent after your Focus ends.")
+        let refusedStop = P.Report(.sleep, on: false, kind: .refused)
+        #expect(ControlIQFocusCopy.title(refusedStop) == "Control-IQ Sleep not stopped")
+        #expect(ControlIQFocusCopy.status(pending: true, startedByFocus: false) == "Waiting to start for your Focus")
+        #expect(ControlIQFocusCopy.status(pending: nil, startedByFocus: false) == nil)
+    }
+}

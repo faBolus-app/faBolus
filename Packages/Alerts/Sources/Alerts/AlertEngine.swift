@@ -62,6 +62,9 @@ public enum AlertInput: Sendable {
     case escalationCeiling(AlertEscalation)
     /// The alarm channels iOS allows changed.
     case alarmAvailability(AlarmAvailability)
+    /// faBolus started or stopped Exercise or Sleep for a Focus, or is waiting to, or couldn't. Each notice
+    /// replaces the one before it for the same activity (`identifier`).
+    case controlIQFocus(identifier: String, title: String, body: String)
 }
 
 /// The alert state machine. Pure: it holds the conditions that matter for alerts, works out from them
@@ -264,6 +267,8 @@ public struct AlertEngine: Sendable {
                 announcements += announce(
                     .remoteBolusRejected, .warning, id: id, title: "Remote bolus not delivered", body: reason)
             }
+        case .controlIQFocus(let identifier, let title, let body):
+            announcements += announce(.controlIQFocus, .info, id: identifier, title: title, body: body)
         case .pumpClearFailed(let alert):
             // The alert's own notification comes back saying so (the one the user acted on is gone), at its
             // own level, and goes when the alert does.

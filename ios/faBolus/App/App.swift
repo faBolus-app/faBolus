@@ -61,6 +61,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let active = application.applicationState != .background
         Task {
             await model.launch(appActive: active)
+            // Which Focus is on now: a Control-IQ start saved by an earlier process waits for this.
+            await NightFocusFilter.resync()
             // After the alert pipeline has started, so a first-launch prompt can't race its clean-up.
             _ = try? await center.requestAuthorization(options: Self.notificationOptions)
         }

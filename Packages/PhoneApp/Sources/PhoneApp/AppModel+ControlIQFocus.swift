@@ -1,0 +1,104 @@
+import Alerts
+import Foundation
+import faBolusCore
+
+// MARK: - Exercise and Sleep following a Focus
+
+extension AppModel {
+    static let controlIQFocusPlannerKey = "controlIQ.focusPlanner"
+
+    static func loadControlIQFocusPlanner(_ defaults: UserDefaults) -> ControlIQFocusPlanner {
+        let saved = defaults.data(forKey: controlIQFocusPlannerKey).flatMap {
+            try? JSONDecoder().decode(ControlIQFocusPlanner.self, from: $0)
+        }
+        return (saved ?? ControlIQFocusPlanner()).relaunched()
+    }
+
+    /// What the Focus filter asks of Control-IQ now.
+    var controlIQFocusAsks: ControlIQFocusPlanner.Asks {
+        let focus = NightFocus.saved(environment.settingsDefaults)
+        return ControlIQFocusPlanner.Asks(sleep: focus.controlIQSleep, exercise: focus.controlIQExercise)
+    }
+
+    /// The app's state as the planner needs it: the Actions switch's checks, in the order it makes them.
+    var controlIQFocusConditions: ControlIQFocusPlanner.Conditions {
+        let waiting: ControlIQFocusPlanner.Waiting?
+        if pump.link != .connected {
+            waiting = .notConnected
+        } else if let closed = controlIQActivitiesClosed {
+            waiting = .closed(closed)
+        } else if !AccessPolicy.evaluate(.setControlIQActivity, surface: .phoneUI, context: access).allowed {
+            waiting = .notAllowed
+        } else {
+            waiting = nil
+        }
+        let scheduleOn = (sleepScheduleSlots ?? []).contains { $0.enabled && $0.days & SleepSchedules.everyDay != 0 }
+        return ControlIQFocusPlanner.Conditions(
+            offered: offersControlIQActivities, activity: pump.controlIQ?.value.activity,
+            readAt: pump.controlIQ?.receivedAt, waiting: waiting, focusKnown: focusFilterKnown,
+            scheduleOn: scheduleOn)
+    }
+
+    /// The activity the Focus filter asks for now, if any, for the Actions tab. Read when the planner changes, which
+    /// a filter change always reaches.
+    public var controlIQFocusAsksFor: ControlIQSwitch? {
+        _ = controlIQFocusPlanner
+        return ControlIQSwitch.allCases.first { controlIQFocusAsks.asks($0) }
+    }
+
+    /// The Actions tab's line for `activity`: what faBolus is doing for the Focus, or nil.
+    public func controlIQFocusStatus(_ activity: ControlIQSwitch) -> String? {
+        ControlIQFocusCopy.status(
+            pending: controlIQFocusPlanner.pending(activity),
+            startedByFocus: controlIQFocusPlanner.startedByFocus(activity))
+    }
+
+    /// The Focus filter, the pump or the settings changed: Exercise and Sleep follow the Focus. Called after every
+    /// pump event, so a wish waiting for the pump goes as soon as the checks pass.
+    func controlIQFocusChanged() {
+        guard launched else { return }
+        var planner = controlIQFocusPlanner
+        let step = planner.update(asks: controlIQFocusAsks, conditions: controlIQFocusConditions, now: now)
+        apply(step, planner)
+    }
+
+    /// Saves the planner, tells each report, and makes the write it asks for through the Actions switch's path.
+    private func apply(_ step: ControlIQFocusPlanner.Step, _ planner: ControlIQFocusPlanner) {
+        if planner != controlIQFocusPlanner {
+            controlIQFocusPlanner = planner
+            if let data = try? JSONEncoder().encode(planner) {
+                environment.settingsDefaults.set(data, forKey: Self.controlIQFocusPlannerKey)
+            }
+        }
+        for report in step.reports { tell(report) }
+        guard let send = step.send else { return }
+        // The planner holds every other write back until this one's answer is in.
+        Task { [weak self] in
+            guard let self else { return }
+            let change = await self.sendControlIQActivity(send.activity, on: send.on)
+            var planner = self.controlIQFocusPlanner
+            let next = planner.sent(send, change: change, conditions: self.controlIQFocusConditions, now: self.now)
+            self.apply(next, planner)
+        }
+    }
+
+    /// A notice, replacing the last one for the same activity, and a logbook entry.
+    private func tell(_ report: ControlIQFocusPlanner.Report) {
+        let title = ControlIQFocusCopy.title(report)
+        let body = ControlIQFocusCopy.body(report)
+        let identifier = "controlIQFocus-\(report.activity.rawValue)"
+        let at = now
+        toAlerts.send { [alerts] in
+            await alerts.controlIQFocusNotice(identifier: identifier, title: title, body: body)
+        }
+        Task { [weak self, session] in
+            await session.logFocusActivity(title: title, detail: body, at: at)
+            self?.logbook = await session.historyEvents
+        }
+    }
+
+    /// The alert switches settings shows: the Control-IQ Focus notice only for a pump whose activities follow one.
+    public var alertSwitches: [NotificationBroker.Category] {
+        switchableAlertCategories.filter { $0 != .controlIQFocus || offersControlIQActivities }
+    }
+}
