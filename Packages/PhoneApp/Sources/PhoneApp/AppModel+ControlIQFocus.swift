@@ -32,14 +32,17 @@ extension AppModel {
         } else {
             waiting = nil
         }
-        let scheduleOn = (sleepScheduleSlots ?? []).contains { $0.enabled && $0.days & SleepSchedules.everyDay != 0 }
-        // By the pump's own clock, read recently; unknown counts as not running, and the stop goes as before.
         let slots = sleepScheduleSlots ?? []
+        let scheduleOn = slots.contains { $0.enabled && $0.days & SleepSchedules.everyDay != 0 }
+        // By the pump's own clock, read recently; unknown counts as not running, and the stop goes as before.
         let scheduleRunsNow =
             pumpDisplay(now: now).pumpMinuteOfWeek.map { SleepSchedules.runs(slots, atMinuteOfWeek: $0) } ?? false
         return ControlIQFocusPlanner.Conditions(
             offered: offersControlIQActivities, enabled: settings.controlIQFollowsFocus,
-            activity: pump.controlIQ?.value.activity, readAt: pump.controlIQ?.receivedAt, waiting: waiting,
+            // Only a recent report settles a wish: one from before a long drop, or from before a relaunch, says
+            // nothing about what the pump runs now.
+            activity: freshControlIQ?.activity, readAt: freshControlIQ == nil ? nil : pump.controlIQ?.receivedAt,
+            waiting: waiting,
             focusReadAt: focusFilterReadAt, scheduleOn: scheduleOn, scheduleRunsNow: scheduleRunsNow)
     }
 
@@ -88,9 +91,8 @@ extension AppModel {
         for report in step.reports { tell(report) }
         if step.needsFocusRead { askForTheFocus() }
         guard let send = step.send else { return }
-        // The planner holds every other write back until this one's answer is in.
-        // Asked again when the write's turn comes: a Focus that ended, or went back on, while it waited behind
-        // other jobs no longer wants it.
+        // The planner holds every other write back until this one's answer is in. The write asks again when its
+        // turn comes: a Focus that ended, or came back on, while it waited behind other jobs no longer wants it.
         let stillWanted: @Sendable () async -> Bool = { @MainActor [weak self] in
             self?.controlIQFocusPlanner.pending(send.activity) == send.on
         }

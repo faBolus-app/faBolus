@@ -128,7 +128,8 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             /// and faBolus doesn't end the user's with no tap.
             case otherOn
             /// The Focus ended while one of the pump's sleep schedules runs: Sleep is left on for it, and is no
-            /// longer faBolus's.
+            /// longer faBolus's. A notice says so: whether the pump ends, at the schedule's end, a Sleep that
+            /// faBolus started isn't known, and nothing else would tell the user it was left on.
             case leftForSchedule
         }
 
@@ -136,8 +137,9 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         /// (started, stopped, left as it was, waiting) goes in the logbook alone, and shows in the Actions tab.
         public var isFailure: Bool {
             switch kind {
-            case .refused, .notConfirmed, .dropped, .bothAsked, .otherOn, .focusUnanswered: return true
-            case .started, .stopped, .alreadyOn, .alreadyOff, .waiting, .leftForSchedule: return false
+            case .refused, .notConfirmed, .dropped, .bothAsked, .otherOn, .focusUnanswered, .leftForSchedule:
+                return true
+            case .started, .stopped, .alreadyOn, .alreadyOff, .waiting: return false
             }
         }
 
@@ -576,7 +578,8 @@ public enum ControlIQFocusCopy {
             return "\(other) is on, and the pump runs one at a time, so faBolus left it and didn't start \(name) "
                 + "for your Focus."
         case .leftForSchedule:
-            return "Your Focus ended while a sleep schedule on the pump runs, so faBolus left \(name) on for it."
+            return "Your Focus ended while a sleep schedule on the pump runs, so faBolus left \(name) on for it. "
+                + "If it's still on once the schedule ends, stop it in Actions."
         case .bothAsked:
             return "Your Focus has both Control-IQ Sleep and Control-IQ Exercise turned on. The pump runs one at a "
                 + "time, so faBolus started neither. Turn one off in the Focus's faBolus filter."

@@ -21,7 +21,8 @@ import Testing
     ) -> P.Conditions {
         P.Conditions(
             offered: offered, enabled: enabled, activity: activity, readAt: t0.addingTimeInterval(readAt),
-            waiting: waiting, focusReadAt: focusRead.map(at), scheduleOn: scheduleOn, scheduleRunsNow: scheduleRuns)
+            waiting: waiting, focusReadAt: focusRead.map { at($0) }, scheduleOn: scheduleOn,
+            scheduleRunsNow: scheduleRuns)
     }
 
     private func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
@@ -173,7 +174,8 @@ import Testing
         let late = p.update(asks: sleepOn, conditions: ready(.sleep, readAt: 5), now: at(6))
         #expect(kinds(late) == [.started])
         #expect(p.startedByFocus(.sleep))
-        #expect(p.update(asks: none, conditions: ready(.sleep, readAt: 5), now: at(7)).send == P.Send(.sleep, on: false))
+        let off = p.update(asks: none, conditions: ready(.sleep, readAt: 5), now: at(7))
+        #expect(off.send == P.Send(.sleep, on: false))
 
         var q = givenUp()
         let ended = q.update(asks: none, conditions: ready(.normal, readAt: 0), now: at(4))
@@ -270,8 +272,9 @@ import Testing
         #expect(off.send == P.Send(.sleep, on: false))
     }
 
-    /// The Focus ends inside a night one of the pump's schedules runs: Sleep is left on for it, said so in the
-    /// logbook, and is no longer faBolus's. A stop still waiting when such a night begins is dropped the same way.
+    /// The Focus ends inside a night one of the pump's schedules runs: Sleep is left on for it, and is no longer
+    /// faBolus's. That posts a notice, since nothing else would say Sleep was left on if the pump doesn't end it with
+    /// the schedule. A stop still waiting when such a night begins is dropped the same way.
     @Test func aSleepTheScheduleNowRunsIsLeftOn() {
         var p = P()
         _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
@@ -279,7 +282,7 @@ import Testing
         let off = p.update(asks: none, conditions: ready(.sleep, readAt: 2, scheduleRuns: true), now: at(3))
         #expect(off.send == nil)
         #expect(kinds(off) == [.leftForSchedule])
-        #expect(!off.reports[0].isFailure)
+        #expect(off.reports[0].isFailure)
         #expect(!p.startedByFocus(.sleep) && p.pending(.sleep) == nil)
 
         var q = P()

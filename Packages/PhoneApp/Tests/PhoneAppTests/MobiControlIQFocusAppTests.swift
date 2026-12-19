@@ -45,6 +45,23 @@ import faBolusCore
 
     func logged(_ title: String, _ model: AppModel) -> Bool { model.logbook.contains { $0.title == title } }
 
+    /// A Control-IQ report from before a long gap says nothing about now: a Sleep Focus that begins then isn't
+    /// settled as "already on" from it, and Sleep starts once a recent read shows it off.
+    @Test func anOldReportDoesntSettleAStart() async {
+        let (phone, model) = await connected(.mobi()) { $0.controlIQUserMode = 1 }
+        #expect(model.controlIQSwitchIsOn(.sleep))
+        phone.mock.pump.answers[MessageKey(ControlIQInfoV2Request.self)] = .silent
+        phone.mock.pump.controlIQUserMode = 0
+        await phone.run(model, for: model.freshness.settingsStatusStaleAfter + 60, step: 10)
+        await focus(sleep: true, phone, model)
+        #expect(phone.mock.pump.modesSet.isEmpty)
+        #expect(!logged("Control-IQ Sleep already on", model))
+        phone.mock.pump.answers[MessageKey(ControlIQInfoV2Request.self)] = nil
+        await phone.run(model, for: 11 * 60, step: 10)
+        #expect(await phone.until(model) { phone.mock.pump.modesSet == [1] })
+        await model.shutdown()
+    }
+
     @Test func aSleepFocusStartsSleepAndStopsItWhenItEnds() async {
         let (phone, model) = await connected(.mobi())
         await focus(sleep: true, phone, model)
