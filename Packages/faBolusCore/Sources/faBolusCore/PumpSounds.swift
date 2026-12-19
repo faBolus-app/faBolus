@@ -199,7 +199,7 @@ public struct PumpSoundsSave: Sendable, Hashable {
 /// also come to the phone, and those keep faBolus's own sounds.
 public enum PumpSoundsCopy {
     public static let title = "Pump sounds"
-    public static let alertsHeader = "Alerts and alarms"
+    public static let alertsHeader = "When the pump needs you"
     public static let save = "Save"
     public static let notRead = "Not read yet"
     public static let footer =
