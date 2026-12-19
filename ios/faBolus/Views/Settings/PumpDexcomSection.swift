@@ -10,14 +10,11 @@ struct PumpDexcomSection: View {
     @State private var confirmStop = false
     @State private var confirmStopAgain = false
     @State private var result: DexcomResult?
-    @State private var working = false
 
     enum Sheet: String, Identifiable {
         case transmitter, startG6, joinG7
         var id: String { rawValue }
     }
-
-    private var connected: Bool { model.pump.link == .connected }
 
     var body: some View {
         Section {
@@ -25,7 +22,7 @@ struct PumpDexcomSection: View {
             if model.pumpCGMSensor == .g6 {
                 LabeledContent("Transmitter ID", value: model.pump.cgmHardwareInfo?.value ?? "—")
                 Button(DexcomCopy.transmitterTitle) { sheet = .transmitter }
-                    .disabled(!model.canSetG6TransmitterID || working)
+                    .disabled(!model.canSetG6TransmitterID)
             }
             switch model.pumpCGMSensor {
             case .g6: Button(DexcomCopy.startTitle) { sheet = .startG6 }.disabled(!model.canStartPumpCGMSession)
@@ -33,13 +30,13 @@ struct PumpDexcomSection: View {
             default: EmptyView()
             }
             Button(DexcomCopy.stopTitle, role: .destructive) { confirmStop = true }
-                .disabled(!connected || !model.pumpCGMSessionRunning || working)
+                .disabled(!model.canStopPumpCGMSession)
             if let result {
                 VStack(alignment: .leading, spacing: 2) {
                     if let title = result.title { Text(title).font(.footnote).fontWeight(.semibold) }
                     Text(result.message).font(.footnote)
                 }
-                .foregroundStyle(result.succeeded ? Color.secondary : Color.orange)
+                .foregroundStyle(result.succeeded || result.unconfirmed ? Color.secondary : Color.orange)
             }
         } header: {
             Text("Pump CGM")
@@ -55,6 +52,8 @@ struct PumpDexcomSection: View {
                 }
             }
             .environment(model)
+            // A sheet swiped away mid-write would leave its answer nowhere to show.
+            .interactiveDismissDisabled(model.dexcomWriteUnderWay)
         }
         .confirmationDialog(DexcomCopy.stopTitle, isPresented: $confirmStop, titleVisibility: .visible) {
             Button(DexcomCopy.stopTitle, role: .destructive) { confirmStopAgain = true }
@@ -64,11 +63,7 @@ struct PumpDexcomSection: View {
         }
         .confirmationDialog(DexcomCopy.stopTitle, isPresented: $confirmStopAgain, titleVisibility: .visible) {
             Button(DexcomCopy.stopTitle, role: .destructive) {
-                working = true
-                Task {
-                    result = await model.stopPumpCGMSession()
-                    working = false
-                }
+                Task { result = await model.stopPumpCGMSession() }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -81,7 +76,8 @@ struct PumpDexcomSection: View {
         case .g6: return "Dexcom G6"
         case .g7: return "Dexcom G7"
         case .libre2: return "Libre 2"
-        case .some(.none), .unknown, nil: return "None"
+        case .some(.none), .unknown: return "None"
+        case nil: return "Not read yet"
         }
     }
 

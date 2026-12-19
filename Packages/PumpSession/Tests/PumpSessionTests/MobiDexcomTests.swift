@@ -25,7 +25,7 @@ import Testing
     }
 
     @Test func aG6TransmitterIDIsSetAndReadBack() async {
-        let rig = await heldRig()
+        let rig = await heldRig { $0.cgmSessionState = 0 }
         let session = rig.session
         #expect(await rig.run(upTo: 30) { await session.setG6TransmitterID("8abc12") } == .accepted)
         let sent = rig.pump.arrivals(of: SetG6TransmitterIdRequest.self).map { Array($0.cargo.prefix(16)) }
@@ -49,31 +49,64 @@ import Testing
         let rig = await heldRig { $0.cgmSessionState = 0 }
         let session = rig.session
         #expect(await rig.run(upTo: 30) { await session.startG6Session(sensorCode: 9311) } == .accepted)
-        #expect(await rig.run(upTo: 30) { await session.startG6Session(sensorCode: 0) } == .accepted)
-        #expect(rig.pump.g6SensorCodes == [9311, 0])
         #expect(await rig.run(upTo: 30) { await session.stopCGMSession() } == .accepted)
         #expect(rig.pump.cgmSessionState == 0)
+        #expect(await rig.run(upTo: 30) { await session.startG6Session(sensorCode: 0) } == .accepted)
+        #expect(rig.pump.g6SensorCodes == [9311, 0])
         #expect(rig.pump.arrivals(of: StopDexcomCGMSensorSessionRequest.self).map(\.cargo) == [[]])
     }
 
     /// A G7 is paired with its code; one the pump says is invalid, though its status is 0, is refused.
     @Test func aG7IsPairedOnlyWhenThePumpSaysSo() async {
-        let rig = await heldRig()
+        let rig = await heldRig {
+            $0.cgmSessionState = 0
+            $0.g7PairingStatus = 3
+        }
         let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.joinG7(pairingCode: "5678") } == .refused)
+        rig.pump.g7PairingStatus = 0
         #expect(await rig.run(upTo: 30) { await session.joinG7(pairingCode: "1234") } == .accepted)
         #expect(rig.pump.g7PairingCodes == [1234])
-        rig.pump.g7PairingStatus = 3
-        #expect(await rig.run(upTo: 30) { await session.joinG7(pairingCode: "5678") } == .refused)
         // One of the codes Tandem's app refuses is never sent.
         #expect(await session.joinG7(pairingCode: "6666") == .notSent)
         #expect(rig.pump.arrivals(of: SetDexcomG7PairingCodeRequest.self).count == 2)
     }
 
     @Test func aRefusalIsRefused() async {
-        let rig = await heldRig { $0.cgmWriteStatus = 1 }
+        let rig = await heldRig {
+            $0.cgmWriteStatus = 1
+            $0.cgmSessionState = 0
+        }
         let session = rig.session
         #expect(await rig.run(upTo: 30) { await session.startG6Session(sensorCode: 0) } == .refused)
         #expect(await rig.run(upTo: 30) { await session.stopCGMSession() } == .refused)
+    }
+
+    /// With a session running, as the pump reports it when asked right before, nothing that needs none goes:
+    /// what a Mobi does with a start, a G7 pairing or a new transmitter ID during a session is unknown.
+    @Test func nothingThatNeedsNoSessionGoesWhileOneRuns() async {
+        let rig = await heldRig()
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.startG6Session(sensorCode: 0) } == .notSent)
+        #expect(await rig.run(upTo: 30) { await session.joinG7(pairingCode: "1234") } == .notSent)
+        #expect(await rig.run(upTo: 30) { await session.setG6TransmitterID("8ABC12") } == .notSent)
+        #expect(rig.pump.arrivals(of: StartDexcomG6SensorSessionRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: SetDexcomG7PairingCodeRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: SetG6TransmitterIdRequest.self).isEmpty)
+    }
+
+    /// No Dexcom write while a bolus goes: a Stop pressed during one is refused, and never reaches the pump
+    /// once the bolus ends.
+    @Test func noDexcomWriteWhileABolusGoes() async {
+        let rig = await heldRig()
+        let session = rig.session
+        let bolus = Task { await session.deliver(composed(1.0)) }
+        await rig.run(for: 3)
+        #expect(await rig.run(upTo: 30) { await session.stopCGMSession() } == .notSent)
+        _ = await rig.value(of: bolus)
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 1000) + 30, step: 1)
+        #expect(rig.pump.arrivals(of: StopDexcomCGMSensorSessionRequest.self).isEmpty)
+        #expect(rig.pump.cgmSessionState != 0)
     }
 
     /// A t:slim is sent none of them.

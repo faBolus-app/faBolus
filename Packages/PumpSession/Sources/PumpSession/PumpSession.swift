@@ -147,7 +147,7 @@ public actor PumpSession {
 
     /// The management writes that go one at a time: a second press while one is under way sends nothing.
     enum ManagementWrite: Hashable {
-        case findMyPump, unpair
+        case findMyPump, unpair, cgm
     }
 
     // MARK: Dependencies
@@ -483,7 +483,9 @@ public actor PumpSession {
             BolusPermissionReleaseRequest.self, InitiateBolusRequest.self, RemoteBgEntryRequest.self,
             RemoteCarbEntryRequest.self, CgmStatusV2Request.self, CGMStatusCRequest.self, TempRateStatusRequest.self,
             HighestAamRequest.self, LastBolusStatusV3Request.self, PumpStatusRequest.self, SnoozeSettingsRequest.self,
-            ActiveAamBitsRequest.self, FindMyPumpRequest.self, DisconnectPumpRequest.self
+            ActiveAamBitsRequest.self, FindMyPumpRequest.self, DisconnectPumpRequest.self,
+            SetG6TransmitterIdRequest.self, StartDexcomG6SensorSessionRequest.self,
+            StopDexcomCGMSensorSessionRequest.self, SetDexcomG7PairingCodeRequest.self
         ]
         for type in others { names[MessageKey(type)] = String(describing: type) }
         return names

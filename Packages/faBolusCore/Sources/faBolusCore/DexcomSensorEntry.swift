@@ -83,9 +83,7 @@ public enum DexcomCopy {
         "The pump is ready to start the sensor. Its readings show on the dashboard once they come in."
     public static let started = "The sensor has started."
     public static let unableToStartTitle = "The sensor didn't start"
-    public static let unableToStart =
-        "The pump has to be connected to this phone to start a sensor. Keep the phone near the pump, with "
-        + "Bluetooth on."
+    public static let startRefused = "The pump answered that it didn't start the sensor."
 
     public static let stopTitle = "Stop the sensor"
     public static let stopConfirm =
@@ -104,6 +102,16 @@ public enum DexcomCopy {
     public static let g7Paired = "The pump is paired with the G7 sensor."
     public static let g7NotStartedTitle = "The sensor session didn't start"
     public static let g7NotStarted = "The sensor is on, but the pump couldn't connect to it."
-    public static let timeOutTitle = "No answer"
-    public static let timeOut = "The Bluetooth connection failed before the pump answered."
+
+    /// A write whose answer didn't come: it may or may not have been done.
+    public static let unconfirmedTitle = "No answer yet"
+    public static let unconfirmed =
+        "The pump's answer didn't arrive, so it isn't known yet whether it did this. faBolus reads the pump's "
+        + "sensor status next: wait for it before trying again."
+    public static let notConnected =
+        "The pump has to be connected to this phone for this. Keep the phone near the pump, with Bluetooth on."
+    public static let notWhileBolus = "Not while a bolus is being delivered. Try again once it has finished."
+    public static let statusNotRead = "The pump's sensor status hasn't been read recently. Wait for faBolus to read it."
+    public static let notSent = "Nothing was sent to the pump."
+    public static let sessionRunning = "Not while a sensor session is running. Stop it first."
 }

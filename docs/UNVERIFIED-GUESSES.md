@@ -963,7 +963,7 @@ more.
 - **Verify:** Mobi bench: the clock an hour off, set on connecting; a time zone change on the phone, followed;
   history and IOB read before and after, with no record moved.
 
-## 69. A Mobi's Dexcom sensor managed from the phone
+## 70. A Mobi's Dexcom sensor managed from the phone
 
 - **The guess:** a Mobi takes SetG6TransmitterId (op 176, the 6-character ID and 10 zero bytes),
   StartDexcomG6SensorSession (op 178, the 4-digit sensor code as a 16-bit number, 0 for none),
@@ -979,14 +979,20 @@ more.
   set, judged from the CGM hardware string the pump reports, itself taken to be the transmitter ID (unverified).
   The transmitter ID can't be changed while the pump reports a session running (Tandem's app also holds it back
   while one starts, which faBolus's status read doesn't tell apart), and Stop Sensor is offered only then too
-  (Tandem's exact condition for Stop wasn't traced). The 240 refused G7 codes are computed by faBolus: the codes
-  of 0, 6, 8 and 9 that read as another code upside down, which is the set Tandem's app refuses.
+  (Tandem's exact condition for Stop wasn't traced). A G6 start and a G7 pairing are offered only with no session
+  running either, and faBolus asks the pump right before each of them and the transmitter ID, sending nothing
+  unless it answers that none runs: what a Mobi does with any of the three during a session is unknown. None of
+  the four goes while a bolus is being prepared or goes, checked again when its turn comes. One whose answer
+  doesn't come is shown as not known yet, never as a failure, and nothing more is offered until the pump's sensor
+  status has been read again. The 240 refused G7 codes are computed by faBolus: the codes of 0, 6, 8 and 9 that
+  read as another code upside down. That this is exactly the set Tandem's app refuses was checked only by reading
+  its list, not against a pump.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+CGM.swift`;
   `Packages/faBolusCore/Sources/faBolusCore/DexcomSensorEntry.swift`; `PumpDexcomSection`.
 - **Risk:** a Mobi that refuses one answers status 1 or op-77, and faBolus says it didn't take. A G7 code sent
   with a leading zero goes as the number (Tandem's app does the same).
 - **Verify:** Mobi bench with a G6 and a G7: set the transmitter ID, start with and without a code, pair a G7
-  with a right and a wrong code, stop a session.
+  with a right and a wrong code, stop a session. Whether a stop or start changes Control-IQ's mode is not traced.
 
 ## 78. A history page read while a bolus is followed, before the pump has answered one
 

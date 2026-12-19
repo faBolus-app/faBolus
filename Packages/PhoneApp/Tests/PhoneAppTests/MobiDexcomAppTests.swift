@@ -39,7 +39,7 @@ import faBolusCore
         let (phone, model) = await connected(.mobi()) { $0.cgmSensorType = 1 }
         #expect(model.pumpCGMSessionRunning)
         #expect(!model.canSetG6TransmitterID)
-        #expect(await model.setG6TransmitterID("8ABC12", verify: "8ABC12").message == DexcomCopy.transmitterNotSaved)
+        #expect(await model.setG6TransmitterID("8ABC12", verify: "8ABC12").message == DexcomCopy.sessionRunning)
         #expect(phone.mock.pump.arrivals(of: SetG6TransmitterIdRequest.self).isEmpty)
     }
 
@@ -57,17 +57,45 @@ import faBolusCore
     }
 
     @Test func aG7PairingAndItsRefusal() async {
-        let (phone, model) = await connected(.mobi()) { $0.cgmSensorType = 3 }
+        let (phone, model) = await connected(.mobi()) {
+            $0.cgmSensorType = 3
+            $0.cgmSessionState = 0
+            $0.g7PairingStatus = 3
+        }
         #expect(await model.joinG7(code: "6666", verify: "6666").message == DexcomCopy.g7Invalid)
         var result: DexcomResult?
-        await phone.driving(model) { result = await model.joinG7(code: "1234", verify: "1234") }
-        #expect(result?.message == DexcomCopy.g7Paired)
-        phone.mock.pump.g7PairingStatus = 3
         await phone.driving(model) { result = await model.joinG7(code: "1235", verify: "1235") }
         #expect(
             result
                 == DexcomResult(succeeded: false, title: DexcomCopy.g7NotStartedTitle, message: DexcomCopy.g7NotStarted)
         )
+        phone.mock.pump.g7PairingStatus = 0
+        await phone.driving(model) { result = await model.joinG7(code: "1234", verify: "1234") }
+        #expect(result?.message == DexcomCopy.g7Paired)
+    }
+
+    /// Not while a session runs: no pairing is offered or sent.
+    @Test func noG7PairingWhileASessionRuns() async {
+        let (phone, model) = await connected(.mobi()) { $0.cgmSensorType = 3 }
+        #expect(model.pumpCGMSessionRunning)
+        #expect(!model.canStartPumpCGMSession)
+        #expect(await model.joinG7(code: "1234", verify: "1234").message == DexcomCopy.sessionRunning)
+        #expect(phone.mock.pump.arrivals(of: SetDexcomG7PairingCodeRequest.self).isEmpty)
+    }
+
+    /// A Stop whose answer is lost is shown as not known yet, never as a failure, and the buttons stay off
+    /// until the pump's sensor status has been read again.
+    @Test func anUnansweredStopIsNotKnownYet() async {
+        let (phone, model) = await connected(.mobi()) {
+            $0.answers[MessageKey(StopDexcomCGMSensorSessionRequest.self)] = .actedWithoutReply
+        }
+        var result: DexcomResult?
+        await phone.driving(model) { result = await model.stopPumpCGMSession() }
+        #expect(result?.unconfirmed == true && result?.succeeded == false)
+        #expect(result?.message == DexcomCopy.unconfirmed)
+        #expect(!model.canStopPumpCGMSession && !model.dexcomOutcomeRead)
+        _ = await phone.until(model) { model.dexcomOutcomeRead }
+        #expect(model.pumpCGMSession == false)
     }
 
     @Test func stoppingASession() async {
