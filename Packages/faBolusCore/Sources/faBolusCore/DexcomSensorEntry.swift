@@ -110,7 +110,7 @@ public enum DexcomCopy {
         + "sensor status next: wait for it before trying again."
     public static let notConnected =
         "The pump has to be connected to this phone for this. Keep the phone near the pump, with Bluetooth on."
-    public static let notWhileBolus = "Not while a bolus is being delivered. Try again once it has finished."
+    public static let notWhileBolus = "Not during a bolus. Try again once it has finished."
     public static let statusNotRead = "The pump's sensor status hasn't been read recently. Wait for faBolus to read it."
     public static let notSent = "Nothing was sent to the pump."
     public static let sessionRunning = "Not while a sensor session is running. Stop it first."
