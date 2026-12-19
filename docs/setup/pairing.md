@@ -1,6 +1,7 @@
 # Pair your pump
 
-faBolus pairs with your t:slim X2 once, using a code the pump shows. After that it reconnects on its own.
+faBolus pairs with your pump once, using its pairing code. After that it reconnects on its own. A t:slim X2
+shows its code; a Mobi has its code inside the cartridge area ([Pair a Mobi](#pair-a-mobi)).
 
 !!! warning "One controller at a time"
     The pump pairs with one app at a time. Unpair the official t:connect app before you pair faBolus.
@@ -26,8 +27,22 @@ The code is one of two kinds, and faBolus handles both:
 fills in with glucose, active insulin, reservoir and battery within a few seconds.
 </div>
 
-If the pump doesn't show up, the sheet offers **Search again** after a while. A Mobi is listed but can't
-be chosen: faBolus doesn't connect to a Mobi yet.
+If the pump doesn't show up, the sheet offers **Search again** after a while.
+
+## Pair a Mobi
+
+A Mobi has no screen, so faBolus walks you through it, as Tandem's Mobi app does:
+
+<ol class="cx2-steps">
+<li>Unpair the Mobi from any other app, such as Tandem's Mobi app, and close that app: a Mobi takes one app at a time.</li>
+<li>Put the pump on its charging pad. In faBolus, tap <strong>Connect a pump</strong>; the Mobi appears in the list.</li>
+<li>Pick up the pump and press its button twice.</li>
+<li>Enter the 6-digit pairing code from inside the pump's cartridge area and tap <strong>Pair</strong>. faBolus can save the code on this iPhone, since a Mobi's code doesn't change.</li>
+</ol>
+
+If the Mobi doesn't show up, forget it in the iPhone's **Settings → Bluetooth** (tap ⓘ beside it, then
+**Forget This Device**), put it back on its charging pad and search again. faBolus takes a Mobi at firmware
+API 3.8 up to below 4.0, as Tandem's Mobi app does, and says so if yours is outside that.
 
 ## After pairing
 

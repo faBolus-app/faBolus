@@ -20,22 +20,27 @@ private func isRefused(_ outcome: BolusOutcome) -> Bool {
 }
 
 /// The scripted Mobi under the real session and link, with a test-only support that connects to and
-/// delivers to it, and the same pump in the app's build, which refuses it.
+/// delivers to it, and the same pump in the app's build, which takes it too.
 @MainActor
 @Suite struct MobiProfileTests {
-    /// The app's build identifies a Mobi and refuses it: the link stops on its model and nothing is sent.
-    @Test func theAppsBuildRefusesAMobi() async {
-        let rig = Rig(model: .mobi, asShipped: true)
+    /// The app's build takes a Mobi (the owner's decision of 2026-12-16): one found by the pairing scan pairs
+    /// with its 6-digit code, identifies as a Mobi at API 3.8, is trusted and may take a bolus.
+    @Test func theAppsBuildPairsAMobi() async throws {
+        let rig = Rig(model: .mobi, asShipped: true, paired: false, configure: { $0.unsupportedReads = [] })
         await rig.start()
-        await rig.run(for: 5, step: 0.5)
-        #expect(await rig.session.state.link != .connected)
-        // The session doesn't even ask the link to connect to a pairing of a model the build doesn't take.
-        #expect(rig.pump.arrivals.isEmpty)
-        #expect(!(await rig.session.state.capabilities.canDeliverBolus))
-        await #expect(throws: PumpSession.PairingRefusal.mobiNotSupported) {
-            try await rig.session.pair(
-                peripheralID: ScriptedPump.peripheralID, advertisedName: rig.pump.name, code: ScriptedPump.mobiCode)
+        await rig.session.scanForPairing()
+        await rig.settle()
+        let found = await rig.events.compactMap { e -> (UUID, String?)? in
+            if case .pumpFound(let id, let name, .mobi, _, _) = e { return (id, name) }
+            return nil
         }
+        let pump = try #require(found.first)
+        try await rig.session.pair(peripheralID: pump.0, advertisedName: pump.1, code: ScriptedPump.mobiCode)
+        await rig.run(for: rig.model.holdSeconds, step: 1)
+        await rig.untilConnected()
+        #expect(await rig.session.state.link == .connected)
+        #expect(rig.store.load()?.pairing?.model == .mobi)
+        #expect(await rig.session.state.capabilities.canDeliverBolus)
     }
 
     /// With a Mobi supported, a paired one connects on its kept J-PAKE secret, identifies as a Mobi at API

@@ -136,7 +136,7 @@ import faBolusCore
         await phone.driving(model) { outcome = await model.clearFromNotification(alert) }
         #expect(outcome == .unconfirmed)
         let told = await phone.notifications.added.last { $0.identifier == AlertEngine.pumpAlertIdentifier(alert) }
-        #expect(told?.body == AlertEngine.clearFailedBody)
+        #expect(told?.body == AlertEngine.clearFailedBody())
         await model.shutdown()
     }
 
@@ -149,7 +149,7 @@ import faBolusCore
         var outcome: DismissOutcome?
         await phone.driving(model) { outcome = await model.clearFromNotification(alert) }
         #expect(outcome == .cleared)
-        #expect(await phone.notifications.added.allSatisfy { $0.body != AlertEngine.clearFailedBody })
+        #expect(await phone.notifications.added.allSatisfy { $0.body != AlertEngine.clearFailedBody() })
         await model.shutdown()
     }
 }

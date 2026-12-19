@@ -77,6 +77,31 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// On a pump with no screen there is nothing for the user to check: the record is replaced only once a
+    /// fresh read of the pump shows no bolus running, an extended bolus's later part included.
+    @Test func aMobisUnreadableRecordIsReplacedOnlyWithNoBolusRunning() async throws {
+        let phone = Phone(profile: .mobi())
+        try Data("unreadable for good".utf8).write(to: phone.directory.appendingPathComponent("bolus-ledger.json"))
+        phone.mock.pump.raisesNotices = true
+        phone.mock.pump.startExtended(id: 40, milliunits: 3000, seconds: 120)
+        let model = await phone.launch()
+        _ = await phone.until(model) { model.pump.link == .connected }
+        await phone.run(model, for: 25)
+        #expect(model.bolusBlock == .ledgerUnreadable)
+        var refusal: AppModel.UnreadableRecordRefusal? = .pumpNotRead
+        await phone.driving(model) { refusal = await model.confirmUnreadableRecordOnPump() }
+        #expect(refusal == .bolusRunning)
+        #expect(model.bolusBlock == .ledgerUnreadable)
+
+        await phone.run(model, for: 130)
+        #expect(phone.mock.pump.activeExtended == nil)
+        refusal = .pumpNotRead
+        await phone.driving(model) { refusal = await model.confirmUnreadableRecordOnPump() }
+        #expect(refusal == nil)
+        #expect(model.bolusBlock == nil)
+        await model.shutdown()
+    }
+
     /// The logbook is saved with pump history and comes back at the next launch before any sync, and the
     /// watch's last auto-correction with it. Forgetting the pump clears it, then and after a relaunch.
     @Test func theLogbookSurvivesARelaunch() async {

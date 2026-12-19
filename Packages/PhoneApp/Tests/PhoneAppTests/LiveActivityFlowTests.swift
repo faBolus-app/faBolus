@@ -101,7 +101,6 @@ import faBolusCore
         bolusing: Bool = true, mobi: Bool = false, _ configure: (ScriptedPump) -> Void = { _ in }
     ) async -> Rig {
         let phone = mobi ? Phone(profile: .mobi()) : Phone()
-        if mobi { phone.mock.deliversToMobi = true }
         configure(phone.mock.pump)
         let activity = RecordingLiveActivity()
         let model = await phone.launch(liveActivity: activity)

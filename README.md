@@ -5,7 +5,7 @@
 
 # faBolus
 
-An iPhone app for the **Tandem t:slim X2**. It shows your glucose and pump status, delivers a bolus
+An iPhone app for the **Tandem t:slim X2** and **Tandem Mobi**. It shows your glucose and pump status, delivers a bolus
 from the phone, and puts glucose on the Lock Screen, in widgets, in a Live Activity and on a
 **Garmin Venu 3S** watch, which can also ask the phone for a bolus.
 

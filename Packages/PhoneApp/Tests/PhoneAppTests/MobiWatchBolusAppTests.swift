@@ -15,7 +15,6 @@ import faBolusCore
 @Suite struct MobiWatchBolusAppTests {
     private func connected() async -> (Phone, AppModel) {
         let phone = Phone(profile: .mobi())
-        phone.mock.deliversToMobi = true
         let model = await phone.launch()
         model.settings.garminBolusEnabled = true
         await model.settingsChanged()

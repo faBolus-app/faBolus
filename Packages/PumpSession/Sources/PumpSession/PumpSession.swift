@@ -114,8 +114,8 @@ public actor PumpSession {
         /// The phone's time zone, for its local time: the pump's clock follows the phone's, time zone changes
         /// included. The system's zone as it changes, the one the app's screens show times in.
         public var timeZone: @Sendable () -> TimeZone = { TimeZone.autoupdatingCurrent }
-        /// The models the session connects to and delivers to. The app keeps `.thisBuild`; a test that drives
-        /// a pump this build doesn't take widens it, together with the link's `supportedModels`.
+        /// The models the session connects to and delivers to. The app keeps `.thisBuild`; a test may narrow or
+        /// widen it, together with the link's `supportedModels`.
         public var support: PumpSupport = .thisBuild
 
         public init() {}
@@ -1321,7 +1321,9 @@ public actor PumpSession {
 
     /// A connection is trusted only for a model this build connects to, that identified itself as the model
     /// the pairing was made with, at an API version the model takes, with the serial the pairing trusts.
-    /// Until then nothing that could deliver is sent, and delivery also needs the model to take a dose.
+    /// Until then nothing that could deliver is sent, and delivery also needs the model to take a dose. A Mobi
+    /// also needs its version known: one outside Tandem's window is never sent the writes that need trust but
+    /// no dose (the clock, acknowledgements, stopping insulin, the cartridge), and an unknown version could be.
     static func isTrusted(
         _ identity: TandemLink.PumpIdentity, pairing: StoredPairing?, support: PumpSupport = .thisBuild
     ) -> Bool {
@@ -1333,6 +1335,7 @@ public actor PumpSession {
         else {
             return false
         }
+        if pairing.model == .mobi, api.map(PumpCapabilities.mobiAPIWindow.contains) != true { return false }
         return pairing.trustedSerial == serial
     }
 }

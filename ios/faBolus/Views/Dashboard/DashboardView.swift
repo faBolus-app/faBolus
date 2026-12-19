@@ -276,7 +276,15 @@ struct DashboardBanners: View {
             model.pumpWording.checkedEveryBolusQuestion, isPresented: $confirmingUnreadable,
             titleVisibility: .visible
         ) {
-            Button(model.pumpWording.yesCheckedThePump) { Task { await model.confirmUnreadableRecordOnPump() } }
+            Button(model.pumpWording.yesCheckedThePump) {
+                Task {
+                    switch await model.confirmUnreadableRecordOnPump() {
+                    case .pumpNotRead?: reviewProblem = Self.couldNotRead
+                    case .bolusRunning?: reviewProblem = Self.bolusStillRunning
+                    case nil: break
+                    }
+                }
+            }
             Button("Not yet", role: .cancel) {}
         } message: {
             Text(
@@ -288,6 +296,8 @@ struct DashboardBanners: View {
     static let couldNotRead =
         "faBolus couldn't read the pump's last bolus just now. Keep the phone near the pump and try again."
     static let readTooOld = "The pump's reading is no longer fresh. Review the last bolus again."
+    static let bolusStillRunning =
+        "The pump is still delivering a bolus. Bolusing can start again once it finishes; to stop it, cancel it."
 
     private var bolusInProgress: Bool { model.offersBolusCancel }
 

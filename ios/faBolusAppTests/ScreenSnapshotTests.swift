@@ -337,7 +337,7 @@ import faBolusCore
 
     /// A Mobi's review with the extended bolus chosen: the split above, the switch with its share and duration.
     @Test func bolusReviewExtended() async throws {
-        let model = await SnapshotFixture.model(profile: .mobi()) { $0.deliversToMobi = true }
+        let model = await SnapshotFixture.model(profile: .mobi())
         let context = DoseContext(
             pump: model.display, access: model.access, bolusBlock: nil, inputsRequestedAt: .distantPast,
             lastDeliveryAt: nil, remoteSizeLimitUnits: nil, freshness: model.freshness, now: model.now)
@@ -364,7 +364,6 @@ import faBolusCore
     /// for the bolus it stops; and the review of a bolus then says it goes alongside.
     @Test func dashboardTwoBoluses() async throws {
         let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
-            mock.deliversToMobi = true
             mock.pump.wallClockAtStart = Self.mobiClock
         }
         // The flow waits on the pump, whose clock moves only when run.
@@ -539,7 +538,7 @@ import faBolusCore
         check("disclosure", NotificationDisclosureView {})
     }
 
-    // MARK: - A Mobi, under the mock's test-only support
+    // MARK: - A Mobi
 
     /// The scripted Mobi's clock 3 minutes behind the phone's local time (the fixture's Los Angeles, in winter),
     /// in its seconds since 2008. faBolus sets it to the phone's as the link settles, so the card shows it in step.

@@ -13,7 +13,7 @@ enum SnapshotFixture {
 
     static let timeZone = TimeZone(identifier: "America/Los_Angeles")!
 
-    /// - Parameter profile: the scripted pump: a t:slim, or a Mobi under the mock's test-only support.
+    /// - Parameter profile: the scripted pump: a t:slim or a Mobi, both in the app's build.
     static func model(
         paired: Bool = true, profile: ScriptedPump.Profile = .tslimX2(), configure: (MockPump) -> Void = { _ in }
     ) async -> AppModel {

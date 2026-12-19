@@ -145,14 +145,35 @@ extension AppModel {
         await refreshBolusBlock(tellingAlerts: true)
     }
 
+    /// Why an unreadable bolus record wasn't replaced (`confirmUnreadableRecordOnPump`).
+    public enum UnreadableRecordRefusal: Sendable, Equatable {
+        /// The pump couldn't be read just now, or the read is no longer fresh.
+        case pumpNotRead
+        /// The pump reports a bolus running, an extended bolus's later part included.
+        case bolusRunning
+    }
+
     /// The user checked the pump for a bolus record that can't be read: it's replaced by a fresh one, so
     /// bolusing can go on. A record that reads by now is adopted instead, and its unknown outcomes show to
     /// be confirmed one by one, as any others.
-    public func confirmUnreadableRecordOnPump() async {
+    ///
+    /// A pump with no screen of its own has nothing for the user to check: it is read now instead, and the
+    /// record is replaced only once that read shows no bolus running, an extended bolus's later part
+    /// included, while the read is fresh. The record that knew of a bolus is gone, so the pump's word is all
+    /// there is, and a new bolus must never start beside one still running. Returns why it was refused.
+    @discardableResult
+    public func confirmUnreadableRecordOnPump() async -> UnreadableRecordRefusal? {
+        if display.capabilities.unknownOutcome == .pumpRecordsThenClearInApp {
+            guard let pump = await session.readForUnknownOutcomeReview(readingExtended: true),
+                now.timeIntervalSince(pump.readAt) <= PumpRecordsReview.usableFor, pump.readAt <= now
+            else { return .pumpNotRead }
+            guard pump.runningBolusIds.isEmpty else { return .bolusRunning }
+        }
         do { try await ledger.confirmUnreadableOnPump() } catch {
             appLog.error("unreadable record not replaced: \(error)")
         }
         await refreshBolusBlock(tellingAlerts: true)
+        return nil
     }
 
     /// On a pump with no screen, what the user compares an unknown outcome with before clearing its block:

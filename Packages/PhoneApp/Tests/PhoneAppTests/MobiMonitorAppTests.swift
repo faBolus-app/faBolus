@@ -7,7 +7,7 @@ import faBolusCore
 
 @testable import PhoneApp
 
-/// The app over the scripted Mobi, run with a test-only support that connects to it: what the phone shows for
+/// The app over the scripted Mobi, which the app's build connects to: what the phone shows for
 /// a pump with no screen, its alerts through the alert pipeline, the recall warning, and the pairing steps.
 @MainActor
 @Suite struct MobiMonitorAppTests {
@@ -19,7 +19,7 @@ import faBolusCore
         #expect(model.pump.support == phone.mock.support)
         #expect(model.display.support == phone.mock.support)
         #expect(model.session.support == phone.mock.support)
-        // The shipped app's support is this build's: a t:slim's phone.
+        // The shipped app's support is this build's.
         let tslim = Phone()
         let shipped = AppModel(
             environment: tslim.mock.environment(directory: tslim.directory, settings: tslim.settings, paired: true))

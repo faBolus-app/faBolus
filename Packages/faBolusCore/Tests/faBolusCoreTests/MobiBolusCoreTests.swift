@@ -38,10 +38,10 @@ import Testing
         #expect(tslim.offersRemoteBolus)
         #expect(!GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: tslim))
 
-        // The app's build delivers to no Mobi, extended or not.
+        // The app's build delivers to a Mobi, extended or not (the owner's decision of 2026-12-16).
         let shipped = PumpCapabilities.derive(model: .mobi, apiVersion: Self.api38, features: [])
-        #expect(!GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: shipped))
-        #expect(!GatedPumpWrite.deliverBolus.hasRequiredCapability(in: shipped))
+        #expect(GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: shipped))
+        #expect(GatedPumpWrite.deliverBolus.hasRequiredCapability(in: shipped))
         // Outside Tandem's window a supported Mobi takes neither.
         let tooNew = PumpCapabilities.derive(
             model: .mobi, apiVersion: PumpAPIVersion(major: 4, minor: 0), features: [], support: Self.mobiSupport)
@@ -178,13 +178,15 @@ import Testing
         }
     }
 
-    @Test func theAppsBuildOffersAMobiNoExtendedBolus() {
-        var pump = F.pump()
-        pump.model = .mobi
-        pump.apiVersion = F.observed(Self.api38, age: 2)
-        // The build's own support: no Mobi delivery.
-        pump.support = .thisBuild
-        #expect(DoseComposer.composePhone(entry(6, extended: .initial), context: F.context(pump: pump)).refusal != nil)
+    /// The app's build offers a Mobi its extended bolus (the owner's decision of 2026-12-16).
+    @Test func theAppsBuildOffersAMobiAnExtendedBolus() {
+        mobi {
+            var pump = F.pump()
+            pump.support = .thisBuild
+            let composed = DoseComposer.composePhone(entry(6, extended: .initial), context: F.context(pump: pump))
+            #expect(composed.refusal == nil)
+            #expect(composed.dose?.request.shape == .extended(nowUnits: 3, laterUnits: 3, duration: 7200))
+        }
     }
 
     @Test func controlIQOnOrUnreadAllowsTwoHours() throws {

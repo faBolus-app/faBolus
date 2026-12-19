@@ -7,12 +7,13 @@ it comes up.
 
 <div class="grid cards" markdown>
 
-- :material-needle:{ .lg .middle } **A Tandem t:slim X2**
+- :material-needle:{ .lg .middle } **A Tandem t:slim X2 or Mobi**
 
     ---
 
-    Either pairing kind works: the 6-digit code of newer firmware or the 16-character code of older
-    firmware. faBolus doesn't connect to a Mobi.
+    On a t:slim X2 either pairing kind works: the 6-digit code of newer firmware or the 16-character code
+    of older firmware. A Mobi pairs with the 6-digit code inside its cartridge area, at firmware API 3.8 up
+    to below 4.0. The Mobi's support hasn't been tested on a real Mobi yet.
 
 - :material-cellphone:{ .lg .middle } **An iPhone**
 

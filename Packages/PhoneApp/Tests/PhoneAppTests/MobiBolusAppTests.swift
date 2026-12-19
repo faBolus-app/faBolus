@@ -7,14 +7,12 @@ import faBolusCore
 
 @testable import PhoneApp
 
-/// The phone's bolus flow over the scripted Mobi, under a test-only support that delivers to it: the
-/// extended bolus the review offers (confirmed twice), and an unknown outcome cleared in the app beside a
-/// fresh read of the pump.
+/// The phone's bolus flow over the scripted Mobi, which the app's build delivers to: the extended bolus the
+/// review offers (confirmed twice), and an unknown outcome cleared in the app beside a fresh read of the pump.
 @MainActor
 @Suite struct MobiBolusAppTests {
     private func connected(_ profile: ScriptedPump.Profile) async -> (Phone, AppModel) {
         let phone = Phone(profile: profile)
-        phone.mock.deliversToMobi = true
         let model = await phone.launch()
         _ = await phone.until(model) { model.pump.link == .connected }
         // The link has held (a Mobi's hold is 20 s), so the delivery's untested commands may go out.
@@ -207,7 +205,6 @@ import faBolusCore
     @Test func anUnreadableRecordOffersCancelOnlyForAPumpWithNoScreen() async throws {
         for profile in [ScriptedPump.Profile.mobi(), .tslimX2()] {
             let phone = Phone(profile: profile)
-            phone.mock.deliversToMobi = true
             try Data("unreadable".utf8).write(to: phone.directory.appendingPathComponent("bolus-ledger.json"))
             let model = await phone.launch()
             _ = await phone.until(model) { model.pump.link == .connected }
