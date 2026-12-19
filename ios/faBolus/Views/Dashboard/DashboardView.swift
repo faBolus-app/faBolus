@@ -287,9 +287,7 @@ struct DashboardBanners: View {
             }
             Button("Not yet", role: .cancel) {}
         } message: {
-            Text(
-                "faBolus can't read its record of recent boluses, so it doesn't know whether one is unconfirmed. "
-                    + "Confirming starts a new record and lets you bolus again.")
+            Text(model.pumpWording.unreadableRecordExplanation)
         }
     }
 

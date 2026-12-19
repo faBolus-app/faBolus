@@ -404,9 +404,10 @@ enum PumpReadings {
 
         case let m as CGMStatusResponse:
             state.cgmSessionActive = observed(m.sessionActive)
+            state.cgmSessionRunning = PumpSession.sessionRuns(m.sessionState).map { observed($0) }
             state.cgmSessionTimes = observed(
                 sessionTimes(m.sensorStartedTimestamp, m.lastCalibrationTimestamp, context))
-            return [.cgmSessionActive, .cgmSessionTimes]
+            return [.cgmSessionActive, .cgmSessionRunning, .cgmSessionTimes]
 
         case let m as CGMStatusCResponse:
             // Form C: form B's fields at form B's offsets, with the warm-up after, read where Tandem's Mobi app
@@ -414,6 +415,7 @@ enum PumpReadings {
             // it), so only the session is taken.
             guard m.cargo.count >= CGMStatusCResponse.props.size else { return [] }
             state.cgmSessionActive = observed(m.sessionActive)
+            state.cgmSessionRunning = PumpSession.sessionRuns(m.sessionState).map { observed($0) }
             state.cgmSessionTimes = observed(
                 sessionTimes(m.sensorStartedTimestamp, m.lastCalibrationTimestamp, context))
             state.cgmSession = observed(
@@ -422,7 +424,7 @@ enum PumpReadings {
                     secondsRemaining: m.sessionTimeRemainingSeconds, durationSeconds: m.sessionDurationSeconds,
                     gracePeriod: m.gracePeriod,
                     transmitterBattery: PumpCGMSession.TransmitterBattery(id: m.transmitterBatteryStatusId)))
-            return [.cgmSessionActive, .cgmSessionTimes, .cgmSession]
+            return [.cgmSessionActive, .cgmSessionRunning, .cgmSessionTimes, .cgmSession]
 
         case let m as PumpFeaturesV2Response:
             // Only the secondary set's reply (index 6) carries the bit the plan decides from; status 0 is
@@ -516,8 +518,9 @@ enum PumpReadings {
             // raised. Its first ten bytes are form A's.
             var read: Set<PumpState.Reading> = []
             if m.cargo.count >= CgmStatusV2Response.props.size {
-                read = [.cgmSessionActive, .cgmSessionTimes, .cgmSession]
+                read = [.cgmSessionActive, .cgmSessionRunning, .cgmSessionTimes, .cgmSession]
                 state.cgmSessionActive = observed(m.sessionActive)
+                state.cgmSessionRunning = PumpSession.sessionRuns(m.sessionState).map { observed($0) }
                 state.cgmSessionTimes = observed(
                     sessionTimes(m.sensorStartedTimestamp, m.lastCalibrationTimestamp, context))
                 state.cgmSession = observed(

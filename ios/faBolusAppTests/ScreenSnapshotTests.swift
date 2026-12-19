@@ -168,6 +168,7 @@ import faBolusCore
         pump.insulinActionTimeLeft = at(5400)
         pump.statusIcons = at(PumpStatusIcons(bolus: .autoBolus, transmitter: .inRange, calibrationDue: true))
         pump.cgmSessionActive = at(true)
+        pump.cgmSessionRunning = at(true)
         pump.lastBolus = at(DoseEntry(startDate: now.addingTimeInterval(-600), programmedUnits: 2, deliveredUnits: 2))
         let display = PumpDisplay(
             pump: pump, freshness: .standard, unit: .mgdl, showUnitLabels: false, lastAutoCorrection: nil, now: now)

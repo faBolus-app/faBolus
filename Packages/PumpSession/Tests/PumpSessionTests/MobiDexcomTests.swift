@@ -72,6 +72,20 @@ import Testing
         #expect(rig.pump.arrivals(of: SetDexcomG7PairingCodeRequest.self).count == 2)
     }
 
+    /// As Tandem's Mobi app's Dexcom screen offers Start: not while a start is pending, which it treats as a
+    /// session running, but once a stop is pending.
+    @Test func aPendingStartCountsAsASessionAndAPendingStopDoesNot() async {
+        let rig = await heldRig { $0.cgmSessionState = 1 }
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.joinG7(pairingCode: "1234") } == .notSent)
+        #expect(await rig.run(upTo: 30) { await session.startG6Session(sensorCode: 0) } == .notSent)
+        #expect(rig.pump.arrivals(of: SetDexcomG7PairingCodeRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: StartDexcomG6SensorSessionRequest.self).isEmpty)
+        rig.pump.cgmSessionState = 3
+        #expect(await rig.run(upTo: 30) { await session.joinG7(pairingCode: "1234") } == .accepted)
+        #expect(rig.pump.g7PairingCodes == [1234])
+    }
+
     @Test func aRefusalIsRefused() async {
         let rig = await heldRig {
             $0.cgmWriteStatus = 1

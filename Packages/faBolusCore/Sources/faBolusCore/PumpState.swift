@@ -468,6 +468,10 @@ public struct PumpState: Sendable, Hashable, Codable {
     public var cartridge: Observed<CartridgeLoadState>?
     /// A CGM sensor session is running on the pump. A warming-up session has no glucose yet.
     public var cgmSessionActive: Observed<Bool>?
+    /// A sensor session counts as running for the Dexcom writes Tandem's Mobi app offers only without one: active
+    /// or with its start pending (where it offers Stop), not stopped or stopping (where it offers Start). Set
+    /// with `cgmSessionActive`; nil when the pump reported a state it doesn't list.
+    public var cgmSessionRunning: Observed<Bool>?
     public var alerts: Observed<[PumpAlert]>?
     /// The CGM hardware string the pump reports (op-96). With a Dexcom G6 it is expected to be the
     /// transmitter ID, which is unverified; it is passed on as the pump's string, never as a confirmed ID.
@@ -544,6 +548,7 @@ public struct PumpState: Sendable, Hashable, Codable {
         move(&controlIQ)
         move(&cartridge)
         move(&cgmSessionActive)
+        move(&cgmSessionRunning)
         move(&alerts)
         move(&cgmHardwareInfo)
         move(&statusIcons)
@@ -582,7 +587,7 @@ public struct PumpState: Sendable, Hashable, Codable {
         case lastBolus, bolusCalculator, maxBasalUnitsPerHour, controlIQ, cartridge, cgmSessionActive, alerts
         case cgmHardwareInfo, cgmDisplay, statusIcons, insulinActionTimeLeft, cgmSessionTimes
         case insulinLowThresholdUnits, insulinPlus, cgmSession, pumpSettings, sleepSchedules, profile
-        case features, cartridgeGauge, tempRate, pumpTime, maxBolusUnits, alertSnooze
+        case features, cartridgeGauge, tempRate, pumpTime, maxBolusUnits, alertSnooze, cgmSessionRunning
     }
 
     /// What the app does with this pump: its model (from the pairing) at the API version it reported, with
