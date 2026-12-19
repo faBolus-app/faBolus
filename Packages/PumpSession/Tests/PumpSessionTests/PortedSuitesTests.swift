@@ -315,7 +315,7 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// A cancel that never goes out (the link drops while it waits behind a status read) says so, and the
     /// bolus runs on: its outcome is the full amount the pump reports once it's back.
-    @Test(arguments: TestPump.allCases) func aCancelThatIsNeverSentSaysNotConnected(_ model: TestPump) async {
+    @Test(arguments: TestPump.allCases) func aCancelThatIsNeverSentSaysNotConnected(_ model: TestPump) async throws {
         let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
         _ = await deliver(rig, composed(2.0))
@@ -339,14 +339,26 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
                 && rig.pump.arrivals.last.map(isStatusRead) == true
             if statusReadOnTheWire { break }
         }
-        #expect(statusReadOnTheWire)
+        try #require(statusReadOnTheWire)
         let session = rig.session
         let cancel = Task { await session.cancelBolus() }
-        await rig.settle()
+        // Drop only once the cancel is waiting in the session. A fixed settle can end before a loaded machine
+        // has run the cancel's task at all.
+        try #require(await rig.until { await session.cancelsUnderWay > 0 })
         rig.pump.answers[MessageKey(CurrentBolusStatusRequest.self)] = nil
-        rig.transport.drop()
-        #expect(await rig.value(of: cancel) == .notConnected)
-        #expect(rig.pump.arrivals(of: CancelBolusRequest.self).isEmpty)
+        // Out of range, not a plain drop: a Mobi's link comes straight back, and the queued cancel would go out
+        // on the new link if the read's failure is handled before the drop.
+        rig.transport.pumpWalksAway()
+        let result = await rig.value(of: cancel)
+        let link = await session.state.link
+        let cancelsSent = rig.pump.arrivals(of: CancelBolusRequest.self).count
+        #expect(
+            result == .notConnected,
+            "got \(result.map { String(describing: $0) } ?? "no result"), \(cancelsSent) cancel(s) at the pump, link \(String(describing: link))"
+        )
+        #expect(cancelsSent == 0)
+        rig.transport.pumpComesBack()
+        await rig.untilConnected(limit: 90)
         await rig.run(for: rig.pump.deliverySeconds(milliunits: 2000) + 25, step: 2)
         #expect(await rig.ledger.ledger.outcome(key) == .delivered(units: 2.0))
     }
