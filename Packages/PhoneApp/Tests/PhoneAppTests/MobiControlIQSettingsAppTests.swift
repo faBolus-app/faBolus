@@ -37,7 +37,10 @@ import faBolusCore
             enabled: true, weightPounds: 154, totalDailyInsulinUnits: 42, pump: model.controlIQSettings)
         let result = await save(phone, model, change)
         let reported = ControlIQSettings(enabled: true, weight: 154, weightUnitRaw: 1, totalDailyInsulin: 42)
-        #expect(result == ControlIQSettingsResult(succeeded: true, message: ControlIQSettingsCopy.saved(reported)))
+        #expect(
+            result
+                == ControlIQSettingsResult(
+                    succeeded: true, message: ControlIQSettingsCopy.saved(reported), settings: reported))
         #expect(await phone.until(model) { model.controlIQSettings == reported })
         #expect(model.controlIQOn)
     }
@@ -60,9 +63,9 @@ import faBolusCore
         let change = ControlIQSettingsChange(
             enabled: true, weightPounds: 150, totalDailyInsulinUnits: 40, pump: model.controlIQSettings)
         let result = await save(phone, model, change)
-        #expect(
-            result == ControlIQSettingsResult(
-                succeeded: false, message: ControlIQSettingsCopy.pumpRefused(.tempRateActive)))
+        #expect(!result.succeeded && result.sent)
+        #expect(result.message == ControlIQSettingsCopy.pumpRefused(.tempRateActive))
+        #expect(result.settings?.enabled == false)
         #expect(!model.controlIQOn)
     }
 
@@ -85,6 +88,9 @@ import faBolusCore
         #expect(result(ControlIQSettingsWrite(outcome: .refused)).message == ControlIQSettingsCopy.notSaved)
         #expect(result(ControlIQSettingsWrite(outcome: .accepted)).message == ControlIQSettingsCopy.savedNotRead)
         #expect(!result(ControlIQSettingsWrite(outcome: .notSent)).sent)
+        // Held back by the session, with no refusal of its own: said as busy, not as a bare "not sent".
+        #expect(result(.notSent()).message == ControlIQSettingsCopy.notSentBusy)
+        #expect(result(.notSent(.profilesNotRead)).message == ControlIQSettingsCopy.refusal(.profilesNotRead))
     }
 
     @Test func aTslimIsOfferedNone() async {

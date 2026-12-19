@@ -264,4 +264,7 @@ public enum ControlIQSettingsCopy {
     public static let unconfirmed =
         "The pump didn't answer. faBolus read Control-IQ again: what shows is what the pump has."
     public static let notSent = "Nothing was sent to the pump."
+    public static let notSentBusy =
+        "faBolus didn't send it: the pump is out of reach, or busy with a bolus or another change. Try again once "
+        + "it's done."
 }

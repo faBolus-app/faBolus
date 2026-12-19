@@ -7,11 +7,15 @@ public struct ControlIQSettingsResult: Sendable, Hashable {
     public let message: String
     /// The write reached the pump, whatever it answered; false when a check or the policy stopped the save first.
     public let sent: Bool
+    /// Control-IQ's settings as the read after the write reported them; nil with no write, or when that read didn't
+    /// come back whole. The app's mirrored pump state can lag this.
+    public let settings: ControlIQSettings?
 
-    public init(succeeded: Bool, message: String, sent: Bool = true) {
+    public init(succeeded: Bool, message: String, sent: Bool = true, settings: ControlIQSettings? = nil) {
         self.succeeded = succeeded
         self.message = message
         self.sent = sent
+        self.settings = settings
     }
 }
 
@@ -52,14 +56,20 @@ extension AppModel {
     static func controlIQSettingsResult(_ write: ControlIQSettingsWrite) -> ControlIQSettingsResult {
         switch write.outcome {
         case .accepted:
-            return ControlIQSettingsResult(succeeded: true, message: ControlIQSettingsCopy.saved(write.reported))
+            return ControlIQSettingsResult(
+                succeeded: true, message: ControlIQSettingsCopy.saved(write.reported), settings: write.reported)
         case .refused:
             return ControlIQSettingsResult(
-                succeeded: false, message: ControlIQSettingsCopy.pumpRefused(write.pumpRefusal))
+                succeeded: false, message: ControlIQSettingsCopy.pumpRefused(write.pumpRefusal),
+                settings: write.reported)
         case .unconfirmed:
-            return ControlIQSettingsResult(succeeded: false, message: ControlIQSettingsCopy.unconfirmed)
+            return ControlIQSettingsResult(
+                succeeded: false, message: ControlIQSettingsCopy.unconfirmed, settings: write.reported)
         case .notSent:
-            return ControlIQSettingsResult(succeeded: false, message: ControlIQSettingsCopy.notSent, sent: false)
+            // With no refusal of its own, the session's checks held the save back (the pump out of reach, a bolus
+            // it follows or a dose being prepared, another save).
+            let message = write.refusal.flatMap(ControlIQSettingsCopy.refusal) ?? ControlIQSettingsCopy.notSentBusy
+            return ControlIQSettingsResult(succeeded: false, message: message, sent: false)
         }
     }
 }

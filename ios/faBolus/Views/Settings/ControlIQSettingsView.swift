@@ -150,8 +150,10 @@ struct ControlIQSettingsView: View {
             enabled: enabled, weightPounds: pounds, totalDailyInsulinUnits: total, pump: model.controlIQSettings)
     }
 
-    private func followPump() {
-        let pump = model.controlIQSettings
+    /// The fields go back to the pump's settings: those read after a save where it brought them, which the app's
+    /// mirrored copy can lag, otherwise the last reported.
+    private func followPump(_ reported: ControlIQSettings? = nil) {
+        let pump = reported ?? model.controlIQSettings
         enabled = pump?.enabled ?? model.controlIQOn
         weight = pump?.weightPounds.map(String.init) ?? ""
         totalDailyInsulin = pump?.totalDailyInsulinUnits.map(String.init) ?? ""
@@ -173,7 +175,7 @@ struct ControlIQSettingsView: View {
             // sending keeps the entry to correct.
             guard result.sent else { return }
             edited = false
-            followPump()
+            followPump(result.settings)
         }
     }
 }
