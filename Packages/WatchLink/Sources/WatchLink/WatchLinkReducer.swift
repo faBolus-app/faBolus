@@ -248,12 +248,20 @@ private struct Step {
                 if poll.wantsHistory { effects.append(.host(.history)) }
                 if poll.freshGlucose { effects.append(.host(.refreshGlucose)) }
                 if poll.userActed { effects.append(.host(.userInteraction)) }
+                if poll.noScreenPump != state.peerHandlesNoScreenPump {
+                    state.peerHandlesNoScreenPump = poll.noScreenPump
+                    effects.append(.host(.watchHandlesNoScreenPump(poll.noScreenPump)))
+                }
                 if let id = poll.awaitingRequestId { effects.append(.host(.outcome(requestId: id))) }
             case .bolus(let p): effects.append(.host(.bolus(p)))
             case .cancel(let p): effects.append(.host(.cancel(p)))
             case .dismiss(let p): effects.append(.host(.dismiss(p)))
             case .alertAction(let p): effects.append(.host(.alertAction(p)))
-            case .status, .config, .history, .bolusOutcome, .dismissResult, .incompatible: break
+            case .reviewUnknown(let p): effects.append(.host(.reviewUnknown(p)))
+            case .clearUnknown(let p): effects.append(.host(.clearUnknown(p)))
+            case .status, .config, .history, .bolusOutcome, .dismissResult, .incompatible, .unknownReview,
+                .clearUnknownResult:
+                break
             }
         case .legacy(let message):
             state.telemetry.receivedLegacy += 1
@@ -261,7 +269,11 @@ private struct Step {
             state.peerIsLegacy = true
             // A cancel is never gated, so the old app's is acted on too; nothing else of version 1 is.
             if message.kind == LegacyV1.cancelKind {
-                effects.append(.host(.cancel(CancelPayload(requestId: message.requestId ?? "v1", bolusRequestId: nil))))
+                effects.append(
+                    .host(
+                        .cancel(
+                            CancelPayload(
+                                requestId: LegacyV1.cancelRequestId, bolusRequestId: nil))))
             }
             guard let reply = LegacyV1.reply(to: message) else { return }
             let n = state.nextLegacy
@@ -384,7 +396,7 @@ private struct Step {
 
     private func wire(for item: OutboxItem, _ pending: WatchLinkState.Pending, _ state: WatchLinkState) -> WireValue? {
         switch item {
-        case .outcome, .dismissResult, .incompatible: return pending.message?.wire
+        case .outcome, .dismissResult, .unknownOutcomeAnswer, .incompatible: return pending.message?.wire
         case .legacyReply: return pending.legacy
         case .config: return state.config.map { RemoteMessage.config($0).wire }
         // Stamped as it goes, not as it was built: the watch ages each value from the status's sentAt plus the
@@ -473,17 +485,22 @@ private struct Step {
             }
         case .dismissResult(let p):
             item = .dismissResult(requestId: p.requestId)
+        case .unknownReview(let p):
+            item = .unknownOutcomeAnswer(requestId: p.requestId)
+        case .clearUnknownResult(let p):
+            item = .unknownOutcomeAnswer(requestId: p.requestId)
         default:
             return
         }
         if !state.resultOrder.contains(item) { state.resultOrder.append(item) }
         setDue(item, &state, message: message)
-        // Over the cap, dismiss results go before bolus outcomes, oldest first, never the one in flight.
+        // Over the cap, the other answers go before bolus outcomes, oldest first, never the one in flight.
         while state.resultOrder.count > configuration.maxQueuedResults {
             let candidates = state.resultOrder.filter { state.inFlight?.item != $0 }
             guard
-                let oldest = candidates.first(where: { if case .dismissResult = $0 { true } else { false } })
-                    ?? candidates.first
+                let oldest = candidates.first(where: {
+                    if case .outcome = $0 { false } else { true }
+                }) ?? candidates.first
             else { break }
             remove(oldest, &state)
             state.telemetry.dropped += 1
@@ -493,7 +510,7 @@ private struct Step {
     private mutating func remove(_ item: OutboxItem, _ state: inout WatchLinkState) {
         state.due[item] = nil
         switch item {
-        case .outcome, .dismissResult: state.resultOrder.removeAll { $0 == item }
+        case .outcome, .dismissResult, .unknownOutcomeAnswer: state.resultOrder.removeAll { $0 == item }
         case .legacyReply(let n): state.legacyOrder.removeAll { $0 == n }
         case .incompatible, .config, .status, .history: break
         }
@@ -508,6 +525,12 @@ private struct Step {
         state.resultOrder = []
         state.legacyOrder = []
         state.peerIsLegacy = false
+        // Another watch may be chosen, perhaps running an older app: it's shown a pump with no screen as bolused
+        // from the phone only until its own poll says otherwise.
+        if state.peerHandlesNoScreenPump {
+            state.peerHandlesNoScreenPump = false
+            effects.append(.host(.watchHandlesNoScreenPump(false)))
+        }
         state.inFlight = nil
         state.backoffUntil = nil
         state.backoffLevel = 0

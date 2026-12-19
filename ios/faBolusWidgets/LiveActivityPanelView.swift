@@ -92,7 +92,7 @@ struct IslandPanelView: View {
                 Spacer()
                 switch r.button {
                 case .cancel:
-                    PanelButton(screen: panel.screen, action: .cancelBolus) {
+                    PanelButton(screen: panel.screen, action: .cancelBolus, drawn: r.request) {
                         Pill(text: "Cancel", color: AppTheme.low)
                     }
                 case .cancelling: Pill(text: "Cancelling", color: AppTheme.low, enabled: false)
@@ -337,7 +337,7 @@ struct ResultScreen: View {
             }
             switch result.button {
             case .cancel:
-                PanelButton(screen: screen, action: .cancelBolus) {
+                PanelButton(screen: screen, action: .cancelBolus, drawn: result.request) {
                     Pill(text: "Cancel", color: AppTheme.low, prominent: true)
                 }
             case .cancelling:

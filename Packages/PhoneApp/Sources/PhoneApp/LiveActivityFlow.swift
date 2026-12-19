@@ -110,7 +110,10 @@ final class LiveActivityFlow {
 
     unowned let model: AppModel
     private(set) var state: State = .idle {
-        didSet { screenNumber += 1 }
+        didSet {
+            screenNumber += 1
+            recordScreen()
+        }
     }
     private var screenNumber = 0
     private var answeredTaps = 0
@@ -120,11 +123,24 @@ final class LiveActivityFlow {
     /// true: the pump didn't confirm it, or wasn't there to ask). Only the first holds the button: an answered
     /// one leaves Cancel tappable, with a note to use the pump, and ends with the bolus.
     private var cancelling: (since: Date, answered: Bool)?
-    /// A cancel tapped while one was with the session: it runs again once that one returns, because the
-    /// first may have found nothing to stop before a delivery started (as the watch host does).
-    private var cancelAgain = false
+    /// Cancels tapped while one was with the session, in order: each runs once that one returns, because the
+    /// first may have found nothing to stop before a delivery started (as the watch host does). One for whatever
+    /// runs keeps the bolus that pass named.
+    private var cancelAsks: [CancelAsk] = []
     /// A cancel tapped while the dose was still being composed: it's never handed to the session.
     private var cancelledBeforeStart = false
+    /// The dose is being composed and hasn't been handed to the session: a cancel then stops it here, and beside
+    /// an extended bolus asks the pump nothing.
+    private var composing = false
+    /// The last cancel pass beside an extended bolus: the screen it was tapped from, the bolus it ended aimed at,
+    /// and whether its answer was definite. A tap from that screen after the pass (iOS can deliver one tap twice,
+    /// or the card wasn't redrawn yet) asks again for that bolus, which is harmless either way.
+    private var lastPass: (screen: String, ask: CancelAsk, definite: Bool)?
+    /// The request each result screen showed, by screen ID: beside an extended bolus a tap from it cancels only
+    /// that request's bolus, never the later part beside it once that bolus has ended.
+    private var screenRequests: [String: RemoteBolusLedger.Key] = [:]
+    /// The request being sent, before its result has its key.
+    private var sendingKey: RemoteBolusLedger.Key?
     private var clearNote: (alertId: String, note: String)?
     private var hiddenAlerts: [String: Date] = [:]
 
@@ -148,7 +164,7 @@ final class LiveActivityFlow {
         }
         // Cancel stops insulin: honoured from any screen, even one out of date.
         if tap.action == .cancelBolus {
-            await cancelBolus()
+            await cancelBolus(screen: tap.screen, request: tap.drawn)
             return
         }
         if tap.action == .cycleSpan {
@@ -185,7 +201,8 @@ final class LiveActivityFlow {
             if let refusal = availability {
                 state = .result(
                     Result(
-                        stage: .notSent(headline: "Can't bolus", reason: refusal.userMessage), units: nil, key: nil,
+                        stage: .notSent(headline: "Can't bolus", reason: refusal.userMessage(model.pumpWording)),
+                        units: nil, key: nil,
                         settledAt: model.now))
                 return
             }
@@ -293,7 +310,30 @@ final class LiveActivityFlow {
     private func replaceKeepingScreen(_ next: State) {
         let number = screenNumber
         state = next
+        // The ID the change would have been drawn under is never drawn, and is drawn later for another screen.
+        screenRequests[screenID] = nil
         screenNumber = number
+        recordScreen()
+    }
+
+    /// Notes the request the current screen shows, if it is a bolus's result.
+    private func recordScreen() {
+        guard case .result(let r) = state, let key = r.key ?? sendingKey else {
+            screenRequests[screenID] = nil
+            return
+        }
+        screenRequests[screenID] = key
+        if screenRequests.count > Self.maxScreenRequests, let oldest = screenRequests.keys.min(by: screenOrder) {
+            screenRequests[oldest] = nil
+        }
+    }
+
+    static let maxScreenRequests = 32
+
+    /// Screens in the order this run drew them (their IDs end in the screen's number).
+    private func screenOrder(_ a: String, _ b: String) -> Bool {
+        let number = { (id: String) in Int(id.split(separator: "-").last ?? "") ?? 0 }
+        return number(a) < number(b)
     }
 
     // MARK: Entry
@@ -468,15 +508,21 @@ final class LiveActivityFlow {
 
     private func send(_ review: Review) async {
         cancelledBeforeStart = false
+        composing = true
+        defer {
+            composing = false
+            sendingKey = nil
+        }
         endAnsweredCancel()
-        state = .result(Result(stage: .sending, units: review.units, key: nil, settledAt: nil))
-        model.publishSurfaces()
         let amount: RemoteDoseRequest.Amount =
             review.food.map { .calculator(food: $0, estimateUnits: review.units) } ?? .units(review.units)
         let request = RemoteDoseRequest(
             id: UUID().uuidString, peerId: Self.peerId, surface: .liveActivity, sentAt: review.shownAt,
             amount: amount, glucoseMgdl: review.glucoseMgdl, includeStaleGlucose: review.includeStaleGlucose,
             confirmed: review.confirmed, declineCorrection: review.declineCorrection)
+        sendingKey = request.ledgerKey
+        state = .result(Result(stage: .sending, units: review.units, key: nil, settledAt: nil))
+        model.publishSurfaces()
         let decision = await model.composeLiveActivityDose(request)
         switch decision {
         case .refused where cancelledBeforeStart:
@@ -484,11 +530,12 @@ final class LiveActivityFlow {
         case .refused(.needsConfirmation(let needed, let units)):
             state = .confirm(review, needed, units: units)
         case .refused(let refusal):
-            notSent("Not delivered", refusal.userMessage, units: review.units)
+            notSent("Not delivered", refusal.userMessage(model.pumpWording), units: review.units)
         case .alreadyRecorded(let outcome):
             await showCurrent(outcome, key: request.ledgerKey, units: review.units)
         case .deliver(let dose):
             // Checked with no wait before the hand-off: a cancel is either seen here or reaches the delivery.
+            composing = false
             if cancelledBeforeStart {
                 notSent("Not delivered", RemoteHost.cancelledMessage, units: dose.units)
                 return
@@ -499,7 +546,7 @@ final class LiveActivityFlow {
             case .alreadyRecorded(let outcome):
                 await showCurrent(outcome, key: dose.request.ledgerKey, units: dose.units)
             case .notStarted(let refusal):
-                notSent("Not delivered", RemoteHost.message(refusal), units: dose.units)
+                notSent("Not delivered", RemoteHost.message(refusal, model.pumpWording), units: dose.units)
             }
         }
     }
@@ -549,37 +596,94 @@ final class LiveActivityFlow {
 
     // MARK: Cancel
 
+    /// What a cancel asks of the session.
+    enum CancelAsk: Equatable {
+        /// Whatever bolus runs.
+        case whateverRuns
+        /// This bolus only.
+        case bolus(Int)
+        /// This request's bolus only, at whatever stage it is.
+        case request(RemoteBolusLedger.Key)
+    }
+
     /// Never gated. Tried again while the pump gives no definite answer, as the watch host does.
-    private func cancelBolus() async {
-        if case .result(let r) = state, case .sending = r.stage { cancelledBeforeStart = true }
+    /// - Parameter request: the request the tapped result named (`LiveActivityTap.drawn`), for a card this run
+    ///   didn't draw: one from before a relaunch.
+    private func cancelBolus(screen: String, request: String?) async {
+        // Two boluses can run only beside an extended bolus's later part; with one at a time, a cancel naming no
+        // bolus stops the one the user sees going, as before.
+        // Read before any wait, so a compose finishing meanwhile can't move this tap past the hand-off unseen.
+        let wasComposing = composing
+        if wasComposing { cancelledBeforeStart = true }
+        let beside = await model.extendedBolusMayBeRunning()
+        if wasComposing, beside {
+            // Stopped before the hand-off: the pump has nothing of this dose to stop, and a cancel naming no bolus
+            // would stop the later part it was going beside. Held until the compose says it wasn't sent. A copy of
+            // this tap after the compose returns names the request, so it can stop nothing else.
+            model.publishSurfaces()
+            return
+        }
+        // Beside an extended bolus a tap from a bolus's result goes to that request only, by the screen this run
+        // drew or the request the card names; the idle card's goes to whatever runs. A tap again from the last
+        // pass's screen goes where that pass ended up, except one that definitely found nothing for whatever runs:
+        // a copy of it, which mustn't stop what started since.
+        var ask = CancelAsk.whateverRuns
+        if beside {
+            let named = request.map { RemoteBolusLedger.Key(peerId: Self.peerId, requestId: $0) }
+            if let key = screenRequests[screen] ?? named {
+                ask = .request(key)
+            } else if let last = lastPass, last.screen == screen {
+                if last.ask == .whateverRuns, last.definite { return }
+                ask = last.ask
+            }
+        }
         guard cancelling == nil || cancelling?.answered == true else {
-            cancelAgain = true
+            if ask != .whateverRuns || cancelAsks.last != .whateverRuns { cancelAsks.append(ask) }
             return
         }
         cancelling = (model.now, false)
         model.publishSurfaces()
         var retries = 3
         var result: CancelResult
-        // The bolus this tap is for is the one the first try cancelled by: a retry, and a pass for a tap made
-        // meanwhile, goes only to it, so one that ended while a newer one started meanwhile (from the pump's
-        // screen, the phone or the watch), or the other of two running, is never stopped by an old tap. With none
-        // named yet, a retry takes the bolus it finds.
-        var target: Int?
+        // The bolus a pass is for is the one its first try cancelled by: a retry, and a tap for whatever runs made
+        // meanwhile (a copy of this one, or an impatient second), goes only to it, so one that ended while a newer
+        // one started meanwhile (from the pump's screen, the phone or the watch), or the other of two running, is
+        // never stopped by an old tap. One for a request stays aimed at it.
+        var first = true
         repeat {
-            cancelAgain = false
-            let first = await model.cancelBolus(onlyIf: target)
-            result = first.result
-            target = first.bolusId ?? target
+            if !first {
+                let next = cancelAsks.removeFirst()
+                if next != .whateverRuns { ask = next }
+            }
+            first = false
+            result = await cancel(&ask)
             // No definite answer, or no pump to ask: a bolus may still be going in, so it's asked again.
             while result == .unconfirmed || result == .notConnected, retries > 0 {
                 retries -= 1
                 await model.environment.wait(2)
-                let retry = await model.cancelBolus(onlyIf: target)
-                result = retry.result
-                target = retry.bolusId ?? target
+                result = await cancel(&ask)
             }
-        } while cancelAgain
-        cancelling = result == .unconfirmed || result == .notConnected ? (cancelling?.since ?? model.now, true) : nil
+        } while !cancelAsks.isEmpty
+        let definite = result != .unconfirmed && result != .notConnected
+        cancelling = definite ? nil : (cancelling?.since ?? model.now, true)
+        if beside {
+            lastPass = (screen, ask, definite)
+            // The card is redrawn as a new screen, so a press from it is a cancel of its own.
+            screenNumber += 1
+            recordScreen()
+        }
+    }
+
+    /// One try of `ask`. One for whatever runs that named the bolus it went to is aimed at that bolus from then on.
+    private func cancel(_ ask: inout CancelAsk) async -> CancelResult {
+        let attempt: (result: CancelResult, bolusId: Int?)
+        switch ask {
+        case .whateverRuns: attempt = await model.cancelBolus(onlyIf: nil)
+        case .bolus(let id): attempt = await model.cancelBolus(onlyIf: id)
+        case .request(let key): attempt = await model.cancelBolus(for: key)
+        }
+        if ask == .whateverRuns, let named = attempt.bolusId { ask = .bolus(named) }
+        return attempt.result
     }
 
     // MARK: Alerts
@@ -637,6 +741,9 @@ final class LiveActivityFlow {
         if model.bolusBlock == .bolusInProgress { return true }
         // An extended bolus's later part, which blocks no bolus all now and which a Mobi's bolus state doesn't name.
         if model.extendedBolusRunning { return true }
+        // One the dashboard offers to cancel: on a pump with no screen, one whose outcome turned unknown that may
+        // still run by its own times (a link drop mid extended bolus), which only the app can stop.
+        if !model.cancellableBoluses.isEmpty { return true }
         if case .inProgress? = model.display.bolusState?.value { return true }
         return false
     }
@@ -770,11 +877,13 @@ final class LiveActivityFlow {
             }
         let cancelButton: LiveActivityPanel.Result.Button = cancelButtonHeld ? .cancelling : .cancel
         let units = r.units.map { formatUnits($0) } ?? ""
+        let request = (r.key ?? sendingKey)?.requestId
         switch r.stage {
         case .sending:
             return .init(
-                headline: "Sending…", tone: .working, line: units, button: cancelButton, note: note,
-                compact: units)
+                headline: "Sending…", tone: .working, line: units,
+                button: composing && cancelledBeforeStart ? .cancelling : cancelButton, note: note, compact: units,
+                request: request)
         case .notSent(let headline, let reason):
             return .init(headline: headline, tone: .bad, line: reason, button: .done, compact: "Not sent")
         case .outcome(let outcome):
@@ -782,11 +891,11 @@ final class LiveActivityFlow {
             case .requested, .accepted:
                 return .init(
                     headline: "Starting…", tone: .working, line: units, button: cancelButton, note: note,
-                    compact: units)
+                    compact: units, request: request)
             case .delivering:
                 return .init(
                     headline: "Delivering…", tone: .working, line: units, button: cancelButton, note: note,
-                    compact: units)
+                    compact: units, request: request)
             case .delivered(let delivered):
                 return .init(
                     headline: "Delivered", tone: .good, line: "\(formatUnits(delivered)) delivered", button: .done,

@@ -21,6 +21,55 @@ import Testing
         return false
     }
 
+    /// A review lists what it clears, or says why there's none: never both, never an empty list.
+    @Test func aReviewIsAListOrAReasonNeverBoth() {
+        var p = payload(of: "unknownReview")
+        p["problem"] = .string("pumpNotRead")
+        #expect(refused(message("unknownReview", p)))
+        p = payload(of: "unknownReview")
+        p["outcomes"] = .array([])
+        #expect(refused(message("unknownReview", p)))
+        p = payload(of: "unknownReview-not-read")
+        p["iobMU"] = .int(0)
+        #expect(refused(message("unknownReview", p)))
+        p = payload(of: "unknownReview")
+        p["outcomes"] = .array(Array(repeating: .object(["mU": .int(1000), "at": .int(GoldenFixtures.now)]), count: 9))
+        #expect(refused(message("unknownReview", p)))
+    }
+
+    /// An extended request names its whole split; a duration past a day or a share past 100 isn't read.
+    @Test func anExtendedRequestNamesItsWholeSplit() {
+        var p = payload(of: "bolus-carbs-extended")
+        p["extended"] = .object(["nowPercent": .int(50), "durationSec": .int(7200), "nowMU": .int(3000)])
+        #expect(refused(message("bolus", p)))
+        p["extended"] = .object([
+            "nowPercent": .int(101), "durationSec": .int(7200), "nowMU": .int(3000), "laterMU": .int(3000)
+        ])
+        #expect(refused(message("bolus", p)))
+        p["extended"] = .object([
+            "nowPercent": .int(50), "durationSec": .int(86_401), "nowMU": .int(3000), "laterMU": .int(3000)
+        ])
+        #expect(refused(message("bolus", p)))
+    }
+
+    /// The status's additions are absent unless they say something, so a status reads the same to a remote
+    /// from before them.
+    @Test func theStatusSaysReviewableAndExtendedOnlyWhenSo() {
+        guard case .object(let plain) = RemoteMessage.status(GoldenFixtures.status).wire,
+            case .object(let payload)? = plain["payload"], case .object(let bolus)? = payload["bolus"]
+        else {
+            Issue.record("no bolus object")
+            return
+        }
+        #expect(bolus["reviewUnknown"] == nil && bolus["extended"] == nil)
+        let p = self.payload(of: "status-outcome-unknown-reviewable")
+        guard case .object(let gate)? = p["bolus"] else {
+            Issue.record("no bolus object")
+            return
+        }
+        #expect(gate["reviewUnknown"] == .bool(true))
+    }
+
     /// The watch's 32-bit floats would change a dose in transit, so insulin is never a float.
     @Test func aFloatWhereAnIntegerBelongsIsRefused() {
         var p = payload(of: "bolus-units")

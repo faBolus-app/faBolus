@@ -42,6 +42,8 @@ import faBolusCore
                 drawn = String(model.settings.liveActivityLayout.plotRangeHours)
             } else if case .entry(let e) = view {
                 drawn = e.position
+            } else if action == .cancelBolus, case .result(let r) = view {
+                drawn = r.request
             }
             return LiveActivityTap(screen: panel.screen, action: action, drawn: drawn)
         }
@@ -95,14 +97,17 @@ import faBolusCore
         }
     }
 
-    func rig(bolusing: Bool = true, _ configure: (ScriptedPump) -> Void = { _ in }) async -> Rig {
-        let phone = Phone()
+    func rig(
+        bolusing: Bool = true, mobi: Bool = false, _ configure: (ScriptedPump) -> Void = { _ in }
+    ) async -> Rig {
+        let phone = mobi ? Phone(profile: .mobi()) : Phone()
+        if mobi { phone.mock.deliversToMobi = true }
         configure(phone.mock.pump)
         let activity = RecordingLiveActivity()
         let model = await phone.launch(liveActivity: activity)
         _ = await phone.until(model) { model.pump.link == .connected }
-        // The link has held, so the delivery's untested commands may go out.
-        await phone.run(model, for: 12)
+        // The link has held (a Mobi's hold is 20 s), so the delivery's untested commands may go out.
+        await phone.run(model, for: mobi ? 25 : 12)
         model.settings.liveActivityEnabled = true
         model.settings.liveActivityBolusEnabled = bolusing
         await phone.settle(model)
@@ -420,6 +425,186 @@ import faBolusCore
         #expect(going.button == .cancel)
         await r.tap(.cancelBolus, unlocked: false)
         #expect(await r.result("Stopped"))
+        await r.model.shutdown()
+    }
+
+    /// A cancel tapped while the dose is still being composed stops it there and asks the pump nothing: on a Mobi
+    /// running an extended bolus's later part, a cancel naming no bolus would stop that instead.
+    @Test func aCancelWhileTheDoseIsComposedLeavesALaterPartRunning() async throws {
+        let r = await rig(mobi: true)
+        let flow = BolusFlow(model: r.model)
+        flow.mode = .units
+        flow.unitsTyped("2")
+        await r.phone.driving(r.model) { await flow.confirm() }
+        await r.phone.driving(r.model) { await flow.deliver(extended: .initial) }
+        await r.phone.driving(r.model) { await flow.deliver(extended: .initial) }
+        #expect(r.pump.activeExtended != nil)
+        await r.phone.run(r.model, for: r.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        await r.model.refreshBolusBlock()
+        #expect(r.model.bolusBlock == nil, "a bolus may go beside the later part")
+
+        await r.units(500)
+        await r.tap(.review)
+        await r.tap(.tap(1))
+        await r.tap(.tap(2))
+        let model = r.model
+        let third = r.drawnTap(.tap(3))
+        var done = false
+        // The third tap sends. The calculator's read answers late and the pump's clock stands still, so the dose
+        // waits in its compose for the cancel.
+        r.pump.answers[MessageKey(BolusCalcDataSnapshotRequest.self)] = .late(seconds: 5)
+        Task { @MainActor in
+            await model.liveActivityTapped(third, unlocked: true)
+            done = true
+        }
+        for _ in 0..<50 { await Task.yield() }
+        guard case .result(let sending) = r.view, sending.headline == "Sending…" else {
+            Issue.record("expected the dose being sent, got \(r.view)")
+            return
+        }
+        let cancelScreen = r.panel.screen
+        await r.tap(.cancelBolus, unlocked: false)
+        // Shown as cancelling while the compose finishes.
+        if case .result(let held) = r.view, held.headline == "Sending…" { #expect(held.button == .cancelling) }
+        r.pump.answers[MessageKey(BolusCalcDataSnapshotRequest.self)] = nil
+        for _ in 0..<120 where !done { await r.phone.run(model, for: 1) }
+        #expect(await r.result("Not delivered"))
+        #expect(r.pump.activeExtended != nil, "the later part goes on")
+        #expect(r.initiates == 1, "only the extended bolus was sent")
+        // A copy of the cancel tap arriving after the compose returned is the same press: it stops nothing.
+        let copy = LiveActivityTap(screen: cancelScreen, action: .cancelBolus)
+        await r.phone.run(model, for: 60, step: 1)
+        await r.deliver(copy, unlocked: false)
+        await r.phone.run(model, for: 5)
+        #expect(r.pump.activeExtended != nil, "a late copy of the cancel leaves the later part")
+        await model.shutdown()
+    }
+
+    /// A Mobi running a bolus all now beside an extended bolus's later part, both from the phone's own flows: the
+    /// Live Activity's dose is the one going on top.
+    func besideALaterPart() async throws -> Rig {
+        let r = await rig(mobi: true) { $0.deliveryMilliunitsPerSecond = 20 }
+        let flow = BolusFlow(model: r.model)
+        flow.mode = .units
+        flow.unitsTyped("2")
+        await r.phone.driving(r.model) { await flow.confirm() }
+        await r.phone.driving(r.model) { await flow.deliver(extended: .initial) }
+        await r.phone.driving(r.model) { await flow.deliver(extended: .initial) }
+        await r.phone.run(r.model, for: r.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        await r.model.refreshBolusBlock()
+        await r.units(2000)
+        await r.tap(.review)
+        await r.confirm()
+        #expect(await r.result("Delivering…"))
+        #expect(r.pump.activeBolus != nil && r.pump.activeExtended != nil)
+        return r
+    }
+
+    /// One cancel tap that iOS delivers twice at once stops the bolus it was for, never the later part beside it.
+    @Test func aCancelTapDeliveredTwiceTogetherStopsOnlyItsBolus() async throws {
+        let r = try await besideALaterPart()
+        await r.tapDeliveredTwice(.cancelBolus, together: true, unlocked: false)
+        await r.phone.run(r.model, for: 5)
+        #expect(r.pump.activeBolus == nil)
+        #expect(r.pump.activeExtended != nil, "the later part goes on")
+        await r.model.shutdown()
+    }
+
+    /// The same tap's second copy coming after the first was answered is for the same bolus: it stops nothing
+    /// more, though the session no longer follows the stopped bolus and a cancel naming none would find the later
+    /// part.
+    @Test func aCancelTapsLateCopyStopsNothingMore() async throws {
+        let r = try await besideALaterPart()
+        let tap = r.drawnTap(.cancelBolus)
+        await r.deliver(tap, unlocked: false)
+        #expect(r.pump.activeBolus == nil)
+        await r.phone.run(r.model, for: 60, step: 1)
+        let cancels = r.pump.arrivals(of: CancelBolusRequest.self).count
+        await r.deliver(tap, unlocked: false)
+        await r.phone.run(r.model, for: 5)
+        #expect(r.pump.activeExtended != nil, "a copy of the first tap stops nothing more")
+        #expect(r.panel.screen != tap.screen)
+        #expect(r.pump.arrivals(of: CancelBolusRequest.self).count <= cancels + 1, "at most its own bolus again")
+        await r.model.shutdown()
+    }
+
+    /// A Cancel from a result card drawn before the app relaunched (iOS leaves the card frozen on screen) names
+    /// its own request: after that bolus has ended it stops nothing, never the later part beside it, though the
+    /// relaunched app never drew that card.
+    @Test func aCancelFromACardDrawnBeforeARelaunchLeavesTheLaterPart() async throws {
+        let r = try await besideALaterPart()
+        let tap = r.drawnTap(.cancelBolus)
+        #expect(tap.drawn != nil)
+        r.model.liveActivityFlowStorage = nil
+        #expect(r.panel.screen != tap.screen, "a new run, with screens of its own")
+        _ = await r.phone.until(r.model) { r.pump.activeBolus == nil }
+        await r.phone.run(r.model, for: 10, step: 1)
+        let cancels = r.pump.arrivals(of: CancelBolusRequest.self).count
+        await r.deliver(tap, unlocked: false)
+        await r.phone.run(r.model, for: 5)
+        #expect(r.pump.activeExtended != nil, "the tap was for the bolus that ended")
+        #expect(r.pump.arrivals(of: CancelBolusRequest.self).count == cancels)
+        await r.model.shutdown()
+    }
+
+    /// A tap from a bolus's own result, arriving after that bolus has ended (drawn before, or slow to wake the
+    /// app), is for that bolus: it stops nothing, never the later part beside it.
+    @Test func aTapFromABolussResultAfterItEndedLeavesTheLaterPart() async throws {
+        let r = try await besideALaterPart()
+        let tap = r.drawnTap(.cancelBolus)
+        _ = await r.phone.until(r.model) { r.pump.activeBolus == nil }
+        await r.phone.run(r.model, for: 10, step: 1)
+        #expect(r.pump.activeBolus == nil)
+        #expect(await r.result("Delivered"))
+        let cancels = r.pump.arrivals(of: CancelBolusRequest.self).count
+        await r.deliver(tap, unlocked: false)
+        await r.phone.run(r.model, for: 5)
+        #expect(r.pump.activeExtended != nil, "the tap was for the bolus that ended")
+        #expect(r.pump.arrivals(of: CancelBolusRequest.self).count == cancels)
+        await r.model.shutdown()
+    }
+
+    /// After a link drop the bolus all now and the extended bolus beside it are unknown, but the extended one may
+    /// still run: a cancel tap delivered twice, the copy after the first was answered, stops only one.
+    @Test func afterALinkDropATapDeliveredTwiceStopsOnlyOne() async throws {
+        let r = try await besideALaterPart()
+        r.phone.mock.transport.drop()
+        _ = await r.phone.until(r.model) { r.model.pump.link == .connected }
+        await r.phone.run(r.model, for: 10)
+        await r.model.refreshBolusBlock()
+        let tap = r.drawnTap(.cancelBolus)
+        await r.deliver(tap, unlocked: false)
+        #expect(r.pump.activeBolus == nil)
+        await r.phone.run(r.model, for: 60, step: 1)
+        await r.deliver(tap, unlocked: false)
+        await r.phone.run(r.model, for: 5)
+        #expect(r.pump.activeExtended != nil, "the later part goes on")
+        await r.model.shutdown()
+    }
+
+    /// The Live Activity's refusal before a bolus uses the connected pump's words: a Mobi's unknown outcome is
+    /// checked in faBolus, not on a pump screen it hasn't got.
+    @Test func cantBolusUsesThePumpsWords() async throws {
+        let r = await rig(mobi: true)
+        r.pump.nextAnswers[MessageKey(InitiateBolusRequest.self)] = [.drop(acted: false)]
+        await r.units(1000)
+        await r.tap(.review)
+        await r.confirm()
+        await r.phone.run(r.model, for: 5 * 60, step: 5)
+        await r.model.refreshBolusBlock()
+        guard case .unknownOutcome? = r.model.bolusBlock else {
+            Issue.record("expected the unknown-outcome block, got \(String(describing: r.model.bolusBlock))")
+            return
+        }
+        await r.tap(.close)
+        await r.tap(.startBolus)
+        guard case .result(let refused) = r.view else {
+            Issue.record("expected the refusal, got \(r.view)")
+            return
+        }
+        #expect(refused.headline == "Can't bolus")
+        #expect(refused.line == PumpWording(.mobi).unknownOutcomeBlock)
+        #expect(refused.line != PumpWording(.tslimX2).unknownOutcomeBlock)
         await r.model.shutdown()
     }
 

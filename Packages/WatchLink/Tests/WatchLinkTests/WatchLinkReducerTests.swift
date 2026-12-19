@@ -307,9 +307,29 @@ import Testing
             "version": .int(1), "kind": .string("cancelBolus"), "requestId": .string("old-1")
         ])
         h.send(.received(cancel))
-        #expect(h.hostRequests == [.cancel(CancelPayload(requestId: "old-1", bolusRequestId: nil))])
+        // Under the one ID every old app's cancel shares: it sent its bolus's ID on every press, so its own would
+        // read as a repeat.
+        #expect(h.hostRequests == [.cancel(CancelPayload(requestId: LegacyV1.cancelRequestId, bolusRequestId: nil))])
         h.deliverAll()
         #expect(h.transmittedKinds == ["statusRead"])
+    }
+
+    /// The poll says whether the watch app handles a pump with no screen; the host is told when that changes,
+    /// and told it no longer does when the watch is unpaired (another, older app may come next).
+    @Test func thePollsNoScreenPumpReachesTheHost() {
+        var h = Harness.ready()
+        let poll = { (handles: Bool) in
+            RemoteMessage.poll(
+                PollPayload(
+                    configRevision: nil, awaitingRequestId: nil, wantsHistory: false, freshGlucose: false,
+                    appVersion: "0.4.0", noScreenPump: handles)
+            ).wire
+        }
+        h.send(.received(poll(true)))
+        h.send(.received(poll(true)))
+        #expect(h.hostRequests.filter { $0 == .watchHandlesNoScreenPump(true) }.count == 1)
+        h.send(.paired(false))
+        #expect(h.hostRequests.last == .watchHandlesNoScreenPump(false))
     }
 
     @Test func versionOneRepliesAreBounded() {

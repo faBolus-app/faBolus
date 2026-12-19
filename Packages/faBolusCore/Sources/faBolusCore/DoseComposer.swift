@@ -185,6 +185,27 @@ public struct CalculatorInputs: Sendable, Equatable {
         return min(result.fromCarbs, units)
     }
 
+    /// The food's share of `units`, for the review's split and an extended bolus: the dose less the
+    /// calculator's correction, so the shares add up to the dose with the rounding down in the food's, and a
+    /// correction always goes now. `nil` when the dose isn't the calculator's own.
+    func foodShare(of units: Double, food: CalculatorFood, glucoseMgdl: Int?) -> Double? {
+        guard carbPart(of: units, food: food, glucoseMgdl: glucoseMgdl) != nil,
+            let result = calculate(food, glucoseMgdl: glucoseMgdl)
+        else { return nil }
+        return max(0, units - (result.totalUnits - result.fromCarbs))
+    }
+
+    /// The food's insulin an extended bolus may spread from `units`: the food share when the dose is the
+    /// calculator's own, else at most what the calculator gives the food (a dose edited up adds the user's own
+    /// insulin, which goes now), and none for a correction alone. The phone and a remote spread by this one rule.
+    func extendableFood(of units: Double, food: CalculatorFood, glucoseMgdl: Int?) -> Double {
+        guard food.amount > 0 else { return 0 }
+        return min(
+            units,
+            foodShare(of: units, food: food, glucoseMgdl: glucoseMgdl)
+                ?? calculate(food, glucoseMgdl: glucoseMgdl)?.fromCarbs ?? 0)
+    }
+
     /// The calculated dose rounded down to the pump's step, or `nil` when it can't be sized.
     func units(_ food: CalculatorFood, glucoseMgdl: Int?) -> Double? {
         guard let result = calculate(food, glucoseMgdl: glucoseMgdl), !result.sanityFailed else { return nil }
@@ -346,8 +367,7 @@ public enum DoseRefusal: Sendable, Equatable {
     case recentlyDelivered
     /// A remote request that names the phone's own surface or peer.
     case notARemote
-    /// A remote request named neither units nor carbs, or asked for an extended bolus, which a remote
-    /// can't.
+    /// A remote request named neither units nor carbs.
     case noDoseSpecified
     /// An extended bolus the pump doesn't take, or whose split or duration it doesn't.
     case extendedBolus(ExtendedBolus.Refusal)
@@ -451,6 +471,9 @@ extension DoseRefusal {
             let f = formatDuration
             return "Choose a duration from \(f(range.lowerBound)) to \(f(range.upperBound))."
         case .durationOutOfRange(nil): return "No duration fits this split. Choose another share now."
+        case .splitChanged(let split):
+            return "The split is now \(formatUnits(split.nowUnits)) now and \(formatUnits(split.laterUnits)) over "
+                + "\(formatDuration(split.duration)). Review it again."
         }
     }
 }
@@ -458,15 +481,21 @@ extension DoseRefusal {
 extension DoseComposer {
     /// The checks that come before any dose is sized: access from `surface`, the pump link, the ledger
     /// and the cartridge.
-    static func availability(surface: AccessPolicy.Surface, context: DoseContext) -> DoseRefusal? {
-        availability(surface: surface, pump: context.pump, access: context.access, bolusBlock: context.bolusBlock)
+    static func availability(
+        surface: AccessPolicy.Surface, context: DoseContext, watchHandlesNoScreenPump: Bool = false
+    ) -> DoseRefusal? {
+        availability(
+            surface: surface, pump: context.pump, access: context.access, bolusBlock: context.bolusBlock,
+            watchHandlesNoScreenPump: watchHandlesNoScreenPump)
     }
 
     /// Whether `surface` may start a bolus now, before any amount: the same checks a dose meets first, so a
     /// remote's button and the composer agree. `nil` when one may be attempted.
+    /// - Parameter watchHandlesNoScreenPump: the watch app says it handles a pump with no screen of its own
+    ///   (`noScreenPump` on the wire). Only the watch is asked: the Live Activity is this app's own.
     public static func availability(
         surface: AccessPolicy.Surface, pump: PumpState, access context: AccessPolicy.AccessContext,
-        bolusBlock: BolusBlock?
+        bolusBlock: BolusBlock?, watchHandlesNoScreenPump: Bool = false
     ) -> DoseRefusal? {
         var access = AccessPolicy.evaluate(.deliverBolus, surface: surface, context: context)
         // The model the pump itself was identified as must take a dose too, whatever capabilities the
@@ -474,6 +503,14 @@ extension DoseComposer {
         if access.allowed && !pump.capabilities.canDeliverBolus { access = .deny(.capabilityUnavailable) }
         // And a remote only where that pump takes a remote's bolus.
         if access.allowed && surface.isRemote && !pump.capabilities.offersRemoteBolus {
+            access = .deny(.remoteBolusNotOffered)
+        }
+        // A watch app from before such a pump could be bolused from one can't follow a pump with no screen: its
+        // words send the user to the pump, and it can't review or clear an unknown outcome, so a prompt would go
+        // unanswerable on the watch. Such a pump takes a bolus only from a watch app that says it handles one.
+        if access.allowed && surface == .garmin && pump.capabilities.controls == .phoneIsDisplay
+            && !watchHandlesNoScreenPump
+        {
             access = .deny(.remoteBolusNotOffered)
         }
         if let reason = BolusGate.availability(

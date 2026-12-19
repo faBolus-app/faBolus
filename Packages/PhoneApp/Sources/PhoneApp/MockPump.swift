@@ -34,7 +34,10 @@ public final class MockPump {
     /// What a session over the mock connects to: this build's for a t:slim, a Mobi as well for the Mobi.
     public var support: PumpSupport {
         guard pump.isMobi else { return .thisBuild }
-        return PumpSupport(connects: [.tslimX2, .mobi], delivers: deliversToMobi ? [.tslimX2, .mobi] : [.tslimX2])
+        // The remotes take both, as this build's do; neither takes a dose the session doesn't deliver.
+        return PumpSupport(
+            connects: [.tslimX2, .mobi], delivers: deliversToMobi ? [.tslimX2, .mobi] : [.tslimX2],
+            remoteDelivers: [.tslimX2, .mobi])
     }
     /// The session over the mock may deliver to the Mobi: for the tests of a Mobi's bolus flow only. Set before
     /// the environment is made.

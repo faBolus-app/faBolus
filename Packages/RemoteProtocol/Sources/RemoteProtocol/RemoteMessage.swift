@@ -13,24 +13,30 @@ public enum RemoteMessage: Sendable, Hashable {
     case bolusOutcome(BolusOutcomePayload)
     case dismissResult(DismissResultPayload)
     case incompatible(IncompatiblePayload)
+    case unknownReview(UnknownReviewPayload)
+    case clearUnknownResult(ClearUnknownResultPayload)
     // Remote to phone.
     case poll(PollPayload)
     case bolus(BolusRequestPayload)
     case cancel(CancelPayload)
     case dismiss(DismissPayload)
     case alertAction(AlertActionPayload)
+    case reviewUnknown(ReviewUnknownPayload)
+    case clearUnknown(ClearUnknownPayload)
 
     public static let version = 2
 
     public enum Kind: String, Sendable, Hashable, CaseIterable {
-        case status, config, history, bolusOutcome, dismissResult, incompatible
-        case poll, bolus, cancel, dismiss, alertAction
+        case status, config, history, bolusOutcome, dismissResult, incompatible, unknownReview, clearUnknownResult
+        case poll, bolus, cancel, dismiss, alertAction, reviewUnknown, clearUnknown
 
         /// Sent by the phone; otherwise by the remote.
         public var fromPhone: Bool {
             switch self {
-            case .status, .config, .history, .bolusOutcome, .dismissResult, .incompatible: return true
-            case .poll, .bolus, .cancel, .dismiss, .alertAction: return false
+            case .status, .config, .history, .bolusOutcome, .dismissResult, .incompatible, .unknownReview,
+                .clearUnknownResult:
+                return true
+            case .poll, .bolus, .cancel, .dismiss, .alertAction, .reviewUnknown, .clearUnknown: return false
             }
         }
     }
@@ -43,11 +49,15 @@ public enum RemoteMessage: Sendable, Hashable {
         case .bolusOutcome: return .bolusOutcome
         case .dismissResult: return .dismissResult
         case .incompatible: return .incompatible
+        case .unknownReview: return .unknownReview
+        case .clearUnknownResult: return .clearUnknownResult
         case .poll: return .poll
         case .bolus: return .bolus
         case .cancel: return .cancel
         case .dismiss: return .dismiss
         case .alertAction: return .alertAction
+        case .reviewUnknown: return .reviewUnknown
+        case .clearUnknown: return .clearUnknown
         }
     }
 
@@ -60,11 +70,15 @@ public enum RemoteMessage: Sendable, Hashable {
         case .bolusOutcome(let p): payload = p.wire
         case .dismissResult(let p): payload = p.wire
         case .incompatible(let p): payload = p.wire
+        case .unknownReview(let p): payload = p.wire
+        case .clearUnknownResult(let p): payload = p.wire
         case .poll(let p): payload = p.wire
         case .bolus(let p): payload = p.wire
         case .cancel(let p): payload = p.wire
         case .dismiss(let p): payload = p.wire
         case .alertAction(let p): payload = p.wire
+        case .reviewUnknown(let p): payload = p.wire
+        case .clearUnknown(let p): payload = p.wire
         }
         return .object(["version": .int(Self.version), "kind": .string(kind.rawValue), "payload": payload])
     }
@@ -114,11 +128,15 @@ public enum RemoteMessage: Sendable, Hashable {
         case .bolusOutcome: return .bolusOutcome(try BolusOutcomePayload(wire: payload))
         case .dismissResult: return .dismissResult(try DismissResultPayload(wire: payload))
         case .incompatible: return .incompatible(try IncompatiblePayload(wire: payload))
+        case .unknownReview: return .unknownReview(try UnknownReviewPayload(wire: payload))
+        case .clearUnknownResult: return .clearUnknownResult(try ClearUnknownResultPayload(wire: payload))
         case .poll: return .poll(try PollPayload(wire: payload))
         case .bolus: return .bolus(try BolusRequestPayload(wire: payload))
         case .cancel: return .cancel(try CancelPayload(wire: payload))
         case .dismiss: return .dismiss(try DismissPayload(wire: payload))
         case .alertAction: return .alertAction(try AlertActionPayload(wire: payload))
+        case .reviewUnknown: return .reviewUnknown(try ReviewUnknownPayload(wire: payload))
+        case .clearUnknown: return .clearUnknown(try ClearUnknownPayload(wire: payload))
         }
     }
 }

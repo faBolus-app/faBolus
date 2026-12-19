@@ -11,6 +11,10 @@ The files here are the contract:
   (`RemoteProtocol.GoldenFixtures`, checked by `GoldenFixtureTests`); a remote's tests decode the
   phone's and produce the remote's exactly.
 - `bolus_oracle_fixtures.jsonl`: the bolus calculator rows both calculators are tested against.
+- `extended_oracle_fixtures.jsonl`: the extended bolus rows (faBolusCore `ExtendedBolus`): for a dose and its
+  food's share in milliunits, Control-IQ off or not read, and each now share, whether an extended bolus is
+  offered, the split, and the shortest and longest duration for its later part. A remote's split must equal
+  the phone's exactly.
 - `shared_constants.json`: values a remote keeps its own copy of and never receives: the glucose colour bands
   (faBolusCore `GlucoseThresholds`) and the glucose range the calculator corrects from (`CalculatorGlucose`).
   The phone's tests and the remote's both check their copy against it.
@@ -52,6 +56,8 @@ refused.
 | `bolusOutcome` | on every move of a request, and when a poll names it | where the request stands |
 | `dismissResult` | in answer to a dismiss | the pump's answer |
 | `incompatible` | in answer to a message of another version | the version it sent |
+| `unknownReview` | in answer to a `reviewUnknown` | the unknown outcomes beside the pump's last bolus and IOB, read just now, or why there's none |
+| `clearUnknownResult` | in answer to a `clearUnknown` | whether the block was cleared |
 
 ### `status`
 
@@ -64,7 +70,7 @@ two clocks needn't agree. A value that hasn't been read, or whose time can't be 
 | `sentAt` | when the phone built it |
 | `configRevision` | the revision of the phone's config; a remote holding another polls for it |
 | `pumpLink` | `disconnected`, `scanning`, `connecting`, `authenticating`, `connected` |
-| `glucose` | `mgdl`, `trend` (`flat`, `up`, `upup`, `up45`, `down`, `downdown`, `down45`; absent when none), `backup` (from the backup CGM), `caution` (why the pump says not to correct a dose from it: `low`, `high`, `sensor`, `checkbg`, `autofilloff`, `notread`; absent when it may; the remote then doses carbs only, with no question), `at` |
+| `glucose` | `mgdl`, `trend` (`flat`, `up`, `upup`, `up45`, `down`, `downdown`, `down45`; absent when none), `backup` (from the backup CGM), `caution` (why the pump says not to correct a dose from it: `low`, `high`, `sensor`, `checkbg`, `autofilloff`, `notread`, `notreported` (a pump with no screen never reports its CGM's state, so its reading never corrects); absent when it may; the remote then doses carbs only, with no question), `at` |
 | `iob`, `reservoir`, `lastBolus` | `mU`, `at` (`lastBolus.at` is when it was given) |
 | `battery` | `percent`, `charging` (absent when unknown), `at` |
 | `basal` | `suspended`, `mUPerHour` when not suspended, `at`; `tempRate` true for a temp rate set on the pump, with `tempPercent` (0 to 250) once read; `basalIQ` true while Basal-IQ has stopped basal for a predicted low (then `suspended` is false and `mUPerHour` 0, since a bolus still goes). A remote that doesn't know these keys shows the rate. |
@@ -73,11 +79,13 @@ two clocks needn't agree. A value that hasn't been read, or whose time can't be 
 | `maxBasal` | `mUPerHour`, `at` |
 | `cgmSession` | `startedAt` and `lastCalibrationAt` (epoch seconds, each absent when the pump reports it unset), `at`; sent only while a CGM session runs |
 | `lastAutoCorrection` | `at`: when Control-IQ last gave an automatic correction bolus, from the pump's history; absent when none is known |
-| `bolus` | `canBolus`; `blockReason` when it's false; `active` (the bolus the pump is delivering, from any surface: `requestedMU`, `deliveredMU`, `startedAt`); `remoteLimitMU` when set |
+| `bolus` | `canBolus`; `blockReason` when it's false; `active` (the bolus the pump is delivering, from any surface: `requestedMU` (every unit, an extended bolus's later part too), `deliveredMU`, `startedAt`, and for an extended bolus `extended`: `laterMU`, `durationSec`; it stays while only the later part runs, for hours, and its Cancel stays offered); `remoteLimitMU` when set; `extended` (the pump takes an extended bolus from this remote: `longestSec`, the longest duration its Control-IQ state allows, and `stepMU`, its bolus step; absent: it doesn't, one is being delivered, or the phone doesn't read a request's `extended`); `reviewUnknown` (true when `blockReason` is `outcomeUnknown` on a pump with no screen of its own: the remote may review it and clear its block; absent is false); `laterPart` (an extended bolus's later part running beside the bolus in `active`: `laterMU`, `durationSec`, `startedAt`; a Cancel stops `active` first, then this; whether a bolus may start meanwhile is `canBolus`, as always) |
+| `pumpScreen` | false when the pump has no screen of its own (its display is the phone): the remote's own words never send the user to the pump to check, clear or stop anything, and point to faBolus on the phone instead; absent when it has one or isn't identified |
 | `alerts` | what the phone holds and has announced, most severe first: `id`, `title`, `body`, `severity` (`info`, `warning`, `critical`), `intent` (`quiet`, `alert`: shown, with or without vibration), `dismissable` (the remote may offer to clear it on the pump: true only once this pump is known to act on a remote clear, so a remote never makes the first try), `actions` (what the remote may offer on it, answered with `alertAction`: `bolus`, `dismiss`, `acknowledge`; absent is none; the missed-meal alert offers `bolus` and `dismiss`, and an alert repeating until acknowledged offers `acknowledge`: the remote answers it with `dismiss` when `dismissable`, which acknowledges it too, else with `acknowledge`, and leaves the alert's screen only once the user has, except that a remote never puts it in front of a bolus's Cancel: while a bolus goes or may start, or over the bolus screens, it may be closed with nothing sent, and the alert stays repeating on the phone), `prefillCarbs` or `prefillFoodMU` (with `bolus` offered and pre-fill turned on in the phone's settings: what the remote's bolus entry starts with, grams, or the food's insulin with carbs off; absent is an empty entry) |
 
 `blockReason` is one of `pumpNotConnected`, `bolusInProgress`, `cartridgeNotReady`, `readOnly`,
-`watchBolusOff`, `pumpCannotBolus`, `outcomeUnknown`, `deliveryLocked`. A remote shows a reason it doesn't
+`watchBolusOff`, `pumpCannotBolus`, `outcomeUnknown`, `deliveryLocked`, `remoteBolusNotOffered` (this build
+boluses the pump from the phone only). A remote shows a reason it doesn't
 know generically. A cancel is never blocked.
 
 ### `config`
@@ -119,11 +127,13 @@ arrive. A remote stops waiting once the request would be refused as too old.
 
 | Kind | Payload |
 |---|---|
-| `poll` | `configRevision` (absent when the remote has none: first launch or wiped storage), `awaiting` (the request it's waiting on), `history`, `freshGlucose`, `appVersion`, `userActed` (true when the user opened the remote's app, tapped it or pressed a button since its last poll, never for staying open or refreshing; absent is false) |
-| `bolus` | `requestId`, `sentAt` (when the user confirmed, by the remote's clock), `mode` (`units` with `mU`, or `carbs` with `estimateMU` and either `carbsG` or, with carbs off on the pump, `foodMU`, the insulin for the food), `glucoseMgdl` (the reading the estimate used, or the one the user declined to correct from), `includeStaleGlucose`, `confirmed` (absent when none), `declineCorrection` (absent is false) |
+| `poll` | `configRevision` (absent when the remote has none: first launch or wiped storage), `awaiting` (the request it's waiting on), `history`, `freshGlucose`, `appVersion`, `userActed` (true when the user opened the remote's app, tapped it or pressed a button since its last poll, never for staying open or refreshing; absent is false), `noScreenPump` (true: the remote handles a pump with no screen of its own, its words pointing to faBolus and its review and clear of an unknown outcome; absent, such a pump shows `remoteBolusNotOffered`) |
+| `bolus` | `requestId`, `sentAt` (when the user confirmed, by the remote's clock), `mode` (`units` with `mU`, or `carbs` with `estimateMU` and either `carbsG` or, with carbs off on the pump, `foodMU`, the insulin for the food), `glucoseMgdl` (the reading the estimate used, or the one the user declined to correct from), `includeStaleGlucose`, `confirmed` (absent when none), `declineCorrection` (absent is false), `extended` (absent: all now; see below), `noScreenPump` (as in `poll`: a request without it is refused with the phone-only words on a pump with no screen, so an older remote never boluses one it can't follow) |
 | `cancel` | `requestId`, `bolusRequestId` (when the remote started the bolus) |
 | `dismiss` | `requestId`, `alertId` |
 | `alertAction` | `requestId`, `alertId`, `action` (`bolus`, `dismiss` or `acknowledge`, one of the alert's `actions`) |
+| `reviewUnknown` | `requestId` |
+| `clearUnknown` | `requestId`, `reviewId` (the `reviewUnknown` whose review the user saw) |
 
 An `alertAction` has no reply. `bolus` and `dismiss` address the alert: the phone withdraws it from itself and
 every remote, and the next status no longer lists it. `acknowledge` stops the alert's repeat and alarm on the
@@ -170,3 +180,33 @@ the same dose as a new request (a new `requestId` and `sentAt`) with `confirmed`
 composes that request afresh and delivers it only when `confirmed` covers what the dose needs then;
 otherwise it answers with `confirm` again. Each token appears at most once, and `confirm` only on a
 request that wasn't delivered (`failed` or `refused`).
+
+### An extended bolus
+
+Only where the status offers one (`bolus.extended`), a remote may spread the food's insulin: part now, with
+the whole correction, and the rest over a duration, by Tandem's rules, as the phone's review offers it. The
+food's share is the dose less the calculator's correction (a dose the user dialed in units is all food). The
+remote shows the choice (the share now, in steps of 10 %, and the duration, in steps of 15 minutes, both from
+`extended_oracle_fixtures.jsonl`'s rules), then the split for a second look, and sends the split the user
+confirmed: `extended` with `nowPercent`, `durationSec`, `nowMU` and `laterMU`. The phone composes the dose
+afresh, splits it by the same rules from its own reads, and refuses (`failed`, with the phone's split in the
+message) any split other than the one confirmed, so the remote shows the new one. A phone that doesn't read
+`extended` never offers it, so it is never sent one.
+
+### An unknown outcome on a pump with no screen
+
+A pump with no screen of its own can't be checked for a bolus whose outcome is unknown, so its block is
+cleared from an app, beside the pump's last bolus and IOB read just now. Where the status says
+`bolus.reviewUnknown`, a remote may send `reviewUnknown`. The phone reads the pump and answers `unknownReview`:
+`readAt`, `outcomes` (each unknown outcome: `mU` asked for, `at` when it became unknown, oldest first, at most
+8), `lastBolus` (the pump's last finished bolus: `mU`, `deliveredMU`, `at`; absent when it reports none),
+`lastExtended` (the pump's last finished extended bolus's later part, the same fields, `at` when it ended;
+absent when none was read) and `iobMU`; or `problem`: `checkOnPump` (the pump has its own screen),
+`nothingToReview`, `pumpNotRead`, `reviewOnPhone` (more than a remote lists), or `bolusRunning` (the pump names
+one of them as still running: nothing is cleared until it ends, and the remote offers Cancel, never gated). A repeat of the request gets the same answer, never a new read.
+
+If the user clears it, the remote sends `clearUnknown` naming that review. The phone clears only the outcomes
+the review listed, and only while its read is at most two minutes old, as the phone's own review does; each
+stays unknown, for the pump's records to settle later. It answers `clearUnknownResult`: `cleared`, `stale` (the
+read is too old, or the phone no longer holds the review, as after a relaunch: review again), or `refused` (a
+remote that may not bolus, or a pump with its own screen).

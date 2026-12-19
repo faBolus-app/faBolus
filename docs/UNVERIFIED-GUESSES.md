@@ -873,3 +873,16 @@ more.
   asked, which delivers less, not more.
 - **Verify:** BENCH-MOBI C6 step 3: cancel the extended bolus while the bolus all now runs, and in another run
   the bolus all now; record each reply's status and what each part delivered.
+
+## 68. When an extended bolus's later part ends, as the watch shows it
+
+- **The guess:** a Mobi runs an extended bolus's later part from when the bolus starts, for its duration, beside
+  the now part, so it ends at the start plus the duration. The watch shows the time left from that, and the phone
+  sends as the start the pump's bolus status for the now part, or, once only the later part runs, when the ledger
+  saw the bolus delivering. Display only: no dose, cancel or settling decision reads it.
+- **Where:** `StatusComposer.extendedBolus` in `Packages/WatchLink/Sources/RemoteHost/StatusComposer.swift`;
+  `BolusFlow.extendedLeft` in faBolusGarmin.
+- **Risk:** a pump that starts the later part when the now part ends shows the bolus ending earlier than it does;
+  the watch keeps its Cancel all the same, as long as the status names the bolus going.
+- **Verify:** Mobi bench C6, with guess 59: note ExtendedBolusStatus's start and the last-bolus record's times for
+  an extended bolus, and compare them with the watch's time left.

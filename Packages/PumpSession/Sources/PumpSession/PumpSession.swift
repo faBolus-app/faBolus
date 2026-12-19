@@ -221,6 +221,9 @@ public actor PumpSession {
 
     // Delivery
     var delivery: DeliveryInProgress?
+    /// Requests a cancel was aimed at before their delivery began (`cancelBolus(for:)`): each is stopped before
+    /// anything reaches the pump if it arrives. The newest few only: one that never arrives is never sent.
+    var cancelledBeforeDelivery: [RemoteBolusLedger.Key] = []
     /// The bolus followed by CurrentBolusStatus: one all now, or an extended bolus's now part.
     var tracked: TrackedBolus?
     /// An extended bolus whose now part has ended, followed by ExtendedBolusStatus while its later part runs.

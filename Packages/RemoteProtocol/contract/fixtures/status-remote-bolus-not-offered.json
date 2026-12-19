@@ -1,0 +1,14 @@
+{
+  "kind": "status",
+  "payload": {
+    "alerts": [],
+    "bolus": {
+      "blockReason": "remoteBolusNotOffered",
+      "canBolus": false
+    },
+    "configRevision": "81cee7f84ea2a9d1",
+    "pumpLink": "connected",
+    "sentAt": 1793534400
+  },
+  "version": 2
+}

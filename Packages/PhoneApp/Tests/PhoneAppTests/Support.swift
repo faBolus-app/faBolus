@@ -81,13 +81,28 @@ final class Phone {
     }
 }
 
-/// A watch transport that is never connected: the link still holds the config the host gives it.
+/// A watch transport that is never connected unless a test connects it (`connect`): the link still holds the
+/// config the host gives it. Once connected it takes everything at once and keeps what it was sent.
 @MainActor
 final class WatchTransportStub: WatchTransport {
-    func start(_ handler: @escaping @MainActor (WatchTransportEvent) -> Void) {}
-    func transmit(_ message: WireValue, send: Int) {}
+    private var handler: (@MainActor (WatchTransportEvent) -> Void)?
+    private(set) var sent: [RemoteMessage] = []
+    func start(_ handler: @escaping @MainActor (WatchTransportEvent) -> Void) { self.handler = handler }
+    func transmit(_ message: WireValue, send: Int) {
+        if case .message(let m) = RemoteMessage.receive(message) { sent.append(m) }
+        let handler = handler
+        Task { @MainActor in handler?(.sendCompleted(send: send, .delivered)) }
+    }
     func probeAppStatus(probe: Int) {}
     func reregister() {}
+
+    func connect() {
+        handler?(.paired(true))
+        handler?(.deviceStatus(.connected))
+        handler?(.characteristicsDiscovered)
+    }
+
+    func receive(_ message: RemoteMessage) { handler?(.received(message.wire)) }
 }
 
 final class StoppedClock: WatchLinkClock {

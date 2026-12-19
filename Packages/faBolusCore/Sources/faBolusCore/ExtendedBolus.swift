@@ -45,6 +45,9 @@ public enum ExtendedBolus {
         case nowShareNotAllowed
         /// The duration is outside the range for this later part.
         case durationOutOfRange(ClosedRange<TimeInterval>?)
+        /// A remote's confirmed split isn't the one the phone's fresh reads give, which this is: the remote
+        /// shows it for the user to review again.
+        case splitChanged(Split)
     }
 
     /// The shortest duration, as Tandem's Mobi app allows.

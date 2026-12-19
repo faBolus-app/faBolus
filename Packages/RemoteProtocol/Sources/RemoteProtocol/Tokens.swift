@@ -26,6 +26,9 @@ public enum GlucoseCautionToken: String, Sendable, Hashable, CaseIterable {
     case autoFillOff = "autofilloff"
     /// The pump's CGM state hasn't been read, so it can't be checked yet.
     case notRead = "notread"
+    /// The pump never reports its CGM's state (a pump with no screen of its own), so its reading can never
+    /// be checked and never corrects a dose: the remote doses carbs only from it, every time.
+    case notReported = "notreported"
 }
 
 public enum SeverityToken: String, Sendable, Hashable, CaseIterable {
@@ -61,6 +64,8 @@ public enum BolusBlockToken: String, Sendable, Hashable, CaseIterable {
     case outcomeUnknown
     /// The phone can't record a bolus safely (its ledger can't be read or written).
     case deliveryLocked
+    /// The connected pump takes a bolus from the phone only, not from a remote, in this build.
+    case remoteBolusNotOffered
 }
 
 public enum BolusModeToken: String, Sendable, Hashable, CaseIterable {
@@ -173,6 +178,32 @@ public enum AlertActionToken: String, Sendable, Hashable, CaseIterable {
     /// The user has seen an alert that repeats until acknowledged: the phone stops its repeat and its alarm.
     /// The alert stays listed while it holds.
     case acknowledge
+}
+
+/// Why the phone sent no review of the unknown outcomes a remote asked for.
+public enum UnknownReviewProblemToken: String, Sendable, Hashable, CaseIterable {
+    /// The pump has its own screen: its unknown outcomes are checked there, not cleared from a remote.
+    case checkOnPump
+    /// No unknown outcome is blocking a bolus.
+    case nothingToReview
+    /// The pump's last bolus and IOB couldn't be read just now.
+    case pumpNotRead
+    /// More unknown outcomes than a remote's review lists: they're reviewed in faBolus on the phone.
+    case reviewOnPhone
+    /// The pump names one of them as still running: nothing is cleared until it ends, and the remote offers its
+    /// Cancel, which is never gated.
+    case bolusRunning
+}
+
+/// The phone's answer to a remote's clear of the unknown outcomes it reviewed.
+public enum ClearUnknownResultToken: String, Sendable, Hashable, CaseIterable {
+    /// They no longer block a bolus. Each stays unknown, for the pump's records to settle later.
+    case cleared
+    /// Nothing was cleared: the review's reading of the pump is over two minutes old, or the phone no
+    /// longer holds that review. The remote asks for a new one.
+    case stale
+    /// Nothing was cleared: the pump isn't one whose unknown outcomes are cleared from an app.
+    case refused
 }
 
 /// The result of a dismiss from the watch.
