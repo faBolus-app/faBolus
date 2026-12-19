@@ -118,13 +118,18 @@ extension AppModel {
     /// Cancels the one bolus `bolusId` names, never another (`cancellableBoluses`). Never gated either.
     public func cancelBolus(bolusId: Int) async -> CancelResult { await session.cancelBolus(onlyIf: bolusId).result }
 
-    /// A cancel that names the bolus it went to, and for a retry, goes only to `expected`
-    /// (`PumpSession.cancelBolus(onlyIf:)`).
     /// Two boluses may be going (`PumpSession.extendedBolusMayBeRunning`): a remote's cancel is then aimed.
     func extendedBolusMayBeRunning() async -> Bool { await session.extendedBolusMayBeRunning() }
 
+    /// A cancel that names the bolus it went to, and for a retry, goes only to `expected`
+    /// (`PumpSession.cancelBolus(onlyIf:)`).
     public func cancelBolus(onlyIf expected: Int?) async -> (result: CancelResult, bolusId: Int?) {
         await session.cancelBolus(onlyIf: expected)
+    }
+
+    /// A cancel for one request's bolus only, at whatever stage it is (`PumpSession.cancelBolus(for:)`).
+    func cancelBolus(for key: RemoteBolusLedger.Key) async -> (result: CancelResult, bolusId: Int?) {
+        await session.cancelBolus(for: key)
     }
 
     /// The phone's bolus screen opened: the session tells the pump the user is interacting, as t:connect does.

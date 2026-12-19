@@ -758,15 +758,20 @@ import faBolusCore
         #expect(await rig.services.cancelTargets == [12])
     }
 
-    /// A cancel naming a request just handed to the session, before its ledger entry is written, isn't lost: once
-    /// the delivery has started it goes to that bolus by its ID.
-    @Test func aCancelInTheHandOffWindowReachesItsBolus() async {
-        let rig = HostRig()
-        await rig.services.set(extended: Self.later)
+    /// A cancel naming a request just handed to the session, before its ledger entry is written, goes to the
+    /// session at once, aimed at that request: its delivery is stopped before InitiateBolus rather than cancelled
+    /// after it, and the cancel's ID is saved only once it has acted.
+    @Test(arguments: [true, false]) func aCancelInTheHandOffWindowStopsItsDeliveryAtOnce(beside: Bool) async {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("cancels-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = FileHandledCancelStore(url: url)
+        let rig = HostRig(handledCancels: store)
+        if beside { await rig.services.set(extended: Self.later) }
         await rig.services.set(
             decision: .deliver(composed("b1")),
             delivery: .started(.init(peerId: "garmin", requestId: "b1"), .delivering))
-        await rig.services.set(deliverDelay: .milliseconds(300), entry: Self.goingEntry("b1", bolusId: 7))
+        await rig.services.set(deliverDelay: .milliseconds(400), entry: Self.goingEntry("b1", bolusId: 7))
+        await rig.services.set(cancelDelay: .milliseconds(150))
         await rig.start()
         rig.transport.handler?(.received(bolus("b1").wire))
         for _ in 0..<100 where await rig.services.delivered.isEmpty {
@@ -774,13 +779,91 @@ import faBolusCore
             await rig.settle()
         }
         await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "b1")))
-        try? await Task.sleep(for: .milliseconds(600))
+        // With one bolus at a time it follows the cancel for whatever runs, still within the delivery's start.
+        for _ in 0..<60 where await rig.services.keyedCancels.isEmpty {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(await rig.services.keyedCancels == ["b1"])
+        #expect(await rig.services.stoppedBeforeStart.map(\.requestId) == ["b1"])
+        try? await Task.sleep(for: .milliseconds(700))
         await rig.settle()
-        #expect(await rig.services.cancelTargets == [7])
+        #expect(rig.transport.outcomes.last { $0.requestId == "b1" }?.outcome == .failed)
+        #expect(!(await rig.services.cancelTargets.contains(7)), "nothing went to the pump for it")
+        #expect(store.load() == ["c-1"])
     }
 
-    /// Asks made during a pass run in order once it returns: one for a delivery still being started (its entry
-    /// has no bolus ID) names no bolus, so the session stops that start; one for a bolus by ID goes to it.
+    /// A cancel naming a request that was composing, beside an extended bolus, keeps its ID unsaved until the
+    /// compose has said whether the pump has anything of it to stop, and that follow-up has acted: a relaunch in
+    /// between takes it again from a redelivered copy. A second press meanwhile is kept and saved the same way.
+    @Test func aCancelDuringComposeIsSavedOnlyOnceItsFollowUpHasActed() async {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("cancels-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = FileHandledCancelStore(url: url)
+        let rig = HostRig(handledCancels: store)
+        await rig.services.set(extended: Self.later)
+        await rig.services.set(entry: Self.goingEntry("b1", bolusId: 7))
+        await rig.services.set(decision: .alreadyRecorded(.delivering), delay: .milliseconds(300))
+        await rig.services.set(cancelDelay: .milliseconds(500))
+        await rig.start()
+        rig.transport.handler?(.received(bolus("b1").wire))
+        await rig.settle()
+        await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "b1")))
+        await rig.receive(.cancel(CancelPayload(requestId: "c-2", bolusRequestId: "b1")))
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(store.load().isEmpty, "the compose hasn't said yet")
+        try? await Task.sleep(for: .milliseconds(250))
+        #expect(store.load().isEmpty, "its cancel is with the session")
+        try? await Task.sleep(for: .milliseconds(700))
+        await rig.settle()
+        #expect(await rig.services.cancelTargets == [7])
+        #expect(store.load().sorted() == ["c-1", "c-2"])
+    }
+
+    /// Beside an extended bolus, a cancel for a request still being started stays aimed at that request through
+    /// its retries, and once that request has gone (refused, or failed before InitiateBolus) it stops nothing: a
+    /// try or retry naming no bolus would find the later part and stop it.
+    @Test func aCancelForAStartThatEndedStopsNothing() async {
+        let rig = HostRig()
+        await rig.services.set(extended: Self.later)
+        var ledger = RemoteBolusLedger()
+        let starting = DoseRequest(
+            id: "s-1", origin: .remote(peerId: "garmin", sentAt: HostRig.now), shape: .now(units: 1), carbsGrams: nil,
+            bgMgdl: nil)
+        _ = ledger.begin(starting, usedIncludedStaleBG: false, now: HostRig.now)
+        await rig.services.set(entry: ledger.entry(starting.ledgerKey)!)
+        await rig.services.set(keyedResults: [.notConnected])
+        await rig.services.set(cancelNames: 9)
+        await rig.start()
+        await rig.host.setCancelRetryDelay(.milliseconds(200))
+        await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "s-1")))
+        for _ in 0..<100 where await rig.services.keyedCancels.isEmpty {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        // The start fails before the retry: its entry no longer runs.
+        _ = ledger.markFailed(starting.ledgerKey, reason: "Nothing was sent.", now: HostRig.now)
+        await rig.services.set(entry: ledger.entry(starting.ledgerKey)!)
+        try? await Task.sleep(for: .milliseconds(400))
+        await rig.settle()
+        #expect(await rig.services.keyedCancels == ["s-1", "s-1"])
+        #expect(await rig.services.cancelTargets.isEmpty, "the later part was never asked for")
+    }
+
+    /// While the bolus record can't be read, a cancel naming a request can't be aimed: it stops whatever runs,
+    /// never nothing, as the request may be one whose dose is going in.
+    @Test func withTheRecordUnreadableANamedCancelStopsWhateverRuns() async {
+        let rig = HostRig()
+        await rig.services.set(mayRun: true)
+        await rig.services.set(block: .ledgerUnreadable)
+        await rig.start()
+        await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "r-1")))
+        try? await Task.sleep(for: .milliseconds(100))
+        await rig.settle()
+        #expect(await rig.services.cancelTargets == [nil])
+    }
+
+    /// Asks made during a pass run in order once it returns, each aimed at the request it names: one for a
+    /// delivery still being started (its entry has no bolus ID) goes to that start only, one for a bolus going
+    /// to its bolus by ID. Neither names no bolus.
     @Test func asksDuringAPassRunInOrder() async {
         let rig = HostRig()
         await rig.services.set(extended: Self.later)
@@ -799,7 +882,8 @@ import faBolusCore
         await rig.receive(.cancel(CancelPayload(requestId: "c-3", bolusRequestId: "e-1")))
         try? await Task.sleep(for: .milliseconds(800))
         await rig.settle()
-        #expect(await rig.services.cancelTargets == [nil, nil, 12])
+        #expect(await rig.services.keyedCancels == ["s-1", "e-1"])
+        #expect(await rig.services.cancelTargets == [nil, 12])
     }
 
     /// With one bolus at a time (no extended bolus may be running, as on a t:slim) a cancel stops whatever runs,

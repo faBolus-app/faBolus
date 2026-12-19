@@ -141,6 +141,10 @@ extension PumpSession {
         let key = dose.request.ledgerKey
         let owner = UUID()
         delivery = DeliveryInProgress(key: key, owner: owner, startedAt: uptime())
+        if let aimed = cancelledBeforeDelivery.firstIndex(of: key) {
+            cancelledBeforeDelivery.remove(at: aimed)
+            delivery?.cancelRequested = true
+        }
         defer {
             if delivery?.owner == owner {
                 delivery = nil
@@ -633,6 +637,47 @@ extension PumpSession {
         guard GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: state.capabilities) else { return false }
         return await ledger.block == .ledgerUnreadable
     }
+
+    /// Cancels one request's bolus, at whatever stage it is: a delivery not yet at InitiateBolus is stopped
+    /// there, one past it (or followed since) is cancelled by its bolus ID, and one its entry says may still run
+    /// by that ID too. A request that hasn't reached the session yet (a remote's hand-off still on its way) is
+    /// stopped when it arrives. Anything else answers `.noBolus` with nothing sent: a cancel for a request that
+    /// ended never stops the other bolus going beside it (an extended bolus's later part).
+    public func cancelBolus(for key: RemoteBolusLedger.Key) async -> (result: CancelResult, bolusId: Int?) {
+        if let going = await cancelGoing(key) { return going }
+        let entry = await ledger.ledger.entry(key)
+        // The delivery may have claimed the session, or moved on, while the ledger was read.
+        if let going = await cancelGoing(key) { return going }
+        guard let entry else {
+            if !cancelledBeforeDelivery.contains(key) {
+                cancelledBeforeDelivery.append(key)
+                if cancelledBeforeDelivery.count > Self.maxCancelledBeforeDelivery {
+                    cancelledBeforeDelivery.removeFirst()
+                }
+            }
+            return (.stoppedBeforeStart, nil)
+        }
+        guard entry.mayStillRun(now: clock()), let bolusId = entry.bolusId else { return (.noBolus, nil) }
+        return await cancelBolus(onlyIf: bolusId)
+    }
+
+    /// `cancelBolus(for:)` for a request this session is delivering or following; `nil` when it is neither.
+    private func cancelGoing(_ key: RemoteBolusLedger.Key) async -> (result: CancelResult, bolusId: Int?)? {
+        if var d = delivery, d.key == key {
+            if !d.initiateQueued {
+                d.cancelRequested = true
+                delivery = d
+                return (.stoppedBeforeStart, nil)
+            }
+            if let bolusId = d.bolusId { return await cancelBolus(onlyIf: bolusId) }
+        }
+        for followed in [tracked, trackedLater].compactMap({ $0 }) where followed.key == key {
+            return await cancelBolus(onlyIf: followed.bolusId)
+        }
+        return nil
+    }
+
+    static let maxCancelledBeforeDelivery = 16
 
     /// - Parameter expected: the bolus to cancel: the one a tap named (with two running, each has its own
     ///   cancel), or a retry's, as the first try named it. When that bolus isn't found now (it ended, and maybe a

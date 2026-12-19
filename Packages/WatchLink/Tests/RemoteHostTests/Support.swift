@@ -91,9 +91,19 @@ actor FakeServices: RemoteHostServices {
         self.deliverDelay = deliverDelay
         deliveredEntry = entry
     }
+    /// The delivery with the session, before InitiateBolus: a cancel for its request stops it there, as the
+    /// session's does.
+    var startingKey: RemoteBolusLedger.Key?
+    var stoppedBeforeStart: [RemoteBolusLedger.Key] = []
     func deliver(_ dose: ComposedDose) async -> DeliveryResult {
         delivered.append(dose)
+        let key = dose.request.ledgerKey
+        startingKey = key
         if deliverDelay != .zero { try? await Task.sleep(for: deliverDelay) }
+        startingKey = nil
+        if stoppedBeforeStart.contains(key) {
+            return .started(key, .failed(reason: "Cancelled before the bolus was sent."))
+        }
         if let entry = deliveredEntry { entries[entry.key] = entry }
         return delivery ?? .notStarted(.notConnected)
     }
@@ -112,6 +122,28 @@ actor FakeServices: RemoteHostServices {
         cancelTargets.append(expected)
         if cancelDelay != .zero { try? await Task.sleep(for: cancelDelay) }
         return (cancelResults.isEmpty ? .cancelled : cancelResults.removeFirst(), expected ?? cancelNames)
+    }
+    /// The requests each keyed cancel was for, in order.
+    var keyedCancels: [String] = []
+    /// What successive keyed cancels answer before looking at anything, as a pump that can't be reached does.
+    var keyedResults: [CancelResult] = []
+    func set(keyedResults: [CancelResult]) { self.keyedResults = keyedResults }
+    /// As the session's: a delivery still starting is stopped there; an entry that may still run is cancelled by
+    /// its bolus ID; one that can't, or has no bolus ID, sends nothing; a request not seen yet is stopped when it
+    /// comes. Never whatever runs.
+    func cancelBolus(for key: RemoteBolusLedger.Key) async -> (result: CancelResult, bolusId: Int?) {
+        keyedCancels.append(key.requestId)
+        if !keyedResults.isEmpty { return (keyedResults.removeFirst(), nil) }
+        if startingKey == key {
+            stoppedBeforeStart.append(key)
+            return (.stoppedBeforeStart, nil)
+        }
+        guard let entry = entries[key] else {
+            stoppedBeforeStart.append(key)
+            return (.stoppedBeforeStart, nil)
+        }
+        guard entry.mayStillRun(now: HostRig.now), let bolusId = entry.bolusId else { return (.noBolus, nil) }
+        return await cancelBolus(onlyIf: bolusId)
     }
     func dismiss(_ alert: PumpAlert) async -> DismissOutcome {
         dismissed.append(alert)

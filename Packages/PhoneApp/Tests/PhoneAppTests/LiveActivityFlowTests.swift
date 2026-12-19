@@ -508,23 +508,38 @@ import faBolusCore
         await r.model.shutdown()
     }
 
-    /// The same tap's second copy coming after the first was answered is the same press: dropped. A press from
-    /// the card redrawn after it is a cancel of its own and stops the later part.
-    @Test func aCancelTapsLateCopyIsDroppedAndANewPressStopsTheLaterPart() async throws {
+    /// The same tap's second copy coming after the first was answered is for the same bolus: it stops nothing
+    /// more, though the session no longer follows the stopped bolus and a cancel naming none would find the later
+    /// part.
+    @Test func aCancelTapsLateCopyStopsNothingMore() async throws {
         let r = try await besideALaterPart()
         let tap = r.drawnTap(.cancelBolus)
         await r.deliver(tap, unlocked: false)
         #expect(r.pump.activeBolus == nil)
-        // Long enough for the session to stop following the stopped bolus, so a cancel naming none would find
-        // the later part.
         await r.phone.run(r.model, for: 60, step: 1)
+        let cancels = r.pump.arrivals(of: CancelBolusRequest.self).count
         await r.deliver(tap, unlocked: false)
         await r.phone.run(r.model, for: 5)
         #expect(r.pump.activeExtended != nil, "a copy of the first tap stops nothing more")
         #expect(r.panel.screen != tap.screen)
-        await r.tap(.cancelBolus, unlocked: false)
+        #expect(r.pump.arrivals(of: CancelBolusRequest.self).count <= cancels + 1, "at most its own bolus again")
+        await r.model.shutdown()
+    }
+
+    /// A tap from a bolus's own result, arriving after that bolus has ended (drawn before, or slow to wake the
+    /// app), is for that bolus: it stops nothing, never the later part beside it.
+    @Test func aTapFromABolussResultAfterItEndedLeavesTheLaterPart() async throws {
+        let r = try await besideALaterPart()
+        let tap = r.drawnTap(.cancelBolus)
+        _ = await r.phone.until(r.model) { r.pump.activeBolus == nil }
+        await r.phone.run(r.model, for: 10, step: 1)
+        #expect(r.pump.activeBolus == nil)
+        #expect(await r.result("Delivered"))
+        let cancels = r.pump.arrivals(of: CancelBolusRequest.self).count
+        await r.deliver(tap, unlocked: false)
         await r.phone.run(r.model, for: 5)
-        #expect(r.pump.activeExtended == nil)
+        #expect(r.pump.activeExtended != nil, "the tap was for the bolus that ended")
+        #expect(r.pump.arrivals(of: CancelBolusRequest.self).count == cancels)
         await r.model.shutdown()
     }
 

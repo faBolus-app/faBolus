@@ -197,6 +197,52 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         #expect(rig.pump.activeExtended != nil)
     }
 
+    /// A cancel aimed at a request goes to that request's bolus only: while the bolus all now runs it stops that,
+    /// and once it has ended it stops nothing, the later part beside it running on.
+    @Test func aCancelForARequestStopsOnlyItsOwnBolus() async throws {
+        let rig = await rigInTheLaterPart()
+        #expect(await rig.session.deliver(composed(5.0, id: "now")) == .started(now, .delivering))
+        await rig.run(for: 20, step: 1)
+        let nowId = try #require(await rig.session.ledger.ledger.entry(now)?.bolusId)
+        let cancel = await rig.session.cancelBolus(for: now)
+        #expect(cancel.result == .cancelled && cancel.bolusId == nowId)
+        #expect(rig.pump.activeBolus == nil && rig.pump.activeExtended != nil)
+        await rig.run(for: 30, step: 1)
+
+        let cancels = rig.pump.arrivals(of: CancelBolusRequest.self).count
+        let again = await rig.session.cancelBolus(for: now)
+        #expect(again.result == .noBolus && again.bolusId == nil)
+        #expect(rig.pump.arrivals(of: CancelBolusRequest.self).count == cancels)
+        #expect(rig.pump.activeExtended != nil)
+    }
+
+    /// A cancel aimed at a request still being started stops it before InitiateBolus, with nothing sent to the
+    /// pump for the later part; one aimed at a request that hasn't reached the session yet stops it when it does.
+    @Test func aCancelForARequestStartingOrNotYetArrivedStopsItBeforeInitiateBolus() async throws {
+        let rig = await rigInTheLaterPart()
+        let initiates = rig.pump.arrivals(of: InitiateBolusRequest.self).count
+        let cancels = rig.pump.arrivals(of: CancelBolusRequest.self).count
+        rig.pump.nextAnswers[MessageKey(BolusPermissionRequest.self)] = [.late(seconds: 5)]
+        let session = rig.session
+        let delivery = Task { await session.deliver(composed(1.0, id: "now")) }
+        for _ in 0..<40 where rig.pump.arrivals(of: BolusPermissionRequest.self).count < 2 {
+            await rig.run(for: 0.25, step: 0.25)
+            await rig.settle()
+        }
+        #expect(await session.cancelBolus(for: now).result == .stoppedBeforeStart)
+        await rig.run(for: 20, step: 1)
+        #expect(await rig.value(of: delivery) == .started(now, .failed(reason: PumpSession.cancelledBeforeStartReason)))
+
+        let late = RemoteBolusLedger.Key(peerId: "phone", requestId: "late")
+        #expect(await session.cancelBolus(for: late).result == .stoppedBeforeStart)
+        #expect(
+            await session.deliver(composed(1.0, id: "late"))
+                == .started(late, .failed(reason: PumpSession.cancelledBeforeStartReason)))
+        #expect(rig.pump.arrivals(of: InitiateBolusRequest.self).count == initiates)
+        #expect(rig.pump.arrivals(of: CancelBolusRequest.self).count == cancels)
+        #expect(rig.pump.activeExtended != nil)
+    }
+
     /// A link drop with both running: each is unknown, and each is settled from the pump's records once it
     /// ends, the extended one with the now part's recorded amount.
     @Test func aDropWithBothRunningSettlesEachFromThePumpsRecords() async throws {

@@ -90,6 +90,9 @@ public struct SessionRemoteServices: RemoteHostServices {
     public func cancelBolus(onlyIf expected: Int?) async -> (result: CancelResult, bolusId: Int?) {
         await session.cancelBolus(onlyIf: expected)
     }
+    public func cancelBolus(for key: RemoteBolusLedger.Key) async -> (result: CancelResult, bolusId: Int?) {
+        await session.cancelBolus(for: key)
+    }
 
     public func dismiss(_ alert: PumpAlert) async -> DismissOutcome { await session.dismiss(alert) }
 
