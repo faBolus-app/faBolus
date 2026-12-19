@@ -129,8 +129,10 @@ struct QuickBolusView: View {
             carbsIncrementMilligrams: carbsStep, pump: pump)
     }
 
-    private func followPump() {
-        guard let pump = model.quickBolusSettings else { return }
+    /// The fields go back to the pump's settings: those read after a save where it brought them, which the app's
+    /// mirrored copy can lag, otherwise the last reported.
+    private func followPump(_ reported: QuickBolusSettings? = nil) {
+        guard let pump = reported ?? model.quickBolusSettings else { return }
         enabled = pump.enabled
         increment = pump.increment
         unitsStep = Self.unitsStep(pump)
@@ -152,7 +154,7 @@ struct QuickBolusView: View {
             // sending keeps the choice to correct.
             guard result.sent else { return }
             edited = false
-            followPump()
+            followPump(result.settings)
         }
     }
 }

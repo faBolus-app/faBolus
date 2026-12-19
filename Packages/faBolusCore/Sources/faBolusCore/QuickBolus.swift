@@ -226,4 +226,7 @@ public enum QuickBolusCopy {
         "The pump didn't confirm the change, or its settings couldn't be read back. What shows is the pump's last "
         + "report; open this screen again to check."
     public static let notSent = "Nothing was sent to the pump."
+    public static let notSentBusy =
+        "faBolus didn't send it: the pump is out of reach, or busy with a bolus or another change. Try again once "
+        + "it's done."
 }

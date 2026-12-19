@@ -7,11 +7,15 @@ public struct QuickBolusResult: Sendable, Hashable {
     public let message: String
     /// The write reached the pump, whatever it answered; false when a check or the policy stopped the save first.
     public let sent: Bool
+    /// The quick bolus settings as the read after the write reported them; nil with no write, or when that read
+    /// didn't come back whole. The app's mirrored pump state can lag this.
+    public let settings: QuickBolusSettings?
 
-    public init(succeeded: Bool, message: String, sent: Bool = true) {
+    public init(succeeded: Bool, message: String, sent: Bool = true, settings: QuickBolusSettings? = nil) {
         self.succeeded = succeeded
         self.message = message
         self.sent = sent
+        self.settings = settings
     }
 }
 
@@ -58,17 +62,24 @@ extension AppModel {
         return Self.quickBolusResult(write)
     }
 
-    /// The words for each way the write can end. Saved only with the pump's settings read back after it.
+    /// The words for each way the write can end, from the read after it, never from the app's mirrored pump state,
+    /// which can lag that read. Saved only with the pump's settings read back after it.
     static func quickBolusResult(_ write: QuickBolusWrite) -> QuickBolusResult {
         switch write.outcome {
         case .accepted:
             guard let reported = write.reported else {
                 return QuickBolusResult(succeeded: false, message: QuickBolusCopy.unconfirmed)
             }
-            return QuickBolusResult(succeeded: true, message: QuickBolusCopy.saved(reported))
-        case .refused: return QuickBolusResult(succeeded: false, message: QuickBolusCopy.notSaved)
-        case .unconfirmed: return QuickBolusResult(succeeded: false, message: QuickBolusCopy.unconfirmed)
-        case .notSent: return QuickBolusResult(succeeded: false, message: QuickBolusCopy.notSent, sent: false)
+            return QuickBolusResult(succeeded: true, message: QuickBolusCopy.saved(reported), settings: reported)
+        case .refused:
+            return QuickBolusResult(succeeded: false, message: QuickBolusCopy.notSaved, settings: write.reported)
+        case .unconfirmed:
+            return QuickBolusResult(succeeded: false, message: QuickBolusCopy.unconfirmed, settings: write.reported)
+        case .notSent:
+            // With no refusal of its own, the session's checks held the save back (the pump out of reach, a bolus
+            // it follows or a dose being prepared, another save).
+            let message = write.refusal.flatMap(QuickBolusCopy.refusal) ?? QuickBolusCopy.notSentBusy
+            return QuickBolusResult(succeeded: false, message: message, sent: false)
         }
     }
 }

@@ -45,7 +45,8 @@ import faBolusCore
         let result = await save(phone, model, change)
         let reported = QuickBolusSettings(
             enabled: true, increment: .units, unitsIncrementMilliunits: 2000, carbsIncrementMilligrams: 2000)
-        #expect(result == QuickBolusResult(succeeded: true, message: QuickBolusCopy.saved(reported)))
+        #expect(
+            result == QuickBolusResult(succeeded: true, message: QuickBolusCopy.saved(reported), settings: reported))
         #expect(await phone.until(model) { model.quickBolusSettings == reported })
     }
 
@@ -76,15 +77,23 @@ import faBolusCore
         #expect(phone.mock.pump.arrivals(of: SetQuickBolusSettingsRequest.self).isEmpty)
     }
 
-    /// Each way the write can end, in words. A taken write with no read after it is never called saved.
+    /// Each way the write can end, in words. A taken write with no read after it is never called saved. The read
+    /// after the write comes back with the result, so the screen can show it before the app's copy catches up.
     @Test func theWordsFollowEachOutcome() {
         func result(_ write: QuickBolusWrite) -> QuickBolusResult { AppModel.quickBolusResult(write) }
+        let pump = QuickBolusSettings(
+            enabled: true, increment: .grams, unitsIncrementMilliunits: 500, carbsIncrementMilligrams: 5000)
         #expect(result(QuickBolusWrite(outcome: .unconfirmed)).message == QuickBolusCopy.unconfirmed)
-        #expect(result(QuickBolusWrite(outcome: .refused)).message == QuickBolusCopy.notSaved)
+        #expect(result(QuickBolusWrite(outcome: .refused, reported: pump)).message == QuickBolusCopy.notSaved)
+        #expect(result(QuickBolusWrite(outcome: .refused, reported: pump)).settings == pump)
         #expect(
             result(QuickBolusWrite(outcome: .accepted))
                 == QuickBolusResult(succeeded: false, message: QuickBolusCopy.unconfirmed))
-        #expect(!result(QuickBolusWrite(outcome: .notSent)).sent)
+        #expect(result(QuickBolusWrite(outcome: .accepted, reported: pump)).settings == pump)
+        // Held back by the session's own checks, with no refusal: the words say why it wasn't sent.
+        #expect(
+            result(.notSent()) == QuickBolusResult(succeeded: false, message: QuickBolusCopy.notSentBusy, sent: false))
+        #expect(result(.notSent(.carbRatioMissing)).message == QuickBolusCopy.refusal(.carbRatioMissing))
     }
 
     @Test func aTslimIsOfferedNone() async {
