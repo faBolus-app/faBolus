@@ -1,3 +1,4 @@
+import Alerts
 import PhoneApp
 import SwiftUI
 import faBolusCore
@@ -61,6 +62,13 @@ struct RootView: View {
         .background {
             Color.clear.fullScreenCover(item: .init(get: { model.malfunctionScreen }, set: { _ in })) { alert in
                 MalfunctionScreen(alert: alert) { Task { await model.closeMalfunctionScreen(alert) } }
+            }
+        }
+        // Its alarms too, while the app is in front, until acknowledged here; never while a malfunction's message
+        // is up (`alarmScreen`), so the two covers never meet.
+        .background {
+            Color.clear.fullScreenCover(item: .init(get: { model.alarmScreen }, set: { _ in })) { alarm in
+                AlarmScreen(alarm: alarm) { Task { await model.acknowledgeAlarmScreen(alarm) } }
             }
         }
         .sheet(

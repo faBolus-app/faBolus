@@ -130,6 +130,15 @@ struct PumpSettingsReadOnlyView: View {
         }
         Section {
             LabeledContent("Pump time", value: display.pumpClock(in: timeZone) ?? PumpDisplay.unknown)
+            if let model, model.offersPumpInfo {
+                // A pump with no screen shows its serial and software nowhere else; after its clock, as Tandem's
+                // Mobi app lists them.
+                NavigationLink {
+                    PumpInfoView(model: model)
+                } label: {
+                    Text(PumpInfoCopy.title)
+                }
+            }
         } footer: {
             if model?.offersPumpAlerts == true, model?.offersDeliveryLimits == true,
                 model?.offersControlIQSettings == true, model?.offersQuickBolus == true
