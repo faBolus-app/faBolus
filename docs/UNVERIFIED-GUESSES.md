@@ -1118,16 +1118,26 @@ more.
   turning it on offers 10 PM to 7 AM.
 - **Enable rules:** the switches need Control-IQ on, a CGM session active (one starting doesn't count) and no
   malfunction; the schedules need Control-IQ on and no malfunction, as Tandem's app enables them. Whether the pump
-  refuses either outside those isn't known.
+  refuses either outside those isn't known. faBolus judges them on Control-IQ and the CGM session read within
+  their window, and adds that neither write goes while a bolus is going, followed or being prepared, one at a
+  time with its read-back, and none until a read after the last one has come in.
+- **What the pump does around them, on no record:** whether editing or turning off a schedule while its Sleep
+  runs ends that Sleep at once, or only at the schedule's end; whether a Sleep turned off by hand inside a
+  scheduled night is started again by the schedule; and whether SetModes is taken or refused while insulin is
+  stopped (Tandem's app doesn't close the switches then, so neither does faBolus). A schedule save returns
+  before the Control-IQ read it queues, so the switches show the activity from before until that read comes in.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+ControlIQActivities.swift`;
   `ControlIQActivities.swift` in faBolusCore; `AppModel+ControlIQActivities.swift`; `ActionsView`,
   `SleepSchedulesView` and `PumpSettingsReadOnlyView`.
 - **Risk:** a refusal or op-77 shows as not done, and the read after shows what the pump runs. An unanswered
   write shows as unconfirmed with the read's report. A schedule the pump keeps differently from what was asked is
-  said so, and the screen shows the pump's.
+  said so, and the screen shows the pump's. When the read after a write is lost, the same read is queued again
+  and the next write waits for it; until it comes in, the screen shows the pump's last report.
 - **Verify:** Mobi bench: Sleep started while Exercise runs, and Exercise while Sleep runs, with ControlIQInfo
   read after each; a stop of an activity that isn't on; a schedule save with only one bit set and the schedule
-  read back; a schedule turned off; a Sunday night schedule beside a Monday one.
+  read back; a schedule turned off; a Sunday night schedule beside a Monday one; a schedule edited, then turned
+  off, while its Sleep runs, with ControlIQInfo read after each; Sleep turned off by hand inside a scheduled
+  night, and ControlIQInfo read over the next minutes; Exercise and Sleep started with insulin stopped.
 
 ## 78. A history page read while a bolus is followed, before the pump has answered one
 

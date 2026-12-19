@@ -33,7 +33,7 @@ extension AppModel {
 
     /// Control-IQ only while read recently enough to show as current: the pump isn't asked again on a link drop,
     /// and a scheduled Sleep may have ended meanwhile. Older counts as not read, as the dashboard shows it.
-    private var freshControlIQ: ControlIQStatus? {
+    var freshControlIQ: ControlIQStatus? {
         pump.controlIQ?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
     }
 

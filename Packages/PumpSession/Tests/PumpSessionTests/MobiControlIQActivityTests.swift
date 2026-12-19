@@ -144,9 +144,12 @@ import Testing
             return
         }
         await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        // Refused up front, before the clock read a write starts with: not just withdrawn at its turn.
+        let clockReads = rig.pump.arrivals(of: TimeSinceResetRequest.self).count
         #expect(await set(rig, .sleep, on: true) == ControlIQActivityChange(outcome: .notSent))
         let edit = ControlIQSleepSchedule(enabled: true, days: 0x1F, startMinutes: 23 * 60, endMinutes: 6 * 60)
         #expect(await save(rig, slot: 1, edit) == SleepScheduleSave(outcome: .notSent))
+        #expect(rig.pump.arrivals(of: TimeSinceResetRequest.self).count == clockReads)
         #expect(rig.pump.arrivals(of: SetModesRequest.self).isEmpty)
         #expect(rig.pump.arrivals(of: SetSleepScheduleRequest.self).isEmpty)
     }
@@ -190,6 +193,8 @@ import Testing
         rig.pump.answers[MessageKey(ControlIQInfoV2Request.self)] = .silent
         let window = await rig.session.freshness.settingsStatusStaleAfter
         await rig.run(for: window + 60, step: 5)
+        // Refused for the window, not for a link that dropped meanwhile.
+        #expect(await rig.session.state.link.isConnected)
         #expect(await set(rig, .sleep, on: true) == ControlIQActivityChange(outcome: .notSent))
         #expect(rig.pump.arrivals(of: SetModesRequest.self).isEmpty)
     }

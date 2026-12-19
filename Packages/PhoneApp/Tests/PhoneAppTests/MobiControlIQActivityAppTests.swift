@@ -167,20 +167,23 @@ import faBolusCore
         #expect(await phone.until(model) { model.controlIQSwitchIsOn(.exercise) && model.canSwitchControlIQActivity })
     }
 
-    /// A taken switch whose read straight after is lost holds the next write, saying why, until the read
-    /// queued again shows what the pump runs.
+    /// A taken switch whose read straight after is lost holds the next write, saying why, until a read shows what
+    /// the pump runs. The read queued again is lost too here, so the hold is seen, and a second switch meanwhile
+    /// sends nothing.
     @Test func aSwitchWithItsReadBackLostHoldsUntilARead() async {
         let (phone, model) = await connected(.mobi())
-        phone.mock.pump.nextAnswers[MessageKey(ControlIQInfoV2Request.self)] = [.silent]
+        phone.mock.pump.nextAnswers[MessageKey(ControlIQInfoV2Request.self)] = [.silent, .silent]
         var result = ControlIQActivityResult(succeeded: true, message: "")
         await phone.driving(model) { result = await model.setControlIQActivity(.exercise, on: true) }
         #expect(!result.succeeded && result.wasSent)
-        // Held, saying why, until the read queued again comes in, which may already have happened by now.
-        if let write = model.controlIQWrite {
-            #expect(write.answered && !model.controlIQWriteSettled)
-            #expect(model.controlIQWriteHeld == ControlIQActivityCopy.waitingForPump)
-            #expect(!model.canSwitchControlIQActivity)
-        }
+        #expect(model.controlIQWrite?.answered == true && !model.controlIQWriteSettled)
+        #expect(model.controlIQWriteHeld == ControlIQActivityCopy.waitingForPump)
+        #expect(!model.canSwitchControlIQActivity)
+        await phone.driving(model) { result = await model.setControlIQActivity(.sleep, on: true) }
+        #expect(!result.succeeded && !result.wasSent && result.message == ControlIQActivityCopy.waitingForPump)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).count == 1)
+        // The next timed Control-IQ read shows what the pump runs and lifts the hold.
+        await phone.run(model, for: 11 * 60, step: 10)
         #expect(await phone.until(model) { model.controlIQSwitchIsOn(.exercise) })
         #expect(model.controlIQWrite == nil && model.canSwitchControlIQActivity)
     }
@@ -189,16 +192,21 @@ import faBolusCore
     /// and then shows the pump's slot.
     @Test func aSaveWithItsReadBackLostHoldsUntilTheSchedulesAreReadAgain() async {
         let (phone, model) = await connected(.mobi())
-        phone.mock.pump.nextAnswers[MessageKey(ControlIQSleepScheduleRequest.self)] = [.silent]
+        // The read queued again is lost too, so the hold is seen.
+        phone.mock.pump.nextAnswers[MessageKey(ControlIQSleepScheduleRequest.self)] = [.silent, .silent]
         let edit = ControlIQSleepSchedule(enabled: true, days: 0x60, startMinutes: 13 * 60, endMinutes: 15 * 60)
         var result = ControlIQActivityResult(succeeded: true, message: "")
         await phone.driving(model) { result = await model.saveSleepSchedule(slot: 1, edit) }
         #expect(!result.succeeded && result.wasSent)
         #expect(result.message == SleepScheduleCopy.result(slot: 1, asked: edit, save: .init(outcome: .accepted)))
-        // Held until the schedules are read again, which may already have happened by now.
-        if model.controlIQWrite != nil {
-            #expect(!model.canSaveSleepSchedule && model.controlIQWriteHeld == ControlIQActivityCopy.waitingForPump)
-        }
+        #expect(!model.canSaveSleepSchedule && model.controlIQWriteHeld == ControlIQActivityCopy.waitingForPump)
+        // A second save meanwhile, which would be checked against a slot the pump may no longer have, isn't sent.
+        let other = ControlIQSleepSchedule(enabled: true, days: 0x60, startMinutes: 14 * 60, endMinutes: 16 * 60)
+        await phone.driving(model) { result = await model.saveSleepSchedule(slot: 2, other) }
+        #expect(!result.succeeded && !result.wasSent)
+        #expect(phone.mock.pump.arrivals(of: SetSleepScheduleRequest.self).count == 1)
+        // The hourly settings read brings the schedules in and lifts the hold.
+        await phone.run(model, for: 61 * 60, step: 30)
         #expect(await phone.until(model) { model.sleepScheduleSlots?[1] == edit })
         #expect(model.controlIQWrite == nil && model.canSaveSleepSchedule)
     }

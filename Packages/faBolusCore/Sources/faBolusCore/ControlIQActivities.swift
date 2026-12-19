@@ -81,7 +81,11 @@ public enum ControlIQActivityCopy {
     public static let waitingForPump = TempBasalCopy.waitingForPump
     public static let bolusGoing = TempBasalCopy.bolusGoing
     /// The session held the write back: a bolus began, or another change is out.
-    public static let notSentBusy = TempBasalCopy.notSentBusy
+    /// The session held it back for a reason the screen didn't already show: it names them all, rather than say
+    /// the pump is busy when no bolus is.
+    public static let notSentBusy =
+        "faBolus didn't send it: the pump is out of reach, Control-IQ or the CGM session hasn't been read recently "
+        + "enough, or a bolus or another change is under way. Try again in a moment."
 
     /// What is on, as the pump reports it.
     public static func nowOn(_ activity: ControlIQActivity) -> String {
