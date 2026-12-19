@@ -7,8 +7,9 @@ import Testing
 @testable import faBolusCore
 
 /// The pump's sounds and snooze set from the phone, on a pump with no screen, as Tandem's Mobi app's Pump Sounds
-/// screen sets them: the snooze first, then the sounds, each only when it changed, the pump's answer deciding how it
-/// went, and all three read again after a save. A t:slim is sent none.
+/// screen sets them: the snooze first, then the sounds, each only when it changed, the pump's answer and the reads
+/// after it deciding how it went, none while a bolus is followed or another save is out, and all three read again
+/// after a save and returned with it. A t:slim is sent none.
 @MainActor
 @Suite struct MobiPumpSoundsTests {
     func heldRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in }) async
@@ -79,12 +80,21 @@ import Testing
         let before = rig.pump.arrivals(of: PumpGlobalsRequest.self).count
         let session = rig.session
         let save = await rig.run(upTo: 60) { await session.savePumpSounds(snooze: snooze, sounds: sounds) }
-        #expect(save == PumpSoundsSave(snooze: .accepted, sounds: .accepted))
+        #expect(save?.snooze == .accepted && save?.sounds == .accepted)
+        let unoffered = UInt8(PumpSoundRules.unofferedSound)
         #expect(rig.pump.arrivals(of: SetPumpAlertSnoozeRequest.self).map(\.cargo) == [[1, 30]])
-        #expect(rig.pump.arrivals(of: SetPumpSoundsRequest.self).map(\.cargo) == [[4, 0, 0, 0, 0, 3, 4, 2, 0x20]])
+        #expect(
+            rig.pump.arrivals(of: SetPumpSoundsRequest.self).map(\.cargo)
+                == [[unoffered, 0, 0, 0, 0, 3, unoffered, 2, 0x20]])
         #expect(writes(rig) == [SetPumpAlertSnoozeRequest.props.opCode, SetPumpSoundsRequest.props.opCode])
-        await rig.settle()
         #expect(rig.pump.arrivals(of: PumpGlobalsRequest.self).count > before)
+        // The reads after come back with the save, as the pump holds them.
+        #expect(
+            save?.after
+                == PumpSoundsReport(
+                    snooze: PumpAlertSnooze(enabled: true, minutes: 30),
+                    sounds: PumpSounds(quickBolus: 0, bolus: 0, reminders: 0, alerts: 0, alarms: 3), cgm: .normal))
+        await rig.settle()
         let after = await rig.session.state
         #expect(after.pumpSounds?.value.alarms == 3)
         #expect(after.alertSnooze?.value == PumpAlertSnooze(enabled: true, minutes: 30))
@@ -105,9 +115,13 @@ import Testing
         }
         let session = rig.session
         let save = await rig.run(upTo: 60) { await session.savePumpSounds(snooze: snooze, sounds: sounds) }
-        #expect(save == PumpSoundsSave(snooze: .accepted, sounds: .accepted))
+        #expect(save?.snooze == .accepted && save?.sounds == .accepted)
+        #expect(save?.after?.cgm == .vibrate && save?.after?.snooze?.shownMinutes == 0)
+        let unoffered = UInt8(PumpSoundRules.unofferedSound)
         #expect(rig.pump.arrivals(of: SetPumpAlertSnoozeRequest.self).map(\.cargo) == [[0, 0]])
-        #expect(rig.pump.arrivals(of: SetPumpSoundsRequest.self).map(\.cargo) == [[4, 0, 0, 0, 0, 0, 4, 0, 0x80]])
+        #expect(
+            rig.pump.arrivals(of: SetPumpSoundsRequest.self).map(\.cargo)
+                == [[unoffered, 0, 0, 0, 0, 0, unoffered, 0, 0x80]])
         await rig.settle()
         #expect(await rig.session.state.cgmAlertSound?.value == .vibrate)
         #expect(rig.pump.sounds.button == 0 && rig.pump.sounds.fillTubing == 0, "the unmarked sounds are kept")
@@ -127,11 +141,11 @@ import Testing
         else { return }
         let session = rig.session
         let save = await rig.run(upTo: 60) { await session.savePumpSounds(snooze: nil, sounds: sounds) }
-        #expect(save == PumpSoundsSave(snooze: nil, sounds: .accepted))
+        #expect(save?.snooze == nil && save?.sounds == .accepted)
         #expect(rig.pump.arrivals(of: SetPumpAlertSnoozeRequest.self).isEmpty)
     }
 
-    /// A refused snooze stops the save: the sounds aren't sent, and all three are still read again.
+    /// A refused snooze stops the save: the sounds aren't sent, and all three are still read again and returned.
     @Test func aRefusedSnoozeSendsNoSounds() async {
         let rig = await heldRig { $0.snoozeWriteStatus = 1 }
         await read(rig)
@@ -144,9 +158,9 @@ import Testing
         let before = rig.pump.arrivals(of: SnoozeSettingsRequest.self).count
         let session = rig.session
         let save = await rig.run(upTo: 60) { await session.savePumpSounds(snooze: snooze, sounds: sounds) }
-        #expect(save == PumpSoundsSave(snooze: .refused, sounds: nil))
+        #expect(save?.snooze == .refused && save?.sounds == .notSent)
+        #expect(save?.after?.snooze == PumpAlertSnooze(enabled: false, minutes: 10))
         #expect(rig.pump.arrivals(of: SetPumpSoundsRequest.self).isEmpty)
-        await rig.settle()
         #expect(rig.pump.arrivals(of: SnoozeSettingsRequest.self).count > before)
     }
 
@@ -162,7 +176,8 @@ import Testing
         else { return }
         let session = rig.session
         let save = await rig.run(upTo: 60) { await session.savePumpSounds(snooze: snooze, sounds: sounds) }
-        #expect(save == PumpSoundsSave(snooze: .accepted, sounds: .refused))
+        #expect(save?.snooze == .accepted && save?.sounds == .refused)
+        #expect(save?.after?.cgm == .normal)
         #expect(rig.pump.cgmSound == 2)
     }
 
@@ -172,7 +187,53 @@ import Testing
         guard let snooze = PumpSnoozeChange(minutes: 30, current: nil) else { return }
         let session = rig.session
         let save = await rig.run(upTo: 150, step: 1) { await session.savePumpSounds(snooze: snooze, sounds: nil) }
-        #expect(save == PumpSoundsSave(snooze: .unconfirmed, sounds: nil))
+        #expect(save?.snooze == .unconfirmed && save?.sounds == nil)
+    }
+
+    /// A status-0 reply whose read back fails is unconfirmed, never saved.
+    @Test func aFailedReadBackIsUnconfirmed() async {
+        let rig = await heldRig { $0.answers[MessageKey(SnoozeSettingsRequest.self)] = .error(code: 0, drops: false) }
+        guard let snooze = PumpSnoozeChange(minutes: 30, current: nil) else { return }
+        let session = rig.session
+        let save = await rig.run(upTo: 300) { await session.savePumpSounds(snooze: snooze, sounds: nil) }
+        #expect(save?.snooze == .unconfirmed && save?.after?.snooze == nil)
+        #expect(rig.pump.snooze.enabled && rig.pump.snooze.minutes == 30, "the pump took it")
+    }
+
+    /// Nothing is sent while a bolus is followed, as the pump's other alert writes aren't.
+    @Test func nothingIsSentWhileABolusIsFollowed() async {
+        let rig = await heldRig { $0.unsupportedReads = [] }
+        let dose = ComposedDose(
+            request: DoseRequest(
+                id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 2, duration: 1800)),
+            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+            usedIncludedStaleGlucose: false, notices: [])
+        guard case .started = await rig.session.deliver(dose) else {
+            Issue.record("the extended bolus must start")
+            return
+        }
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        guard let snooze = PumpSnoozeChange(minutes: 30, current: nil) else { return }
+        let session = rig.session
+        let save = await rig.run(upTo: 30) { await session.savePumpSounds(snooze: snooze, sounds: nil) }
+        #expect(save == PumpSoundsSave(snooze: .notSent, sounds: nil))
+        #expect(rig.pump.arrivals(of: SetPumpAlertSnoozeRequest.self).isEmpty)
+    }
+
+    /// A second save isn't sent while one is out with its reads after.
+    @Test func aSecondSaveWhileOneIsOutIsntSent() async {
+        let rig = await heldRig()
+        guard let first = PumpSnoozeChange(minutes: 20, current: nil),
+            let second = PumpSnoozeChange(minutes: 30, current: nil)
+        else { return }
+        let session = rig.session
+        let results = await rig.run(upTo: 90) {
+            async let a = session.savePumpSounds(snooze: first, sounds: nil)
+            async let b = session.savePumpSounds(snooze: second, sounds: nil)
+            return await [a.snooze, b.snooze]
+        }
+        #expect(results?.contains(.accepted) == true && results?.contains(.notSent) == true)
+        #expect(rig.pump.arrivals(of: SetPumpAlertSnoozeRequest.self).count == 1)
     }
 
     /// A t:slim's sounds are on its own screen: faBolus sends it none, and reads none.

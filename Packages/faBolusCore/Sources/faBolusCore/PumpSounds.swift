@@ -15,6 +15,11 @@ public enum PumpSoundRules {
     /// The CGM sound's bit in the sounds write's mask, as Tandem's Mobi app sets it (bit 7). pumpX2's enum gives 0x40,
     /// which is the fill-tubing sound's bit.
     static let cgmChangeBit = 0x80
+    /// What the sounds write sends for the button and fill-tubing sounds, which faBolus doesn't offer, with their
+    /// bits clear so the pump keeps its own: 4, the unknown option Tandem's Mobi app sends there. pumpX2's captures
+    /// with a status-0 reply send 0 instead, and whether a Mobi takes 4 is on no record; if it refuses, this is the
+    /// one value to change.
+    public static let unofferedSound = 4
 }
 
 /// One sound as the pump keeps it (its PumpGlobals reply, bytes 7-13, and the sounds write): the raw values are the
@@ -146,15 +151,47 @@ public struct PumpSoundsChange: Sendable, Hashable {
     }
 }
 
-/// How saving the snooze and the sounds went: `nil` for a write not sent. The sounds go only once the snooze, when it
-/// changed, is taken, as Tandem's Mobi app sends them.
+/// The snooze, the sounds and the CGM sound as the reads after a save found them, each nil when its read didn't come
+/// back whole.
+public struct PumpSoundsReport: Sendable, Hashable {
+    public let snooze: PumpAlertSnooze?
+    public let sounds: PumpSounds?
+    public let cgm: PumpCGMSound?
+
+    public init(snooze: PumpAlertSnooze?, sounds: PumpSounds?, cgm: PumpCGMSound?) {
+        self.snooze = snooze
+        self.sounds = sounds
+        self.cgm = cgm
+    }
+}
+
+/// How saving the snooze and the sounds went: `nil` for a write not asked for. The sounds go only once the snooze,
+/// when it changed, is taken, as Tandem's Mobi app sends them. A write the pump took counts as accepted only when
+/// what it changed was read back whole after it; otherwise it is unconfirmed.
 public struct PumpSoundsSave: Sendable, Hashable {
     public let snooze: PumpWriteOutcome?
     public let sounds: PumpWriteOutcome?
+    /// The reads after the writes; nil when nothing was sent. The words and the screen come from this, not from the
+    /// app's copy, which hears of the reads a moment later.
+    public let after: PumpSoundsReport?
+    /// TandemKit wouldn't build a request from the values, so nothing was sent.
+    public let notBuilt: Bool
 
-    public init(snooze: PumpWriteOutcome?, sounds: PumpWriteOutcome?) {
+    public init(
+        snooze: PumpWriteOutcome?, sounds: PumpWriteOutcome?, after: PumpSoundsReport? = nil, notBuilt: Bool = false
+    ) {
         self.snooze = snooze
         self.sounds = sounds
+        self.after = after
+        self.notBuilt = notBuilt
+    }
+
+    /// Nothing sent: each write asked for is marked not sent.
+    public static func notSent(snooze: PumpSnoozeChange?, sounds: PumpSoundsChange?, notBuilt: Bool = false)
+        -> PumpSoundsSave
+    {
+        PumpSoundsSave(
+            snooze: snooze.map { _ in .notSent }, sounds: sounds.map { _ in .notSent }, notBuilt: notBuilt)
     }
 }
 
@@ -202,8 +239,23 @@ public enum PumpSoundsCopy {
     }
     public static func snoozeText(_ minutes: Int) -> String { minutes == 0 ? "Off" : "\(minutes) min" }
 
-    public static let saved = "The pump took the new sound settings."
-    public static let notSaved = "The pump didn't take the sound settings."
-    public static let snoozeOnly = "The pump took the snooze, but not the sounds."
-    public static let unconfirmed = "The pump didn't answer. faBolus is reading it again to see what it has."
+    /// What the pump reports after a save it took, from the reads after it.
+    public static func saved(_ after: PumpSoundsReport) -> String {
+        guard let snooze = after.snooze else { return "Saved. What shows is what the pump reports." }
+        let minutes = snooze.shownMinutes
+        let word = minutes == 0 ? "off" : "at \(minutes) min"
+        return "Saved. The pump reports its snooze \(word), and the sounds shown here."
+    }
+    public static let notSaved = "The pump didn't save the change. What shows is what the pump has."
+    public static let snoozeOnly =
+        "The pump saved the snooze but not the sounds. What shows is what the pump has."
+    public static let unconfirmed =
+        "The pump didn't confirm the change, or its settings couldn't be read back. What shows is the pump's last "
+        + "report; open this screen again to check."
+    public static let notSent = "Nothing was sent to the pump."
+    public static let notSentChoice =
+        "Nothing was sent to the pump. Choose one of the settings listed, once the pump's own have been read."
+    public static let notSentBusy =
+        "faBolus didn't send it: the pump is out of reach, or busy with a bolus or another change to its sounds. "
+        + "Try again once it's done."
 }

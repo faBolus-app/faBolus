@@ -81,4 +81,14 @@ import Testing
         #expect(PumpSoundsCopy.snoozeText(0) == "Off")
         #expect(PumpSoundsCopy.snoozeText(20) == "20 min")
     }
+
+    /// The saved words name the snooze the read after the save found, not the one asked for.
+    @Test func theSavedWordsComeFromTheReadAfter() {
+        func saved(_ snooze: PumpAlertSnooze?) -> String {
+            PumpSoundsCopy.saved(PumpSoundsReport(snooze: snooze, sounds: nil, cgm: nil))
+        }
+        #expect(saved(PumpAlertSnooze(enabled: true, minutes: 20)).contains("at 20 min"))
+        #expect(saved(PumpAlertSnooze(enabled: false, minutes: 20)).contains("snooze off"))
+        #expect(!saved(nil).contains("snooze"))
+    }
 }

@@ -472,13 +472,9 @@ enum PumpReadings {
                 state.quickBolus = observed(settings)
                 read.insert(.quickBolus)
             }
-            // The pump's sounds, read only where faBolus sets them. TandemKit decodes too short a reply as zeros,
-            // which would read as every sound a beep.
-            if plan.notices == .mobi, m.cargo.count >= PumpGlobalsResponse.props.size {
-                state.pumpSounds = observed(
-                    PumpSounds(
-                        quickBolus: m.quickBolusAnnun, bolus: m.bolusAnnun, reminders: m.reminderAnnun,
-                        alerts: m.alertAnnun, alarms: m.alarmAnnun))
+            // The pump's sounds, read only where faBolus sets them.
+            if plan.notices == .mobi, let sounds = pumpSounds(m) {
+                state.pumpSounds = observed(sounds)
                 read.insert(.pumpSounds)
             }
             return read
@@ -509,8 +505,8 @@ enum PumpReadings {
             return [.pumpTime]
 
         case let m as SnoozeSettingsResponse:
-            guard plan.notices == .mobi, m.cargo.count >= SnoozeSettingsResponse.props.size else { return [] }
-            state.alertSnooze = observed(PumpAlertSnooze(enabled: m.enabled, minutes: m.minutes))
+            guard plan.notices == .mobi, let snooze = alertSnooze(m) else { return [] }
+            state.alertSnooze = observed(snooze)
             return [.alertSnooze]
 
         case let m as HighestAamResponse:
@@ -526,7 +522,7 @@ enum PumpReadings {
             var read: Set<PumpState.Reading> = []
             // Byte 16 is the CGM alerts' sound on a Mobi, as Tandem's Mobi app reads it, with or without a sensor;
             // what a t:slim sends there isn't known. A value it doesn't name, or too short a reply, says nothing.
-            if plan.notices == .mobi, let sound = m.cgmAnnunciationProfile.flatMap(PumpCGMSound.init(rawValue:)) {
+            if plan.notices == .mobi, let sound = cgmAlertSound(m) {
                 state.cgmAlertSound = observed(sound)
                 read.insert(.cgmAlertSound)
             }
@@ -753,6 +749,26 @@ enum PumpReadings {
         return QuickBolusSettings(
             enabled: m.quickBolusEnabled, increment: increment, unitsIncrementMilliunits: m.quickBolusIncrementUnits,
             carbsIncrementMilligrams: m.quickBolusIncrementCarbs)
+    }
+
+    /// The sounds in a whole PumpGlobals reply; nil for a short one, which TandemKit decodes as zeros and so would
+    /// read as every sound a beep.
+    static func pumpSounds(_ m: PumpGlobalsResponse) -> PumpSounds? {
+        guard m.cargo.count >= PumpGlobalsResponse.props.size else { return nil }
+        return PumpSounds(
+            quickBolus: m.quickBolusAnnun, bolus: m.bolusAnnun, reminders: m.reminderAnnun, alerts: m.alertAnnun,
+            alarms: m.alarmAnnun)
+    }
+
+    /// The CGM alerts' sound in CGMHardwareInfo's byte 16; nil for a short reply or a value the pump doesn't name.
+    static func cgmAlertSound(_ m: CGMHardwareInfoResponse) -> PumpCGMSound? {
+        m.cgmAnnunciationProfile.flatMap(PumpCGMSound.init(rawValue:))
+    }
+
+    /// The snooze in a whole snooze settings reply; nil for a short one.
+    static func alertSnooze(_ m: SnoozeSettingsResponse) -> PumpAlertSnooze? {
+        guard m.cargo.count >= SnoozeSettingsResponse.props.size else { return nil }
+        return PumpAlertSnooze(enabled: m.enabled, minutes: m.minutes)
     }
 
     static func displayedIOB(_ m: ControlIQIOBResponse) -> UInt32 {

@@ -57,7 +57,9 @@ struct PumpSoundsView: View {
             PumpSoundsCopy.categoryTitle(category),
             selection: Binding(get: { shownSounds[category] }, set: { chosen[category] = $0 })
         ) {
-            ForEach(withHeld(PumpSoundRules.soundChoices, model.pumpSounds?[category]), id: \.self) {
+            ForEach(
+                withHeld(PumpSoundRules.soundChoices, model.pumpSounds?[category], shownSounds[category]), id: \.self
+            ) {
                 Text(PumpSoundsCopy.soundText($0)).tag($0)
             }
         }
@@ -76,12 +78,12 @@ struct PumpSoundsView: View {
 
     /// Tandem's CGM sounds, and the pump's own if it is one the app doesn't offer, so it shows as it is.
     private var cgmChoices: [PumpCGMSound] {
-        guard let held = model.pumpCGMSound, !PumpSoundRules.cgmChoices.contains(held) else {
-            return PumpSoundRules.cgmChoices
-        }
-        return PumpSoundRules.cgmChoices + [held]
+        let held = [model.pumpCGMSound, shownCGM].compactMap { $0 }.filter { !PumpSoundRules.cgmChoices.contains($0) }
+        return PumpSoundRules.cgmChoices + Array(Set(held)).sorted { $0.rawValue < $1.rawValue }
     }
-    private var snoozeChoices: [Int] { withHeld(PumpSoundRules.snoozeChoices, model.pumpSnooze?.shownMinutes) }
+    private var snoozeChoices: [Int] {
+        withHeld(PumpSoundRules.snoozeChoices, model.pumpSnooze?.shownMinutes, shownSnooze)
+    }
 
     private var changed: Bool {
         read
@@ -97,17 +99,26 @@ struct PumpSoundsView: View {
         Task {
             let result = await model.savePumpSounds(snoozeMinutes: shownSnooze, sounds: shownSounds, cgm: shownCGM)
             message = result.message
-            // What shows next is the pump's own read, whatever it answered.
-            chosen = [:]
-            cgm = nil
-            snoozeMinutes = nil
+            followPump(result.after)
             working = false
         }
     }
+
+    /// The choices go back to the pump's own: those read after a save where it brought them, which the app's
+    /// mirrored copy can lag, otherwise the last reported.
+    private func followPump(_ after: PumpSoundsReport?) {
+        chosen = [:]
+        if let sounds = after?.sounds {
+            for category in PumpSoundCategory.allCases { chosen[category] = sounds[category] }
+        }
+        cgm = after?.cgm
+        snoozeMinutes = after?.snooze?.shownMinutes
+    }
 }
 
-/// `choices`, with the pump's own value added in order when it isn't one of them.
-private func withHeld(_ choices: [Int], _ held: Int?) -> [Int] {
-    guard let held, !choices.contains(held) else { return choices }
-    return (choices + [held]).sorted()
+/// `choices`, with the pump's own values (its last report, and the read after a save) added in order when they
+/// aren't among them, so a value the pump holds shows as it is.
+private func withHeld(_ choices: [Int], _ held: Int?...) -> [Int] {
+    let extra = Set(held.compactMap { $0 }).subtracting(choices)
+    return extra.isEmpty ? choices : (choices + extra).sorted()
 }

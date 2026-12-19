@@ -8,56 +8,96 @@ extension PumpSession {
         connectionCapabilities?.managementActions.contains(.pumpAlerts) == true && state.link.isConnected
     }
 
-    /// Only to a pump whose capabilities offer it; a t:slim gets nothing. Not while a bolus goes, as the pump's other
-    /// alert writes aren't: a save would wait behind the bolus being followed.
-    private var managesPumpSounds: Bool { offersPumpSounds && !bolusUnderway }
-
     /// Reads the pump's sounds, its snooze and its CGM alerts' sound, as Tandem's Mobi app does when its Pump Sounds
     /// screen opens.
     public func readPumpSounds() {
         guard offersPumpSounds else { return }
-        readAfterSoundsWrite([PumpGlobalsRequest(), SnoozeSettingsRequest(), CGMHardwareInfoRequest()])
+        let reads: [any TandemMessages.Message] = [
+            PumpGlobalsRequest(), SnoozeSettingsRequest(), CGMHardwareInfoRequest()
+        ]
+        for read in reads where !queue.contains(where: { MessageKey($0.message) == MessageKey(read) }) {
+            enqueue([read], priority: .settings)
+        }
     }
 
     /// Saves the snooze and the sounds as Tandem's Mobi app's Save does: the snooze (SetPumpAlertSnooze) first, when
     /// it changed, then, only once the pump takes it, the sounds (SetPumpSounds), when they changed. Tandem's app
-    /// reads nothing back; faBolus reads all three again either way, so the screen shows what the pump holds.
+    /// reads nothing back; faBolus reads all three again either way and returns that read, so the screen and its
+    /// words show what the pump holds rather than what was asked.
     public func savePumpSounds(snooze: PumpSnoozeChange?, sounds: PumpSoundsChange?) async -> PumpSoundsSave {
-        guard managesPumpSounds else {
-            return PumpSoundsSave(snooze: snooze.map { _ in .notSent }, sounds: sounds.map { _ in .notSent })
+        // Not while a bolus goes, as the pump's other alert writes aren't: a save would wait behind the bolus being
+        // followed. Nor beside another sounds save, whose reads after it this one would race.
+        guard offersPumpSounds, !bolusUnderway, !pumpSoundsWriteUnderway else {
+            return .notSent(snooze: snooze, sounds: sounds)
         }
-        var snoozeOutcome: PumpWriteOutcome?
+        guard snooze != nil || sounds != nil else { return .notSent(snooze: nil, sounds: nil) }
+        // Both are built before anything is sent, so a change TandemKit won't build sends neither.
+        var snoozeRequest: SetPumpAlertSnoozeRequest?
+        var soundsRequest: SetPumpSoundsRequest?
         if let snooze {
-            snoozeOutcome = .notSent
-            // TandemKit reads an empty reply to it as refused.
-            if let request = SetPumpAlertSnoozeRequest(
-                snoozeEnabled: snooze.enabled, snoozeDurationMins: snooze.minutes)
-            {
-                snoozeOutcome = await signedWrite(request) { ($0 as? SetPumpAlertSnoozeResponse)?.status }
-            }
+            snoozeRequest = built(Self.snoozeRequest(snooze), "SetPumpAlertSnooze")
+            if snoozeRequest == nil { return .notSent(snooze: snooze, sounds: sounds, notBuilt: true) }
+        }
+        if let sounds {
+            soundsRequest = built(Self.soundsRequest(sounds), "SetPumpSounds")
+            if soundsRequest == nil { return .notSent(snooze: snooze, sounds: sounds, notBuilt: true) }
+        }
+        pumpSoundsWriteUnderway = true
+        defer { pumpSoundsWriteUnderway = false }
+        var snoozeOutcome: PumpWriteOutcome?
+        if let request = snoozeRequest {
+            // The reply has only its status; a short or empty one never counts as saved (TandemKit fails it closed).
+            snoozeOutcome = await signedWrite(request) { ($0 as? SetPumpAlertSnoozeResponse)?.status }
         }
         var soundsOutcome: PumpWriteOutcome?
-        if let sounds, snoozeOutcome == nil || snoozeOutcome == .accepted {
+        if let request = soundsRequest {
             soundsOutcome = .notSent
-            // The button and fill-tubing sounds aren't offered: they go as Tandem's Mobi app sends them, its unknown
-            // option with their bits clear, so the pump keeps its own.
-            if let request = SetPumpSoundsRequest(
-                button: SetPumpSoundsRequest.unchangedOption, quickBolus: sounds.sounds.quickBolus,
-                bolus: sounds.sounds.bolus, reminder: sounds.sounds.reminders, alert: sounds.sounds.alerts,
-                alarm: sounds.sounds.alarms, fillTubing: SetPumpSoundsRequest.unchangedOption,
-                cgmProfile: sounds.cgm.rawValue,
-                changes: SetPumpSoundsRequest.ChangeMask(rawValue: UInt8(truncatingIfNeeded: sounds.changes)))
-            {
-                soundsOutcome = await signedWrite(request) { ($0 as? SetPumpSoundsResponse)?.status }
+            if snoozeOutcome == nil || snoozeOutcome == .accepted {
+                soundsOutcome = await signedWrite(request) { message in
+                    guard let reply = message as? SetPumpSoundsResponse else { return nil }
+                    // A short or empty reply never counts as saved, and `accepted` only on 0.
+                    return reply.accepted ? 0 : max(reply.status, 1)
+                }
             }
         }
-        readAfterSoundsWrite([SnoozeSettingsRequest(), PumpGlobalsRequest(), CGMHardwareInfoRequest()])
-        return PumpSoundsSave(snooze: snoozeOutcome, sounds: soundsOutcome)
+        let after = await readPumpSoundsNow()
+        // A write the pump took counts only once what it changed is read back whole.
+        if snoozeOutcome == .accepted, after.snooze == nil { snoozeOutcome = .unconfirmed }
+        if soundsOutcome == .accepted, after.sounds == nil || after.cgm == nil { soundsOutcome = .unconfirmed }
+        return PumpSoundsSave(snooze: snoozeOutcome, sounds: soundsOutcome, after: after)
     }
 
-    private func readAfterSoundsWrite(_ reads: [any TandemMessages.Message]) {
-        for read in reads where !queue.contains(where: { MessageKey($0.message) == MessageKey(read) }) {
-            enqueue([read], priority: .settings)
-        }
+    /// The snooze write, or nil when TandemKit won't build it: minutes past a byte.
+    static func snoozeRequest(_ change: PumpSnoozeChange) -> SetPumpAlertSnoozeRequest? {
+        SetPumpAlertSnoozeRequest(snoozeEnabled: change.enabled, snoozeDurationMins: change.minutes)
+    }
+
+    /// The sounds write, or nil when TandemKit won't build it: a sound past its range. The button and fill-tubing
+    /// sounds aren't offered: they go as `PumpSoundRules.unofferedSound` with their bits clear, so the pump keeps
+    /// its own.
+    static func soundsRequest(_ change: PumpSoundsChange) -> SetPumpSoundsRequest? {
+        SetPumpSoundsRequest(
+            button: PumpSoundRules.unofferedSound, quickBolus: change.sounds.quickBolus, bolus: change.sounds.bolus,
+            reminder: change.sounds.reminders, alert: change.sounds.alerts, alarm: change.sounds.alarms,
+            fillTubing: PumpSoundRules.unofferedSound, cgmProfile: change.cgm.rawValue,
+            changes: SetPumpSoundsRequest.ChangeMask(rawValue: UInt8(truncatingIfNeeded: change.changes)))
+    }
+
+    /// The snooze, the sounds and the CGM sound from reads now, in the order Tandem's Mobi app reads them; each
+    /// reply is published as any other read's is.
+    private func readPumpSoundsNow() async -> PumpSoundsReport {
+        let snooze = await soundsReply(SnoozeSettingsRequest(), as: SnoozeSettingsResponse.self)
+        let globals = await soundsReply(PumpGlobalsRequest(), as: PumpGlobalsResponse.self)
+        let hardware = await soundsReply(CGMHardwareInfoRequest(), as: CGMHardwareInfoResponse.self)
+        return PumpSoundsReport(
+            snooze: snooze.flatMap(PumpReadings.alertSnooze), sounds: globals.flatMap(PumpReadings.pumpSounds),
+            cgm: hardware.flatMap(PumpReadings.cgmAlertSound))
+    }
+
+    private func soundsReply<R: TandemMessages.Message>(_ request: any TandemMessages.Message, as type: R.Type) async
+        -> R?
+    {
+        guard case .reply(let reply) = await exchange(request, priority: .user) else { return nil }
+        return reply.message as? R
     }
 }

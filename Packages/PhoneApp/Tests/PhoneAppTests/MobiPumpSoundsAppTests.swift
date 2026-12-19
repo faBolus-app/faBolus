@@ -37,15 +37,18 @@ import faBolusCore
         #expect(model.pumpSnooze == PumpAlertSnooze(enabled: false, minutes: 10))
     }
 
-    /// The snooze and a sound saved together; what shows after is the pump's own read.
+    /// The snooze and a sound saved together; the words and what shows after are the pump's own read.
     @Test func theSnoozeAndASoundAreSavedAndTheirReadShows() async {
         let (phone, model) = await connected(.mobi())
         await read(phone, model)
         guard var sounds = model.pumpSounds, let cgm = model.pumpCGMSound else { return }
         sounds.reminders = PumpSoundOption.vibrate.rawValue
-        var result = PumpAlertsResult(succeeded: false, message: "")
+        var result = PumpSoundsResult(succeeded: false, message: "")
         await phone.driving(model) { result = await model.savePumpSounds(snoozeMinutes: 20, sounds: sounds, cgm: cgm) }
-        #expect(result == PumpAlertsResult(succeeded: true, message: PumpSoundsCopy.saved))
+        let after = PumpSoundsReport(
+            snooze: PumpAlertSnooze(enabled: true, minutes: 20),
+            sounds: PumpSounds(quickBolus: 0, bolus: 0, reminders: 3, alerts: 0, alarms: 0), cgm: .normal)
+        #expect(result == PumpSoundsResult(succeeded: true, message: PumpSoundsCopy.saved(after), after: after))
         #expect(await phone.until(model) { model.pumpSounds?.reminders == 3 })
         #expect(await phone.until(model) { model.pumpSnooze == PumpAlertSnooze(enabled: true, minutes: 20) })
     }
@@ -55,9 +58,9 @@ import faBolusCore
         let (phone, model) = await connected(.mobi())
         await read(phone, model)
         guard let sounds = model.pumpSounds, let cgm = model.pumpCGMSound else { return }
-        var result = PumpAlertsResult(succeeded: true, message: "")
+        var result = PumpSoundsResult(succeeded: true, message: "")
         await phone.driving(model) { result = await model.savePumpSounds(snoozeMinutes: 0, sounds: sounds, cgm: cgm) }
-        #expect(!result.succeeded)
+        #expect(!result.succeeded && result.after == nil)
         #expect(phone.mock.pump.arrivals(of: SetPumpAlertSnoozeRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: SetPumpSoundsRequest.self).isEmpty)
     }
@@ -67,14 +70,14 @@ import faBolusCore
         let (phone, model) = await connected(.mobi())
         await read(phone, model)
         guard var sounds = model.pumpSounds, let cgm = model.pumpCGMSound else { return }
-        var results: [PumpAlertsResult] = []
+        var results: [PumpSoundsResult] = []
         await phone.driving(model) {
             results.append(await model.savePumpSounds(snoozeMinutes: 15, sounds: sounds, cgm: cgm))
             results.append(await model.savePumpSounds(snoozeMinutes: 20, sounds: sounds, cgm: .soft))
             sounds.bolus = PumpSoundOption.mediumBeep.rawValue
             results.append(await model.savePumpSounds(snoozeMinutes: 20, sounds: sounds, cgm: cgm))
         }
-        #expect(results.allSatisfy { !$0.succeeded })
+        #expect(results.allSatisfy { !$0.succeeded && $0.message == PumpSoundsCopy.notSentChoice })
         #expect(phone.mock.pump.arrivals(of: SetPumpAlertSnoozeRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: SetPumpSoundsRequest.self).isEmpty)
     }
@@ -83,20 +86,22 @@ import faBolusCore
         let (phone, model) = await connected(.mobi()) { $0.soundsWriteStatus = 1 }
         await read(phone, model)
         guard let sounds = model.pumpSounds else { return }
-        var result = PumpAlertsResult(succeeded: true, message: "")
+        var result = PumpSoundsResult(succeeded: true, message: "")
         await phone.driving(model) {
             result = await model.savePumpSounds(snoozeMinutes: 30, sounds: sounds, cgm: .vibrate)
         }
-        #expect(result == PumpAlertsResult(succeeded: false, message: PumpSoundsCopy.snoozeOnly))
+        #expect(!result.succeeded && result.message == PumpSoundsCopy.snoozeOnly)
+        #expect(result.after?.cgm == .normal && result.after?.snooze == PumpAlertSnooze(enabled: true, minutes: 30))
     }
 
     @Test func aRefusedSnoozeIsSaid() async {
         let (phone, model) = await connected(.mobi()) { $0.snoozeWriteStatus = 1 }
         await read(phone, model)
         guard let sounds = model.pumpSounds, let cgm = model.pumpCGMSound else { return }
-        var result = PumpAlertsResult(succeeded: true, message: "")
+        var result = PumpSoundsResult(succeeded: true, message: "")
         await phone.driving(model) { result = await model.savePumpSounds(snoozeMinutes: 30, sounds: sounds, cgm: cgm) }
-        #expect(result == PumpAlertsResult(succeeded: false, message: PumpSoundsCopy.notSaved))
+        #expect(!result.succeeded && result.message == PumpSoundsCopy.notSaved)
+        #expect(result.after?.snooze == PumpAlertSnooze(enabled: false, minutes: 10))
         #expect(model.pumpSnooze == PumpAlertSnooze(enabled: false, minutes: 10))
     }
 
@@ -105,9 +110,9 @@ import faBolusCore
         await read(phone, model)
         model.settings.phoneReadOnly = true
         guard let sounds = model.pumpSounds, let cgm = model.pumpCGMSound else { return }
-        var result = PumpAlertsResult(succeeded: true, message: "")
+        var result = PumpSoundsResult(succeeded: true, message: "")
         await phone.driving(model) { result = await model.savePumpSounds(snoozeMinutes: 30, sounds: sounds, cgm: cgm) }
-        #expect(!result.succeeded)
+        #expect(result == PumpSoundsResult(succeeded: false, message: PumpSoundsCopy.notSent))
         #expect(phone.mock.pump.arrivals(of: SetPumpAlertSnoozeRequest.self).isEmpty)
     }
 
@@ -122,5 +127,24 @@ import faBolusCore
         #expect(phone.mock.pump.arrivals(of: PumpGlobalsRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: SetPumpAlertSnoozeRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: SetPumpSoundsRequest.self).isEmpty)
+    }
+
+    /// Each way a save can end has its words; a status-0 save whose reads didn't come back whole is never saved, and
+    /// a save the session held back says why nothing went.
+    @Test func everyOutcomeHasItsWords() {
+        let after = PumpSoundsReport(snooze: nil, sounds: nil, cgm: nil)
+        func words(_ snooze: PumpWriteOutcome?, _ sounds: PumpWriteOutcome?, read: Bool = true, built: Bool = true)
+            -> PumpSoundsResult
+        {
+            AppModel.pumpSoundsResult(
+                PumpSoundsSave(snooze: snooze, sounds: sounds, after: read ? after : nil, notBuilt: !built))
+        }
+        #expect(words(.accepted, nil).succeeded && words(nil, .accepted).succeeded)
+        #expect(words(.unconfirmed, nil).message == PumpSoundsCopy.unconfirmed)
+        #expect(words(.accepted, .unconfirmed).message == PumpSoundsCopy.unconfirmed)
+        #expect(words(.accepted, .refused).message == PumpSoundsCopy.snoozeOnly)
+        #expect(words(.refused, .notSent).message == PumpSoundsCopy.notSaved)
+        #expect(words(.notSent, nil, read: false).message == PumpSoundsCopy.notSentBusy)
+        #expect(words(.notSent, nil, read: false, built: false).message == PumpSoundsCopy.notSentChoice)
     }
 }
