@@ -7,11 +7,21 @@ public struct DeliveryLimitsResult: Sendable, Hashable {
     public let message: String
     /// A write reached the pump, whatever it answered; false when a check or the policy stopped the save first.
     public let sent: Bool
+    /// The pump's max bolus (milliunits) and basal limit (milliunits an hour) as the reads after the writes
+    /// reported them; nil for a limit not written, or whose read didn't come back. The app's mirrored pump state
+    /// can lag these.
+    public let maxBolusMilliunits: Int?
+    public let basalLimitMilliunits: Int?
 
-    public init(succeeded: Bool, message: String, sent: Bool = true) {
+    public init(
+        succeeded: Bool, message: String, sent: Bool = true, maxBolusMilliunits: Int? = nil,
+        basalLimitMilliunits: Int? = nil
+    ) {
         self.succeeded = succeeded
         self.message = message
         self.sent = sent
+        self.maxBolusMilliunits = maxBolusMilliunits
+        self.basalLimitMilliunits = basalLimitMilliunits
     }
 }
 
@@ -51,13 +61,19 @@ extension AppModel {
     /// The words for each way the two writes can end. The max bolus is sent only after the basal limit is taken.
     static func deliveryLimitsResult(_ write: DeliveryLimitsWrite) -> DeliveryLimitsResult {
         let outcomes = [write.basalLimit, write.maxBolus].compactMap { $0 }
+        // The session's own checks held the save back (a bolus it follows or a dose being prepared, another save).
+        if outcomes.isEmpty {
+            return DeliveryLimitsResult(succeeded: false, message: DeliveryLimitsCopy.notSentBusy, sent: false)
+        }
         let sent = outcomes.contains { $0 != .notSent }
-        if !outcomes.isEmpty, outcomes.allSatisfy({ $0 == .accepted }) {
+        if outcomes.allSatisfy({ $0 == .accepted }) {
             return DeliveryLimitsResult(
                 succeeded: true,
                 message: DeliveryLimitsCopy.saved(
                     maxBolusMilliunits: write.reportedMaxBolusMilliunits,
-                    basalLimitMilliunits: write.reportedBasalLimitMilliunits))
+                    basalLimitMilliunits: write.reportedBasalLimitMilliunits),
+                maxBolusMilliunits: write.reportedMaxBolusMilliunits,
+                basalLimitMilliunits: write.reportedBasalLimitMilliunits)
         }
         let message: String
         switch (write.basalLimit, write.maxBolus) {
@@ -67,6 +83,8 @@ extension AppModel {
         case (.refused, nil), (nil, .refused): message = DeliveryLimitsCopy.notSaved
         default: message = DeliveryLimitsCopy.notSent
         }
-        return DeliveryLimitsResult(succeeded: false, message: message, sent: sent)
+        return DeliveryLimitsResult(
+            succeeded: false, message: message, sent: sent, maxBolusMilliunits: write.reportedMaxBolusMilliunits,
+            basalLimitMilliunits: write.reportedBasalLimitMilliunits)
     }
 }

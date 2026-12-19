@@ -41,7 +41,8 @@ import faBolusCore
             result
                 == DeliveryLimitsResult(
                     succeeded: true,
-                    message: DeliveryLimitsCopy.saved(maxBolusMilliunits: 15_000, basalLimitMilliunits: 2_000)))
+                    message: DeliveryLimitsCopy.saved(maxBolusMilliunits: 15_000, basalLimitMilliunits: 2_000),
+                    maxBolusMilliunits: 15_000, basalLimitMilliunits: 2_000))
         _ = await phone.until(model) { model.basalLimitMilliunits == 2_000 }
         #expect(model.maxBolusLimitMilliunits == 15_000)
     }
@@ -59,7 +60,10 @@ import faBolusCore
     @Test func aRefusedBasalLimitSaysTheMaxBolusWasntSent() async {
         let (phone, model) = await connected(.mobi()) { $0.basalLimitWriteStatus = 1 }
         let result = await save(phone, model, DeliveryLimitsChange(maxBolusUnits: 15, basalLimitMilliunits: 2_000))
-        #expect(result == DeliveryLimitsResult(succeeded: false, message: DeliveryLimitsCopy.basalNotSaved))
+        #expect(!result.succeeded && result.sent)
+        #expect(result.message == DeliveryLimitsCopy.basalNotSaved)
+        // The pump's limit as the read after the refusal reported it, for the screen to go back to.
+        #expect(result.basalLimitMilliunits == 3_000)
         #expect(phone.mock.pump.arrivals(of: SetMaxBolusLimitRequest.self).isEmpty)
     }
 
@@ -81,6 +85,8 @@ import faBolusCore
         #expect(words(DeliveryLimitsWrite(maxBolus: .refused)) == DeliveryLimitsCopy.notSaved)
         #expect(words(DeliveryLimitsWrite(basalLimit: .notSent)) == DeliveryLimitsCopy.notSent)
         #expect(!AppModel.deliveryLimitsResult(DeliveryLimitsWrite(basalLimit: .notSent)).sent)
+        // Nothing tried: the session held the save back.
+        #expect(words(DeliveryLimitsWrite()) == DeliveryLimitsCopy.notSentBusy)
     }
 
     @Test func aTslimIsOfferedNone() async {

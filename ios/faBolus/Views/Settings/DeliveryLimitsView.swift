@@ -130,13 +130,13 @@ struct DeliveryLimitsView: View {
             note = result.message
             working = false
             // Once a write reached the pump, whatever it answered, the fields go back to what the pump reports,
-            // read after each write, so a value it didn't take isn't left looking saved. A save stopped before
-            // sending keeps the entry to correct.
+            // read after each write (the app's own copy can lag them), so a value it didn't take isn't left
+            // looking saved. A save stopped before sending keeps the entry to correct.
             guard result.sent else { return }
             maxBolusEdited = false
             basalLimitEdited = false
-            maxBolus = Self.pickable(model.maxBolusLimitMilliunits)
-            basalLimit = Self.text(model.basalLimitMilliunits)
+            maxBolus = Self.pickable(result.maxBolusMilliunits ?? model.maxBolusLimitMilliunits)
+            basalLimit = Self.text(result.basalLimitMilliunits ?? model.basalLimitMilliunits)
         }
     }
 }
