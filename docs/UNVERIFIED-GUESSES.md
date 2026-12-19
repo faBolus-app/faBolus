@@ -1165,8 +1165,9 @@ more.
 - **Where:** `ControlIQFocus.swift` in faBolusCore; `AppModel+ControlIQFocus.swift` and `NightFocus.swift` in
   PhoneApp; `NightFocusFilter` in the app target; `PumpSession.logFocusActivity`; the alerts' `controlIQFocus`
   notice.
-- **Risk:** a Sleep or Exercise the user didn't expect, from a Focus they set up: every start and stop is a notice
-  and a logbook entry, the Actions tab says what faBolus started or waits to send, and the user can stop it there
+- **Risk:** a Sleep or Exercise the user didn't expect, from a Focus they set up: every start and stop is a
+  logbook entry, anything that didn't go as asked is a notice too (on by default, and it can be turned off), the
+  Actions tab says what faBolus started or waits to send, and the user can stop it there
   or turn off Follow a Focus or the filter's switch. A stop that can't be sent leaves the activity running until the user stops it.
 - **Verify:** Mobi bench: a Focus starting Sleep and ending it; a Focus starting Sleep while a sleep schedule runs
   and past the schedule's end; a Focus ending while the pump is out of range, then the pump coming back; Exercise

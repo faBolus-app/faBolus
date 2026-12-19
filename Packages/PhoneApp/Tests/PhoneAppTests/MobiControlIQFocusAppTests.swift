@@ -9,7 +9,7 @@ import faBolusCore
 
 /// Exercise and Sleep following a Focus, through the app: the Focus filter starts the activity through the Actions
 /// switch's path, stops only what it started, waits while a check fails and never sends after the Focus ends, and
-/// each step is a notice and a logbook entry. A t:slim gets nothing.
+/// each step is a logbook entry, a failure a notice too. A t:slim gets nothing.
 @MainActor
 @Suite struct MobiControlIQFocusAppTests {
     /// Connected with following a Focus turned on in faBolus, unless `follows` says otherwise.
@@ -43,6 +43,8 @@ import faBolusCore
         await phone.notifications.added.filter { $0.category == .controlIQFocus }.map(\.title)
     }
 
+    func logged(_ title: String, _ model: AppModel) -> Bool { model.logbook.contains { $0.title == title } }
+
     @Test func aSleepFocusStartsSleepAndStopsItWhenItEnds() async {
         let (phone, model) = await connected(.mobi())
         await focus(sleep: true, phone, model)
@@ -50,13 +52,14 @@ import faBolusCore
         #expect(phone.mock.pump.modesSet == [1])
         #expect(model.controlIQFocusPlanner.startedByFocus(.sleep))
         #expect(model.controlIQFocusStatus(.sleep) == "Started for your Focus")
-        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Sleep on" })
-        #expect(await phone.until(model) { model.logbook.contains { $0.title == "Control-IQ Sleep on" } })
+        #expect(await phone.until(model) { logged("Control-IQ Sleep on", model) })
 
         await focus(phone, model)
         #expect(await phone.until(model) { !model.controlIQSwitchIsOn(.sleep) })
         #expect(phone.mock.pump.modesSet == [1, 2])
-        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Sleep off" })
+        #expect(await phone.until(model) { logged("Control-IQ Sleep off", model) })
+        // Both went as asked: no notice.
+        #expect(await notices(phone).isEmpty)
         await model.shutdown()
     }
 
@@ -73,7 +76,8 @@ import faBolusCore
         let (phone, model) = await connected(.mobi()) { $0.controlIQUserMode = 1 }
         _ = await phone.until(model) { model.controlIQSwitchIsOn(.sleep) }
         await focus(sleep: true, phone, model)
-        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Sleep already on" })
+        #expect(await phone.until(model) { logged("Control-IQ Sleep already on", model) })
+        #expect(await notices(phone).isEmpty)
         await focus(phone, model)
         await phone.run(model, for: 10)
         #expect(phone.mock.pump.modesSet.isEmpty)
@@ -89,7 +93,8 @@ import faBolusCore
         await focus(sleep: true, phone, model)
         await phone.run(model, for: 10)
         #expect(phone.mock.pump.modesSet.isEmpty)
-        #expect(await notices(phone) == ["Control-IQ Sleep waiting"])
+        #expect(await phone.until(model) { logged("Control-IQ Sleep waiting", model) })
+        #expect(await notices(phone).isEmpty)
         #expect(model.controlIQFocusStatus(.sleep) == "Waiting to start for your Focus")
         model.settings.phoneReadOnly = false
         #expect(await phone.until(model) { model.controlIQSwitchIsOn(.sleep) })
@@ -101,9 +106,9 @@ import faBolusCore
     @Test func nothingIsSentAfterTheFocusEnds() async {
         let (phone, model) = await connected(.mobi()) { $0.controlIQEnabled = false }
         await focus(sleep: true, phone, model)
-        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Sleep waiting" })
+        #expect(await phone.until(model) { logged("Control-IQ Sleep waiting", model) })
         await focus(phone, model)
-        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Sleep not started" })
+        #expect(await phone.until(model) { await notices(phone) == ["Control-IQ Sleep not started"] })
         phone.mock.pump.controlIQEnabled = true
         await phone.run(model, for: 60)
         #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)

@@ -88,15 +88,18 @@ extension AppModel {
         }
     }
 
-    /// A notice, replacing the last one for the same activity, and a logbook entry.
+    /// A logbook entry, and for a failure a notice too, replacing the last one for the same activity. What went
+    /// as asked posts nothing: the Actions tab and the logbook show it.
     private func tell(_ report: ControlIQFocusPlanner.Report) {
         let title = ControlIQFocusCopy.title(report)
         let body = ControlIQFocusCopy.body(report)
-        let identifier =
-            report.kind == .bothAsked ? "controlIQFocus-both" : "controlIQFocus-\(report.activity.rawValue)"
         let at = now
-        toAlerts.send { [alerts] in
-            await alerts.controlIQFocusNotice(identifier: identifier, title: title, body: body)
+        if report.isFailure {
+            let identifier =
+                report.kind == .bothAsked ? "controlIQFocus-both" : "controlIQFocus-\(report.activity.rawValue)"
+            toAlerts.send { [alerts] in
+                await alerts.controlIQFocusNotice(identifier: identifier, title: title, body: body)
+            }
         }
         Task { [weak self, session] in
             await session.logFocusActivity(title: title, detail: body, at: at)

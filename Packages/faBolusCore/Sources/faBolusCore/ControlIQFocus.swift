@@ -95,7 +95,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         }
     }
 
-    /// Something to tell the user, as a notice and in the logbook.
+    /// Something to tell the user: in the logbook always, and as a notice when it is a failure.
     public struct Report: Sendable, Hashable {
         public enum Kind: Sendable, Hashable {
             /// faBolus started it for the Focus.
@@ -116,6 +116,15 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             case notConfirmed
             /// The Focus asks for both, so neither was started.
             case bothAsked
+        }
+
+        /// What the Focus asked for didn't happen, or won't: the only reports that post a notice. Everything else
+        /// (started, stopped, left as it was, waiting) goes in the logbook alone, and shows in the Actions tab.
+        public var isFailure: Bool {
+            switch kind {
+            case .refused, .notConfirmed, .dropped, .bothAsked: return true
+            case .started, .stopped, .alreadyOn, .alreadyOff, .waiting: return false
+            }
         }
 
         public let activity: ControlIQSwitch

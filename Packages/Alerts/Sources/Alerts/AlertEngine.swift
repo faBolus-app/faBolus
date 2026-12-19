@@ -62,8 +62,8 @@ public enum AlertInput: Sendable {
     case escalationCeiling(AlertEscalation)
     /// The alarm channels iOS allows changed.
     case alarmAvailability(AlarmAvailability)
-    /// faBolus started or stopped Exercise or Sleep for a Focus, or is waiting to, or couldn't. Each notice
-    /// replaces the one before it for the same activity (`identifier`).
+    /// faBolus couldn't start or stop Exercise or Sleep for a Focus. Each notice replaces the one before it for
+    /// the same activity (`identifier`).
     case controlIQFocus(identifier: String, title: String, body: String)
 }
 

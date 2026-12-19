@@ -279,6 +279,14 @@ import Testing
         #expect(again.update(asks: sleepOn, conditions: ready(.normal, readAt: 3), now: at(4)).send != nil)
     }
 
+    /// Only what didn't happen posts a notice.
+    @Test func onlyFailuresAreNoticed() {
+        let failures: [P.Report.Kind] = [.refused, .notConfirmed, .dropped, .bothAsked]
+        let others: [P.Report.Kind] = [.started, .stopped, .alreadyOn, .alreadyOff, .waiting(.notConnected)]
+        #expect(failures.allSatisfy { P.Report(.sleep, on: true, kind: $0).isFailure })
+        #expect(!others.contains { P.Report(.sleep, on: true, kind: $0).isFailure })
+    }
+
     @Test func theWords() {
         let started = P.Report(.sleep, on: true, kind: .started, scheduleMayEnd: true)
         #expect(ControlIQFocusCopy.title(started) == "Control-IQ Sleep on")
