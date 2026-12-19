@@ -84,9 +84,14 @@ extension AppModel {
         if step.needsFocusRead { askForTheFocus() }
         guard let send = step.send else { return }
         // The planner holds every other write back until this one's answer is in.
+        // Asked again when the write's turn comes: a Focus that ended, or went back on, while it waited behind
+        // other jobs no longer wants it.
+        let stillWanted: @Sendable () async -> Bool = { @MainActor [weak self] in
+            self?.controlIQFocusPlanner.pending(send.activity) == send.on
+        }
         Task { [weak self] in
             guard let self else { return }
-            let change = await self.sendControlIQActivity(send.activity, on: send.on)
+            let change = await self.sendControlIQActivity(send.activity, on: send.on, stillWanted: stillWanted)
             var planner = self.controlIQFocusPlanner
             let next = planner.sent(send, change: change, conditions: self.controlIQFocusConditions, now: self.now)
             self.apply(next, planner)

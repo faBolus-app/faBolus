@@ -280,8 +280,12 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             $0.sentAt = now
             switch change.outcome {
             case .notSent:
-                // Nothing reached the pump: it waits for the checks again, with its sends as they were.
+                // Nothing reached the pump: it waits for the checks again, with its sends as they were. A stop
+                // wished only because this start might take has nothing to stop now.
                 $0.sends = max(0, $0.sends - 1)
+                if send.on, $0.wish == false, !$0.startedByFocus, !$0.startOut, $0.sends == 0 {
+                    $0.wish = nil
+                }
             case .refused:
                 guard wanted else { break }
                 $0.wish = nil

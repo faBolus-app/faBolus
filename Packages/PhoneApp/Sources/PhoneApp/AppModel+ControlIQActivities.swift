@@ -133,13 +133,16 @@ extension AppModel {
 
     /// The one path to the pump for Exercise and Sleep, the Actions switches' and a Focus's alike: open, through
     /// the policy, then the session's write and its read after. The write holds the next one until it settles.
-    func sendControlIQActivity(_ activity: ControlIQSwitch, on: Bool) async -> ControlIQActivityChange {
+    /// `stillWanted` is asked just before the write goes (`PumpSession.setControlIQActivity`).
+    func sendControlIQActivity(
+        _ activity: ControlIQSwitch, on: Bool, stillWanted: (@Sendable () async -> Bool)? = nil
+    ) async -> ControlIQActivityChange {
         guard canSwitchControlIQActivity,
             AccessPolicy.evaluate(.setControlIQActivity, surface: .phoneUI, context: access).allowed
         else { return ControlIQActivityChange(outcome: .notSent) }
         let sentAt = now
         controlIQWrite = ControlIQWrite(kind: .activity, sentAt: sentAt)
-        let change = await session.setControlIQActivity(activity, on: on)
+        let change = await session.setControlIQActivity(activity, on: on, stillWanted: stillWanted)
         await settleControlIQWrite(sentAt: sentAt, answeredAt: now, outcome: change.outcome)
         return change
     }

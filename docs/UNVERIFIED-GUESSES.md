@@ -1169,7 +1169,8 @@ more.
   still waiting when the Focus ends is dropped and said so; a stop waits for the pump like a start.
 - **Settled by the pump's report:** a write is counted only when a ControlIQInfo read after it shows the
   activity. A write the pump didn't answer, or took while the next read disagrees, is sent once more after a
-  read says it didn't take, then given up and said so. A start out when the Focus ends is stopped if it took.
+  read says it didn't take, then given up and said so. A write asks again whether it is still wanted just before
+  it goes, so a start waiting its turn when the Focus ends isn't sent; one already sent is stopped if it took.
 - **Where:** `ControlIQFocus.swift` in faBolusCore; `AppModel+ControlIQFocus.swift` and `NightFocus.swift` in
   PhoneApp; `NightFocusFilter` in the app target; `PumpSession.logFocusActivity`; the alerts' `controlIQFocus`
   notice.

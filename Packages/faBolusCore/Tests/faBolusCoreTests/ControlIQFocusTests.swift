@@ -315,6 +315,17 @@ import Testing
         #expect(p.unanswered()[0].isFailure)
     }
 
+    /// The Focus ends while a start waits its turn, and the start isn't sent after all: nothing is left to stop.
+    @Test func aStartHeldBackAsTheFocusEndedLeavesNothingToStop() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = p.update(asks: none, conditions: ready(), now: at(2))
+        #expect(p.pending(.sleep) == false)
+        let held = answer(&p, .init(.sleep, on: true), .notSent, nil, now: 3)
+        #expect(held == P.Step())
+        #expect(p.pending(.sleep) == nil)
+    }
+
     /// While a write is out, nothing else goes and the reports don't settle it.
     @Test func oneWriteAtATime() {
         var p = P()

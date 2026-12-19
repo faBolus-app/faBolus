@@ -25,8 +25,11 @@ extension PumpSession {
     /// while the session's own recent reads say the switch is open (Control-IQ on, a CGM session running, no
     /// malfunction). Then Control-IQ is read again at once, and its answer comes back with the outcome: what the
     /// pump reports on is what the screen says, not what was asked (whether starting one ends the other is
-    /// unverified). Tandem's app reads nothing after it and waits for the pump's notice.
-    public func setControlIQActivity(_ activity: ControlIQSwitch, on: Bool) async -> ControlIQActivityChange {
+    /// unverified). Tandem's app reads nothing after it and waits for the pump's notice. `stillWanted`, for a
+    /// write made with no tap (a Focus's), is asked just before the write goes; false sends nothing.
+    public func setControlIQActivity(
+        _ activity: ControlIQSwitch, on: Bool, stillWanted: (@Sendable () async -> Bool)? = nil
+    ) async -> ControlIQActivityChange {
         let window = freshness.settingsStatusStaleAfter
         guard mayWriteControlIQ(.controlIQActivity),
             ControlIQActivities.closed(
@@ -44,7 +47,8 @@ extension PumpSession {
             case (.exercise, true): .exerciseModeOn
             case (.exercise, false): .exerciseModeOff
             }
-        let outcome = await signedWrite(SetModesRequest(mode: mode)) { ($0 as? SetModesResponse)?.status }
+        let outcome = await signedWrite(
+            SetModesRequest(mode: mode), status: { ($0 as? SetModesResponse)?.status }, stillWanted: stillWanted)
         guard outcome != .notSent else { return ControlIQActivityChange(outcome: .notSent) }
         let after = await readControlIQAfterWrite()
         if after == nil { readAgain(ControlIQInfoV2Request()) }
