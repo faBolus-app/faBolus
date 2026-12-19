@@ -199,6 +199,8 @@ public enum ControlIQSettingsCopy {
     public static let save = "Save"
     public static let notSet = "Not set"
     public static let notRead = "Not read yet"
+    public static let on = "On"
+    public static let off = "Off"
 
     public static func kilograms(pounds: Int) -> String { "about \(ControlIQ.kilogramsText(pounds: pounds)) kg" }
 
