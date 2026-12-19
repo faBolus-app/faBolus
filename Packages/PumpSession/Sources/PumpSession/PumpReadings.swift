@@ -465,6 +465,12 @@ enum PumpReadings {
             state.features = observed(warmUp ? [.dynamicCGMWarmUp] : [])
             return [.features]
 
+        case let m as PumpGlobalsResponse:
+            // A short reply, or a step type the pump doesn't name, would show settings the pump doesn't have.
+            guard let settings = quickBolusSettings(m) else { return [] }
+            state.quickBolus = observed(settings)
+            return [.quickBolus]
+
         case let m as GlobalMaxBolusSettingsResponse:
             guard m.cargo.count >= GlobalMaxBolusSettingsResponse.props.size, m.maxBolus > 0 else { return [] }
             state.maxBolusUnits = observed(m.maxBolusUnits)
@@ -717,6 +723,17 @@ enum PumpReadings {
         ControlIQSettings(
             enabled: m.closedLoopEnabled, weight: m.weight, weightUnitRaw: m.weightUnitRaw,
             totalDailyInsulin: m.totalDailyInsulinUnits)
+    }
+
+    /// The quick bolus settings in a whole PumpGlobals reply; nil for a short one or a step type other than units
+    /// (0) and grams (1).
+    static func quickBolusSettings(_ m: PumpGlobalsResponse) -> QuickBolusSettings? {
+        guard m.cargo.count >= PumpGlobalsResponse.props.size,
+            let increment = QuickBolusIncrement(rawValue: m.quickBolusEntryType)
+        else { return nil }
+        return QuickBolusSettings(
+            enabled: m.quickBolusEnabled, increment: increment, unitsIncrementMilliunits: m.quickBolusIncrementUnits,
+            carbsIncrementMilligrams: m.quickBolusIncrementCarbs)
     }
 
     static func displayedIOB(_ m: ControlIQIOBResponse) -> UInt32 {

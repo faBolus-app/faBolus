@@ -199,6 +199,9 @@ struct ObservedTests {
         state.cgmOutOfRangeAlert = o(PumpCGMOutOfRangeAlert(enabled: true, minutes: 20))
         state.controlIQSettings = o(
             ControlIQSettings(enabled: true, weight: 150, weightUnitRaw: 1, totalDailyInsulin: 40))
+        state.quickBolus = o(
+            QuickBolusSettings(
+                enabled: true, increment: .units, unitsIncrementMilliunits: 500, carbsIncrementMilligrams: 2000))
         state.phoneClockSet(by: -240)
         var readings = 0
         for child in Mirror(reflecting: state).children where "\(type(of: child.value))".contains("Observed<") {

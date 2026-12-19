@@ -325,6 +325,16 @@ public final class ScriptedPump {
     public var controlIQSettingsTaken: [[UInt8]] = []
     /// The write is answered with no bytes at all, and nothing is taken.
     public var controlIQSettingsEmptyReply = false
+    /// A Mobi's quick bolus (PumpGlobals bytes 0 to 5): on, the step type (0 units, 1 grams), the units step in
+    /// milliunits and the carbs step in milligrams. Not on record from a Mobi beyond its offsets.
+    public var quickBolusEnabled = false
+    public var quickBolusType: UInt8 = 0
+    public var quickBolusUnitsStep = 500
+    public var quickBolusCarbsStep = 2000
+    /// The status SetQuickBolusSettings answers, and the cargo of each one taken. A write is taken only with status
+    /// 0, and applies only the settings its mask names (1 on, 2 type, 4 units step, 8 carbs step).
+    public var quickBolusWriteStatus: UInt8 = 0
+    public var quickBolusTaken: [[UInt8]] = []
 
     // MARK: Faults
 
@@ -1295,6 +1305,14 @@ public final class ScriptedTransport: LinkTransport {
             // mean what Tandem's Mobi app reads it as when it refuses a resume).
             if pump.cartridgeLoaded && pump.tubingFilled { bits |= 1 << 15 }
             return PumpStatusResponse(cargo: le32(bits))
+        case (.currentStatus, PumpGlobalsRequest.props.opCode) where pump.isMobi:
+            // Bytes 6 on (the validity mask and the sounds) aren't scripted: faBolus reads only the quick bolus.
+            var v = [UInt8](repeating: 0, count: 14)
+            v[0] = pump.quickBolusEnabled ? 1 : 0
+            v.replaceSubrange(1...2, with: le16(pump.quickBolusUnitsStep))
+            v.replaceSubrange(3...4, with: le16(pump.quickBolusCarbsStep))
+            v[5] = pump.quickBolusType
+            return PumpGlobalsResponse(cargo: v)
         case (.currentStatus, SnoozeSettingsRequest.props.opCode) where pump.isMobi:
             // Op 116 on a Mobi is its snooze settings: on, then minutes. Not on record from a Mobi.
             return SnoozeSettingsResponse(cargo: [pump.snooze.enabled ? 1 : 0, UInt8(pump.snooze.minutes)])
@@ -1849,6 +1867,17 @@ public final class ScriptedTransport: LinkTransport {
             }
             return ChangeControlIQSettingsResponse(
                 cargo: [pump.controlIQSettingsWriteStatus] + le16(Int(pump.controlIQSettingsRefusal)))
+        case (.control, SetQuickBolusSettingsRequest.props.opCode) where pump.isMobi:
+            if pump.quickBolusWriteStatus == 0, cargo.count >= 7 {
+                let mask = cargo[6]
+                if mask & 1 != 0 { pump.quickBolusEnabled = cargo[0] == 1 }
+                if mask & 2 != 0 { pump.quickBolusType = cargo[1] }
+                if mask & 4 != 0 { pump.quickBolusUnitsStep = readU16(cargo, 2) }
+                if mask & 8 != 0 { pump.quickBolusCarbsStep = readU16(cargo, 4) }
+                pump.quickBolusTaken.append(Array(cargo.prefix(7)))
+                pump.notice(.globalPumpSettings)
+            }
+            return SetQuickBolusSettingsResponse(cargo: [pump.quickBolusWriteStatus])
         case (.control, DisconnectPumpRequest.props.opCode) where pump.isMobi:
             pump.toldToUnpair = true
             return DisconnectPumpResponse(cargo: [0])
