@@ -1707,9 +1707,9 @@ more.
   Mobi takes isn't on record, and a request it refuses could drop the link. Which processor the ARM and MSP numbers
   name on a Mobi isn't known, so the rows keep the reply's own names. The part number's place in the reply (bytes
   20 to 23) is pumpX2's; no Mobi capture with a part number is on record.
-- **The user guide:** no faBolus record names the address of Tandem's Mobi user guide. The link opens Tandem's
-  support page for its user guides (`PumpUserGuide.mobiAddress`), a guess at the right page, shown on a paired Mobi
-  only. faBolus copies nothing from the guide.
+- **The user guide:** the link opens the address Tandem's Mobi app's Help screen opens for its pump user guide (its
+  `ui_help_user_guide_uri`, on Tandem's support site; `PumpUserGuide.mobiAddress`), shown on a paired Mobi only.
+  Whether that page stays at the same address isn't known. faBolus copies nothing from the guide.
 - **Graph display:** Tandem's graph display sets high, low and target thresholds and can show the CGM alert levels;
   its ranges and defaults aren't traced. faBolus keeps its fixed time-in-range band (an owner decision) and adds
   only the alert levels, off by default: dashed lines at the pump's high and low CGM alerts while each is on, as the

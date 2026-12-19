@@ -20,7 +20,7 @@ import faBolusCore
     static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     /// An engine under `ceiling` holding `alerts`, with `policy`.
-    func engine(
+    func held(
         ceiling: AlertEscalation = .critical, policy: AlertPolicy = AlertPolicy(), alerts: [PumpAlert]
     ) -> AlertEngine {
         var engine = AlertEngine(policy: policy)
@@ -30,7 +30,7 @@ import faBolusCore
     }
 
     @Test func aMobiAlarmShowsFullScreenBesideItsNotification() {
-        let engine = engine(alerts: [Self.alarm])
+        let engine = held(alerts: [Self.alarm])
         #expect(engine.fullScreenAlarm == FullScreenAlarm(identifier: Self.alarmId, alert: Self.alarm))
         #expect(engine.fullScreenAlarm?.title == "Occlusion")
         #expect(engine.fullScreenAlarm?.body == "Check the site")
@@ -41,21 +41,21 @@ import faBolusCore
 
     /// A pump with its own screen sounds its own alarms: nothing shows full screen in the app.
     @Test func aPumpWithItsOwnScreenShowsNone() {
-        let engine = engine(ceiling: PumpCapabilities.tslimX2.maxAlertEscalation, alerts: [Self.alarm])
+        let engine = held(ceiling: PumpCapabilities.tslimX2.maxAlertEscalation, alerts: [Self.alarm])
         #expect(engine.fullScreenAlarm == nil)
     }
 
     /// Only an alarm: an alert, a reminder and a CGM alert don't, and a malfunction has its own message.
     @Test func onlyAnAlarmShows() {
-        #expect(engine(alerts: [Self.alert, Self.reminder, Self.cgmAlert]).fullScreenAlarm == nil)
-        #expect(engine(alerts: [Self.malfunction]).fullScreenAlarm == nil)
-        #expect(engine(alerts: [Self.malfunction, Self.alert, Self.alarm]).fullScreenAlarm?.alert == Self.alarm)
+        #expect(held(alerts: [Self.alert, Self.reminder, Self.cgmAlert]).fullScreenAlarm == nil)
+        #expect(held(alerts: [Self.malfunction]).fullScreenAlarm == nil)
+        #expect(held(alerts: [Self.malfunction, Self.alert, Self.alarm]).fullScreenAlarm?.alert == Self.alarm)
     }
 
     /// Acknowledged, it goes, and the next alarm the pump reports shows; the notification stays while the pump
     /// reports the alarm, and only its repeat stops.
     @Test func acknowledgingItShowsTheNext() {
-        var engine = engine(alerts: [Self.alarm, Self.secondAlarm])
+        var engine = held(alerts: [Self.alarm, Self.secondAlarm])
         #expect(engine.fullScreenAlarm?.alert == Self.alarm)
         engine.handle(.acknowledged(Self.alarmId), now: Self.now)
         #expect(engine.fullScreenAlarm?.alert == Self.secondAlarm)
@@ -67,7 +67,7 @@ import faBolusCore
 
     /// Acknowledging from its notification's repeat is acknowledging it, here too.
     @Test func acknowledgingTheRepeatCloses() {
-        var engine = engine(alerts: [Self.alarm])
+        var engine = held(alerts: [Self.alarm])
         engine.handle(.acknowledged(AlertEngine.repeatIdentifier(Self.alarmId)), now: Self.now)
         #expect(engine.fullScreenAlarm == nil)
     }
@@ -77,7 +77,7 @@ import faBolusCore
     @Test func itShowsWithPumpNotificationsOff() {
         var policy = AlertPolicy()
         policy.setOn(false, for: .pumpAlert)
-        var engine = engine(policy: policy, alerts: [Self.alarm])
+        var engine = held(policy: policy, alerts: [Self.alarm])
         #expect(engine.state.posted[Self.alarmId] == nil)
         #expect(engine.fullScreenAlarm?.alert == Self.alarm)
         engine.handle(.acknowledged(Self.alarmId), now: Self.now)
@@ -88,7 +88,7 @@ import faBolusCore
 
     /// An alarm that ends and comes back is a new alarm: it shows again.
     @Test func anAlarmThatComesBackShowsAgain() {
-        var engine = engine(alerts: [Self.alarm])
+        var engine = held(alerts: [Self.alarm])
         engine.handle(.acknowledged(Self.alarmId), now: Self.now)
         engine.handle(.pump(.alertsChanged([])), now: Self.now)
         engine.handle(.pump(.alertsChanged([Self.alarm])), now: Self.now)
@@ -97,7 +97,7 @@ import faBolusCore
 
     /// An identifier the engine doesn't hold is ignored: it can't stop a later alarm showing.
     @Test func anUnknownIdentifierIsIgnored() {
-        var engine = engine(alerts: [])
+        var engine = held(alerts: [])
         engine.handle(.acknowledged(Self.alarmId), now: Self.now)
         #expect(engine.state.acknowledged.isEmpty)
         engine.handle(.pump(.alertsChanged([Self.alarm])), now: Self.now)

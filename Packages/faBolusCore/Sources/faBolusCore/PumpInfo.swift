@@ -43,9 +43,9 @@ public enum PumpInfoCopy {
 /// Where the paired pump's own user guide is published by its maker. Linked, never copied: faBolus shows none of
 /// its content.
 public enum PumpUserGuide {
-    /// Tandem's page for the Mobi's user guide. No faBolus record names the address of the guide itself, so this is
-    /// the support page Tandem lists its guides on; confirm it before release (docs/UNVERIFIED-GUESSES.md).
-    public static let mobiAddress = "https://www.tandemdiabetes.com/support/user-guides"
+    /// Tandem's page for the Mobi's user guide: the address Tandem's Mobi app's Help screen opens for it, on Tandem's
+    /// support site. Whether it stays there isn't known (docs/UNVERIFIED-GUESSES.md).
+    public static let mobiAddress = "https://support.tandemdiabetes.com/hc/en-us/articles/1500011388262-User-Guides"
 
     public static let linkTitle = "Mobi user guide (Tandem)"
     public static let footer = "Opens Tandem's own page in Safari. faBolus doesn't copy or change the guide."

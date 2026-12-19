@@ -100,7 +100,10 @@ struct DashboardView: View {
             .font(.caption).toggleStyle(.button).controlSize(.small)
         }
         // The pump's CGM alert levels are read with their screens; the chart asks once when it is to draw them first.
-        .task(id: settings.showPumpCGMAlertLimits) { await model.readChartAlertLevelsIfNeeded() }
+        // Again once the pump connects: at launch the dashboard appears before it, and the read then goes nowhere.
+        .task(id: [settings.showPumpCGMAlertLimits, model.pump.link == .connected]) {
+            await model.readChartAlertLevelsIfNeeded()
+        }
     }
 }
 
