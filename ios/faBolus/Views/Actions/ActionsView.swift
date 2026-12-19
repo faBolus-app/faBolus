@@ -65,9 +65,15 @@ struct ActionsView: View {
                 Text(ControlIQActivityCopy.closed(closed))
             } else if let activityMessage {
                 Text(activityMessage)
+            } else if model.pump.link == .connected, let held = model.controlIQWriteHeld {
+                Text(held)
             }
         }
-        .onChange(of: model.controlIQActivitiesClosed) { activityMessage = nil }
+        // A reason the switches closed for replaces the last result, unless that result is a change the pump
+        // may not have made and no read has settled yet: that warning stays until one has.
+        .onChange(of: model.controlIQActivitiesClosed) { _, closed in
+            if closed != nil, model.controlIQWriteSettled { activityMessage = nil }
+        }
     }
 
     private func switchBinding(_ activity: ControlIQSwitch) -> Binding<Bool> {

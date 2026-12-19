@@ -62,6 +62,10 @@ struct SleepScheduleDetailView: View {
                 }
                 Section {
                     Button(SleepScheduleCopy.save) { save() }.disabled(!canSave)
+                } footer: {
+                    if !working, message == nil, model.canOpenSleepSchedules, let held = model.controlIQWriteHeld {
+                        Text(held)
+                    }
                 }
             } else {
                 Section { Text(SleepScheduleCopy.closed(.notRead)) }
@@ -87,7 +91,7 @@ struct SleepScheduleDetailView: View {
 
     private var canSave: Bool {
         guard let edit, let read else { return false }
-        return !working && model.canOpenSleepSchedules && SleepSchedules.canSave(edit, read: read) && problem == nil
+        return !working && model.canSaveSleepSchedule && SleepSchedules.canSave(edit, read: read) && problem == nil
     }
 
     private static let unset = ControlIQSleepSchedule(enabled: false, days: 0, startMinutes: 0, endMinutes: 0)

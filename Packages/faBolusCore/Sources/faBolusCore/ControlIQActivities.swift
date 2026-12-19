@@ -5,7 +5,7 @@ import Foundation
 public enum ControlIQActivities {
     /// Why the switches can't be used.
     public enum Closed: Sendable, Hashable {
-        /// Control-IQ or the CGM session hasn't been read yet.
+        /// Control-IQ or the CGM session hasn't been read lately: not yet, or too long ago to count as current.
         case notRead
         case controlIQOff
         /// No CGM session is running. A session still starting doesn't count, as in Tandem's app.
@@ -70,12 +70,18 @@ public enum ControlIQActivityCopy {
 
     public static func closed(_ reason: ControlIQActivities.Closed) -> String {
         switch reason {
-        case .notRead: return "Control-IQ and the CGM session haven't been read from the pump yet."
+        case .notRead: return "faBolus has no recent read of Control-IQ and the CGM session from the pump."
         case .controlIQOff: return "Exercise and Sleep work only while Control-IQ is on."
         case .noCGMSession: return "Exercise and Sleep work only while a CGM session is running."
         case .malfunction: return "Not while the pump reports a malfunction."
         }
     }
+
+    /// The last change sent hasn't been settled by a read after it yet.
+    public static let waitingForPump = TempBasalCopy.waitingForPump
+    public static let bolusGoing = TempBasalCopy.bolusGoing
+    /// The session held the write back: a bolus began, or another change is out.
+    public static let notSentBusy = TempBasalCopy.notSentBusy
 
     /// What is on, as the pump reports it.
     public static func nowOn(_ activity: ControlIQActivity) -> String {
@@ -248,7 +254,7 @@ public enum SleepScheduleCopy {
 
     public static func closed(_ reason: ControlIQActivities.Closed) -> String {
         switch reason {
-        case .notRead, .noCGMSession: return "Control-IQ hasn't been read from the pump yet."
+        case .notRead, .noCGMSession: return "faBolus has no recent read of Control-IQ from the pump."
         case .controlIQOff: return "Sleep schedules work only while Control-IQ is on."
         case .malfunction: return "Not while the pump reports a malfunction."
         }

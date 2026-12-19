@@ -60,7 +60,8 @@ import faBolusCore
         var result = ControlIQActivityResult(succeeded: false, message: "")
         await phone.driving(model) { result = await model.setControlIQActivity(.sleep, on: true) }
         #expect(result == ControlIQActivityResult(succeeded: true, message: "Sleep started; Exercise is off now."))
-        #expect(await phone.until(model) { model.controlIQSwitchIsOn(.sleep) && !model.controlIQSwitchIsOn(.exercise) })
+        #expect(
+            await phone.until(model) { model.controlIQSwitchIsOn(.sleep) && !model.controlIQSwitchIsOn(.exercise) })
         await phone.driving(model) { result = await model.setControlIQActivity(.sleep, on: false) }
         #expect(result == ControlIQActivityResult(succeeded: true, message: "Sleep stopped."))
     }
@@ -111,6 +112,95 @@ import faBolusCore
         await phone.driving(model) { result = await model.saveSleepSchedule(slot: 1, overlapping) }
         #expect(result == ControlIQActivityResult(succeeded: false, message: "Schedule 2 wasn't saved."))
         #expect(phone.mock.pump.arrivals(of: SetSleepScheduleRequest.self).isEmpty)
+    }
+
+    /// After a link loss longer than Control-IQ's window, the switches close as not read and show nothing on,
+    /// and the schedules line doesn't know: a scheduled Sleep may have ended meanwhile.
+    @Test func aControlIQReadTooLongAgoClosesThem() async {
+        let (phone, model) = await connected(.mobi()) { $0.controlIQUserMode = 1 }
+        #expect(await phone.until(model) { model.controlIQSwitchIsOn(.sleep) })
+        phone.mock.clock.advance(by: model.freshness.settingsStatusStaleAfter + 60)
+        #expect(model.controlIQActivitiesClosed == .notRead && !model.canSwitchControlIQActivity)
+        #expect(!model.controlIQSwitchIsOn(.sleep))
+        #expect(model.sleepSchedulesClosed == .notRead && !model.canOpenSleepSchedules)
+        #expect(model.sleepSchedulesSummary == PumpDisplay.unknown)
+    }
+
+    /// While an extended bolus's later part runs, neither write is offered or sent, and the reason is said.
+    @Test func aBolusHoldsBoth() async {
+        let (phone, model) = await connected(.mobi())
+        let flow = BolusFlow(model: model)
+        flow.mode = .units
+        flow.unitsTyped("2")
+        await phone.driving(model) { await flow.confirm() }
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.run(model, for: phone.mock.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        #expect(phone.mock.pump.activeExtended != nil)
+        #expect(model.controlIQWriteHeld == ControlIQActivityCopy.bolusGoing)
+        #expect(!model.canSwitchControlIQActivity && !model.canSaveSleepSchedule)
+        var result = ControlIQActivityResult(succeeded: true, message: "")
+        await phone.driving(model) { result = await model.setControlIQActivity(.sleep, on: true) }
+        #expect(result == ControlIQActivityResult(succeeded: false, message: ControlIQActivityCopy.bolusGoing))
+        let edit = ControlIQSleepSchedule(enabled: true, days: 0x60, startMinutes: 13 * 60, endMinutes: 15 * 60)
+        await phone.driving(model) { result = await model.saveSleepSchedule(slot: 1, edit) }
+        #expect(result == ControlIQActivityResult(succeeded: false, message: ControlIQActivityCopy.bolusGoing))
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        #expect(phone.mock.pump.arrivals(of: SetSleepScheduleRequest.self).isEmpty)
+    }
+
+    /// A switch the pump didn't answer is never worded as done: it says the change may not have happened, with
+    /// what the read after it shows, and counts as sent.
+    @Test func anUnansweredSwitchIsWordedFromTheRead() async {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.pump.nextAnswers[MessageKey(SetModesRequest.self)] = [.actedWithoutReply]
+        var result = ControlIQActivityResult(succeeded: true, message: "")
+        await phone.driving(model) { result = await model.setControlIQActivity(.exercise, on: true) }
+        let change = ControlIQActivityChange(
+            outcome: .unconfirmed, after: ControlIQStatus(isEnabled: true, activity: .exercise))
+        #expect(
+            result
+                == ControlIQActivityResult(
+                    succeeded: false,
+                    message: ControlIQActivityCopy.result(.exercise, on: true, change: change, before: .normal),
+                    wasSent: true))
+        #expect(await phone.until(model) { model.controlIQSwitchIsOn(.exercise) && model.canSwitchControlIQActivity })
+    }
+
+    /// A taken switch whose read straight after is lost holds the next write, saying why, until the read
+    /// queued again shows what the pump runs.
+    @Test func aSwitchWithItsReadBackLostHoldsUntilARead() async {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.pump.nextAnswers[MessageKey(ControlIQInfoV2Request.self)] = [.silent]
+        var result = ControlIQActivityResult(succeeded: true, message: "")
+        await phone.driving(model) { result = await model.setControlIQActivity(.exercise, on: true) }
+        #expect(!result.succeeded && result.wasSent)
+        // Held, saying why, until the read queued again comes in, which may already have happened by now.
+        if let write = model.controlIQWrite {
+            #expect(write.answered && !model.controlIQWriteSettled)
+            #expect(model.controlIQWriteHeld == ControlIQActivityCopy.waitingForPump)
+            #expect(!model.canSwitchControlIQActivity)
+        }
+        #expect(await phone.until(model) { model.controlIQSwitchIsOn(.exercise) })
+        #expect(model.controlIQWrite == nil && model.canSwitchControlIQActivity)
+    }
+
+    /// A schedule save whose read-back is lost is marked sent, holds Save until the schedules are read again,
+    /// and then shows the pump's slot.
+    @Test func aSaveWithItsReadBackLostHoldsUntilTheSchedulesAreReadAgain() async {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.pump.nextAnswers[MessageKey(ControlIQSleepScheduleRequest.self)] = [.silent]
+        let edit = ControlIQSleepSchedule(enabled: true, days: 0x60, startMinutes: 13 * 60, endMinutes: 15 * 60)
+        var result = ControlIQActivityResult(succeeded: true, message: "")
+        await phone.driving(model) { result = await model.saveSleepSchedule(slot: 1, edit) }
+        #expect(!result.succeeded && result.wasSent)
+        #expect(result.message == SleepScheduleCopy.result(slot: 1, asked: edit, save: .init(outcome: .accepted)))
+        // Held until the schedules are read again, which may already have happened by now.
+        if model.controlIQWrite != nil {
+            #expect(!model.canSaveSleepSchedule && model.controlIQWriteHeld == ControlIQActivityCopy.waitingForPump)
+        }
+        #expect(await phone.until(model) { model.sleepScheduleSlots?[1] == edit })
+        #expect(model.controlIQWrite == nil && model.canSaveSleepSchedule)
     }
 
     @Test func readOnlyStopsBoth() async {
