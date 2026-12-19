@@ -20,6 +20,10 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     // The Dexcom sensor managed from the phone: its type, its transmitter ID, starting, pairing and stopping a
     // session. The pump's CGM feeds Control-IQ, so it is on the dose path.
     case manageCGMSession
+    // A fingerstick sent to the pump's Dexcom as a calibration. Kept apart from the session writes: it starts and
+    // stops nothing, but it shifts every later reading the sensor gives, which Control-IQ and the bolus calculator
+    // dose from, so it is on the dose path in its own right.
+    case calibrateCGM
     // Insulin started again, a cartridge changed, its tubing and cannula filled: each delivers insulin.
     case resumeInsulin, cartridgeAndFill
     // A temp rate set or stopped from the phone: it changes the basal the pump delivers. Stopping one isn't a
@@ -65,8 +69,8 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .deliverBolus, .deliverExtendedBolus: return .ledgeredDelivery
         case .cancelBolus, .dismissNotification, .acknowledgeMalfunction, .unpairOnPump, .suspendInsulin:
             return .alwaysAllowed
-        case .findMyPump, .setPumpClock, .manageCGMSession, .resumeInsulin, .cartridgeAndFill, .setTempBasal,
-            .stopTempBasal, .setControlIQActivity, .editSleepSchedule, .editProfiles, .activateProfile,
+        case .findMyPump, .setPumpClock, .manageCGMSession, .calibrateCGM, .resumeInsulin, .cartridgeAndFill,
+            .setTempBasal, .stopTempBasal, .setControlIQActivity, .editSleepSchedule, .editProfiles, .activateProfile,
             .editPumpAlerts, .editDeliveryLimits, .editControlIQSettings, .editQuickBolus, .debugPumpWrite:
             return .pumpManagement
         }
@@ -76,8 +80,8 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     public var isPhoneOnly: Bool {
         switch self {
         case .deliverBolus, .deliverExtendedBolus, .cancelBolus, .dismissNotification: return false
-        case .acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession, .suspendInsulin,
-            .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal, .setControlIQActivity,
+        case .acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession, .calibrateCGM,
+            .suspendInsulin, .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal, .setControlIQActivity,
             .editSleepSchedule, .editProfiles, .activateProfile, .editPumpAlerts, .editDeliveryLimits,
             .editControlIQSettings, .editQuickBolus, .debugPumpWrite:
             return true
@@ -96,7 +100,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .unpairOnPump: return caps.managementActions.contains(.unpairOnPump)
         case .findMyPump: return caps.managementActions.contains(.findMyPump)
         case .setPumpClock: return caps.managementActions.contains(.setClock)
-        case .manageCGMSession: return caps.managementActions.contains(.cgmSession)
+        case .manageCGMSession, .calibrateCGM: return caps.managementActions.contains(.cgmSession)
         case .suspendInsulin, .resumeInsulin: return caps.managementActions.contains(.suspendResume)
         case .cartridgeAndFill: return caps.managementActions.contains(.cartridgeChange)
         case .setTempBasal, .stopTempBasal: return caps.managementActions.contains(.tempBasal)
