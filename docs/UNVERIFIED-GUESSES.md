@@ -874,7 +874,10 @@ more.
   comes. Pairing again needs the pump on its charging pad. Unlike Tandem's app, faBolus doesn't unpair a Mobi
   while a bolus is being prepared, goes or is in flight, an extended bolus's later part included, or while one's
   outcome is unknown and unsettled: only the app can stop it, and only the pump's own records, read from it, can
-  settle it. No bolus may start from that check until the pump is forgotten.
+  settle it. No bolus may start from that check until the pump is forgotten. Another pump isn't paired in its
+  place then either (the same pump with a new code is). A Mobi that can't be reached, dead or lost, may be
+  unpaired or replaced after a warning: it can't stop or settle the bolus either, and the ledger keeps the bolus
+  blocking new ones.
 - **Where:** `unpair` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Management.swift`;
   `forgetPump` in `Packages/PhoneApp/Sources/PhoneApp/AppModel+Actions.swift`.
 - **Risk:** a Mobi that didn't take it still holds the pairing, and may refuse another phone's or the next

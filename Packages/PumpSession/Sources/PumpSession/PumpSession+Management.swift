@@ -36,14 +36,17 @@ extension PumpSession {
     /// On a pump with no screen of its own it is refused while a bolus only this app can stop or settle is
     /// under way (`bolusKeepsThePump`). The check is made here, with no bolus allowed to start from then until
     /// the pump is forgotten (`bolusHolds`), so none can start between the check and the DisconnectPump.
-    public func unpair(tellingThePump: Bool = true) async -> UnpairResult {
+    /// `leavingUnsettledBolus` lets it go anyway while that pump isn't connected: one that is dead or lost
+    /// can't stop or settle the bolus either, and the ledger keeps it blocking new boluses.
+    public func unpair(tellingThePump: Bool = true, leavingUnsettledBolus: Bool = false) async -> UnpairResult {
         guard writesUnderWay.insert(.unpair).inserted else { return .alreadyUnderWay }
         bolusHolds += 1
         defer {
             bolusHolds -= 1
             writesUnderWay.remove(.unpair)
         }
-        if await bolusKeepsThePump() { return .refusedForBolus }
+        let leaving = leavingUnsettledBolus && !state.link.isConnected
+        if !leaving, await bolusKeepsThePump() { return .refusedForBolus }
         var outcome = PumpWriteOutcome.notSent
         if tellingThePump, connectionCapabilities?.managementActions.contains(.unpairOnPump) == true,
             state.link.isConnected
@@ -54,7 +57,7 @@ extension PumpSession {
         }
         // A bolus the pump reported meanwhile (one started on it or from Tandem's app) withdraws a
         // DisconnectPump still waiting: nothing reached the pump, so it isn't forgotten either.
-        if outcome == .notSent, await bolusKeepsThePump() { return .refusedForBolus }
+        if outcome == .notSent, !leaving, await bolusKeepsThePump() { return .refusedForBolus }
         await forgetPairing()
         return .forgotten(outcome)
     }

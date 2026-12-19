@@ -384,6 +384,20 @@ public struct PumpWording: Sendable, Hashable {
     /// A second unpair while one is under way.
     public static let unpairUnderWay = "The pump is already being unpaired."
 
+    /// Why another pump isn't paired while a bolus on a pump with no screen goes or its outcome is unsettled.
+    public static let pairOtherRefusal =
+        "A bolus is being delivered on the paired pump, or the last one's outcome isn't settled yet. Wait for it to "
+        + "finish, cancel it, or review it before pairing another pump: only faBolus can stop it or read what it did."
+
+    /// The warning before leaving a pump with no screen that can't be reached while a bolus on it is unsettled.
+    public static let unreachableBolusTitle = "The pump can't be reached"
+    public static let unreachableBolusBody =
+        "A bolus on this pump may still be running, or its outcome isn't known, and faBolus can't reach the pump "
+        + "to stop it or read what it did. Go on only if the pump is lost or broken. New boluses stay blocked "
+        + "until that bolus is settled."
+    public static let unpairAnyway = "Unpair anyway"
+    public static let pairAnotherAnyway = "Pair another pump anyway"
+
     /// The second question Tandem's Mobi app asks before unpairing, or nil where the first is the only one.
     public var forgetSecondQuestion: (title: String, body: String, confirm: String)? {
         ownScreen

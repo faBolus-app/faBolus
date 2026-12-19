@@ -57,10 +57,16 @@ extension AppModel {
         await bolusGoingOrUnsettled() ? pumpWording.eraseRefusal : nil
     }
 
-    /// A bolus the pump last reported going, or one the ledger has in flight (an extended bolus's later part
-    /// too, which blocks no bolus all now) or blocks on: in progress, or with an outcome nobody has settled.
+    /// A bolus the pump reports going, connected and in a recent read, or one the ledger has in flight (an
+    /// extended bolus's later part too, which blocks no bolus all now) or blocks on: in progress, or with an
+    /// outcome nobody has settled. An old reading of a bolus going says nothing about now: one on a pump that
+    /// has since died would otherwise hold it forever.
     func bolusGoingOrUnsettled() async -> Bool {
-        if case .inProgress = display.bolusState?.value { return true }
+        if pump.link == .connected,
+            case .inProgress? = display.bolusState?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
+        {
+            return true
+        }
         if await ledger.ledger.allEntries.contains(where: \.blocksNewBolus) { return true }
         switch await ledger.block {
         case .bolusInProgress, .unknownOutcome: return true

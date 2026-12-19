@@ -163,8 +163,11 @@ public enum FindMyPumpCopy {
 
     /// The line under the button after a press, or nil before one.
     public static func message(_ outcome: PumpWriteOutcome?) -> String? {
-        outcome.map { $0 == .accepted ? sent : failed }
+        outcome.map { $0 == .accepted ? sent : $0 == .unconfirmed ? unanswered : failed }
     }
+
+    /// The pump's answer didn't come: it may have beeped.
+    public static let unanswered = "The pump didn't answer, so it may or may not have beeped."
 }
 
 /// A paired pump the FDA recalled.

@@ -1088,11 +1088,27 @@ public actor PumpSession {
         case mobiNotSupported
         /// The pump's name doesn't name a model, so the app won't pair with it.
         case unknownModel
+        /// Another pump would replace one with no screen of its own while a bolus only this app can stop or
+        /// settle is on it (`bolusKeepsThePump`), and the user hasn't chosen to leave it.
+        case bolusOnPairedPump
+        /// An unpair is under way: a pairing made now would be forgotten with it.
+        case unpairUnderWay
     }
 
     /// Pairs with a pump found by `scanForPairing`. The pairing is stored once the pump authenticates
     /// and identifies itself (`.identified`); a rejected code comes as `.linkFailed(.pairingRejected)`.
-    public func pair(peripheralID: UUID, advertisedName: String?, code: String) async throws(PairingRefusal) {
+    ///
+    /// Another pump never replaces one with no screen of its own while a bolus only this app can stop or settle
+    /// is on it, as an unpair is refused then, unless `leavingUnsettledBolus`: the user was told that pump can't
+    /// be reached and chose to leave it (the ledger keeps the bolus blocking). Pairing the same pump again (a new
+    /// code) is always allowed: it is the pump that bolus is on.
+    public func pair(
+        peripheralID: UUID, advertisedName: String?, code: String, leavingUnsettledBolus: Bool = false
+    ) async throws(PairingRefusal) {
+        guard !writesUnderWay.contains(.unpair) else { throw .unpairUnderWay }
+        if peripheralID != record.pairing?.peripheralID, !leavingUnsettledBolus, await bolusKeepsThePump() {
+            throw .bolusOnPairedPump
+        }
         guard let credentials = PumpPairingCode.credentials(for: code) else { throw .invalidCode }
         let model = advertisedName.map(faBolusCore.PumpModel.init(advertisedName:)) ?? .unknown
         let capabilities = capabilities(model)

@@ -89,6 +89,27 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// A Mobi that can't be reached, its last bolus unknown, is unpaired only after the warning, and the unknown
+    /// outcome stays blocking.
+    @Test func anUnreachableMobiIsLeftOnlyAfterTheWarning() async throws {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.transport.pumpWalksAway()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        let request = DoseRequest(id: "lost", origin: .phone, shape: .now(units: 1))
+        _ = try await model.ledger.begin(request, usedIncludedStaleBG: false, now: model.now)
+        _ = try await model.ledger.markAccepted(request.ledgerKey, bolusId: 9, pumpKey: "mobi", now: model.now)
+        _ = try await model.ledger.markUnknown(request.ledgerKey, now: model.now)
+        #expect(await model.leavePumpBlock() == .bolusOnUnreachablePump)
+        #expect(await model.forgetPump() == PumpWording.unreachableBolusBody)
+        #expect(model.pairing != nil)
+        var refusal: String? = "not run"
+        await phone.driving(model) { refusal = await model.forgetPump(leavingUnsettledBolus: true) }
+        #expect(refusal == nil)
+        #expect(model.pairing == nil)
+        #expect(await model.ledger.block != nil)
+        await model.shutdown()
+    }
+
     /// A t:slim offers no Find My Pump, and forgetting it sends nothing.
     @Test func aTslimHasNeither() async {
         let (phone, model) = await connected(.tslimX2())

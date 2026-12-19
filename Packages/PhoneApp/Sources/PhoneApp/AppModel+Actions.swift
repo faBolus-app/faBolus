@@ -307,28 +307,57 @@ extension AppModel {
     /// Pairing left without pairing (a pairing under way is abandoned): the paired pump reconnects.
     public func endPairingScan() async { await session.endPairingScan() }
 
-    public func pair(_ pump: FoundPump, code: String) async throws(PumpSession.PairingRefusal) {
+    /// Pairs with `pump`. `leavingUnsettledBolus` replaces a paired pump with no screen of its own that can't be
+    /// reached though a bolus on it is unsettled, after the user was warned (`leavePumpBlock`).
+    public func pair(
+        _ pump: FoundPump, code: String, leavingUnsettledBolus: Bool = false
+    ) async throws(PumpSession.PairingRefusal) {
         linkFailure = nil
-        try await session.pair(peripheralID: pump.peripheralID, advertisedName: pump.name, code: code)
+        try await session.pair(
+            peripheralID: pump.peripheralID, advertisedName: pump.name, code: code,
+            leavingUnsettledBolus: leavingUnsettledBolus)
         pairing = await session.pairing
+    }
+
+    /// What stands in the way of leaving the paired pump, by unpairing it or pairing another.
+    public enum LeavePumpBlock: Sendable, Equatable {
+        /// A bolus only this app can stop or settle is on a pump with no screen of its own that is connected:
+        /// it is stopped, finished or reviewed first.
+        case bolusOnReachablePump
+        /// The same, on a pump that can't be reached, dead or lost: it may be left after a warning, the ledger
+        /// keeping the bolus blocking new ones.
+        case bolusOnUnreachablePump
+    }
+
+    /// Whether the paired pump may be left now (`LeavePumpBlock`); nil when nothing stands in the way. A t:slim's
+    /// own screen stops and shows its boluses, so it is never held.
+    public func leavePumpBlock() async -> LeavePumpBlock? {
+        guard display.capabilities.controls == .phoneIsDisplay, await bolusGoingOrUnsettled() else { return nil }
+        return pump.link == .connected ? .bolusOnReachablePump : .bolusOnUnreachablePump
     }
 
     /// Forgets the pump, telling it to unpair first where its capabilities say so (`PumpSession.unpair`). The
     /// ledger is kept: an unknown outcome stays blocking until confirmed on the pump. Returns why it was refused,
     /// or nil once forgotten.
+    ///
+    /// - Parameter leavingUnsettledBolus: the user was warned that the pump can't be reached with a bolus on it
+    ///   unsettled, and chose to unpair it anyway (`LeavePumpBlock.bolusOnUnreachablePump`).
     @discardableResult
-    public func forgetPump() async -> String? {
+    public func forgetPump(leavingUnsettledBolus: Bool = false) async -> String? {
         // A pump with no screen of its own is refused while a bolus goes or its outcome is unsettled, an extended
         // bolus's later part too, which blocks no bolus all now: only this app can stop that bolus or settle it,
         // and forgetting the pump would leave it running hours with nothing to stop it from. A t:slim's own
         // screen can, so it's unchanged. The session checks again itself, with no bolus allowed to start until
-        // the pump is forgotten (`PumpSession.unpair`); this adds what the pump last reported.
-        if display.capabilities.controls == .phoneIsDisplay, await bolusGoingOrUnsettled() {
-            return pumpWording.forgetRefusal
+        // the pump is forgotten (`PumpSession.unpair`); this adds what the pump last reported. A pump that can't
+        // be reached may be left once the user has been warned.
+        switch await leavePumpBlock() {
+        case .bolusOnReachablePump?: return pumpWording.forgetRefusal
+        case .bolusOnUnreachablePump? where !leavingUnsettledBolus: return PumpWording.unreachableBolusBody
+        case .bolusOnUnreachablePump?, nil: break
         }
         // Unpairing is always allowed; the policy still decides whether the pump is told.
         let tell = AccessPolicy.evaluate(.unpairOnPump, surface: .phoneUI, context: access).allowed
-        switch await session.unpair(tellingThePump: tell) {
+        switch await session.unpair(tellingThePump: tell, leavingUnsettledBolus: leavingUnsettledBolus) {
         case .forgotten: break
         case .refusedForBolus: return pumpWording.forgetRefusal
         case .alreadyUnderWay: return PumpWording.unpairUnderWay

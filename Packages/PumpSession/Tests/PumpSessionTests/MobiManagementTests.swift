@@ -202,6 +202,72 @@ import Testing
         #expect(await rig.session.ledger.ledger.allEntries.isEmpty)
     }
 
+    /// Another pump isn't paired in place of a Mobi whose last bolus is unsettled, as an unpair is refused
+    /// then; pairing that same pump again (a new code) still is.
+    @Test func anotherPumpIsNotPairedWhileABolusIsUnsettled() async throws {
+        let rig = await heldRig()
+        rig.pump.nextAnswers[MessageKey(InitiateBolusRequest.self)] = [.drop(acted: true)]
+        guard case .started(_, .unknown) = await rig.session.deliver(composed(1.0)) else {
+            Issue.record("expected an unknown outcome")
+            return
+        }
+        await #expect(throws: PumpSession.PairingRefusal.bolusOnPairedPump) {
+            try await rig.session.pair(
+                peripheralID: UUID(), advertisedName: TestPump.mobi.advertisedName, code: TestPump.mobi.code)
+        }
+        #expect(await rig.session.pairing != nil)
+    }
+
+    /// No pairing starts while an unpair is under way: that unpair would forget it.
+    @Test func noPairingWhileAnUnpairIsUnderWay() async throws {
+        let rig = await heldRig { $0.answers[MessageKey(DisconnectPumpRequest.self)] = .silent }
+        let session = rig.session
+        let unpair = Task { await session.unpair() }
+        await rig.run(for: 2)
+        await #expect(throws: PumpSession.PairingRefusal.unpairUnderWay) {
+            try await session.pair(
+                peripheralID: UUID(), advertisedName: TestPump.mobi.advertisedName, code: TestPump.mobi.code)
+        }
+        await rig.run(for: 15, step: 1)
+        _ = await rig.value(of: unpair)
+    }
+
+    /// A Mobi that can't be reached, with its last bolus unsettled, is unpaired only when the user chooses to
+    /// leave it: a dead or lost pump can't stop or settle it either. The ledger keeps the bolus blocking.
+    @Test func anUnreachableMobiIsUnpairedOnlyWhenTheUserChooses() async throws {
+        let rig = await heldRig()
+        let session = rig.session
+        rig.pump.nextAnswers[MessageKey(InitiateBolusRequest.self)] = [.drop(acted: true)]
+        guard case .started(let key, .unknown) = await rig.session.deliver(composed(1.0)) else {
+            Issue.record("expected an unknown outcome")
+            return
+        }
+        rig.transport.pumpWalksAway()
+        await rig.run(for: 30, step: 1)
+        #expect(await !rig.session.state.link.isConnected)
+        #expect(await rig.run(upTo: 30) { await session.unpair() } == .refusedForBolus)
+        #expect(await rig.session.pairing != nil)
+        #expect(
+            await rig.run(upTo: 30) { await session.unpair(leavingUnsettledBolus: true) } == .forgotten(.notSent))
+        #expect(await rig.session.pairing == nil)
+        #expect(await rig.session.ledger.ledger.outcome(key)?.isUnknown == true)
+        #expect(await rig.session.ledger.block != nil)
+    }
+
+    /// Asked to leave it while the pump is connected, it is still refused: a pump that can be reached is used
+    /// to stop or settle the bolus.
+    @Test func aReachableMobiIsNotLeftWithABolusUnsettled() async throws {
+        let rig = await heldRig()
+        let session = rig.session
+        guard case .started = await rig.session.deliver(composed(5.0)) else {
+            Issue.record("the bolus should start")
+            return
+        }
+        #expect(await rig.session.state.link.isConnected)
+        #expect(await rig.run(upTo: 30) { await session.unpair(leavingUnsettledBolus: true) } == .refusedForBolus)
+        #expect(await rig.session.pairing != nil)
+    }
+
     // MARK: - A t:slim is unchanged
 
     /// A t:slim is sent neither Find My Pump nor DisconnectPump, and unpairing forgets it as before.
