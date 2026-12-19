@@ -363,10 +363,10 @@ public final class ScriptedPump {
     /// What the snooze and sounds writes answer in place of `alertWriteStatus`, when set.
     public var snoozeWriteStatus: UInt8?
     public var soundsWriteStatus: UInt8?
-    /// A Mobi's developer-menu writes (FactoryResetB, ActivateShelfMode): the cargo each reply carries (none in
-    /// pumpX2's layout; a first byte other than 0 refuses it), and what it took: each reset's serial, and the shelf
-    /// mode starts. None is on record from a Mobi.
-    public var developerWriteReply: [UInt8] = []
+    /// A Mobi's developer-menu writes (FactoryResetB, ActivateShelfMode): the cargo each reply carries (a status
+    /// byte, as Tandem's Mobi app reads it, 0 taking it; pumpX2's layout has none, and an empty reply takes it too),
+    /// and what it took: each reset's serial, and the shelf mode starts. None is on record from a Mobi.
+    public var developerWriteReply: [UInt8] = [0]
     public var factoryResets: [UInt32] = []
     public var shelfModeStarts = 0
     /// A Mobi's test-firmware request (TipsControlGenericTest): the status it answers (1 an unknown test, 2 an

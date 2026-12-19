@@ -83,12 +83,14 @@ extension PumpSession {
         identity?.apiVersion.map { PumpAPIVersion(major: $0.major, minor: $0.minor) }
     }
 
-    /// The checks every developer write makes first: offered, at the pump's API floor, and no bolus going (an
-    /// untested write would wait behind it for hours).
+    /// The checks every developer write makes first: offered, at the pump's API floor, no bolus going or dose
+    /// being prepared (an untested write would wait behind it for hours, and a factory reset or shelf mode must not
+    /// land in the middle of one), and no other developer write out, whose answer this one would race.
     private func developerWriteRefusal(_ write: DeveloperWrite) -> DeveloperWriteRefusal? {
         guard managesDeveloperWrites else { return .notOffered }
         guard write.meetsMinimumAPI(connectionAPIVersion) else { return .pumpTooOld }
-        return bolusUnderway ? .bolusUnderway : nil
+        if developerWriteUnderway { return .anotherWriteUnderway }
+        return bolusUnderway || preparingDose > 0 ? .bolusUnderway : nil
     }
 
     /// Resets the pump to its factory state (FactoryResetB with Tandem's key, the pump's serial and shelf mode
@@ -99,22 +101,27 @@ extension PumpSession {
         guard let serial = identity?.unit?.serialNumber,
             typedSerial.trimmingCharacters(in: .whitespaces) == String(serial)
         else { return .refused(.serialMismatch) }
+        guard let request = Self.developerRequest(FactoryResetBRequest(serialNumber: serial), "FactoryResetB")
+        else { return .refused(.notBuilt) }
+        developerWriteUnderway = true
+        defer { developerWriteUnderway = false }
         guard let status = await freshPumpStatus() else { return .refused(.checkNotRead) }
         if status.isDeliveringTherapy { return .refused(.insulinRunning) }
-        return .sent(
-            await signedWrite(FactoryResetBRequest(serialNumber: serial)) {
-                Self.emptyReplyStatus(($0 as? FactoryResetBResponse)?.cargo)
-            })
+        // That read awaited the pump: a bolus started or a dose begun meanwhile holds the reset back too.
+        guard !bolusUnderway, preparingDose == 0 else { return .refused(.bolusUnderway) }
+        return .sent(await developerWrite(request, reply: FactoryResetBResponse.self))
     }
 
     /// Puts the pump into shelf mode (ActivateShelfMode), as Tandem's Mobi app's developer menu does: at API 3.0
     /// or later, with no other check (its app makes none).
     public func activateShelfMode() async -> DeveloperWriteOutcome {
         if let refusal = developerWriteRefusal(.shelfMode) { return .refused(refusal) }
-        return .sent(
-            await signedWrite(ActivateShelfModeRequest()) {
-                Self.emptyReplyStatus(($0 as? ActivateShelfModeResponse)?.cargo)
-            })
+        guard let request = Self.developerRequest(ActivateShelfModeRequest(), "ActivateShelfMode") else {
+            return .refused(.notBuilt)
+        }
+        developerWriteUnderway = true
+        defer { developerWriteUnderway = false }
+        return .sent(await developerWrite(request, reply: ActivateShelfModeResponse.self))
     }
 
     /// Sends a test-firmware request (TipsControlGenericTest), only when a fresh read of the pump's control features
@@ -123,22 +130,58 @@ extension PumpSession {
     public func sendTestRequest(_ test: DeveloperTestRequest) async -> DeveloperWriteOutcome {
         if let refusal = developerWriteRefusal(.testRequest) { return .refused(refusal) }
         guard let bit = DeveloperTestRequest.featureBit else { return .refused(.testFeatureUnknown) }
+        guard let request = Self.developerRequest(Self.testRequest(test), "SendTipsControlGenericTest") else {
+            return .refused(.notBuilt)
+        }
+        developerWriteUnderway = true
+        defer { developerWriteUnderway = false }
         guard case .reply(let reply) = await exchange(PumpFeaturesV2Request(input: 2), priority: .user),
-            let features = reply.message as? PumpFeaturesV2Response, features.cargo.count >= 6,
-            features.supportedFeatureIndexId == 2
+            let features = reply.message as? PumpFeaturesV2Response,
+            features.cargo.count >= PumpFeaturesV2Response.props.size, features.supportedFeatureIndexId == 2
         else { return .refused(.checkNotRead) }
         guard features.pumpFeaturesBitmask & (1 << bit) != 0 else { return .refused(.testFeatureOff) }
-        let p = test.parameters
-        let request = SendTipsControlGenericTestRequest(
-            param1: p[0], param2: p[1], param3: p[2], param4: p[3], param5: p[4], param6: p[5])
-        return .sent(await signedWrite(request) { ($0 as? SendTipsControlGenericTestResponse)?.status })
+        guard !bolusUnderway, preparingDose == 0 else { return .refused(.bolusUnderway) }
+        return .sent(await developerWrite(request, reply: SendTipsControlGenericTestResponse.self))
     }
 
-    /// FactoryResetB's and ActivateShelfMode's replies carry no field in pumpX2's layout: a reply with no cargo is
-    /// the pump taking it, and a status byte, where one comes, decides. A missing reply says nothing.
-    static func emptyReplyStatus(_ cargo: [UInt8]?) -> Int? {
-        guard let cargo else { return nil }
-        return cargo.first.map(Int.init) ?? 0
+    /// The test request with the user's six parameters.
+    static func testRequest(_ test: DeveloperTestRequest) -> SendTipsControlGenericTestRequest {
+        let p = test.parameters
+        return SendTipsControlGenericTestRequest(
+            param1: p[0], param2: p[1], param3: p[2], param4: p[3], param5: p[4], param6: p[5])
+    }
+
+    /// A developer write only in the form TandemKit sends one (Tandem's key and shelf mode off for a reset; a test
+    /// of type 1 to 4, a battery override at 0 to 101 percent), else nil: the same check the link makes, so a
+    /// request it would refuse is refused here, with the reason, and never queued. faBolus checks every value
+    /// first, so a nil means faBolus's form and TandemKit's disagree.
+    static func developerRequest<Request: TandemMessages.Message>(
+        _ request: Request, _ name: StaticString
+    ) -> Request? {
+        guard SupportMatrix.isAllowedSignedWrite(request, on: .mobi, allowingDeveloperWrites: true) else {
+            sessionLog.error("\(String(describing: name), privacy: .public) not in TandemKit's form; not sent")
+            return nil
+        }
+        return request
+    }
+
+    /// Sends a developer write and reads its reply as Tandem's Mobi app does, a status byte first (0 the pump taking
+    /// it; pumpX2 gives FactoryResetB and ActivateShelfMode no field at all). A reply with no status byte says
+    /// nothing either way, so it counts as unconfirmed, never as taken. The cargo is read rather than TandemKit's
+    /// field, since its test reply reads status 0 from an empty one.
+    private func developerWrite(
+        _ request: any TandemMessages.Message, reply: any ResponseMessage.Type
+    ) async -> PumpWriteOutcome {
+        var statusless = false
+        let outcome = await signedWrite(request) { message in
+            guard ObjectIdentifier(type(of: message)) == ObjectIdentifier(reply) else { return nil }
+            guard let status = message.cargo.first else {
+                statusless = true
+                return nil
+            }
+            return Int(status)
+        }
+        return statusless && outcome == .refused ? .unconfirmed : outcome
     }
 
     /// Reads the pump's alarms once (AlarmStatus), as Tandem's Mobi app's developer menu does; nil when it doesn't

@@ -280,7 +280,7 @@ struct DebugOverridesSection: View {
 }
 
 /// Tandem's developer-menu writes: a factory reset, shelf mode and the test-firmware requests, each disabled with
-/// its reason unless a Mobi is connected with them turned on. Fill Pump History Logs is shown, never sent.
+/// its reason unless a Mobi is connected with them turned on. Filling the history log is shown, never sent.
 struct DebugPumpWritesSection: View {
     @Bindable var model: AppModel
     @State private var askingReset = false
@@ -333,10 +333,11 @@ struct DebugPumpWritesSection: View {
             ForEach(0..<6, id: \.self) { index in
                 TextField("Parameter \(index + 1)", text: $parameters[index]).keyboardType(.numberPad)
             }
-            Button("\(DeveloperMenuCopy.send): \(DeveloperMenuCopy.genericTest)") {
-                send(DeveloperTestRequest(parameters: parameters.compactMap { UInt32($0) }))
+            Button("\(DeveloperMenuCopy.send): \(DeveloperMenuCopy.genericTest)") { send(typedTest) }
+                .disabled(blocked || typedTest == nil)
+            if typedTest == nil {
+                Text(DeveloperMenuCopy.genericTestForm).font(.footnote).foregroundStyle(.secondary)
             }
-            .disabled(blocked || parameters.contains { UInt32($0) == nil })
             LabeledContent(DeveloperMenuCopy.fillHistoryLogs, value: "Not offered")
             Text(DeveloperMenuCopy.fillHistoryLogsUnavailable).font(.footnote).foregroundStyle(.secondary)
         } header: {
@@ -350,6 +351,12 @@ struct DebugPumpWritesSection: View {
     }
 
     private var blocked: Bool { working || model.developerWritesUnavailableReason != nil }
+
+    /// The six parameters typed, when each is a number and together they make a test faBolus sends.
+    private var typedTest: DeveloperTestRequest? {
+        let numbers = parameters.compactMap { UInt32($0) }
+        return numbers.count == parameters.count ? DeveloperTestRequest(parameters: numbers) : nil
+    }
 
     private func reset() {
         let serial = typedSerial

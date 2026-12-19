@@ -67,10 +67,24 @@ import faBolusCore
         #expect(model.pairing == nil)
     }
 
+    /// A reset whose reply says nothing either way leaves the pump paired: the next connection shows whether it
+    /// reset.
+    @Test func anUnconfirmedResetKeepsThePump() async {
+        let (phone, model) = await connected(overrides: Self.withWrites) {
+            $0.suspended = true
+            $0.developerWriteReply = []
+        }
+        var result = DeveloperWriteResult(succeeded: true, message: "")
+        await phone.driving(model) { result = await model.factoryReset(typedSerial: "1693", chargingPadWarned: true) }
+        #expect(!result.succeeded)
+        #expect(result.message == DeveloperMenuCopy.sent(.unconfirmed, .factoryReset))
+        #expect(model.pairing != nil)
+    }
+
     @Test func insulinRunningIsSaid() async {
         let (phone, model) = await connected(overrides: Self.withWrites)
         var result = DeveloperWriteResult(succeeded: true, message: "")
-        await phone.driving(model) { result = await model.factoryReset(typedSerial: "1693") }
+        await phone.driving(model) { result = await model.factoryReset(typedSerial: "1693", chargingPadWarned: true) }
         #expect(result.message == DeveloperMenuCopy.refused(.insulinRunning, .factoryReset))
         #expect(model.pairing != nil)
     }

@@ -77,6 +77,60 @@ private let mobiWithWrites: PumpSupport = {
         #expect(await rig.session.controlMessageLog.contains { $0.request == "ActivateShelfModeRequest" })
     }
 
+    /// A reply with no status byte says nothing: the reset counts as unconfirmed, never as taken.
+    @Test func anEmptyReplyIsUnconfirmed() async {
+        let rig = await heldRig {
+            $0.suspended = true
+            $0.developerWriteReply = []
+        }
+        #expect(await reset(rig) == .sent(.unconfirmed))
+        #expect(await shelf(rig) == .sent(.unconfirmed))
+    }
+
+    /// Nothing goes while a bolus is followed: a factory reset or shelf mode must not land in the middle of one.
+    @Test func nothingGoesWhileABolusIsFollowed() async {
+        let rig = await heldRig()
+        let dose = ComposedDose(
+            request: DoseRequest(
+                id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 2, duration: 1800)),
+            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+            usedIncludedStaleGlucose: false, notices: [])
+        guard case .started = await rig.session.deliver(dose) else {
+            Issue.record("the extended bolus must start")
+            return
+        }
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        #expect(await shelf(rig) == .refused(.bolusUnderway))
+        #expect(rig.pump.arrivals(of: ActivateShelfModeRequest.self).isEmpty)
+    }
+
+    /// A second developer write isn't sent while one is out.
+    @Test func aSecondWriteWhileOneIsOutIsntSent() async {
+        let rig = await heldRig()
+        let session = rig.session
+        let results = await rig.run(upTo: 60) {
+            async let a = session.activateShelfMode()
+            async let b = session.activateShelfMode()
+            return await [a, b]
+        }
+        #expect(results?.contains(.sent(.accepted)) == true)
+        #expect(results?.contains(.refused(.anotherWriteUnderway)) == true)
+        #expect(rig.pump.arrivals(of: ActivateShelfModeRequest.self).count == 1)
+    }
+
+    /// TandemKit's own form check, made before anything is queued: a reset with another key or with shelf mode on,
+    /// which Tandem's app never sends, isn't built.
+    @Test func onlyTandemsFormIsBuilt() {
+        #expect(PumpSession.developerRequest(FactoryResetBRequest(serialNumber: 1693), "FactoryResetB") != nil)
+        #expect(
+            PumpSession.developerRequest(
+                FactoryResetBRequest(key: 1, serialNumber: 1693, enableShelfMode: false), "FactoryResetB") == nil)
+        #expect(
+            PumpSession.developerRequest(
+                FactoryResetBRequest(key: FactoryResetBRequest.tandemKey, serialNumber: 1693, enableShelfMode: true),
+                "FactoryResetB") == nil)
+    }
+
     /// Which feature bit marks the test isn't known: no test request goes.
     @Test func aTestRequestWaitsForItsFeatureBit() async {
         let rig = await heldRig()

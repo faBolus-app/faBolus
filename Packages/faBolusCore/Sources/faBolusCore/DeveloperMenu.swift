@@ -70,11 +70,19 @@ public enum DeveloperWrite: String, Sendable, Hashable, CaseIterable {
 public struct DeveloperTestRequest: Sendable, Hashable {
     public let parameters: [UInt32]
 
-    /// Six parameters, or nil for any other count.
+    /// Six parameters in a form Tandem's Mobi app sends, or nil: a test type from 1 to 4, and for the battery
+    /// override (1) a charge within its range. TandemKit refuses any other, so faBolus never offers one.
     public init?(parameters: [UInt32]) {
-        guard parameters.count == 6 else { return nil }
+        guard parameters.count == 6, Self.testTypes.contains(parameters[0]) else { return nil }
+        if parameters[0] == Self.batteryOverrideTest {
+            guard parameters[1] <= UInt32(Self.batteryPercentRange.upperBound) else { return nil }
+        }
         self.parameters = parameters
     }
+
+    /// The tests Tandem's Mobi app names: 1 the battery override, 2 a junk history record, 3 the history log's
+    /// sequence number reset, 4 its status reply corrupted.
+    public static let testTypes: ClosedRange<UInt32> = 1...4
 
     /// The battery charge Tandem's app's override slider offers, percent, and its delay, seconds.
     public static let batteryPercentRange: ClosedRange<Int> = 0...101
@@ -101,8 +109,12 @@ public enum DeveloperWriteRefusal: Sendable, Hashable {
     case notOffered
     /// The pump's API is below the write's floor, or unknown.
     case pumpTooOld
-    /// A bolus is going: the write would wait behind it.
+    /// A bolus is going or a dose is being prepared: the write would wait behind it.
     case bolusUnderway
+    /// Another developer write is still out.
+    case anotherWriteUnderway
+    /// TandemKit won't send the request in this form: faBolus's check and its disagree.
+    case notBuilt
     /// The pump didn't answer the read the write is checked against.
     case checkNotRead
     /// Insulin is running: a factory reset needs it stopped.
@@ -123,7 +135,7 @@ public enum DeveloperMenuCopy {
         + "Takes effect when the app is reopened."
     public static let writesOffReason = "Turn on the developer writes above, reopen faBolus, and connect a Mobi."
 
-    public static let factoryReset = "Factory Reset"
+    public static let factoryReset = "Factory reset"
     public static let factoryResetQuestion = "Erase this pump?"
     public static let factoryResetDetail =
         "The pump goes back to its factory state, losing its profiles, settings and pairings, and faBolus forgets "
@@ -133,7 +145,7 @@ public enum DeveloperMenuCopy {
     public static let factoryResetDone =
         "The pump took the reset, and faBolus has forgotten it. Restart the pump before pairing it again."
 
-    public static let shelfMode = "Shelf Mode"
+    public static let shelfMode = "Shelf mode"
     public static let shelfModeQuestion = "Put the pump into shelf mode?"
     public static let shelfModeDetail =
         "The pump goes into its storage state. What a Mobi does there, and how it leaves it, isn't on record."
@@ -146,11 +158,13 @@ public enum DeveloperMenuCopy {
     public static let batteryOverride = "Battery level override"
     public static let batteryPercent = "Battery"
     public static let delay = "Delay"
-    public static let genericTest = "Generic test request"
+    public static let genericTest = "Test with six parameters"
     public static let send = "Send"
+    public static let genericTestForm =
+        "The first number picks the test, 1 to 4; with 1, the second is a battery level of 101 or less."
     public static let testRequestDone = "The pump took the test request."
 
-    public static let fillHistoryLogs = "Fill Pump History Logs"
+    public static let fillHistoryLogs = "Fill the pump's history log"
     public static let fillHistoryLogsUnavailable =
         "Not offered. Tandem's app builds this request in code nobody has read, so how a pump expects it is unknown, "
         + "and faBolus never sends it."
@@ -162,7 +176,9 @@ public enum DeveloperMenuCopy {
         case .pumpTooOld:
             let floor = write.minimumAPI.map { "\($0.major).\($0.minor)" } ?? "?"
             return "Tandem's app sends this only to a pump at API \(floor) or later."
-        case .bolusUnderway: return "Not while a bolus is going."
+        case .bolusUnderway: return "Not while a bolus is going or being set up. Nothing was sent."
+        case .anotherWriteUnderway: return "Wait for the last one to finish. Nothing was sent."
+        case .notBuilt: return "TandemKit won't send it with these values. Nothing was sent."
         case .checkNotRead: return "The pump didn't answer the check made first. Nothing was sent."
         case .insulinRunning: return "Stop insulin first. Nothing was sent."
         case .serialMismatch: return "That isn't this pump's serial number. Nothing was sent."
@@ -182,7 +198,7 @@ public enum DeveloperMenuCopy {
             case .testRequest: return testRequestDone
             }
         case .refused: return "The pump said no."
-        case .unconfirmed: return "The pump didn't answer, so whether it took it is unknown."
+        case .unconfirmed: return "No clear answer came back, so whether the pump took it is unknown."
         case .notSent: return "Nothing was sent."
         }
     }

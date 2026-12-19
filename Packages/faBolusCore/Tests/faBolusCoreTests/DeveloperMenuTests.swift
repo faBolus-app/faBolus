@@ -68,7 +68,8 @@ import Testing
         #expect(DeveloperWrite.testRequest.meetsMinimumAPI(nil))
     }
 
-    /// The battery override is test 1, the percent and the delay, then zeros, inside Tandem's slider ranges.
+    /// The battery override is test 1, the percent and the delay, then zeros, inside Tandem's slider ranges; any
+    /// other test is one Tandem's app names.
     @Test func theTestRequests() {
         #expect(
             DeveloperTestRequest.batteryOverride(percent: 101, delaySeconds: 180)?.parameters == [1, 101, 180, 0, 0, 0])
@@ -76,6 +77,12 @@ import Testing
         #expect(DeveloperTestRequest.batteryOverride(percent: 50, delaySeconds: 181) == nil)
         #expect(DeveloperTestRequest(parameters: [1, 2, 3]) == nil)
         #expect(DeveloperTestRequest(parameters: [4, 0, 0, 0, 0, 0])?.parameters.first == 4)
+        // Only the tests Tandem's app names, 1 to 4, and a battery override no higher than its slider goes.
+        #expect(DeveloperTestRequest(parameters: [0, 0, 0, 0, 0, 0]) == nil)
+        #expect(DeveloperTestRequest(parameters: [5, 0, 0, 0, 0, 0]) == nil)
+        #expect(DeveloperTestRequest(parameters: [1, 102, 0, 0, 0, 0]) == nil)
+        #expect(DeveloperTestRequest(parameters: [1, 101, 0, 0, 0, 0]) != nil)
+        #expect(DeveloperTestRequest(parameters: [2, .max, .max, .max, .max, .max]) != nil)
         #expect(DeveloperTestRequest.featureBit == nil, "not known, so no test request goes")
     }
 

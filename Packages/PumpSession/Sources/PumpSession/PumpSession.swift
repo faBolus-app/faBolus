@@ -354,6 +354,8 @@ public actor PumpSession {
     public internal(set) var controlMessageLog: [ControlMessageLogEntry] = []
     /// DEBUG builds only: the Debug menu's delay on one request.
     public internal(set) var requestDelay: RequestDelay?
+    /// DEBUG builds only: a developer write is out, so a second isn't sent beside it.
+    var developerWriteUnderway = false
     #endif
     var nextReconcileAt: Uptime?
     var nextLedgerSaveAt: Uptime?
