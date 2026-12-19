@@ -743,6 +743,29 @@ import faBolusCore
         check("mobi-control-iq-off", NavigationStack { ControlIQSettingsView(model: off) })
     }
 
+    /// The pump button's quick bolus as the pump reports it: on in grams, 10 g a press; and off, the steps hidden
+    /// until it is turned on.
+    @Test func mobiQuickBolus() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+            mock.pump.quickBolusEnabled = true
+            mock.pump.quickBolusType = 1
+            mock.pump.quickBolusCarbsStep = 10_000
+        }
+        Task {
+            await model.watchProfiles(true)
+            await model.refreshQuickBolusSettings()
+        }
+        await mock.run(model, for: 10)
+        check("mobi-quick-bolus", NavigationStack { QuickBolusView(model: model) })
+        let (off, offMock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+        }
+        Task { await off.refreshQuickBolusSettings() }
+        await offMock.run(off, for: 10)
+        check("mobi-quick-bolus-off", NavigationStack { QuickBolusView(model: off) })
+    }
+
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.
     @Test func mobiMalfunction() async {
         let model = await SnapshotFixture.model(profile: .mobi()) { mock in
