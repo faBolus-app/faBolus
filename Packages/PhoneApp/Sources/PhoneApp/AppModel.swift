@@ -374,6 +374,9 @@ public final class AppModel {
             carriedSnapshot = nil
             let previousIOB = pump.insulinOnBoard
             pump = state
+            // A temp rate write a read has settled holds nothing more. Dropped then, not kept: settling compares
+            // stamps a phone clock change moves, and a kept one could read as unsettled again after one.
+            if tempBasalWrite?.answered == true, tempBasalWriteSettled { tempBasalWrite = nil }
             if changed.contains(.alerts) { forgetGoneMalfunctionAcknowledgements() }
             if changed.contains(.cgmHardwareInfo) { await applyTransmitterID() }
             if changed.contains(.insulinOnBoard), let iob = state.insulinOnBoard, iob != previousIOB {

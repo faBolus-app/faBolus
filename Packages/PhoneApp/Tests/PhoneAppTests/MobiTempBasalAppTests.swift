@@ -114,7 +114,6 @@ import faBolusCore
         var result = TempBasalResult(outcome: .notSent, message: "")
         await phone.driving(model) { result = await model.startTempBasal(percent: 50, minutes: 30) }
         #expect(result.outcome == .accepted)
-        #expect(model.tempBasalWrite?.answered == true)
         #expect(await phone.until(model) { model.tempBasalWriteSettled && model.runningTempRate?.percent == 50 })
         // A second start while one runs isn't offered, and isn't sent.
         #expect(!model.canStartTempBasal)
