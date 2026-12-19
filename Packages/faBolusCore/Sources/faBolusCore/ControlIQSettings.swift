@@ -69,11 +69,17 @@ public enum ControlIQ {
 
     /// Checks a change before it is sent, as Tandem's Mobi app checks it. `profiles` is every profile on the pump,
     /// nil while they haven't all been read; only turning Control-IQ on needs them. Both values go out with every
-    /// change, so both must be in range even when only the switch changes.
+    /// change, but the pump applies only those the mask names, so only those must be in range: the others go as
+    /// the pump last reported them, 0 when it holds none, as Tandem's app sends them. Turning on needs both in
+    /// range whatever the mask names, as Control-IQ works from them.
     public static func check(_ change: ControlIQSettingsChange, profiles: [PersonalProfile]?) -> Refusal? {
         if change.isEmpty { return .unchanged }
-        guard weightPoundsRange.contains(change.weightPounds) else { return .weightOutOfRange }
-        guard totalDailyInsulinRange.contains(change.totalDailyInsulinUnits) else {
+        if change.turnsOn || change.changes.contains(.weight), !weightPoundsRange.contains(change.weightPounds) {
+            return .weightOutOfRange
+        }
+        if change.turnsOn || change.changes.contains(.totalDailyInsulin),
+            !totalDailyInsulinRange.contains(change.totalDailyInsulinUnits)
+        {
             return .totalDailyInsulinOutOfRange
         }
         guard change.turnsOn else { return nil }
@@ -109,19 +115,28 @@ public struct ControlIQSettingsChange: Sendable, Hashable {
     }
 
     /// The change from what the pump last reported (nil while unread) to what was entered. With nothing read every
-    /// setting is named, as Tandem's Mobi app names them then.
+    /// setting is named, as Tandem's Mobi app names them then. A value the pump doesn't hold reads as 0, as it
+    /// reports it.
     public init(enabled: Bool, weightPounds: Int, totalDailyInsulinUnits: Int, pump: ControlIQSettings?) {
         var changes: Fields = []
         if let pump {
             if enabled != pump.enabled { changes.insert(.enabled) }
-            if weightPounds != pump.weightPounds { changes.insert(.weight) }
-            if totalDailyInsulinUnits != pump.totalDailyInsulinUnits { changes.insert(.totalDailyInsulin) }
+            if weightPounds != (pump.weightPounds ?? 0) { changes.insert(.weight) }
+            if totalDailyInsulinUnits != (pump.totalDailyInsulinUnits ?? 0) { changes.insert(.totalDailyInsulin) }
         } else {
             changes = .all
         }
         self.init(
             enabled: enabled, weightPounds: weightPounds, totalDailyInsulinUnits: totalDailyInsulinUnits,
             changes: changes)
+    }
+
+    /// Turning off a Control-IQ the pump reports: only the switch is named, and the weight and total go as the pump
+    /// holds them, 0 for one it doesn't, so a pump with neither set can still have Control-IQ turned off.
+    public init(turningOff pump: ControlIQSettings) {
+        self.init(
+            enabled: false, weightPounds: pump.weightPounds ?? 0,
+            totalDailyInsulinUnits: pump.totalDailyInsulinUnits ?? 0, changes: pump.enabled ? .enabled : [])
     }
 
     public var isEmpty: Bool { changes.isEmpty }

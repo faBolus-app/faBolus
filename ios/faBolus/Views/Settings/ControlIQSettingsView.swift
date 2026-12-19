@@ -138,8 +138,11 @@ struct ControlIQSettingsView: View {
     }
 
     /// What a save would send, with the mask from what the pump last reported; nil while an entry is missing or
-    /// out of range. Both values go with every save, as Tandem's Mobi app sends them.
+    /// out of range. Both values go with every save, as Tandem's Mobi app sends them. Off, the fields are hidden:
+    /// only the switch is named, with the pump's own values, so a pump that holds no weight or total can still be
+    /// turned off. Nothing is turned off before the pump's settings are read.
     private var change: ControlIQSettingsChange? {
+        guard enabled else { return model.controlIQSettings.map(ControlIQSettingsChange.init(turningOff:)) }
         guard let pounds = enteredWeight, ControlIQ.weightPoundsRange.contains(pounds), let total = enteredTotal,
             ControlIQ.totalDailyInsulinRange.contains(total)
         else { return nil }

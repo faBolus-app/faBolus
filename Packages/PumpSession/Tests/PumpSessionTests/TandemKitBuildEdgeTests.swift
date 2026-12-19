@@ -275,6 +275,11 @@ import Testing
                 }
             }
         }
+        // A turn-off over a pump that holds neither value sends both as 0, unnamed, as TandemKit lets it.
+        let off = ControlIQSettingsChange(
+            turningOff: ControlIQSettings(enabled: true, weight: 0, weightUnitRaw: 0, totalDailyInsulin: 0))
+        #expect(ControlIQ.check(off, profiles: nil) == nil)
+        #expect(PumpSession.controlIQSettingsRequest(off)?.cargo == [0, 0, 0, 1, 0, 1])
         for (weight, total) in [(19, 5), (441, 5), (20, 4), (20, 201)] {
             let change = ControlIQSettingsChange(
                 enabled: true, weightPounds: weight, totalDailyInsulinUnits: total, changes: .all)

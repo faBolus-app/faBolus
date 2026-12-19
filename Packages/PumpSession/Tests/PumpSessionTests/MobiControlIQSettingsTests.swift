@@ -78,6 +78,20 @@ import Testing
         #expect(await rig.session.state.controlIQ?.value == ControlIQStatus(isEnabled: false, activity: .normal))
     }
 
+    /// Turning off a pump that holds no weight or total: only the switch is named, both go as 0, and it is sent.
+    @Test func turningOffNeedsNoWeightOrTotal() async {
+        let rig = await heldRig {
+            $0.controlIQEnabled = true
+            $0.controlIQWeight = 0
+            $0.controlIQTotalDailyInsulin = 0
+        }
+        let pump = ControlIQSettings(enabled: true, weight: 0, weightUnitRaw: 0, totalDailyInsulin: 0)
+        let result = await save(rig, ControlIQSettingsChange(turningOff: pump))
+        #expect(result?.outcome == .accepted && result?.reported?.enabled == false)
+        let sent = rig.pump.arrivals(of: ChangeControlIQSettingsRequest.self).map(\.cargo)
+        #expect(sent == [[0, 0, 0, 1, 0, 1]])
+    }
+
     /// A status-0 reply that names a reason is a refusal with its reasons, which Tandem's app would have called
     /// saved; the read after it shows the pump unchanged.
     @Test func aReasonInTheReplyRefusesIt() async {

@@ -41,10 +41,13 @@ import Testing
         #expect(unread.changes.rawValue == 7 && !unread.turnsOn)
     }
 
-    /// Both values go out with every change, so both must be in range, even when only the switch changes.
-    @Test func bothValuesMustBeInRange() {
-        func values(_ weight: Int, _ total: Int) -> ControlIQSettingsChange {
-            change(false, .enabled, weight: weight, total: total)
+    /// Both values go out with every change, but only those the mask names must be in range, as TandemKit checks
+    /// them; turning on needs both, as Control-IQ works from them.
+    @Test func theNamedValuesMustBeInRange() {
+        func values(_ weight: Int, _ total: Int, _ changes: ControlIQSettingsChange.Fields = .all)
+            -> ControlIQSettingsChange
+        {
+            change(false, changes, weight: weight, total: total)
         }
         #expect(ControlIQ.check(values(20, 5), profiles: nil) == nil)
         #expect(ControlIQ.check(values(440, 200), profiles: nil) == nil)
@@ -52,7 +55,26 @@ import Testing
         #expect(ControlIQ.check(values(441, 40), profiles: nil) == .weightOutOfRange)
         #expect(ControlIQ.check(values(150, 4), profiles: nil) == .totalDailyInsulinOutOfRange)
         #expect(ControlIQ.check(values(150, 201), profiles: nil) == .totalDailyInsulinOutOfRange)
+        #expect(ControlIQ.check(values(0, 0, .enabled), profiles: nil) == nil)
+        #expect(ControlIQ.check(values(150, 0, .weight), profiles: nil) == nil)
+        #expect(ControlIQ.check(values(0, 40, .totalDailyInsulin), profiles: nil) == nil)
+        #expect(ControlIQ.check(change(true, .totalDailyInsulin, weight: 0), profiles: nil) == .weightOutOfRange)
         #expect(ControlIQ.check(change(false, []), profiles: nil) == .unchanged)
+    }
+
+    /// Turning off names only the switch and sends what the pump holds, 0 for what it doesn't; a pump already off
+    /// has nothing to change.
+    @Test func turningOffSendsWhatThePumpHolds() {
+        let unset = ControlIQSettings(enabled: true, weight: 0, weightUnitRaw: 0, totalDailyInsulin: 0)
+        let off = ControlIQSettingsChange(turningOff: unset)
+        #expect(off == change(false, .enabled, weight: 0, total: 0))
+        #expect(ControlIQ.check(off, profiles: nil) == nil)
+        var on = pump
+        on.enabled = true
+        #expect(ControlIQSettingsChange(turningOff: on) == change(false, .enabled))
+        #expect(ControlIQSettingsChange(turningOff: pump).isEmpty)
+        // A value the pump doesn't hold reads as 0, so leaving it at 0 names nothing.
+        #expect(change(false, weight: 0, total: 0, pump: unset).changes == .enabled)
     }
 
     /// Turning on needs the profiles read and the active one complete: carbs on and every field in every segment.
