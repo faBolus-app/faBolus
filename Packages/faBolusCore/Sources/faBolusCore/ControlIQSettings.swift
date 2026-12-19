@@ -210,11 +210,11 @@ public enum ControlIQSettingsCopy {
     public static let offHelp = "Control-IQ is off. Turn it on to set your weight and total daily insulin."
     public static let readingProfiles = "Reading your profiles to check the active one…"
 
-    public static let turnOffTitle = "Turn off Control-IQ?"
+    public static let turnOffTitle = "Switch Control-IQ off?"
     public static let turnOffMessage =
-        "Once saved, the pump stops adjusting insulin on its own, ends any Sleep or Exercise that's running, and "
-        + "goes back to the basal rates and settings of your active profile."
-    public static let turnOff = "Turn off"
+        "When you save, Control-IQ stops adjusting your insulin. Sleep or Exercise, if one is on, ends as well, and "
+        + "the pump delivers your active profile's basal rates."
+    public static let turnOff = "Switch off"
     public static let keepOn = "Keep it on"
 
     public static func refusal(_ refusal: ControlIQ.Refusal) -> String? {
@@ -225,9 +225,8 @@ public enum ControlIQSettingsCopy {
         case .profilesNotRead:
             return "faBolus couldn't read your profiles to check the active one. Nothing was sent."
         case .activeProfileIncomplete:
-            return "Before Control-IQ can go on, the active profile needs carbs turned on and, in every time "
-                + "segment, a basal rate, a carb ratio, a correction factor and a target. Finish it under Personal "
-                + "profiles."
+            return "Control-IQ can't go on yet: your active profile needs carbs on, and each of its time segments "
+                + "needs its basal rate, carb ratio, correction factor and target. Finish it under Personal profiles."
         }
     }
 
