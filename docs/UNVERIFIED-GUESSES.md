@@ -1644,3 +1644,54 @@ more.
   forgets the pump after; it needs a status byte of 0 for that.
 - **Verify:** Mobi bench on a spare pump: FactoryResetB's and ActivateShelfMode's reply bytes; how a Mobi leaves
   shelf mode; op 142 for MCU types 0 and 1; op 136; feature set 2's bit 30 on a production Mobi (expect clear).
+
+## 86. A Mobi's CGM calibrated from the phone, its CGM history and its CGM details
+
+- **The guess:** a Mobi takes a fingerstick from faBolus as a calibration as it takes one from Tandem's Mobi app:
+  RemoteBgEntry (op 182, 11 bytes) with the calibrate flag on, the BG in mg/dL, entry type 0 (manual), the pump's
+  seconds since boot and bolus ID 0. A real Mobi's history log records one from Tandem's app as a G7 calibration;
+  its bytes and its reply aren't on record. Tandem's app leaves the reading source, the bolus ID and the entry type
+  at defaults whose values aren't traced. faBolus sends source 1 (remote, the source its BG entry before a bolus
+  carries), one named value (`BolusCommands.calibrationSourceId`), and bolus 0. A capture of Tandem's app
+  calibrating must settle the source, the type and the bolus ID.
+- **The reply:** taken on a status byte of 0, the reply's only field. TandemKit reads a short or empty reply as 1,
+  refused. Whether a status of 0 means the sensor took the value, or only that the pump passed it on, isn't known.
+- **The read after:** Tandem's app's read after a calibration isn't traced. faBolus reads the CGM status again and
+  names its last calibration time. Whether the pump moves that time when it takes the entry, or only once the
+  sensor takes it, isn't known, so a calibration counts as taken from its status alone and the time is only shown.
+- **When it is offered:** Tandem's states: connected, a session active or a start pending, out of warm-up. CGM
+  status C carries the warm-up's time left, counted down from its read. Status B carries none. There faBolus counts
+  the sensor as warmed up only once the pump has a CGM reading measured after the sensor started, so a pending
+  start, which has no reading, offers nothing from status B. That is stricter than Tandem's app, whose warm-up
+  source on such a pump isn't traced. A session state faBolus doesn't know offers nothing.
+- **The range:** 20 to 600 mg/dL, the range a typed BG takes. Tandem's limits for this entry aren't traced. The
+  sensor's own range still applies, and the pump says no past it.
+- **What follows:** Tandem's rules, as traced: under 70 mg/dL a low notice, unless the CGM is asking for its
+  start-up calibration; at 70 or more a correction offer only when every condition holds. faBolus takes the target
+  and correction factor from the pump's calculator settings, the active insulin, Control-IQ, the bolus state and
+  the basal state, each only while current. Anything not current offers nothing. Tandem's "start-up calibration" is
+  its CGM alert icon. faBolus takes it from the pump's CGM alerts 16 and 17 (pumpX2's first and second start
+  calibration), and unread alerts offer no correction. The offer closes after 3 minutes. Its Yes opens the normal
+  bolus screen with the fingerstick as the typed glucose, taken once while the offer is open. The offer sends
+  nothing, and asks for no bolus permission of its own: the bolus screen asks for it when the user confirms a dose.
+- **CGM history:** from the pump history faBolus already syncs, with no new read. The CGM alerts are records 171
+  and 369. Sessions are records 212 (started), 213 and 394 (joined), and 214 and 447 (stopped). Calibrations are
+  records 160, 210 and 438, and 439 (the sensor took it or not). Which records Tandem's app's CGM history lists isn't
+  traced. The calibration records' values are read as mg/dL, as pumpX2 names them, and a value outside 20 to 600
+  shows none. The logbook shows a CGM alert with the pump's alerts as before, now record 369 too, and leaves the
+  sessions and calibrations to the CGM history. Events saved before this keep their old category, so the CGM
+  history starts with the next sync.
+- **CGM details:** only what faBolus already reads: the sensor type, the session's state, status C's warm-up, when
+  the sensor started, its time left, the last calibration, and a G6's transmitter ID and battery. Tandem's CGM info
+  screen's rows aren't traced. The transmitter strings Tandem's app reads (op 196) aren't read: that read drew an
+  op-77 and a dropped link from a t:slim.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+CGM.swift` (`calibrateCGM`), `BolusCommands.swift`,
+  `HistoryProjection.swift`; `CGMCalibration.swift` and `CGMInfo.swift` in faBolusCore; `AppModel+CGMCalibration.swift`,
+  `AppModel+CGMInfo.swift`; `PumpCGMToolsSection.swift`, under the pump's CGM in Settings.
+- **Risk:** a calibration shifts every later reading Control-IQ and the bolus calculator dose from. It goes only from
+  the phone, through the read-only switch, never while a bolus is followed or a dose is being prepared, nor beside
+  another. A wrong source byte could leave the entry recorded as a plain BG, which calibrates nothing; the pump's
+  status and the sensor's readings would show it.
+- **Verify:** Mobi bench (saline) with a G7 and a G6 session: a capture of Tandem's app calibrating (the source,
+  type and bolus bytes); faBolus's calibration's reply and the CGM status's last calibration after it; a
+  calibration during warm-up and with no session (expect a refusal); the history records written for each.
