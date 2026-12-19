@@ -1111,8 +1111,11 @@ more.
 - **The screen's limits:** slots 0 and 1 only (the pump reports four), start and end never the same minute (even
   when turning a slot off, as Tandem's app checks it), a day picked when on, and no overlap with the other slot
   while both are on. The overlap test is Tandem's app's (one night's stretch containing the other's start, ends
-  included), and faBolus also carries a Sunday night into Monday, which Tandem's app doesn't. A slot the pump
-  reports at midnight to midnight is taken as never set, and turning it on offers 10 PM to 7 AM.
+  included), and faBolus also carries a Sunday night into Monday, which Tandem's app doesn't: a Sunday night
+  running past midnight is refused beside a Monday schedule it would meet. That carry is the owner's choice and
+  is listed with the Mobi exceptions in AGENTS.md's Safety section; whether the pump itself runs a Sunday night
+  into Monday this way isn't known. A slot the pump reports at midnight to midnight is taken as never set, and
+  turning it on offers 10 PM to 7 AM.
 - **Enable rules:** the switches need Control-IQ on, a CGM session active (one starting doesn't count) and no
   malfunction; the schedules need Control-IQ on and no malfunction, as Tandem's app enables them. Whether the pump
   refuses either outside those isn't known.

@@ -177,8 +177,9 @@ public enum SleepSchedules {
 
     /// Whether two schedules run at the same time on some day, by Tandem's app's rule: each night is a stretch of
     /// the week from its start to its end (into the next day when the end is earlier), and two overlap when
-    /// either contains the other's start. Tandem's app doesn't carry Sunday night into Monday; faBolus does, so a
-    /// Sunday night running past midnight also meets a Monday schedule.
+    /// either contains the other's start. Tandem's app doesn't carry Sunday night into Monday; faBolus does (the
+    /// owner's choice, listed in AGENTS.md's Safety section), so a Sunday night running past midnight also meets
+    /// a Monday schedule: both would run on the pump at once.
     public static func overlaps(_ a: ControlIQSleepSchedule, _ b: ControlIQSleepSchedule) -> Bool {
         let week = 7 * 1440
         let first = stretches(a)
