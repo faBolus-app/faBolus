@@ -9,12 +9,8 @@ struct PumpSettingsView: View {
     @State private var confirmForgetAgain = false
     @State private var forgetRefusal: String?
     @State private var pairRefusal: String?
-    /// What the warning about a pump that can't be reached leads to, once confirmed.
-    @State private var leaving: Leave?
-    /// The pairing sheet replaces a pump that can't be reached, after the warning.
-    @State private var pairLeavingUnsettledBolus = false
-
-    enum Leave { case unpair, pairAnother }
+    /// The warning about unpairing a pump that can't be reached is up.
+    @State private var leaving = false
 
     var body: some View {
         Form {
@@ -32,15 +28,14 @@ struct PumpSettingsView: View {
                     } else if let reason = model.lastDisconnect, model.pump.link != .connected {
                         Text(PumpMessages.text(reason)).font(.footnote).foregroundStyle(.secondary)
                     }
-                    // Held as an unpair is: another pump never replaces one a bolus only faBolus can stop is on.
+                    // Looking for pumps closes a link that is up; the pump picked is checked in the sheet, where the
+                    // paired pump itself (a new code) is never held.
                     Button("Pair a different pump or new code") {
                         Task {
-                            switch await model.leavePumpBlock() {
-                            case nil:
-                                pairLeavingUnsettledBolus = false
+                            if let refusal = await model.pairingScanBlock() {
+                                pairRefusal = refusal
+                            } else {
                                 showPairing = true
-                            case .bolusOnReachablePump?: pairRefusal = PumpWording.pairOtherRefusal
-                            case .bolusOnUnreachablePump?: leaving = .pairAnother
                             }
                         }
                     }
@@ -74,9 +69,7 @@ struct PumpSettingsView: View {
             }
         }
         .navigationTitle("Pump")
-        .sheet(isPresented: $showPairing) {
-            PairingSheet(model: model, leavingUnsettledBolus: pairLeavingUnsettledBolus) { showPairing = false }
-        }
+        .sheet(isPresented: $showPairing) { PairingSheet(model: model) { showPairing = false } }
         .confirmationDialog(
             model.pumpWording.forgetTitle(name: model.pairing?.advertisedName), isPresented: $confirmForget,
             titleVisibility: .visible
@@ -121,24 +114,12 @@ struct PumpSettingsView: View {
         } message: {
             Text(pairRefusal ?? "")
         }
-        .confirmationDialog(
-            PumpWording.unreachableBolusTitle,
-            isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
-            titleVisibility: .visible, presenting: leaving
-        ) { which in
-            switch which {
-            case .unpair:
-                Button(PumpWording.unpairAnyway, role: .destructive) {
-                    Task { forgetRefusal = await model.forgetPump(leavingUnsettledBolus: true) }
-                }
-            case .pairAnother:
-                Button(PumpWording.pairAnotherAnyway, role: .destructive) {
-                    pairLeavingUnsettledBolus = true
-                    showPairing = true
-                }
+        .confirmationDialog(PumpWording.unreachableBolusTitle, isPresented: $leaving, titleVisibility: .visible) {
+            Button(PumpWording.unpairAnyway, role: .destructive) {
+                Task { forgetRefusal = await model.forgetPump(leavingUnsettledBolus: true) }
             }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in
+        } message: {
             Text(PumpWording.unreachableBolusBody)
         }
     }
@@ -146,7 +127,7 @@ struct PumpSettingsView: View {
     /// Unpairs, or warns first when the pump can't be reached with a bolus on it unsettled.
     private func forget() async {
         if await model.leavePumpBlock() == .bolusOnUnreachablePump {
-            leaving = .unpair
+            leaving = true
         } else {
             forgetRefusal = await model.forgetPump()
         }

@@ -398,8 +398,13 @@ public struct PumpWording: Sendable, Hashable {
     /// Why another pump isn't paired while a bolus on a pump with no screen goes or its outcome is unsettled.
     public static let pairOtherRefusal =
         "A bolus is being delivered on the paired pump, or the last one's outcome isn't settled yet. Wait for it to "
-        + "finish, cancel it, or review it before pairing, even with a new code for this pump: pairing closes the "
-        + "link to it, and only faBolus can stop the bolus or read what it did."
+        + "finish, cancel it, or review it before pairing another pump: only faBolus can stop it or read what it did."
+
+    /// Why pairing doesn't start while a pump with no screen is linked with a bolus going or unsettled.
+    public static let pairWhileLinkedRefusal =
+        "A bolus is being delivered on the paired pump, or the last one's outcome isn't settled yet. Wait for it to "
+        + "finish, cancel it, or review it before pairing: looking for pumps closes the link to this one, and only "
+        + "faBolus can stop the bolus or read what it did."
 
     /// The warning before leaving a pump with no screen that can't be reached while a bolus on it is unsettled.
     public static let unreachableBolusTitle = "The pump can't be reached"

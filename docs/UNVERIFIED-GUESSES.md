@@ -984,8 +984,8 @@ more.
   offered only then. A G6 start and a G7 pairing are offered only with no session running either, and faBolus
   asks the pump right before each of them and the transmitter ID, sending nothing unless it answers that none
   runs, a pending start counting as running and an unknown state as not known: what a Mobi does with any of the
-  three during a session is unknown. The app's own offer reads only an active session from the status it keeps,
-  so during a pending start it may offer Start, which the session then refuses. None of
+  three during a session is unknown. The app's offers follow the same reading: during a pending start it offers
+  Stop and not Start, so a start left pending can be stopped and tried again. None of
   the four goes while a bolus is being prepared or goes, checked again when its turn comes. One whose answer
   doesn't come is shown as not known yet, never as a failure, and nothing more is offered until the pump's sensor
   status has been read again. The 240 refused G7 codes are computed by faBolus: the codes of 0, 6, 8 and 9 that

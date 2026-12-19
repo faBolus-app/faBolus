@@ -101,8 +101,16 @@ import faBolusCore
         // Just gone, it may only be reconnecting: it is still held as a pump that can be reached.
         #expect(await model.leavePumpBlock() == .bolusOnReachablePump)
         #expect(await model.forgetPump() == model.pumpWording.forgetRefusal)
-        // Silent for longer than a status read stays fresh, it counts as dead or lost, whatever the link says.
-        await phone.run(model, for: model.freshness.pumpStatusStaleAfter + 60, step: 30)
+        // A new code for that same pump is never held: it is the way back to the bolus on it. Another pump waits.
+        let paired = try #require(model.pairing)
+        let same = AppModel.FoundPump(peripheralID: paired.peripheralID, name: paired.advertisedName, model: .mobi)
+        let other = AppModel.FoundPump(peripheralID: UUID(), name: "Tandem Mobi 2", model: .mobi)
+        #expect(await model.pairingBlock(for: same) == nil)
+        #expect(await model.pairingBlock(for: other) == .bolusOnReachablePump)
+        // With the link down, looking for pumps closes nothing, so the pairing sheet opens.
+        #expect(await model.pairingScanBlock() == nil)
+        // Silent for longer than the window, it counts as dead or lost, whatever the link says.
+        await phone.run(model, for: AppModel.reachableWindow + 60, step: 30)
         #expect(model.pump.link != .connected)
         #expect(await model.leavePumpBlock() == .bolusOnUnreachablePump)
         #expect(await model.forgetPump() == PumpWording.unreachableBolusBody)
@@ -112,6 +120,23 @@ import faBolusCore
         #expect(refusal == nil)
         #expect(model.pairing == nil)
         #expect(await model.ledger.block != nil)
+        await model.shutdown()
+    }
+
+    /// Looking for pumps closes a link that is up, so pairing waits while a linked Mobi has a bolus going or
+    /// unsettled; a Mobi that rejects faBolus's pairing counts as unreachable at once, whatever it last answered.
+    @Test func pairingWaitsOnALinkedMobiAndARejectingOneIsUnreachable() async throws {
+        let (phone, model) = await connected(.mobi())
+        let request = DoseRequest(id: "held", origin: .phone, shape: .now(units: 1))
+        _ = try await model.ledger.begin(request, usedIncludedStaleBG: false, now: model.now)
+        _ = try await model.ledger.markAccepted(request.ledgerKey, bolusId: 9, pumpKey: "mobi", now: model.now)
+        _ = try await model.ledger.markUnknown(request.ledgerKey, now: model.now)
+        #expect(await model.pairingScanBlock() == PumpWording.pairWhileLinkedRefusal)
+        phone.mock.transport.pumpWalksAway()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        #expect(await model.leavePumpBlock() == .bolusOnReachablePump)
+        model.lastDisconnect = .authenticationFailed
+        #expect(await model.leavePumpBlock() == .bolusOnUnreachablePump)
         await model.shutdown()
     }
 

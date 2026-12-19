@@ -43,6 +43,19 @@ import faBolusCore
         #expect(phone.mock.pump.arrivals(of: SetG6TransmitterIdRequest.self).isEmpty)
     }
 
+    /// A start left pending (a G7 paired with a wrong code, a G6 sensor never found) is offered Stop and not Start,
+    /// as Tandem's Mobi app's Dexcom screen offers it, so the sensor can be stopped and started again.
+    @Test func aPendingStartOffersStopNotStart() async {
+        let (_, model) = await connected(.mobi()) {
+            $0.cgmSensorType = 3
+            $0.cgmSessionState = 1
+        }
+        #expect(model.pumpCGMSessionRunning)
+        #expect(model.canStopPumpCGMSession)
+        #expect(!model.canStartPumpCGMSession)
+        #expect(!model.canSetG6TransmitterID)
+    }
+
     @Test func aG6IsStartedWithACodeOrNone() async {
         let (phone, model) = await connected(.mobi()) {
             $0.cgmSensorType = 1

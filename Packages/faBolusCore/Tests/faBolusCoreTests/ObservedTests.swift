@@ -152,6 +152,7 @@ struct ObservedTests {
         state.controlIQ = o(ControlIQStatus(isEnabled: true, activity: .normal))
         state.cartridge = o(CartridgeLoadState(rawValue: 5))
         state.cgmSessionActive = o(true)
+        state.cgmSessionRunning = o(true)
         state.alerts = o([])
         state.cgmHardwareInfo = o("8G1234")
         state.statusIcons = o(PumpStatusIcons(bolus: .bolus))

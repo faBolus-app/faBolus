@@ -357,17 +357,38 @@ extension AppModel {
         return pumpRecentlyReachable ? .bolusOnReachablePump : .bolusOnUnreachablePump
     }
 
-    /// The pump is linked, or answered a status read within `pumpStatusStaleAfter`: a link that is only
-    /// reconnecting doesn't make a pump that answered minutes ago dead or lost. A connection attempt to a pump
-    /// that is gone can wait without end, so a pump that hasn't answered for longer counts as unreachable
-    /// whatever the link says.
+    /// The pump is linked, or answered a status read within `reachableWindow`: a link that is only reconnecting
+    /// doesn't make a pump that answered minutes ago dead or lost. A connection attempt to a pump that is gone
+    /// can wait without end, so a pump that hasn't answered for longer counts as unreachable whatever the link
+    /// says, and so does one that rejects faBolus's pairing: its bolus can't be stopped or read until it is
+    /// paired again, which is never held (`pairingBlock(for:)`).
     var pumpRecentlyReachable: Bool {
-        switch pump.link {
-        case .connected, .authenticating: return true
-        case .disconnected, .scanning, .connecting:
-            guard let heard = display.bolusState?.receivedAt else { return false }
-            return now.timeIntervalSince(heard) <= freshness.pumpStatusStaleAfter
-        }
+        if pump.link == .connected { return true }
+        if lastDisconnect == .authenticationFailed { return false }
+        guard let heard = display.bolusState?.receivedAt else { return false }
+        return now.timeIntervalSince(heard) <= Self.reachableWindow
+    }
+
+    /// How long after its last status answer a pump that isn't linked still counts as reachable. Fixed, not the
+    /// user's display window: it decides whether leaving a pump with a bolus on it is refused or warned about.
+    static let reachableWindow: TimeInterval = 5 * 60
+
+    /// Why pairing can't start now, or nil. Looking for pumps closes the link to the paired one, so it waits while
+    /// that link is up and a bolus only faBolus can stop or settle is on a pump with no screen of its own. A link
+    /// that is down closes nothing, and the pump picked is checked then (`pairingBlock(for:)`).
+    public func pairingScanBlock() async -> String? {
+        guard display.capabilities.controls == .phoneIsDisplay, pump.link == .connected,
+            await bolusGoingOrUnsettled()
+        else { return nil }
+        return PumpWording.pairWhileLinkedRefusal
+    }
+
+    /// What stands in the way of pairing `found`. The paired pump itself (a new code) is never held: it is the
+    /// way back to a pump that stopped accepting its pairing, and the bolus on it. Another pump is held as
+    /// leaving the paired one is (`leavePumpBlock`).
+    public func pairingBlock(for found: FoundPump) async -> LeavePumpBlock? {
+        guard found.peripheralID != pairing?.peripheralID else { return nil }
+        return await leavePumpBlock()
     }
 
     /// Forgets the pump, telling it to unpair first where its capabilities say so (`PumpSession.unpair`). The

@@ -6,9 +6,9 @@ import faBolusCore
 /// Pairing: the phone looks for pumps in pairing mode, the user picks theirs and types the code it shows.
 struct PairingSheet: View {
     @Bindable var model: AppModel
-    /// Replaces a paired pump that can't be reached though a bolus on it is unsettled: the user was warned.
-    var leavingUnsettledBolus = false
     let onDone: () -> Void
+    /// The warning about replacing a paired pump that can't be reached, a bolus on it unsettled, is up.
+    @State private var confirmLeaving = false
     @State private var code = ""
     @State private var selected: AppModel.FoundPump?
     @State private var pairing = false
@@ -114,6 +114,14 @@ struct PairingSheet: View {
                 }
             }
             .navigationTitle("Connect to pump")
+            .confirmationDialog(
+                PumpWording.unreachableBolusTitle, isPresented: $confirmLeaving, titleVisibility: .visible
+            ) {
+                Button(PumpWording.pairAnotherAnyway, role: .destructive) { pair(leavingUnsettledBolus: true) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(PumpWording.unreachableBolusBody)
+            }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onDone) } }
             .task { await model.scanForPumps() }
             // Leaving without pairing (Cancel, a swipe) brings the paired pump back.
@@ -175,11 +183,26 @@ struct PairingSheet: View {
         .accessibilityValue(done ? "Done" : now ? "Current step" : "")
     }
 
-    private func pair() {
+    /// Pairs the pump picked. Another pump than the paired one is held while a bolus only faBolus can stop or
+    /// settle is on the paired one: refused while it can be reached, and after a warning when it can't.
+    private func pair(leavingUnsettledBolus: Bool = false) {
         guard let selected else { return }
         error = nil
         pairing = true
         Task {
+            if !leavingUnsettledBolus {
+                switch await model.pairingBlock(for: selected) {
+                case .bolusOnReachablePump?:
+                    error = PumpWording.pairOtherRefusal
+                    pairing = false
+                    return
+                case .bolusOnUnreachablePump?:
+                    confirmLeaving = true
+                    pairing = false
+                    return
+                case nil: break
+                }
+            }
             do {
                 try await model.pair(
                     selected, code: code.trimmingCharacters(in: .whitespaces),

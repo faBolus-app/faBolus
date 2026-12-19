@@ -158,10 +158,10 @@ extension AppModel {
     }
 
     /// Whether the pump reports a sensor session running, read recently enough to act on; nil when it hasn't
-    /// been, which counts as neither. Tandem's Mobi app also holds the transmitter ID back while a session is
-    /// starting, which the status faBolus reads doesn't say apart from stopped.
+    /// been, or the state isn't one Tandem's app lists, which counts as neither. Running as Tandem's Mobi app's
+    /// Dexcom screen counts it: a pending start too, where it offers Stop and holds Start and the transmitter ID.
     public var pumpCGMSession: Bool? {
-        pump.cgmSessionActive?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
+        pump.cgmSessionRunning?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
     }
 
     /// The pump reports a sensor session running, in a recent read.
