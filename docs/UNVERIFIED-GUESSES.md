@@ -1566,8 +1566,14 @@ more.
   sends it from its Select Sensor screen, on a tap, while no sensor session runs. No real Mobi is on record taking
   it, from any app. Its reply's byte 1 is read as Tandem's Mobi app reads it (0 taken, 1 a session running, 2 an
   invalid type, 3 a malfunction, 4 no CGM support package, 5 the wrong screen state, 6 unknown), from its readable
-  code. faBolus counts it as taken only on status 0 and byte 1 of 0, and reads the CGM status after every write
-  either way. Tandem's app also reads its CGM info strings then, which faBolus has no read for.
+  code. TandemKit reads a short or empty reply as status 1, refused.
+- **The read after:** faBolus reads the CGM status (form B or C) after every write either way, as Tandem's app
+  does, and counts the type as taken only on status 0, byte 1 of 0 and that read naming the type asked for; a
+  status-0 write whose read fails or names another type shows as unconfirmed. The words and where the screen goes
+  next come from that read. Tandem's app also reads its CGM info strings then, which faBolus has no read for.
+- **Stricter than Tandem's app:** nothing is sent while a bolus is followed or a dose is being prepared, beside
+  another sensor type write, or while the pump reports a session running, and a request TandemKit won't build is
+  not sent.
 - **The cards:** Tandem's app shows a G6 card and a G7 card by its pump's Dexcom feature bits (the Dexcom feature
   set, index 4). Which bits those are isn't in any source we have, so faBolus offers both on every Mobi and shows
   the pump's refusal (2 or 4) for a type it can't take.
@@ -1577,7 +1583,8 @@ more.
   session runs, with the G7 pairing write it already sends. Whether a Mobi takes a pairing code for a session
   that is running isn't known.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+CGM.swift`; `CGMSensorType.swift` in
-  faBolusCore; `AppModel+CGMSensorType.swift`; `PumpCGMSensorTypeSection` and `SelectCGMSensorView`.
+  faBolusCore; `AppModel+CGMSensorType.swift`; `PumpCGMSensorTypeSection` and `SelectCGMSensorView`, under the
+  pump's Dexcom section in the CGM settings, where the sensor the pump reads is shown.
 - **Risk:** a refusal shows as not changed with its reason, and the CGM status read shows the sensor the pump
   has. An unanswered write shows as unconfirmed until the read says what the pump did. The pump's CGM feeds
   Control-IQ, so the write goes through the read-only switch like the other Dexcom writes.

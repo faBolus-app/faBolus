@@ -576,7 +576,7 @@ import faBolusCore
             height: 1150)
         // Find My Pump's beep button, and Unpair asked twice.
         check("mobi-pump", NavigationStack { PumpSettingsView(model: model) })
-        // The pump's G7 managed from the phone, above the backup CGM.
+        // The pump's G7 managed from the phone, its sensor type and pairing it again, above the backup CGM.
         check("mobi-cgm", NavigationStack { CgmSettingsView(model: model) })
         // The cartridge and priming menu, and the site change reminder after the fills.
         check("mobi-cartridge", NavigationStack { LoadCartridgeView(model: model) })
