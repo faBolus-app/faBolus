@@ -366,6 +366,7 @@ extension AppModel {
         if let host { await host.forgetDismissResults() } else { try? dismissResultStore?.save([]) }
         pairing = nil
         malfunctionAcknowledgements = [:]
+        dexcomUnconfirmedAt = nil
         closedMalfunctionScreens = []
         findMyPumpResult = nil
         findMyPumpLocked = false

@@ -133,6 +133,163 @@ extension AppModel {
     }
 }
 
+// MARK: - The pump's Dexcom sensor
+
+/// How a Dexcom write from the phone went.
+public struct DexcomResult: Sendable, Equatable {
+    public let succeeded: Bool
+    /// A title when Tandem's app shows a modal rather than a one-line message.
+    public let title: String?
+    public let message: String
+    /// The pump's answer didn't come: neither done nor refused, until its sensor status is read again.
+    public var unconfirmed = false
+}
+
+extension AppModel {
+    /// The pump's Dexcom sensor is managed from the phone: a pump with no screen of its own, as in Tandem's Mobi
+    /// app. Never a t:slim, whose sensor is managed on the pump.
+    public var managesPumpCGM: Bool {
+        pairing != nil && display.capabilities.managementActions.contains(.cgmSession)
+    }
+
+    /// The sensor type the pump reports, read recently enough to choose a flow from; nil when it hasn't been.
+    public var pumpCGMSensor: PumpCGMSession.Sensor? {
+        pump.cgmSession?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)?.sensor
+    }
+
+    /// Whether the pump reports a sensor session running, read recently enough to act on; nil when it hasn't
+    /// been, which counts as neither. Tandem's Mobi app also holds the transmitter ID back while a session is
+    /// starting, which the status faBolus reads doesn't say apart from stopped.
+    public var pumpCGMSession: Bool? {
+        pump.cgmSessionActive?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
+    }
+
+    /// The pump reports a sensor session running, in a recent read.
+    public var pumpCGMSessionRunning: Bool { pumpCGMSession == true }
+
+    /// A Dexcom write may be offered: connected, no bolus going (the session refuses one then, and it would wait
+    /// behind the bolus), no other Dexcom write under way, and the pump's sensor status read again since one
+    /// whose answer didn't come.
+    private var dexcomWriteMayGo: Bool {
+        managesPumpCGM && pump.link == .connected && !bolusGoingForManagement && !dexcomWriteUnderWay
+            && dexcomOutcomeRead
+    }
+
+    /// A bolus is going, from any surface, an extended bolus's later part included, which blocks no bolus all now.
+    var bolusGoingForManagement: Bool {
+        if bolusBlock == .bolusInProgress || extendedBolusRunning { return true }
+        if case .inProgress? = display.bolusState?.value { return true }
+        return latestOutcome?.outcome.isInFlight == true
+    }
+
+    /// The sensor status has been read since the last Dexcom write whose answer didn't come.
+    var dexcomOutcomeRead: Bool {
+        guard let after = dexcomUnconfirmedAt else { return true }
+        return (pump.cgmSessionActive?.receivedAt ?? .distantPast) > after
+    }
+
+    /// The G6 transmitter ID may be changed: no session running in a recent read, as Tandem's Mobi app offers it.
+    public var canSetG6TransmitterID: Bool { dexcomWriteMayGo && pumpCGMSession == false }
+
+    /// Start Sensor is offered, as Tandem's Mobi app offers it: no session running in a recent read, and for a
+    /// G6 a transmitter set.
+    public var canStartPumpCGMSession: Bool {
+        guard dexcomWriteMayGo, pumpCGMSession == false else { return false }
+        switch pumpCGMSensor {
+        case .g6: return DexcomSensorEntry.transmitterIsSet(pump.cgmHardwareInfo?.value)
+        case .g7: return true
+        default: return false
+        }
+    }
+
+    /// Stop Sensor is offered: a session running in a recent read.
+    public var canStopPumpCGMSession: Bool { dexcomWriteMayGo && pumpCGMSessionRunning }
+
+    private var mayManageCGM: Bool {
+        AccessPolicy.evaluate(.manageCGMSession, surface: .phoneUI, context: access).allowed
+    }
+
+    /// Runs one Dexcom write and says how it went: done, refused, or not known yet when the pump's answer didn't
+    /// come, which keeps the buttons off until the sensor status has been read again.
+    private func dexcomWrite(
+        done: String, refused: (title: String?, message: String), _ write: () async -> PumpWriteOutcome
+    ) async -> DexcomResult {
+        guard mayManageCGM, !dexcomWriteUnderWay else { return notSentResult() }
+        dexcomWriteUnderWay = true
+        let outcome = await write()
+        dexcomWriteUnderWay = false
+        switch outcome {
+        case .accepted: return DexcomResult(succeeded: true, title: nil, message: done)
+        case .refused: return DexcomResult(succeeded: false, title: refused.title, message: refused.message)
+        case .unconfirmed:
+            dexcomUnconfirmedAt = now
+            return DexcomResult(
+                succeeded: false, title: DexcomCopy.unconfirmedTitle, message: DexcomCopy.unconfirmed,
+                unconfirmed: true)
+        case .notSent: return notSentResult()
+        }
+    }
+
+    /// A write Tandem's Mobi app sends only with no session running, while one runs.
+    private var sessionRunningResult: DexcomResult {
+        DexcomResult(succeeded: false, title: nil, message: DexcomCopy.sessionRunning)
+    }
+
+    /// Why nothing was sent, as far as the app can tell.
+    private func notSentResult() -> DexcomResult {
+        func result(_ message: String) -> DexcomResult { DexcomResult(succeeded: false, title: nil, message: message) }
+        if pump.link != .connected { return result(DexcomCopy.notConnected) }
+        if bolusGoingForManagement { return result(DexcomCopy.notWhileBolus) }
+        if pumpCGMSession == nil { return result(DexcomCopy.statusNotRead) }
+        return result(DexcomCopy.notSent)
+    }
+
+    /// Sets the G6 transmitter ID, entered twice. Only an ID entered the same both times, and one Tandem's app
+    /// would take, is sent.
+    public func setG6TransmitterID(_ id: String, verify: String) async -> DexcomResult {
+        guard id.uppercased() == verify.uppercased() else {
+            return DexcomResult(succeeded: false, title: nil, message: DexcomCopy.transmitterMismatch)
+        }
+        guard !pumpCGMSessionRunning else { return sessionRunningResult }
+        guard canSetG6TransmitterID else { return notSentResult() }
+        return await dexcomWrite(done: DexcomCopy.transmitterSaved, refused: (nil, DexcomCopy.transmitterNotSaved)) {
+            await session.setG6TransmitterID(id)
+        }
+    }
+
+    /// Starts a G6 session with its sensor code, or none (blank).
+    public func startG6Session(code: String) async -> DexcomResult {
+        guard let sensorCode = DexcomSensorEntry.sensorCode(code) else {
+            return DexcomResult(succeeded: false, title: nil, message: DexcomCopy.sensorCodeInvalid)
+        }
+        guard !pumpCGMSessionRunning else { return sessionRunningResult }
+        guard canStartPumpCGMSession else { return notSentResult() }
+        return await dexcomWrite(
+            done: DexcomCopy.started, refused: (DexcomCopy.unableToStartTitle, DexcomCopy.startRefused)
+        ) { await session.startG6Session(sensorCode: sensorCode) }
+    }
+
+    /// Pairs a G7 with its code, entered twice.
+    public func joinG7(code: String, verify: String) async -> DexcomResult {
+        guard code == verify, DexcomSensorEntry.isG7PairingCode(code) else {
+            return DexcomResult(succeeded: false, title: nil, message: DexcomCopy.g7Invalid)
+        }
+        guard !pumpCGMSessionRunning else { return sessionRunningResult }
+        guard canStartPumpCGMSession else { return notSentResult() }
+        return await dexcomWrite(
+            done: DexcomCopy.g7Paired, refused: (DexcomCopy.g7NotStartedTitle, DexcomCopy.g7NotStarted)
+        ) { await session.joinG7(pairingCode: code) }
+    }
+
+    /// Stops the sensor session, after the two questions Tandem's app asks.
+    public func stopPumpCGMSession() async -> DexcomResult {
+        guard canStopPumpCGMSession else { return notSentResult() }
+        return await dexcomWrite(done: DexcomCopy.stopped, refused: (nil, DexcomCopy.notStopped)) {
+            await session.stopCGMSession()
+        }
+    }
+}
+
 // MARK: - Find My Pump
 
 extension AppModel {

@@ -131,6 +131,11 @@ public final class AppModel {
     public internal(set) var findMyPumpSending = false
     /// What the last Find My Pump press got from the pump, for the line under its button.
     public internal(set) var findMyPumpResult: PumpWriteOutcome?
+    /// A Dexcom write to the pump is waiting for its answer: the Dexcom buttons are off, wherever they are shown.
+    public internal(set) var dexcomWriteUnderWay = false
+    /// When the last Dexcom write whose answer didn't come ended: the buttons stay off until the pump's sensor
+    /// status is read after it.
+    var dexcomUnconfirmedAt: Date?
     /// Set by a widget or Live Activity link to the bolus screen; the tab view clears it.
     public var openBolusRequested = false
     /// A food entry for the bolus screen to take once (the missed-meal alert's estimate, with pre-fill on).
