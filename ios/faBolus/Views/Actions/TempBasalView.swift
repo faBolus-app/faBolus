@@ -15,6 +15,9 @@ struct TempBasalView: View {
     @State private var message: String?
     @State private var confirmingStop = false
     @State private var stoppedHere = false
+    /// A temp rate was seen running since the screen opened or the last one ended, through any stretch where
+    /// none was known.
+    @State private var sawRunning = false
     /// The percent `applyPlan` just set, so its own change doesn't count as the user's.
     @State private var adjustedTo: Int?
 
@@ -50,15 +53,22 @@ struct TempBasalView: View {
                     Text(TempBasalCopy.stopDetailRateNotRead)
                 }
             }
-            // A temp rate that ends while the screen is open is said so, unless it was stopped here.
-            .onChange(of: model.runningTempRate == nil) { wasNil, isNil in
-                guard isNil, !wasNil else { return }
-                if !stoppedHere { message = TempBasalCopy.ended }
-                stoppedHere = false
+            // A temp rate that ends while the screen is open is said so, unless it was stopped here. Only a fresh
+            // read showing none ends it: one that has merely become unknown (a link loss, a read the pump left
+            // unanswered) may still be running.
+            .onChange(of: model.tempRateState, initial: true) { _, state in
+                switch state {
+                case .running, .runningRateNotRead: sawRunning = true
+                case .unknown: break
+                case .none:
+                    if sawRunning, !stoppedHere { message = TempBasalCopy.ended }
+                    sawRunning = false
+                    stoppedHere = false
+                }
             }
             // An end that went unanswered, with a read after it showing the temp rate still on, didn't end it.
             .onChange(of: model.tempBasalWriteSettled) { _, settled in
-                if settled, model.runningTempRate != nil { stoppedHere = false }
+                if settled, model.tempRateRuns { stoppedHere = false }
             }
             // A malfunction or the profile gone: the screen closes. Insulin stopping or a dropped link keeps it open,
             // with its buttons off, so what the last write said stays shown.
