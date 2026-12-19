@@ -243,6 +243,46 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         #expect(rig.pump.activeExtended != nil)
     }
 
+    /// A cancel for a request whose entry may still run but has no bolus ID cancels the bolus all now the pump
+    /// reports running, which may be that request's, never the later part; with none running it sends nothing.
+    @Test func aCancelForARequestWithNoBolusIDStopsTheReportedBolusAllNowOnly() async throws {
+        let rig = await rigInTheLaterPart()
+        let request = DoseRequest(id: "no-id", origin: .phone, shape: .now(units: 1))
+        guard case .proceed = try await rig.session.ledger.begin(request, now: rig.clock.date) else {
+            Issue.record("the request should be recorded")
+            return
+        }
+        let cancels = rig.pump.arrivals(of: CancelBolusRequest.self).count
+        #expect(await rig.session.cancelBolus(for: request.ledgerKey).result == .noBolus)
+        #expect(rig.pump.arrivals(of: CancelBolusRequest.self).count == cancels, "nothing runs but the later part")
+
+        rig.pump.startBolus(id: 4242, milliunits: 3000)
+        let cancel = await rig.session.cancelBolus(for: request.ledgerKey)
+        #expect(cancel.result == .cancelled && cancel.bolusId == 4242)
+        #expect(rig.pump.activeBolus == nil && rig.pump.activeExtended != nil)
+    }
+
+    /// With the ledger unreadable no request's bolus ID can be known: a cancel for one cancels the bolus all now
+    /// the pump reports running, never the later part, and with none running sends nothing.
+    @Test func withTheLedgerUnreadableACancelForARequestStopsTheReportedBolusAllNowOnly() async throws {
+        let store = MemoryLedgerStore()
+        store.corrupt = true
+        let rig = Rig(model: .mobi, ledgerStore: store, configure: { $0.unsupportedReads = [] })
+        await rig.startHeld()
+        #expect(await rig.session.ledger.block == .ledgerUnreadable)
+        rig.pump.startExtended(id: 4100, milliunits: 2000, seconds: 3600)
+        let key = RemoteBolusLedger.Key(peerId: "liveActivity", requestId: "before-the-relaunch")
+        let cancels = rig.pump.arrivals(of: CancelBolusRequest.self).count
+        #expect(await rig.session.cancelBolus(for: key).result == .stoppedBeforeStart)
+        #expect(rig.pump.arrivals(of: CancelBolusRequest.self).count == cancels)
+        #expect(rig.pump.activeExtended != nil)
+
+        rig.pump.startBolus(id: 4101, milliunits: 3000)
+        let cancel = await rig.session.cancelBolus(for: key)
+        #expect(cancel.result == .cancelled && cancel.bolusId == 4101)
+        #expect(rig.pump.activeBolus == nil && rig.pump.activeExtended != nil)
+    }
+
     /// A link drop with both running: each is unknown, and each is settled from the pump's records once it
     /// ends, the extended one with the now part's recorded amount.
     @Test func aDropWithBothRunningSettlesEachFromThePumpsRecords() async throws {

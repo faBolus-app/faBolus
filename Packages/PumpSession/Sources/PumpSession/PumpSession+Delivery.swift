@@ -643,12 +643,19 @@ extension PumpSession {
     /// by that ID too. A request that hasn't reached the session yet (a remote's hand-off still on its way) is
     /// stopped when it arrives. Anything else answers `.noBolus` with nothing sent: a cancel for a request that
     /// ended never stops the other bolus going beside it (an extended bolus's later part).
+    ///
+    /// When the request's bolus ID can't be known (the ledger can't be read, or its entry may still run with no
+    /// ID) its bolus may still be going in, and a lost cancel is the worse outcome: the bolus all now the pump
+    /// reports running is cancelled (`cancelReportedBolusAllNow`), never an extended bolus's later part.
     public func cancelBolus(for key: RemoteBolusLedger.Key) async -> (result: CancelResult, bolusId: Int?) {
         if let going = await cancelGoing(key) { return going }
         let entry = await ledger.ledger.entry(key)
         // The delivery may have claimed the session, or moved on, while the ledger was read.
         if let going = await cancelGoing(key) { return going }
         guard let entry else {
+            if await ledger.block == .ledgerUnreadable, let reported = await cancelReportedBolusAllNow() {
+                return reported
+            }
             if !cancelledBeforeDelivery.contains(key) {
                 cancelledBeforeDelivery.append(key)
                 if cancelledBeforeDelivery.count > Self.maxCancelledBeforeDelivery {
@@ -657,8 +664,29 @@ extension PumpSession {
             }
             return (.stoppedBeforeStart, nil)
         }
-        guard entry.mayStillRun(now: clock()), let bolusId = entry.bolusId else { return (.noBolus, nil) }
+        guard entry.mayStillRun(now: clock()) else { return (.noBolus, nil) }
+        guard let bolusId = entry.bolusId else { return await cancelReportedBolusAllNow() ?? (.noBolus, nil) }
         return await cancelBolus(onlyIf: bolusId)
+    }
+
+    /// Cancels the bolus the pump's bolus status reports running, for a request whose own bolus ID can't be
+    /// known. That status never names an extended bolus's later part, and a bolus the session knows as extended
+    /// (its now part) is left too. `nil` when the pump answered that none of that runs: the caller answers then.
+    private func cancelReportedBolusAllNow() async -> (result: CancelResult, bolusId: Int?)? {
+        guard state.link.isConnected else { return (.notConnected, nil) }
+        guard case .reply(let reply) = await exchange(CurrentBolusStatusRequest(), priority: .cancel),
+            let status = reply.message as? CurrentBolusStatusResponse
+        else { return (.unconfirmed, nil) }
+        guard status.isActive else { return nil }
+        var extended = Set(
+            await ledger.ledger.allEntries.compactMap { entry -> Int? in
+                guard case .extended = entry.request.shape else { return nil }
+                return entry.bolusId
+            })
+        if let later = trackedLater?.bolusId { extended.insert(later) }
+        if let now = tracked, now.extended != nil { extended.insert(now.bolusId) }
+        guard !extended.contains(status.bolusId) else { return nil }
+        return await cancelBolus(onlyIf: status.bolusId)
     }
 
     /// `cancelBolus(for:)` for a request this session is delivering or following; `nil` when it is neither.

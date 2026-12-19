@@ -129,8 +129,8 @@ actor FakeServices: RemoteHostServices {
     var keyedResults: [CancelResult] = []
     func set(keyedResults: [CancelResult]) { self.keyedResults = keyedResults }
     /// As the session's: a delivery still starting is stopped there; an entry that may still run is cancelled by
-    /// its bolus ID; one that can't, or has no bolus ID, sends nothing; a request not seen yet is stopped when it
-    /// comes. Never whatever runs.
+    /// its bolus ID; one that can't sends nothing, as does one with no bolus ID (the session's answer when the
+    /// pump reports no bolus all now); a request not seen yet is stopped when it comes. Never whatever runs.
     func cancelBolus(for key: RemoteBolusLedger.Key) async -> (result: CancelResult, bolusId: Int?) {
         keyedCancels.append(key.requestId)
         if !keyedResults.isEmpty { return (keyedResults.removeFirst(), nil) }
