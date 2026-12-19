@@ -99,15 +99,17 @@ extension PumpSession {
     /// (a signed request is checked against it), and reads its status: 0 is the pump taking it. It is never
     /// sent once a bolus is being prepared, started or followed when its turn comes, or once it has waited
     /// `managementWriteWait` for it: it comes back `.notSent` then.
+    ///
+    /// - Parameter notDuringBolus: false only for a write meant to act on a running bolus (stopping insulin).
     func signedWrite(
-        _ request: any TandemMessages.Message, deadline: TimeInterval? = nil,
+        _ request: any TandemMessages.Message, deadline: TimeInterval? = nil, notDuringBolus: Bool = true,
         status: (any TandemMessages.Message) -> Int?
     ) async -> PumpWriteOutcome {
         _ = await exchange(TimeSinceResetRequest(), priority: .user, deadline: deadline)
         return Self.writeOutcome(
             await exchange(
-                request, allowing: request.operationRisk, priority: .user, deadline: deadline, notDuringBolus: true,
-                longestWait: Self.managementWriteWait),
+                request, allowing: request.operationRisk, priority: .user, deadline: deadline,
+                notDuringBolus: notDuringBolus, longestWait: Self.managementWriteWait),
             status: status)
     }
 

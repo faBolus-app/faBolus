@@ -135,6 +135,9 @@ public final class AppModel {
     public internal(set) var findMyPumpResult: PumpWriteOutcome?
     /// A Dexcom write to the pump is waiting for its answer: the Dexcom buttons are off, wherever they are shown.
     public internal(set) var dexcomWriteUnderWay = false
+    /// A restart or cartridge step is waiting for the pump's answer: their buttons are off, wherever shown. A stop
+    /// never is.
+    public internal(set) var therapyWriteUnderWay = false
     /// When the last Dexcom write whose answer didn't come ended: the buttons stay off until the pump's sensor
     /// status is read after it.
     var dexcomUnconfirmedAt: Date?

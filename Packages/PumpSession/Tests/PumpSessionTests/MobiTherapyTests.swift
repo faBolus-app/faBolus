@@ -41,6 +41,34 @@ import Testing
         #expect(rig.pump.arrivals(of: SuspendPumpingRequest.self).map(\.cargo) == [[]])
     }
 
+    /// A second cartridge step while one waits for its answer sends nothing: two taps can't fill the cannula
+    /// twice.
+    @Test func aSecondStepWhileOneGoesSendsNothing() async {
+        let rig = await heldRig {
+            $0.suspended = true
+            $0.answers[MessageKey(FillCannulaRequest.self)] = .late(seconds: 5)
+        }
+        let session = rig.session
+        let first = Task { await session.fillCannula(units: 0.3) }
+        await rig.run(for: 2)
+        #expect(await rig.run(upTo: 10) { await session.fillCannula(units: 0.3) } == .notSent)
+        // The safety stop is never held back by a step waiting for its answer.
+        #expect(await rig.run(upTo: 20) { await session.suspendInsulin() } == .accepted)
+        await rig.run(for: 10)
+        #expect(await rig.value(of: first) == .accepted)
+        #expect(rig.pump.arrivals(of: FillCannulaRequest.self).count == 1)
+    }
+
+    /// Where a cartridge change left part way stands, read from the pump.
+    @Test func theLoadProcedureIsReadFromThePump() async {
+        let rig = await heldRig { $0.suspended = true }
+        let session = rig.session
+        #expect(await rig.run(upTo: 10) { await session.readLoadProcedure() } == LoadProcedure.none)
+        #expect(await rig.run(upTo: 30) { await session.startCartridgeChange() } == .accepted)
+        #expect(await rig.run(upTo: 10) { await session.readLoadProcedure() } == .changingCartridge)
+        #expect(await rig.run(upTo: 10) { await session.readInsulinStopped() } == true)
+    }
+
     /// Refused before anything is sent, as Tandem's Mobi app refuses it: no cartridge, then no filled tubing.
     @Test func aResumeIsRefusedWithoutACartridgeOrFilledTubing() async {
         let rig = await heldRig {

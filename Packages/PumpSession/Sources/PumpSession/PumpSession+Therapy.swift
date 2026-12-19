@@ -32,19 +32,46 @@ extension PumpSession {
         return await freshPumpStatus()?.isDeliveringTherapy
     }
 
+    /// Whether insulin is stopped, read fresh (CurrentBasalStatus); nil when it doesn't answer.
+    public func readInsulinStopped() async -> Bool? {
+        guard manages(.suspendResume) else { return nil }
+        let asked = clock()
+        guard case .reply = await exchange(CurrentBasalStatusRequest(), priority: .user),
+            let read = state.basalDeliveryState, read.receivedAt >= asked
+        else { return nil }
+        return read.value.isSuspended
+    }
+
+    /// Where the pump is in a cartridge procedure, read fresh (LoadStatus), as Tandem's Mobi app reads it to carry
+    /// on a procedure left part way: nil when it doesn't answer.
+    public func readLoadProcedure() async -> LoadProcedure? {
+        guard manages(.cartridgeChange),
+            case .reply(let reply) = await exchange(LoadStatusRequest(), priority: .user),
+            let load = reply.message as? LoadStatusResponse, load.cargo.count >= LoadStatusResponse.props.size
+        else { return nil }
+        return LoadProcedure(loadState: load.loadStateId, primeStatus: load.primeStatusId)
+    }
+
     /// Stops all insulin delivery (SuspendPumping), as Tandem's Mobi app's Stop Insulin does, then reads the
-    /// basal and pump status, as it does.
+    /// basal and pump status, as it does. It goes during a bolus too: stopping insulin is how one is stopped.
+    /// It is the safety stop, so another therapy write waiting for its answer never holds it back; only a stop
+    /// already under way does.
     public func suspendInsulin() async -> PumpWriteOutcome {
         guard manages(.suspendResume) else { return .notSent }
-        let outcome = await signedWrite(SuspendPumpingRequest()) { ($0 as? SuspendPumpingResponse)?.status }
-        readTherapyState()
+        let outcome = await oneAtATime(.suspend) {
+            await signedWrite(SuspendPumpingRequest(), notDuringBolus: false) {
+                ($0 as? SuspendPumpingResponse)?.status
+            }
+        }
+        if outcome != .notSent { readTherapyState() }
         return outcome
     }
 
     /// Resumes insulin (ResumePumping), refused first as Tandem's Mobi app refuses it: no cartridge, or its
     /// tubing not filled, from a fresh read of the pump's status.
     public func resumeInsulin() async -> ResumeOutcome {
-        guard manages(.suspendResume) else { return .sent(.notSent) }
+        guard manages(.suspendResume), writesUnderWay.insert(.therapy).inserted else { return .sent(.notSent) }
+        defer { writesUnderWay.remove(.therapy) }
         // Without the pump's status nothing is sent: the refusals can't be judged.
         guard let status = await freshPumpStatus() else { return .sent(.notSent) }
         if !status.isCartridgeInstalled { return .refused(.cartridgeNotInstalled) }
@@ -60,7 +87,8 @@ extension PumpSession {
     /// (op 238) unless the fill is already paused, then SuspendPumping, then the change. A read that doesn't
     /// come back sends nothing, and a write the pump doesn't take stops the sequence there.
     public func startCartridgeChange() async -> PumpWriteOutcome {
-        guard manages(.cartridgeChange) else { return .notSent }
+        guard manages(.cartridgeChange), writesUnderWay.insert(.therapy).inserted else { return .notSent }
+        defer { writesUnderWay.remove(.therapy) }
         guard case .reply(let reply) = await exchange(LoadStatusRequest(), priority: .user),
             let load = reply.message as? LoadStatusResponse, load.cargo.count >= LoadStatusResponse.props.size
         else { return .notSent }
@@ -80,7 +108,7 @@ extension PumpSession {
                 return stopped
             }
         }
-        return await cartridgeStep(EnterChangeCartridgeModeRequest(), needsCartridge: false) {
+        return await cartridgeStep(EnterChangeCartridgeModeRequest(), needsCartridge: false, claimed: true) {
             ($0 as? EnterChangeCartridgeModeResponse)?.status
         }
     }
@@ -117,10 +145,14 @@ extension PumpSession {
     }
 
     /// A cartridge step: never while therapy delivers (a fresh status read; one that doesn't come back sends
-    /// nothing), and a fill only once a cartridge change has completed.
+    /// nothing), and a fill only once a cartridge change has completed. One therapy write at a time, so a second
+    /// tap can't send a step, a cannula fill above all, twice; `claimed` when the caller already holds the turn.
     private func cartridgeStep(
-        _ request: any TandemMessages.Message, needsCartridge: Bool, status: (any TandemMessages.Message) -> Int?
+        _ request: any TandemMessages.Message, needsCartridge: Bool, claimed: Bool = false,
+        status: (any TandemMessages.Message) -> Int?
     ) async -> PumpWriteOutcome {
+        guard claimed || writesUnderWay.insert(.therapy).inserted else { return .notSent }
+        defer { if !claimed { writesUnderWay.remove(.therapy) } }
         guard manages(.cartridgeChange), let pump = await freshPumpStatus(), !pump.isDeliveringTherapy,
             !needsCartridge || pump.isCartridgeChangeCompleted
         else { return .notSent }

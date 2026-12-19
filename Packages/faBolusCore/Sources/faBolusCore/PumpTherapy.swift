@@ -106,6 +106,21 @@ public enum PumpTherapyCopy {
     public static let mayFillCannula = "Tubing primed. Next, prime the cannula or restart insulin."
     public static let cannulaFilledResume = "Cannula primed. You can restart insulin now."
     public static let stepFailed = "That didn't work. Try again."
+    /// A stop, restart or step whose answer didn't come: it may have been done.
+    public static let unconfirmed =
+        "The pump's answer didn't arrive, so it isn't known yet whether it did this. Check the pump's state before "
+        + "doing it again."
+    public static let checkPump = "Check the pump"
+    public static let stepNotKnown =
+        "The pump didn't say where it is. If you aren't sure the step was done, don't repeat it: open this again "
+        + "later to carry on from where the pump is."
+    public static let cannulaNotKnown =
+        "It isn't known whether the cannula primed. Don't prime it again unless you're sure it didn't."
+    public static let insulinNotRead = "Insulin delivery hasn't been read recently."
+    public static let leaveTitle = "Leave this step?"
+    public static let leaveBody =
+        "The pump stays where this leaves it, with insulin stopped. Open this again to carry on from there."
+    public static let leave = "Leave"
 }
 
 /// The two pump alerts Tandem's Mobi app answers with a modal during a tubing fill, each acknowledged by its OK:
@@ -146,6 +161,28 @@ public enum FillAlert: Sendable, Hashable, CaseIterable {
             return "The pump paused priming so you can look for insulin at the end of the tubing.\n\nIt may pause "
                 + "again before insulin appears."
         case .incompleteTubing: return "Priming the tubing was started but not finished."
+        }
+    }
+}
+
+/// Where a pump is in a cartridge procedure, from its LoadStatus: the load state, and for a tubing fill the fill's
+/// status. Tandem's Mobi app carries a procedure left part way on from here: a change under way at swapping the
+/// cartridge, a loaded cartridge at attaching the tubing, a tubing fill at its button (let go: "is insulin
+/// dripping?"). Its other states start the procedure from the beginning.
+public enum LoadProcedure: Sendable, Hashable {
+    case changingCartridge
+    case cartridgeLoaded
+    case fillingTubing(stopped: Bool)
+    case none
+
+    /// From LoadStatus's load state (0 change cartridge, 1 load cartridge, 2 prime tubing, in Tandem's Mobi app's
+    /// numbering) and fill status (0 stopped).
+    public init(loadState: Int, primeStatus: Int) {
+        switch loadState {
+        case 0: self = .changingCartridge
+        case 1: self = .cartridgeLoaded
+        case 2: self = .fillingTubing(stopped: primeStatus == 0)
+        default: self = .none
         }
     }
 }

@@ -994,7 +994,7 @@ more.
 - **Verify:** Mobi bench with a G6 and a G7: set the transmitter ID, start with and without a code, pair a G7
   with a right and a wrong code, stop a session. Whether a stop or start changes Control-IQ's mode is not traced.
 
-## 70. Stopping and resuming insulin and loading a cartridge on a Mobi
+## 71. Stopping and resuming insulin and loading a cartridge on a Mobi
 
 - **The guess:** a Mobi takes SuspendPumping (op 156) and ResumePumping (op 154), and the cartridge procedure as
   Tandem's Mobi app sends it: ChangeCartridge (op 144, TandemKit's EnterChangeCartridgeMode), LoadCartridge (146,
@@ -1015,7 +1015,15 @@ more.
   modals with the meaning of Tandem's: one for alert 49 (the prime-limit pause) and one for alert 14 (an
   incomplete tubing fill), each acknowledged by its OK as an ordinary alert dismissal (kind 1, the alert's id), as
   Tandem's app sends it; Tandem's own 180 s incomplete timers aren't built. Nothing records these writes beyond
-  the pump's own history: faBolus's durable ledger is for boluses.
+  the pump's own history: faBolus's durable ledger is for boluses. A procedure left part way (a cancel, a drop, a
+  relaunch) carries on from where LoadStatus says the pump is, as Tandem's app maps it when its load flow opens:
+  load state 0 (change cartridge) at swapping the cartridge, 1 (load cartridge) at attaching the tubing, 2 (prime
+  tubing) at the fill's button, or "is insulin dripping?" when the fill status is 0 (stopped); Tandem's app keeps
+  its own saved step for the other states, which faBolus doesn't, so those start from the beginning. That the pump
+  reports none of 0 to 2 when no procedure is under way is taken from that mapping, not from a capture. A cancel
+  sends no exit (what Tandem's app sends on leaving wasn't traced): faBolus says the pump stays where it is. A step whose
+  answer doesn't come is never offered again: the pump's stream messages or its LoadStatus say where it is, and a
+  cannula fill, which neither tells apart, is only finished.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+Therapy.swift`; `PumpTherapy.swift` in
   faBolusCore; `LoadCartridgeView` and `InsulinSection`.
 - **Risk:** a Mobi that refuses a step answers status 1 or op-77, and faBolus says the step didn't take. Stream
@@ -1027,7 +1035,8 @@ more.
   other writes: while a bolus's own steps hold the link, it goes once they are answered (a cancel goes first).
 - **Verify:** Mobi bench (saline): stop and resume; change a cartridge, fill the tubing and a 0.3 U cannula,
   watching each stream message; a resume with no cartridge; a cartridge change while a tubing fill is under way
-  (op 238 and its reply); hold the button until the prime-limit pause and acknowledge it.
+  (op 238 and its reply); hold the button until the prime-limit pause and acknowledge it; LoadStatus with no
+  procedure under way, and after leaving each step part way.
 
 ## 78. A history page read while a bolus is followed, before the pump has answered one
 

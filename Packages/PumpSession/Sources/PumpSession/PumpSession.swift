@@ -147,7 +147,7 @@ public actor PumpSession {
 
     /// The management writes that go one at a time: a second press while one is under way sends nothing.
     enum ManagementWrite: Hashable {
-        case findMyPump, unpair, cgm
+        case findMyPump, unpair, cgm, therapy, suspend
     }
 
     // MARK: Dependencies
