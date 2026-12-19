@@ -525,6 +525,15 @@ import faBolusCore
         #expect(r.pump.activeExtended != nil, "a copy of the first tap stops nothing more")
         #expect(r.panel.screen != tap.screen)
         #expect(r.pump.arrivals(of: CancelBolusRequest.self).count <= cancels + 1, "at most its own bolus again")
+        // The stopped bolus is settled while the later part runs, though the pump's log hasn't been read on this
+        // pairing yet: its card doesn't stay on "Delivering…", and can be closed.
+        guard case .result(let shown) = r.view else {
+            Issue.record("expected the stopped bolus's result, got \(r.view)")
+            return
+        }
+        #expect(shown.button == .done, "settled: \(shown.headline)")
+        await r.tap(.close)
+        #expect(r.view == .idle(.cancel), "the card offers Cancel for the later part")
         await r.model.shutdown()
     }
 

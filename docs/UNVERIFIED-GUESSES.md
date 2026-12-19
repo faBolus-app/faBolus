@@ -886,3 +886,20 @@ more.
   the watch keeps its Cancel all the same, as long as the status names the bolus going.
 - **Verify:** Mobi bench C6, with guess 59: note ExtendedBolusStatus's start and the last-bolus record's times for
   an extended bolus, and compare them with the watch's time left.
+
+## 78. A history page read while a bolus is followed, before the pump has answered one
+
+- **The guess:** every pump faBolus pairs with answers HistoryLogRequest, so a search settling a bolus may send
+  it while another bolus is followed even before this pump has answered one. It is the request Tandem's Mobi app
+  and t:connect send for the log. faBolus otherwise holds back any request a pump hasn't answered while a bolus is
+  followed, because an op-77 to one can drop the link; a sync's pages still are.
+- **Where:** `PumpSession.isSettlingSearchPage` and `nextJobIndex` in
+  `Packages/PumpSession/Sources/PumpSession/PumpSession.swift`; `historyPagesHeld` in `PumpSession+History.swift`.
+- **Risk:** **dose path (settling).** A pump that can't page its log answers op-77 and may drop the link while
+  an extended bolus's later part is followed. The followed boluses are then unknown, blocking new boluses until
+  the pump's records settle them on the next connection, or the user clears them after a fresh read. A pump that
+  stays silent on it holds a cancel queued behind it (one of the later part, say) for up to 5 s, the request's
+  shortened deadline. A page request this pump's class is suspected of rejecting isn't sent then.
+- **Verify:** on a fresh pairing of each model, before any history sync, start an extended bolus, give a bolus
+  all now during its later part and cancel it: the search's page request is answered and the bolus is settled
+  stopped, with the link held.

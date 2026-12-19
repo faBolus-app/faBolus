@@ -100,6 +100,11 @@ public actor PumpSession {
         /// is on the wire at a time, so a cancel queued behind a request the pump doesn't answer waits up to
         /// this long.
         public var requestDeadline: TimeInterval = 60
+        /// How long a search's history page request this pump hasn't answered before has, when it goes while a
+        /// bolus is followed (`isSettlingSearchPage`): a pump that stays silent on it holds a cancel queued behind
+        /// it no longer than this, not a whole `requestDeadline`. A pump acknowledges a page request at once and
+        /// streams the records after, so this is a few times the time to an answer.
+        public var searchPageDeadlineWhileFollowing: TimeInterval = 5
         /// The models the session connects to and delivers to. The app keeps `.thisBuild`; a test that drives
         /// a pump this build doesn't take widens it, together with the link's `supportedModels`.
         public var support: PumpSupport = .thisBuild
@@ -244,6 +249,9 @@ public actor PumpSession {
     /// Whether the last page asked for was lost to a link drop: its failed request can reach the sync before
     /// the session hears of the drop, and the sync then pauses rather than calling it an error.
     var pageLostToADrop = false
+    /// Whether the last page a sync asked for was withdrawn (`withdrawHeldSyncPage`): the sync then pauses, even if
+    /// the bolus followed has ended by the time it sees the page missing.
+    var pageWithdrawn = false
     public internal(set) var historySync: HistorySyncState = .idle(lastSynced: nil)
     public internal(set) var historyEvents: [HistoryEvent] = []
     var reconcileAttempts = 0
@@ -516,14 +524,15 @@ public actor PumpSession {
 
     /// Sends `message` when its turn comes and returns how it ended. Every request goes through here, so
     /// priorities hold at each slot and a delivery's steps can't be interleaved.
+    /// - Parameter deadline: how long the pump has to answer it, when not `requestDeadline`.
     func exchange(
         _ message: any TandemMessages.Message, allowing: OperationRisk = .read, priority: Priority,
-        owner: UUID? = nil
+        owner: UUID? = nil, deadline: TimeInterval? = nil
     ) async -> RequestResult {
         await withCheckedContinuation { continuation in
             append(
-                message, allowing: allowing, priority: priority, owner: owner, deadline: config.requestDeadline,
-                continuation)
+                message, allowing: allowing, priority: priority, owner: owner,
+                deadline: deadline ?? config.requestDeadline, continuation)
         }
     }
 
@@ -621,7 +630,11 @@ public actor PumpSession {
             if job.owner == nil {
                 if !held, job.priority > .essential { return false }
                 // A cancel and a bolus's own status reads are never held back.
-                if !held || followingBolus, job.priority > .delivery, isUntested(job.message) { return false }
+                if job.priority > .delivery, isUntested(job.message),
+                    !held || (followingBolus && !Self.isSettlingSearchPage(job))
+                {
+                    return false
+                }
             }
             // A bolus's own status reads still go: holding them could make its outcome unknown.
             if cancelsUnderWay > 0, job.owner == nil, job.priority > .delivery { return false }
@@ -629,6 +642,18 @@ public actor PumpSession {
             return queue[i].owner == owner || queue[i].priority == .cancel
         }
         return eligible.min { (queue[$0].priority, queue[$0].id) < (queue[$1].priority, queue[$1].id) }
+    }
+
+    /// A history page asked for by a search settling a bolus (`searchHistory`, at `.reconcile`), which goes while
+    /// a bolus is followed even before this pump has answered one: it is the request Tandem's Mobi app and
+    /// t:connect send for the log, and held, it would leave a bolus that ended (a bolus all now cancelled during
+    /// an extended bolus's later part, whose last-bolus record doesn't settle it) in flight until the bolus
+    /// followed ends, blocking the next bolus. A sync's pages, and every other untested request, are still held,
+    /// and so is a search's page this pump's class is suspected of rejecting, which goes as a probe. One that goes
+    /// has a short deadline (`searchPageDeadlineWhileFollowing`). What it risks on a pump that can't page its log
+    /// is in docs/UNVERIFIED-GUESSES.md.
+    static func isSettlingSearchPage(_ job: Job) -> Bool {
+        job.priority == .reconcile && job.message is HistoryLogRequest
     }
 
     /// The bolus this connection's latest bolus status reported requesting or delivering. One reported on an
