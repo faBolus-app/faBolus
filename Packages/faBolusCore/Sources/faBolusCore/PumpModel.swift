@@ -145,7 +145,9 @@ public enum UnknownOutcomeRule: Sendable, Hashable {
 
 /// A pump-management action the app could own (rather than leaving it to the pump or Tandem's app).
 public enum PumpManagementAction: String, Sendable, Hashable, CaseIterable {
-    case setClock, cgmSession, cartridgeChange, suspendResume
+    /// The pump's clock follows the phone's local time, time zone changes included.
+    case setClock
+    case cgmSession, cartridgeChange, suspendResume
     /// Unpairing tells the pump to forget the phone (DisconnectPump) before faBolus forgets the pump.
     case unpairOnPump
     /// A button that makes the pump beep and vibrate so the user can find it.
@@ -327,8 +329,9 @@ public struct PumpCapabilities: Sendable, Hashable {
             pairingCodes: [.jpake6], hasReusablePairingCode: true, repairNeedsChargingPad: true,
             // No screen: its alarms repeat until acknowledged and may sound through silent mode.
             // Unpairing tells the pump, and Find My Pump shows on every Mobi, as in Tandem's Mobi app (which
-            // reads no feature bit for it).
-            controls: .phoneIsDisplay, maxAlertEscalation: .critical, managementActions: [.unpairOnPump, .findMyPump],
+            // reads no feature bit for it). Its clock follows the phone's: it has no screen to set it on.
+            controls: .phoneIsDisplay, maxAlertEscalation: .critical,
+            managementActions: [.unpairOnPump, .findMyPump, .setClock],
             readPlan: .mobi,
             // A Mobi cartridge holds 200 U (the owner's figure; no Tandem document we have states it).
             cartridgeFullScaleUnits: 200, checksRecallList: true, unknownOutcome: .pumpRecordsThenClearInApp,

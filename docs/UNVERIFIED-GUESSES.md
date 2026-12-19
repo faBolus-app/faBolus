@@ -938,6 +938,31 @@ more.
 - **Verify:** Mobi bench C6, with guess 59: note ExtendedBolusStatus's start and the last-bolus record's times for
   an extended bolus, and compare them with the watch's time left.
 
+## 69. A Mobi's clock follows the phone's
+
+- **The guess:** ChangeTimeDate (op 214, signed) with the phone's local time in seconds since 2008-01-01 (UTC
+  plus the phone's zone offset, as Tandem's Mobi app's "Set to Now" builds it) sets a Mobi's clock, and its
+  one-byte reply is 0 when it does (a capture of Tandem's app: status 0, the reply's trailer time the new
+  clock). faBolus does it on its own whenever the pump's clock is a minute or more off the phone's local time,
+  time zone and daylight-saving changes included (the owner's decision; Tandem's app sets it only when the user
+  saves it, and a Mobi observes no daylight saving). It waits while a bolus goes or is being prepared, an
+  extended bolus's later part included (Tandem's app doesn't check for a bolus), and while the ledger blocks a
+  bolus (one in flight, or an unknown outcome not cleared in the app); it syncs the
+  pump's log first and goes only if that sync finished, so no record from before the change is dated by the
+  clock after it; it reads the clock again just before and just
+  after, and announces and logs what moved. A write whose outcome is unknown makes the session read the clock
+  before anything signed. The phone's read-only switch stops it. The 1-minute threshold is faBolus's own
+  (Tandem's app warns at 10 minutes).
+- **Where:** `followPhoneTime` and `clockTick` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Clock.swift`;
+  `runQueue` in `PumpSession.swift`; `PumpClockChange` in `Packages/faBolusCore/Sources/faBolusCore/PumpManagement.swift`.
+- **Risk:** a Mobi that refuses it answers op-77 or status 1, and faBolus tries again after 5 minutes. One that
+  takes it while TandemKit's link doesn't follow would make signed replies read as stale until the clock is read
+  again. A record the pump wrote just before the change and that a sync didn't fetch would be dated by the new
+  clock. Trio's beta saw a daylight-saving fall-back misdate a temp rate and a clock write after shelf mode
+  inflate IOB; faBolus places pump times by a measured clock offset, not by reading them as the phone's time.
+- **Verify:** Mobi bench: the clock an hour off, set on connecting; a time zone change on the phone, followed;
+  history and IOB read before and after, with no record moved.
+
 ## 78. A history page read while a bolus is followed, before the pump has answered one
 
 - **The guess:** every pump faBolus pairs with answers HistoryLogRequest, so a search settling a bolus may send

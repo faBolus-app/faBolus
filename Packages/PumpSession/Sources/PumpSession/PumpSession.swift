@@ -105,6 +105,15 @@ public actor PumpSession {
         /// it no longer than this, not a whole `requestDeadline`. A pump acknowledges a page request at once and
         /// streams the records after, so this is a few times the time to an answer.
         public var searchPageDeadlineWhileFollowing: TimeInterval = 5
+        /// The pump's clock is set to the phone's local time once it is this far off, on a pump whose
+        /// capabilities have the app follow the phone's clock. Tandem's Mobi app compares the two to the minute.
+        public var clockTolerance: TimeInterval = 60
+        /// After a clock change held back (a bolus, an unsettled outcome, history not all held) or refused, how
+        /// long before it is tried again.
+        public var clockRetryAfter: TimeInterval = 5 * 60
+        /// The phone's time zone, for its local time: the pump's clock follows the phone's, time zone changes
+        /// included. The system's zone as it changes, the one the app's screens show times in.
+        public var timeZone: @Sendable () -> TimeZone = { TimeZone.autoupdatingCurrent }
         /// The models the session connects to and delivers to. The app keeps `.thisBuild`; a test that drives
         /// a pump this build doesn't take widens it, together with the link's `supportedModels`.
         public var support: PumpSupport = .thisBuild
@@ -281,6 +290,18 @@ public actor PumpSession {
     var preparingDose = 0
     /// The profile read: what is wanted, and the chain under way.
     var profileReading = ProfileReading()
+    /// The pump's clock is being set to the phone's (`followPhoneTime`).
+    var clockChanging = false
+    /// When the clock may be tried again after a change that was held back or refused.
+    var clockRetryNotBefore: Uptime?
+    /// A clock write the pump may have taken, until the clock is read again: it is read before anything signed
+    /// goes, or every later signed reply, a bolus's included, would read as stale against the clock the link
+    /// expects, and before any history is placed.
+    var pumpClockUnsure = false
+    /// The last clock read made for an unsure clock didn't come back (`runQueue`).
+    var clockReadMissed = false
+    /// What the app's settings allow the session to write on its own (the pump's clock); nil until told.
+    var managementAccess: AccessPolicy.AccessContext?
     var nextReconcileAt: Uptime?
     var nextLedgerSaveAt: Uptime?
     var savingLedger = false
@@ -607,7 +628,21 @@ public actor PumpSession {
     private func runQueue() {
         withdrawHeldWrites()
         guard !sending, let index = nextJobIndex() else { return }
-        let job = queue.remove(at: index)
+        var job = queue[index]
+        // After a clock write whose outcome is unknown, the clock is read first, with the job's own priority and
+        // owner so a delivery holding the link takes it; the job waits its turn behind it. A read that doesn't
+        // come back lets the next signed job go (a cancel mustn't wait behind read after read); the one after it
+        // tries the read again.
+        let readClockFirst = pumpClockUnsure && job.message.props.signed && !clockReadMissed
+        if pumpClockUnsure, job.message.props.signed, clockReadMissed { clockReadMissed = false }
+        if readClockFirst {
+            job = Job(
+                id: nextJobID, message: TimeSinceResetRequest(), allowing: .read, priority: job.priority,
+                owner: job.owner, deadline: config.requestDeadline, continuation: nil)
+            nextJobID += 1
+        } else {
+            queue.remove(at: index)
+        }
         sending = true
         if job.message is HistoryLogRequest { pageRequestSent() }
         let connection = connection
@@ -620,6 +655,15 @@ public actor PumpSession {
     private func finished(_ job: Job, _ linkResult: RequestResult) {
         sending = false
         let result = Self.authenticated(linkResult)
+        if pumpClockUnsure, job.message is TimeSinceResetRequest {
+            if case .reply = result {} else { clockReadMissed = true }
+        }
+        // A clock write the pump may have taken, its answer lost or accepted, leaves the clock unsure in this
+        // same step, before the next job goes: a signed job sent now would otherwise go without the clock read
+        // first, and a reply placed now would use the clock as it was before the change.
+        if job.message is ChangeTimeDateRequest, !Self.clockWriteRefused(result) {
+            if case .notSent = result {} else { markClockUnsure() }
+        }
         if case .reply(let reply) = result {
             unanswered[MessageKey(job.message)] = nil
             applyReply(reply.message)
@@ -750,7 +794,11 @@ public actor PumpSession {
     func applyReply(_ message: any TandemMessages.Message) {
         followPhoneClock()
         let now = clock()
-        if let time = message as? TimeSinceResetResponse { pumpClock = (time.currentTime, uptime()) }
+        if let time = message as? TimeSinceResetResponse {
+            pumpClock = (time.currentTime, uptime())
+            pumpClockUnsure = false
+            clockReadMissed = false
+        }
         if let status = message as? CurrentBolusStatusResponse {
             let before = activeBolusSeen?.bolusId
             activeBolusSeen = status.isActive && status.bolusId > 0 ? (status.bolusId, uptime()) : nil
@@ -983,6 +1031,8 @@ public actor PumpSession {
                 PumpAPIVersion(major: api.major, minor: api.minor), measuredAt: now, receivedAt: now)
         }
         pumpClock = await handshakeClock()
+        // The link read the clock as it connected: a clock write's unknown outcome is behind it.
+        if pumpClock != nil { pumpClockUnsure = false }
         // The hold window is the identified model's, not the configuration's t:slim default.
         holdWindow = await connection.state.holdWindow
         emit(.identified(state.model))

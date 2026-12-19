@@ -542,7 +542,7 @@ import faBolusCore
     // MARK: - A Mobi, under the mock's test-only support
 
     /// The scripted Mobi's clock 3 minutes behind the phone's local time (the fixture's Los Angeles, in winter),
-    /// in its seconds since 2008.
+    /// in its seconds since 2008. faBolus sets it to the phone's as the link settles, so the card shows it in step.
     static let mobiClock = UInt32(SnapshotFixture.origin.timeIntervalSince1970 - 8 * 3600 - 1_199_145_600 - 180)
 
     /// The dashboard of a pump with no screen: its card shows everything the pump would, a temp rate with its

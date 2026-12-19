@@ -199,7 +199,9 @@ extension PumpSession {
         guard state.link.isConnected, identity != nil, identityTrusted else { return }
         setHistorySync(.syncing)
         guard var status = await readHistoryStatus()?.status else { return }
-        if anchor == nil { _ = await exchange(TimeSinceResetRequest(), priority: .history) }
+        // No record is placed against a clock that a write may have moved, or one never read.
+        if anchor == nil || pumpClockUnsure { _ = await exchange(TimeSinceResetRequest(), priority: .history) }
+        guard anchor != nil, !pumpClockUnsure else { return historyReadFailed(lostToADrop: false) }
         // What this sync has asked for, held or not: a record the pump didn't send, or one dated in the
         // future, is asked for again by the next sync, not over and over by this one.
         var asked = record.coverage
@@ -402,7 +404,7 @@ extension PumpSession {
         await historySink?.clearEvents()
     }
 
-    private func addEvents(_ events: [HistoryEvent]) {
+    func addEvents(_ events: [HistoryEvent]) {
         guard !events.isEmpty else { return }
         let held = Set(historyEvents.map(\.id))
         historyEvents = (historyEvents + events.filter { !held.contains($0.id) }).sorted(by: HistoryEvent.newestFirst)

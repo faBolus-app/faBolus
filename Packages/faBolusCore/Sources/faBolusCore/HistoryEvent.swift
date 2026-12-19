@@ -13,6 +13,8 @@ public struct HistoryEvent: Identifiable, Sendable, Equatable {
         /// speculates why: the record carries no reason. Rendered amber (informational, not an alarm),
         /// distinct from `.alarm`.
         case couldNotDeliver
+        /// faBolus set the pump's clock to the phone's.
+        case clock
         case other
 
         /// SF Symbol for the row icon.
@@ -32,6 +34,7 @@ public struct HistoryEvent: Identifiable, Sendable, Equatable {
             case .autoCorrection: return "bolt.circle.fill"
             // Non-filled + amber (never red, never the alarm glyph) — informational, not an alarm.
             case .couldNotDeliver: return "exclamationmark.triangle"
+            case .clock: return "clock.arrow.circlepath"
             case .other: return "circle.fill"
             }
         }
