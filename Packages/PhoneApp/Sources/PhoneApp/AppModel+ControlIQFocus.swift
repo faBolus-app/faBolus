@@ -33,10 +33,14 @@ extension AppModel {
             waiting = nil
         }
         let scheduleOn = (sleepScheduleSlots ?? []).contains { $0.enabled && $0.days & SleepSchedules.everyDay != 0 }
+        // By the pump's own clock, read recently; unknown counts as not running, and the stop goes as before.
+        let slots = sleepScheduleSlots ?? []
+        let scheduleRunsNow =
+            pumpDisplay(now: now).pumpMinuteOfWeek.map { SleepSchedules.runs(slots, atMinuteOfWeek: $0) } ?? false
         return ControlIQFocusPlanner.Conditions(
             offered: offersControlIQActivities, enabled: settings.controlIQFollowsFocus,
             activity: pump.controlIQ?.value.activity, readAt: pump.controlIQ?.receivedAt, waiting: waiting,
-            focusKnown: focusFilterKnown, scheduleOn: scheduleOn)
+            focusKnown: focusFilterKnown, scheduleOn: scheduleOn, scheduleRunsNow: scheduleRunsNow)
     }
 
     /// The activity the Focus filter asks for now, if any, for the Actions tab. Read when the planner changes, which

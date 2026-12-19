@@ -1151,7 +1151,9 @@ more.
 - **A schedule ending it:** whether the pump ends a Sleep faBolus started when one of its sleep schedules reaches
   its end time isn't known. The started notice says it may when a schedule is on. If the pump reports Sleep off
   after that, faBolus counts it as ended elsewhere: it doesn't start it again, and doesn't send a stop when the
-  Focus ends.
+  Focus ends. A Focus ending while one of the pump's schedules runs, by the pump's own clock read recently, sends
+  no stop either: the Sleep is left to the schedule and logged so. Whether the pump would start Sleep again for
+  the rest of that night after a stop isn't known. Without a recent read of the pump's clock, the stop goes.
 - **One activity ending the other:** a Focus asking for both is refused: nothing is sent, and a notice and a
   logbook entry say why. Moving from a Focus that started Exercise to one that asks for Sleep stops Exercise
   first, then starts Sleep, so whether starting one ends the other (section 73) doesn't matter here.

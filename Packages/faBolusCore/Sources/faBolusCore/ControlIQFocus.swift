@@ -69,10 +69,13 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         public var focusKnown: Bool
         /// A sleep schedule is on: it may end a Sleep faBolus started.
         public var scheduleOn: Bool
+        /// One of the pump's sleep schedules runs now by its own clock, so Sleep is the pump's to keep: false
+        /// when that isn't known.
+        public var scheduleRunsNow: Bool
 
         public init(
             offered: Bool, enabled: Bool, activity: ControlIQActivity?, readAt: Date?, waiting: Waiting?,
-            focusKnown: Bool, scheduleOn: Bool = false
+            focusKnown: Bool, scheduleOn: Bool = false, scheduleRunsNow: Bool = false
         ) {
             self.offered = offered
             self.enabled = enabled
@@ -81,6 +84,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             self.waiting = waiting
             self.focusKnown = focusKnown
             self.scheduleOn = scheduleOn
+            self.scheduleRunsNow = scheduleRunsNow
         }
     }
 
@@ -116,6 +120,9 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             case notConfirmed
             /// The Focus asks for both, so neither was started.
             case bothAsked
+            /// The Focus ended while one of the pump's sleep schedules runs: Sleep is left on for it, and is no
+            /// longer faBolus's.
+            case leftForSchedule
         }
 
         /// What the Focus asked for didn't happen, or won't: the only reports that post a notice. Everything else
@@ -123,7 +130,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         public var isFailure: Bool {
             switch kind {
             case .refused, .notConfirmed, .dropped, .bothAsked: return true
-            case .started, .stopped, .alreadyOn, .alreadyOff, .waiting: return false
+            case .started, .stopped, .alreadyOn, .alreadyOff, .waiting, .leftForSchedule: return false
             }
         }
 
@@ -316,6 +323,19 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
                 reconcile(each, activity: activity, fresh: fresh, scheduleOn: conditions.scheduleOn, into: &reports)
             }
         }
+        // A Sleep stop still due while one of the pump's own schedules runs would end the night the schedule
+        // keeps, so it is dropped and the Sleep left to the schedule. Whatever started it, the schedule wants it.
+        if conditions.scheduleRunsNow, track(.sleep).wish == false, !track(.sleep).sending {
+            modify(.sleep) {
+                $0.wish = nil
+                $0.sends = 0
+                $0.awaitingRead = false
+                $0.toldWaiting = false
+                $0.startedByFocus = false
+                $0.startOut = false
+            }
+            reports.append(Report(.sleep, on: false, kind: .leftForSchedule))
+        }
         guard conditions.offered, !isSending else { return Step(reports: reports) }
         let order =
             ControlIQSwitch.allCases.filter { track($0).wish == false }
@@ -448,6 +468,7 @@ public enum ControlIQFocusCopy {
         case .refused: return report.on ? "\(name) not started" : "\(name) not stopped"
         case .notConfirmed: return "\(name) not confirmed"
         case .bothAsked: return "Control-IQ Focus not followed"
+        case .leftForSchedule: return "\(name) left on"
         }
     }
 
@@ -476,6 +497,8 @@ public enum ControlIQFocusCopy {
         case .notConfirmed:
             let verb = report.on ? "started" : "stopped"
             return "faBolus tried twice, and the pump still doesn't report \(name) \(verb). Check Actions."
+        case .leftForSchedule:
+            return "Your Focus ended while a sleep schedule on the pump runs, so faBolus left \(name) on for it."
         case .bothAsked:
             return "Your Focus has both Control-IQ Sleep and Control-IQ Exercise turned on. The pump runs one at a "
                 + "time, so faBolus started neither. Turn one off in the Focus's faBolus filter."

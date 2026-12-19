@@ -15,11 +15,12 @@ import Testing
     /// The app's state: connected, open, the Focus known, the pump reporting `activity` as read at `readAt`.
     private func ready(
         _ activity: ControlIQActivity? = .normal, readAt: TimeInterval = 0, waiting: P.Waiting? = nil,
-        focusKnown: Bool = true, offered: Bool = true, enabled: Bool = true, scheduleOn: Bool = false
+        focusKnown: Bool = true, offered: Bool = true, enabled: Bool = true, scheduleOn: Bool = false,
+        scheduleRuns: Bool = false
     ) -> P.Conditions {
         P.Conditions(
             offered: offered, enabled: enabled, activity: activity, readAt: t0.addingTimeInterval(readAt),
-            waiting: waiting, focusKnown: focusKnown, scheduleOn: scheduleOn)
+            waiting: waiting, focusKnown: focusKnown, scheduleOn: scheduleOn, scheduleRunsNow: scheduleRuns)
     }
 
     private func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
@@ -249,6 +250,27 @@ import Testing
         #expect(p.startedByFocus(.sleep))
         let off = p.update(asks: none, conditions: ready(.sleep, readAt: 4), now: at(5))
         #expect(off.send == P.Send(.sleep, on: false))
+    }
+
+    /// The Focus ends inside a night one of the pump's schedules runs: Sleep is left on for it, said so in the
+    /// logbook, and is no longer faBolus's. A stop still waiting when such a night begins is dropped the same way.
+    @Test func aSleepTheScheduleNowRunsIsLeftOn() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = answer(&p, .init(.sleep, on: true), .accepted, .sleep, now: 2)
+        let off = p.update(asks: none, conditions: ready(.sleep, readAt: 2, scheduleRuns: true), now: at(3))
+        #expect(off.send == nil)
+        #expect(kinds(off) == [.leftForSchedule])
+        #expect(!off.reports[0].isFailure)
+        #expect(!p.startedByFocus(.sleep) && p.pending(.sleep) == nil)
+
+        var q = P()
+        _ = q.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = answer(&q, .init(.sleep, on: true), .accepted, .sleep, now: 2)
+        _ = q.update(asks: none, conditions: ready(.sleep, readAt: 2, waiting: .notConnected), now: at(3))
+        #expect(q.pending(.sleep) == false)
+        let night = q.update(asks: none, conditions: ready(.sleep, readAt: 2, scheduleRuns: true), now: at(4))
+        #expect(night.send == nil && kinds(night) == [.leftForSchedule])
     }
 
     /// While a write is out, nothing else goes and the reports don't settle it.

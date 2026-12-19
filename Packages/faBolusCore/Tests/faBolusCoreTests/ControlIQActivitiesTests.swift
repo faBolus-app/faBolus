@@ -61,6 +61,19 @@ import Testing
         #expect(!SleepSchedules.overlaps(schedule(true, 0x40, 20 * 60, 23 * 60), monday))
     }
 
+    /// Whether a schedule runs at a minute of the week: from its start up to its end, past midnight into the next
+    /// day, Sunday's night into Monday, and never while off.
+    @Test func aScheduleRunsFromItsStartUpToItsEnd() {
+        let monday = schedule(true, 0x01, 22 * 60, 7 * 60)
+        #expect(SleepSchedules.runs([monday], atMinuteOfWeek: 23 * 60))
+        #expect(SleepSchedules.runs([monday], atMinuteOfWeek: 1440 + 6 * 60))
+        #expect(!SleepSchedules.runs([monday], atMinuteOfWeek: 1440 + 7 * 60))
+        #expect(!SleepSchedules.runs([monday], atMinuteOfWeek: 21 * 60))
+        let sunday = schedule(true, 0x40, 22 * 60, 7 * 60)
+        #expect(SleepSchedules.runs([sunday], atMinuteOfWeek: 3 * 60))
+        #expect(!SleepSchedules.runs([schedule(false, 0x7F, 22 * 60, 7 * 60)], atMinuteOfWeek: 23 * 60))
+    }
+
     @Test func changesAreTheFieldsThatDiffer() {
         let read = schedule(true, 0x7F, 1320, 420)
         #expect(SleepSchedules.changes(from: read, to: read).isEmpty)

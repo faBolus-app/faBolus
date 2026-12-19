@@ -221,6 +221,19 @@ public enum SleepSchedules {
         read.enabled == asked.enabled && (!asked.enabled || read == asked)
     }
 
+    /// Whether one of `slots` that is on runs at `minute` of the week (from Monday's midnight, by the pump's own
+    /// clock): from its start up to its end, a night past midnight running into the next day and Sunday's into
+    /// Monday.
+    public static func runs(_ slots: [ControlIQSleepSchedule], atMinuteOfWeek minute: Int) -> Bool {
+        let week = 7 * 1440
+        return slots.contains { slot in
+            slot.enabled
+                && stretches(slot).contains { night in
+                    [minute, minute + week].contains { night.lowerBound <= $0 && $0 < night.upperBound }
+                }
+        }
+    }
+
     /// Each night of a schedule as minutes of the week from Monday's midnight.
     private static func stretches(_ s: ControlIQSleepSchedule) -> [ClosedRange<Int>] {
         (0..<7).filter { s.days & (1 << $0) != 0 }.map { day in
