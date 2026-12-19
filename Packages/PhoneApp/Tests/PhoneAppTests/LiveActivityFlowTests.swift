@@ -42,6 +42,8 @@ import faBolusCore
                 drawn = String(model.settings.liveActivityLayout.plotRangeHours)
             } else if case .entry(let e) = view {
                 drawn = e.position
+            } else if action == .cancelBolus, case .result(let r) = view {
+                drawn = r.request
             }
             return LiveActivityTap(screen: panel.screen, action: action, drawn: drawn)
         }
@@ -523,6 +525,25 @@ import faBolusCore
         #expect(r.pump.activeExtended != nil, "a copy of the first tap stops nothing more")
         #expect(r.panel.screen != tap.screen)
         #expect(r.pump.arrivals(of: CancelBolusRequest.self).count <= cancels + 1, "at most its own bolus again")
+        await r.model.shutdown()
+    }
+
+    /// A Cancel from a result card drawn before the app relaunched (iOS leaves the card frozen on screen) names
+    /// its own request: after that bolus has ended it stops nothing, never the later part beside it, though the
+    /// relaunched app never drew that card.
+    @Test func aCancelFromACardDrawnBeforeARelaunchLeavesTheLaterPart() async throws {
+        let r = try await besideALaterPart()
+        let tap = r.drawnTap(.cancelBolus)
+        #expect(tap.drawn != nil)
+        r.model.liveActivityFlowStorage = nil
+        #expect(r.panel.screen != tap.screen, "a new run, with screens of its own")
+        _ = await r.phone.until(r.model) { r.pump.activeBolus == nil }
+        await r.phone.run(r.model, for: 10, step: 1)
+        let cancels = r.pump.arrivals(of: CancelBolusRequest.self).count
+        await r.deliver(tap, unlocked: false)
+        await r.phone.run(r.model, for: 5)
+        #expect(r.pump.activeExtended != nil, "the tap was for the bolus that ended")
+        #expect(r.pump.arrivals(of: CancelBolusRequest.self).count == cancels)
         await r.model.shutdown()
     }
 

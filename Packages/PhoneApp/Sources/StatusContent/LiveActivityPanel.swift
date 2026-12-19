@@ -173,10 +173,13 @@ public struct LiveActivityPanel: Codable, Sendable, Hashable {
         /// The result in a few characters, for the compact view and the Mac's menu bar ("2.00 U", "Stopped"),
         /// drawn after an icon for its tone.
         public var compact: String?
+        /// The request this result is for, which its Cancel sends as the tap's `drawn`: a tap from a card drawn
+        /// before the app relaunched still names its own bolus, never whatever else runs.
+        public var request: String?
 
         public init(
             headline: String, tone: Tone, line: String? = nil, button: Button, note: String? = nil,
-            compact: String? = nil
+            compact: String? = nil, request: String? = nil
         ) {
             self.headline = headline
             self.tone = tone
@@ -184,6 +187,7 @@ public struct LiveActivityPanel: Codable, Sendable, Hashable {
             self.button = button
             self.note = note
             self.compact = compact
+            self.request = request
         }
     }
 
@@ -271,8 +275,9 @@ public enum LiveActivityAction: Codable, Sendable, Hashable {
 public struct LiveActivityTap: Codable, Sendable, Hashable {
     public var screen: String
     public var action: LiveActivityAction
-    /// For − + and the mode switch, the entry's `position`; for the chart's span, its hours. Optional so a
-    /// tap encoded before it existed still reads (and does nothing that needs it).
+    /// For − + and the mode switch, the entry's `position`; for the chart's span, its hours; for a result's
+    /// Cancel, the result's request (`LiveActivityPanel.Result.request`). Optional so a tap encoded before it
+    /// existed still reads (and does nothing that needs it).
     public var drawn: String?
 
     public init(screen: String, action: LiveActivityAction, drawn: String? = nil) {

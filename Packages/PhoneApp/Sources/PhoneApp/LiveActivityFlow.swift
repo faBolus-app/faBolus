@@ -164,7 +164,7 @@ final class LiveActivityFlow {
         }
         // Cancel stops insulin: honoured from any screen, even one out of date.
         if tap.action == .cancelBolus {
-            await cancelBolus(screen: tap.screen)
+            await cancelBolus(screen: tap.screen, request: tap.drawn)
             return
         }
         if tap.action == .cycleSpan {
@@ -607,7 +607,9 @@ final class LiveActivityFlow {
     }
 
     /// Never gated. Tried again while the pump gives no definite answer, as the watch host does.
-    private func cancelBolus(screen: String) async {
+    /// - Parameter request: the request the tapped result named (`LiveActivityTap.drawn`), for a card this run
+    ///   didn't draw: one from before a relaunch.
+    private func cancelBolus(screen: String, request: String?) async {
         // Two boluses can run only beside an extended bolus's later part; with one at a time, a cancel naming no
         // bolus stops the one the user sees going, as before.
         // Read before any wait, so a compose finishing meanwhile can't move this tap past the hand-off unseen.
@@ -621,12 +623,14 @@ final class LiveActivityFlow {
             model.publishSurfaces()
             return
         }
-        // Beside an extended bolus a tap from a bolus's result goes to that request only; the idle card's goes to
-        // whatever runs. A tap again from the last pass's screen goes where that pass ended up, except one that
-        // definitely found nothing for whatever runs: a copy of it, which mustn't stop what started since.
+        // Beside an extended bolus a tap from a bolus's result goes to that request only, by the screen this run
+        // drew or the request the card names; the idle card's goes to whatever runs. A tap again from the last
+        // pass's screen goes where that pass ended up, except one that definitely found nothing for whatever runs:
+        // a copy of it, which mustn't stop what started since.
         var ask = CancelAsk.whateverRuns
         if beside {
-            if let key = screenRequests[screen] {
+            let named = request.map { RemoteBolusLedger.Key(peerId: Self.peerId, requestId: $0) }
+            if let key = screenRequests[screen] ?? named {
                 ask = .request(key)
             } else if let last = lastPass, last.screen == screen {
                 if last.ask == .whateverRuns, last.definite { return }
@@ -873,11 +877,13 @@ final class LiveActivityFlow {
             }
         let cancelButton: LiveActivityPanel.Result.Button = cancelButtonHeld ? .cancelling : .cancel
         let units = r.units.map { formatUnits($0) } ?? ""
+        let request = (r.key ?? sendingKey)?.requestId
         switch r.stage {
         case .sending:
             return .init(
                 headline: "Sending…", tone: .working, line: units,
-                button: composing && cancelledBeforeStart ? .cancelling : cancelButton, note: note, compact: units)
+                button: composing && cancelledBeforeStart ? .cancelling : cancelButton, note: note, compact: units,
+                request: request)
         case .notSent(let headline, let reason):
             return .init(headline: headline, tone: .bad, line: reason, button: .done, compact: "Not sent")
         case .outcome(let outcome):
@@ -885,11 +891,11 @@ final class LiveActivityFlow {
             case .requested, .accepted:
                 return .init(
                     headline: "Starting…", tone: .working, line: units, button: cancelButton, note: note,
-                    compact: units)
+                    compact: units, request: request)
             case .delivering:
                 return .init(
                     headline: "Delivering…", tone: .working, line: units, button: cancelButton, note: note,
-                    compact: units)
+                    compact: units, request: request)
             case .delivered(let delivered):
                 return .init(
                     headline: "Delivered", tone: .good, line: "\(formatUnits(delivered)) delivered", button: .done,
