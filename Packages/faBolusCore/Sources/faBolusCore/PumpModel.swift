@@ -304,7 +304,7 @@ public struct PumpCapabilities: Sendable, Hashable {
 
     /// Tandem's window for a Mobi: API 3.8 up to below 4.0, for connecting and bolusing, as Tandem's
     /// Mobi app has it.
-    static let mobiAPIWindow = PumpAPIVersion(major: 3, minor: 8)..<PumpAPIVersion(major: 4, minor: 0)
+    public static let mobiAPIWindow = PumpAPIVersion(major: 3, minor: 8)..<PumpAPIVersion(major: 4, minor: 0)
 
     /// The Mobi, as Tandem's Mobi app treats it.
     private static func mobi(

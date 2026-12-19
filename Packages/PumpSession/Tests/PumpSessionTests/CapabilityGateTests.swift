@@ -44,8 +44,10 @@ import Testing
         for api in [ApiVersion(major: 3, minor: 8), ApiVersion(major: 3, minor: 11)] {
             #expect(PumpSession.isTrusted(Self.identity(.mobi, api: api), pairing: Self.pairing(.mobi)), "\(api)")
         }
-        for api in [ApiVersion(major: 3, minor: 5), ApiVersion(major: 4, minor: 0)] {
-            #expect(!PumpSession.isTrusted(Self.identity(.mobi, api: api), pairing: Self.pairing(.mobi)), "\(api)")
+        for api in [ApiVersion(major: 3, minor: 5), ApiVersion(major: 4, minor: 0), nil] {
+            #expect(
+                !PumpSession.isTrusted(Self.identity(.mobi, api: api), pairing: Self.pairing(.mobi)),
+                "\(String(describing: api))")
         }
     }
 
