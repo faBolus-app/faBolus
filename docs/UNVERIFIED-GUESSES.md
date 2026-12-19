@@ -1696,3 +1696,37 @@ more.
 - **Verify:** Mobi bench (saline) with a G7 and a G6 session: a capture of Tandem's app calibrating (the source,
   type and bolus bytes); faBolus's calibration's reply and the CGM status's last calibration after it; a
   calibration during warm-up and with no session (expect a refusal); the history records written for each.
+
+## 87. A Mobi's pump information, its user guide link, the chart's CGM alert levels and its full-screen alarm
+
+- **The guess:** the pump information screen shows a Mobi's serial, part number, model number and its ARM and MSP
+  software versions from one PumpVersion read (op 85), sent as the screen opens. A real Mobi is on record answering
+  PumpVersion, and faBolus reads it in every handshake, so a release build sends it. Tandem's Pump Info screen
+  also shows software and hardware versions it reads in other ways; which rows it shows and where each comes from
+  aren't traced. The per-processor software read (op 142) is sent only from the Debug menu: which processor types a
+  Mobi takes isn't on record, and a request it refuses could drop the link. Which processor the ARM and MSP numbers
+  name on a Mobi isn't known, so the rows keep the reply's own names. The part number's place in the reply (bytes
+  20 to 23) is pumpX2's; no Mobi capture with a part number is on record.
+- **The user guide:** no faBolus record names the address of Tandem's Mobi user guide. The link opens Tandem's
+  support page for its user guides (`PumpUserGuide.mobiAddress`), a guess at the right page, shown on a paired Mobi
+  only. faBolus copies nothing from the guide.
+- **Graph display:** Tandem's graph display sets high, low and target thresholds and can show the CGM alert levels;
+  its ranges and defaults aren't traced. faBolus keeps its fixed time-in-range band (an owner decision) and adds
+  only the alert levels, off by default: dashed lines at the pump's high and low CGM alerts while each is on, as the
+  pump last reported them. They are read once when the setting is on and none has been read, and again by the CGM
+  alert screens and after each save.
+- **The full-screen alarm:** Tandem's app shows a pump alarm full screen with a Dismiss that acknowledges it on the
+  pump. faBolus shows the first unacknowledged pump alarm full screen, on a pump whose alarms the phone sounds, while
+  the app is in front, and its Acknowledge is the alert pipeline's acknowledgement: faBolus's repeat and alarm sound
+  stop, the notification stays while the pump reports the alarm, and nothing is sent to the pump, whose alarm is
+  then dismissed from the Alerts tab or the notification. A malfunction keeps its own full-screen message, shown
+  first. Whether a Mobi keeps sounding its own alarm until it is dismissed on it isn't on record.
+- **Where:** `PumpSession+PumpInfo.swift`; `PumpInfo.swift` in faBolusCore; `AppModel+PumpInfo.swift`,
+  `SoftwareLicences.swift`; `AlertEngine.fullScreenAlarm` in Alerts; `PumpInfoView.swift` from the pump's settings,
+  `SoftwareLicencesView.swift` and the guide link in About, the setting in Display & chart, `AlarmScreen.swift`.
+- **Risk:** display only. A wrong row name or a wrong guide page misleads but changes nothing on the pump. The
+  full-screen alarm never withholds a notification or a sound: it reads the alert pipeline's conditions, and its
+  Acknowledge does what the notification's acknowledgement already does.
+- **Verify:** Mobi bench: PumpVersion's part number and software fields against what Tandem's Pump Info shows; the
+  guide's address from Tandem's site; an occlusion alarm with the app in front (the full screen, its Acknowledge,
+  the notification left, the pump's own alarm after it).

@@ -472,7 +472,7 @@ import faBolusCore
         check("display", NavigationStack { DisplaySettingsView(settings: model.settings) })
         check("watch", NavigationStack { RemotesSettingsView(model: model) }, height: 1500)
         check("safety", NavigationStack { SafetySettingsView(settings: model.settings) })
-        // A fixed version and build: the real ones change with every build.
+        // A fixed version and build: the real ones change with every build. The licence list opens from here.
         check("about", NavigationStack { AboutSettingsView(model: model, version: "1.2.3 (45)", build: "0123456789+") })
         check("privacy", NavigationStack { PrivacyDataView(model: model) })
         check("hue", NavigationStack { HueLightsSettingsView(hue: model.hueLights) })
@@ -568,8 +568,8 @@ import faBolusCore
         check(
             "mobi-settings", NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now)) },
             height: 1150)
-        // With the app: the profiles, Control-IQ, quick bolus, the limits, the alerts, reminders and sounds and the
-        // sleep schedules open from here.
+        // With the app: the profiles, Control-IQ, quick bolus, the limits, the alerts, reminders and sounds, the
+        // sleep schedules and the pump information open from here.
         check(
             "mobi-settings-editable",
             NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now), model: model) },
