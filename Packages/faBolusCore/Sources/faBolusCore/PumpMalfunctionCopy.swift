@@ -37,6 +37,20 @@ public enum PumpMalfunctionCopy {
     public static let supportPhoneURL = URL(string: "tel:18778016901")
 
     /// Tandem's code for it, "id-0xfault" (lowercase hex), as Tandem's Mobi app shows it.
+    /// The button that sends the acknowledgement again from the Alerts tab.
+    public static let acknowledgeButton = "Acknowledge"
+
+    /// How the acknowledgement to the pump went, for the malfunction's Alerts row.
+    public static func acknowledgement(_ outcome: DismissOutcome) -> String {
+        switch outcome {
+        case .cleared: return "Acknowledged on the pump."
+        case .notCleared: return "The pump still lists it as not acknowledged."
+        case .refused: return "The pump refused the acknowledgement."
+        case .unconfirmed: return "The pump didn't answer the acknowledgement."
+        case .unsupported: return "faBolus couldn't send the acknowledgement for this malfunction."
+        }
+    }
+
     public static func code(id: Int, fault: Int) -> String { "\(id)-0x\(String(fault, radix: 16))" }
 
     /// The text for malfunction `bit`. Its code isn't in it: the app shows the code beside it

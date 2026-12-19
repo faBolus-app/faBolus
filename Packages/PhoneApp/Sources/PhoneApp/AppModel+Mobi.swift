@@ -64,20 +64,110 @@ extension AppModel {
     /// shows its malfunction there, and the app keeps it in the Alerts tab.
     public var malfunctionScreen: PumpAlert? {
         guard display.capabilities.controls == .phoneIsDisplay else { return nil }
+        // One the pump has taken the acknowledgement of stays closed, as Tandem's shows its screen only while
+        // the malfunction is unacknowledged.
         return (display.alerts?.value ?? []).first {
             $0.isMalfunction && !closedMalfunctionScreens.contains(Self.malfunctionScreenKey($0))
+                && malfunctionAcknowledgements[Self.malfunctionScreenKey($0)] != .cleared
         }
     }
 
-    /// The user closed the malfunction's message: its alarm stops repeating and sounding, and it stays in the
-    /// Alerts tab while the pump reports it. Nothing is sent to the pump: the acknowledgement faBolus can send
-    /// names no malfunction.
+    /// The user closed the malfunction's message: its alarm stops repeating and sounding, it stays in the Alerts
+    /// tab while the pump reports it, and the pump is sent its acknowledgement, as Tandem's Mobi app sends it
+    /// from its malfunction screen's Dismiss. The message closes whatever the pump answers, as Tandem's does;
+    /// the Alerts tab shows how the acknowledgement went and offers it again until the pump has taken it.
     public func closeMalfunctionScreen(_ alert: PumpAlert) async {
         closedMalfunctionScreens.insert(Self.malfunctionScreenKey(alert))
         await alerts.acknowledge(AlertEngine.pumpAlertIdentifier(alert))
+        await acknowledgeMalfunction(alert)
+    }
+
+    /// Sends the pump the acknowledgement of `alert`, a malfunction on a pump that takes one
+    /// (`PumpSession.acknowledgeMalfunction`). It counts as acknowledged only once the pump's read of its
+    /// unacknowledged malfunctions no longer has it.
+    @discardableResult
+    public func acknowledgeMalfunction(_ alert: PumpAlert) async -> DismissOutcome {
+        guard alert.isMalfunction,
+            AccessPolicy.evaluate(.acknowledgeMalfunction, surface: .phoneUI, context: access).allowed
+        else { return .unsupported }
+        let outcome = await session.acknowledgeMalfunction(alert)
+        malfunctionAcknowledgements[Self.malfunctionScreenKey(alert)] = outcome
+        return outcome
+    }
+
+    /// The acknowledgement of `alert` to the pump is still to be sent or taken: the Alerts tab offers it.
+    public func malfunctionNeedsAcknowledging(_ alert: PumpAlert) -> Bool {
+        alert.isMalfunction && display.capabilities.acknowledgesAlertsOnDismiss
+            && malfunctionAcknowledgements[Self.malfunctionScreenKey(alert)] != .cleared
+    }
+
+    /// A malfunction the pump no longer reports takes its acknowledgement's result with it, so one raised again
+    /// on the same bit (or on another pump) is acknowledged afresh.
+    func forgetGoneMalfunctionAcknowledgements() {
+        guard !malfunctionAcknowledgements.isEmpty else { return }
+        let showing = Set((pump.alerts?.value ?? []).filter(\.isMalfunction).map(Self.malfunctionScreenKey))
+        malfunctionAcknowledgements = malfunctionAcknowledgements.filter { showing.contains($0.key) }
+    }
+
+    /// How the acknowledgement of `alert` last went, for its Alerts row.
+    public func malfunctionAcknowledgement(_ alert: PumpAlert) -> DismissOutcome? {
+        malfunctionAcknowledgements[Self.malfunctionScreenKey(alert)]
     }
 
     private static func malfunctionScreenKey(_ alert: PumpAlert) -> String { AlertEngine.pumpAlertIdentifier(alert) }
+}
+
+// MARK: - Find My Pump
+
+extension AppModel {
+    /// The Find My Pump button shows: a pump the app manages that way, as Tandem's Mobi app shows it on every
+    /// Mobi. Never on a t:slim.
+    public var offersFindMyPump: Bool {
+        pairing != nil && display.capabilities.managementActions.contains(.findMyPump)
+    }
+
+    /// How long the button stays locked after the pump takes a press, as in Tandem's Mobi app.
+    static let findMyPumpLock: Double = 10
+
+    /// Makes the pump beep and vibrate (`PumpSession.findMyPump`). Once the pump has taken it the button locks
+    /// for 10 s, as in Tandem's Mobi app; a refusal or no answer shows the error and leaves it unlocked.
+    public func findMyPump() async {
+        guard !findMyPumpLocked, !findMyPumpSending else { return }
+        guard AccessPolicy.evaluate(.findMyPump, surface: .phoneUI, context: access).allowed else {
+            findMyPumpResult = .notSent
+            return
+        }
+        findMyPumpSending = true
+        findMyPumpResult = nil
+        let outcome = await session.findMyPump()
+        findMyPumpSending = false
+        findMyPumpResult = outcome
+        guard outcome == .accepted else { return }
+        findMyPumpLocked = true
+        let wait = environment.wait
+        Task { [weak self] in
+            await wait(Self.findMyPumpLock)
+            self?.findMyPumpLocked = false
+        }
+    }
+}
+
+/// What Find My Pump's button says after a press: what Tandem's Mobi app says, in faBolus's own words.
+public enum FindMyPumpCopy {
+    public static let title = "Beep the pump"
+    /// The button while it is locked.
+    public static let playing = "Beeping…"
+    public static let description = "Makes the pump beep and vibrate so you can find it."
+    public static let sent = "The pump is beeping and vibrating."
+    public static let failed = "The pump didn't beep. Try again."
+
+    /// The line under the button after a press, or nil before one.
+    public static func message(_ outcome: PumpWriteOutcome?) -> String? {
+        outcome.map { $0 == .accepted ? sent : $0 == .unconfirmed ? unanswered : failed }
+    }
+
+    /// The pump's answer didn't come: it may have beeped.
+    public static let unanswered = "The pump didn't answer, so it may or may not have beeped."
 }
 
 /// A paired pump the FDA recalled.

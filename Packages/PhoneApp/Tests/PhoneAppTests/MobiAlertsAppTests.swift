@@ -64,7 +64,8 @@ import faBolusCore
         #expect(!(await repeating(model, id)))
     }
 
-    /// A real malfunction comes up full screen on a Mobi until closed; closing stops its repeat and sends nothing.
+    /// A real malfunction comes up full screen on a Mobi until closed; closing stops its repeat and sends the
+    /// pump its acknowledgement, which counts once the pump no longer has it unacknowledged.
     @Test func aMobisMalfunctionComesUpFullScreenUntilClosed() async throws {
         let (phone, model) = await connectedMobi()
         phone.mock.pump.highestAam = (9, 0x1234)
@@ -72,16 +73,45 @@ import faBolusCore
         #expect(await phone.until(model) { model.malfunctionScreen?.faultCode == "9-0x1234" })
         let malfunction = try #require(model.malfunctionScreen)
         #expect(await phone.until(model) { await repeating(model, AlertEngine.pumpAlertIdentifier(malfunction)) })
-        await model.closeMalfunctionScreen(malfunction)
+        #expect(model.malfunctionNeedsAcknowledging(malfunction))
+        await phone.driving(model) { await model.closeMalfunctionScreen(malfunction) }
         #expect(model.malfunctionScreen == nil)
         #expect(!(await repeating(model, AlertEngine.pumpAlertIdentifier(malfunction))))
         #expect(model.pump.alerts?.value.contains { $0.isMalfunction } == true, "still listed")
-        #expect(phone.mock.pump.arrivals(of: DismissNotificationRequest.self).isEmpty)
+        let sent = phone.mock.pump.arrivals(of: DismissNotificationRequest.self).map { Array($0.cargo.prefix(6)) }
+        #expect(sent == [[9, 0, 0, 0, 4, 0]])
+        #expect(model.malfunctionAcknowledgement(malfunction) == .cleared)
+        #expect(!model.malfunctionNeedsAcknowledging(malfunction))
+
+        // Gone from the pump, the result goes too: raised again on the same bit, it is acknowledged afresh.
+        phone.mock.pump.malfunctionBitmap = 0
+        #expect(await phone.until(model) { model.malfunctionAcknowledgement(malfunction) == nil })
+        phone.mock.pump.malfunctionBitmap = 1 << 9
+        #expect(await phone.until(model) { model.pump.alerts?.value.contains { $0.isMalfunction } == true })
+        #expect(model.malfunctionNeedsAcknowledging(malfunction))
+    }
+
+    /// The pump refuses the acknowledgement: the message still closes, as Tandem's does, and the Alerts tab
+    /// offers the acknowledgement again until the pump takes it.
+    @Test func aRefusedMalfunctionAcknowledgementIsOfferedAgain() async throws {
+        let (phone, model) = await connectedMobi { $0.malfunctionAcknowledgementStatus = 1 }
+        phone.mock.pump.highestAam = (9, 0x1234)
+        phone.mock.pump.malfunctionBitmap = 1 << 9
+        #expect(await phone.until(model) { model.malfunctionScreen != nil })
+        let malfunction = try #require(model.malfunctionScreen)
+        await phone.driving(model) { await model.closeMalfunctionScreen(malfunction) }
+        #expect(model.malfunctionScreen == nil)
+        #expect(model.malfunctionAcknowledgement(malfunction) == .refused)
+        #expect(model.malfunctionNeedsAcknowledging(malfunction))
+        phone.mock.pump.malfunctionAcknowledgementStatus = 0
+        await phone.driving(model) { await model.acknowledgeMalfunction(malfunction) }
+        #expect(model.malfunctionAcknowledgement(malfunction) == .cleared)
+        #expect(phone.mock.pump.unacknowledgedMalfunctions == 0)
     }
 
     /// A t:slim shows its malfunction on its own screen: none comes up on the phone, nothing repeats, and a
     /// dismiss acknowledges nothing it didn't before.
-    @Test func aTslimsMalfunctionStaysInTheList() async {
+    @Test func aTslimsMalfunctionStaysInTheList() async throws {
         let phone = Phone()
         phone.mock.pump.alarmBitmap = 1 << 5
         phone.mock.pump.malfunctionBitmap = 1 << 5
@@ -90,5 +120,9 @@ import faBolusCore
         #expect(model.malfunctionScreen == nil)
         #expect(await model.alerts.snapshot.active.allSatisfy { !$0.repeatsUntilAcknowledged })
         #expect(await model.acknowledgeFromApp("pumpalert-2-5") == nil)
+        let malfunction = try #require(model.pump.alerts?.value.first { $0.isMalfunction })
+        #expect(!model.malfunctionNeedsAcknowledging(malfunction))
+        #expect(await model.acknowledgeMalfunction(malfunction) == .unsupported)
+        #expect(phone.mock.pump.arrivals(of: DismissNotificationRequest.self).isEmpty)
     }
 }

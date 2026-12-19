@@ -1,0 +1,125 @@
+import Foundation
+import TandemLink
+import TandemMessages
+import faBolusCore
+
+extension PumpSession {
+    /// Makes the pump beep and vibrate so the user can find it (Find My Pump: PlaySound, op 244), as Tandem's
+    /// Mobi app does from its Paired Pump card. Only to a pump whose capabilities offer it; a t:slim gets
+    /// nothing. No real Mobi is on record answering it. Not while a bolus is being prepared or goes, an
+    /// extended bolus's later part included, checked again when the write's turn comes: an untested write
+    /// waits while a bolus is followed, and the pump would beep hours after the press. One press at a time.
+    public func findMyPump() async -> PumpWriteOutcome {
+        guard connectionCapabilities?.managementActions.contains(.findMyPump) == true, state.link.isConnected,
+            !bolusUnderway, preparingDose == 0
+        else { return .notSent }
+        return await oneAtATime(.findMyPump) {
+            await signedWrite(FindMyPumpRequest()) { ($0 as? FindMyPumpResponse)?.status }
+        }
+    }
+
+    /// How an unpair ended.
+    public enum UnpairResult: Sendable, Equatable {
+        /// The pump is forgotten here. How the DisconnectPump went: `.notSent` when none was sent.
+        case forgotten(PumpWriteOutcome)
+        /// Nothing was sent or forgotten: on a pump with no screen of its own a bolus is being prepared or
+        /// goes, an extended bolus's later part included, or one's outcome is unsettled (`bolusKeepsThePump`).
+        case refusedForBolus
+        /// Another unpair is under way.
+        case alreadyUnderWay
+    }
+
+    /// Unpairs: a pump whose capabilities say so is told to forget this phone first (DisconnectPump), as
+    /// Tandem's Mobi app does, when `tellingThePump`, and the pump is forgotten here whatever it answers, or if
+    /// it can't be reached: the user asked to be done with it.
+    ///
+    /// On a pump with no screen of its own it is refused while a bolus only this app can stop or settle is
+    /// under way (`bolusKeepsThePump`). The check is made here, with no bolus allowed to start from then until
+    /// the pump is forgotten (`bolusHolds`), so none can start between the check and the DisconnectPump.
+    /// `leavingUnsettledBolus` lets it go anyway while that pump isn't connected: one that is dead or lost
+    /// can't stop or settle the bolus either, and the ledger keeps it blocking new boluses.
+    public func unpair(tellingThePump: Bool = true, leavingUnsettledBolus: Bool = false) async -> UnpairResult {
+        guard writesUnderWay.insert(.unpair).inserted else { return .alreadyUnderWay }
+        bolusHolds += 1
+        defer {
+            bolusHolds -= 1
+            writesUnderWay.remove(.unpair)
+        }
+        let leaving = leavingUnsettledBolus && !state.link.isConnected
+        if !leaving, await bolusKeepsThePump() { return .refusedForBolus }
+        var outcome = PumpWriteOutcome.notSent
+        if tellingThePump, connectionCapabilities?.managementActions.contains(.unpairOnPump) == true,
+            state.link.isConnected
+        {
+            outcome = await signedWrite(DisconnectPumpRequest(), deadline: Self.unpairWait) {
+                ($0 as? DisconnectPumpResponse)?.status
+            }
+        }
+        // A bolus the pump reported meanwhile (one started on it or from Tandem's app) withdraws a
+        // DisconnectPump still waiting: nothing reached the pump, so it isn't forgotten either.
+        if outcome == .notSent, !leaving, await bolusKeepsThePump() { return .refusedForBolus }
+        await forgetPairing()
+        return .forgotten(outcome)
+    }
+
+    /// On a pump with no screen of its own, a bolus only this app can stop or settle: one being prepared,
+    /// started or followed, one the pump reports running on this connection, or one the ledger has in flight
+    /// (an extended bolus's later part too, which blocks no bolus all now) or with an outcome nobody has
+    /// settled. Forgetting the pump then would leave that bolus running with nothing to stop it from, and an
+    /// unknown outcome blocking with no pump left to settle it from. A t:slim's own screen does both.
+    func bolusKeepsThePump() async -> Bool {
+        guard let model = record.pairing?.model, capabilities(model).controls == .phoneIsDisplay else {
+            return false
+        }
+        if bolusUnderway || preparingDose > 0 { return true }
+        if await ledger.ledger.allEntries.contains(where: \.blocksNewBolus) { return true }
+        switch await ledger.block {
+        case .bolusInProgress, .unknownOutcome: return true
+        default: return false
+        }
+    }
+
+    /// Runs `write` unless one of its kind is already under way, which sends nothing more.
+    func oneAtATime(
+        _ kind: ManagementWrite, _ write: () async -> PumpWriteOutcome
+    ) async -> PumpWriteOutcome {
+        guard writesUnderWay.insert(kind).inserted else { return .notSent }
+        defer { writesUnderWay.remove(kind) }
+        return await write()
+    }
+
+    /// How long an unpair waits for the pump's answer before forgetting it anyway: the answer changes nothing.
+    static let unpairWait: TimeInterval = 10
+
+    /// How long a management write may wait for its turn before it is answered as not sent: one that goes
+    /// later than this would act well after the press.
+    static let managementWriteWait: TimeInterval = 30
+
+    /// Sends one signed management write with the grant its own risk needs, after reading the pump's clock
+    /// (a signed request is checked against it), and reads its status: 0 is the pump taking it. It is never
+    /// sent once a bolus is being prepared, started or followed when its turn comes, or once it has waited
+    /// `managementWriteWait` for it: it comes back `.notSent` then.
+    func signedWrite(
+        _ request: any TandemMessages.Message, deadline: TimeInterval? = nil,
+        status: (any TandemMessages.Message) -> Int?
+    ) async -> PumpWriteOutcome {
+        _ = await exchange(TimeSinceResetRequest(), priority: .user, deadline: deadline)
+        return Self.writeOutcome(
+            await exchange(
+                request, allowing: request.operationRisk, priority: .user, deadline: deadline, notDuringBolus: true,
+                longestWait: Self.managementWriteWait),
+            status: status)
+    }
+
+    static func writeOutcome(
+        _ result: RequestResult, status: (any TandemMessages.Message) -> Int?
+    ) -> PumpWriteOutcome {
+        switch result {
+        case .reply(let reply): return status(reply.message) == 0 ? .accepted : .refused
+        // The undefined code (0) says nothing definite.
+        case .pumpError(let error): return error.errorCodeId == 0 ? .unconfirmed : .refused
+        case .notSent: return .notSent
+        case .unknown: return .unconfirmed
+        }
+    }
+}

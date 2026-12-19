@@ -54,13 +54,23 @@ extension AppModel {
 
     /// While a bolus is in flight or unresolved, nothing is erased.
     private func eraseBlocked() async -> String? {
-        if case .inProgress = display.bolusState?.value { return pumpWording.eraseRefusal }
-        // Any bolus in flight, an extended bolus's later part too, which blocks no bolus all now: a full reset
-        // would forget the pump that only this app can stop it on.
-        if await ledger.ledger.allEntries.contains(where: \.outcome.isInFlight) { return pumpWording.eraseRefusal }
+        await bolusGoingOrUnsettled() ? pumpWording.eraseRefusal : nil
+    }
+
+    /// A bolus the pump reports going, connected and in a recent read, or one the ledger has in flight (an
+    /// extended bolus's later part too, which blocks no bolus all now) or blocks on: in progress, or with an
+    /// outcome nobody has settled. An old reading of a bolus going says nothing about now: one on a pump that
+    /// has since died would otherwise hold it forever.
+    func bolusGoingOrUnsettled() async -> Bool {
+        if pump.link == .connected,
+            case .inProgress? = display.bolusState?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
+        {
+            return true
+        }
+        if await ledger.ledger.allEntries.contains(where: \.blocksNewBolus) { return true }
         switch await ledger.block {
-        case .bolusInProgress, .unknownOutcome: return pumpWording.eraseRefusal
-        default: return nil
+        case .bolusInProgress, .unknownOutcome: return true
+        default: return false
         }
     }
 
@@ -82,9 +92,11 @@ extension AppModel {
     /// Everything `eraseHistory` deletes, plus the pump's pairing and the Dexcom Share account.
     public func fullReset() async -> EraseResult {
         if let refusal = await eraseBlocked() { return .refused(refusal) }
+        // Forgotten first: a pump with no screen is refused while a bolus is in flight (`forgetPump`), and then
+        // nothing is reset.
+        if let refusal = await forgetPump() { return .refused(refusal) }
         await selectBackupSource(nil)
         try? environment.glucoseSources.account.clear()
-        await forgetPump()
         return await eraseHistory()
     }
 }

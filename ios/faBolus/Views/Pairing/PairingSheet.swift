@@ -6,6 +6,8 @@ import faBolusCore
 /// Pairing: the phone looks for pumps in pairing mode, the user picks theirs and types the code it shows.
 struct PairingSheet: View {
     @Bindable var model: AppModel
+    /// Replaces a paired pump that can't be reached though a bolus on it is unsettled: the user was warned.
+    var leavingUnsettledBolus = false
     let onDone: () -> Void
     @State private var code = ""
     @State private var selected: AppModel.FoundPump?
@@ -179,7 +181,9 @@ struct PairingSheet: View {
         pairing = true
         Task {
             do {
-                try await model.pair(selected, code: code.trimmingCharacters(in: .whitespaces))
+                try await model.pair(
+                    selected, code: code.trimmingCharacters(in: .whitespaces),
+                    leavingUnsettledBolus: leavingUnsettledBolus)
             } catch let refusal as PumpSession.PairingRefusal {
                 self.error = Self.text(refusal, model: selected.model, wording: wording)
                 pairing = false
@@ -194,6 +198,8 @@ struct PairingSheet: View {
         case .invalidCode: return wording.invalidCode
         case .mobiNotSupported: return PumpWording.notConnectedYet(model) ?? PumpWording.connectsOnly()
         case .unknownModel: return PumpWording.connectsOnly()
+        case .bolusOnPairedPump: return PumpWording.pairOtherRefusal
+        case .unpairUnderWay: return PumpWording.unpairUnderWay
         }
     }
 }

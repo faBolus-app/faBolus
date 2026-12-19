@@ -354,6 +354,61 @@ public struct PumpWording: Sendable, Hashable {
         pick("To use the pump again you pair with a new code.", phone: "To use the pump again you pair it again.")
     }
 
+    /// The button that forgets the pump. A pump with no screen is told to unpair first, as Tandem's Mobi app
+    /// does, and asked about twice, as it is there (in faBolus's own words).
+    public var forgetButton: String { pick("Forget this pump", phone: "Unpair this pump") }
+
+    /// The question before forgetting `name` (the pump's advertised name, when known).
+    public func forgetTitle(name: String?) -> String {
+        pick("Forget this pump?", phone: "Unpair \(name ?? "the pump") from this phone?")
+    }
+
+    /// The button that answers it.
+    public var forgetConfirm: String { pick("Forget pump", phone: "Unpair it") }
+
+    /// What forgetting does, before `pairingAgain`.
+    public var forgetBody: String {
+        pick(
+            "faBolus disconnects and removes the pairing and the logbook.",
+            phone: "The pump keeps delivering insulin with the settings it has now, but nothing can change them "
+                + "until it's paired again. faBolus removes the pairing and the logbook.")
+    }
+
+    /// Why a pump with no screen isn't unpaired while a bolus goes or its outcome is unsettled: only this app
+    /// can stop it or settle it.
+    public var forgetRefusal: String {
+        "A bolus is being delivered, or the last one's outcome isn't settled yet. Wait for it to finish, cancel "
+            + "it, or review it before unpairing the pump: only faBolus can stop it or read what it did."
+    }
+
+    /// A second unpair while one is under way.
+    public static let unpairUnderWay = "The pump is already being unpaired."
+
+    /// Why another pump isn't paired while a bolus on a pump with no screen goes or its outcome is unsettled.
+    public static let pairOtherRefusal =
+        "A bolus is being delivered on the paired pump, or the last one's outcome isn't settled yet. Wait for it to "
+        + "finish, cancel it, or review it before pairing another pump: only faBolus can stop it or read what it did."
+
+    /// The warning before leaving a pump with no screen that can't be reached while a bolus on it is unsettled.
+    public static let unreachableBolusTitle = "The pump can't be reached"
+    public static let unreachableBolusBody =
+        "A bolus on this pump may still be running, or its outcome isn't known, and faBolus can't reach the pump "
+        + "to stop it or read what it did. Go on only if the pump is lost or broken. New boluses stay blocked "
+        + "until that bolus is settled."
+    public static let unpairAnyway = "Unpair anyway"
+    public static let pairAnotherAnyway = "Pair another pump anyway"
+
+    /// The second question Tandem's Mobi app asks before unpairing, or nil where the first is the only one.
+    public var forgetSecondQuestion: (title: String, body: String, confirm: String)? {
+        ownScreen
+            ? nil
+            : (
+                "Really unpair?",
+                "This phone can't control the pump again until you pair them once more.",
+                "Unpair now"
+            )
+    }
+
     // MARK: - Naming pumps this build doesn't take
 
     /// The connected pump isn't the paired one this build delivers to.

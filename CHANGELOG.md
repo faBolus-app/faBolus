@@ -10,6 +10,12 @@ experimental and demonstration use.
 
 ### Added
 
+- Managing a pump with no screen of its own, built against the simulated Mobi (a Mobi stays off in this build).
+  Closing a malfunction's full-screen message sends the pump its acknowledgement, as Tandem's Mobi app does; the
+  Alerts tab shows whether the pump took it and offers it again until it has. Unpairing tells the pump to forget
+  the phone before faBolus forgets the pump, whatever it answers. Settings → Pump has "Beep the pump", which makes the
+  pump beep and vibrate so you can find it, locked for 10 seconds after each press. A t:slim gets none of these.
+
 - A bolus on a pump with no screen of its own, built against the simulated Mobi (a Mobi stays off in this
   build). A bolus whose outcome is unknown is settled from the pump's own records at once and on every
   reconnect: the bolus running, its last-bolus record, its bolus counter, then history. What they can't settle
@@ -121,6 +127,8 @@ experimental and demonstration use.
 
 ### Changed
 
+- TandemKit 0.20.0, which adds a Mobi's malfunction acknowledgement and, from 0.19.0, a Mobi's management
+  writes. A t:slim is sent none of them.
 - TandemKit 0.18.0. The link checks the pump's model number and, for a Mobi, its API version and pairing
   code kind; the app says which it was when it refuses one ("The pump didn't report a Mobi's model
   number…", "faBolus doesn't connect to this Mobi at its firmware's API version 3.6.", "A Mobi pairs only
