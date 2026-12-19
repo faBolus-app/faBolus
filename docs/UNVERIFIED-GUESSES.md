@@ -1477,3 +1477,36 @@ more.
   (masks 2 and 4); turn it off on a pump with no weight or total set; turn it on with carbs off in the active
   profile and with a temp rate running, from a test build that skips faBolus's check, and record the reply's
   bytes 1 and 2; turn it off during Sleep and read ControlIQInfo after; an empty reply.
+
+## 80. The quick bolus settings saved on a Mobi from the phone
+
+- **The guess:** a Mobi takes SetQuickBolusSettings (op 210: on or off, the step type 0 units or 1 grams, the units
+  step in milliunits as u16, the carbs step in milligrams as u16, then a change mask) from faBolus as it takes it
+  from Tandem's Mobi app, in the same bytes. Captures show Tandem's app sending it with a status-0 reply. The mask
+  names each setting that differs from the pump's last PumpGlobals read (switch 1, type 2, units step 4, carbs step
+  8), as Tandem's app builds it, and both steps go with every save, the one not in use included. pumpX2 marks only
+  the step in use, and ignores the type and steps when turning off; which a Mobi expects isn't on record beyond
+  Tandem's app sending its own way.
+- **The reply:** status alone, as TandemKit reads it (an empty reply fails closed). faBolus counts a save done only
+  on status 0 and a whole PumpGlobals read after it, as Tandem's app counts a failed read as not saved; a status-0
+  save whose read fails shows as unconfirmed.
+- **PumpGlobals:** bytes 0 to 5 are read as Tandem's Mobi app and TandemKit read them (on, units step, carbs step,
+  step type). No Mobi reply is on record; TandemKit's only evidence for the read is a t:slim answering it. A step
+  type other than 0 or 1, or a short reply, shows nothing. faBolus reads it when the screen opens and after each
+  save, not on the global settings notice: whether Tandem's app reads it on that notice isn't settled.
+- **Grams:** never sent unless the segment of the active profile running now, by the pump's clock, has a carb
+  ratio, as Tandem's app checks. faBolus reads every profile again just before sending, and takes the minute from
+  its last read of the pump's clock; a read that doesn't come back whole, or no clock read, sends nothing. Where
+  Tandem's app finds no active profile or segment and sends anyway, faBolus refuses. Whether the pump itself refuses
+  grams without a carb ratio, or what its button does then, isn't known.
+- **Values:** 0.5, 1, 2 or 5 U and 2, 5, 10 or 15 g, as Tandem's app offers them. A step the pump reports outside
+  those shows as the smallest choice, and a save sends it, marked as changed; whether a Mobi ever reports one isn't
+  known. Tandem's app checks no max bolus or running bolus here, and neither does faBolus.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+QuickBolus.swift`; `QuickBolus.swift` in
+  faBolusCore; `AppModel+QuickBolus.swift`; `QuickBolusView` and `SettingsView`.
+- **Risk:** the settings turn on a bolus given from the pump's button and set its size, so the write is on the dose
+  path: it goes through the read-only switch and TandemKit's delivery grant. A refusal or op-77 shows as not saved,
+  and an unanswered write as unconfirmed; either way the read after it shows what the pump has.
+- **Verify:** Mobi bench (saline): turn quick bolus on in units and in grams; change each step alone (masks 4 and
+  8); turn it off; read PumpGlobals after each and record its bytes; grams with no carb ratio in the segment
+  running now, from a test build that skips faBolus's check; a press of the button in each mode.
