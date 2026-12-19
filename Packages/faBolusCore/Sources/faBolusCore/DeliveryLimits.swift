@@ -108,7 +108,7 @@ public struct DeliveryLimitsWrite: Sendable, Hashable {
 
 /// faBolus's words for the delivery limits.
 public enum DeliveryLimitsCopy {
-    public static let title = "Delivery limits"
+    public static let title = "Pump limits"
     public static let maxBolus = "Max bolus"
     public static let basalLimit = "Basal limit"
     public static let units = "U"
