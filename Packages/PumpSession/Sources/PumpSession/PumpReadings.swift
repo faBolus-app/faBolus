@@ -411,6 +411,9 @@ enum PumpReadings {
             return [.maxBasalUnitsPerHour]
 
         case let m as ControlIQInfoV2Response:
+            // Too short a reply decodes as zeros: Control-IQ off with no activity, which closes the Exercise and
+            // Sleep switches and the schedules on a value the pump never sent.
+            guard m.cargo.count >= ControlIQInfoV2Response.props.size else { return [] }
             state.controlIQ = observed(
                 ControlIQStatus(
                     isEnabled: m.closedLoopEnabled, activity: ControlIQActivity(rawMode: m.currentUserModeType)))

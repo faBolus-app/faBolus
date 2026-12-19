@@ -123,6 +123,19 @@ import Testing
         #expect(await save(off, slot: 1, overlapping)?.outcome == .notSent)
     }
 
+    /// A ControlIQInfo reply too short to hold its fields leaves Control-IQ as last read, never off.
+    @Test func aShortControlIQReplyChangesNothing() async {
+        let rig = await heldRig()
+        #expect(await rig.session.state.controlIQ?.value.isEnabled == true)
+        rig.pump.answers[MessageKey(ControlIQInfoV2Request.self)] = .cargo([0, 0, 0])
+        let reads = rig.pump.arrivals(of: ControlIQInfoV2Request.self).count
+        rig.pump.raisesNotices = true
+        rig.pump.controlIQUserMode = 1
+        await rig.run(for: 10)
+        #expect(rig.pump.arrivals(of: ControlIQInfoV2Request.self).count > reads)
+        #expect(await rig.session.state.controlIQ?.value == ControlIQStatus(isEnabled: true, activity: .normal))
+    }
+
     /// A t:slim changes these on its own screen: faBolus sends it neither write.
     @Test func aTslimIsSentNeither() async {
         let rig = await heldRig(.tslim)
