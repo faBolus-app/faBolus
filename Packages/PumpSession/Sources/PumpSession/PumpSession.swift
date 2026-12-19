@@ -621,7 +621,11 @@ public actor PumpSession {
             if job.owner == nil {
                 if !held, job.priority > .essential { return false }
                 // A cancel and a bolus's own status reads are never held back.
-                if !held || followingBolus, job.priority > .delivery, isUntested(job.message) { return false }
+                if job.priority > .delivery, isUntested(job.message),
+                    !held || (followingBolus && !Self.isSettlingSearchPage(job))
+                {
+                    return false
+                }
             }
             // A bolus's own status reads still go: holding them could make its outcome unknown.
             if cancelsUnderWay > 0, job.owner == nil, job.priority > .delivery { return false }
@@ -629,6 +633,16 @@ public actor PumpSession {
             return queue[i].owner == owner || queue[i].priority == .cancel
         }
         return eligible.min { (queue[$0].priority, queue[$0].id) < (queue[$1].priority, queue[$1].id) }
+    }
+
+    /// A history page asked for by a search settling a bolus (`searchHistory`, at `.reconcile`), which goes while
+    /// a bolus is followed even before this pump has answered one: it is the request Tandem's Mobi app and
+    /// t:connect send for the log, and held, it would leave a bolus that ended (a bolus all now cancelled during
+    /// an extended bolus's later part, whose last-bolus record doesn't settle it) in flight until the bolus
+    /// followed ends, blocking the next bolus. A sync's pages, and every other untested request, are still held.
+    /// What it risks on a pump that can't page its log is in docs/UNVERIFIED-GUESSES.md.
+    static func isSettlingSearchPage(_ job: Job) -> Bool {
+        job.priority == .reconcile && job.message is HistoryLogRequest
     }
 
     /// The bolus this connection's latest bolus status reported requesting or delivering. One reported on an

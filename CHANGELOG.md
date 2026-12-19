@@ -153,6 +153,11 @@ experimental and demonstration use.
 
 ### Fixed
 
+- On a pump with no screen whose history the phone hadn't read yet, a bolus all now cancelled during an extended
+  bolus's later part stayed "delivering" until the later part ended, up to hours: it blocked the next bolus and
+  its Live Activity card couldn't be closed. The search that settles it now reads the pump's history at once,
+  and the bolus shows as stopped with what went in. A history sync waiting on a read held back while a bolus is
+  followed steps aside instead of holding up that search.
 - "Can't hold a connection to this pump" came on the phone and the watch whenever the phone and pump were
   apart for a minute or so, and after brief drops nearby, and again after every episode. It now comes only
   when the pump connects and drops the link three times in a row without it holding (TandemKit 0.17.0

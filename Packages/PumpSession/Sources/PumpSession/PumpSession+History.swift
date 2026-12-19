@@ -49,6 +49,12 @@ extension PumpSession {
     /// Whether a history job other than a sync is waiting for the stream.
     var historyJobWaiting: Bool { historyWaiters.contains { !$0.sync } }
 
+    /// A sync's history pages can't be read now: this pump hasn't answered a page request yet, and while a bolus
+    /// is followed no untested request goes out (`nextJobIndex`), a sync's included. A sync that asked for a page
+    /// would hold the stream, and every job waiting behind it (a search settling a bolus), until the bolus ends,
+    /// and an extended bolus's later part runs for hours.
+    var historyPagesHeld: Bool { followingBolus && isUntested(HistoryLogRequest(startLog: 0, numberOfLogs: 1)) }
+
     func releaseHistory() {
         guard !historyWaiters.isEmpty else {
             historyBusy = false
@@ -118,12 +124,23 @@ extension PumpSession {
     }
 
     func historyTick(now: Uptime) {
+        withdrawHeldSyncPage()
         guard let collector = page, collector.sent else { return }
         let quiet = now.timeIntervalSince(collector.lastFrameAt)
         let open = now.timeIntervalSince(collector.startedAt)
         if quiet >= config.historyPageQuiet || open >= config.historyPageLimit {
             finishPage(collector.records.keys.sorted().compactMap { collector.records[$0] })
         }
+    }
+
+    /// A sync's page request still queued when a bolus came to be followed (it waited behind the delivery) is held
+    /// from then on (`historyPagesHeld`). It's withdrawn, so the sync steps aside rather than hold the stream, and a
+    /// search settling a bolus behind it, until the bolus followed ends.
+    func withdrawHeldSyncPage() {
+        guard historyPagesHeld,
+            let i = queue.firstIndex(where: { $0.priority == .history && $0.message is HistoryLogRequest })
+        else { return }
+        queue.remove(at: i).continuation?.resume(returning: .notSent(.cancelled))
     }
 
     func historyLinkDropped() {
@@ -191,8 +208,9 @@ extension PumpSession {
             let window = asked.missing(first: status.firstSequenceNum, last: status.lastSequenceNum).last
         {
             // Mobi checks its pause between batches: a sync under way stops at the next request. So does one
-            // with another history job waiting, such as a search settling a bolus: it continues after it.
-            if historyPausedForBattery() || historyJobWaiting {
+            // with another history job waiting, such as a search settling a bolus: it continues after it. So
+            // does one whose page request would be held while a bolus is followed: it continues once that ends.
+            if historyPausedForBattery() || historyJobWaiting || historyPagesHeld {
                 setHistorySync(.paused)
                 due[.history] = uptime()
                 return
@@ -201,6 +219,12 @@ extension PumpSession {
             let count = Int(min(pageCount(config.historySyncBatch), UInt64(top - window.lowerBound) + 1))
             let start = top - UInt32(count - 1)
             guard let records = await fetchPage(top: top, count: count, priority: .history) else {
+                // Withdrawn while a bolus is followed (`withdrawHeldSyncPage`): no failure, it continues after.
+                if historyPagesHeld {
+                    setHistorySync(.paused)
+                    due[.history] = uptime()
+                    return
+                }
                 historyReadFailed(lostToADrop: pageLostToADrop)
                 return
             }

@@ -283,6 +283,61 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         #expect(rig.pump.activeBolus == nil && rig.pump.activeExtended != nil)
     }
 
+    /// A bolus all now cancelled during the later part, on a pump whose history pages haven't been read yet on
+    /// this pairing, is settled from history at once, with what went in: its search's page request goes while
+    /// the later part is followed. A sync asked for meanwhile still sends no untested page request then, and
+    /// steps aside rather than hold the stream; left waiting, it would hold the bolus "delivering", blocking the
+    /// next bolus, until the later part ended.
+    @Test func aBolusAllNowCancelledBeforeHistoryIsReadIsSettledFromHistoryAtOnce() async throws {
+        let rig = await rigInTheLaterPart(later: 2, over: 3 * 3600)
+        #expect(rig.pump.arrivals(of: HistoryLogRequest.self).isEmpty, "no history page read yet")
+        #expect(await rig.session.deliver(composed(5.0, id: "now")) == .started(now, .delivering))
+        await rig.run(for: 20, step: 1)
+        // A sync asked for now (a notice, or the user's "Sync history now") steps aside, sending no page.
+        let session = rig.session
+        let sync = Task { await session.syncHistory() }
+        await rig.run(for: 5, step: 1)
+        #expect(await rig.value(of: sync, within: 10) != nil, "the sync returned")
+        #expect(rig.pump.arrivals(of: HistoryLogRequest.self).isEmpty, "no untested page from a sync")
+        // The pump's last-bolus record doesn't settle it, so only history can.
+        rig.pump.answers[MessageKey(LastBolusStatusV3Request.self)] = .cargo(
+            Array(repeating: 0, count: LastBolusStatusV3Response.props.size))
+        #expect(await session.cancelBolus(for: now).result == .cancelled)
+        await rig.run(for: 30, step: 1)
+        guard case .stopped(let delivered, let requested)? = await outcome(rig, now) else {
+            Issue.record("expected it stopped, from history, got \(String(describing: await outcome(rig, now)))")
+            return
+        }
+        #expect(requested == 5 && delivered > 0 && delivered < 5)
+        #expect(!rig.pump.arrivals(of: HistoryLogRequest.self).isEmpty, "the search read the pump's log")
+        #expect(rig.pump.activeExtended != nil)
+        #expect(await rig.session.ledger.block == nil, "nothing left blocking the next bolus all now")
+    }
+
+    /// A sync whose first page request was still queued, behind a delivery, when the bolus came to be followed
+    /// withdraws it and steps aside: it doesn't hold the stream, and a search settling a bolus behind it, until
+    /// the bolus followed ends.
+    @Test func aSyncPageQueuedWhenABolusComesToBeFollowedIsWithdrawn() async throws {
+        let rig = Rig(model: .mobi, configure: { $0.unsupportedReads = [] })
+        await rig.startHeld()
+        #expect(rig.pump.arrivals(of: HistoryLogRequest.self).isEmpty, "no history page read yet")
+        // The sync's log-bounds read answers late, so the delivery claims the link before the sync's page goes.
+        rig.pump.nextAnswers[MessageKey(HistoryLogStatusRequest.self)] = [.late(seconds: 3)]
+        let session = rig.session
+        let sync = Task { await session.syncHistory() }
+        for _ in 0..<40 where rig.pump.arrivals(of: HistoryLogStatusRequest.self).isEmpty {
+            await rig.run(for: 0.1, step: 0.1)
+            await rig.settle()
+        }
+        let delivery = Task { await session.deliver(extended(now: 0.5, later: 2, over: 3600)) }
+        await rig.run(for: 30, step: 1)
+        #expect(await rig.value(of: delivery) == .started(ext, .delivering))
+        #expect(await rig.value(of: sync, within: 10) != nil, "the sync stepped aside")
+        #expect(await session.historyBusy == false, "the stream is free for a search")
+        #expect(rig.pump.arrivals(of: HistoryLogRequest.self).isEmpty, "no untested page from a sync")
+        #expect(await session.followingBolus)
+    }
+
     /// A link drop with both running: each is unknown, and each is settled from the pump's records once it
     /// ends, the extended one with the now part's recorded amount.
     @Test func aDropWithBothRunningSettlesEachFromThePumpsRecords() async throws {

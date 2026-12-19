@@ -450,7 +450,10 @@ extension PumpSession {
         where isDue(group, now: now) {
             schedule(group, now: now)
         }
-        if isDue(.history, now: now), !historyBusy, onceThisConnection.contains(.settings), !historyPausedForBattery() {
+        // A sync whose page request would be held while a bolus is followed stays due until that ends.
+        if isDue(.history, now: now), !historyBusy, onceThisConnection.contains(.settings), !historyPausedForBattery(),
+            !historyPagesHeld
+        {
             due[.history] = now.addingTimeInterval(config.historySyncInterval)
             Task { await self.syncHistory() }
         }
