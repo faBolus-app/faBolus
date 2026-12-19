@@ -96,6 +96,37 @@ extension PumpSession {
         }
     }
 
+    /// Sets the sensor type (SetSensorType: 1 G6, 3 G7), as Tandem's Mobi app's Select Sensor screen does on a
+    /// tap. It counts as taken only when the reply's status and its acknowledgement (byte 1) are both 0; Tandem's
+    /// app reads byte 1 for its messages, and its code comes back as the refusal. Not while the pump reports a
+    /// session running, which Tandem's app never reaches the screen with, nor while a bolus goes: no real Mobi
+    /// is on record taking it, and an untested write waits while a bolus is followed.
+    public func setCGMSensorType(_ choice: CGMSensorChoice) async -> CGMSensorTypeChange {
+        guard managesCGMSession, !bolusUnderway, state.cgmSessionActive?.value != true else {
+            return CGMSensorTypeChange(outcome: .notSent)
+        }
+        var acknowledgement: Int?
+        let outcome = await signedWrite(SetSensorTypeRequest(cgmSensorType: choice.rawValue)) { message in
+            guard let reply = message as? SetSensorTypeResponse else { return nil }
+            // A short reply says nothing about byte 1; the response fails it closed.
+            if reply.cargo.count >= SetSensorTypeResponse.props.size {
+                acknowledgement = reply.statusAcknowledgement
+            }
+            return reply.accepted ? 0 : max(reply.status, 1)
+        }
+        readCGMStatusAfterSensorType()
+        let refusal = outcome == .refused ? acknowledgement.flatMap { CGMSensorTypeRefusal(code: $0) } : nil
+        return CGMSensorTypeChange(outcome: outcome, refusal: refusal)
+    }
+
+    /// What Tandem's Mobi app reads after a sensor type: the CGM status, which names the sensor type, in the form
+    /// this pump reads. Its CGM info strings follow there too, which faBolus has no read for.
+    private func readCGMStatusAfterSensorType() {
+        let read = onThisPump(CGMStatusRequest(), now: uptime())
+        guard !queue.contains(where: { MessageKey($0.message) == MessageKey(read) }) else { return }
+        enqueue([read], priority: .status)
+    }
+
     /// A session write, one at a time, then the CGM status read again whenever one went out, whatever the
     /// answer: it says what the pump did.
     private func cgmSessionWrite(

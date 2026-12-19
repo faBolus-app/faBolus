@@ -17,8 +17,8 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     // The pump managed from the phone: no delivery, but a write the read-only switch stops. The pump's clock
     // follows the phone's on its own, and moves when the pump's records are dated, so it is on the dose path.
     case findMyPump, setPumpClock
-    // The Dexcom sensor managed from the phone: its transmitter ID, starting, pairing and stopping a session.
-    // The pump's CGM feeds Control-IQ, so it is on the dose path.
+    // The Dexcom sensor managed from the phone: its type, its transmitter ID, starting, pairing and stopping a
+    // session. The pump's CGM feeds Control-IQ, so it is on the dose path.
     case manageCGMSession
     // Insulin started again, a cartridge changed, its tubing and cannula filled: each delivers insulin.
     case resumeInsulin, cartridgeAndFill

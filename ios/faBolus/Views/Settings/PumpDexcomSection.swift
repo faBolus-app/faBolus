@@ -41,7 +41,7 @@ struct PumpDexcomSection: View {
         } header: {
             Text("Pump CGM")
         } footer: {
-            Text("The Dexcom sensor the pump reads. faBolus can't change the sensor type.")
+            Text("The Dexcom sensor the pump reads. Its type is changed under Sensor Type.")
         }
         .sheet(item: $sheet) { which in
             NavigationStack {

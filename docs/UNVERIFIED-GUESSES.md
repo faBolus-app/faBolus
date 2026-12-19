@@ -990,8 +990,8 @@ more.
   entered twice, not one of the 240 codes Tandem's app refuses. A G7 pairing counts only when the reply's status
   is 0 and its second byte (Tandem's pairing status) is 0; Tandem's app reads that byte only after status 0, and
   shows one message for every other value. Tandem's app builds the G7 request's cargo in native code, so faBolus's
-  bytes are pumpX2's and the captures'. faBolus can't change the sensor type (op 192 isn't among the Mobi's
-  writes), so starting a sensor follows the type the pump reports. A G6's Start is offered only with a transmitter
+  bytes are pumpX2's and the captures'. Starting a sensor follows the type the pump reports; the type itself
+  is set separately (section 82). A G6's Start is offered only with a transmitter
   set, judged from the CGM hardware string the pump reports, itself taken to be the transmitter ID (unverified).
   Tandem's Mobi app's Dexcom screen offers Stop Sensor for a session that is active or whose start is pending,
   and Start Sensor (a G7's pairing) only for one stopped or whose stop is pending; it has no case of its own for
@@ -1559,3 +1559,27 @@ more.
 - **Verify:** Mobi bench (saline): the snooze off and at 10, 20 and 30 minutes, read back; the alarms to vibrate
   and back; the CGM sound to each of its three choices, read back from CGMHardwareInfo; whether bytes 0 and 6 at
   4 are taken; an empty reply.
+
+## 82. A Mobi's sensor type set from the phone, and a running G7 paired again
+
+- **The guess:** a Mobi takes SetSensorType (op 192, one byte: 1 G6, 3 G7) from faBolus as Tandem's Mobi app
+  sends it from its Select Sensor screen, on a tap, while no sensor session runs. No real Mobi is on record taking
+  it, from any app. Its reply's byte 1 is read as Tandem's Mobi app reads it (0 taken, 1 a session running, 2 an
+  invalid type, 3 a malfunction, 4 no CGM support package, 5 the wrong screen state, 6 unknown), from its readable
+  code. faBolus counts it as taken only on status 0 and byte 1 of 0, and reads the CGM status after every write
+  either way. Tandem's app also reads its CGM info strings then, which faBolus has no read for.
+- **The cards:** Tandem's app shows a G6 card and a G7 card by its pump's Dexcom feature bits (the Dexcom feature
+  set, index 4). Which bits those are isn't in any source we have, so faBolus offers both on every Mobi and shows
+  the pump's refusal (2 or 4) for a type it can't take.
+- **Where it opens:** Tandem's app opens Select Sensor from its CGM settings when no session runs and no G7
+  pairing code is stored, and goes to its Rejoin G7 screen when one is stored. faBolus can't read the stored code
+  (no CGM info read), so it offers the sensor type whenever no session runs, and pairing a G7 again while a G7
+  session runs, with the G7 pairing write it already sends. Whether a Mobi takes a pairing code for a session
+  that is running isn't known.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+CGM.swift`; `CGMSensorType.swift` in
+  faBolusCore; `AppModel+CGMSensorType.swift`; `PumpCGMSensorTypeSection` and `SelectCGMSensorView`.
+- **Risk:** a refusal shows as not changed with its reason, and the CGM status read shows the sensor the pump
+  has. An unanswered write shows as unconfirmed until the read says what the pump did. The pump's CGM feeds
+  Control-IQ, so the write goes through the read-only switch like the other Dexcom writes.
+- **Verify:** Mobi bench (saline): G6 and G7 with no session; each with a session running (expect byte 1 of 1);
+  the Dexcom feature set's reply; a G7 pairing code sent while its session runs.

@@ -260,6 +260,11 @@ public final class ScriptedPump {
     public var g6SensorCodes: [Int] = []
     public var g7PairingCodes: [Int] = []
     public var g7PairingStatus: UInt8 = 0
+    /// A Mobi's sensor type writes: SetSensorType's acknowledgement (byte 1, by Tandem's Mobi app's numbering: 1 a
+    /// session running, 2 an invalid type, 3 a malfunction, 4 no support package, 5 the wrong screen state), and
+    /// each type taken (1 G6, 3 G7). The status is `cgmWriteStatus`. Not on record from a Mobi.
+    public var sensorTypeAcknowledgement: UInt8 = 0
+    public var sensorTypesSet: [Int] = []
     /// A Mobi's temp rate writes: the status SetTempRate and StopTempRate answer, SetTempRate's result (byte 3:
     /// 1 bad values, 2 can't now, 3 one already running), and each temp rate taken as (minutes, percent).
     public var tempRateWriteStatus: UInt8 = 0
@@ -1637,6 +1642,17 @@ public final class ScriptedTransport: LinkTransport {
                 pump.notice(.cgmChange)
             }
             return SetDexcomG7PairingCodeResponse(cargo: [pump.cgmWriteStatus, pump.g7PairingStatus])
+        case (.control, SetSensorTypeRequest.props.opCode) where pump.isMobi:
+            // A session starting or running is refused as Tandem's Mobi app numbers it, unless another answer is
+            // scripted.
+            var acknowledgement = pump.sensorTypeAcknowledgement
+            if acknowledgement == 0, [1, 2].contains(pump.cgmSessionState) { acknowledgement = 1 }
+            if pump.cgmWriteStatus == 0, acknowledgement == 0, let type = cargo.first {
+                pump.sensorTypesSet.append(Int(type))
+                pump.cgmSensorType = Int(type)
+                pump.notice(.cgmChange)
+            }
+            return SetSensorTypeResponse(cargo: [pump.cgmWriteStatus, acknowledgement])
         case (.control, SuspendPumpingRequest.props.opCode) where pump.isMobi:
             if pump.therapyWriteStatus == 0 {
                 pump.suspended = true

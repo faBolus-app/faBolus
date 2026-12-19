@@ -1,0 +1,86 @@
+import Foundation
+import PumpScript
+import TandemMessages
+import Testing
+
+@testable import PumpSession
+@testable import faBolusCore
+
+/// A Mobi's sensor type set from the phone, as Tandem's Mobi app's Select Sensor screen sets it: one byte, taken
+/// only on a status-0 reply whose acknowledgement is 0 too, and the CGM status read again after. A t:slim is sent
+/// none.
+@MainActor
+@Suite struct MobiSensorTypeTests {
+    func heldRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in }) async
+        -> Rig
+    {
+        let rig = Rig(
+            model: model,
+            configure: {
+                $0.unsupportedReads = []
+                $0.cgmSessionState = 0
+                configure($0)
+            })
+        await rig.startHeld()
+        return rig
+    }
+
+    func set(_ rig: Rig, _ choice: CGMSensorChoice) async -> CGMSensorTypeChange? {
+        let session = rig.session
+        return await rig.run(upTo: 30) { await session.setCGMSensorType(choice) }
+    }
+
+    /// The byte is Tandem's id (1 G6, 3 G7), and the pump's sensor is read back from the CGM status.
+    @Test func aSensorTypeIsSetAndReadBack() async {
+        let rig = await heldRig { $0.cgmSensorType = 1 }
+        let before = rig.pump.arrivals(of: CgmStatusV2Request.self).count
+        #expect(await set(rig, .g7) == CGMSensorTypeChange(outcome: .accepted))
+        #expect(rig.pump.arrivals(of: SetSensorTypeRequest.self).map(\.cargo) == [[3]])
+        #expect(rig.pump.sensorTypesSet == [3])
+        await rig.settle()
+        #expect(rig.pump.arrivals(of: CgmStatusV2Request.self).count > before)
+        #expect(await rig.session.state.cgmSession?.value.sensor == .g7)
+        #expect(await set(rig, .g6) == CGMSensorTypeChange(outcome: .accepted))
+        #expect(rig.pump.sensorTypesSet == [3, 1])
+    }
+
+    /// A status-0 reply whose acknowledgement isn't 0 is a refusal with its reason: Tandem's app shows the same
+    /// codes as errors.
+    @Test(arguments: [
+        (UInt8(2), CGMSensorTypeRefusal.invalidType), (3, .malfunction), (4, .missingSupportPackage),
+        (5, .invalidScreenState), (6, .unknown)
+    ])
+    func theAcknowledgementRefusesIt(_ code: UInt8, _ reason: CGMSensorTypeRefusal) async {
+        let rig = await heldRig { $0.sensorTypeAcknowledgement = code }
+        #expect(await set(rig, .g7) == CGMSensorTypeChange(outcome: .refused, refusal: reason))
+        #expect(rig.pump.sensorTypesSet.isEmpty)
+    }
+
+    /// A refused status is a refusal; the reply's acknowledgement still names why, as Tandem's app reads it.
+    @Test func aRefusedStatusIsRefused() async {
+        let rig = await heldRig {
+            $0.cgmWriteStatus = 1
+            $0.sensorTypeAcknowledgement = 2
+        }
+        #expect(await set(rig, .g6) == CGMSensorTypeChange(outcome: .refused, refusal: .invalidType))
+    }
+
+    /// Not sent while the pump reports a session running: Tandem's app never opens the screen then.
+    @Test func notWhileASessionRuns() async {
+        let rig = await heldRig { $0.cgmSessionState = 2 }
+        await rig.run(for: 20, step: 2)
+        #expect(await rig.session.state.cgmSessionActive?.value == true)
+        #expect(await set(rig, .g6) == CGMSensorTypeChange(outcome: .notSent))
+        #expect(rig.pump.arrivals(of: SetSensorTypeRequest.self).isEmpty)
+    }
+
+    /// A t:slim's sensor type is set on the pump: faBolus sends it none.
+    @Test func aTslimIsSentNone() async {
+        let rig = await heldRig(.tslim)
+        #expect(await set(rig, .g6) == CGMSensorTypeChange(outcome: .notSent))
+        #expect(
+            rig.pump.arrivals.allSatisfy {
+                $0.opCode != SetSensorTypeRequest.props.opCode || $0.characteristic != .control
+            })
+    }
+}

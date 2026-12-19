@@ -598,6 +598,18 @@ import faBolusCore
         check("mobi-temp-rate", NavigationStack { TempBasalView(model: model) })
     }
 
+    /// With no sensor session running: the CGM settings with Change Sensor Type open, and the card per sensor type
+    /// with the pump's G6 marked.
+    @Test func mobiSensorType() async {
+        let model = await SnapshotFixture.model(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+            mock.pump.cgmSessionState = 0
+            mock.pump.cgmSensorType = 1
+        }
+        check("mobi-cgm-stopped", NavigationStack { CgmSettingsView(model: model) })
+        check("mobi-sensor-type", NavigationStack { SelectCGMSensorView(model: model) })
+    }
+
     /// Control-IQ on with Sleep running: the Actions tab's Exercise and Sleep switches and its sleep schedules
     /// entry, the two slots, the first slot's details, and the dashboard's plain Sleep mark, with no wand since
     /// faBolus didn't start it.

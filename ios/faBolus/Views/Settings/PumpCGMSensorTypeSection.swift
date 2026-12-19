@@ -1,0 +1,170 @@
+import PhoneApp
+import SwiftUI
+import faBolusCore
+
+/// The pump's sensor type and pairing a running G7 again, on a pump whose Dexcom sensor is managed from the phone,
+/// following Tandem's Mobi app: Change Sensor Type opens a screen with a card per sensor while no session runs,
+/// and a running G7 has its own entry for its pairing code. A t:slim never shows it.
+struct PumpCGMSensorTypeSection: View {
+    @Bindable var model: AppModel
+    @State private var rejoining = false
+    @State private var result: DexcomResult?
+
+    var body: some View {
+        Section {
+            NavigationLink(CGMSensorTypeCopy.change) { SelectCGMSensorView(model: model) }
+                .disabled(!model.canChangeCGMSensorType)
+            if model.canRejoinG7 {
+                Button(CGMSensorTypeCopy.rejoinG7) { rejoining = true }
+            }
+            if let result {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let title = result.title { Text(title).font(.footnote).fontWeight(.semibold) }
+                    Text(result.message).font(.footnote)
+                }
+                .foregroundStyle(result.succeeded ? Color.secondary : Color.orange)
+            }
+        } header: {
+            Text(CGMSensorTypeCopy.title)
+        } footer: {
+            Text(model.canRejoinG7 ? CGMSensorTypeCopy.rejoinG7Footer : CGMSensorTypeCopy.footer)
+        }
+        .sheet(isPresented: $rejoining) {
+            NavigationStack {
+                G7CodeForm(title: CGMSensorTypeCopy.rejoinG7) { code, verify in
+                    await model.rejoinG7(code: code, verify: verify)
+                } done: { outcome in
+                    rejoining = false
+                    if let outcome { result = outcome }
+                }
+            }
+        }
+    }
+}
+
+/// Select Sensor: a card per sensor type, each sent to the pump as soon as it is tapped, as Tandem's Mobi app
+/// sends it. Once the pump takes a G7 with no session running, its pairing code is asked for next.
+struct SelectCGMSensorView: View {
+    @Bindable var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var sending: CGMSensorChoice?
+    @State private var failure: CGMSensorTypeResult?
+    @State private var note: String?
+    @State private var pairing = false
+    @State private var pairResult: DexcomResult?
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(model.cgmSensorChoices, id: \.self) { choice in
+                    Button {
+                        send(choice)
+                    } label: {
+                        HStack {
+                            Label(choice.name, systemImage: "sensor.tag.radiowaves.forward")
+                            Spacer()
+                            if sending == choice {
+                                ProgressView()
+                            } else if CGMSensorChoice(model.pumpCGMSensor) == choice {
+                                Image(systemName: "checkmark").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .disabled(sending != nil || !model.canChangeCGMSensorType)
+                }
+            } footer: {
+                Text(sending == nil ? CGMSensorTypeCopy.choose : CGMSensorTypeCopy.sending)
+            }
+            if let message = pairResult?.message ?? note {
+                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+        .navigationTitle(CGMSensorTypeCopy.title)
+        .alert(
+            failure?.title ?? CGMSensorTypeCopy.notChangedTitle,
+            isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(failure?.message ?? "")
+        }
+        .sheet(isPresented: $pairing) {
+            NavigationStack {
+                G7CodeForm(title: DexcomCopy.g7Title) { code, verify in
+                    await model.joinG7(code: code, verify: verify)
+                } done: { outcome in
+                    pairing = false
+                    if outcome?.succeeded == true {
+                        dismiss()
+                    } else if let outcome {
+                        pairResult = outcome
+                    }
+                }
+            }
+        }
+    }
+
+    private func send(_ choice: CGMSensorChoice) {
+        sending = choice
+        note = nil
+        pairResult = nil
+        Task {
+            let result = await model.setCGMSensorType(choice)
+            sending = nil
+            switch result.next {
+            case .sensorControls?: dismiss()
+            case .pairG7?: pairing = true
+            case .sessionUnknown?: note = result.message
+            case nil:
+                if result.title == nil { note = result.message } else { failure = result }
+            }
+        }
+    }
+}
+
+/// A G7's pairing code, entered twice, then sent by `send`.
+private struct G7CodeForm: View {
+    let title: String
+    let send: @MainActor (String, String) async -> DexcomResult
+    let done: (DexcomResult?) -> Void
+    @State private var code = ""
+    @State private var verify = ""
+    @State private var working = false
+
+    private var valid: Bool { DexcomSensorEntry.isG7PairingCode(code) && code == verify }
+
+    var body: some View {
+        Form {
+            Section {
+                field(DexcomCopy.g7Code, $code)
+                field(DexcomCopy.g7Verify, $verify)
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(DexcomCopy.g7Info)
+                    if code.count >= 4, verify.count >= 4, !valid {
+                        Text(DexcomCopy.g7Invalid).foregroundStyle(.orange)
+                    }
+                    if working { Text(DexcomCopy.g7Pairing) }
+                }
+            }
+        }
+        .navigationTitle(title)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    working = true
+                    Task { done(await send(code, verify)) }
+                }
+                .disabled(working || !valid)
+            }
+        }
+    }
+
+    private func field(_ title: String, _ text: Binding<String>) -> some View {
+        TextField(title, text: text).keyboardType(.numberPad)
+            .onChange(of: text.wrappedValue) { old, new in
+                if new.count > 4 || !new.allSatisfy(\.isNumber) { text.wrappedValue = old }
+            }
+    }
+}
