@@ -85,6 +85,18 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// Exercise started by hand: a Sleep Focus doesn't end it, sends nothing and says why.
+    @Test func exerciseStartedByHandIsntEndedForSleep() async {
+        let (phone, model) = await connected(.mobi()) { $0.controlIQUserMode = 2 }
+        _ = await phone.until(model) { model.controlIQSwitchIsOn(.exercise) }
+        await focus(sleep: true, phone, model)
+        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Sleep not started" })
+        await phone.run(model, for: 10)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        #expect(model.controlIQSwitchIsOn(.exercise))
+        await model.shutdown()
+    }
+
     /// The phone read-only holds the start back, said once; it goes as soon as the switch is off again.
     @Test func aStartWaitsForTheChecks() async {
         let (phone, model) = await connected(.mobi())
