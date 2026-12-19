@@ -230,6 +230,25 @@ import Testing
         }
     }
 
+    /// The delivery limits at the ends faBolus's checks allow, and just past them, where faBolus refuses first.
+    @Test func theDeliveryLimitsBuildAtEveryEnd() {
+        let bolus = DeliveryLimits.maxBolusUnitsRange
+        for units in [bolus.lowerBound, bolus.upperBound] {
+            #expect(DeliveryLimits.check(DeliveryLimitsChange(maxBolusUnits: units), profiles: nil) == nil)
+            #expect(PumpSession.maxBolusLimitRequest(units: units)?.cargo.count == 2, "max bolus \(units) U")
+        }
+        let basal = DeliveryLimits.basalLimitMilliunitsRange
+        for milliunits in [basal.lowerBound, basal.upperBound] {
+            #expect(DeliveryLimits.check(DeliveryLimitsChange(basalLimitMilliunits: milliunits), profiles: []) == nil)
+            #expect(PumpSession.basalLimitRequest(milliunits: milliunits)?.cargo.count == 4, "basal \(milliunits)")
+        }
+        #expect(PumpSession.maxBolusLimitRequest(units: bolus.lowerBound - 1) == nil)
+        #expect(PumpSession.maxBolusLimitRequest(units: bolus.upperBound + 1) == nil)
+        #expect(PumpSession.basalLimitRequest(milliunits: basal.lowerBound - 1) == nil)
+        #expect(PumpSession.basalLimitRequest(milliunits: basal.upperBound + 1) == nil)
+        #expect(PumpSession.basalLimitRequest(milliunits: -1) == nil)
+    }
+
     /// Every profile write, with each value at the ends faBolus's checks allow.
     @Test func everyProfileWriteBuildsAtEveryEnd() {
         let P = PersonalProfiles.self

@@ -107,6 +107,38 @@ import Testing
         #expect(rig.pump.arrivals(of: SetMaxBolusLimitRequest.self).isEmpty)
     }
 
+    /// Nothing is sent while a bolus is followed: the limits bound the bolus and basal the pump delivers.
+    @Test func nothingIsSentWhileABolusIsFollowed() async {
+        let rig = await heldRig { $0.unsupportedReads = [] }
+        let dose = ComposedDose(
+            request: DoseRequest(
+                id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 2, duration: 1800)),
+            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+            usedIncludedStaleGlucose: false, notices: [])
+        guard case .started = await rig.session.deliver(dose) else {
+            Issue.record("the extended bolus must start")
+            return
+        }
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        let result = await save(rig, DeliveryLimitsChange(maxBolusUnits: 12, basalLimitMilliunits: 2_500))
+        #expect(result == .notSent())
+        #expect(rig.pump.arrivals(of: SetMaxBasalLimitRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: SetMaxBolusLimitRequest.self).isEmpty)
+    }
+
+    /// A second save isn't sent while one is out with its reads after.
+    @Test func aSecondSaveWhileOneIsOutIsntSent() async {
+        let rig = await heldRig()
+        let session = rig.session
+        let results = await rig.run(upTo: 90) {
+            async let first = session.setDeliveryLimits(DeliveryLimitsChange(maxBolusUnits: 12))
+            async let second = session.setDeliveryLimits(DeliveryLimitsChange(maxBolusUnits: 10))
+            return await [first.maxBolus, second.maxBolus]
+        }
+        #expect(results?.contains(.accepted) == true && results?.contains(nil) == true)
+        #expect(rig.pump.arrivals(of: SetMaxBolusLimitRequest.self).count == 1)
+    }
+
     /// A t:slim's limits are set on its own screen: faBolus sends it neither write.
     @Test func aTslimIsSentNeither() async {
         let rig = await heldRig(.tslim)
