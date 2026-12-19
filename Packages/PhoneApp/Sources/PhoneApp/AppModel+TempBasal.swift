@@ -148,6 +148,10 @@ extension AppModel {
             if insulinStopped { return TempBasalCopy.resumeFirst }
             return TempBasalCopy.closed
         }
+        // Read-only mode closes both, saying so, rather than letting a press read as the pump's refusal.
+        if let denied = AccessPolicy.evaluate(.setTempBasal, surface: .phoneUI, context: access).reason {
+            return denied.userMessage
+        }
         if !tempBasalWriteSettled { return TempBasalCopy.waitingForPump }
         if bolusHoldsTempBasal { return TempBasalCopy.bolusGoing }
         if case .unknown = tempRateState { return TempBasalCopy.notKnown }

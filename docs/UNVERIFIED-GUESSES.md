@@ -1079,7 +1079,12 @@ more.
   likely as result 1, or deliver it capped) isn't known. faBolus never sends one: Start stays closed until a
   basal limit read within the settings window is in, and the percent is kept under it.
 - **During a bolus:** faBolus sends neither write while a bolus goes or is followed (an extended bolus's later
-  part included), since an untested write would wait behind it for hours.
+  part included), since an untested write would wait behind it for hours. One already waiting for its turn when
+  a bolus begins is answered as not sent, and the read-back after a write waits for its turn no longer than a
+  management write does.
+- **The percent not read:** when fresh flags show a temp rate but TempRateStatus hasn't answered since, faBolus
+  shows the last percent marked as old, keeps Start closed and still offers End. A StopTempRate sent when none
+  runs is guessed to be refused or to do nothing.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+TempBasal.swift`; `TempBasal.swift` in
   faBolusCore; `AppModel+TempBasal.swift`; `TempBasalView` and `ActionsView`.
 - **Risk:** a refusal or op-77 shows as not started, and the basal read shows what runs. An unanswered write

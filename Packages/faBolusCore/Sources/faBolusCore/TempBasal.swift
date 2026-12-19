@@ -171,12 +171,13 @@ public enum TempBasalCopy {
             + "this time. Set to \(percent)%."
     }
     public static let noPercentFits =
-        "No rate keeps every part of this time between faBolus's 0.1 U/hr floor and your basal limit. Try a "
-        + "shorter time."
+        "No rate keeps every part of this time between Tandem's Mobi app's floor of 0.1 U/hr and your basal "
+        + "limit. Try a shorter time."
     public static func otherSideOfHundred(onlyLower: Bool) -> String {
         onlyLower
             ? "Any rate over 100% would go over your basal limit for part of this time. Pick a lower rate."
-            : "Any rate under 100% would go under faBolus's 0.1 U/hr floor for part of this time. Pick a higher rate."
+            : "Any rate under 100% would go under Tandem's Mobi app's floor of 0.1 U/hr for part of this time. "
+                + "Pick a higher rate."
     }
     public static let notSentBusy =
         "faBolus didn't send it: the pump is busy with a bolus or another change. Try again once it's done."

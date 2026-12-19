@@ -147,11 +147,15 @@ import faBolusCore
     @Test func aStartLostToADropHoldsUntilTheReadsAfterTheReconnect() async {
         let (phone, model) = await connected(.mobi())
         phone.mock.pump.nextAnswers[MessageKey(SetTempRateRequest.self)] = [.drop(acted: true)]
+        // The basal's flags go unanswered across the reconnect, so nothing settles the write until they are again.
+        phone.mock.pump.answers[MessageKey(CurrentBasalStatusRequest.self)] = .silent
         var result = TempBasalResult(outcome: .notSent, message: "")
         await phone.driving(model) { result = await model.startTempBasal(percent: 50, minutes: 60) }
         #expect(result == TempBasalResult(outcome: .unconfirmed, message: TempBasalCopy.unconfirmed))
-        // Held until a read after the reconnect, which may already have come in by now.
-        #expect(model.tempBasalWrite == nil || (model.tempBasalWrite?.answered == true && !model.canStartTempBasal))
+        #expect(model.tempBasalWrite?.answered == true && !model.tempBasalWriteSettled)
+        #expect(model.tempBasalWriteClosed == TempBasalCopy.waitingForPump)
+        #expect(!model.canStartTempBasal && !model.canStopTempBasal)
+        phone.mock.pump.answers[MessageKey(CurrentBasalStatusRequest.self)] = nil
         #expect(await phone.until(model) { model.pump.link == .connected && model.runningTempRate?.percent == 50 })
         #expect(model.tempBasalWrite == nil && model.canStopTempBasal)
     }
@@ -197,14 +201,17 @@ import faBolusCore
         #expect(phone.mock.pump.arrivals(of: SetTempRateRequest.self).isEmpty)
     }
 
+    /// Read-only mode closes both, and says so, rather than letting a press read as the pump refusing it.
     @Test func readOnlyStopsBoth() async {
         let (phone, model) = await connected(.mobi()) { $0.tempRatePercent = 150 }
         model.settings.phoneReadOnly = true
+        let readOnly = AccessPolicy.DenialReason.phoneReadOnly.userMessage
+        #expect(model.tempBasalWriteClosed == readOnly && !model.canStopTempBasal)
         var result = TempBasalResult(outcome: .accepted, message: "")
         await phone.driving(model) { result = await model.startTempBasal(percent: 50, minutes: 30) }
-        #expect(!result.succeeded)
+        #expect(!result.succeeded && result.message == readOnly)
         await phone.driving(model) { result = await model.stopTempBasal() }
-        #expect(!result.succeeded)
+        #expect(!result.succeeded && result.message == readOnly)
         #expect(phone.mock.pump.arrivals(of: SetTempRateRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: StopTempRateRequest.self).isEmpty)
     }
