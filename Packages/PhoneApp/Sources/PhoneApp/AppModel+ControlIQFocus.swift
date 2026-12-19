@@ -106,7 +106,17 @@ extension AppModel {
     public func rereadFocusFilter() async {
         guard let readFocusFilter else { return }
         focusFilterAskedAt = now
-        _ = await readFocusFilter()
+        if await readFocusFilter() {
+            focusFilterUnansweredTold = false
+            return
+        }
+        // No answer: a Focus that ended while no process ran is unseen, so what faBolus started may run on, and a
+        // start waits. Said once until iOS answers again; the next read (opening faBolus) tries again.
+        guard !focusFilterUnansweredTold else { return }
+        let reports = controlIQFocusPlanner.unanswered()
+        guard !reports.isEmpty else { return }
+        focusFilterUnansweredTold = true
+        for report in reports { tell(report) }
     }
 
     /// A logbook entry, and for a failure a notice too, replacing the last one for the same activity. What went

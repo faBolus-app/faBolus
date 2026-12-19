@@ -73,6 +73,8 @@ public final class AppModel {
     @ObservationIgnored public var readFocusFilter: (@Sendable () async -> Bool)?
     /// When the filter was last asked for, so a start waiting for it doesn't ask on every update.
     @ObservationIgnored var focusFilterAskedAt: Date?
+    /// The user has been told iOS gave no answer, since it last did.
+    @ObservationIgnored var focusFilterUnansweredTold = false
     /// The pump battery readings recorded, for the bedtime check's drain.
     @ObservationIgnored var batteryLog: [BatterySample]
     /// The quiet mode the alerts were last told.

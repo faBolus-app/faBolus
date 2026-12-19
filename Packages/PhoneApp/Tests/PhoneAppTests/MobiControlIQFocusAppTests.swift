@@ -154,6 +154,23 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// A relaunch with the saved filter still asking for Sleep and no answer from iOS: nothing is sent, and the
+    /// user is told the Sleep faBolus started may still be on.
+    @Test func aRelaunchWithNoAnswerFromIOSSendsNothingAndSaysSo() async {
+        let (phone, model) = await connected(.mobi())
+        await focus(sleep: true, phone, model)
+        #expect(await phone.until(model) { model.controlIQSwitchIsOn(.sleep) })
+        await model.shutdown()
+        let again = await phone.launch()
+        again.readFocusFilter = { false }
+        await again.rereadFocusFilter()
+        #expect(await phone.until(again) { await notices(phone).last == "Control-IQ Sleep: Focus unknown" })
+        await phone.run(again, for: 10)
+        #expect(phone.mock.pump.modesSet == [1])
+        #expect(again.controlIQFocusPlanner.startedByFocus(.sleep))
+        await again.shutdown()
+    }
+
     @Test func aTslimGetsNothing() async {
         let (phone, model) = await connected(.tslimX2())
         await focus(sleep: true, phone, model)

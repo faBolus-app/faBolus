@@ -303,6 +303,18 @@ import Testing
         #expect(ControlIQFocusCopy.body(step.reports[0]).hasPrefix("Exercise is on"))
     }
 
+    /// With no answer from iOS, what to tell: a start waiting, and what faBolus started.
+    @Test func whatToTellWhenIOSDoesntAnswer() {
+        var p = P()
+        #expect(p.unanswered().isEmpty)
+        _ = p.update(asks: sleepOn, conditions: ready(focusRead: nil), now: at(1))
+        #expect(p.unanswered() == [P.Report(.sleep, on: true, kind: .focusUnanswered)])
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(2))
+        _ = answer(&p, .init(.sleep, on: true), .accepted, .sleep, now: 3)
+        #expect(p.unanswered() == [P.Report(.sleep, on: false, kind: .focusUnanswered)])
+        #expect(p.unanswered()[0].isFailure)
+    }
+
     /// While a write is out, nothing else goes and the reports don't settle it.
     @Test func oneWriteAtATime() {
         var p = P()

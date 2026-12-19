@@ -1163,7 +1163,8 @@ more.
   of order or timing, and a suspended process may miss a run. A start goes only within 5 minutes of iOS last
   saying which Focus is on: a process that starts in the background reads the filter back before sending a start
   saved by an earlier one, and a start that waited longer for the pump reads it again first. If iOS doesn't
-  answer, the start waits until it does (asked again at most once a minute), or until the filter runs again. What
+  answer, the start waits until it does (asked again at most once a minute), or until the filter runs again, and
+  the user is told once: a start waits, or what faBolus started may run on past a Focus that ended unseen. What
   `SetFocusFilterIntent.current` returns with no Focus on, or in a launch with no view, isn't recorded. A start
   still waiting when the Focus ends is dropped and said so; a stop waits for the pump like a start.
 - **Settled by the pump's report:** a write is counted only when a ControlIQInfo read after it shows the

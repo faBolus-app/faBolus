@@ -121,6 +121,9 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             case notConfirmed
             /// The Focus asks for both, so neither was started.
             case bothAsked
+            /// iOS gave no answer on which Focus is on: a start waits (`on`), or what faBolus started may run on
+            /// past a Focus that has ended (not `on`).
+            case focusUnanswered
             /// The other activity runs and isn't faBolus's, so this one wasn't started: the pump runs one at a time,
             /// and faBolus doesn't end the user's with no tap.
             case otherOn
@@ -133,7 +136,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         /// (started, stopped, left as it was, waiting) goes in the logbook alone, and shows in the Actions tab.
         public var isFailure: Bool {
             switch kind {
-            case .refused, .notConfirmed, .dropped, .bothAsked, .otherOn: return true
+            case .refused, .notConfirmed, .dropped, .bothAsked, .otherOn, .focusUnanswered: return true
             case .started, .stopped, .alreadyOn, .alreadyOff, .waiting, .leftForSchedule: return false
             }
         }
@@ -212,6 +215,19 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
 
     /// What faBolus means to do for `activity` and hasn't yet: start (true) or stop (false).
     public func pending(_ activity: ControlIQSwitch) -> Bool? { track(activity).wish }
+
+    /// What to tell when iOS gives no answer on which Focus is on: each start still waiting for it, and each
+    /// activity faBolus started (or may have) that would run on unseen if the Focus ended while no process ran.
+    public func unanswered() -> [Report] {
+        ControlIQSwitch.allCases.compactMap { activity in
+            let t = track(activity)
+            if t.wish == true { return Report(activity, on: true, kind: .focusUnanswered) }
+            if t.wish == nil, t.startedByFocus || t.startOut {
+                return Report(activity, on: false, kind: .focusUnanswered)
+            }
+            return nil
+        }
+    }
 
     /// Whether a write is out.
     public var isSending: Bool { sleep.sending || exercise.sending }
@@ -500,6 +516,7 @@ public enum ControlIQFocusCopy {
         case .bothAsked: return "Control-IQ Focus not followed"
         case .leftForSchedule: return "\(name) left on"
         case .otherOn: return "\(name) not started"
+        case .focusUnanswered: return "\(name): Focus unknown"
         }
     }
 
@@ -528,6 +545,12 @@ public enum ControlIQFocusCopy {
         case .notConfirmed:
             let verb = report.on ? "started" : "stopped"
             return "faBolus tried twice, and the pump still doesn't report \(name) \(verb). Check Actions."
+        case .focusUnanswered:
+            return report.on
+                ? "iOS didn't say whether your Focus is still on, so faBolus hasn't started \(name). It asks again "
+                    + "when you open faBolus."
+                : "iOS didn't say whether your Focus is still on, so faBolus can't tell whether to stop \(name). "
+                    + "Stop it in Actions if you want it off."
         case .otherOn:
             let other = ControlIQActivityCopy.name(report.activity == .sleep ? .exercise : .sleep)
             return "\(other) is on, and the pump runs one at a time, so faBolus left it and didn't start \(name) "
