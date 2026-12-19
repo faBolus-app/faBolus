@@ -9,6 +9,10 @@ struct PairingSheet: View {
     let onDone: () -> Void
     /// The warning about replacing a paired pump that can't be reached, a bolus on it unsettled, is up.
     @State private var confirmLeaving = false
+    /// The charging-pad warning about replacing the paired pump is up, and whether the user had already chosen to
+    /// leave a bolus on it unsettled.
+    @State private var confirmReplacing = false
+    @State private var replacingLeavesBolus = false
     @State private var code = ""
     @State private var selected: AppModel.FoundPump?
     @State private var pairing = false
@@ -122,6 +126,18 @@ struct PairingSheet: View {
             } message: {
                 Text(PumpWording.unreachableBolusBody)
             }
+            .confirmationDialog(
+                UnpairAdvisory.replaceTitle, isPresented: $confirmReplacing, titleVisibility: .visible
+            ) {
+                Button(UnpairAdvisory.replaceConfirm, role: .destructive) {
+                    pair(leavingUnsettledBolus: replacingLeavesBolus, chargingPadWarned: true)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(
+                    [UnpairAdvisory.replaceBody, selected.flatMap { model.replacingPumpWarning(for: $0) }]
+                        .compactMap { $0 }.joined(separator: " "))
+            }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onDone) } }
             .task { await model.scanForPumps() }
             // Leaving without pairing (Cancel, a swipe) brings the paired pump back.
@@ -184,8 +200,10 @@ struct PairingSheet: View {
     }
 
     /// Pairs the pump picked. Another pump than the paired one is held while a bolus only faBolus can stop or
-    /// settle is on the paired one: refused while it can be reached, and after a warning when it can't.
-    private func pair(leavingUnsettledBolus: Bool = false) {
+    /// settle is on the paired one: refused while it can be reached, and after a warning when it can't. Another
+    /// pump in place of a paired one that pairs again only on its charging pad (a Mobi) is paired only after the
+    /// charging-pad warning: the paired pump is forgotten once the new one pairs.
+    private func pair(leavingUnsettledBolus: Bool = false, chargingPadWarned: Bool = false) {
         guard let selected else { return }
         error = nil
         pairing = true
@@ -202,6 +220,12 @@ struct PairingSheet: View {
                     return
                 case nil: break
                 }
+            }
+            if !chargingPadWarned, model.replacingPumpWarning(for: selected) != nil {
+                replacingLeavesBolus = leavingUnsettledBolus
+                confirmReplacing = true
+                pairing = false
+                return
             }
             do {
                 try await model.pair(

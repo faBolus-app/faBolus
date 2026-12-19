@@ -83,10 +83,8 @@ struct PumpSettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(
-                "\(model.pumpWording.forgetBody) \(model.pumpWording.pairingAgain) "
-                    + model.pumpWording.unknownOutcomeOutlivesForgetting
-            )
+            // A Mobi's charging-pad warning is in this first question, before anything can unpair it.
+            Text(model.forgetMessage)
         }
         // A pump with no screen is asked about twice, as Tandem's Mobi app asks.
         .confirmationDialog(
@@ -116,7 +114,9 @@ struct PumpSettingsView: View {
         }
         .confirmationDialog(PumpWording.unreachableBolusTitle, isPresented: $leaving, titleVisibility: .visible) {
             Button(PumpWording.unpairAnyway, role: .destructive) {
-                Task { forgetRefusal = await model.forgetPump(leavingUnsettledBolus: true) }
+                Task {
+                    forgetRefusal = await model.forgetPump(leavingUnsettledBolus: true, chargingPadWarned: true)
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -124,12 +124,13 @@ struct PumpSettingsView: View {
         }
     }
 
-    /// Unpairs, or warns first when the pump can't be reached with a bolus on it unsettled.
+    /// Unpairs, or warns first when the pump can't be reached with a bolus on it unsettled. Only reached from the
+    /// unpair question, which showed the charging-pad warning (`forgetMessage`).
     private func forget() async {
         if await model.leavePumpBlock() == .bolusOnUnreachablePump {
             leaving = true
         } else {
-            forgetRefusal = await model.forgetPump()
+            forgetRefusal = await model.forgetPump(chargingPadWarned: true)
         }
     }
 

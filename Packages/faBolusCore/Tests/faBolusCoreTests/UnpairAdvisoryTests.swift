@@ -1,21 +1,22 @@
 import Testing
 @testable import faBolusCore
 
-/// §2.2.3: the unpair advisory — a Mobi MUST warn about needing the charging base to re-pair;
-/// t:slim / unknown get a plain note. The Mobi warning is unconditional.
+/// The unpair advisory: a Mobi warns that pairing it again needs its charging pad, every time; a t:slim and an
+/// unknown pump get no warning.
 struct UnpairAdvisoryTests {
 
-    @Test func mobiRequiresTheChargingBaseAndSaysSo() {
+    @Test func mobiRequiresTheChargingPadAndSaysSo() throws {
         #expect(UnpairAdvisory.requiresChargingBaseToRepair(.mobi))
-        #expect(UnpairAdvisory.confirmationMessage(for: .mobi).localizedCaseInsensitiveContains("charging base"))
+        let warning = try #require(UnpairAdvisory.chargingPadWarning(for: .mobi))
+        #expect(warning.localizedCaseInsensitiveContains("charging pad"))
+        #expect(warning.localizedCaseInsensitiveContains("pairing mode"))
+        #expect(warning.contains("Tandem's app"))
     }
 
-    @Test func tslimAndUnknownDoNotRequireTheBase() {
+    @Test func tslimAndUnknownDoNotRequireThePad() {
         for model in [PumpModel.tslimX2, .unknown] {
             #expect(!UnpairAdvisory.requiresChargingBaseToRepair(model))
-            let msg = UnpairAdvisory.confirmationMessage(for: model)
-            #expect(!msg.localizedCaseInsensitiveContains("charging base"))
-            #expect(!msg.isEmpty)  // still a real confirmation, just without the base caveat
+            #expect(UnpairAdvisory.chargingPadWarning(for: model) == nil)
         }
     }
 
@@ -28,7 +29,7 @@ struct UnpairAdvisoryTests {
         // Snapshot unknown ⇒ the offline signal decides — so a disconnected Mobi STILL warns.
         #expect(UnpairAdvisory.resolvedModel(snapshotModel: .unknown, storedIsMobi: true) == .mobi)
         #expect(UnpairAdvisory.resolvedModel(snapshotModel: .unknown, storedIsMobi: false) == .tslimX2)
-        // Never recorded ⇒ unknown ⇒ the plain note (no false charging-base claim).
+        // Never recorded ⇒ unknown ⇒ no warning (no false charging-pad claim).
         #expect(UnpairAdvisory.resolvedModel(snapshotModel: .unknown, storedIsMobi: nil) == .unknown)
         #expect(
             UnpairAdvisory.requiresChargingBaseToRepair(

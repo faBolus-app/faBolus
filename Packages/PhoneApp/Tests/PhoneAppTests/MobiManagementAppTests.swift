@@ -45,14 +45,67 @@ import faBolusCore
         #expect(phone.mock.pump.soundsPlayed == 1)
     }
 
-    /// Unpairing a Mobi tells it first, then forgets it.
-    @Test func unpairingAMobiTellsIt() async {
+    /// Unpairing a Mobi warns first that pairing it again needs its charging pad: the unpair question says so, and
+    /// an unpair asked for without the warning sends nothing and forgets nothing. Once warned, it tells the pump
+    /// first, then forgets it.
+    @Test func unpairingAMobiWarnsAboutTheChargingPadThenTellsIt() async throws {
         let (phone, model) = await connected(.mobi())
         #expect(model.pumpWording.forgetButton == "Unpair this pump")
         #expect(model.pumpWording.forgetSecondQuestion?.confirm == "Unpair now")
-        await phone.driving(model) { await model.forgetPump() }
+        let warning = try #require(model.unpairWarning)
+        #expect(warning == UnpairAdvisory.chargingPadWarning(for: .mobi))
+        #expect(model.forgetMessage.contains(warning))
+
+        var refusal: String?
+        await phone.driving(model) { refusal = await model.forgetPump() }
+        #expect(refusal == warning)
+        #expect(phone.mock.pump.arrivals(of: DisconnectPumpRequest.self).isEmpty)
+        #expect(model.pairing != nil)
+
+        refusal = "not run"
+        await phone.driving(model) { refusal = await model.forgetPump(chargingPadWarned: true) }
+        #expect(refusal == nil)
         #expect(phone.mock.pump.toldToUnpair)
         #expect(model.pairing == nil)
+        #expect(model.unpairWarning == nil, "nothing paired, nothing to warn about")
+    }
+
+    /// A full reset forgets the pump, so on a Mobi it is held for the same warning: without it nothing is sent,
+    /// forgotten or erased.
+    @Test func aFullResetOfAMobiWarnsAboutTheChargingPadFirst() async {
+        let (phone, model) = await connected(.mobi())
+        let warning = model.unpairWarning
+        #expect(warning != nil)
+        var result: AppModel.EraseResult = .erased
+        await phone.driving(model) { result = await model.fullReset() }
+        #expect(result == .refused(warning ?? ""))
+        #expect(phone.mock.pump.arrivals(of: DisconnectPumpRequest.self).isEmpty)
+        #expect(model.pairing != nil)
+
+        await phone.driving(model) { result = await model.fullReset(chargingPadWarned: true) }
+        #expect(result == .erased)
+        #expect(phone.mock.pump.toldToUnpair)
+        #expect(model.pairing == nil)
+    }
+
+    /// Pairing another pump in place of a Mobi forgets the Mobi, so it is warned about too, even with the Mobi out
+    /// of reach (from the stored pairing). A new code for the Mobi itself isn't: it is in pairing mode, on its pad.
+    @Test func pairingAnotherPumpInPlaceOfAMobiWarnsAboutTheChargingPad() async throws {
+        let (phone, model) = await connected(.mobi())
+        let paired = try #require(model.pairing)
+        let same = AppModel.FoundPump(peripheralID: paired.peripheralID, name: paired.advertisedName, model: .mobi)
+        let other = AppModel.FoundPump(peripheralID: UUID(), name: "Tandem Mobi 2", model: .mobi)
+        let tslim = AppModel.FoundPump(peripheralID: UUID(), name: "tslim X2 ***123", model: .tslimX2)
+        #expect(model.replacingPumpWarning(for: same) == nil)
+        #expect(model.replacingPumpWarning(for: other) == model.unpairWarning)
+        #expect(model.replacingPumpWarning(for: tslim) == model.unpairWarning)
+        #expect(model.unpairWarning != nil)
+        phone.mock.transport.pumpWalksAway()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        #expect(model.replacingPumpWarning(for: other) != nil)
+        #expect(await model.forgetPump() == model.unpairWarning)
+        #expect(model.pairing != nil)
+        await model.shutdown()
     }
 
     /// While an extended bolus's later part runs, which blocks no bolus all now, a Mobi isn't unpaired: only the
@@ -81,7 +134,7 @@ import faBolusCore
         #expect(await model.cancelBolus(bolusId: extended.bolusId) == .cancelled)
         await phone.run(model, for: 30, step: 1)
         var refusal: String? = "not run"
-        await phone.driving(model) { refusal = await model.forgetPump() }
+        await phone.driving(model) { refusal = await model.forgetPump(chargingPadWarned: true) }
         #expect(refusal == nil)
         #expect(phone.mock.pump.toldToUnpair)
         #expect(model.pairing == nil)
@@ -115,8 +168,13 @@ import faBolusCore
         #expect(await model.leavePumpBlock() == .bolusOnUnreachablePump)
         #expect(await model.forgetPump() == PumpWording.unreachableBolusBody)
         #expect(model.pairing != nil)
+        // Past the bolus warning, the charging-pad warning still holds it.
+        #expect(await model.forgetPump(leavingUnsettledBolus: true) == model.unpairWarning)
+        #expect(model.pairing != nil)
         var refusal: String? = "not run"
-        await phone.driving(model) { refusal = await model.forgetPump(leavingUnsettledBolus: true) }
+        await phone.driving(model) {
+            refusal = await model.forgetPump(leavingUnsettledBolus: true, chargingPadWarned: true)
+        }
         #expect(refusal == nil)
         #expect(model.pairing == nil)
         #expect(await model.ledger.block != nil)
@@ -140,12 +198,18 @@ import faBolusCore
         await model.shutdown()
     }
 
-    /// A t:slim offers no Find My Pump, and forgetting it sends nothing.
+    /// A t:slim offers no Find My Pump, and forgetting it sends nothing. It pairs from its own screen, so it gets no
+    /// charging-pad warning: its unpair question reads as it did, and it is forgotten without one.
     @Test func aTslimHasNeither() async {
         let (phone, model) = await connected(.tslimX2())
         #expect(!model.offersFindMyPump)
         #expect(model.pumpWording.forgetButton == "Forget this pump")
         #expect(model.pumpWording.forgetSecondQuestion == nil)
+        #expect(model.unpairWarning == nil)
+        let w = model.pumpWording
+        #expect(model.forgetMessage == "\(w.forgetBody) \(w.pairingAgain) " + w.unknownOutcomeOutlivesForgetting)
+        let other = AppModel.FoundPump(peripheralID: UUID(), name: "Tandem Mobi 2", model: .mobi)
+        #expect(model.replacingPumpWarning(for: other) == nil)
         await phone.driving(model) { await model.findMyPump() }
         #expect(phone.mock.pump.arrivals(of: FindMyPumpRequest.self).isEmpty)
         await phone.driving(model) { await model.forgetPump() }

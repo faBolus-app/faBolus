@@ -38,9 +38,16 @@ struct PrivacyDataView: View {
         }
         .confirmationDialog("Full reset?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Reset and forget the pump", role: .destructive) {
-                Task { message = text(await model.fullReset(), "Reset done: history deleted, pump forgotten.") }
+                Task {
+                    message = text(
+                        await model.fullReset(chargingPadWarned: true), "Reset done: history deleted, pump forgotten.")
+                }
             }
             Button("Cancel", role: .cancel) {}
+        } message: {
+            // A reset forgets the pump: a Mobi's charging-pad warning comes before it. A t:slim's question is as
+            // it was.
+            if let warning = model.unpairWarning { Text(warning) }
         }
     }
 
