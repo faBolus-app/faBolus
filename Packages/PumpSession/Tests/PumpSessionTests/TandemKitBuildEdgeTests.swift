@@ -315,6 +315,38 @@ import Testing
         }
     }
 
+    /// The quick bolus settings with every step faBolus offers, in units and grams, on and off, under every mask a
+    /// save can name; a step past what faBolus offers is refused first.
+    @Test func theQuickBolusSettingsBuildAtEveryChoice() {
+        let withRatio = PersonalProfile(
+            profileID: 1, slot: 0, name: "", insulinDurationMinutes: 300, carbEntryEnabled: true,
+            segments: [
+                .init(startMinute: 0, basalUnitsPerHour: 0.8, carbRatio: 10, targetMgdl: nil, insulinSensitivity: nil)
+            ])
+        for units in QuickBolus.unitsChoicesMilliunits {
+            for carbs in QuickBolus.carbsChoicesMilligrams {
+                for increment in QuickBolusIncrement.allCases {
+                    for enabled in [true, false] {
+                        for mask in UInt8(1)...0x0F {
+                            let change = QuickBolusChange(
+                                enabled: enabled, increment: increment, unitsIncrementMilliunits: units,
+                                carbsIncrementMilligrams: carbs, changes: QuickBolusChange.Fields(rawValue: mask))
+                            #expect(QuickBolus.check(change, profiles: [withRatio], pumpMinute: 0) == nil)
+                            #expect(
+                                PumpSession.quickBolusRequest(change)?.cargo.count == 7,
+                                "\(units) mU, \(carbs) mg, \(increment), on \(enabled), mask \(mask)")
+                        }
+                    }
+                }
+            }
+        }
+        let past = QuickBolusChange(
+            enabled: true, increment: .units, unitsIncrementMilliunits: 0x1_0000, carbsIncrementMilligrams: 2000,
+            changes: .all)
+        #expect(QuickBolus.check(past, profiles: nil, pumpMinute: nil) == .stepNotOffered)
+        #expect(PumpSession.quickBolusRequest(past) == nil)
+    }
+
     /// Every profile write, with each value at the ends faBolus's checks allow.
     @Test func everyProfileWriteBuildsAtEveryEnd() {
         let P = PersonalProfiles.self

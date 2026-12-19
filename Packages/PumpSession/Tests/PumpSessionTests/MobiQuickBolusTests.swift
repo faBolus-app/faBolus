@@ -128,6 +128,48 @@ import Testing
         #expect(rig.pump.arrivals(of: SetQuickBolusSettingsRequest.self).isEmpty)
     }
 
+    /// Nothing is sent while a bolus is followed: the settings let the pump's button give a bolus.
+    @Test func nothingIsSentWhileABolusIsFollowed() async {
+        let rig = await heldRig { $0.unsupportedReads = [] }
+        let dose = ComposedDose(
+            request: DoseRequest(
+                id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 2, duration: 1800)),
+            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+            usedIncludedStaleGlucose: false, notices: [])
+        guard case .started = await rig.session.deliver(dose) else {
+            Issue.record("the extended bolus must start")
+            return
+        }
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        #expect(await save(rig, change(true, .units)) == .notSent())
+        #expect(rig.pump.arrivals(of: SetQuickBolusSettingsRequest.self).isEmpty)
+    }
+
+    /// A second save isn't sent while one is out with its read after.
+    @Test func aSecondSaveWhileOneIsOutIsntSent() async {
+        let rig = await heldRig()
+        let session = rig.session
+        let first = change(true, .units, units: 1000)
+        let second = change(true, .units, units: 2000)
+        let results = await rig.run(upTo: 90) {
+            async let a = session.setQuickBolus(first)
+            async let b = session.setQuickBolus(second)
+            return await [a.outcome, b.outcome]
+        }
+        #expect(results?.contains(.accepted) == true && results?.contains(.notSent) == true)
+        #expect(rig.pump.arrivals(of: SetQuickBolusSettingsRequest.self).count == 1)
+    }
+
+    /// An empty reply never counts as saved: TandemKit reads it as status 1, refused. The read after still shows
+    /// what the pump has.
+    @Test func anEmptyReplyIsntSaved() async {
+        let rig = await heldRig { $0.quickBolusEmptyReply = true }
+        let result = await save(rig, change(true, .units))
+        #expect(result?.outcome != .accepted && result?.outcome != .notSent)
+        #expect(result?.reported == unread)
+        #expect(rig.pump.quickBolusTaken.isEmpty)
+    }
+
     /// A t:slim's quick bolus is set on its own screen: faBolus sends and reads it nothing.
     @Test func aTslimIsSentNothing() async {
         let rig = await heldRig(.tslim)

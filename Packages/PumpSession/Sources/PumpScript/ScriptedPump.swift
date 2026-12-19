@@ -335,6 +335,8 @@ public final class ScriptedPump {
     /// 0, and applies only the settings its mask names (1 on, 2 type, 4 units step, 8 carbs step).
     public var quickBolusWriteStatus: UInt8 = 0
     public var quickBolusTaken: [[UInt8]] = []
+    /// The write is answered with no bytes at all, and nothing is taken.
+    public var quickBolusEmptyReply = false
 
     // MARK: Faults
 
@@ -1868,6 +1870,7 @@ public final class ScriptedTransport: LinkTransport {
             return ChangeControlIQSettingsResponse(
                 cargo: [pump.controlIQSettingsWriteStatus] + le16(Int(pump.controlIQSettingsRefusal)))
         case (.control, SetQuickBolusSettingsRequest.props.opCode) where pump.isMobi:
+            if pump.quickBolusEmptyReply { return SetQuickBolusSettingsResponse(cargo: []) }
             if pump.quickBolusWriteStatus == 0, cargo.count >= 7 {
                 let mask = cargo[6]
                 if mask & 1 != 0 { pump.quickBolusEnabled = cargo[0] == 1 }
