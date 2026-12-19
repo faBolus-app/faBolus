@@ -123,6 +123,118 @@ import Testing
         #expect(await save(off, slot: 1, overlapping)?.outcome == .notSent)
     }
 
+    /// While an extended bolus's later part is followed an untested write would wait for hours: neither is sent.
+    @Test func nothingIsSentWhileABolusIsFollowed() async {
+        let rig = Rig(
+            model: .mobi,
+            configure: {
+                $0.unsupportedReads = []
+                $0.controlIQEnabled = true
+                $0.sleepSchedules[0].enabled = false
+            })
+        await rig.startHeld()
+        await rig.run(for: 10)
+        let dose = ComposedDose(
+            request: DoseRequest(
+                id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 2, duration: 1800)),
+            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+            usedIncludedStaleGlucose: false, notices: [])
+        guard case .started = await rig.session.deliver(dose) else {
+            Issue.record("the extended bolus must start")
+            return
+        }
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        #expect(await set(rig, .sleep, on: true) == ControlIQActivityChange(outcome: .notSent))
+        let edit = ControlIQSleepSchedule(enabled: true, days: 0x1F, startMinutes: 23 * 60, endMinutes: 6 * 60)
+        #expect(await save(rig, slot: 1, edit) == SleepScheduleSave(outcome: .notSent))
+        #expect(rig.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: SetSleepScheduleRequest.self).isEmpty)
+    }
+
+    /// One write at a time, read-back included: two saves each checked against the other slot as last read
+    /// would both pass and overlap on the pump, so the second isn't sent.
+    @Test func aSecondSaveWhileOneIsOutIsntSent() async {
+        let rig = await heldRig { $0.sleepSchedules[0].enabled = false }
+        // Monday 01:00 to 05:00 and Monday 02:00 to 04:00: each fits beside the other slot as read, not together.
+        let first = ControlIQSleepSchedule(enabled: true, days: 0x01, startMinutes: 60, endMinutes: 5 * 60)
+        let second = ControlIQSleepSchedule(enabled: true, days: 0x01, startMinutes: 2 * 60, endMinutes: 4 * 60)
+        let session = rig.session
+        let outcomes = await rig.run(upTo: 30) {
+            async let a = session.setSleepSchedule(slot: 0, to: first)
+            async let b = session.setSleepSchedule(slot: 1, to: second)
+            return await [a.outcome, b.outcome]
+        }
+        #expect(outcomes.map { Set($0) } == [.accepted, .notSent])
+        #expect(rig.pump.arrivals(of: SetSleepScheduleRequest.self).count == 1)
+    }
+
+    /// A switch pressed while a schedule save is out isn't sent either: one kind of write.
+    @Test func aSwitchWhileASaveIsOutIsntSent() async {
+        let rig = await heldRig { $0.sleepSchedules[0].enabled = false }
+        let edit = ControlIQSleepSchedule(enabled: true, days: 0x1F, startMinutes: 23 * 60, endMinutes: 6 * 60)
+        let session = rig.session
+        let outcomes = await rig.run(upTo: 30) {
+            async let a = session.setSleepSchedule(slot: 1, to: edit)
+            async let b = session.setControlIQActivity(.sleep, on: true)
+            return await [a.outcome, b.outcome]
+        }
+        #expect(outcomes.map { Set($0) } == [.accepted, .notSent])
+        let writes = rig.pump.arrivals(of: SetSleepScheduleRequest.self) + rig.pump.arrivals(of: SetModesRequest.self)
+        #expect(writes.count == 1)
+    }
+
+    /// Control-IQ last read longer ago than its window may have changed meanwhile (a scheduled Sleep ending,
+    /// say): nothing is sent on it.
+    @Test func aStaleControlIQSendsNothing() async {
+        let rig = await heldRig()
+        rig.pump.answers[MessageKey(ControlIQInfoV2Request.self)] = .silent
+        let window = await rig.session.freshness.settingsStatusStaleAfter
+        await rig.run(for: window + 60, step: 5)
+        #expect(await set(rig, .sleep, on: true) == ControlIQActivityChange(outcome: .notSent))
+        #expect(rig.pump.arrivals(of: SetModesRequest.self).isEmpty)
+    }
+
+    /// An unanswered write is unconfirmed, never taken, and the read after it still says what the pump runs.
+    @Test func anUnansweredSwitchIsUnconfirmedWithTheRead() async {
+        let rig = await heldRig()
+        rig.pump.answers[MessageKey(SetModesRequest.self)] = .actedWithoutReply
+        let session = rig.session
+        let result = await rig.run(upTo: 150) { await session.setControlIQActivity(.sleep, on: true) }
+        #expect(
+            result == ControlIQActivityChange(outcome: .unconfirmed, after: .init(isEnabled: true, activity: .sleep)))
+    }
+
+    /// A read-back that doesn't come back is read again soon, not at the next timed read.
+    @Test func aLostReadBackIsReadAgain() async {
+        let rig = await heldRig()
+        let key = MessageKey(ControlIQInfoV2Request.self)
+        let reads = rig.pump.arrivals(of: ControlIQInfoV2Request.self).count
+        rig.pump.nextAnswers[key] = [.silent]
+        let session = rig.session
+        let result = await rig.run(upTo: 150) { await session.setControlIQActivity(.sleep, on: true) }
+        #expect(result == ControlIQActivityChange(outcome: .accepted))
+        #expect(await session.controlIQReadBackAt == nil)
+        await rig.run(for: 10, step: 1)
+        #expect(rig.pump.arrivals(of: ControlIQInfoV2Request.self).count >= reads + 2)
+        #expect(await session.state.controlIQ?.value.activity == .sleep)
+    }
+
+    /// The same for a schedule save: the schedules are read again soon.
+    @Test func aLostScheduleReadBackIsReadAgain() async {
+        let rig = await heldRig { $0.sleepSchedules[0].enabled = false }
+        let key = MessageKey(ControlIQSleepScheduleRequest.self)
+        let reads = rig.pump.arrivals(of: ControlIQSleepScheduleRequest.self).count
+        rig.pump.nextAnswers[key] = [.silent]
+        let edit = ControlIQSleepSchedule(enabled: true, days: 0x1F, startMinutes: 23 * 60, endMinutes: 6 * 60)
+        let session = rig.session
+        let result = await rig.run(upTo: 150) { await session.setSleepSchedule(slot: 1, to: edit) }
+        #expect(result == SleepScheduleSave(outcome: .accepted))
+        #expect(await session.sleepSchedulesReadBackAt == nil)
+        await rig.run(for: 10, step: 1)
+        #expect(rig.pump.arrivals(of: ControlIQSleepScheduleRequest.self).count >= reads + 2)
+        #expect(await session.state.sleepSchedules?.value[1] == edit)
+    }
+
     /// A ControlIQInfo reply too short to hold its fields leaves Control-IQ as last read, never off.
     @Test func aShortControlIQReplyChangesNothing() async {
         let rig = await heldRig()
