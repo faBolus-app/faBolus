@@ -843,6 +843,11 @@ public struct FullScreenAlarm: Sendable, Hashable, Identifiable {
     public let identifier: String
     public let alert: PumpAlert
 
+    public init(identifier: String, alert: PumpAlert) {
+        self.identifier = identifier
+        self.alert = alert
+    }
+
     public var id: String { identifier }
     public var title: String { alert.title }
     public var body: String { alert.detail }

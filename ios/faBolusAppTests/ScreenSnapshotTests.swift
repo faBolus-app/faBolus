@@ -871,6 +871,34 @@ import faBolusCore
         }
     }
 
+    /// The information rows for a pump with no screen: its information screen as read, About with its maker's user
+    /// guide and the licence list, the list and an MIT licence, the chart's CGM alert levels setting, and an alarm
+    /// full screen.
+    @Test func mobiInfoRows() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+            mock.pump.partNumber = 1_005_678
+        }
+        Task { await model.refreshPumpInfo() }
+        await mock.run(model, for: 5)
+        check("mobi-pump-info", NavigationStack { PumpInfoView(model: model) })
+        check(
+            "mobi-about",
+            NavigationStack { AboutSettingsView(model: model, version: "1.2.3 (45)", build: "0123456789+") })
+        check("licences", NavigationStack { SoftwareLicencesView() }, height: 1500)
+        if let tandemKit = SoftwareLicences.components.first(where: { $0.name == "TandemKit" }) {
+            check("licence-mit", NavigationStack { SoftwareLicenceView(component: tandemKit) }, height: 1400)
+        }
+        check(
+            "mobi-display",
+            NavigationStack { DisplaySettingsView(settings: model.settings, offersAlertLevels: true) }, height: 1000)
+        let alarm = PumpAlert(
+            id: 3, kind: .alarm, title: "Occlusion", detail: "Insulin can't flow. Check the infusion set and tubing.")
+        check(
+            "mobi-alarm-screen",
+            AlarmScreen(alarm: FullScreenAlarm(identifier: AlertEngine.pumpAlertIdentifier(alarm), alert: alarm)) {})
+    }
+
     /// A paired Mobi on the FDA's recall list: the warning, and the way on.
     @Test func mobiRecall() async {
         let model = await SnapshotFixture.model(profile: .mobi()) { mock in
