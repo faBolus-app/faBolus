@@ -11,12 +11,17 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     // the user may be done with the pump.
     case cancelBolus, dismissNotification, acknowledgeMalfunction, unpairOnPump
 
+    // Stopping insulin is a safety stop, like a cancel: never blocked by a gate, but the phone's alone.
+    case suspendInsulin
+
     // The pump managed from the phone: no delivery, but a write the read-only switch stops. The pump's clock
     // follows the phone's on its own, and moves when the pump's records are dated, so it is on the dose path.
     case findMyPump, setPumpClock
     // The Dexcom sensor managed from the phone: its transmitter ID, starting, pairing and stopping a session.
     // The pump's CGM feeds Control-IQ, so it is on the dose path.
     case manageCGMSession
+    // Insulin started again, a cartridge changed, its tubing and cannula filled: each delivers insulin.
+    case resumeInsulin, cartridgeAndFill
 
     /// The gate an action goes through.
     public enum Gate: String, Sendable, CaseIterable {
@@ -30,8 +35,9 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     public var gate: Gate {
         switch self {
         case .deliverBolus, .deliverExtendedBolus: return .ledgeredDelivery
-        case .cancelBolus, .dismissNotification, .acknowledgeMalfunction, .unpairOnPump: return .alwaysAllowed
-        case .findMyPump, .setPumpClock, .manageCGMSession: return .pumpManagement
+        case .cancelBolus, .dismissNotification, .acknowledgeMalfunction, .unpairOnPump, .suspendInsulin:
+            return .alwaysAllowed
+        case .findMyPump, .setPumpClock, .manageCGMSession, .resumeInsulin, .cartridgeAndFill: return .pumpManagement
         }
     }
 
@@ -39,7 +45,9 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     public var isPhoneOnly: Bool {
         switch self {
         case .deliverBolus, .deliverExtendedBolus, .cancelBolus, .dismissNotification: return false
-        case .acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession: return true
+        case .acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession, .suspendInsulin,
+            .resumeInsulin, .cartridgeAndFill:
+            return true
         }
     }
 
@@ -56,6 +64,8 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .findMyPump: return caps.managementActions.contains(.findMyPump)
         case .setPumpClock: return caps.managementActions.contains(.setClock)
         case .manageCGMSession: return caps.managementActions.contains(.cgmSession)
+        case .suspendInsulin, .resumeInsulin: return caps.managementActions.contains(.suspendResume)
+        case .cartridgeAndFill: return caps.managementActions.contains(.cartridgeChange)
         }
     }
 }

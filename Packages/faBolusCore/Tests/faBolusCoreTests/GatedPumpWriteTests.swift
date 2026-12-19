@@ -12,7 +12,7 @@ import Testing
 
     @Test func declaredSetIsStableAndFullyClassified() {
         // Pin the size: adding a reachable pump-write entry point without classifying it here fails visibly.
-        #expect(GatedPumpWrite.allCases.count == 9)
+        #expect(GatedPumpWrite.allCases.count == 12)
         for w in GatedPumpWrite.allCases { _ = w.gate }  // exhaustive switch → also proves no crash
     }
 
@@ -20,8 +20,13 @@ import Testing
         #expect(names(.ledgeredDelivery) == ["deliverBolus", "deliverExtendedBolus"])
         // Cancel is a safety stop and dismiss is low-risk: neither is ever blocked by a gate.
         #expect(
-            names(.alwaysAllowed) == ["cancelBolus", "dismissNotification", "acknowledgeMalfunction", "unpairOnPump"])
-        #expect(names(.pumpManagement) == ["findMyPump", "setPumpClock", "manageCGMSession"])
+            names(.alwaysAllowed) == [
+                "cancelBolus", "dismissNotification", "acknowledgeMalfunction", "unpairOnPump", "suspendInsulin"
+            ])
+        #expect(
+            names(.pumpManagement) == [
+                "findMyPump", "setPumpClock", "manageCGMSession", "resumeInsulin", "cartridgeAndFill"
+            ])
         // The partition is total and disjoint.
         #expect(
             GatedPumpWrite.Gate.allCases.map { names($0).count }.reduce(0, +) == GatedPumpWrite.allCases.count)
@@ -41,7 +46,10 @@ import Testing
 
     /// The management writes need a pump managed that way: a Mobi, never a t:slim or an unknown pump.
     @Test func managementNeedsAMobi() {
-        for w in [GatedPumpWrite.acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession] {
+        for w in [
+            GatedPumpWrite.acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession,
+            .suspendInsulin, .resumeInsulin, .cartridgeAndFill
+        ] {
             #expect(w.hasRequiredCapability(in: .mobi), "\(w)")
             #expect(!w.hasRequiredCapability(in: .tslimX2), "\(w)")
             #expect(!w.hasRequiredCapability(in: .unknown), "\(w)")
@@ -95,5 +103,15 @@ import Testing
         // A code that reads the same upside down can't be mistaken for another, so it is taken.
         #expect(DexcomSensorEntry.isG7PairingCode("0690") && DexcomSensorEntry.isG7PairingCode("8888"))
         #expect(!DexcomSensorEntry.isG7PairingCode("0686"))
+    }
+}
+
+@Suite struct CannulaFillTests {
+    @Test func theFillIsTandemsRange() {
+        #expect(CannulaFill.milliunits(0.3) == 300)
+        #expect(CannulaFill.milliunits(1.0) == 1000)
+        #expect(CannulaFill.milliunits(0.1) == 100)
+        #expect(CannulaFill.milliunits(1.05) == nil)
+        #expect(CannulaFill.milliunits(0.05) == nil)
     }
 }

@@ -290,6 +290,109 @@ extension AppModel {
     }
 }
 
+// MARK: - Stopping and resuming insulin, and the cartridge
+
+extension AppModel {
+    /// Insulin is stopped and resumed from the phone: a pump with no screen of its own. Never a t:slim.
+    public var managesInsulin: Bool {
+        pairing != nil && display.capabilities.managementActions.contains(.suspendResume)
+    }
+
+    /// The cartridge is changed and filled from the phone: a pump with no screen of its own. Never a t:slim.
+    public var managesCartridge: Bool {
+        pairing != nil && display.capabilities.managementActions.contains(.cartridgeChange)
+    }
+
+    /// Whether the pump reports insulin stopped by the user, from a read recent enough to act on (the pump status
+    /// freshness); nil when there is none, which counts as neither.
+    public var insulinState: Bool? {
+        pump.basalDeliveryState?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)?.isSuspended
+    }
+
+    /// The pump reports insulin stopped, in a recent read.
+    public var insulinStopped: Bool { insulinState == true }
+
+    /// Whether insulin is stopped, asked of the pump now; nil when it doesn't answer.
+    public func readInsulinStopped() async -> Bool? { await session.readInsulinStopped() }
+
+    /// Where the pump is in a cartridge procedure, asked of it now; nil when it doesn't answer.
+    public func readLoadProcedure() async -> LoadProcedure? { await session.readLoadProcedure() }
+
+    /// Runs one write that restarts insulin or loads, with its buttons off wherever they are shown until it ends.
+    private func therapyWrite<T>(_ write: () async -> T) async -> T? {
+        guard !therapyWriteUnderWay else { return nil }
+        therapyWriteUnderWay = true
+        defer { therapyWriteUnderWay = false }
+        return await write()
+    }
+
+    /// Stops all insulin delivery: a safety stop, never blocked by read-only, nor by another stop, restart or
+    /// cartridge step waiting for its answer (the session sends only one stop at a time). An answer that didn't
+    /// come is said as such, never as stopped or not.
+    public func stopInsulin() async -> String {
+        guard AccessPolicy.evaluate(.suspendInsulin, surface: .phoneUI, context: access).allowed else {
+            return PumpTherapyCopy.notStopped
+        }
+        switch await session.suspendInsulin() {
+        case .accepted: return PumpTherapyCopy.stopped
+        case .unconfirmed: return PumpTherapyCopy.unconfirmed
+        case .refused, .notSent: return PumpTherapyCopy.notStopped
+        }
+    }
+
+    /// Resumes insulin, refused first as Tandem's Mobi app refuses it. `afterCartridge` uses the cartridge
+    /// flow's words, which add the BG check.
+    public func resumeInsulin(afterCartridge: Bool = false) async -> (title: String?, message: String) {
+        guard AccessPolicy.evaluate(.resumeInsulin, surface: .phoneUI, context: access).allowed else {
+            return (nil, PumpTherapyCopy.notResumed)
+        }
+        switch await therapyWrite({ await session.resumeInsulin() }) {
+        case .refused(let refusal)?: return (refusal.title, refusal.message)
+        case .sent(.accepted)?: return (nil, afterCartridge ? PumpTherapyCopy.resumedTestBG : PumpTherapyCopy.resumed)
+        case .sent(.unconfirmed)?: return (nil, PumpTherapyCopy.unconfirmed)
+        case .sent?, nil: return (nil, PumpTherapyCopy.notResumed)
+        }
+    }
+
+    /// Therapy is delivering, read fresh: a cartridge step asks to stop it first.
+    public func deliveringTherapy() async -> Bool? { await session.deliveringTherapy() }
+
+    /// One step of the cartridge procedure, through the policy, one at a time. The pump's reports from here on
+    /// are collected afresh in `cartridgeProgress`. An answer that didn't come is `.unconfirmed`: the step may
+    /// have been done, so it is never offered again as if it failed.
+    public func cartridgeStep(_ step: CartridgeStep) async -> PumpWriteOutcome {
+        guard AccessPolicy.evaluate(.cartridgeAndFill, surface: .phoneUI, context: access).allowed else {
+            return .notSent
+        }
+        return await therapyWrite { () async -> PumpWriteOutcome in
+            cartridgeProgress = []
+            switch step {
+            case .startChange: return await session.startCartridgeChange()
+            case .load: return await session.loadCartridge()
+            case .startFillTubing: return await session.startFillTubing()
+            case .finishFillTubing: return await session.finishFillTubing()
+            case .fillCannula(let units): return await session.fillCannula(units: units)
+            }
+        } ?? .notSent
+    }
+
+    /// The fill alert the pump shows now, which Tandem's Mobi app answers with a modal: the prime limit first.
+    public var fillAlert: PumpAlert? {
+        guard managesCartridge else { return nil }
+        let showing = (display.alerts?.value ?? []).filter { FillAlert($0) != nil }
+        return showing.first { FillAlert($0) == .primeLimit } ?? showing.first
+    }
+
+    /// The modal's OK: acknowledges the alert, an ordinary dismissal. True once the pump no longer shows it.
+    public func acknowledgeFillAlert(_ alert: PumpAlert) async -> Bool { await dismiss(alert) == .cleared }
+}
+
+/// A step of the cartridge procedure the app sends.
+public enum CartridgeStep: Sendable, Hashable {
+    case startChange, load, startFillTubing, finishFillTubing
+    case fillCannula(units: Double)
+}
+
 // MARK: - Find My Pump
 
 extension AppModel {

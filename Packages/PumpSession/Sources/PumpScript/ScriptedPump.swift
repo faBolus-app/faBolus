@@ -234,6 +234,22 @@ public final class ScriptedPump {
     /// A Mobi's Dexcom writes: each status it answers, the codes it took, and a G7 join's pairing status
     /// (byte 1: 0 succeeded, 3 an invalid code, by Tandem's Mobi app's numbering). Not on record beyond status 0.
     public var cgmWriteStatus: UInt8 = 0
+    /// A Mobi's cartridge procedure: the change completed (PumpStatus bit 4) and the tubing filled (with a
+    /// cartridge in, bit 15), the status its suspend, resume and cartridge writes answer, and the fills it took.
+    /// Each step's control-stream messages follow it a second later (`holdPumpButton` sends the tubing's).
+    public var cartridgeChangeCompleted = true
+    public var tubingFilled = true
+    /// While a tubing fill is under way, LoadStatus's prime-tubing status (byte 2: 2 entered, 4 paused by
+    /// PrimeTubingSuspend); nil with no fill.
+    public var fillTubingStatus: UInt8?
+    /// What PrimeTubingSuspend answers.
+    public var primeTubingSuspendStatus: UInt8 = 0
+    public var therapyWriteStatus: UInt8 = 0
+    public var cannulaFills: [Int] = []
+    /// The user holds the pump button down (true) or lets it go during a tubing fill: the pump reports it.
+    public func holdPumpButton(_ held: Bool) {
+        transport?.controlStream(FillTubingStateStreamResponse(cargo: [held ? 1 : 0]))
+    }
     public var g6SensorCodes: [Int] = []
     public var g7PairingCodes: [Int] = []
     public var g7PairingStatus: UInt8 = 0
@@ -658,6 +674,18 @@ public final class ScriptedPump {
         bolus.stop = Stop(at: clock.now, completionStatus: completionStatus)
         activeBolus = bolus
         settleBolus()
+    }
+
+    /// Stops every bolus running, an extended bolus's later part too, as a suspend is taken here to do: Tandem's
+    /// Mobi app sends one without checking for a bolus, and its alarm after a long one says every delivery has
+    /// stopped. What a real Mobi does to a running bolus on a suspend is a guess (docs/UNVERIFIED-GUESSES.md).
+    func stopDeliveries() {
+        if var part = activeExtended {
+            part.stop = Stop(at: clock.now, completionStatus: CompletionStatus.cancelled)
+            activeExtended = part
+            settleExtended()
+        }
+        stopBolus(completionStatus: CompletionStatus.cancelled)
     }
 
     // MARK: Bolus progress
@@ -1188,8 +1216,11 @@ public final class ScriptedTransport: LinkTransport {
             if delivering { bits |= 1 | (1 << 5) }
             if pump.activeBolus != nil { bits |= 1 << 6 }
             if pump.cartridgeLoaded && delivering && pump.activeBolus == nil { bits |= 1 << 3 }
+            if pump.cartridgeChangeCompleted { bits |= 1 << 4 }
             if pump.cartridgeLoaded { bits |= 1 << 14 }
-            if pump.cartridgeLoaded && delivering { bits |= 1 << 15 }
+            // Ready for therapy: a cartridge in and its tubing filled, delivering or stopped by the user (taken to
+            // mean what Tandem's Mobi app reads it as when it refuses a resume).
+            if pump.cartridgeLoaded && pump.tubingFilled { bits |= 1 << 15 }
             return PumpStatusResponse(cargo: le32(bits))
         case (.currentStatus, SnoozeSettingsRequest.props.opCode) where pump.isMobi:
             // Op 116 on a Mobi is its snooze settings: on, then minutes. Not on record from a Mobi.
@@ -1222,6 +1253,9 @@ public final class ScriptedTransport: LinkTransport {
             return CGMStatusResponse(
                 cargo: [pump.cgmSessionState] + le32(pump.cgmLastCalibrationAt) + le32(pump.cgmSensorStartedAt) + [0])
         case (.currentStatus, LoadStatusRequest.props.opCode):
+            if let fill = pump.fillTubingStatus {
+                return LoadStatusResponse(cargo: [1, UInt8(LoadStatusResponse.primeTubingLoadState), fill])
+            }
             return LoadStatusResponse(cargo: [0, pump.cartridgeLoaded ? 6 : 0, 0])
         case (.currentStatus, AlertStatusRequest.props.opCode):
             return AlertStatusResponse(cargo: le64(pump.alertBitmap))
@@ -1461,6 +1495,49 @@ public final class ScriptedTransport: LinkTransport {
                 pump.notice(.cgmChange)
             }
             return SetDexcomG7PairingCodeResponse(cargo: [pump.cgmWriteStatus, pump.g7PairingStatus])
+        case (.control, SuspendPumpingRequest.props.opCode) where pump.isMobi:
+            if pump.therapyWriteStatus == 0 {
+                pump.suspended = true
+                pump.stopDeliveries()
+            }
+            return SuspendPumpingResponse(cargo: [pump.therapyWriteStatus])
+        case (.control, ResumePumpingRequest.props.opCode) where pump.isMobi:
+            if pump.therapyWriteStatus == 0 { pump.suspended = false }
+            return ResumePumpingResponse(cargo: [pump.therapyWriteStatus])
+        case (.control, EnterChangeCartridgeModeRequest.props.opCode) where pump.isMobi:
+            guard pump.therapyWriteStatus == 0 else { return EnterChangeCartridgeModeResponse(cargo: [1]) }
+            pump.fillTubingStatus = nil
+            pump.cartridgeChangeCompleted = false
+            pump.cartridgeLoaded = false
+            pump.tubingFilled = false
+            laterStream(EnterChangeCartridgeModeStateStreamResponse(cargo: [2]))
+            return EnterChangeCartridgeModeResponse(cargo: [0])
+        case (.control, ExitChangeCartridgeModeRequest.props.opCode) where pump.isMobi:
+            guard pump.therapyWriteStatus == 0 else { return ExitChangeCartridgeModeResponse(cargo: [1]) }
+            pump.cartridgeLoaded = true
+            pump.cartridgeChangeCompleted = true
+            laterStream(DetectingCartridgeStateStreamResponse(cargo: [50, 0]))
+            laterStream(DetectingCartridgeStateStreamResponse(cargo: [100, 0]), after: 2)
+            return ExitChangeCartridgeModeResponse(cargo: [0])
+        case (.control, EnterFillTubingModeRequest.props.opCode) where pump.isMobi:
+            if pump.therapyWriteStatus == 0 { pump.fillTubingStatus = 2 }
+            return EnterFillTubingModeResponse(cargo: [pump.therapyWriteStatus])
+        case (.control, ExitFillTubingModeRequest.props.opCode) where pump.isMobi:
+            if pump.therapyWriteStatus == 0 {
+                pump.tubingFilled = true
+                pump.fillTubingStatus = nil
+            }
+            return ExitFillTubingModeResponse(cargo: [pump.therapyWriteStatus])
+        case (.control, PrimeTubingSuspendRequest.props.opCode) where pump.isMobi:
+            if pump.primeTubingSuspendStatus == 0, pump.fillTubingStatus != nil {
+                pump.fillTubingStatus = UInt8(LoadStatusResponse.primeTubingSuspendedStatus)
+            }
+            return PrimeTubingSuspendResponse(cargo: [pump.primeTubingSuspendStatus, 0, 0])
+        case (.control, FillCannulaRequest.props.opCode) where pump.isMobi:
+            guard pump.therapyWriteStatus == 0 else { return FillCannulaResponse(cargo: [1]) }
+            pump.cannulaFills.append(Int(cargo[0]) | Int(cargo[1]) << 8)
+            laterStream(FillCannulaStateStreamResponse(cargo: [2]))
+            return FillCannulaResponse(cargo: [0])
         case (.control, DisconnectPumpRequest.props.opCode) where pump.isMobi:
             pump.toldToUnpair = true
             return DisconnectPumpResponse(cargo: [0])
@@ -1502,6 +1579,16 @@ public final class ScriptedTransport: LinkTransport {
         default:
             return nil
         }
+    }
+
+    /// Sends a control-stream message unasked, as the pump reports a cartridge step's progress.
+    func controlStream(_ message: any ResponseMessage) {
+        send(message, txId: 0)
+    }
+
+    /// A control-stream message `after` seconds from now, after the reply that started the step.
+    private func laterStream(_ message: any ResponseMessage, after seconds: Double = 1) {
+        _ = clock.schedule(after: seconds) { [weak self] in self?.controlStream(message) }
     }
 
     /// The request names the newest record wanted: the pump streams from it down, newest first, as in

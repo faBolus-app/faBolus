@@ -10,6 +10,12 @@ experimental and demonstration use.
 
 ### Added
 
+- A pump with no screen of its own is stopped, resumed and loaded from Settings → Pump, as Tandem's Mobi app
+  does (built against the simulated Mobi; a Mobi stays off in this build): stopping and restarting insulin
+  (refused without a cartridge or with its tubing unprimed), and "Cartridge and priming", which replaces the
+  cartridge, primes the tubing while you hold the pump button and primes the cannula (0.1 to 1.0 U), each only with insulin
+  stopped, following what the pump reports at every step, then offers to resume. A t:slim is still loaded on the
+  pump.
 - A pump with no screen of its own has its Dexcom sensor managed from Settings → CGM & backup → Pump CGM, as
   Tandem's Mobi app does (built against the simulated Mobi; a Mobi stays off in this build): a G6's transmitter
   ID (entered twice), Start Sensor with or without its sensor code, a G7 paired with its 4-digit code (entered
@@ -137,8 +143,9 @@ experimental and demonstration use.
 
 ### Changed
 
-- TandemKit 0.20.0, which adds a Mobi's malfunction acknowledgement and, from 0.19.0, a Mobi's management
-  writes. A t:slim is sent none of them.
+- TandemKit 0.21.0, which adds a Mobi's PrimeTubingSuspend (ending a tubing fill before a cartridge change);
+  from 0.20.0, a Mobi's malfunction acknowledgement; and from 0.19.0, a Mobi's management writes. A t:slim is
+  sent none of them.
 - TandemKit 0.18.0. The link checks the pump's model number and, for a Mobi, its API version and pairing
   code kind; the app says which it was when it refuses one ("The pump didn't report a Mobi's model
   number…", "faBolus doesn't connect to this Mobi at its firmware's API version 3.6.", "A Mobi pairs only

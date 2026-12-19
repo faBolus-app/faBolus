@@ -572,6 +572,8 @@ import faBolusCore
         check("mobi-pump", NavigationStack { PumpSettingsView(model: model) })
         // The pump's G7 managed from the phone, above the backup CGM.
         check("mobi-cgm", NavigationStack { CgmSettingsView(model: model) })
+        // The cartridge and priming menu.
+        check("mobi-cartridge", NavigationStack { LoadCartridgeView(model: model) })
     }
 
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.
