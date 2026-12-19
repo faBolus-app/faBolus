@@ -43,7 +43,8 @@ import faBolusCore
         let (phone, model) = await connected(.mobi())
         var result = TempBasalResult(outcome: .notSent, message: "")
         await phone.driving(model) { result = await model.startTempBasal(percent: 50, minutes: 30) }
-        #expect(result == TempBasalResult(outcome: .accepted, message: TempBasalCopy.started(percent: 50, minutes: 30)))
+        #expect(
+            result == TempBasalResult(outcome: .accepted, message: TempBasalCopy.started(percent: 50, minutes: 30)))
         #expect(await phone.until(model) { model.runningTempRate?.percent == 50 })
         await phone.driving(model) { result = await model.stopTempBasal() }
         #expect(result.succeeded && result.message == TempBasalCopy.stopped)
@@ -120,6 +121,61 @@ import faBolusCore
         await phone.driving(model) { result = await model.startTempBasal(percent: 60, minutes: 30) }
         #expect(result.outcome == .notSent)
         #expect(phone.mock.pump.arrivals(of: SetTempRateRequest.self).count == 1)
+    }
+
+    /// Until a read after a taken start comes in, Start and End stay closed, saying why; the read lifts the hold
+    /// and drops it.
+    @Test func aTakenStartHoldsBothUntilAReadAfterIt() async {
+        let (phone, model) = await connected(.mobi())
+        // The basal's flags go unanswered, so no read after the start comes in until they are answered again.
+        phone.mock.pump.answers[MessageKey(CurrentBasalStatusRequest.self)] = .silent
+        var result = TempBasalResult(outcome: .notSent, message: "")
+        await phone.driving(model) { result = await model.startTempBasal(percent: 50, minutes: 60) }
+        #expect(result.outcome == .accepted)
+        #expect(model.tempBasalWrite?.answered == true && !model.tempBasalWriteSettled)
+        #expect(model.tempBasalWriteClosed == TempBasalCopy.waitingForPump)
+        #expect(!model.canStartTempBasal && !model.canStopTempBasal)
+        phone.mock.pump.answers[MessageKey(CurrentBasalStatusRequest.self)] = nil
+        // The next status read, at most one status interval away.
+        await phone.run(model, for: 5 * 60, step: 5)
+        #expect(model.runningTempRate?.percent == 50)
+        #expect(model.tempBasalWrite == nil && model.canStopTempBasal)
+    }
+
+    /// A start whose answer a link drop took is unconfirmed, holds the next write, and the reads after the
+    /// reconnect show what the pump did and lift the hold.
+    @Test func aStartLostToADropHoldsUntilTheReadsAfterTheReconnect() async {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.pump.nextAnswers[MessageKey(SetTempRateRequest.self)] = [.drop(acted: true)]
+        var result = TempBasalResult(outcome: .notSent, message: "")
+        await phone.driving(model) { result = await model.startTempBasal(percent: 50, minutes: 60) }
+        #expect(result == TempBasalResult(outcome: .unconfirmed, message: TempBasalCopy.unconfirmed))
+        // Held until a read after the reconnect, which may already have come in by now.
+        #expect(model.tempBasalWrite == nil || (model.tempBasalWrite?.answered == true && !model.canStartTempBasal))
+        #expect(await phone.until(model) { model.pump.link == .connected && model.runningTempRate?.percent == 50 })
+        #expect(model.tempBasalWrite == nil && model.canStopTempBasal)
+    }
+
+    /// While an extended bolus's later part runs, neither write is offered or sent, and the screen says why.
+    @Test func aBolusHoldsBoth() async {
+        let (phone, model) = await connected(.mobi()) {
+            $0.tempRatePercent = 150
+            $0.tempRateDurationSeconds = 8 * 3600
+        }
+        let flow = BolusFlow(model: model)
+        flow.mode = .units
+        flow.unitsTyped("2")
+        await phone.driving(model) { await flow.confirm() }
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.run(model, for: phone.mock.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        #expect(phone.mock.pump.activeExtended != nil)
+        #expect(model.tempBasalWriteClosed == TempBasalCopy.bolusGoing)
+        #expect(!model.canStartTempBasal && !model.canStopTempBasal)
+        var result = TempBasalResult(outcome: .accepted, message: "")
+        await phone.driving(model) { result = await model.stopTempBasal() }
+        #expect(result == TempBasalResult(outcome: .notSent, message: TempBasalCopy.bolusGoing))
+        #expect(phone.mock.pump.arrivals(of: StopTempRateRequest.self).isEmpty)
     }
 
     @Test func aRefusedStartHoldsNothing() async {
