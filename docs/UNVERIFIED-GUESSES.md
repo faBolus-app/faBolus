@@ -1159,10 +1159,13 @@ more.
   first, then starts Sleep, so whether starting one ends the other (section 73) doesn't matter here. A Focus
   asking for one while the other runs and isn't faBolus's (started by hand, or Sleep from a schedule) sends
   nothing and says so, rather than ending the user's with no tap.
-- **Which Focus is on:** iOS runs the filter in the app's process as the Focus turns on and off. A process that
-  starts in the background reads the filter back before sending a start saved by an earlier one; if iOS doesn't
-  answer, that start waits until it does, or until the filter runs again. A start still waiting when the Focus
-  ends is dropped and said so; a stop waits for the pump like a start.
+- **Which Focus is on:** iOS runs the filter in the app's process as the Focus turns on and off, with no promise
+  of order or timing, and a suspended process may miss a run. A start goes only within 5 minutes of iOS last
+  saying which Focus is on: a process that starts in the background reads the filter back before sending a start
+  saved by an earlier one, and a start that waited longer for the pump reads it again first. If iOS doesn't
+  answer, the start waits until it does (asked again at most once a minute), or until the filter runs again. What
+  `SetFocusFilterIntent.current` returns with no Focus on, or in a launch with no view, isn't recorded. A start
+  still waiting when the Focus ends is dropped and said so; a stop waits for the pump like a start.
 - **Settled by the pump's report:** a write is counted only when a ControlIQInfo read after it shows the
   activity. A write the pump didn't answer, or took while the next read disagrees, is sent once more after a
   read says it didn't take, then given up and said so. A start out when the Focus ends is stopped if it took.

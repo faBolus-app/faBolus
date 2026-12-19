@@ -25,8 +25,9 @@ public struct NightFocus: Sendable, Hashable {
 
     /// Posted when the saved filter changes.
     public static let changed = Notification.Name("com.fabolus.app.focusFilterChanged")
-    /// Posted each time iOS tells this process the filter, changed or not. Until then a Control-IQ start saved by
-    /// an earlier process isn't sent: its Focus may have ended while no process ran.
+    /// Posted each time iOS tells this process the filter, changed or not. A Control-IQ start goes only within a
+    /// few minutes of it: a start saved by an earlier process, or one that waited long for the pump, may be for a
+    /// Focus that has ended since.
     public static let read = Notification.Name("com.fabolus.app.focusFilterRead")
     static let hueNightKey = "hue.focusNight"
     static let bedtimeKey = "bedtimeCheck.focusAsksForCheck"

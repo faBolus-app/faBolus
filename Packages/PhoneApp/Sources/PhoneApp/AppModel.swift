@@ -66,8 +66,13 @@ public final class AppModel {
     @ObservationIgnored var bedtimeToldAlerts = false
     /// Exercise and Sleep following a Focus: what faBolus started and what still waits, saved with the settings.
     public internal(set) var controlIQFocusPlanner: ControlIQFocusPlanner
-    /// iOS has told this process which Focus is on (`NightFocus.read`).
-    @ObservationIgnored var focusFilterKnown = false
+    /// When iOS last told this process which Focus is on (`NightFocus.read`, or a change); nil until it has.
+    @ObservationIgnored var focusFilterReadAt: Date?
+    /// Reads the Focus filter iOS has applied now and saves it, true when iOS answered. Set by the app target,
+    /// where the filter lives.
+    @ObservationIgnored public var readFocusFilter: (@Sendable () async -> Bool)?
+    /// When the filter was last asked for, so a start waiting for it doesn't ask on every update.
+    @ObservationIgnored var focusFilterAskedAt: Date?
     /// The pump battery readings recorded, for the bedtime check's drain.
     @ObservationIgnored var batteryLog: [BatterySample]
     /// The quiet mode the alerts were last told.

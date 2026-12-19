@@ -55,14 +55,16 @@ struct NightFocusFilter: SetFocusFilterIntent {
     }
 
     /// Reads the filter iOS has applied now, in case a change reached no `perform` (the app wasn't running
-    /// when the Focus ended). Called at launch, so a relaunch in the background doesn't act on a Focus that ended
-    /// while no process ran, and when the app becomes active.
-    static func resync() async {
-        guard let current = try? await current else { return }
+    /// when the Focus ended). Run by the model (`AppModel.readFocusFilter`) at launch, so a relaunch in the
+    /// background doesn't act on a Focus that ended while no process ran, when the app becomes active, and before
+    /// a Control-IQ start that waited long. False when iOS gave no answer.
+    @discardableResult static func resync() async -> Bool {
+        guard let current = try? await current else { return false }
         await save(
             NightFocus(
                 hueNight: current.nightLights, bedtimeCheck: current.bedtimeCheck, quietAlerts: current.quietAlerts,
                 controlIQSleep: current.controlIQSleep, controlIQExercise: current.controlIQExercise))
+        return true
     }
 
     /// Not before the app's state is built (the phone's first unlock): the settings can't be read then, and

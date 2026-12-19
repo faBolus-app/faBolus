@@ -12,15 +12,16 @@ import Testing
     private let sleepOn = P.Asks(sleep: true)
     private let none = P.Asks()
 
-    /// The app's state: connected, open, the Focus known, the pump reporting `activity` as read at `readAt`.
+    /// The app's state: connected, open, the Focus read at `focusRead`, the pump reporting `activity` as read at
+    /// `readAt`.
     private func ready(
         _ activity: ControlIQActivity? = .normal, readAt: TimeInterval = 0, waiting: P.Waiting? = nil,
-        focusKnown: Bool = true, offered: Bool = true, enabled: Bool = true, scheduleOn: Bool = false,
+        focusRead: TimeInterval? = 0, offered: Bool = true, enabled: Bool = true, scheduleOn: Bool = false,
         scheduleRuns: Bool = false
     ) -> P.Conditions {
         P.Conditions(
             offered: offered, enabled: enabled, activity: activity, readAt: t0.addingTimeInterval(readAt),
-            waiting: waiting, focusKnown: focusKnown, scheduleOn: scheduleOn, scheduleRunsNow: scheduleRuns)
+            waiting: waiting, focusReadAt: focusRead.map(at), scheduleOn: scheduleOn, scheduleRunsNow: scheduleRuns)
     }
 
     private func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
@@ -99,12 +100,29 @@ import Testing
         #expect(p.update(asks: none, conditions: ready(), now: at(3)) == P.Step())
     }
 
-    /// A start saved by an earlier process waits, untold, until iOS says which Focus is on.
+    /// A start saved by an earlier process waits, untold, until iOS says which Focus is on, and the app is asked to
+    /// ask it.
     @Test func aStartWaitsUntilTheFocusIsKnown() {
         var p = P()
-        let unknown = p.update(asks: sleepOn, conditions: ready(focusKnown: false), now: at(1))
-        #expect(unknown == P.Step())
+        let unknown = p.update(asks: sleepOn, conditions: ready(focusRead: nil), now: at(1))
+        #expect(unknown == P.Step(needsFocusRead: true))
         #expect(p.update(asks: sleepOn, conditions: ready(), now: at(2)).send == P.Send(.sleep, on: true))
+    }
+
+    /// A start that waited for the pump longer than iOS's last word counts goes only once iOS says again that the
+    /// Focus is on; a Focus found ended by then drops it.
+    @Test func aLateStartAsksIOSAgain() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(waiting: .notConnected), now: at(1))
+        let late = p.update(asks: sleepOn, conditions: ready(), now: at(1000))
+        #expect(late == P.Step(needsFocusRead: true))
+        #expect(p.update(asks: sleepOn, conditions: ready(focusRead: 1000), now: at(1001)).send != nil)
+
+        var q = P()
+        _ = q.update(asks: sleepOn, conditions: ready(waiting: .notConnected), now: at(1))
+        _ = q.update(asks: sleepOn, conditions: ready(), now: at(1000))
+        let ended = q.update(asks: none, conditions: ready(focusRead: 1000), now: at(1001))
+        #expect(kinds(ended) == [.dropped] && ended.send == nil)
     }
 
     /// A stop doesn't wait for the Focus to be known: it follows an edge this process saw.
@@ -112,7 +130,7 @@ import Testing
         var p = P()
         _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
         _ = answer(&p, .init(.sleep, on: true), .accepted, .sleep, now: 2)
-        let off = p.update(asks: none, conditions: ready(.sleep, readAt: 3, focusKnown: false), now: at(4))
+        let off = p.update(asks: none, conditions: ready(.sleep, readAt: 3, focusRead: nil), now: at(4))
         #expect(off.send == P.Send(.sleep, on: false))
     }
 

@@ -13,14 +13,18 @@ extension AppModel {
         tasks.append(
             Task { [weak self] in
                 for await _ in NotificationCenter.default.notifications(named: NightFocus.changed) {
-                    self?.nightFocusChanged()
+                    guard let self else { return }
+                    // A change comes from iOS too: what it asks for now is known as of now.
+                    self.focusFilterReadAt = self.now
+                    self.nightFocusChanged()
                 }
             })
         tasks.append(
             Task { [weak self] in
                 for await _ in NotificationCenter.default.notifications(named: NightFocus.read) {
-                    self?.focusFilterKnown = true
-                    self?.controlIQFocusChanged()
+                    guard let self else { return }
+                    self.focusFilterReadAt = self.now
+                    self.controlIQFocusChanged()
                 }
             })
     }

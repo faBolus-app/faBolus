@@ -49,8 +49,9 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         case closed(ControlIQActivities.Closed)
         /// The phone is read-only.
         case notAllowed
-        /// This process hasn't yet heard from iOS which Focus is on, so a start saved by an earlier one may be
-        /// out of date. Not told: it passes as soon as the filter is read.
+        /// iOS hasn't told this process which Focus is on lately (`focusReadFor`): a start saved by an earlier
+        /// process, or one that waited long for the pump, may be for a Focus that has ended since. Not told: the
+        /// app asks iOS again (`Step.needsFocusRead`), and it passes as soon as the filter is read.
         case focusUnknown
     }
 
@@ -65,8 +66,8 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         public var readAt: Date?
         /// Why the Actions switch couldn't send now, or nil when it could.
         public var waiting: Waiting?
-        /// iOS has told this process which Focus is on (the filter ran, or was read back).
-        public var focusKnown: Bool
+        /// When iOS last told this process which Focus is on (the filter ran, or was read back); nil before it has.
+        public var focusReadAt: Date?
         /// A sleep schedule is on: it may end a Sleep faBolus started.
         public var scheduleOn: Bool
         /// One of the pump's sleep schedules runs now by its own clock, so Sleep is the pump's to keep: false
@@ -75,14 +76,14 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
 
         public init(
             offered: Bool, enabled: Bool, activity: ControlIQActivity?, readAt: Date?, waiting: Waiting?,
-            focusKnown: Bool, scheduleOn: Bool = false, scheduleRunsNow: Bool = false
+            focusReadAt: Date?, scheduleOn: Bool = false, scheduleRunsNow: Bool = false
         ) {
             self.offered = offered
             self.enabled = enabled
             self.activity = activity
             self.readAt = readAt
             self.waiting = waiting
-            self.focusKnown = focusKnown
+            self.focusReadAt = focusReadAt
             self.scheduleOn = scheduleOn
             self.scheduleRunsNow = scheduleRunsNow
         }
@@ -156,10 +157,13 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
     public struct Step: Sendable, Hashable {
         public var send: Send?
         public var reports: [Report]
+        /// A start waits only for iOS to say again which Focus is on: the app should ask it.
+        public var needsFocusRead: Bool
 
-        public init(send: Send? = nil, reports: [Report] = []) {
+        public init(send: Send? = nil, reports: [Report] = [], needsFocusRead: Bool = false) {
             self.send = send
             self.reports = reports
+            self.needsFocusRead = needsFocusRead
         }
     }
 
@@ -190,6 +194,11 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
 
     /// How many writes one wish gets: the first, and one more after a report says it didn't take.
     public static let maxSends = 2
+
+    /// How long iOS's word on which Focus is on counts for a start. iOS promises no order or timing for the
+    /// filter's runs, and one may never reach a process that is suspended, so a start that waited longer for the
+    /// pump goes only once iOS says again that its Focus is still on.
+    public static let focusReadFor: TimeInterval = 5 * 60
 
     var sleep = Track()
     var exercise = Track()
@@ -345,14 +354,17 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             reports.append(Report(.sleep, on: false, kind: .leftForSchedule))
         }
         guard conditions.offered, !isSending else { return Step(reports: reports) }
+        let focusRecent = conditions.focusReadAt.map { now.timeIntervalSince($0) <= Self.focusReadFor } ?? false
+        var needsFocusRead = false
         let order =
             ControlIQSwitch.allCases.filter { track($0).wish == false }
             + ControlIQSwitch.allCases.filter { track($0).wish == true }
         for activity in order {
             let t = track(activity)
             guard let wish = t.wish, !t.awaitingRead else { continue }
-            let waiting = conditions.waiting ?? (wish && !conditions.focusKnown ? .focusUnknown : nil)
+            let waiting = conditions.waiting ?? (wish && !focusRecent ? .focusUnknown : nil)
             if let waiting {
+                if waiting == .focusUnknown { needsFocusRead = true }
                 if waiting != .focusUnknown, !t.toldWaiting {
                     modify(activity) { $0.toldWaiting = true }
                     reports.append(Report(activity, on: wish, kind: .waiting(waiting)))
@@ -375,9 +387,9 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
                 $0.sends += 1
                 $0.sentAt = now
             }
-            return Step(send: Send(activity, on: wish), reports: reports)
+            return Step(send: Send(activity, on: wish), reports: reports, needsFocusRead: needsFocusRead)
         }
-        return Step(reports: reports)
+        return Step(reports: reports, needsFocusRead: needsFocusRead)
     }
 
     /// One activity against the pump's report. Only a report from after the last write (`fresh`) settles

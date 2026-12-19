@@ -40,7 +40,7 @@ extension AppModel {
         return ControlIQFocusPlanner.Conditions(
             offered: offersControlIQActivities, enabled: settings.controlIQFollowsFocus,
             activity: pump.controlIQ?.value.activity, readAt: pump.controlIQ?.receivedAt, waiting: waiting,
-            focusKnown: focusFilterKnown, scheduleOn: scheduleOn, scheduleRunsNow: scheduleRunsNow)
+            focusReadAt: focusFilterReadAt, scheduleOn: scheduleOn, scheduleRunsNow: scheduleRunsNow)
     }
 
     /// The activity the Focus filter asks for now, if any, for the Actions tab. Read when the planner changes, which
@@ -81,6 +81,7 @@ extension AppModel {
             }
         }
         for report in step.reports { tell(report) }
+        if step.needsFocusRead { askForTheFocus() }
         guard let send = step.send else { return }
         // The planner holds every other write back until this one's answer is in.
         Task { [weak self] in
@@ -90,6 +91,22 @@ extension AppModel {
             let next = planner.sent(send, change: change, conditions: self.controlIQFocusConditions, now: self.now)
             self.apply(next, planner)
         }
+    }
+
+    /// Asks iOS again which Focus is on, at most once a minute, for a start that waits only for that.
+    private func askForTheFocus() {
+        guard readFocusFilter != nil else { return }
+        if let last = focusFilterAskedAt, now.timeIntervalSince(last) < 60 { return }
+        focusFilterAskedAt = now
+        Task { [weak self] in await self?.rereadFocusFilter() }
+    }
+
+    /// Reads the Focus filter iOS has applied now (`readFocusFilter`, which saves it and posts `NightFocus.read`),
+    /// at launch, on becoming active, and when a start waits for it.
+    public func rereadFocusFilter() async {
+        guard let readFocusFilter else { return }
+        focusFilterAskedAt = now
+        _ = await readFocusFilter()
     }
 
     /// A logbook entry, and for a failure a notice too, replacing the last one for the same activity. What went
