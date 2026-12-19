@@ -407,7 +407,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
                 continue
             }
             if wish, let other = ControlIQSwitch.allCases.first(where: { $0 != activity }),
-                conditions.activity == other.activity, !track(other).startedByFocus
+                conditions.activity == other.activity, !track(other).startedByFocus, track(other).wish != false
             {
                 modify(activity) {
                     $0.wish = nil
