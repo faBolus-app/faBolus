@@ -139,6 +139,34 @@ import Testing
         #expect(second.send == nil && p.pending(.sleep) == nil)
     }
 
+    /// A start given up as not confirmed that a later report shows on is faBolus's after all, while the Focus
+    /// lasts; when the Focus ends first, it is stopped in case it took.
+    @Test func aStartGivenUpThatTookIsFaBolussOrStopped() {
+        func givenUp() -> P {
+            var p = P()
+            _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+            _ = answer(&p, .init(.sleep, on: true), .accepted, .normal, now: 2)
+            let second = answer(&p, .init(.sleep, on: true), .accepted, .normal, now: 3)
+            #expect(kinds(second) == [.notConfirmed])
+            return p
+        }
+        var p = givenUp()
+        let late = p.update(asks: sleepOn, conditions: ready(.sleep, readAt: 5), now: at(6))
+        #expect(kinds(late) == [.started])
+        #expect(p.startedByFocus(.sleep))
+        #expect(p.update(asks: none, conditions: ready(.sleep, readAt: 5), now: at(7)).send == P.Send(.sleep, on: false))
+
+        var q = givenUp()
+        let ended = q.update(asks: none, conditions: ready(.normal, readAt: 0), now: at(4))
+        #expect(ended.send == P.Send(.sleep, on: false))
+
+        // A report showing it off after the give-up settles it: nothing is faBolus's.
+        var r = givenUp()
+        #expect(r.update(asks: sleepOn, conditions: ready(.normal, readAt: 5), now: at(6)) == P.Step())
+        #expect(r.update(asks: sleepOn, conditions: ready(.sleep, readAt: 7), now: at(8)) == P.Step())
+        #expect(!r.startedByFocus(.sleep))
+    }
+
     /// An unanswered write that did take is counted as faBolus's: stopped when the Focus ends.
     @Test func anUnconfirmedWriteThatTookIsFaBoluss() {
         var p = P()

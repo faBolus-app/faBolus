@@ -355,7 +355,27 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         if t.startedByFocus, !on, t.wish == nil {
             modify(activity) { $0.startedByFocus = false }
         }
-        guard let wish = t.wish else { return }
+        guard let wish = t.wish else {
+            // A start given up as not confirmed that shows on after all (the report lagged the write): faBolus's
+            // while the Focus lasts, and stopped if the Focus has ended.
+            guard on, t.startOut else { return }
+            if t.asked {
+                modify(activity) {
+                    $0.startedByFocus = true
+                    $0.startOut = false
+                }
+                reports.append(
+                    Report(activity, on: true, kind: .started, scheduleMayEnd: activity == .sleep && scheduleOn))
+            } else {
+                modify(activity) {
+                    $0.wish = false
+                    $0.sends = 0
+                    $0.awaitingRead = false
+                    $0.toldWaiting = false
+                }
+            }
+            return
+        }
         if on == wish {
             // A start of faBolus's that took counts as its own though a Focus edge reset the count meanwhile.
             let ours = t.sends > 0 || (wish && t.startOut)
@@ -381,7 +401,11 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         guard t.sends > 0 else { return }
         modify(activity) { $0.awaitingRead = false }
         if t.sends >= Self.maxSends {
-            modify(activity) { $0.wish = nil }
+            modify(activity) {
+                $0.wish = nil
+                // The report may lag the write: a later one showing it on makes it faBolus's after all.
+                if wish { $0.startOut = true }
+            }
             reports.append(Report(activity, on: wish, kind: .notConfirmed))
         }
     }
