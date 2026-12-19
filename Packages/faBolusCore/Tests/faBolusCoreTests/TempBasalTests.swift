@@ -111,7 +111,7 @@ import Testing
         #expect(TempBasalCopy.notStarted(.alreadyRunning) == "A temporary basal is already running.")
         #expect(TempBasalCopy.notStarted(nil) == "The temporary basal didn't start.")
         #expect(TempBasalCopy.stopDetail(percent: 80, timeLeft: "25 min left") == "80% now, 25 min left.")
-        // The floor is faBolus following Tandem's app, not a fact stated about the pump.
-        #expect(TempBasalCopy.raised(to: 20).hasPrefix("Following Tandem's Mobi app, faBolus keeps"))
+        // The floor is Tandem's app's, applied by faBolus to every part, not a fact stated about the pump.
+        #expect(TempBasalCopy.raised(to: 20).hasPrefix("faBolus keeps every part of a temporary basal at Tandem's"))
     }
 }

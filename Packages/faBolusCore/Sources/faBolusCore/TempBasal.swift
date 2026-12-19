@@ -157,7 +157,7 @@ public enum TempBasalCopy {
 
     public static let zero = "At 0% the pump gives no basal insulin until the temporary basal ends."
     public static func raised(to percent: Int) -> String {
-        "Following Tandem's Mobi app, faBolus keeps every part of a temporary basal at 0.1 U/hr or more, and "
+        "faBolus keeps every part of a temporary basal at Tandem's Mobi app's floor of 0.1 U/hr or more, and "
             + "that rate would go under it for part of this time. Set to \(percent)%."
     }
     public static func lowered(to percent: Int, limitUnitsPerHour: Double) -> String {
