@@ -273,6 +273,18 @@ import Testing
         #expect(night.send == nil && kinds(night) == [.leftForSchedule])
     }
 
+    /// Exercise started by hand runs: a Sleep Focus doesn't end it, sends nothing and says why.
+    @Test func anActivityStartedByHandIsntEnded() {
+        var p = P()
+        let step = p.update(asks: sleepOn, conditions: ready(.exercise), now: at(1))
+        #expect(step.send == nil)
+        #expect(kinds(step) == [.otherOn])
+        #expect(step.reports[0].isFailure)
+        #expect(p.pending(.sleep) == nil)
+        #expect(p.update(asks: none, conditions: ready(.exercise), now: at(2)) == P.Step())
+        #expect(ControlIQFocusCopy.body(step.reports[0]).hasPrefix("Exercise is on"))
+    }
+
     /// While a write is out, nothing else goes and the reports don't settle it.
     @Test func oneWriteAtATime() {
         var p = P()
@@ -306,8 +318,9 @@ import Testing
         _ = answer(&q, .init(.exercise, on: true), .accepted, .exercise, now: 2)
         let moved = q.update(asks: sleepOn, conditions: ready(.exercise, readAt: 2), now: at(3))
         #expect(moved.send == P.Send(.exercise, on: false))
+        // The app's copy still shows Exercise: the read after the stop is what counts.
         let stopped = q.sent(
-            .init(.exercise, on: false), change: change(.accepted, .normal), conditions: ready(.normal, readAt: 4),
+            .init(.exercise, on: false), change: change(.accepted, .normal), conditions: ready(.exercise, readAt: 2),
             now: at(4))
         #expect(kinds(stopped) == [.stopped])
         #expect(stopped.send == P.Send(.sleep, on: true))

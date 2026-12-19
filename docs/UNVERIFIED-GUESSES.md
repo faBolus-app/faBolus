@@ -1156,7 +1156,9 @@ more.
   the rest of that night after a stop isn't known. Without a recent read of the pump's clock, the stop goes.
 - **One activity ending the other:** a Focus asking for both is refused: nothing is sent, and a notice and a
   logbook entry say why. Moving from a Focus that started Exercise to one that asks for Sleep stops Exercise
-  first, then starts Sleep, so whether starting one ends the other (section 73) doesn't matter here.
+  first, then starts Sleep, so whether starting one ends the other (section 73) doesn't matter here. A Focus
+  asking for one while the other runs and isn't faBolus's (started by hand, or Sleep from a schedule) sends
+  nothing and says so, rather than ending the user's with no tap.
 - **Which Focus is on:** iOS runs the filter in the app's process as the Focus turns on and off. A process that
   starts in the background reads the filter back before sending a start saved by an earlier one; if iOS doesn't
   answer, that start waits until it does, or until the filter runs again. A start still waiting when the Focus

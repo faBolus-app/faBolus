@@ -120,6 +120,9 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             case notConfirmed
             /// The Focus asks for both, so neither was started.
             case bothAsked
+            /// The other activity runs and isn't faBolus's, so this one wasn't started: the pump runs one at a time,
+            /// and faBolus doesn't end the user's with no tap.
+            case otherOn
             /// The Focus ended while one of the pump's sleep schedules runs: Sleep is left on for it, and is no
             /// longer faBolus's.
             case leftForSchedule
@@ -129,7 +132,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         /// (started, stopped, left as it was, waiting) goes in the logbook alone, and shows in the Actions tab.
         public var isFailure: Bool {
             switch kind {
-            case .refused, .notConfirmed, .dropped, .bothAsked: return true
+            case .refused, .notConfirmed, .dropped, .bothAsked, .otherOn: return true
             case .started, .stopped, .alreadyOn, .alreadyOff, .waiting, .leftForSchedule: return false
             }
         }
@@ -267,9 +270,14 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         if change.outcome == .refused, wanted {
             reports.append(Report(send.activity, on: send.on, kind: .refused))
         }
+        var conditions = conditions
         if let after = change.after?.activity {
             // The read straight after the write is the freshest there is.
             reconcile(send.activity, activity: after, fresh: true, scheduleOn: conditions.scheduleOn, into: &reports)
+            // The app's copy of the pump may not have caught up with it yet: a stop of Exercise just made must not
+            // read as Exercise still on when Sleep's start is picked next. Not fresh for settling anything else.
+            conditions.activity = after
+            conditions.readAt = now
         }
         // A write the session held back goes again on the next update, not at once: the session checks its own
         // state, which the app's may not have caught up with yet, and sending again now would only loop.
@@ -349,6 +357,16 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
                     modify(activity) { $0.toldWaiting = true }
                     reports.append(Report(activity, on: wish, kind: .waiting(waiting)))
                 }
+                continue
+            }
+            if wish, let other = ControlIQSwitch.allCases.first(where: { $0 != activity }),
+                conditions.activity == other.activity, !track(other).startedByFocus
+            {
+                modify(activity) {
+                    $0.wish = nil
+                    $0.toldWaiting = false
+                }
+                reports.append(Report(activity, on: true, kind: .otherOn))
                 continue
             }
             guard mayWrite else { continue }
@@ -469,6 +487,7 @@ public enum ControlIQFocusCopy {
         case .notConfirmed: return "\(name) not confirmed"
         case .bothAsked: return "Control-IQ Focus not followed"
         case .leftForSchedule: return "\(name) left on"
+        case .otherOn: return "\(name) not started"
         }
     }
 
@@ -497,6 +516,10 @@ public enum ControlIQFocusCopy {
         case .notConfirmed:
             let verb = report.on ? "started" : "stopped"
             return "faBolus tried twice, and the pump still doesn't report \(name) \(verb). Check Actions."
+        case .otherOn:
+            let other = ControlIQActivityCopy.name(report.activity == .sleep ? .exercise : .sleep)
+            return "\(other) is on, and the pump runs one at a time, so faBolus left it and didn't start \(name) "
+                + "for your Focus."
         case .leftForSchedule:
             return "Your Focus ended while a sleep schedule on the pump runs, so faBolus left \(name) on for it."
         case .bothAsked:
