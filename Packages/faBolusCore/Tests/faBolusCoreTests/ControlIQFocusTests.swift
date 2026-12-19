@@ -167,6 +167,16 @@ import Testing
         #expect(!r.startedByFocus(.sleep))
     }
 
+    /// A report read while the write waited its turn is from before it, though it came after the write was
+    /// decided: it doesn't spend the retry.
+    @Test func aReportFromWhileTheWriteWaitedSaysNothing() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = answer(&p, .init(.sleep, on: true), .accepted, nil, now: 5)
+        #expect(p.update(asks: sleepOn, conditions: ready(.normal, readAt: 3), now: at(6)) == P.Step())
+        #expect(p.update(asks: sleepOn, conditions: ready(.normal, readAt: 7), now: at(8)).send != nil)
+    }
+
     /// An unanswered write that did take is counted as faBolus's: stopped when the Focus ends.
     @Test func anUnconfirmedWriteThatTookIsFaBoluss() {
         var p = P()

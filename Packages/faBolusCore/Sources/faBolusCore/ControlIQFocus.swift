@@ -161,7 +161,8 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         var wish: Bool?
         /// Writes sent for this wish.
         var sends = 0
-        /// When the last one went, so only a report after it can say it didn't take.
+        /// When the last one was decided, then when its answer came, so only a report after the answer can say it
+        /// didn't take: one read while the write still waited its turn behind others is from before it.
         var sentAt: Date?
         /// A write is out.
         var sending = false
@@ -241,6 +242,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         let wanted = track(send.activity).wish == send.on
         modify(send.activity) {
             $0.sending = false
+            $0.sentAt = now
             switch change.outcome {
             case .notSent:
                 // Nothing reached the pump: it waits for the checks again, with its sends as they were.
