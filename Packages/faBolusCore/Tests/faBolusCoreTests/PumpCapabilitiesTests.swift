@@ -64,12 +64,12 @@ struct PumpCapabilitiesTests {
     }
 
     /// This build connects and delivers to a Mobi inside Tandem's window (the owner's decision of 2026-12-16), and
-    /// to none outside it; a remote boluses a t:slim only.
+    /// to none outside it; a remote boluses it too, its watch flow being built.
     @Test func thisBuildTakesAMobiInsideTandemsWindow() {
         for version in [Self.api(3, 8), Self.api(3, 11)] {
             let caps = PumpCapabilities.derive(model: .mobi, apiVersion: version, features: [])
             #expect(caps.canConnect && caps.canDeliverBolus, "\(String(describing: version))")
-            #expect(!caps.offersRemoteBolus, "\(String(describing: version))")
+            #expect(caps.offersRemoteBolus, "\(String(describing: version))")
         }
         for version in [Self.api(3, 5), Self.api(4, 0)] {
             let caps = PumpCapabilities.derive(model: .mobi, apiVersion: version, features: [])
@@ -128,7 +128,7 @@ struct PumpCapabilitiesTests {
                 .canDeliverBolus)
         #expect(PumpSupport.thisBuild.connects == [.tslimX2, .mobi])
         #expect(PumpSupport.thisBuild.delivers == [.tslimX2, .mobi])
-        #expect(PumpSupport.thisBuild.remoteDelivers == [.tslimX2])
+        #expect(PumpSupport.thisBuild.remoteDelivers == [.tslimX2, .mobi])
     }
 
     @Test func anUnknownPumpIsOfferedNothing() {

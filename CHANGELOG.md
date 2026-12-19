@@ -12,7 +12,7 @@ experimental and demonstration use.
 
 - faBolus connects to and boluses a **Tandem Mobi** as well as a t:slim X2 (at firmware API 3.8 up to below 4.0,
   as Tandem's Mobi app takes it). This is new and hasn't been tested on a real Mobi yet: the Mobi parts listed
-  below were built against a simulated Mobi. Bolusing a Mobi from the watch or the Live Activity comes later.
+  below were built against a simulated Mobi. The watch and the Live Activity bolus a Mobi too.
 - A pump with no screen of its own is stopped, resumed and loaded from Settings → Pump, as Tandem's Mobi app
   does (built against the simulated Mobi): stopping and restarting insulin
   (refused without a cartridge or with its tubing unprimed), and "Cartridge and priming", which replaces the

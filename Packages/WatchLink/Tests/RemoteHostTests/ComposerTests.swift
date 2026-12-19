@@ -250,11 +250,14 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
             var readOnly = Self.access
             readOnly.remotesReadOnly = true
             #expect(compose(connected, access: readOnly).bolusBlock == .readOnly)
-            // The app's build takes no remote bolus for a Mobi (remotes bolus a t:slim only), whatever pump the
-            // test runs over.
+            // The app's build boluses a Mobi from a remote, at a version inside Tandem's window, and not before
+            // its version is known, whatever pump the test runs over.
             var mobi = connected
             mobi.model = .mobi
             mobi.support = .thisBuild
+            mobi.apiVersion = observed(PumpAPIVersion(major: 3, minor: 8), age: 60)
+            #expect(compose(mobi).bolusBlock == nil)
+            mobi.apiVersion = nil
             #expect(compose(mobi).bolusBlock == .pumpCannotBolus)
             var loading = connected
             loading.cartridge = observed(CartridgeLoadState(rawValue: 1), age: 1)
