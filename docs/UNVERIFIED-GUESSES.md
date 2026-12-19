@@ -1152,9 +1152,9 @@ more.
   its end time isn't known. The started notice says it may when a schedule is on. If the pump reports Sleep off
   after that, faBolus counts it as ended elsewhere: it doesn't start it again, and doesn't send a stop when the
   Focus ends.
-- **One activity ending the other:** a Focus asking for both gets Sleep. Moving from a Focus that started
-  Exercise to one that asks for Sleep stops Exercise first, then starts Sleep, so whether starting one ends the
-  other (section 73) doesn't matter here.
+- **One activity ending the other:** a Focus asking for both is refused: nothing is sent, and a notice and a
+  logbook entry say why. Moving from a Focus that started Exercise to one that asks for Sleep stops Exercise
+  first, then starts Sleep, so whether starting one ends the other (section 73) doesn't matter here.
 - **Which Focus is on:** iOS runs the filter in the app's process as the Focus turns on and off. A process that
   starts in the background reads the filter back before sending a start saved by an earlier one; if iOS doesn't
   answer, that start waits until it does, or until the filter runs again. A start still waiting when the Focus

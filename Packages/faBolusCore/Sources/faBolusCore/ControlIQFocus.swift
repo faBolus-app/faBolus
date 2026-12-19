@@ -13,7 +13,8 @@ import Foundation
 ///   like a start, since the Focus is over either way.
 /// - The pump's report rules. A write the pump didn't confirm, or took while its next report says otherwise, is
 ///   sent once more after a report says it didn't take, then given up and said so.
-/// - A Focus asking for both gets Sleep: the pump runs one activity at a time.
+/// - A Focus asking for both is refused, and the user told: the pump runs one activity at a time, and faBolus
+///   doesn't pick one for them. It counts as asking for neither.
 /// - Nothing follows a Focus until the user turns it on in faBolus. While it is off, nothing is wished or sent,
 ///   and what faBolus started is no longer counted as its own.
 ///
@@ -29,10 +30,13 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             self.exercise = exercise
         }
 
-        /// Whether the Focus asks for `activity`, Sleep taking the place of Exercise when it asks for both.
+        /// Both switches are on, which faBolus refuses.
+        public var both: Bool { sleep && exercise }
+
+        /// Whether the Focus asks for `activity`: never while it asks for both.
         public func asks(_ activity: ControlIQSwitch) -> Bool {
             switch activity {
-            case .sleep: return sleep
+            case .sleep: return sleep && !exercise
             case .exercise: return exercise && !sleep
             }
         }
@@ -110,6 +114,8 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             case refused
             /// Sent twice without the pump's report showing it took.
             case notConfirmed
+            /// The Focus asks for both, so neither was started.
+            case bothAsked
         }
 
         public let activity: ControlIQSwitch
@@ -163,6 +169,8 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
 
     var sleep = Track()
     var exercise = Track()
+    /// The Focus asks for both, as last seen: refused once per Focus.
+    var bothAsked = false
 
     public init() {}
 
@@ -195,10 +203,15 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             // Focus doesn't act on an edge from before. Only a Focus turning on afterwards starts anything.
             var next = ControlIQFocusPlanner()
             for activity in ControlIQSwitch.allCases { next.modify(activity) { $0.asked = asks.asks(activity) } }
+            next.bothAsked = asks.both
             self = next
             return Step()
         }
         var reports: [Report] = []
+        if asks.both != bothAsked {
+            bothAsked = asks.both
+            if asks.both, conditions.offered { reports.append(Report(.sleep, on: true, kind: .bothAsked)) }
+        }
         for activity in ControlIQSwitch.allCases {
             focus(activity, asked: asks.asks(activity), offered: conditions.offered, into: &reports)
         }
@@ -390,6 +403,7 @@ public enum ControlIQFocusCopy {
         case .dropped: return "\(name) not started"
         case .refused: return report.on ? "\(name) not started" : "\(name) not stopped"
         case .notConfirmed: return "\(name) not confirmed"
+        case .bothAsked: return "Control-IQ Focus not followed"
         }
     }
 
@@ -418,6 +432,9 @@ public enum ControlIQFocusCopy {
         case .notConfirmed:
             let verb = report.on ? "started" : "stopped"
             return "faBolus tried twice, and the pump still doesn't report \(name) \(verb). Check Actions."
+        case .bothAsked:
+            return "Your Focus has both Control-IQ Sleep and Control-IQ Exercise turned on. The pump runs one at a "
+                + "time, so faBolus started neither. Turn one off in the Focus's faBolus filter."
         }
     }
 

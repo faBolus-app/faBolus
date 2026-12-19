@@ -46,6 +46,12 @@ extension AppModel {
         return ControlIQSwitch.allCases.first { controlIQFocusAsks.asks($0) }
     }
 
+    /// The Focus filter asks for both, which faBolus refuses, for the Actions tab.
+    public var controlIQFocusAsksBoth: Bool {
+        _ = controlIQFocusPlanner
+        return controlIQFocusAsks.both
+    }
+
     /// The Actions tab's line for `activity`: what faBolus is doing for the Focus, or nil.
     public func controlIQFocusStatus(_ activity: ControlIQSwitch) -> String? {
         ControlIQFocusCopy.status(
@@ -86,7 +92,8 @@ extension AppModel {
     private func tell(_ report: ControlIQFocusPlanner.Report) {
         let title = ControlIQFocusCopy.title(report)
         let body = ControlIQFocusCopy.body(report)
-        let identifier = "controlIQFocus-\(report.activity.rawValue)"
+        let identifier =
+            report.kind == .bothAsked ? "controlIQFocus-both" : "controlIQFocus-\(report.activity.rawValue)"
         let at = now
         toAlerts.send { [alerts] in
             await alerts.controlIQFocusNotice(identifier: identifier, title: title, body: body)

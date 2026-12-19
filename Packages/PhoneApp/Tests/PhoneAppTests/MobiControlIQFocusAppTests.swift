@@ -110,6 +110,18 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// Both switches on: nothing is sent, and the user is told why.
+    @Test func aFocusAskingForBothSendsNothing() async {
+        let (phone, model) = await connected(.mobi())
+        await focus(sleep: true, exercise: true, phone, model)
+        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Focus not followed" })
+        #expect(await phone.until(model) { model.logbook.contains { $0.title == "Control-IQ Focus not followed" } })
+        await phone.run(model, for: 10)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        #expect(model.controlIQFocusAsksBoth)
+        await model.shutdown()
+    }
+
     @Test func aRefusalIsSaid() async {
         let (phone, model) = await connected(.mobi()) { $0.setModesStatus = 1 }
         await focus(sleep: true, phone, model)

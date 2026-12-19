@@ -19,7 +19,8 @@ struct NightFocusFilter: SetFocusFilterIntent {
         Focus starts the bedtime check in faBolus), and faBolus's notifications come silently except the ones \
         you let alert while quiet in faBolus. On a pump with no screen of its own, faBolus can also start \
         Control-IQ Sleep or Exercise as this Focus turns on, and stop it as the Focus ends if faBolus started it \
-        (if Follow a Focus is on in faBolus's Actions).
+        (if Follow a Focus is on in faBolus's Actions). Turn on one of the two: with both on, faBolus starts \
+        neither and tells you.
         """)
 
     @Parameter(title: "Hue night lights", default: false)

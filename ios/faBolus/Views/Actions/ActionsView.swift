@@ -92,13 +92,17 @@ struct ActionsView: View {
         Section {
             Toggle("Follow a Focus", isOn: followsFocus)
             if model.settings.controlIQFollowsFocus {
-                LabeledContent(
-                    "Your Focus asks for",
-                    value: model.controlIQFocusAsksFor.map(ControlIQActivityCopy.name) ?? "Neither")
+                LabeledContent("Your Focus asks for", value: focusAsks)
             }
         } footer: {
             Text(model.settings.controlIQFollowsFocus ? Self.focusOnFooter : Self.focusOffFooter)
         }
+    }
+
+    /// Both switches on in one Focus is refused, and shown so.
+    private var focusAsks: String {
+        if model.controlIQFocusAsksBoth { return "Both, so neither" }
+        return model.controlIQFocusAsksFor.map(ControlIQActivityCopy.name) ?? "Neither"
     }
 
     private static let focusOffFooter =
@@ -108,8 +112,8 @@ struct ActionsView: View {
     private static let focusOnFooter =
         "Add faBolus's filter to a Focus in iOS Settings → Focus and turn on Control-IQ Sleep or Control-IQ "
         + "Exercise. faBolus starts it once the pump is connected and the switch above could be used, never "
-        + "after the Focus ends, and stops it when the Focus ends if faBolus started it. Turning this off leaves "
-        + "whatever runs as it is."
+        + "after the Focus ends, and stops it when the Focus ends if faBolus started it. A Focus with both turned "
+        + "on starts neither. Turning this off leaves whatever runs as it is."
 
     private var followsFocus: Binding<Bool> {
         Binding(

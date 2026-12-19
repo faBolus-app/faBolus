@@ -207,12 +207,26 @@ import Testing
         #expect(p.pending(.sleep) == true)
     }
 
-    /// A Focus asking for both gets Sleep; moving from an Exercise Focus to a Sleep one stops Exercise first.
-    @Test func sleepWinsAndStopsGoFirst() {
+    /// A Focus asking for both is refused, said once, and starts neither.
+    @Test func bothAreRefused() {
         var p = P()
-        let both = p.update(asks: P.Asks(sleep: true, exercise: true), conditions: ready(), now: at(1))
-        #expect(both.send == P.Send(.sleep, on: true))
+        let both = P.Asks(sleep: true, exercise: true)
+        let first = p.update(asks: both, conditions: ready(), now: at(1))
+        #expect(first.send == nil)
+        #expect(kinds(first) == [.bothAsked])
+        #expect(p.update(asks: both, conditions: ready(), now: at(2)) == P.Step())
+        #expect(p.pending(.sleep) == nil && p.pending(.exercise) == nil)
+        // An Exercise its last Focus started is stopped as that Focus ended.
+        var q = P()
+        _ = q.update(asks: P.Asks(exercise: true), conditions: ready(), now: at(1))
+        _ = answer(&q, .init(.exercise, on: true), .accepted, .exercise, now: 2)
+        let moved = q.update(asks: both, conditions: ready(.exercise, readAt: 2), now: at(3))
+        #expect(kinds(moved) == [.bothAsked])
+        #expect(moved.send == P.Send(.exercise, on: false))
+    }
 
+    /// Moving from an Exercise Focus to a Sleep one stops Exercise first.
+    @Test func stopsGoFirst() {
         var q = P()
         _ = q.update(asks: P.Asks(exercise: true), conditions: ready(), now: at(1))
         _ = answer(&q, .init(.exercise, on: true), .accepted, .exercise, now: 2)
@@ -278,5 +292,7 @@ import Testing
         #expect(ControlIQFocusCopy.title(refusedStop) == "Control-IQ Sleep not stopped")
         #expect(ControlIQFocusCopy.status(pending: true, startedByFocus: false) == "Waiting to start for your Focus")
         #expect(ControlIQFocusCopy.status(pending: nil, startedByFocus: false) == nil)
+        let both = P.Report(.sleep, on: true, kind: .bothAsked)
+        #expect(ControlIQFocusCopy.title(both) == "Control-IQ Focus not followed")
     }
 }
