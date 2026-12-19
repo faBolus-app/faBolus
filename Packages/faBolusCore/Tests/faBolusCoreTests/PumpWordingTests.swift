@@ -13,7 +13,7 @@ struct PumpWordingTests {
             w.unknownOutcome, w.unknownOutcomeOnRemote, w.checkBeforeDosingAgain, w.unknownOutcomeBlock,
             w.ledgerUnreadable, w.ledgerUnreadableNotification, w.outcomeNotSaved, w.eraseRefusal,
             w.checkLastBolusThenReview, w.requestIdReusedOnRemote, w.ledgerUnreadableOnRemote, w.checkedThePump,
-            w.checkedThisBolusQuestion, w.checkedEveryBolusQuestion, w.yesCheckedThePump,
+            w.checkedThisBolusQuestion, w.checkedEveryBolusQuestion, w.unreadableRecordExplanation, w.yesCheckedThePump,
             w.unknownOutcomeOutlivesForgetting, w.clearOnPump, w.clearOnPumpShort, w.clearOnPumpLabel, w.notCleared,
             w.clearRefused, w.clearUnanswered, w.clearFailedNotification, w.checkCurrentAlerts, w.cancelSlow,
             w.cancelSlowShort, w.notCancelled, w.cancelNotConnected, w.cancelUnconfirmed, w.checkTargetOnPump,
@@ -61,6 +61,10 @@ struct PumpWordingTests {
         #expect(w.checkedThePump == "I checked the pump")
         #expect(w.checkedThisBolusQuestion == "Did you check the pump's history for this bolus?")
         #expect(w.checkedEveryBolusQuestion == "Did you check the pump's history for every recent bolus?")
+        #expect(
+            w.unreadableRecordExplanation
+                == "faBolus can't read its record of recent boluses, so it doesn't know whether one is unconfirmed. "
+                + "Confirming starts a new record and lets you bolus again.")
         #expect(w.yesCheckedThePump == "Yes, I checked the pump")
         #expect(
             w.unknownOutcomeOutlivesForgetting

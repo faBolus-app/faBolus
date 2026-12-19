@@ -98,6 +98,12 @@ import faBolusCore
         _ = try await model.ledger.begin(request, usedIncludedStaleBG: false, now: model.now)
         _ = try await model.ledger.markAccepted(request.ledgerKey, bolusId: 9, pumpKey: "mobi", now: model.now)
         _ = try await model.ledger.markUnknown(request.ledgerKey, now: model.now)
+        // Just gone, it may only be reconnecting: it is still held as a pump that can be reached.
+        #expect(await model.leavePumpBlock() == .bolusOnReachablePump)
+        #expect(await model.forgetPump() == model.pumpWording.forgetRefusal)
+        // Silent for longer than a status read stays fresh, it counts as dead or lost, whatever the link says.
+        await phone.run(model, for: model.freshness.pumpStatusStaleAfter + 60, step: 30)
+        #expect(model.pump.link != .connected)
         #expect(await model.leavePumpBlock() == .bolusOnUnreachablePump)
         #expect(await model.forgetPump() == PumpWording.unreachableBolusBody)
         #expect(model.pairing != nil)

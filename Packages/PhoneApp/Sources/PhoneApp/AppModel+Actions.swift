@@ -354,7 +354,20 @@ extension AppModel {
     /// own screen stops and shows its boluses, so it is never held.
     public func leavePumpBlock() async -> LeavePumpBlock? {
         guard display.capabilities.controls == .phoneIsDisplay, await bolusGoingOrUnsettled() else { return nil }
-        return pump.link == .connected ? .bolusOnReachablePump : .bolusOnUnreachablePump
+        return pumpRecentlyReachable ? .bolusOnReachablePump : .bolusOnUnreachablePump
+    }
+
+    /// The pump is linked, or answered a status read within `pumpStatusStaleAfter`: a link that is only
+    /// reconnecting doesn't make a pump that answered minutes ago dead or lost. A connection attempt to a pump
+    /// that is gone can wait without end, so a pump that hasn't answered for longer counts as unreachable
+    /// whatever the link says.
+    var pumpRecentlyReachable: Bool {
+        switch pump.link {
+        case .connected, .authenticating: return true
+        case .disconnected, .scanning, .connecting:
+            guard let heard = display.bolusState?.receivedAt else { return false }
+            return now.timeIntervalSince(heard) <= freshness.pumpStatusStaleAfter
+        }
     }
 
     /// Forgets the pump, telling it to unpair first where its capabilities say so (`PumpSession.unpair`). The

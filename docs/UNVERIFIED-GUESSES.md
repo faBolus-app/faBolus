@@ -977,11 +977,15 @@ more.
   bytes are pumpX2's and the captures'. faBolus can't change the sensor type (op 192 isn't among the Mobi's
   writes), so starting a sensor follows the type the pump reports. A G6's Start is offered only with a transmitter
   set, judged from the CGM hardware string the pump reports, itself taken to be the transmitter ID (unverified).
-  The transmitter ID can't be changed while the pump reports a session running (Tandem's app also holds it back
-  while one starts, which faBolus's status read doesn't tell apart), and Stop Sensor is offered only then too
-  (Tandem's exact condition for Stop wasn't traced). A G6 start and a G7 pairing are offered only with no session
-  running either, and faBolus asks the pump right before each of them and the transmitter ID, sending nothing
-  unless it answers that none runs: what a Mobi does with any of the three during a session is unknown. None of
+  Tandem's Mobi app's Dexcom screen offers Stop Sensor for a session that is active or whose start is pending,
+  and Start Sensor (a G7's pairing) only for one stopped or whose stop is pending; it has no case of its own for
+  a G7's grace period, which runs within the session, so there the old sensor is stopped before a new one is
+  paired. The transmitter ID can't be changed while the pump reports a session running, and Stop Sensor is
+  offered only then. A G6 start and a G7 pairing are offered only with no session running either, and faBolus
+  asks the pump right before each of them and the transmitter ID, sending nothing unless it answers that none
+  runs, a pending start counting as running and an unknown state as not known: what a Mobi does with any of the
+  three during a session is unknown. The app's own offer reads only an active session from the status it keeps,
+  so during a pending start it may offer Start, which the session then refuses. None of
   the four goes while a bolus is being prepared or goes, checked again when its turn comes. One whose answer
   doesn't come is shown as not known yet, never as a failure, and nothing more is offered until the pump's sensor
   status has been read again. The 240 refused G7 codes are computed by faBolus: the codes of 0, 6, 8 and 9 that

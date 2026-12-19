@@ -20,11 +20,24 @@ extension PumpSession {
         let read = onThisPump(CGMStatusRequest(), now: uptime())
         guard case .reply(let reply) = await exchange(read, priority: .user) else { return nil }
         switch reply.message {
-        case let m as CGMStatusCResponse: return m.cargo.count >= CGMStatusCResponse.props.size ? m.sessionActive : nil
+        case let m as CGMStatusCResponse:
+            return m.cargo.count >= CGMStatusCResponse.props.size ? Self.sessionRuns(m.sessionState) : nil
         case let m as CgmStatusV2Response:
-            return m.cargo.count >= CgmStatusV2Response.props.size ? m.sessionActive : nil
-        case let m as CGMStatusResponse: return m.sessionActive
+            return m.cargo.count >= CgmStatusV2Response.props.size ? Self.sessionRuns(m.sessionState) : nil
+        case let m as CGMStatusResponse: return Self.sessionRuns(m.sessionState)
         default: return nil
+        }
+    }
+
+    /// Whether a session counts as running for the writes Tandem's Mobi app offers only without one: its Dexcom
+    /// screen offers Stop for an active session and for one whose start is pending, and Start only for one
+    /// stopped or stopping. It has no case of its own for a G7's grace period, which runs within the session, so
+    /// the old sensor is stopped before a new one is started or paired. An unknown state is nil: nothing goes.
+    static func sessionRuns(_ state: CGMSessionState) -> Bool? {
+        switch state {
+        case .active, .startPending: true
+        case .stopped, .stopPending: false
+        case .unknown: nil
         }
     }
 

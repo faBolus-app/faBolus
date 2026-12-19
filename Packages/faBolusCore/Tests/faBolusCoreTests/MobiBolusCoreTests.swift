@@ -326,6 +326,9 @@ import Testing
         #expect(mobi.clearInAppExplanation != nil)
         #expect(mobi.checkedThePump == "Review the last bolus")
         #expect(!mobi.unknownOutcomeBlock.contains("check the pump"))
+        // Its unreadable record is cleared after faBolus reads the pump itself, never on the user's word.
+        #expect(!mobi.checkedEveryBolusQuestion.contains("check"))
+        #expect(mobi.unreadableRecordExplanation.contains("reads the pump first"))
         let tslim = PumpWording.ownScreen
         #expect(tslim.clearInAppExplanation == nil)
         #expect(tslim.checkedThePump == "I checked the pump")

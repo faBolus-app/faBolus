@@ -128,7 +128,18 @@ public struct PumpWording: Sendable, Hashable {
     public var checkedEveryBolusQuestion: String {
         pick(
             "Did you check the pump's history for every recent bolus?",
-            phone: "Did you check the pump's recent boluses?")
+            phone: "Start a new bolus record?")
+    }
+
+    /// What that confirmation explains. A pump with no screen can't be checked by the user, so faBolus reads it
+    /// itself first (`AppModel.confirmUnreadableRecordOnPump`).
+    public var unreadableRecordExplanation: String {
+        pick(
+            "faBolus can't read its record of recent boluses, so it doesn't know whether one is unconfirmed. "
+                + "Confirming starts a new record and lets you bolus again.",
+            phone: "faBolus can't read its record of recent boluses, so it doesn't know whether one is unconfirmed. "
+                + "It reads the pump first and starts a new record only if no bolus is running. Then you can bolus "
+                + "again.")
     }
 
     /// The confirmation's yes.
@@ -387,7 +398,8 @@ public struct PumpWording: Sendable, Hashable {
     /// Why another pump isn't paired while a bolus on a pump with no screen goes or its outcome is unsettled.
     public static let pairOtherRefusal =
         "A bolus is being delivered on the paired pump, or the last one's outcome isn't settled yet. Wait for it to "
-        + "finish, cancel it, or review it before pairing another pump: only faBolus can stop it or read what it did."
+        + "finish, cancel it, or review it before pairing, even with a new code for this pump: pairing closes the "
+        + "link to it, and only faBolus can stop the bolus or read what it did."
 
     /// The warning before leaving a pump with no screen that can't be reached while a bolus on it is unsettled.
     public static let unreachableBolusTitle = "The pump can't be reached"
