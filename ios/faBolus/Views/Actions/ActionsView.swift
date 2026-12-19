@@ -9,24 +9,28 @@ struct ActionsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                if model.managesInsulin { InsulinSection(model: model) }
-                if model.offersTempBasal {
-                    Section {
-                        NavigationLink {
-                            TempBasalView(model: model)
-                        } label: {
-                            LabeledContent(TempBasalCopy.title, value: tempRateValue)
-                        }
-                        .disabled(!model.canOpenTempBasal)
-                    } footer: {
-                        if model.pump.link == .connected, !model.canOpenTempBasal, let why = tempRateClosed {
-                            Text(why)
+            // Redrawn as time passes, not only when a reading changes: a temp rate read too long ago (during a
+            // link loss, say) is shown marked as old, never as current.
+            TimelineView(.periodic(from: .now, by: 20)) { _ in
+                Form {
+                    if model.managesInsulin { InsulinSection(model: model) }
+                    if model.offersTempBasal {
+                        Section {
+                            NavigationLink {
+                                TempBasalView(model: model)
+                            } label: {
+                                LabeledContent(TempBasalCopy.title, value: tempRateValue)
+                            }
+                            .disabled(!model.canOpenTempBasal)
+                        } footer: {
+                            if model.pump.link == .connected, !model.canOpenTempBasal, let why = tempRateClosed {
+                                Text(why)
+                            }
                         }
                     }
                 }
+                .navigationTitle("Actions")
             }
-            .navigationTitle("Actions")
         }
     }
 

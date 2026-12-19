@@ -19,41 +19,45 @@ struct TempBasalView: View {
     @State private var adjustedTo: Int?
 
     var body: some View {
-        Form {
-            switch model.tempRateState {
-            case .running(let running): runningSection(running)
-            case .none:
-                setSection
-                stretchesSection
-            case .unknown(let last): unknownSection(last)
+        // Redrawn as time passes, not only when a reading changes: a temp rate read too long ago (during a link
+        // loss, say) is shown marked as old, never as current.
+        TimelineView(.periodic(from: .now, by: 20)) { _ in
+            Form {
+                switch model.tempRateState {
+                case .running(let running): runningSection(running)
+                case .none:
+                    setSection
+                    stretchesSection
+                case .unknown(let last): unknownSection(last)
+                }
+                if let message {
+                    Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
+                }
             }
-            if let message {
-                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            .navigationTitle(TempBasalCopy.title)
+            .confirmationDialog(TempBasalCopy.stopQuestion, isPresented: $confirmingStop, titleVisibility: .visible) {
+                Button(TempBasalCopy.stop, role: .destructive) { stop() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                if let running = model.runningTempRate {
+                    Text(TempBasalCopy.stopDetail(percent: running.percent, timeLeft: timeLeft))
+                }
             }
-        }
-        .navigationTitle(TempBasalCopy.title)
-        .confirmationDialog(TempBasalCopy.stopQuestion, isPresented: $confirmingStop, titleVisibility: .visible) {
-            Button(TempBasalCopy.stop, role: .destructive) { stop() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            if let running = model.runningTempRate {
-                Text(TempBasalCopy.stopDetail(percent: running.percent, timeLeft: timeLeft))
+            // A temp rate that ends while the screen is open is said so, unless it was stopped here.
+            .onChange(of: model.runningTempRate == nil) { wasNil, isNil in
+                guard isNil, !wasNil else { return }
+                if !stoppedHere { message = TempBasalCopy.ended }
+                stoppedHere = false
             }
-        }
-        // A temp rate that ends while the screen is open is said so, unless it was stopped here.
-        .onChange(of: model.runningTempRate == nil) { wasNil, isNil in
-            guard isNil, !wasNil else { return }
-            if !stoppedHere { message = TempBasalCopy.ended }
-            stoppedHere = false
-        }
-        // An end that went unanswered, with a read after it showing the temp rate still on, didn't end it.
-        .onChange(of: model.tempBasalWriteSettled) { _, settled in
-            if settled, model.runningTempRate != nil { stoppedHere = false }
-        }
-        // A malfunction or the profile gone: the screen closes. Insulin stopping or a dropped link keeps it open,
-        // with its buttons off, so what the last write said stays shown.
-        .onChange(of: model.tempBasalScreenMustClose) { _, mustClose in
-            if mustClose { dismiss() }
+            // An end that went unanswered, with a read after it showing the temp rate still on, didn't end it.
+            .onChange(of: model.tempBasalWriteSettled) { _, settled in
+                if settled, model.runningTempRate != nil { stoppedHere = false }
+            }
+            // A malfunction or the profile gone: the screen closes. Insulin stopping or a dropped link keeps it open,
+            // with its buttons off, so what the last write said stays shown.
+            .onChange(of: model.tempBasalScreenMustClose) { _, mustClose in
+                if mustClose { dismiss() }
+            }
         }
     }
 
