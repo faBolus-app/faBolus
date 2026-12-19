@@ -1489,7 +1489,7 @@ more.
   Tandem's app sending its own way.
 - **The reply:** status alone, as TandemKit reads it (an empty reply fails closed). faBolus counts a save done only
   on status 0 and a whole PumpGlobals read after it, as Tandem's app counts a failed read as not saved; a status-0
-  save whose read fails shows as unconfirmed.
+  save whose read fails shows as unconfirmed. The screen and its words show that read.
 - **PumpGlobals:** bytes 0 to 5 are read as Tandem's Mobi app and TandemKit read them (on, units step, carbs step,
   step type). No Mobi reply is on record; TandemKit's only evidence for the read is a t:slim answering it. A step
   type other than 0 or 1, or a short reply, shows nothing. faBolus reads it when the screen opens and after each
@@ -1501,12 +1501,15 @@ more.
   grams without a carb ratio, or what its button does then, isn't known.
 - **Values:** 0.5, 1, 2 or 5 U and 2, 5, 10 or 15 g, as Tandem's app offers them. A step the pump reports outside
   those shows as the smallest choice, and a save sends it, marked as changed; whether a Mobi ever reports one isn't
-  known. Tandem's app checks no max bolus or running bolus here, and neither does faBolus.
+  known. Tandem's app checks no max bolus here, and neither does faBolus.
+- **Stricter than Tandem's app:** nothing is sent while a bolus is followed or a dose is being prepared, beside
+  another quick bolus save, or beside a profile write (grams are checked against the profiles). Tandem's app has
+  no such check. A request TandemKit won't build is not sent.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+QuickBolus.swift`; `QuickBolus.swift` in
-  faBolusCore; `AppModel+QuickBolus.swift`; `QuickBolusView` and `SettingsView`.
+  faBolusCore; `AppModel+QuickBolus.swift`; `QuickBolusView`, reached from `PumpSettingsReadOnlyView`.
 - **Risk:** the settings turn on a bolus given from the pump's button and set its size, so the write is on the dose
   path: it goes through the read-only switch and TandemKit's delivery grant. A refusal or op-77 shows as not saved,
   and an unanswered write as unconfirmed; either way the read after it shows what the pump has.
 - **Verify:** Mobi bench (saline): turn quick bolus on in units and in grams; change each step alone (masks 4 and
   8); turn it off; read PumpGlobals after each and record its bytes; grams with no carb ratio in the segment
-  running now, from a test build that skips faBolus's check; a press of the button in each mode.
+  running now, from a test build that skips faBolus's check; a press of the button in each mode; an empty reply.

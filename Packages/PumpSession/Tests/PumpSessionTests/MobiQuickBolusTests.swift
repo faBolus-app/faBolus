@@ -8,8 +8,8 @@ import Testing
 
 /// The quick bolus settings saved from the phone, on a pump with no screen, as Tandem's Mobi app's Quick Bolus screen
 /// saves them: in Tandem's bytes with the mask naming what changed, grams never sent without a carb ratio in the
-/// active profile's segment running now, and PumpGlobals read back after each write, a failed read counting against
-/// the save. A t:slim is sent none.
+/// active profile's segment running now, none while a bolus is followed or another save is out, and PumpGlobals
+/// read back after each write, a failed read counting against the save. A t:slim is sent none.
 @MainActor
 @Suite struct MobiQuickBolusTests {
     /// The scripted pump's clock starts at 01:14 of its day.
