@@ -112,6 +112,50 @@ import Testing
         #expect(rig.pump.arrivals(of: ChangeControlIQSettingsRequest.self).isEmpty)
     }
 
+    /// Nothing is sent while a bolus is followed: turning Control-IQ on or off changes delivery at once.
+    @Test func nothingIsSentWhileABolusIsFollowed() async {
+        let rig = await heldRig {
+            $0.unsupportedReads = []
+            $0.controlIQEnabled = true
+        }
+        let dose = ComposedDose(
+            request: DoseRequest(
+                id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 2, duration: 1800)),
+            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+            usedIncludedStaleGlucose: false, notices: [])
+        guard case .started = await rig.session.deliver(dose) else {
+            Issue.record("the extended bolus must start")
+            return
+        }
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        #expect(await save(rig, change(false, .enabled)) == .notSent())
+        #expect(rig.pump.arrivals(of: ChangeControlIQSettingsRequest.self).isEmpty)
+    }
+
+    /// A second save isn't sent while one is out with its read after.
+    @Test func aSecondSaveWhileOneIsOutIsntSent() async {
+        let rig = await heldRig { $0.controlIQEnabled = true }
+        let session = rig.session
+        let first = change(true, .weight, weight: 160)
+        let second = change(true, .weight, weight: 170)
+        let results = await rig.run(upTo: 90) {
+            async let a = session.setControlIQSettings(first)
+            async let b = session.setControlIQSettings(second)
+            return await [a.outcome, b.outcome]
+        }
+        #expect(results?.contains(.accepted) == true && results?.contains(.notSent) == true)
+        #expect(rig.pump.arrivals(of: ChangeControlIQSettingsRequest.self).count == 1)
+    }
+
+    /// An empty reply never counts as saved: TandemKit reads it as status 1, refused.
+    @Test func anEmptyReplyIsntSaved() async {
+        let rig = await heldRig { $0.controlIQSettingsEmptyReply = true }
+        let result = await save(rig, change(true, .all))
+        #expect(result?.outcome != .accepted && result?.outcome != .notSent)
+        #expect(result?.pumpRefusal == [])
+        #expect(result?.reported?.enabled == false)
+    }
+
     /// A t:slim's Control-IQ is set on its own screen: faBolus sends it nothing.
     @Test func aTslimIsSentNothing() async {
         let rig = await heldRig(.tslim)

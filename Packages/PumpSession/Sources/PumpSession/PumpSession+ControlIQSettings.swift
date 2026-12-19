@@ -15,29 +15,46 @@ extension PumpSession {
     /// Whatever the answer, ControlIQInfo is read again and waited for, so the screen shows what the pump has
     /// rather than what was asked.
     public func setControlIQSettings(_ change: ControlIQSettingsChange) async -> ControlIQSettingsWrite {
-        guard managesControlIQSettings else { return .notSent() }
+        // Turning Control-IQ on or off changes delivery at once, so, as for a temp rate or a profile, nothing goes
+        // while a bolus is under way or being prepared, nor beside another Control-IQ save. Nor beside a profile
+        // write: turning on is checked against the profiles, which that write may be changing.
+        guard managesControlIQSettings, !controlIQSettingsWriteUnderway, !profileWriteUnderway, !bolusUnderway,
+            preparingDose == 0
+        else { return .notSent() }
+        controlIQSettingsWriteUnderway = true
+        defer { controlIQSettingsWriteUnderway = false }
         var profiles: [PersonalProfile]?
         if change.turnsOn {
             // Read now rather than taken from an earlier read, so a profile changed since counts. A read that
             // doesn't come back whole sends nothing.
             profiles = await readProfiles() ? state.personalProfiles?.value : nil
+            // That read is a long chain: a bolus started or a dose begun meanwhile holds the save back too.
+            guard !bolusUnderway, preparingDose == 0 else { return .notSent() }
         }
         if let refusal = ControlIQ.check(change, profiles: profiles) { return .notSent(refusal) }
-        guard
-            let request = ChangeControlIQSettingsRequest(
-                enabled: change.enabled, weight: change.weightPounds, weightUnit: .pounds,
-                totalDailyInsulinUnits: change.totalDailyInsulinUnits,
-                changeMask: ChangeControlIQSettingsRequest.ChangeMask(rawValue: change.changes.rawValue))
-        else { return .notSent(.weightOutOfRange) }
+        guard let request = built(Self.controlIQSettingsRequest(change), "ChangeControlIQSettings") else {
+            let weightOutside = change.changes.contains(.weight)
+                && !ChangeControlIQSettingsRequest.weightPounds.contains(change.weightPounds)
+            return .notSent(weightOutside ? .weightOutOfRange : .totalDailyInsulinOutOfRange)
+        }
         var pumpRefusal: ControlIQPumpRefusal = []
-        var outcome = await signedWrite(request) { message in
+        let outcome = await signedWrite(request) { message in
             guard let reply = message as? ChangeControlIQSettingsResponse else { return nil }
             pumpRefusal = ControlIQPumpRefusal(rawValue: reply.refusal.rawValue)
-            return reply.status
+            // TandemKit's `accepted` is status 0 with no reason named, and a short reply reads as refused.
+            return reply.accepted ? 0 : max(reply.status, 1)
         }
-        if outcome == .accepted && !pumpRefusal.isEmpty { outcome = .refused }
         let reported = await readControlIQSettings()
         return ControlIQSettingsWrite(outcome: outcome, pumpRefusal: pumpRefusal, reported: reported)
+    }
+
+    /// The write, always in pounds, or nil when TandemKit won't build it: a value the mask names outside its range,
+    /// or one past its field's width.
+    static func controlIQSettingsRequest(_ change: ControlIQSettingsChange) -> ChangeControlIQSettingsRequest? {
+        ChangeControlIQSettingsRequest(
+            enabled: change.enabled, weight: change.weightPounds, weightUnit: .pounds,
+            totalDailyInsulinUnits: change.totalDailyInsulinUnits,
+            changeMask: ChangeControlIQSettingsRequest.ChangeMask(rawValue: change.changes.rawValue))
     }
 
     /// Control-IQ's settings from a read now; nil when it doesn't come back whole. The reply is published as any

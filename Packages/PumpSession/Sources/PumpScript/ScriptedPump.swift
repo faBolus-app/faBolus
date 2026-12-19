@@ -323,6 +323,8 @@ public final class ScriptedPump {
     public var controlIQSettingsWriteStatus: UInt8 = 0
     public var controlIQSettingsRefusal: UInt16 = 0
     public var controlIQSettingsTaken: [[UInt8]] = []
+    /// The write is answered with no bytes at all, and nothing is taken.
+    public var controlIQSettingsEmptyReply = false
 
     // MARK: Faults
 
@@ -1830,6 +1832,7 @@ public final class ScriptedTransport: LinkTransport {
             }
             return SetMaxBolusLimitResponse(cargo: [pump.maxBolusLimitWriteStatus])
         case (.control, ChangeControlIQSettingsRequest.props.opCode) where pump.isMobi:
+            if pump.controlIQSettingsEmptyReply { return ChangeControlIQSettingsResponse(cargo: []) }
             if pump.controlIQSettingsWriteStatus == 0, pump.controlIQSettingsRefusal == 0, cargo.count >= 6 {
                 let mask = cargo[5]
                 if mask & 1 != 0 {
