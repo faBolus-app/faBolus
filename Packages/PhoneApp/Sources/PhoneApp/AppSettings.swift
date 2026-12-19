@@ -62,6 +62,9 @@ public final class AppSettings {
     /// Dots or a line, on every plot: the chart, the widgets, the Live Activity and the watch.
     public var glucosePlotStyle: GlucosePlotStyle { didSet { set(glucosePlotStyle.rawValue, .glucosePlotStyle) } }
     public var showStats: Bool { didSet { set(showStats, .showStats) } }
+    /// The chart draws the pump's own high and low CGM alert levels as lines, on a pump whose CGM alerts are set
+    /// from the phone. Off by default.
+    public var showPumpCGMAlertLimits: Bool { didSet { set(showPumpCGMAlertLimits, .showPumpCGMAlertLimits) } }
     /// The missed-meal alert's Bolus fills the bolus screen with its carb estimate (as units with carb entry
     /// off). Off by default: Bolus then opens an empty screen (owner, 2026-12-10).
     public var missedMealPrefill: Bool { didSet { set(missedMealPrefill, .missedMealPrefill) } }
@@ -195,6 +198,7 @@ public final class AppSettings {
         }
         glucosePlotStyle = value(.glucosePlotStyle).flatMap(GlucosePlotStyle.init(rawValue:)) ?? .default
         showStats = value(.showStats) ?? false
+        showPumpCGMAlertLimits = value(.showPumpCGMAlertLimits) ?? false
         missedMealPrefill = value(.missedMealPrefill) ?? false
         detailsOrder = Self.restoreOrder(
             value(.detailsOrder), allowed: DetailsField.allIDs, fallback: DetailsField.defaultIDs)
@@ -293,6 +297,7 @@ public final class AppSettings {
         case hasCompletedOnboarding, notificationDisclosureShown
         case missedMealPrefill
         case tiaMode, tiaModeRounding
+        case showPumpCGMAlertLimits
     }
 
     private func set(_ value: Any?, _ key: Key) {

@@ -61,6 +61,8 @@ public final class ScriptedPump {
     /// The ARM and MSP software versions PumpVersion reports: with the serial, the unit a support record
     /// is kept for.
     public var softwareVersion: UInt32 = 7
+    /// PumpVersion's part number (bytes 20-23). No Mobi's is on record: a value for the information screen only.
+    public var partNumber: UInt32 = 1_001_234
     public var apiVersion: (major: Int, minor: Int)
     /// PumpVersion's model number (byte 44): 1000354 for a t:slim X2 and 1004000 for a Mobi, as pumpX2
     /// captured each. Nil reports 0, a number no model has.
@@ -1274,6 +1276,7 @@ public final class ScriptedTransport: LinkTransport {
             v.replaceSubrange(0..<4, with: le32(pump.softwareVersion))
             v.replaceSubrange(4..<8, with: le32(pump.softwareVersion))
             v.replaceSubrange(16..<20, with: le32(pump.serialNumber))
+            v.replaceSubrange(20..<24, with: le32(pump.partNumber))
             v.replaceSubrange(44..<48, with: le32(pump.modelNumber ?? 0))
             return PumpVersionResponse(cargo: v)
         case (.currentStatus, TimeSinceResetRequest.props.opCode):

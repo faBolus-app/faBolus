@@ -529,6 +529,7 @@ extension AppModel {
         closedMalfunctionScreens = []
         findMyPumpResult = nil
         findMyPumpLocked = false
+        pumpVersionInfo = nil
         logbook = []
         pumpsFound = []
         pumpSignal = [:]

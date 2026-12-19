@@ -296,9 +296,10 @@ public struct AlertEngine: Sendable {
         case .missedMeal(let notice):
             state.missedMeal = notice.flatMap { $0.expiresAt > now ? $0 : nil }
         case .acknowledged(let identifier):
-            // Only an alert that is showing; acknowledging its repeat is acknowledging it.
+            // Only an alert that is showing, or a pump alarm held for the full-screen alarm whose notification is
+            // turned off; acknowledging its repeat is acknowledging it.
             let base = Self.repeatedIdentifier(identifier)
-            if state.posted[base] != nil { state.acknowledged.insert(base) }
+            if state.posted[base] != nil || heldPumpAlertIdentifiers.contains(base) { state.acknowledged.insert(base) }
         case .escalationCeiling(let ceiling):
             state.escalationCeiling = ceiling
         case .alarmAvailability(let next):
@@ -729,8 +730,9 @@ public struct AlertEngine: Sendable {
             if let request = desired[id], !request.presentsLike(state.posted[id]) { effects.append(.post(request)) }
         }
         state.posted = desired
-        // An acknowledgement lasts only while its alert holds.
-        state.acknowledged.formIntersection(desired.keys)
+        // An acknowledgement lasts only while its alert holds: a pump alert holds while the pump reports it, posted
+        // or not, so its full-screen alarm doesn't come back while its notification is off.
+        state.acknowledged.formIntersection(Set(desired.keys).union(heldPumpAlertIdentifiers))
         effects += announcements.map(AlertEffect.post)
         var pending: [Pending] = []
         for effect in effects {
@@ -776,6 +778,23 @@ public struct AlertEngine: Sendable {
         return all
     }
 
+    /// The identifiers of the pump alerts the engine holds, whatever the notification settings.
+    var heldPumpAlertIdentifiers: Set<String> { Set(state.pumpAlerts.map(Self.pumpAlertIdentifier)) }
+
+    /// The pump alarm the app shows full screen while it is in front: on a pump whose alarms the phone sounds (a
+    /// pump with no screen of its own), the first alarm the pump reports that the user hasn't acknowledged, in the
+    /// pump's order. A malfunction has its own full-screen message, so it isn't one. It comes from the conditions,
+    /// not the notifications, so turning pump notifications off doesn't hide it; and it is only shown: the
+    /// notification, its repeat and the alarm's sound go on as they would without it, and nothing is sent to the
+    /// pump. Acknowledging it is acknowledging the alert (`AlertInput.acknowledged`).
+    public var fullScreenAlarm: FullScreenAlarm? {
+        guard state.escalationCeiling == .critical else { return nil }
+        return state.pumpAlerts.first {
+            $0.kind == .alarm && !$0.isMalfunction && !state.acknowledged.contains(Self.pumpAlertIdentifier($0))
+        }
+        .map { FullScreenAlarm(identifier: Self.pumpAlertIdentifier($0), alert: $0) }
+    }
+
     /// The notifications showing at `now`: those held and already fired, most severe first. What the watch
     /// mirrors (R12): a category that is off on the phone is absent here too.
     public func active(now: Date) -> [ActiveAlert] {
@@ -816,6 +835,17 @@ public struct ActiveAlert: Sendable, Hashable {
         phoneIntent = NotificationRules.Intent(level: request.level)
         watchIntent = Swift.min(phoneIntent, .alert)
     }
+}
+
+/// A pump alarm shown full screen in the app until the user acknowledges it (`AlertEngine.fullScreenAlarm`).
+public struct FullScreenAlarm: Sendable, Hashable, Identifiable {
+    /// The alert's notification identifier, which acknowledging it names.
+    public let identifier: String
+    public let alert: PumpAlert
+
+    public var id: String { identifier }
+    public var title: String { alert.title }
+    public var body: String { alert.detail }
 }
 
 // MARK: - A saved state read late
