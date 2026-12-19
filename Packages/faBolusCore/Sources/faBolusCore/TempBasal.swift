@@ -85,8 +85,9 @@ public enum TempBasal {
         /// No percent other than 100 (which changes nothing) keeps every covered stretch between the floor and
         /// the limit.
         case noPercentFits
-        /// Bringing the percent into range would land on 100 %, which changes nothing: only rates on the other
-        /// side of 100 fit. `onlyLower` when the user asked above 100, so only lower rates fit.
+        /// Bringing the percent into range would land on 100 %, which changes nothing, or cross it, which would
+        /// turn a cut into a rise or a rise into a cut: the percent is left as asked, and the user is told which
+        /// side of 100 fits. `onlyLower` when the user asked above 100, so only lower rates fit.
         case otherSideOfHundred(onlyLower: Bool)
     }
 
@@ -108,12 +109,15 @@ public enum TempBasal {
         let floor = max(lowest, percentRange.lowerBound + 1)
         let ceiling = min(highest, percentRange.upperBound)
         if floor > ceiling || (floor == 100 && ceiling == 100) { return (percent, .noPercentFits) }
-        // Moved to 100 % it would change nothing, and Start stays off there: say which side fits instead.
+        // Moved to 100 % it would change nothing, and Start stays off there; moved past it, it would go the
+        // other way from what the user asked. Say which side fits instead.
         if percent < floor {
-            return floor == 100 ? (percent, .otherSideOfHundred(onlyLower: false)) : (floor, .raisedToLowest)
+            return percent < 100 && floor >= 100
+                ? (percent, .otherSideOfHundred(onlyLower: false)) : (floor, .raisedToLowest)
         }
         if percent > ceiling {
-            return ceiling == 100 ? (percent, .otherSideOfHundred(onlyLower: true)) : (ceiling, .loweredToLimit)
+            return percent > 100 && ceiling <= 100
+                ? (percent, .otherSideOfHundred(onlyLower: true)) : (ceiling, .loweredToLimit)
         }
         return (percent, .none)
     }

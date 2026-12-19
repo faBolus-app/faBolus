@@ -89,6 +89,23 @@ import Testing
         #expect(TempBasal.adjust(percent: 50, over: low, basalLimitUnitsPerHour: 0.1).adjustment == .noPercentFits)
     }
 
+    /// The floor or the limit never turns a cut into a rise, or a rise into a cut: past 100% on the side asked
+    /// for, the percent is left as asked and the other side is named. On the same side it is still moved.
+    @Test func aPercentIsNeverMovedAcrossOneHundred() {
+        // 0.05 U/hr: the floor needs at least 200%.
+        let low = TempBasal.affectedSegments([segment(0, 0.05)], startMinute: 0, minutes: 60, percent: 50)
+        let cut = TempBasal.adjust(percent: 50, over: low, basalLimitUnitsPerHour: 3)
+        #expect(cut.percent == 50 && cut.adjustment == .otherSideOfHundred(onlyLower: false))
+        let rise = TempBasal.adjust(percent: 120, over: low, basalLimitUnitsPerHour: 3)
+        #expect(rise.percent == 200 && rise.adjustment == .raisedToLowest)
+        // 2 U/hr under a 1.6 U/hr limit (one read below the profile's rate): at most 80%.
+        let high = TempBasal.affectedSegments([segment(0, 2.0)], startMinute: 0, minutes: 60, percent: 150)
+        let over = TempBasal.adjust(percent: 150, over: high, basalLimitUnitsPerHour: 1.6)
+        #expect(over.percent == 150 && over.adjustment == .otherSideOfHundred(onlyLower: true))
+        let under = TempBasal.adjust(percent: 90, over: high, basalLimitUnitsPerHour: 1.6)
+        #expect(under.percent == 80 && under.adjustment == .loweredToLimit)
+    }
+
     @Test func theWordsSayWhatThePumpAnswered() {
         #expect(TempBasalCopy.started(percent: 50, minutes: 90) == "Temporary basal of 50% started for 1 h 30 min.")
         #expect(TempBasalCopy.notStarted(.alreadyRunning) == "A temporary basal is already running.")
