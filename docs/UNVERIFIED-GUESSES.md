@@ -1608,27 +1608,34 @@ more.
 
 - **The guess:** a Mobi takes Tandem's Mobi app's developer-menu writes from faBolus as Tandem's app sends them:
   FactoryResetB (op 124: Tandem's key, the pump's serial, shelf mode off) and ActivateShelfMode (op 186, empty).
-  Their replies (ops 125 and 187) carry no field in pumpX2's layout, so faBolus counts a reply with no cargo as
-  taken and a first byte other than 0 as a refusal; Tandem's app reads its replies as an acknowledgement, which no
-  record shows the bytes of. None is on any Mobi's record. Tandem's app checks a factory reset's API as major and
-  minor apart (4.0 fails it); faBolus compares the version (3.3 or later), as TandemKit does.
+  None is on any Mobi's record, from any app. Tandem's app reads each reply as a status response, a status byte
+  first; pumpX2 gives replies 125 and 187 no field at all. faBolus counts a first byte of 0 as taken, any other as
+  a refusal, and a reply with no byte as unconfirmed, never as taken. Tandem's app checks a factory reset's API as
+  major and minor apart (4.0 fails it); faBolus compares the version (3.3 or later), as TandemKit does.
+- **The read after:** Tandem's app reads nothing after either write. After a reset it unpairs, which faBolus
+  follows by forgetting the pump, only once the reset is taken; an unconfirmed one leaves the pump paired, and the
+  next connection shows whether it reset.
 - **The test request:** Tandem's app sends TipsControlGenericTest (op 118) only when the pump's control features
-  report the test. Which bit that is isn't in anything faBolus has read, so faBolus reads feature set 2 and sends
-  nothing (`DeveloperTestRequest.featureBit` is nil). The set's index (2, control) is pumpX2's numbering.
-- **Fill Pump History Logs:** CreateHistoryLog is never sent. Tandem's app sets its framing in native code that no
-  record shows, so the Debug menu shows it as not offered.
+  report the test. Which bit that is isn't in anything faBolus has read, so faBolus reads nothing and sends nothing
+  (`DeveloperTestRequest.featureBit` is nil). The set's index (2, control) is pumpX2's numbering. Its reply is read
+  from its first byte too, as TandemKit's field reads status 0 from an empty reply.
+- **Stricter than Tandem's app:** nothing is sent while a bolus is followed or a dose is being prepared, or beside
+  another developer write; a reset types the pump's serial as well as checking insulin is stopped; a test request
+  is offered only in the form TandemKit sends (a test type from 1 to 4, a battery override no higher than 101 %),
+  and a request TandemKit wouldn't send in its form is refused before it is queued.
+- **Fill the pump's history log:** CreateHistoryLog is never sent. Tandem's app sets its framing in native code that
+  no record shows, so the Debug menu shows it as not offered.
 - **Pump info:** each MCU's software comes from op 142 asked for MCU types 0 and 1; which types a Mobi takes isn't
   on record, so each reply's own MCU byte is shown rather than a name (Tandem's app shows ARM and NRF). The
   SoftDevice's version comes from BleSoftwareInfo (op 136), which drew an op-77 from a t:slim at API 2.5; faBolus
   asks a Mobi only. A read the pump refuses stops the connection's untested reads, as any probe does.
 - **The API window override:** the highest version picked is taken as included (Tandem's window stops below 4.0;
-  whether its "max supported" override includes the version picked isn't known). The override reaches both
+  whether its highest-version override includes the version picked isn't known). The override reaches both
   faBolus's capabilities and TandemKit's link policy, and takes effect when the app is reopened.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+Developer.swift`; `DeveloperMenu.swift` in
-  faBolusCore; `AppModel+Developer.swift`; `DebugMenuSections.swift`.
-- **Risk:** DEBUG builds only, with a switch that is off by default and a Mobi connected. A factory reset needs
-  insulin stopped in a fresh read and the serial typed; an unconfirmed one leaves the pump paired, and the next
-  connection shows whether it reset. A reply read as taken when the pump refused (or the reverse) only changes
-  what the Debug menu says.
-- **Verify:** Mobi bench on a spare pump: FactoryResetB and ActivateShelfMode replies' bytes; how a Mobi leaves
+  faBolusCore; `AppModel+Developer.swift`; `DebugMenuSections.swift`, in the Debug menu under About.
+- **Risk:** DEBUG builds only, with a switch that is off by default and a Mobi connected. A reply read as taken
+  when the pump refused (or the reverse) only changes what the Debug menu says, apart from a reset, which faBolus
+  forgets the pump after; it needs a status byte of 0 for that.
+- **Verify:** Mobi bench on a spare pump: FactoryResetB's and ActivateShelfMode's reply bytes; how a Mobi leaves
   shelf mode; op 142 for MCU types 0 and 1; op 136; the control feature bit for the test request.
