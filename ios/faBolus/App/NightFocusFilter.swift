@@ -8,7 +8,8 @@ import PhoneApp
 /// "Control-IQ Sleep" or "Control-IQ Exercise" on starts that activity on a pump switched from the phone and
 /// stops it as the Focus ends (`ControlIQFocusPlanner`). iOS runs `perform` in the app's process when the Focus
 /// turns on, and again with the defaults (off) when it turns off. A filter's switches can't depend on the paired
-/// pump, so the Control-IQ ones show for every pump and do nothing for one with its own screen.
+/// pump, so the Control-IQ ones show for every pump and do nothing for one with its own screen, nor until the
+/// user turns on following a Focus in faBolus.
 struct NightFocusFilter: SetFocusFilterIntent {
     static let title: LocalizedStringResource = "faBolus at night"
     static let description: IntentDescription? = IntentDescription(
@@ -17,7 +18,8 @@ struct NightFocusFilter: SetFocusFilterIntent {
         faBolus), and as it turns on faBolus checks the pump for anything likely to alert overnight (if a \
         Focus starts the bedtime check in faBolus), and faBolus's notifications come silently except the ones \
         you let alert while quiet in faBolus. On a pump with no screen of its own, faBolus can also start \
-        Control-IQ Sleep or Exercise as this Focus turns on, and stop it as the Focus ends if faBolus started it.
+        Control-IQ Sleep or Exercise as this Focus turns on, and stop it as the Focus ends if faBolus started it \
+        (if Follow a Focus is on in faBolus's Actions).
         """)
 
     @Parameter(title: "Hue night lights", default: false)

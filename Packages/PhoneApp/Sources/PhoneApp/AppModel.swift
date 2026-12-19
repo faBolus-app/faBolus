@@ -550,6 +550,7 @@ public final class AppModel {
             _ = settings.bedtimeCheck
             _ = settings.quietNow
             _ = settings.quietFollowsFocus
+            _ = settings.controlIQFollowsFocus
             _ = settings.missedMealPrefill
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -579,7 +580,8 @@ public final class AppModel {
 
     func settingsChanged() async {
         await shareAccessWithSession()
-        // The phone's read-only switch holds a Focus's Exercise or Sleep back, and lets it go.
+        // The phone's read-only switch holds a Focus's Exercise or Sleep back, and lets it go; turning off
+        // following a Focus forgets what waits.
         controlIQFocusChanged()
         await host?.settingsChanged(settings.remoteSettings(capabilities: display.capabilities, freshness: freshness))
         // The watch's missed-meal pre-fill follows the setting.

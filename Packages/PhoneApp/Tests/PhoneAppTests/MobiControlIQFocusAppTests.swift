@@ -12,9 +12,10 @@ import faBolusCore
 /// each step is a notice and a logbook entry. A t:slim gets nothing.
 @MainActor
 @Suite struct MobiControlIQFocusAppTests {
-    func connected(_ profile: ScriptedPump.Profile, configure: (ScriptedPump) -> Void = { _ in }) async
-        -> (Phone, AppModel)
-    {
+    /// Connected with following a Focus turned on in faBolus, unless `follows` says otherwise.
+    func connected(
+        _ profile: ScriptedPump.Profile, follows: Bool = true, configure: (ScriptedPump) -> Void = { _ in }
+    ) async -> (Phone, AppModel) {
         let phone = Phone(profile: profile)
         phone.mock.pump.controlIQEnabled = true
         // No sleep schedule runs: faBolus sets the pump's clock to the phone's local time, so whether the scripted
@@ -22,6 +23,7 @@ import faBolusCore
         phone.mock.pump.sleepSchedules[0].enabled = false
         configure(phone.mock.pump)
         let model = await phone.launch()
+        model.settings.controlIQFollowsFocus = follows
         _ = await phone.until(model) { model.pump.link == .connected }
         await phone.run(model, for: 25)
         _ = await phone.until(model) { model.pump.controlIQ != nil && model.pump.cgmSessionActive != nil }
@@ -115,6 +117,23 @@ import faBolusCore
         // Refused once, not tried again.
         await phone.run(model, for: 10)
         #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).count == 1)
+        await model.shutdown()
+    }
+
+    /// Off by default: a Focus sends nothing and says nothing. Turned on during the Focus, only the next one acts.
+    @Test func nothingRunsUntilTurnedOnInFaBolus() async {
+        let (phone, model) = await connected(.mobi(), follows: false)
+        await focus(sleep: true, phone, model)
+        await phone.run(model, for: 10)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        #expect(await notices(phone).isEmpty)
+        model.settings.controlIQFollowsFocus = true
+        await phone.run(model, for: 10)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await focus(phone, model)
+        await focus(sleep: true, phone, model)
+        #expect(await phone.until(model) { model.controlIQSwitchIsOn(.sleep) })
+        #expect(phone.mock.pump.modesSet == [1])
         await model.shutdown()
     }
 

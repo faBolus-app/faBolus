@@ -86,17 +86,34 @@ struct ActionsView: View {
         }
     }
 
-    /// What a Focus asks of Control-IQ, and how to set one up. faBolus stops only what it started for the Focus.
+    /// Whether a Focus may start and stop Exercise and Sleep (off until the user turns it on), what the Focus asks
+    /// for now, and how to set one up. faBolus stops only what it started for the Focus.
     private var focusSection: some View {
         Section {
-            LabeledContent(
-                "Your Focus asks for",
-                value: model.controlIQFocusAsksFor.map(ControlIQActivityCopy.name) ?? "Neither")
+            Toggle("Follow a Focus", isOn: followsFocus)
+            if model.settings.controlIQFollowsFocus {
+                LabeledContent(
+                    "Your Focus asks for",
+                    value: model.controlIQFocusAsksFor.map(ControlIQActivityCopy.name) ?? "Neither")
+            }
         } footer: {
-            Text(
-                "To have a Focus start Sleep or Exercise, add faBolus’s filter to it in iOS Settings → Focus and turn on Control-IQ Sleep or Control-IQ Exercise. faBolus starts it once the pump is connected and the switch above could be used, never after the Focus ends, and stops it when the Focus ends if faBolus started it."
-            )
+            Text(model.settings.controlIQFollowsFocus ? Self.focusOnFooter : Self.focusOffFooter)
         }
+    }
+
+    private static let focusOffFooter =
+        "Off: a Focus changes nothing on the pump. When on, a Focus with faBolus's filter and Control-IQ Sleep "
+        + "or Control-IQ Exercise turned on in it starts that activity as it begins, and faBolus stops it when "
+        + "the Focus ends if faBolus started it."
+    private static let focusOnFooter =
+        "Add faBolus's filter to a Focus in iOS Settings → Focus and turn on Control-IQ Sleep or Control-IQ "
+        + "Exercise. faBolus starts it once the pump is connected and the switch above could be used, never "
+        + "after the Focus ends, and stops it when the Focus ends if faBolus started it. Turning this off leaves "
+        + "whatever runs as it is."
+
+    private var followsFocus: Binding<Bool> {
+        Binding(
+            get: { model.settings.controlIQFollowsFocus }, set: { model.settings.controlIQFollowsFocus = $0 })
     }
 
     private func switchBinding(_ activity: ControlIQSwitch) -> Binding<Bool> {

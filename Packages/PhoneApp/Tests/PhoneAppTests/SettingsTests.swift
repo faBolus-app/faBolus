@@ -178,6 +178,8 @@ import faBolusCore
         layout.style = .classic
         layout.fields = [.glucose, .lastAutoCorrection]
         s.liveActivityLayout = layout
+        #expect(!s.controlIQFollowsFocus)
+        s.controlIQFollowsFocus = true
         #expect(!s.bedtimeCheck.isOn)
         let bedtime = BedtimeCheckSettings(triggers: [.focus, .time], bedtimeMinutes: 23 * 60, checksCGM: false)
         s.bedtimeCheck = bedtime
@@ -201,6 +203,7 @@ import faBolusCore
         #expect(!r.showBasal)
         #expect(r.glucosePlotStyle == .line)
         #expect(r.liveActivityLayout == layout)
+        #expect(r.controlIQFollowsFocus)
         r.remoteBolusLimitUnits = nil
         #expect(AppSettings(defaults: defaults).remoteBolusLimitUnits == nil)
     }

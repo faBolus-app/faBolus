@@ -34,9 +34,9 @@ extension AppModel {
         }
         let scheduleOn = (sleepScheduleSlots ?? []).contains { $0.enabled && $0.days & SleepSchedules.everyDay != 0 }
         return ControlIQFocusPlanner.Conditions(
-            offered: offersControlIQActivities, activity: pump.controlIQ?.value.activity,
-            readAt: pump.controlIQ?.receivedAt, waiting: waiting, focusKnown: focusFilterKnown,
-            scheduleOn: scheduleOn)
+            offered: offersControlIQActivities, enabled: settings.controlIQFollowsFocus,
+            activity: pump.controlIQ?.value.activity, readAt: pump.controlIQ?.receivedAt, waiting: waiting,
+            focusKnown: focusFilterKnown, scheduleOn: scheduleOn)
     }
 
     /// The activity the Focus filter asks for now, if any, for the Actions tab. Read when the planner changes, which

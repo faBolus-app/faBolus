@@ -14,6 +14,8 @@ import Foundation
 /// - The pump's report rules. A write the pump didn't confirm, or took while its next report says otherwise, is
 ///   sent once more after a report says it didn't take, then given up and said so.
 /// - A Focus asking for both gets Sleep: the pump runs one activity at a time.
+/// - Nothing follows a Focus until the user turns it on in faBolus. While it is off, nothing is wished or sent,
+///   and what faBolus started is no longer counted as its own.
 ///
 /// Saved with the settings so a relaunch keeps what faBolus started and what is still waiting.
 public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
@@ -52,6 +54,8 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
     public struct Conditions: Sendable, Hashable {
         /// The pump's activities are switched from the phone. Without it nothing is wished or sent.
         public var offered: Bool
+        /// The user has turned on following a Focus in faBolus. Without it nothing is wished or sent.
+        public var enabled: Bool
         /// The activity as the pump last reported it, and when that report came; nil before the first.
         public var activity: ControlIQActivity?
         public var readAt: Date?
@@ -63,10 +67,11 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         public var scheduleOn: Bool
 
         public init(
-            offered: Bool, activity: ControlIQActivity?, readAt: Date?, waiting: Waiting?, focusKnown: Bool,
-            scheduleOn: Bool = false
+            offered: Bool, enabled: Bool, activity: ControlIQActivity?, readAt: Date?, waiting: Waiting?,
+            focusKnown: Bool, scheduleOn: Bool = false
         ) {
             self.offered = offered
+            self.enabled = enabled
             self.activity = activity
             self.readAt = readAt
             self.waiting = waiting
@@ -185,6 +190,14 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
 
     /// The Focus filter or the app's state changed: what to send and tell now.
     public mutating func update(asks: Asks, conditions: Conditions, now: Date) -> Step {
+        guard conditions.enabled else {
+            // Off in faBolus: everything is forgotten, but the Focus is still followed, so turning it on during a
+            // Focus doesn't act on an edge from before. Only a Focus turning on afterwards starts anything.
+            var next = ControlIQFocusPlanner()
+            for activity in ControlIQSwitch.allCases { next.modify(activity) { $0.asked = asks.asks(activity) } }
+            self = next
+            return Step()
+        }
         var reports: [Report] = []
         for activity in ControlIQSwitch.allCases {
             focus(activity, asked: asks.asks(activity), offered: conditions.offered, into: &reports)
@@ -196,6 +209,8 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
     public mutating func sent(
         _ send: Send, change: ControlIQActivityChange, conditions: Conditions, now: Date
     ) -> Step {
+        // Turned off, or the pump changed, since it went: what it did is no longer faBolus's to follow.
+        guard conditions.enabled, track(send.activity).sending else { return Step() }
         var reports: [Report] = []
         let wanted = track(send.activity).wish == send.on
         modify(send.activity) {

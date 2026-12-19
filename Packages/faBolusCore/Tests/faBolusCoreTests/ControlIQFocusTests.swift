@@ -15,11 +15,11 @@ import Testing
     /// The app's state: connected, open, the Focus known, the pump reporting `activity` as read at `readAt`.
     private func ready(
         _ activity: ControlIQActivity? = .normal, readAt: TimeInterval = 0, waiting: P.Waiting? = nil,
-        focusKnown: Bool = true, offered: Bool = true, scheduleOn: Bool = false
+        focusKnown: Bool = true, offered: Bool = true, enabled: Bool = true, scheduleOn: Bool = false
     ) -> P.Conditions {
         P.Conditions(
-            offered: offered, activity: activity, readAt: t0.addingTimeInterval(readAt), waiting: waiting,
-            focusKnown: focusKnown, scheduleOn: scheduleOn)
+            offered: offered, enabled: enabled, activity: activity, readAt: t0.addingTimeInterval(readAt),
+            waiting: waiting, focusKnown: focusKnown, scheduleOn: scheduleOn)
     }
 
     private func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
@@ -231,6 +231,27 @@ import Testing
         #expect(p.update(asks: sleepOn, conditions: ready(offered: false), now: at(1)) == P.Step())
         #expect(p.pending(.sleep) == nil)
         #expect(p.update(asks: sleepOn, conditions: ready(), now: at(2)) == P.Step())
+    }
+
+    /// Off in faBolus, nothing is wished or sent; turned on during a Focus, only the next Focus starts anything.
+    @Test func nothingFollowsAFocusUntilTurnedOn() {
+        var p = P()
+        #expect(p.update(asks: sleepOn, conditions: ready(enabled: false), now: at(1)) == P.Step())
+        #expect(p.pending(.sleep) == nil)
+        #expect(p.update(asks: sleepOn, conditions: ready(), now: at(2)) == P.Step())
+        _ = p.update(asks: none, conditions: ready(), now: at(3))
+        #expect(p.update(asks: sleepOn, conditions: ready(), now: at(4)).send == P.Send(.sleep, on: true))
+    }
+
+    /// Turned off while faBolus's Sleep runs: nothing is stopped, and it is the user's from then on.
+    @Test func turningItOffLeavesWhatRunsAndForgetsIt() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = answer(&p, .init(.sleep, on: true), .accepted, .sleep, now: 2)
+        #expect(p.update(asks: sleepOn, conditions: ready(.sleep, readAt: 2, enabled: false), now: at(3)) == P.Step())
+        #expect(!p.startedByFocus(.sleep))
+        _ = p.update(asks: sleepOn, conditions: ready(.sleep, readAt: 2), now: at(4))
+        #expect(p.update(asks: none, conditions: ready(.sleep, readAt: 2), now: at(5)) == P.Step())
     }
 
     /// A write out when the last process ended is settled by the next report, like one the pump didn't answer.
