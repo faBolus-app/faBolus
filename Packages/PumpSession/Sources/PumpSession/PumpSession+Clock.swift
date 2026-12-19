@@ -70,8 +70,9 @@ extension PumpSession {
     /// outcome is unsettled; the pump's whole log synced first, so no record written before the change is
     /// dated by the clock after it (a pump back from shelf mode at 2008 would otherwise have its old boluses
     /// placed in the present); the clock read fresh and compared again just before the write. After it the
-    /// clock is read again, and what moved is announced and logged. One whose outcome is unknown leaves the
-    /// clock unsure, so it is read before anything signed (`pumpClockUnsure`).
+    /// clock is read again, and what moved is announced and logged. Any write the pump didn't refuse for certain
+    /// leaves the clock unsure until it is read again, so it is read before anything signed or any history is
+    /// placed (`pumpClockUnsure`).
     func followPhoneTime() async {
         defer { clockChanging = false }
         func later() { clockRetryNotBefore = uptime().addingTimeInterval(config.clockRetryAfter) }
@@ -80,8 +81,22 @@ extension PumpSession {
         guard case .reply = await exchange(TimeSinceResetRequest(), priority: .user) else { return later() }
         // In step after all: nothing to do, and nothing to wait for.
         guard let behind = pumpClockBehind, abs(behind) >= Int64(config.clockTolerance) else { return }
+        // No bolus of this app's starts from here until the write has its answer (`bolusHolds`), so one can't
+        // begin between the checks below and the write, or with the pump's clock moving under its preparation.
+        bolusHolds += 1
+        var holding = true
+        func release() {
+            guard holding else { return }
+            holding = false
+            bolusHolds -= 1
+            resumeQueue()
+        }
+        defer { release() }
         // The awaits above let a bolus start, or the settings change.
-        guard followsPhoneClock, await clockMayChange(), let anchor else { return later() }
+        guard followsPhoneClock, await clockMayChange() else { return later() }
+        // The pump says, on this pass, that it runs no bolus: one started on it or from Tandem's app is in no
+        // ledger, and the last status read can be minutes old, or not of this connection.
+        guard await pumpRunsNoBolus(), let anchor else { return later() }
         let now = clock()
         guard Self.settablePhoneTimes.contains(now) else { return later() }
         let pumpBefore = Int64(anchor.pumpTime(at: now))
@@ -89,12 +104,14 @@ extension PumpSession {
         let target = phoneLocalPumpTime(at: now)
         let request = ChangeTimeDateRequest(tandemEpochTime: UInt32(clamping: target))
         sessionLog.log("setting the pump's clock: \(target - pumpBefore, privacy: .public) s")
-        let result = await exchange(request, allowing: request.operationRisk, priority: .user)
-        switch Self.writeOutcome(result, status: { ($0 as? ChangeTimeDateResponse)?.status }) {
-        case .accepted: break
-        case .refused, .notSent: return later()
-        case .unconfirmed: clockWriteUnanswered()
-        }
+        // Checked again when its turn comes: never sent once a bolus is being prepared or goes.
+        let result = await exchange(
+            request, allowing: request.operationRisk, priority: .user, notDuringBolus: true,
+            longestWait: Self.managementWriteWait)
+        release()
+        // `finished` has already marked the clock unsure unless the pump refused it for certain.
+        if case .notSent = result { return later() }
+        if Self.clockWriteRefused(result) { return later() }
         // What the pump's clock says now is what moved: the time it would show had nothing changed, against
         // the time it shows. A read that doesn't come back leaves the clock unsure, read by the next signed
         // request or connection.
@@ -111,10 +128,38 @@ extension PumpSession {
         emit(.pumpClockSet(change))
     }
 
-    /// A clock write's outcome is unknown: the pump's clock may have moved, and the link's expected clock
-    /// with it or not, so it is read before anything signed goes (`runQueue`).
-    func clockWriteUnanswered() {
+    /// The pump's clock may have moved: it is read before anything signed goes and before history is placed.
+    func markClockUnsure() {
         pumpClockUnsure = true
+        clockReadMissed = false
+    }
+
+    /// The pump refused a clock write for certain: an authenticated reply whose status reads, and isn't 0, or
+    /// an op-77 with a defined code. Anything else that went out may have moved the clock.
+    static func clockWriteRefused(_ result: RequestResult) -> Bool {
+        switch result {
+        case .reply(let reply):
+            guard let status = (reply.message as? ChangeTimeDateResponse)?.status else { return false }
+            return status != 0
+        case .pumpError(let error): return error.errorCodeId != 0
+        case .notSent, .unknown: return false
+        }
+    }
+
+    /// Reads, now, whether the pump runs a bolus: CurrentBolusStatus, and ExtendedBolusStatus on a pump that
+    /// takes an extended bolus. True only when every read came back and none names one running.
+    func pumpRunsNoBolus() async -> Bool {
+        guard case .reply(let reply) = await exchange(CurrentBolusStatusRequest(), priority: .user),
+            let status = reply.message as? CurrentBolusStatusResponse, !status.isActive, !bolusUnderway
+        else { return false }
+        guard connectionCapabilities.map(GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability) == true else {
+            return true
+        }
+        guard case .reply(let extended) = await exchange(ExtendedBolusStatusRequest(), priority: .user),
+            let later = extended.message as? ExtendedBolusStatusResponse,
+            later.cargo.count >= ExtendedBolusStatusResponse.props.size
+        else { return false }
+        return later.bolusStatus == 0
     }
 
     /// The logbook entries of faBolus's clock changes take ids from here up. A pump's history sequence number

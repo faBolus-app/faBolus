@@ -294,8 +294,9 @@ public actor PumpSession {
     var clockChanging = false
     /// When the clock may be tried again after a change that was held back or refused.
     var clockRetryNotBefore: Uptime?
-    /// A clock write whose outcome is unknown: the pump's clock is read before anything signed goes, or every
-    /// later signed reply, a bolus's included, would read as stale against the clock the link expects.
+    /// A clock write the pump may have taken, until the clock is read again: it is read before anything signed
+    /// goes, or every later signed reply, a bolus's included, would read as stale against the clock the link
+    /// expects, and before any history is placed.
     var pumpClockUnsure = false
     /// The last clock read made for an unsure clock didn't come back (`runQueue`).
     var clockReadMissed = false
@@ -656,6 +657,12 @@ public actor PumpSession {
         let result = Self.authenticated(linkResult)
         if pumpClockUnsure, job.message is TimeSinceResetRequest {
             if case .reply = result {} else { clockReadMissed = true }
+        }
+        // A clock write the pump may have taken, its answer lost or accepted, leaves the clock unsure in this
+        // same step, before the next job goes: a signed job sent now would otherwise go without the clock read
+        // first, and a reply placed now would use the clock as it was before the change.
+        if job.message is ChangeTimeDateRequest, !Self.clockWriteRefused(result) {
+            if case .notSent = result {} else { markClockUnsure() }
         }
         if case .reply(let reply) = result {
             unanswered[MessageKey(job.message)] = nil

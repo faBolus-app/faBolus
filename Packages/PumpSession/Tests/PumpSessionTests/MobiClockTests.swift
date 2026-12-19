@@ -183,11 +183,85 @@ final class Zone: @unchecked Sendable {
         #expect(abs(change.movedBySeconds - 3600) < 90)
     }
 
+    /// A signed request queued while the write waits for its answer goes only after a read of the clock: the
+    /// clock is unsure from the moment the write's outcome is handled, before the next job is sent.
+    @Test func aSignedRequestQueuedBehindTheWriteWaitsForTheClockRead() async throws {
+        let rig = await rig(behind: 3600) { pump in
+            pump.nextAnswers[MessageKey(ChangeTimeDateRequest.self)] = [.actedWithoutReply]
+        }
+        let session = rig.session
+        await rig.run(for: 1)
+        for _ in 0..<30 where rig.pump.arrivals(of: ChangeTimeDateRequest.self).isEmpty { await rig.run(for: 1) }
+        #expect(rig.pump.arrivals(of: ChangeTimeDateRequest.self).count == 1)
+        let dismiss = Task {
+            await session.exchange(
+                DismissNotificationRequest(kind: .alert, notificationId: 7), allowing: .benign, priority: .user)
+        }
+        await rig.run(for: 90, step: 2)
+        _ = await rig.value(of: dismiss)
+        let arrivals = rig.pump.arrivals
+        let write = try #require(arrivals.firstIndex { $0.opCode == ChangeTimeDateRequest.props.opCode })
+        let after = Array(arrivals.dropFirst(write + 1))
+        let clockRead = after.firstIndex { $0.opCode == TimeSinceResetRequest.props.opCode }
+        let signed = after.firstIndex { $0.opCode == DismissNotificationRequest.props.opCode }
+        #expect(clockRead != nil && signed != nil)
+        if let clockRead, let signed { #expect(clockRead < signed) }
+    }
+
+    /// The pump takes the write but the clock read after it is lost: the clock stays unsure, and no history is
+    /// placed until a read of it comes back, so no record is dated by the clock as it was before the change.
+    @Test func historyWaitsForTheClockReadAfterAWrite() async throws {
+        let rig = await rig(behind: 3600) { pump in
+            pump.nextAnswers[MessageKey(ChangeTimeDateRequest.self)] = [.late(seconds: 5)]
+        }
+        await rig.run(for: 1)
+        for _ in 0..<30 where rig.pump.arrivals(of: ChangeTimeDateRequest.self).isEmpty { await rig.run(for: 1) }
+        rig.pump.answers[MessageKey(TimeSinceResetRequest.self)] = .silent
+        await rig.run(for: 90, step: 2)
+        #expect(rig.pump.clockSetTo.count == 1)
+        #expect(await rig.session.pumpClockUnsure)
+        let session = rig.session
+        let pagesBefore = rig.pump.arrivals(of: HistoryLogRequest.self).count
+        // Each sync waits out the silent clock read, the ones the session queued itself before this one.
+        _ = await rig.run(upTo: 600, step: 5) { await session.syncHistory() }
+        #expect(rig.pump.arrivals(of: HistoryLogRequest.self).count == pagesBefore)
+
+        rig.pump.answers[MessageKey(TimeSinceResetRequest.self)] = nil
+        _ = await rig.run(upTo: 300, step: 2) { await session.syncHistory() }
+        #expect(!(await rig.session.pumpClockUnsure))
+        #expect(rig.pump.arrivals(of: HistoryLogRequest.self).count > pagesBefore)
+    }
+
+    /// No bolus starts while the clock is being set: one asked for while the write waits for its answer is
+    /// refused with nothing recorded or sent.
+    @Test func noBolusStartsWhileTheClockIsBeingSet() async {
+        let rig = await rig(behind: 3600) { pump in
+            pump.answers[MessageKey(ChangeTimeDateRequest.self)] = .silent
+        }
+        await rig.run(for: 1)
+        for _ in 0..<30 where rig.pump.arrivals(of: ChangeTimeDateRequest.self).isEmpty { await rig.run(for: 1) }
+        #expect(rig.pump.arrivals(of: ChangeTimeDateRequest.self).count == 1)
+        #expect(await rig.session.deliver(composed(1.0)) == .notStarted(.pumpBusy))
+        #expect(rig.pump.arrivals(of: InitiateBolusRequest.self).isEmpty)
+    }
+
+    /// An extended bolus's later part the pump runs, started where the phone didn't see it and with its notice
+    /// lost, holds the clock: the pump is asked whether it runs a bolus right before the write.
+    @Test func theClockWaitsForALaterPartThePhoneHasNotSeen() async {
+        let rig = await rig(behind: 0)
+        rig.pump.raisesNotices = false
+        rig.pump.startExtended(id: 50, milliunits: 2000, seconds: 3600)
+        rig.pump.wallClockAtStart &-= 3600
+        await rig.run(for: 120, step: 2)
+        #expect(rig.pump.arrivals(of: ChangeTimeDateRequest.self).isEmpty)
+        #expect(!rig.pump.arrivals(of: ExtendedBolusStatusRequest.self).isEmpty)
+    }
+
     /// While the clock is unsure, the next signed request is preceded by a read of the clock: without it, its
     /// signed reply could read as stale against the clock the link expects.
     @Test func anUnsureClockIsReadBeforeAnythingSigned() async {
         let rig = await rig(behind: 0)
-        await rig.session.clockWriteUnanswered()
+        await rig.session.markClockUnsure()
         let before = rig.pump.arrivals.count
         let session = rig.session
         _ = await rig.run(upTo: 60) {
@@ -206,7 +280,7 @@ final class Zone: @unchecked Sendable {
     /// after read.
     @Test func aMissedClockReadLetsTheSignedRequestGo() async {
         let rig = await rig(behind: 0)
-        await rig.session.clockWriteUnanswered()
+        await rig.session.markClockUnsure()
         rig.pump.nextAnswers[MessageKey(TimeSinceResetRequest.self)] = [.silent]
         let session = rig.session
         let result = await rig.run(upTo: 150, step: 2) {
