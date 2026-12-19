@@ -197,13 +197,6 @@ extension PumpSession {
             alarms: bits.map { DebugAlarmStatus.Alarm(bit: $0, name: AlarmStatusResponse.name(for: $0)?.title) })
     }
 
-    /// Drops the link and connects again to the stored pairing, as Tandem's developer menu's Force Disconnect does.
-    /// No pump message.
-    public func forceDisconnect() async {
-        await connection.stop()
-        await connectToStoredPairing()
-    }
-
     /// The MCU types the software read asks about. The values a Mobi takes aren't on record: each reply names its
     /// own, and that is what is shown.
     static let softwareInfoMCUTypes = [0, 1]

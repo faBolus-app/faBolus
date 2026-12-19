@@ -1385,9 +1385,18 @@ public actor PumpSession {
         await connectToStoredPairing()
     }
 
+    #if DEBUG
+    /// DEBUG builds only: drops the link and connects again to the stored pairing, as Tandem's developer menu's
+    /// Force Disconnect does. No pump message.
+    public func forceDisconnect() async {
+        await connection.stop()
+        await connectToStoredPairing()
+    }
+    #endif
+
     /// Connects to the stored pairing when it is a model this build connects to. The link is told the model
     /// the pairing was made with.
-    func connectToStoredPairing() async {
+    private func connectToStoredPairing() async {
         guard let pairing = record.pairing, let credentials = secrets.credentials(for: pairing.scheme) else { return }
         guard capabilities(pairing.model).canConnect, let linkModel = Self.linkModel(pairing.model) else { return }
         await connection.connect(

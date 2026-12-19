@@ -254,9 +254,11 @@ public final class AppModel {
             appLog.error("history store unavailable: \(error)")
             historyStore = nil
         }
-        var sessionConfiguration = environment.sessionConfiguration
         #if DEBUG
+        var sessionConfiguration = environment.sessionConfiguration
         DebugOverrides(defaults: environment.settingsDefaults).apply(to: &sessionConfiguration)
+        #else
+        let sessionConfiguration = environment.sessionConfiguration
         #endif
         connection = environment.makeConnection(sessionConfiguration.support)
         let sessionStore: any PumpSessionPersisting =
