@@ -285,7 +285,8 @@ public enum StatusComposer {
                 switch missedMealPrefill {
                 case .carbs(let grams): prefillCarbs = min(Int(grams.rounded()), WireLimits.maxCarbsGrams)
                 case .foodUnits(let units): prefillFood = min(Int((units * 1000).rounded()), WireLimits.maxMilliunits)
-                case nil: break
+                // A calibration's fingerstick is the phone's alone, never a missed meal's.
+                case .glucose, nil: break
                 }
             }
             return AlertItem(

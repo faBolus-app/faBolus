@@ -274,6 +274,12 @@ enum HistoryProjection {
         func stopped(_ delivered: Float, of requested: Float) -> String {
             "\(formatUnits(Double(delivered))) of \(formatUnits(Double(requested)))"
         }
+        // A calibration's BG, as the BG entry's record shows one; a value outside what a BG can be says nothing.
+        func calibrated(_ mgdl: Int) -> HistoryEvent {
+            HistoryEvent(
+                id: seq, date: date, category: .cgmCalibration, title: "CGM calibrated",
+                detail: CalculatorGlucose.isValid(mgdl: mgdl) ? "BG \(mgdl) mg/dL" : "")
+        }
         switch e {
         case let m as BolusCompletedHistoryLog
         where Self.abortedCompletionStatuses.contains(m.completionStatusId)
@@ -355,7 +361,27 @@ enum HistoryProjection {
             return HistoryEvent(id: seq, date: date, category: .alert, title: n.0 + " acknowledged")
         case let m as CgmAlertActivatedHistoryLog:
             let n = named(CGMAlertStatusResponse.name(for: m.alertId), "CGM alert", m.alertId)
-            return HistoryEvent(id: seq, date: date, category: .alert, title: n.0, detail: n.1)
+            return HistoryEvent(id: seq, date: date, category: .cgmAlert, title: n.0, detail: n.1)
+        case let m as CgmAlertActivatedDexHistoryLog:
+            let n = named(CGMAlertStatusResponse.name(for: m.alertId), "CGM alert", m.alertId)
+            return HistoryEvent(id: seq, date: date, category: .cgmAlert, title: n.0, detail: n.1)
+        // The Dexcom session and calibration records pumpX2 names, for the CGM history.
+        case is CgmStartSessionHistoryLog:
+            return HistoryEvent(id: seq, date: date, category: .cgmSession, title: "Sensor session started")
+        case is CgmJoinSessionHistoryLog, is CgmJoinSessionG7HistoryLog:
+            return HistoryEvent(id: seq, date: date, category: .cgmSession, title: "Sensor session joined")
+        case is CgmStopSessionHistoryLog, is CgmStopSessionG7HistoryLog:
+            return HistoryEvent(id: seq, date: date, category: .cgmSession, title: "Sensor session stopped")
+        case let m as CgmCalibrationHistoryLog:
+            return calibrated(m.value)
+        case let m as CgmCalibrationGxHistoryLog:
+            return calibrated(m.value)
+        case let m as CgmCalibrationG7HistoryLog:
+            return calibrated(m.bg)
+        case let m as CgmBleCalibrationEvtG7HistoryLog:
+            return HistoryEvent(
+                id: seq, date: date, category: .cgmCalibration,
+                title: m.isCalibrationAccepted ? "Sensor took the calibration" : "Sensor didn't take the calibration")
         case let m as ReminderActivatedHistoryLog:
             return HistoryEvent(
                 id: seq, date: date, category: .reminder, title: "Reminder", detail: "id \(m.reminderId)")

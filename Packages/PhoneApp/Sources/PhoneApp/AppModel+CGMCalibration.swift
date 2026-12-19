@@ -1,0 +1,104 @@
+import Foundation
+import faBolusCore
+
+/// How a calibration went, in faBolus's words, and what follows it.
+public struct CGMCalibrationResult: Sendable, Hashable {
+    public let succeeded: Bool
+    public let message: String
+    /// The low notice or the correction offer after a calibration the pump took; nil otherwise.
+    public let followUp: CalibrationFollowUp?
+
+    public init(succeeded: Bool, message: String, followUp: CalibrationFollowUp? = nil) {
+        self.succeeded = succeeded
+        self.message = message
+        self.followUp = followUp
+    }
+}
+
+// MARK: - Calibrating the pump's CGM
+
+extension AppModel {
+    /// The pump's CGM may be calibrated from the phone, as Tandem's Mobi app enables Calibrate CGM: a pump whose
+    /// sensor is managed from the phone, connected, a session running (a pending start counts) and out of warm-up.
+    /// Never a t:slim, whose sensor is calibrated on the pump.
+    public var canCalibrateCGM: Bool {
+        managesPumpCGM
+            && CGMCalibration.isOffered(
+                connected: pump.link == .connected, session: pump.cgmSession,
+                sensorStarted: pump.cgmSessionTimes?.value.sensorStarted, lastReading: pump.glucose?.measuredAt,
+                now: now)
+    }
+
+    /// Sends a fingerstick as a calibration through the policy, then says how it went from the pump's answer and the
+    /// read after it, never from the app's mirrored pump state, which can lag that read. On the dose path: a
+    /// calibration shifts every later reading. A calibration the pump took may be followed by a low notice or a
+    /// correction offer, by Tandem's Mobi app's rules; the offer sends nothing.
+    public func calibrateCGM(mgdl: Int) async -> CGMCalibrationResult {
+        let unit = settings.glucoseUnit
+        guard CGMCalibration.isValid(mgdl: mgdl) else {
+            return CGMCalibrationResult(succeeded: false, message: CGMCalibrationCopy.invalid(unit: unit))
+        }
+        guard canCalibrateCGM, AccessPolicy.evaluate(.calibrateCGM, surface: .phoneUI, context: access).allowed
+        else { return CGMCalibrationResult(succeeded: false, message: CGMCalibrationCopy.notSentBusy) }
+        let write = await session.calibrateCGM(mgdl: mgdl)
+        guard write.outcome == .accepted else { return Self.calibrationResult(mgdl, write, unit: unit) }
+        let last = write.after?.lastCalibration.map { pumpDisplay(now: now).age($0) }
+        return Self.calibrationResult(
+            mgdl, write, unit: unit, lastCalibration: last,
+            followUp: CGMCalibration.followUp(calibrationInputs(mgdl), now: now))
+    }
+
+    /// The words for each way a calibration can end. `lastCalibration` is the read after's time, as the screens
+    /// word a time ("just now").
+    static func calibrationResult(
+        _ mgdl: Int, _ write: CGMCalibrationWrite, unit: GlucoseUnit, lastCalibration: String? = nil,
+        followUp: CalibrationFollowUp? = nil
+    ) -> CGMCalibrationResult {
+        switch write.outcome {
+        case .accepted:
+            return CGMCalibrationResult(
+                succeeded: true, message: CGMCalibrationCopy.taken(mgdl, unit: unit, lastCalibration: lastCalibration),
+                followUp: followUp)
+        case .refused:
+            return CGMCalibrationResult(succeeded: false, message: CGMCalibrationCopy.refused)
+        case .unconfirmed:
+            return CGMCalibrationResult(succeeded: false, message: CGMCalibrationCopy.unconfirmed)
+        case .notSent:
+            // The session's checks held it back: the pump out of reach, a session it doesn't offer it in, a bolus
+            // it follows or a dose being prepared, another calibration.
+            return CGMCalibrationResult(succeeded: false, message: CGMCalibrationCopy.notSentBusy)
+        }
+    }
+
+    /// What the follow-up is decided from, each value only while it is current: the pump's calculator settings for
+    /// the target and correction factor, its active insulin, Control-IQ, whether a bolus runs or waits, whether
+    /// insulin is delivered, and whether the pump asks for a start-up calibration. Anything not current is unknown,
+    /// which offers no correction.
+    func calibrationInputs(_ mgdl: Int) -> CGMCalibration.FollowUpInputs {
+        let shown = pumpDisplay(now: now)
+        let calculator = display.bolusCalculatorIfFresh(thresholds: freshness, now: now)
+        let bolusState = display.bolusState?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
+        let bolusRunning: Bool? =
+            bolusBlock != nil || !cancellableBoluses.isEmpty
+            ? true : bolusState.map { $0 != .noBolus }
+        let basal = display.basalDeliveryState?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
+        return CGMCalibration.FollowUpInputs(
+            bgMgdl: mgdl, targetMgdl: calculator?.targetMgdl, correctionFactor: calculator?.correctionFactor,
+            insulinOnBoardUnits: display.insulinOnBoardIfFresh(thresholds: freshness, now: now),
+            controlIQOn: shown.controlIQ?.isEnabled, bolusRunning: bolusRunning,
+            deliveringInsulin: basal.map { !$0.isSuspended },
+            startUpCalibration: CGMCalibration.startUpCalibration(in: display.alerts?.value))
+    }
+
+    /// Yes to the correction offer: the bolus screen opens with the fingerstick as its glucose, taken once while the
+    /// offer is open. It sends nothing: the dose is sized, checked and confirmed on that screen, through the same
+    /// path as every bolus. False when the offer has closed.
+    @discardableResult
+    public func openBolusForCalibration(_ offer: CalibrationCorrectionOffer) -> Bool {
+        guard offer.isOpen(now: now) else { return false }
+        bolusPrefill = .glucose(mgdl: offer.bgMgdl)
+        bolusPrefillUntil = offer.expiresAt
+        openBolusRequested = true
+        return true
+    }
+}
