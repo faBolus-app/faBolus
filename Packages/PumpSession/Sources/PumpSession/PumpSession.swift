@@ -127,6 +127,18 @@ public actor PumpSession {
         let deadline: Double
         /// Nil for a read nobody waits on: its reply still updates the state.
         let continuation: CheckedContinuation<RequestResult, Never>?
+        /// Answered as not sent, rather than sent, once a bolus is being prepared, started or followed
+        /// (`withdrawHeldWrites`).
+        var notDuringBolus = false
+        /// When it was queued, and how long it may wait for its turn before it is answered as not sent; nil
+        /// waits as long as it takes.
+        var queuedAt = Uptime(seconds: 0)
+        var longestWait: TimeInterval?
+    }
+
+    /// The management writes that go one at a time: a second press while one is under way sends nothing.
+    enum ManagementWrite: Hashable {
+        case findMyPump, unpair
     }
 
     // MARK: Dependencies
@@ -191,6 +203,10 @@ public actor PumpSession {
     /// Cancels under way: while there is one, only a cancel's requests, a delivery's own steps and a
     /// followed bolus's status reads go.
     var cancelsUnderWay = 0
+    /// Changes under way that no bolus may start during (an unpair): `deliver` refuses while there is one.
+    var bolusHolds = 0
+    /// The management writes under way (`ManagementWrite`).
+    var writesUnderWay: Set<ManagementWrite> = []
 
     // Timing
     var due: [ReadGroup: Uptime] = [:]
@@ -525,15 +541,22 @@ public actor PumpSession {
 
     /// Sends `message` when its turn comes and returns how it ended. Every request goes through here, so
     /// priorities hold at each slot and a delivery's steps can't be interleaved.
-    /// - Parameter deadline: how long the pump has to answer it, when not `requestDeadline`.
+    ///
+    /// - Parameters:
+    ///   - deadline: how long the pump has to answer it, when not `requestDeadline`.
+    ///   - notDuringBolus: answer it as not sent if a bolus is being prepared, started or followed when its
+    ///     turn comes (`withdrawHeldWrites`).
+    ///   - longestWait: answer it as not sent if its turn hasn't come this long after it was queued.
     func exchange(
         _ message: any TandemMessages.Message, allowing: OperationRisk = .read, priority: Priority,
-        owner: UUID? = nil, deadline: TimeInterval? = nil
+        owner: UUID? = nil, deadline: TimeInterval? = nil, notDuringBolus: Bool = false,
+        longestWait: TimeInterval? = nil
     ) async -> RequestResult {
         await withCheckedContinuation { continuation in
             append(
                 message, allowing: allowing, priority: priority, owner: owner,
-                deadline: deadline ?? config.requestDeadline, continuation)
+                deadline: deadline ?? config.requestDeadline, notDuringBolus: notDuringBolus,
+                longestWait: longestWait, continuation)
         }
     }
 
@@ -546,20 +569,43 @@ public actor PumpSession {
 
     private func append(
         _ message: any TandemMessages.Message, allowing: OperationRisk, priority: Priority, owner: UUID?,
-        deadline: Double, _ continuation: CheckedContinuation<RequestResult, Never>?
+        deadline: Double, notDuringBolus: Bool = false, longestWait: TimeInterval? = nil,
+        _ continuation: CheckedContinuation<RequestResult, Never>?
     ) {
         let id = nextJobID
         nextJobID += 1
-        queue.append(
-            Job(
-                id: id, message: message, allowing: allowing, priority: priority, owner: owner, deadline: deadline,
-                continuation: continuation))
+        var job = Job(
+            id: id, message: message, allowing: allowing, priority: priority, owner: owner, deadline: deadline,
+            continuation: continuation)
+        job.notDuringBolus = notDuringBolus
+        job.queuedAt = uptime()
+        job.longestWait = longestWait
+        queue.append(job)
         runQueue()
     }
 
     func resumeQueue() { runQueue() }
 
+    /// A write that mustn't go during a bolus is checked again when its turn comes, not only when it was
+    /// asked for: it may have waited behind a bolus's own requests (an untested write waits while a bolus is
+    /// followed, an extended bolus's later part included, which can be hours), and going out then would act
+    /// long after the press, during the bolus it was refused for. It is answered as not sent instead, as is
+    /// one that has waited longer than its own limit. Nothing reached the pump, so nothing happened there.
+    private func withdrawHeldWrites() {
+        let bolusGoing = bolusUnderway || preparingDose > 0
+        let now = uptime()
+        let withdrawn = queue.filter { job in
+            (job.notDuringBolus && bolusGoing)
+                || job.longestWait.map { now.timeIntervalSince(job.queuedAt) > $0 } == true
+        }
+        guard !withdrawn.isEmpty else { return }
+        let ids = Set(withdrawn.map(\.id))
+        queue.removeAll { ids.contains($0.id) }
+        for job in withdrawn { job.continuation?.resume(returning: .notSent(.cancelled)) }
+    }
+
     private func runQueue() {
+        withdrawHeldWrites()
         guard !sending, let index = nextJobIndex() else { return }
         let job = queue.remove(at: index)
         sending = true

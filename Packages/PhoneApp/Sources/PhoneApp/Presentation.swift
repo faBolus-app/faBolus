@@ -106,6 +106,7 @@ public enum PumpMessages {
         case .notRecorded: return "The bolus couldn't be recorded on this phone, so it wasn't sent."
         case .invalidDose: return "The pump can't take that dose."
         case .extendedNotOffered: return "This pump doesn't take an extended bolus."
+        case .pumpBusy: return "Another change to the pump is under way, so nothing was sent. Try again in a moment."
         }
     }
 

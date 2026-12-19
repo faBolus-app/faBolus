@@ -120,13 +120,45 @@ import Testing
         #expect(await rig.run(upTo: 30) { await session.findMyPump() } == .refused)
     }
 
+    /// A press whose clock read is still out when a bolus starts is never sent: the write is checked again
+    /// when its turn comes, so the pump doesn't beep during the bolus, or after it, long after the press.
+    @Test func aFindMyPumpPressWaitingWhenABolusStartsIsNeverSent() async {
+        let rig = await heldRig()
+        let session = rig.session
+        rig.pump.nextAnswers[MessageKey(TimeSinceResetRequest.self)] = [.silent]
+        let press = Task { await session.findMyPump() }
+        await rig.run(for: 1)
+        let bolus = Task { await session.deliver(composed(1.0)) }
+        await rig.run(for: 70, step: 1)
+        #expect(await rig.value(of: press) == .notSent)
+        guard case .started = await rig.value(of: bolus) else {
+            Issue.record("the bolus should start")
+            return
+        }
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 1000) + 30, step: 1)
+        #expect(rig.pump.arrivals(of: FindMyPumpRequest.self).isEmpty)
+        #expect(rig.pump.soundsPlayed == 0)
+    }
+
+    /// A second press while the first is under way sends nothing more.
+    @Test func aSecondFindMyPumpPressWhileTheFirstGoesSendsNothing() async {
+        let rig = await heldRig { $0.answers[MessageKey(FindMyPumpRequest.self)] = .silent }
+        let session = rig.session
+        let first = Task { await session.findMyPump() }
+        await rig.run(for: 2)
+        #expect(await rig.run(upTo: 5) { await session.findMyPump() } == .notSent)
+        await rig.run(for: 70, step: 1)
+        #expect(await rig.value(of: first) == .unconfirmed)
+        #expect(rig.pump.arrivals(of: FindMyPumpRequest.self).count == 1)
+    }
+
     // MARK: - Unpairing
 
     /// A Mobi is told to forget the phone (DisconnectPump), then the pairing is forgotten.
     @Test func unpairingTellsAMobiFirst() async {
         let rig = await heldRig()
         let session = rig.session
-        #expect(await rig.run(upTo: 30) { await session.unpair() } == .accepted)
+        #expect(await rig.run(upTo: 30) { await session.unpair() } == .forgotten(.accepted))
         #expect(rig.pump.toldToUnpair)
         #expect(await rig.session.pairing == nil)
     }
@@ -135,8 +167,39 @@ import Testing
     @Test func anUnansweredUnpairStillForgetsThePump() async {
         let rig = await heldRig { $0.answers[MessageKey(DisconnectPumpRequest.self)] = .silent }
         let session = rig.session
-        #expect(await rig.run(upTo: 15, step: 1) { await session.unpair() } == .unconfirmed)
+        #expect(await rig.run(upTo: 15, step: 1) { await session.unpair() } == .forgotten(.unconfirmed))
         #expect(await rig.session.pairing == nil)
+    }
+
+    /// A Mobi whose last bolus has an unknown outcome isn't unpaired: only its records, read from it, can
+    /// settle that bolus. Nothing is sent, and the pairing is kept.
+    @Test func aMobiWithAnUnknownOutcomeIsNotUnpaired() async {
+        let rig = await heldRig()
+        let session = rig.session
+        rig.pump.nextAnswers[MessageKey(InitiateBolusRequest.self)] = [.drop(acted: true)]
+        guard case .started(_, .unknown) = await rig.session.deliver(composed(1.0)) else {
+            Issue.record("expected an unknown outcome")
+            return
+        }
+        #expect(await rig.run(upTo: 30) { await session.unpair() } == .refusedForBolus)
+        #expect(!rig.pump.toldToUnpair)
+        #expect(await rig.session.pairing != nil)
+    }
+
+    /// No bolus starts while an unpair is under way: one asked for while the DisconnectPump waits for its
+    /// answer is refused, nothing recorded or sent, so the pump is never forgotten with a bolus just begun.
+    @Test func noBolusStartsWhileAnUnpairIsUnderWay() async {
+        let rig = await heldRig { $0.answers[MessageKey(DisconnectPumpRequest.self)] = .silent }
+        let session = rig.session
+        let unpair = Task { await session.unpair() }
+        await rig.run(for: 2)
+        #expect(rig.pump.arrivals(of: DisconnectPumpRequest.self).count == 1)
+        #expect(await rig.session.deliver(composed(1.0)) == .notStarted(.pumpBusy))
+        #expect(await rig.run(upTo: 5) { await session.unpair() } == .alreadyUnderWay)
+        await rig.run(for: 15, step: 1)
+        #expect(await rig.value(of: unpair) == .forgotten(.unconfirmed))
+        #expect(rig.pump.arrivals(of: InitiateBolusRequest.self).isEmpty)
+        #expect(await rig.session.ledger.ledger.allEntries.isEmpty)
     }
 
     // MARK: - A t:slim is unchanged
@@ -146,7 +209,7 @@ import Testing
         let rig = await heldRig(.tslim)
         let session = rig.session
         #expect(await rig.run(upTo: 30) { await session.findMyPump() } == .notSent)
-        #expect(await rig.run(upTo: 30) { await session.unpair() } == .notSent)
+        #expect(await rig.run(upTo: 30) { await session.unpair() } == .forgotten(.notSent))
         #expect(rig.pump.arrivals(of: FindMyPumpRequest.self).isEmpty)
         #expect(rig.pump.arrivals(of: DisconnectPumpRequest.self).isEmpty)
         #expect(await rig.session.pairing == nil)

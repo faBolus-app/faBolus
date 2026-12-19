@@ -859,7 +859,8 @@ more.
   once the pump answers 0, and shows an error, with no lock, on anything else. The one capture of it is
   tied to a Mobi only by its time stamp, so TandemKit sends it as an untested write, after the link has held for
   20 s. An untested write waits while a bolus is followed, an extended bolus's later part included, so faBolus
-  doesn't send it then and shows the error; Tandem's app sends it during a bolus.
+  doesn't send it then and shows the error; Tandem's app sends it during a bolus. faBolus checks again when the
+  press's turn comes, and drops one that has waited 30 s, so the pump never beeps long after the press.
 - **Where:** `findMyPump` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Management.swift` and
   `Packages/PhoneApp/Sources/PhoneApp/AppModel+Mobi.swift`; `PumpSettingsView`.
 - **Risk:** a Mobi that refuses it answers op-77 and may drop the link; the button shows the error.
@@ -871,7 +872,9 @@ more.
   sends it when unpairing (a capture of Tandem's app, status 0; Tandem's app ignores the reply). faBolus asks
   twice, as Tandem's app does (in faBolus's own words), waits up to 10 s for the answer and forgets the pump whatever it is, or if none
   comes. Pairing again needs the pump on its charging pad. Unlike Tandem's app, faBolus doesn't unpair a Mobi
-  while a bolus is in flight, an extended bolus's later part included: only the app can stop it.
+  while a bolus is being prepared, goes or is in flight, an extended bolus's later part included, or while one's
+  outcome is unknown and unsettled: only the app can stop it, and only the pump's own records, read from it, can
+  settle it. No bolus may start from that check until the pump is forgotten.
 - **Where:** `unpair` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Management.swift`;
   `forgetPump` in `Packages/PhoneApp/Sources/PhoneApp/AppModel+Actions.swift`.
 - **Risk:** a Mobi that didn't take it still holds the pairing, and may refuse another phone's or the next

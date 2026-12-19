@@ -318,24 +318,28 @@ extension AppModel {
     /// or nil once forgotten.
     @discardableResult
     public func forgetPump() async -> String? {
-        // A pump with no screen of its own is refused while a bolus is in flight, an extended bolus's later part
-        // too, which blocks no bolus all now: only this app can stop that bolus, and forgetting the pump would
-        // leave it running hours with nothing to stop it from. A t:slim's own screen can, so it's unchanged.
-        if display.capabilities.controls == .phoneIsDisplay,
-            await ledger.ledger.allEntries.contains(where: \.outcome.isInFlight)
-        {
+        // A pump with no screen of its own is refused while a bolus goes or its outcome is unsettled, an extended
+        // bolus's later part too, which blocks no bolus all now: only this app can stop that bolus or settle it,
+        // and forgetting the pump would leave it running hours with nothing to stop it from. A t:slim's own
+        // screen can, so it's unchanged. The session checks again itself, with no bolus allowed to start until
+        // the pump is forgotten (`PumpSession.unpair`); this adds what the pump last reported.
+        if display.capabilities.controls == .phoneIsDisplay, await bolusGoingOrUnsettled() {
             return pumpWording.forgetRefusal
         }
         // Unpairing is always allowed; the policy still decides whether the pump is told.
-        if AccessPolicy.evaluate(.unpairOnPump, surface: .phoneUI, context: access).allowed {
-            await session.unpair()
-        } else {
-            await session.forgetPairing()
+        let tell = AccessPolicy.evaluate(.unpairOnPump, surface: .phoneUI, context: access).allowed
+        switch await session.unpair(tellingThePump: tell) {
+        case .forgotten: break
+        case .refusedForBolus: return pumpWording.forgetRefusal
+        case .alreadyUnderWay: return PumpWording.unpairUnderWay
         }
         await alerts.pairingForgotten()
         if let host { await host.forgetDismissResults() } else { try? dismissResultStore?.save([]) }
         pairing = nil
         malfunctionAcknowledgements = [:]
+        closedMalfunctionScreens = []
+        findMyPumpResult = nil
+        findMyPumpLocked = false
         logbook = []
         pumpsFound = []
         pumpSignal = [:]

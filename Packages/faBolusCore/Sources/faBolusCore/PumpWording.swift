@@ -374,11 +374,15 @@ public struct PumpWording: Sendable, Hashable {
                 + "until it's paired again. faBolus removes the pairing and the logbook.")
     }
 
-    /// Why a pump with no screen isn't unpaired while a bolus is in flight: only this app can stop it.
+    /// Why a pump with no screen isn't unpaired while a bolus goes or its outcome is unsettled: only this app
+    /// can stop it or settle it.
     public var forgetRefusal: String {
-        "A bolus is being delivered. Cancel it or wait for it to finish before unpairing the pump: only faBolus "
-            + "can stop it."
+        "A bolus is being delivered, or the last one's outcome isn't settled yet. Wait for it to finish, cancel "
+            + "it, or review it before unpairing the pump: only faBolus can stop it or read what it did."
     }
+
+    /// A second unpair while one is under way.
+    public static let unpairUnderWay = "The pump is already being unpaired."
 
     /// The second question Tandem's Mobi app asks before unpairing, or nil where the first is the only one.
     public var forgetSecondQuestion: (title: String, body: String, confirm: String)? {
