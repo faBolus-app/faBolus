@@ -126,6 +126,26 @@ extension PumpSession {
             status: status)
     }
 
+    /// Sends one signed management write built from the pump's seconds since boot, read first: a signed request is
+    /// checked against the pump's clock, and an entry carries the time it was made. Nothing goes when that read
+    /// doesn't come back, or when TandemKit won't build the request from its values (`build` gives nil; `built`
+    /// logs it). As every other management write, it is never sent once a bolus is being prepared, started or
+    /// followed when its turn comes, or once it has waited `managementWriteWait` for it.
+    func signedWrite(
+        stampedWith build: (UInt32) -> (any TandemMessages.Message)?, deadline: TimeInterval? = nil,
+        status: (any TandemMessages.Message) -> Int?
+    ) async -> PumpWriteOutcome {
+        guard case .reply(let reply) = await exchange(TimeSinceResetRequest(), priority: .user, deadline: deadline),
+            let time = reply.message as? TimeSinceResetResponse,
+            let request = built(build(time.pumpTimeSinceReset), "stamped write")
+        else { return .notSent }
+        return Self.writeOutcome(
+            await exchange(
+                request, allowing: request.operationRisk, priority: .user, deadline: deadline, notDuringBolus: true,
+                longestWait: Self.managementWriteWait),
+            status: status)
+    }
+
     static func writeOutcome(
         _ result: RequestResult, status: (any TandemMessages.Message) -> Int?
     ) -> PumpWriteOutcome {

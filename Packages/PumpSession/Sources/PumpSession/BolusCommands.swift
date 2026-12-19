@@ -98,10 +98,9 @@ struct BolusCommands: Sendable {
         // fit refuses the bolus, so the pump's record never shows a different BG or carbs than were dosed for.
         var bgEntry: RemoteBgEntryRequest?
         if bg > 0 {
-            let entry: RemoteBgEntryRequest? = RemoteBgEntryRequest(
-                bg: bg, useForCgmCalibration: false, entryTypeId: 0, sourceId: 1, pumpTimeSecondsSinceBoot: uptime,
-                bolusId: bolusId)
-            guard let entry else { throw .rejected("The BG entry doesn't fit the pump's record.") }
+            guard let entry = Self.bgEntry(mgdl: bg, uptime: uptime, bolusId: bolusId, calibrating: false) else {
+                throw .rejected("The BG entry doesn't fit the pump's record.")
+            }
             bgEntry = entry
         }
         var carbEntry: RemoteCarbEntryRequest?
@@ -113,6 +112,22 @@ struct BolusCommands: Sendable {
         }
         return BolusCommands(initiate: initiate, bgEntry: bgEntry, carbEntry: carbEntry, totalMilliunits: total)
     }
+
+    /// A BG entry for `mgdl` at the pump's `uptime`, manual (entry type 0). Before a bolus it is remote (source 1)
+    /// and names the bolus, with the calibrate flag off. A calibration from the phone, as Tandem's Mobi app's
+    /// Calibrate CGM sends it, has the flag on, names no bolus, and carries `calibrationSourceId`. Nil when TandemKit
+    /// won't build it (a value that doesn't fit its field): the caller sends nothing.
+    static func bgEntry(mgdl: Int, uptime: UInt32, bolusId: Int, calibrating: Bool) -> RemoteBgEntryRequest? {
+        let entry: RemoteBgEntryRequest? = RemoteBgEntryRequest(
+            bg: mgdl, useForCgmCalibration: calibrating, entryTypeId: 0,
+            sourceId: calibrating ? calibrationSourceId : 1, pumpTimeSecondsSinceBoot: uptime, bolusId: bolusId)
+        return entry
+    }
+
+    /// The reading source a calibration carries. Tandem's Mobi app leaves it at a default whose value isn't on
+    /// record, so faBolus sends the source its BG entry before a bolus carries (remote, 1) until a capture of that
+    /// app calibrating settles it.
+    static let calibrationSourceId = 1
 
     /// Whole grams, as the pump records them. A dose entered in units has none.
     static func carbGrams(_ grams: Double?) throws(Refusal) -> Int {

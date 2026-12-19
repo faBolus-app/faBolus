@@ -277,6 +277,15 @@ public final class ScriptedPump {
     public var sensorTypesSet: [Int] = []
     /// SetSensorType answers with an empty reply, and takes nothing.
     public var sensorTypeEmptyReply = false
+    /// Every BG entry sent (RemoteBgEntry's 11 bytes: BG, calibrate flag, entry type, source, pump time, bolus).
+    public var bgEntries: [[UInt8]] = []
+    /// A Mobi's calibrations (a BG entry with its calibrate flag on): the status it answers, and each fingerstick it
+    /// took (mg/dL), each moving the CGM status's last calibration to now. A real Mobi's history log has one from
+    /// Tandem's app; its reply isn't on record.
+    public var calibrationStatus: UInt8 = 0
+    public var calibrations: [Int] = []
+    /// CGM status C's warm-up time left (bytes 22-23), seconds.
+    public var cgmWarmUpSecondsLeft = 0
     /// A Mobi's temp rate writes: the status SetTempRate and StopTempRate answer, SetTempRate's result (byte 3:
     /// 1 bad values, 2 can't now, 3 one already running), and each temp rate taken as (minutes, percent).
     public var tempRateWriteStatus: UInt8 = 0
@@ -1336,12 +1345,12 @@ public final class ScriptedTransport: LinkTransport {
                     + le32(percent == nil ? 0 : pump.uptime &- 60)
                     + le32(percent == nil ? 0 : pump.tempRateDurationSeconds))
         case (.currentStatus, CGMStatusCRequest.props.opCode):
-            // Form B's bytes, its grace period too, then the warm-up's length and time left (none here).
+            // Form B's bytes, its grace period too, then the warm-up's length (none here) and time left.
             var v = [pump.cgmSessionState] + le32(pump.cgmLastCalibrationAt) + le32(pump.cgmSensorStartedAt)
             v += [UInt8(truncatingIfNeeded: pump.cgmTransmitterBattery)] + le32(pump.cgmSessionSeconds)
             v += le32(pump.graceSecondsLeft ?? pump.cgmSessionSecondsLeft)
             v += [UInt8(truncatingIfNeeded: pump.cgmSensorType), pump.graceSecondsLeft == nil ? 0 : 1]
-            return CGMStatusCResponse(cargo: v + le16(0) + le16(0))
+            return CGMStatusCResponse(cargo: v + le16(0) + le16(pump.cgmWarmUpSecondsLeft))
         case (.currentStatus, PumpFeaturesV2Request.props.opCode):
             // The secondary set (index 6) carries the warm-up bit, the Dexcom set (index 4) the sensors and the
             // control set (index 2) the test request's bit; any other set answers with no bits.
@@ -1600,6 +1609,11 @@ public final class ScriptedTransport: LinkTransport {
         case (.control, UserInteractionRequest.props.opCode):
             return UserInteractionResponse(cargo: [0])
         case (.control, RemoteBgEntryRequest.props.opCode):
+            pump.bgEntries.append(Array(cargo.prefix(RemoteBgEntryRequest.props.size)))
+            guard cargo.count >= 3, cargo[2] != 0 else { return RemoteBgEntryResponse(cargo: [0]) }
+            guard pump.calibrationStatus == 0 else { return RemoteBgEntryResponse(cargo: [pump.calibrationStatus]) }
+            pump.calibrations.append(readU16(cargo, 0))
+            pump.cgmLastCalibrationAt = pump.wallClock
             return RemoteBgEntryResponse(cargo: [0])
         case (.control, RemoteCarbEntryRequest.props.opCode):
             return RemoteCarbEntryResponse(cargo: [0])

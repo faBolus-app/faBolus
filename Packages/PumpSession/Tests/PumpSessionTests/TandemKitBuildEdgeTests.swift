@@ -12,6 +12,20 @@ import Testing
     private static func le16(_ value: Int) -> [UInt8] { [UInt8(value & 0xFF), UInt8((value >> 8) & 0xFF)] }
     private static func le32(_ value: Int) -> [UInt8] { le16(value) + le16(value >> 16) }
 
+    /// Each end of a calibration faBolus allows builds whole, with its value and flag: a calibration TandemKit
+    /// won't build is sent as nothing.
+    @Test func aCalibrationBuildsAtEveryEnd() {
+        for mgdl in [CalculatorGlucose.minimum, CalculatorGlucose.maximum] {
+            #expect(CGMCalibration.isValid(mgdl: mgdl))
+            guard let request = PumpSession.calibrationRequest(mgdl: mgdl, uptime: UInt32.max) else {
+                Issue.record("\(mgdl) mg/dL didn't build")
+                continue
+            }
+            #expect(request.cargo.count == RemoteBgEntryRequest.props.size, "\(mgdl) mg/dL")
+            #expect(request.bg == mgdl && request.useForCgmCalibration, "\(mgdl) mg/dL")
+        }
+    }
+
     @Test func everyLowInsulinLevelBuildsAsItself() {
         for units in PumpAlertRules.lowInsulinRange {
             let request = SetLowInsulinAlertRequest(insulinThreshold: units)
