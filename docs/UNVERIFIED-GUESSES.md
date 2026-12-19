@@ -897,7 +897,9 @@ more.
   `Packages/PumpSession/Sources/PumpSession/PumpSession.swift`; `historyPagesHeld` in `PumpSession+History.swift`.
 - **Risk:** **dose path (settling).** A pump that can't page its log answers op-77 and may drop the link while
   an extended bolus's later part is followed. The followed boluses are then unknown, blocking new boluses until
-  the pump's records settle them on the next connection, or the user clears them after a fresh read.
+  the pump's records settle them on the next connection, or the user clears them after a fresh read. A pump that
+  stays silent on it holds a cancel queued behind it (one of the later part, say) for up to 5 s, the request's
+  shortened deadline. A page request this pump's class is suspected of rejecting isn't sent then.
 - **Verify:** on a fresh pairing of each model, before any history sync, start an extended bolus, give a bolus
   all now during its later part and cancel it: the search's page request is answered and the bolus is settled
   stopped, with the link held.

@@ -72,11 +72,13 @@ extension PumpSession {
     ///
     /// The request names the page's newest record, and the pump streams from it down, newest first: what
     /// t:connect and Mobi send, and what the pump answered in t:connect's capture.
-    func fetchPage(top: UInt32, count: Int, priority: Priority) async -> [[UInt8]]? {
+    /// - Parameter deadline: how long the pump has to answer the request, when not `requestDeadline`.
+    func fetchPage(top: UInt32, count: Int, priority: Priority, deadline: TimeInterval? = nil) async -> [[UInt8]]? {
         precondition((1...255).contains(count) && UInt64(count) <= UInt64(top) + 1)
         let id = nextJobID
         nextJobID += 1
         pageLostToADrop = false
+        pageWithdrawn = false
         return await withCheckedContinuation { continuation in
             let now = uptime()
             page = PageCollector(
@@ -84,7 +86,7 @@ extension PumpSession {
                 continuation: continuation)
             Task {
                 let result = await self.exchange(
-                    HistoryLogRequest(startLog: top, numberOfLogs: count), priority: priority)
+                    HistoryLogRequest(startLog: top, numberOfLogs: count), priority: priority, deadline: deadline)
                 self.pageRequestAnswered(id, result)
             }
         }
@@ -140,6 +142,7 @@ extension PumpSession {
         guard historyPagesHeld,
             let i = queue.firstIndex(where: { $0.priority == .history && $0.message is HistoryLogRequest })
         else { return }
+        pageWithdrawn = true
         queue.remove(at: i).continuation?.resume(returning: .notSent(.cancelled))
     }
 
@@ -220,7 +223,7 @@ extension PumpSession {
             let start = top - UInt32(count - 1)
             guard let records = await fetchPage(top: top, count: count, priority: .history) else {
                 // Withdrawn while a bolus is followed (`withdrawHeldSyncPage`): no failure, it continues after.
-                if historyPagesHeld {
+                if pageWithdrawn {
                     setHistorySync(.paused)
                     due[.history] = uptime()
                     return
@@ -740,9 +743,14 @@ extension PumpSession {
         for _ in 0..<config.reconcileMaxPages {
             let count = Int(min(pageCount(config.historyPageSize), UInt64(top - status.firstSequenceNum) + 1))
             let start = top - UInt32(count - 1)
-            guard let records = await fetchPage(top: top, count: count, priority: .reconcile) else {
-                return mentioned ? .present : .inconclusive
-            }
+            // A page this pump's class is suspected of rejecting is a probe, as every such read is, and stays held
+            // while a bolus is followed; an untested one that goes then (`isSettlingSearchPage`) has a short
+            // deadline, so a pump silent on it doesn't hold a cancel behind it for long.
+            let request = HistoryLogRequest(startLog: top, numberOfLogs: count)
+            let records = await fetchPage(
+                top: top, count: count, priority: isSuspected(request) ? .probe : .reconcile,
+                deadline: followingBolus && isUntested(request) ? config.searchPageDeadlineWhileFollowing : nil)
+            guard let records else { return mentioned ? .present : .inconclusive }
             if let completed = HistoryProjection.completedBoluses(records).last(where: {
                 $0.bolusId == bolusId && $0.pumpTime >= (notBefore ?? 0)
             }) {

@@ -338,6 +338,56 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         #expect(await session.followingBolus)
     }
 
+    /// A search's history page this pump's class is suspected of rejecting goes as a probe, and is held while the
+    /// later part is followed as every untested probe is: the exemption is for a page with nothing against it.
+    @Test func aSuspectedSearchPageIsHeldWhileTheLaterPartIsFollowed() async throws {
+        let rig = await rigInTheLaterPart(later: 2, over: 3 * 3600)
+        await rig.session.recordStrikeForTest(MessageKey(HistoryLogRequest.self))
+        #expect(await rig.session.isSuspected(HistoryLogRequest(startLog: 0, numberOfLogs: 1)))
+        #expect(await rig.session.deliver(composed(5.0, id: "now")) == .started(now, .delivering))
+        await rig.run(for: 20, step: 1)
+        rig.pump.answers[MessageKey(LastBolusStatusV3Request.self)] = .cargo(
+            Array(repeating: 0, count: LastBolusStatusV3Response.props.size))
+        #expect(await rig.session.cancelBolus(for: now).result == .cancelled)
+        await rig.run(for: 30, step: 1)
+        #expect(rig.pump.arrivals(of: HistoryLogRequest.self).isEmpty, "no suspected page while followed")
+        #expect(rig.pump.activeExtended != nil)
+    }
+
+    /// A search's untested page that goes while the later part is followed has a short deadline: a pump silent on
+    /// it holds the later part's cancel queued behind it for seconds, not a whole request deadline.
+    @Test func aSilentSearchPageHoldsTheLaterPartsCancelOnlyBriefly() async throws {
+        let rig = await rigInTheLaterPart(later: 2, over: 3 * 3600)
+        let extendedId = try #require(await rig.session.ledger.ledger.entry(ext)?.bolusId)
+        #expect(await rig.session.deliver(composed(5.0, id: "now")) == .started(now, .delivering))
+        await rig.run(for: 20, step: 1)
+        rig.pump.answers[MessageKey(LastBolusStatusV3Request.self)] = .cargo(
+            Array(repeating: 0, count: LastBolusStatusV3Response.props.size))
+        rig.pump.answers[MessageKey(HistoryLogRequest.self)] = .silent
+        let session = rig.session
+        #expect(await session.cancelBolus(for: now).result == .cancelled)
+        for _ in 0..<60 where rig.pump.arrivals(of: HistoryLogRequest.self).isEmpty {
+            await rig.run(for: 0.25, step: 0.25)
+            await rig.settle()
+        }
+        #expect(!rig.pump.arrivals(of: HistoryLogRequest.self).isEmpty, "the search's page is on the wire")
+        let cancel = Task { await session.cancelBolus(onlyIf: extendedId) }
+        await rig.run(for: 10, step: 1)
+        #expect(rig.pump.activeExtended == nil, "the later part's cancel went within seconds")
+        #expect(await rig.value(of: cancel, within: 10)?.result == .cancelled)
+    }
+
+    /// A t:slim's history pages are on record for its class, so a bolus followed never holds them: nothing changes
+    /// for a t:slim's syncs or searches.
+    @Test func aTSlimsHistoryPagesAreNeverHeld() async throws {
+        let rig = Rig(model: .tslim, configure: { $0.unsupportedReads = [] })
+        await rig.startHeld()
+        #expect(await rig.session.deliver(composed(3.0, id: "now")) == .started(now, .delivering))
+        await rig.run(for: 5, step: 1)
+        #expect(await rig.session.followingBolus)
+        #expect(await rig.session.historyPagesHeld == false)
+    }
+
     /// A link drop with both running: each is unknown, and each is settled from the pump's records once it
     /// ends, the extended one with the now part's recorded amount.
     @Test func aDropWithBothRunningSettlesEachFromThePumpsRecords() async throws {
@@ -431,5 +481,13 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         #expect(await outcome(rig, now) == .delivered(units: 2.0))
         #expect(await rig.session.ledger.ledger.laterParts.isEmpty)
         #expect(rig.pump.arrivals(of: ExtendedBolusStatusRequest.self).isEmpty)
+    }
+}
+
+extension PumpSession {
+    /// One error-0 drop recorded for `key` on this unit: the request is then untested and suspected.
+    func recordStrikeForTest(_ key: MessageKey) {
+        guard let unit = identity?.unit else { return }
+        record.support.record(.droppedAfterError, for: key, on: unit, note: "test strike")
     }
 }
