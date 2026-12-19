@@ -171,6 +171,10 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         var toldWaiting = false
         /// faBolus started it for the Focus and it hasn't ended since.
         var startedByFocus = false
+        /// A start of faBolus's reached the pump, or may have, and no report since shows the activity off. Kept
+        /// across Focus edges, which reset the wish and its count: a start that takes after them is still
+        /// faBolus's, to stop when the Focus ends, never one "already on".
+        var startOut = false
     }
 
     /// How many writes one wish gets: the first, and one more after a report says it didn't take.
@@ -248,6 +252,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
                 if !send.on { $0.startedByFocus = false }
             case .accepted, .unconfirmed:
                 if change.after == nil { $0.awaitingRead = true }
+                if send.on { $0.startOut = true }
             }
         }
         if change.outcome == .refused, wanted {
@@ -281,7 +286,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             return
         }
         // A start that went out unconfirmed may have taken: it is stopped if the pump reports it on.
-        let startMayHaveTaken = t.wish == true && (t.sends > 0 || t.sending)
+        let startMayHaveTaken = (t.wish == true && (t.sends > 0 || t.sending)) || t.startOut
         if t.wish == true, t.sends == 0, !t.sending, t.toldWaiting {
             reports.append(Report(activity, on: true, kind: .dropped))
         }
@@ -344,17 +349,21 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         let t = track(activity)
         guard !t.sending, fresh else { return }
         let on = reported == activity.activity
+        // Off after faBolus's start: that start didn't take, or has ended since.
+        if !on, t.startOut { modify(activity) { $0.startOut = false } }
         // Ended by the user, a schedule or the pump: no longer faBolus's to stop.
         if t.startedByFocus, !on, t.wish == nil {
             modify(activity) { $0.startedByFocus = false }
         }
         guard let wish = t.wish else { return }
         if on == wish {
-            let ours = t.sends > 0
+            // A start of faBolus's that took counts as its own though a Focus edge reset the count meanwhile.
+            let ours = t.sends > 0 || (wish && t.startOut)
             modify(activity) {
                 $0.wish = nil
                 $0.awaitingRead = false
                 $0.startedByFocus = wish && ($0.startedByFocus || ours)
+                if on { $0.startOut = false }
             }
             let kind: Report.Kind?
             if wish {

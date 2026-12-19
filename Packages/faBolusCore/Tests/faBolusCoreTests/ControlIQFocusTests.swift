@@ -199,6 +199,20 @@ import Testing
         #expect(took.reports.isEmpty)
     }
 
+    /// The Focus goes off and on again while a start is out, and the start takes: it is faBolus's, said started
+    /// and never "already on", and stopped when the Focus ends.
+    @Test func aFocusOffAndOnWhileAStartIsOutKeepsItFaBoluss() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        #expect(p.update(asks: none, conditions: ready(), now: at(2)) == P.Step())
+        #expect(p.update(asks: sleepOn, conditions: ready(), now: at(3)) == P.Step())
+        let took = answer(&p, .init(.sleep, on: true), .accepted, .sleep, now: 4)
+        #expect(kinds(took) == [.started])
+        #expect(p.startedByFocus(.sleep))
+        let off = p.update(asks: none, conditions: ready(.sleep, readAt: 4), now: at(5))
+        #expect(off.send == P.Send(.sleep, on: false))
+    }
+
     /// While a write is out, nothing else goes and the reports don't settle it.
     @Test func oneWriteAtATime() {
         var p = P()
