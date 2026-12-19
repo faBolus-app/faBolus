@@ -181,6 +181,8 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         /// When the last one was decided, then when its answer came, so only a report after the answer can say it
         /// didn't take: one read while the write still waited its turn behind others is from before it.
         var sentAt: Date?
+        /// `sentAt` before the write out was decided, put back if that write never reached the pump.
+        var sentBefore: Date?
         /// A write is out.
         var sending = false
         /// The last write's answer said nothing sure; the next report after it settles it.
@@ -287,21 +289,24 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         let wanted = track(send.activity).wish == send.on
         modify(send.activity) {
             $0.sending = false
-            $0.sentAt = now
             switch change.outcome {
             case .notSent:
-                // Nothing reached the pump: it waits for the checks again, with its sends as they were. A stop
-                // wished only because this start might take has nothing to stop now.
+                // Nothing reached the pump: it waits for the checks again, with its sends as they were, and the
+                // pump's reports count as they did. A stop wished only because this start might take has nothing
+                // to stop now.
                 $0.sends = max(0, $0.sends - 1)
+                $0.sentAt = $0.sentBefore
                 if send.on, $0.wish == false, !$0.startedByFocus, !$0.startOut, $0.sends == 0 {
                     $0.wish = nil
                 }
             case .refused:
+                $0.sentAt = now
                 guard wanted else { break }
                 $0.wish = nil
                 // A stop refused leaves the activity running: the user was told, and it is theirs from now.
                 if !send.on { $0.startedByFocus = false }
             case .accepted, .unconfirmed:
+                $0.sentAt = now
                 if change.after == nil { $0.awaitingRead = true }
                 if send.on { $0.startOut = true }
             }
@@ -415,6 +420,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             modify(activity) {
                 $0.sending = true
                 $0.sends += 1
+                $0.sentBefore = $0.sentAt
                 $0.sentAt = now
             }
             return Step(send: Send(activity, on: wish), reports: reports, needsFocusRead: needsFocusRead)

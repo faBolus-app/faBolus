@@ -315,6 +315,22 @@ import Testing
         #expect(p.unanswered()[0].isFailure)
     }
 
+    /// The Focus back on while its stop waited its turn: the stop isn't sent, and the pump's last report still
+    /// shows Sleep on, so nothing more goes.
+    @Test func aStopHeldBackAsTheFocusCameBackKeepsSleep() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = answer(&p, .init(.sleep, on: true), .accepted, .sleep, now: 2)
+        let off = p.update(asks: none, conditions: ready(.sleep, readAt: 3), now: at(4))
+        #expect(off.send == P.Send(.sleep, on: false))
+        _ = p.update(asks: sleepOn, conditions: ready(.sleep, readAt: 3), now: at(5))
+        let held = p.sent(
+            .init(.sleep, on: false), change: change(.notSent, nil), conditions: ready(.sleep, readAt: 3), now: at(6))
+        #expect(held.send == nil)
+        #expect(p.update(asks: sleepOn, conditions: ready(.sleep, readAt: 3), now: at(7)) == P.Step())
+        #expect(p.startedByFocus(.sleep) && p.pending(.sleep) == nil)
+    }
+
     /// The Focus ends while a start waits its turn, and the start isn't sent after all: nothing is left to stop.
     @Test func aStartHeldBackAsTheFocusEndedLeavesNothingToStop() {
         var p = P()
