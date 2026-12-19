@@ -237,12 +237,11 @@ extension AppModel {
 
     /// Why nothing was sent, as far as the app can tell.
     private func notSentResult() -> DexcomResult {
-        let message =
-            if pump.link != .connected { DexcomCopy.notConnected }
-            else if bolusGoingForManagement { DexcomCopy.notWhileBolus }
-            else if pumpCGMSession == nil { DexcomCopy.statusNotRead }
-            else { DexcomCopy.notSent }
-        return DexcomResult(succeeded: false, title: nil, message: message)
+        func result(_ message: String) -> DexcomResult { DexcomResult(succeeded: false, title: nil, message: message) }
+        if pump.link != .connected { return result(DexcomCopy.notConnected) }
+        if bolusGoingForManagement { return result(DexcomCopy.notWhileBolus) }
+        if pumpCGMSession == nil { return result(DexcomCopy.statusNotRead) }
+        return result(DexcomCopy.notSent)
     }
 
     /// Sets the G6 transmitter ID, entered twice. Only an ID entered the same both times, and one Tandem's app
