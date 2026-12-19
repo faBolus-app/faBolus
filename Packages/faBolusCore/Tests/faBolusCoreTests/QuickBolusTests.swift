@@ -99,4 +99,12 @@ import Testing
         #expect(QuickBolusCopy.saved(pump) == "Saved. The pump reports quick bolus off.")
         #expect(QuickBolusCopy.refusal(.unchanged) == nil)
     }
+
+    /// The row that opens the screen says off, or the step a press adds.
+    @Test func theSummaryNamesTheStepInUse() {
+        #expect(QuickBolusCopy.summary(pump) == QuickBolusCopy.off)
+        let grams = QuickBolusSettings(
+            enabled: true, increment: .grams, unitsIncrementMilliunits: 500, carbsIncrementMilligrams: 10_000)
+        #expect(QuickBolusCopy.summary(grams) == "10 g a press")
+    }
 }

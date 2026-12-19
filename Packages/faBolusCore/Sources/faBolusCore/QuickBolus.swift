@@ -184,6 +184,13 @@ public enum QuickBolusCopy {
     public static let notRead = "Not read yet"
     public static let units = "U"
     public static let grams = "g"
+    public static let off = "Off"
+
+    /// The settings in a few words, for the row that opens the screen: "Off", or the step a press adds.
+    public static func summary(_ settings: QuickBolusSettings) -> String {
+        guard settings.enabled else { return off }
+        return "\(QuickBolus.stepText(settings.increment, settings: settings)) a press"
+    }
 
     public static func typeName(_ increment: QuickBolusIncrement) -> String {
         switch increment {

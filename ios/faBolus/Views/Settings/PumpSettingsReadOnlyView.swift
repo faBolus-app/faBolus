@@ -4,7 +4,8 @@ import faBolusCore
 
 /// The pump's own settings, read from it and shown as they are: for a pump with no screen, the phone is the
 /// only place to see them. Nothing here changes the pump, apart from the screens a pump that offers them opens
-/// from their rows: the personal profiles, Control-IQ, the limits, the alerts and reminders and the sleep schedules.
+/// from their rows: the personal profiles, Control-IQ, quick bolus, the limits, the alerts and reminders and the sleep
+/// schedules.
 struct PumpSettingsReadOnlyView: View {
     let display: PumpDisplay
     /// The app, for the screens a row opens; nil shows every row read-only.
@@ -34,6 +35,19 @@ struct PumpSettingsReadOnlyView: View {
                         ControlIQSettingsView(model: model)
                     } label: {
                         LabeledContent(ControlIQSettingsCopy.title, value: controlIQState(model))
+                    }
+                }
+            }
+            if let model, model.offersQuickBolus {
+                // The pump button's quick bolus, after Control-IQ and before the limits, as Tandem's Mobi app lists
+                // it. Its screen reads the settings as it opens.
+                Section {
+                    NavigationLink {
+                        QuickBolusView(model: model)
+                    } label: {
+                        LabeledContent(
+                            QuickBolusCopy.title,
+                            value: model.quickBolusSettings.map(QuickBolusCopy.summary) ?? PumpDisplay.unknown)
                     }
                 }
             }
@@ -113,6 +127,13 @@ struct PumpSettingsReadOnlyView: View {
             LabeledContent("Pump time", value: display.pumpClock(in: timeZone) ?? PumpDisplay.unknown)
         } footer: {
             if model?.offersPumpAlerts == true, model?.offersDeliveryLimits == true,
+                model?.offersControlIQSettings == true, model?.offersQuickBolus == true
+            {
+                Text(
+                    "These are the pump's own settings, as it last reported them. The personal profiles, "
+                        + "Control-IQ, quick bolus, the limits, the alerts and reminders and the sleep schedules "
+                        + "change here.")
+            } else if model?.offersPumpAlerts == true, model?.offersDeliveryLimits == true,
                 model?.offersControlIQSettings == true
             {
                 Text(

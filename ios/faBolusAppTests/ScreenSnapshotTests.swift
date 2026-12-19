@@ -568,8 +568,8 @@ import faBolusCore
         check(
             "mobi-settings", NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now)) },
             height: 1150)
-        // With the app: the profiles, Control-IQ, the limits, the alerts and reminders and the sleep schedules open
-        // from here.
+        // With the app: the profiles, Control-IQ, quick bolus, the limits, the alerts and reminders and the sleep
+        // schedules open from here.
         check(
             "mobi-settings-editable",
             NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now), model: model) },
