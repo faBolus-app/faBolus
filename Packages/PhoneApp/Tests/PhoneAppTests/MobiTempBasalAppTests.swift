@@ -84,6 +84,29 @@ import faBolusCore
         #expect(!plan.canStart && plan.note == TempBasalCopy.limitNotRead)
     }
 
+    /// Fresh flags keep showing a temp rate whose percent the pump has stopped answering with: it shows marked as
+    /// old and can still be ended (the app is the only way to end it), never started, and End reaches the pump.
+    @Test func aTempRateWhoseRateIsntReadCanStillBeEnded() async {
+        let (phone, model) = await connected(.mobi()) {
+            $0.tempRatePercent = 150
+            $0.tempRateDurationSeconds = 8 * 3600
+        }
+        #expect(await phone.until(model) { model.runningTempRate?.percent == 150 })
+        phone.mock.pump.answers[MessageKey(TempRateStatusRequest.self)] = .silent
+        await phone.run(model, for: model.freshness.pumpStatusStaleAfter + 120, step: 5)
+        guard case .runningRateNotRead(let last) = model.tempRateState else {
+            Issue.record("expected a temp rate whose rate isn't read, got \(model.tempRateState)")
+            return
+        }
+        #expect(last?.percent == 150)
+        #expect(model.canOpenTempBasal && model.canStopTempBasal && !model.canStartTempBasal)
+        var result = TempBasalResult(outcome: .notSent, message: "")
+        await phone.driving(model) { result = await model.stopTempBasal() }
+        #expect(result.outcome == .accepted)
+        #expect(phone.mock.pump.tempRatesStopped == 1)
+        #expect(await phone.until(model) { model.tempRateState == .none })
+    }
+
     /// A start the pump took holds Start closed until a read after it shows the temp rate; a refusal holds
     /// nothing.
     @Test func aTakenStartHoldsStartUntilARead() async {

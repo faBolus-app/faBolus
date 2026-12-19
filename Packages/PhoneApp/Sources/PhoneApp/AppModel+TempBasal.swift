@@ -48,9 +48,12 @@ public struct TempBasalWrite: Sendable, Hashable {
 /// The temp rate as the pump reports it, from reads recent enough to show as current.
 public enum TempRateState: Sendable, Hashable {
     case running(PumpTempRate)
+    /// The basal's flags, read lately, show a temp rate, but its percent hasn't been read since (the pump left
+    /// the read unanswered, or it is held while a bolus is followed). It can be ended, not started: the app is
+    /// the only way to end one on a pump with no screen. `last` is the last one read, to show marked as old.
+    case runningRateNotRead(last: PumpTempRate?)
     case none
-    /// Not read, read too long ago, or the basal's flags show a temp rate whose percent hasn't been read since.
-    /// `last` is the last one read, to show marked as old.
+    /// Not read, or read too long ago. `last` is the last one read, to show marked as old.
     case unknown(last: PumpTempRate?)
 }
 
@@ -76,9 +79,17 @@ extension AppModel {
         }
         guard case .tempRate = basal else { return .none }
         guard let read = pump.tempRate?.valueIfFresh(within: window, now: now), let rate = read else {
-            return .unknown(last: last)
+            return .runningRateNotRead(last: last)
         }
         return .running(rate)
+    }
+
+    /// Fresh flags show a temp rate running, its percent read or not.
+    public var tempRateRuns: Bool {
+        switch tempRateState {
+        case .running, .runningRateNotRead: return true
+        case .none, .unknown: return false
+        }
     }
 
     /// The temp rate running, from fresh reads; nil when none runs or it isn't known.
@@ -99,7 +110,9 @@ extension AppModel {
         guard after(basal.receivedAt) else { return false }
         switch tempRateState {
         case .unknown: return false
-        case .none: return true
+        // Flags read after the write settle whether one runs. A percent the pump hasn't answered with since
+        // keeps Start closed on its own, and mustn't keep End closed too.
+        case .none, .runningRateNotRead: return true
         case .running: return after(pump.tempRate?.receivedAt)
         }
     }
@@ -118,7 +131,7 @@ extension AppModel {
     /// active profile read, and insulin running or a temp rate already on (to stop it).
     public var canOpenTempBasal: Bool {
         offersTempBasal && pump.link == .connected && pump.profile != nil && !pumpMalfunctioning
-            && (!insulinStopped || runningTempRate != nil)
+            && (!insulinStopped || tempRateRuns)
     }
 
     /// The open Temp Rate screen closes itself: the profile is gone or the pump reports a malfunction. Insulin
@@ -144,8 +157,9 @@ extension AppModel {
     /// Start may be pressed: the screen's checks pass and no temp rate runs.
     public var canStartTempBasal: Bool { tempBasalWriteClosed == nil && tempRateState == .none && !insulinStopped }
 
-    /// Stop may be pressed: the screen's checks pass and a temp rate runs.
-    public var canStopTempBasal: Bool { tempBasalWriteClosed == nil && runningTempRate != nil }
+    /// Stop may be pressed: the screen's checks pass and fresh flags show a temp rate, even one whose percent
+    /// hasn't been read: the pump says one runs, and nothing else can end it.
+    public var canStopTempBasal: Bool { tempBasalWriteClosed == nil && tempRateRuns }
 
     /// The plan for a temp rate of `percent` for `minutes` from now: the active profile's stretches it covers,
     /// by the pump's clock (the phone's local time until the pump's is read), and the percent kept between the
@@ -160,7 +174,8 @@ extension AppModel {
         // A limit read too long ago isn't trusted: Start waits for a fresh one rather than send a percent nothing
         // checked against it.
         let limit = pump.maxBasalUnitsPerHour?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
-        let asked = TempBasal.affectedSegments(profile.segments, startMinute: start, minutes: minutes, percent: percent)
+        let asked = TempBasal.affectedSegments(
+            profile.segments, startMinute: start, minutes: minutes, percent: percent)
         let adjusted = TempBasal.adjust(percent: percent, over: asked, basalLimitUnitsPerHour: limit)
         let stretches =
             adjusted.percent == percent

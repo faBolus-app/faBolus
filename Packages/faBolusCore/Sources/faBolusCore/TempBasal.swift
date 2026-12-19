@@ -154,6 +154,12 @@ public enum TempBasalCopy {
     public static let off = "Off"
     /// Shown marked when the temp rate isn't known from a recent read.
     public static func old(_ percent: Int?) -> String { percent.map { "\($0)% (old)" } ?? "Not known" }
+    /// The pump reports a temp rate running whose percent hasn't been read lately.
+    public static func onRateNotRead(_ percent: Int?) -> String {
+        percent.map { "\(running), \($0)% (old)" } ?? "\(running), rate not read"
+    }
+    public static let rateNotRead =
+        "The pump reports a temporary basal running, but faBolus hasn't read its rate yet. You can still end it."
 
     public static let zero = "At 0% the pump gives no basal insulin until the temporary basal ends."
     public static func raised(to percent: Int) -> String {
@@ -200,6 +206,7 @@ public enum TempBasalCopy {
     public static func stopDetail(percent: Int, timeLeft: String?) -> String {
         timeLeft.map { "\(percent)% now, \($0)." } ?? "\(percent)% now."
     }
+    public static let stopDetailRateNotRead = "faBolus hasn't read this temporary basal's rate yet."
     public static let stopped = "Temporary basal ended."
     public static let notStopped = "The temporary basal didn't end."
     public static let ended = "The temporary basal has ended."

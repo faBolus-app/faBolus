@@ -24,7 +24,12 @@ struct TempBasalView: View {
         TimelineView(.periodic(from: .now, by: 20)) { _ in
             Form {
                 switch model.tempRateState {
-                case .running(let running): runningSection(running)
+                case .running(let running):
+                    runningSection(percent: "\(running.percent)%", showsTimeLeft: true, note: nil)
+                case .runningRateNotRead(let last):
+                    runningSection(
+                        percent: TempBasalCopy.old(last?.percent), showsTimeLeft: false,
+                        note: TempBasalCopy.rateNotRead)
                 case .none:
                     setSection
                     stretchesSection
@@ -41,6 +46,8 @@ struct TempBasalView: View {
             } message: {
                 if let running = model.runningTempRate {
                     Text(TempBasalCopy.stopDetail(percent: running.percent, timeLeft: timeLeft))
+                } else if model.tempRateRuns {
+                    Text(TempBasalCopy.stopDetailRateNotRead)
                 }
             }
             // A temp rate that ends while the screen is open is said so, unless it was stopped here.
@@ -65,14 +72,20 @@ struct TempBasalView: View {
 
     private var timeLeft: String? { model.pumpDisplay(now: model.now).tempRateTimeLeft }
 
-    private func runningSection(_ running: PumpTempRate) -> some View {
+    /// A temp rate the pump reports running, with End. One whose percent hasn't been read lately shows the last
+    /// one marked as old, and no time left: both would come from that old read.
+    private func runningSection(percent: String, showsTimeLeft: Bool, note: String?) -> some View {
         Section {
-            LabeledContent(TempBasalCopy.percent, value: "\(running.percent)%")
-            if let timeLeft { Text(timeLeft).foregroundStyle(.secondary) }
+            LabeledContent(TempBasalCopy.percent, value: percent)
+            if showsTimeLeft, let timeLeft { Text(timeLeft).foregroundStyle(.secondary) }
             Button(TempBasalCopy.stop, role: .destructive) { confirmingStop = true }
                 .disabled(!model.canStopTempBasal)
         } footer: {
-            if let why = model.tempBasalWriteClosed, model.pump.link == .connected { Text(why) }
+            if let why = model.tempBasalWriteClosed, model.pump.link == .connected {
+                Text(why)
+            } else if let note {
+                Text(note)
+            }
         }
     }
 

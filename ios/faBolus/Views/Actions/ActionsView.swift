@@ -46,6 +46,7 @@ struct ActionsView: View {
     private var tempRateValue: String {
         switch model.tempRateState {
         case .running(let rate): return "\(TempBasalCopy.running), \(rate.percent)%"
+        case .runningRateNotRead(let last): return TempBasalCopy.onRateNotRead(last?.percent)
         case .none: return TempBasalCopy.off
         case .unknown(let last): return TempBasalCopy.old(last?.percent)
         }
