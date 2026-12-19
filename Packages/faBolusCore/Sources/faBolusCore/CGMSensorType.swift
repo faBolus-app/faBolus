@@ -41,14 +41,36 @@ public enum CGMSensorTypeRefusal: Int, Sendable, Hashable {
     }
 }
 
-/// How a sensor type change went: the write's outcome, and the pump's reason when it gave one.
+/// The pump's sensor and session as the CGM status read after a sensor type write reports them.
+public struct CGMSensorReadBack: Sendable, Hashable {
+    public let sensor: PumpCGMSession.Sensor
+    public let sessionRunning: Bool
+
+    public init(sensor: PumpCGMSession.Sensor, sessionRunning: Bool) {
+        self.sensor = sensor
+        self.sessionRunning = sessionRunning
+    }
+}
+
+/// How a sensor type change went: the write's outcome, the pump's reason when it gave one, and the read after it.
 public struct CGMSensorTypeChange: Sendable, Hashable {
     public let outcome: PumpWriteOutcome
     public let refusal: CGMSensorTypeRefusal?
+    /// The sensor and session as the read after the write found them; nil when nothing was sent or that read
+    /// didn't come in whole. The words come from this, not from the app's copy, which hears of the read a moment
+    /// later.
+    public let after: CGMSensorReadBack?
+    /// TandemKit wouldn't build the request from the choice, so nothing was sent.
+    public let notBuilt: Bool
 
-    public init(outcome: PumpWriteOutcome, refusal: CGMSensorTypeRefusal? = nil) {
+    public init(
+        outcome: PumpWriteOutcome, refusal: CGMSensorTypeRefusal? = nil, after: CGMSensorReadBack? = nil,
+        notBuilt: Bool = false
+    ) {
         self.outcome = outcome
         self.refusal = refusal
+        self.after = after
+        self.notBuilt = notBuilt
     }
 }
 
@@ -82,7 +104,14 @@ public enum CGMSensorTypeCopy {
     public static let footer = "The sensor type can be changed while no sensor session is running."
     public static let sending = "Sending to the pump…"
 
-    public static let taken = "The pump has the new sensor type."
+    public static func taken(_ sensor: PumpCGMSession.Sensor) -> String {
+        guard let choice = CGMSensorChoice(sensor) else { return "The pump took the sensor type." }
+        return "The pump now reads a \(choice.name)."
+    }
+    public static let notSentChoice = "faBolus couldn't build that sensor type for the pump, so nothing was sent."
+    public static let notSentBusy =
+        "faBolus didn't send it: the pump is out of reach, a sensor session is running, or a bolus or another "
+        + "sensor type change is under way. Try again once it's done."
     public static let notChangedTitle = "Sensor type not changed"
     public static func notChanged(_ refusal: CGMSensorTypeRefusal?) -> String {
         switch refusal {
@@ -98,7 +127,8 @@ public enum CGMSensorTypeCopy {
                 + "try again."
         }
     }
-    public static let unconfirmed = "The pump didn't answer. faBolus is reading it again to see which sensor it has."
+    public static let unconfirmed =
+        "faBolus couldn't confirm the pump took it. The sensor shown is the one the pump last reported."
     public static let sessionUnknown =
         "faBolus hasn't read the pump's sensor session yet, so it can't open pairing. Try again in a moment."
 

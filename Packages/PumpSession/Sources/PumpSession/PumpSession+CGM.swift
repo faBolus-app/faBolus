@@ -97,34 +97,62 @@ extension PumpSession {
     }
 
     /// Sets the sensor type (SetSensorType: 1 G6, 3 G7), as Tandem's Mobi app's Select Sensor screen does on a
-    /// tap. It counts as taken only when the reply's status and its acknowledgement (byte 1) are both 0; Tandem's
-    /// app reads byte 1 for its messages, and its code comes back as the refusal. Not while the pump reports a
-    /// session running, which Tandem's app never reaches the screen with, nor while a bolus goes: no real Mobi
-    /// is on record taking it, and an untested write waits while a bolus is followed.
+    /// tap. It counts as taken only when the reply's status and its acknowledgement (byte 1) are both 0, and the
+    /// CGM status read after it names the type asked for; Tandem's app reads byte 1 for its messages, and its code
+    /// comes back as the refusal. That read is returned with the result, so the words come from what the pump
+    /// reports rather than what was asked.
     public func setCGMSensorType(_ choice: CGMSensorChoice) async -> CGMSensorTypeChange {
-        guard managesCGMSession, !bolusUnderway, state.cgmSessionActive?.value != true else {
-            return CGMSensorTypeChange(outcome: .notSent)
+        // The pump's CGM feeds Control-IQ, so, as for the other writes that change how it doses, nothing goes while
+        // a bolus is under way or being prepared, nor beside another sensor type write, whose read after it this
+        // one would race. Nor while the pump reports a session running, which Tandem's app never reaches the
+        // screen with.
+        guard managesCGMSession, !cgmSensorTypeWriteUnderway, !bolusUnderway, preparingDose == 0,
+            state.cgmSessionActive?.value != true
+        else { return CGMSensorTypeChange(outcome: .notSent) }
+        guard let request = built(Self.sensorTypeRequest(choice), "SetSensorType") else {
+            return CGMSensorTypeChange(outcome: .notSent, notBuilt: true)
         }
+        cgmSensorTypeWriteUnderway = true
+        defer { cgmSensorTypeWriteUnderway = false }
         var acknowledgement: Int?
-        let outcome = await signedWrite(SetSensorTypeRequest(cgmSensorType: choice.rawValue)) { message in
+        var outcome = await signedWrite(request) { message in
             guard let reply = message as? SetSensorTypeResponse else { return nil }
-            // A short reply says nothing about byte 1; the response fails it closed.
+            // A short reply says nothing about byte 1; TandemKit reads it as status 1, refused.
             if reply.cargo.count >= SetSensorTypeResponse.props.size {
                 acknowledgement = reply.statusAcknowledgement
             }
             return reply.accepted ? 0 : max(reply.status, 1)
         }
-        readCGMStatusAfterSensorType()
+        let after = await readCGMSensorNow()
+        // A type the pump took counts only once the read after it names that type.
+        if outcome == .accepted, after?.sensor != PumpCGMSession.Sensor(id: choice.rawValue) {
+            outcome = .unconfirmed
+        }
         let refusal = outcome == .refused ? acknowledgement.flatMap { CGMSensorTypeRefusal(code: $0) } : nil
-        return CGMSensorTypeChange(outcome: outcome, refusal: refusal)
+        return CGMSensorTypeChange(outcome: outcome, refusal: refusal, after: after)
+    }
+
+    /// The sensor type write, or nil when TandemKit won't build it: a type past its byte.
+    static func sensorTypeRequest(_ choice: CGMSensorChoice) -> SetSensorTypeRequest? {
+        SetSensorTypeRequest(cgmSensorType: choice.rawValue)
     }
 
     /// What Tandem's Mobi app reads after a sensor type: the CGM status, which names the sensor type, in the form
-    /// this pump reads. Its CGM info strings follow there too, which faBolus has no read for.
-    private func readCGMStatusAfterSensorType() {
+    /// this pump reads, published as any other read's is. Its CGM info strings follow there too, which faBolus has
+    /// no read for. Nil when the reply doesn't come back whole, or comes in a form that doesn't name the type.
+    private func readCGMSensorNow() async -> CGMSensorReadBack? {
         let read = onThisPump(CGMStatusRequest(), now: uptime())
-        guard !queue.contains(where: { MessageKey($0.message) == MessageKey(read) }) else { return }
-        enqueue([read], priority: .status)
+        guard case .reply(let reply) = await exchange(read, priority: .user) else { return nil }
+        switch reply.message {
+        case let m as CGMStatusCResponse where m.cargo.count >= CGMStatusCResponse.props.size:
+            return CGMSensorReadBack(
+                sensor: PumpCGMSession.Sensor(id: m.cgmSensorTypeId), sessionRunning: m.sessionActive)
+        case let m as CgmStatusV2Response where m.cargo.count >= CgmStatusV2Response.props.size:
+            return CGMSensorReadBack(
+                sensor: PumpCGMSession.Sensor(id: m.cgmSensorTypeId), sessionRunning: m.sessionActive)
+        default:
+            return nil
+        }
     }
 
     /// A session write, one at a time, then the CGM status read again whenever one went out, whatever the

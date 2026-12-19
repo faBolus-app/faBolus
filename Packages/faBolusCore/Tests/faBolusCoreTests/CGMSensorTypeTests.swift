@@ -42,4 +42,11 @@ import Testing
         #expect(CGMSensorTypeCopy.notChanged(.missingSupportPackage) == CGMSensorTypeCopy.notChanged(.invalidType))
         #expect(CGMSensorTypeCopy.notChanged(.unknown) == CGMSensorTypeCopy.notChanged(nil))
     }
+
+    /// The words for a taken type name the sensor the pump reports after it, not the one asked for.
+    @Test func theTakenWordsNameThePumpsSensor() {
+        #expect(CGMSensorTypeCopy.taken(.g6).contains(CGMSensorChoice.g6.name))
+        #expect(CGMSensorTypeCopy.taken(.g7).contains(CGMSensorChoice.g7.name))
+        #expect(CGMSensorTypeCopy.taken(.libre2) == CGMSensorTypeCopy.taken(.unknown(9)))
+    }
 }

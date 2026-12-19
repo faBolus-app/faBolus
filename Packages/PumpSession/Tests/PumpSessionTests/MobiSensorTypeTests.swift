@@ -30,29 +30,37 @@ import Testing
         return await rig.run(upTo: 30) { await session.setCGMSensorType(choice) }
     }
 
-    /// The byte is Tandem's id (1 G6, 3 G7), and the pump's sensor is read back from the CGM status.
+    /// The byte is Tandem's id (1 G6, 3 G7), and the pump's sensor is read back from the CGM status and returned
+    /// with the result.
     @Test func aSensorTypeIsSetAndReadBack() async {
         let rig = await heldRig { $0.cgmSensorType = 1 }
         let before = rig.pump.arrivals(of: CgmStatusV2Request.self).count
-        #expect(await set(rig, .g7) == CGMSensorTypeChange(outcome: .accepted))
+        #expect(
+            await set(rig, .g7)
+                == CGMSensorTypeChange(
+                    outcome: .accepted, after: CGMSensorReadBack(sensor: .g7, sessionRunning: false)))
         #expect(rig.pump.arrivals(of: SetSensorTypeRequest.self).map(\.cargo) == [[3]])
         #expect(rig.pump.sensorTypesSet == [3])
-        await rig.settle()
         #expect(rig.pump.arrivals(of: CgmStatusV2Request.self).count > before)
         #expect(await rig.session.state.cgmSession?.value.sensor == .g7)
-        #expect(await set(rig, .g6) == CGMSensorTypeChange(outcome: .accepted))
+        #expect(
+            await set(rig, .g6)
+                == CGMSensorTypeChange(
+                    outcome: .accepted, after: CGMSensorReadBack(sensor: .g6, sessionRunning: false)))
         #expect(rig.pump.sensorTypesSet == [3, 1])
     }
 
     /// A status-0 reply whose acknowledgement isn't 0 is a refusal with its reason: Tandem's app shows the same
-    /// codes as errors.
+    /// codes as errors. The read after still says what the pump has.
     @Test(arguments: [
         (UInt8(2), CGMSensorTypeRefusal.invalidType), (3, .malfunction), (4, .missingSupportPackage),
         (5, .invalidScreenState), (6, .unknown)
     ])
     func theAcknowledgementRefusesIt(_ code: UInt8, _ reason: CGMSensorTypeRefusal) async {
         let rig = await heldRig { $0.sensorTypeAcknowledgement = code }
-        #expect(await set(rig, .g7) == CGMSensorTypeChange(outcome: .refused, refusal: reason))
+        let change = await set(rig, .g7)
+        #expect(change?.outcome == .refused && change?.refusal == reason)
+        #expect(change?.after == CGMSensorReadBack(sensor: .g6, sessionRunning: false))
         #expect(rig.pump.sensorTypesSet.isEmpty)
     }
 
@@ -62,7 +70,49 @@ import Testing
             $0.cgmWriteStatus = 1
             $0.sensorTypeAcknowledgement = 2
         }
-        #expect(await set(rig, .g6) == CGMSensorTypeChange(outcome: .refused, refusal: .invalidType))
+        let change = await set(rig, .g6)
+        #expect(change?.outcome == .refused && change?.refusal == .invalidType)
+    }
+
+    /// An empty reply never counts as taken: TandemKit fails it closed, so it ends refused or unconfirmed, with no
+    /// reason given.
+    @Test func anEmptyReplyIsntTaken() async {
+        let rig = await heldRig { $0.sensorTypeEmptyReply = true }
+        let change = await set(rig, .g7)
+        #expect(change?.outcome == .refused || change?.outcome == .unconfirmed)
+        #expect(change?.refusal == nil)
+        #expect(change?.after?.sensor == .g6)
+        #expect(rig.pump.sensorTypesSet.isEmpty)
+    }
+
+    /// Nothing is sent while a bolus is followed: the pump's CGM feeds Control-IQ.
+    @Test func nothingIsSentWhileABolusIsFollowed() async {
+        let rig = await heldRig()
+        let dose = ComposedDose(
+            request: DoseRequest(
+                id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 2, duration: 1800)),
+            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+            usedIncludedStaleGlucose: false, notices: [])
+        guard case .started = await rig.session.deliver(dose) else {
+            Issue.record("the extended bolus must start")
+            return
+        }
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        #expect(await set(rig, .g7) == CGMSensorTypeChange(outcome: .notSent))
+        #expect(rig.pump.arrivals(of: SetSensorTypeRequest.self).isEmpty)
+    }
+
+    /// A second write isn't sent while one is out with its read after.
+    @Test func aSecondWriteWhileOneIsOutIsntSent() async {
+        let rig = await heldRig()
+        let session = rig.session
+        let results = await rig.run(upTo: 60) {
+            async let a = session.setCGMSensorType(.g7)
+            async let b = session.setCGMSensorType(.g6)
+            return await [a.outcome, b.outcome]
+        }
+        #expect(results?.contains(.accepted) == true && results?.contains(.notSent) == true)
+        #expect(rig.pump.arrivals(of: SetSensorTypeRequest.self).count == 1)
     }
 
     /// Not sent while the pump reports a session running: Tandem's app never opens the screen then.

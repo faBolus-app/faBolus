@@ -265,6 +265,8 @@ public final class ScriptedPump {
     /// each type taken (1 G6, 3 G7). The status is `cgmWriteStatus`. Not on record from a Mobi.
     public var sensorTypeAcknowledgement: UInt8 = 0
     public var sensorTypesSet: [Int] = []
+    /// SetSensorType answers with an empty reply, and takes nothing.
+    public var sensorTypeEmptyReply = false
     /// A Mobi's temp rate writes: the status SetTempRate and StopTempRate answer, SetTempRate's result (byte 3:
     /// 1 bad values, 2 can't now, 3 one already running), and each temp rate taken as (minutes, percent).
     public var tempRateWriteStatus: UInt8 = 0
@@ -1643,6 +1645,7 @@ public final class ScriptedTransport: LinkTransport {
             }
             return SetDexcomG7PairingCodeResponse(cargo: [pump.cgmWriteStatus, pump.g7PairingStatus])
         case (.control, SetSensorTypeRequest.props.opCode) where pump.isMobi:
+            if pump.sensorTypeEmptyReply { return SetSensorTypeResponse(cargo: []) }
             // A session starting or running is refused as Tandem's Mobi app numbers it, unless another answer is
             // scripted.
             var acknowledgement = pump.sensorTypeAcknowledgement

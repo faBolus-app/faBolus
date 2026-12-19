@@ -25,8 +25,9 @@ extension AppModel {
         managesPumpCGM && pump.link == .connected && pump.cgmSessionActive?.value == false
     }
 
-    /// Sets the pump's sensor type, sent at once on a tap as Tandem's Mobi app sends it. What the screen shows
-    /// afterwards is the sensor the pump reports, read again after the write.
+    /// Sets the pump's sensor type, sent at once on a tap as Tandem's Mobi app sends it. The words and where the
+    /// screen goes come from the pump's answer and the CGM status read after it, never from the app's mirrored
+    /// pump state, which can lag that read.
     public func setCGMSensorType(_ choice: CGMSensorChoice) async -> CGMSensorTypeResult {
         guard canChangeCGMSensorType,
             AccessPolicy.evaluate(.manageCGMSession, surface: .phoneUI, context: access).allowed
@@ -35,18 +36,31 @@ extension AppModel {
                 succeeded: false, title: CGMSensorTypeCopy.notChangedTitle,
                 message: CGMSensorTypeCopy.notChanged(nil), next: nil)
         }
-        let change = await session.setCGMSensorType(choice)
+        return Self.cgmSensorTypeResult(choice, await session.setCGMSensorType(choice))
+    }
+
+    /// The words for each way a sensor type write can end.
+    static func cgmSensorTypeResult(_ choice: CGMSensorChoice, _ change: CGMSensorTypeChange) -> CGMSensorTypeResult {
         switch change.outcome {
         case .accepted:
-            let next = CGMSensorTypeNext.after(choice, sessionRunning: pump.cgmSessionActive?.value)
+            // Taken only with the read after it in (the session checks it names the type asked for).
+            guard let after = change.after else {
+                return CGMSensorTypeResult(
+                    succeeded: false, title: nil, message: CGMSensorTypeCopy.unconfirmed, next: nil)
+            }
+            let next = CGMSensorTypeNext.after(choice, sessionRunning: after.sessionRunning)
             return CGMSensorTypeResult(
-                succeeded: true, title: nil,
-                message: next == .sessionUnknown ? CGMSensorTypeCopy.sessionUnknown : CGMSensorTypeCopy.taken,
-                next: next)
+                succeeded: true, title: nil, message: CGMSensorTypeCopy.taken(after.sensor), next: next)
         case .unconfirmed:
             return CGMSensorTypeResult(
                 succeeded: false, title: nil, message: CGMSensorTypeCopy.unconfirmed, next: nil)
-        case .refused, .notSent:
+        case .notSent:
+            // Nothing went: TandemKit wouldn't build it, or the session held it back.
+            return CGMSensorTypeResult(
+                succeeded: false, title: CGMSensorTypeCopy.notChangedTitle,
+                message: change.notBuilt ? CGMSensorTypeCopy.notSentChoice : CGMSensorTypeCopy.notSentBusy,
+                next: nil)
+        case .refused:
             return CGMSensorTypeResult(
                 succeeded: false, title: CGMSensorTypeCopy.notChangedTitle,
                 message: CGMSensorTypeCopy.notChanged(change.refusal), next: nil)

@@ -35,17 +35,38 @@ import faBolusCore
         #expect(
             result
                 == CGMSensorTypeResult(
-                    succeeded: true, title: nil, message: CGMSensorTypeCopy.taken, next: .sensorControls))
+                    succeeded: true, title: nil, message: CGMSensorTypeCopy.taken(.g6), next: .sensorControls))
         #expect(phone.mock.pump.sensorTypesSet == [1])
     }
 
-    /// A G7 taken with no session running goes on to its pairing code, and the sensor shown is the pump's.
+    /// A G7 taken with no session running goes on to its pairing code, and the words name the pump's sensor.
     @Test func aG7GoesOnToPairing() async {
         let (phone, model) = await connected(.mobi()) { stopped($0) }
         var result: CGMSensorTypeResult?
         await phone.driving(model) { result = await model.setCGMSensorType(.g7) }
         #expect(result?.succeeded == true && result?.next == .pairG7)
+        #expect(result?.message == CGMSensorTypeCopy.taken(.g7))
         #expect(await phone.until(model) { model.pumpCGMSensor == .g7 })
+    }
+
+    /// The words come from the write's answer and the read after it: a taken type with no read after isn't shown
+    /// as done, and a write held back says whether TandemKit wouldn't build it or the session held it back.
+    @Test func theWordsFollowTheAnswerAndTheReadAfter() {
+        let running = CGMSensorReadBack(sensor: .g7, sessionRunning: true)
+        #expect(
+            AppModel.cgmSensorTypeResult(.g7, CGMSensorTypeChange(outcome: .accepted, after: running))
+                == CGMSensorTypeResult(
+                    succeeded: true, title: nil, message: CGMSensorTypeCopy.taken(.g7), next: .sensorControls))
+        #expect(
+            AppModel.cgmSensorTypeResult(.g7, CGMSensorTypeChange(outcome: .accepted))
+                == CGMSensorTypeResult(
+                    succeeded: false, title: nil, message: CGMSensorTypeCopy.unconfirmed, next: nil))
+        #expect(
+            AppModel.cgmSensorTypeResult(.g6, CGMSensorTypeChange(outcome: .notSent, notBuilt: true)).message
+                == CGMSensorTypeCopy.notSentChoice)
+        #expect(
+            AppModel.cgmSensorTypeResult(.g6, CGMSensorTypeChange(outcome: .notSent)).message
+                == CGMSensorTypeCopy.notSentBusy)
     }
 
     @Test func thePumpsReasonIsSaid() async {
