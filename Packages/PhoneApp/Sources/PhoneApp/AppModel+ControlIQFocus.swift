@@ -63,6 +63,11 @@ extension AppModel {
             startedByFocus: controlIQFocusPlanner.startedByFocus(activity))
     }
 
+    /// Another pump, or none: what faBolus started or meant to send was on the last one, never this.
+    func forgetControlIQFocusPump() {
+        apply(ControlIQFocusPlanner.Step(), controlIQFocusPlanner.forgettingThePump())
+    }
+
     /// The Focus filter, the pump or the settings changed: Exercise and Sleep follow the Focus. Called after every
     /// pump event, so a wish waiting for the pump goes as soon as the checks pass.
     func controlIQFocusChanged() {

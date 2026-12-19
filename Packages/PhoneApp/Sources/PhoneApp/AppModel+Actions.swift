@@ -361,6 +361,7 @@ extension AppModel {
             peripheralID: pump.peripheralID, advertisedName: pump.name, code: code,
             leavingUnsettledBolus: leavingUnsettledBolus)
         pairing = await session.pairing
+        forgetControlIQFocusPump()
         return nil
     }
 
@@ -522,6 +523,7 @@ extension AppModel {
         await alerts.pairingForgotten()
         if let host { await host.forgetDismissResults() } else { try? dismissResultStore?.save([]) }
         pairing = nil
+        forgetControlIQFocusPump()
         malfunctionAcknowledgements = [:]
         dexcomUnconfirmedAt = nil
         closedMalfunctionScreens = []

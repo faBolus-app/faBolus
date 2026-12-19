@@ -171,6 +171,17 @@ import faBolusCore
         await again.shutdown()
     }
 
+    /// Unpairing forgets what faBolus started for the Focus: nothing is stopped on whatever pump comes next.
+    @Test func unpairingForgetsWhatWasStarted() async {
+        let (phone, model) = await connected(.mobi())
+        await focus(sleep: true, phone, model)
+        #expect(await phone.until(model) { model.controlIQFocusPlanner.startedByFocus(.sleep) })
+        #expect(await model.forgetPump(chargingPadWarned: true) == nil)
+        #expect(!model.controlIQFocusPlanner.startedByFocus(.sleep))
+        #expect(model.controlIQFocusPlanner.pending(.sleep) == nil)
+        await model.shutdown()
+    }
+
     @Test func aTslimGetsNothing() async {
         let (phone, model) = await connected(.tslimX2())
         await focus(sleep: true, phone, model)

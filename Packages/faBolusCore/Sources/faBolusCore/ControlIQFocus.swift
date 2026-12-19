@@ -232,6 +232,16 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
     /// Whether a write is out.
     public var isSending: Bool { sleep.sending || exercise.sending }
 
+    /// The pump changed (unpaired, or another paired): nothing faBolus started or meant to send was on this one.
+    /// The Focus is still followed, so one already on starts nothing on the new pump until it turns on again.
+    public func forgettingThePump() -> ControlIQFocusPlanner {
+        var next = ControlIQFocusPlanner()
+        next.sleep.asked = sleep.asked
+        next.exercise.asked = exercise.asked
+        next.bothAsked = bothAsked
+        return next
+    }
+
     /// After a relaunch: a write that was out when the last process ended may or may not have reached the pump.
     /// The next report settles it, as for a write the pump didn't answer.
     public func relaunched() -> ControlIQFocusPlanner {

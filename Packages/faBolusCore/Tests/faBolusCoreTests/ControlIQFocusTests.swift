@@ -396,6 +396,18 @@ import Testing
         #expect(p.update(asks: none, conditions: ready(.sleep, readAt: 2), now: at(5)) == P.Step())
     }
 
+    /// Another pump: what faBolus started on the last one isn't stopped on it, and the Focus already on starts
+    /// nothing on it.
+    @Test func anotherPumpStartsWithNothing() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = answer(&p, .init(.sleep, on: true), .accepted, .sleep, now: 2)
+        p = p.forgettingThePump()
+        #expect(!p.startedByFocus(.sleep) && p.pending(.sleep) == nil)
+        #expect(p.update(asks: sleepOn, conditions: ready(), now: at(3)) == P.Step())
+        #expect(p.update(asks: none, conditions: ready(.sleep, readAt: 4), now: at(5)) == P.Step())
+    }
+
     /// A write out when the last process ended is settled by the next report, like one the pump didn't answer.
     @Test func aRelaunchSettlesAWriteThatWasOut() throws {
         var p = P()
