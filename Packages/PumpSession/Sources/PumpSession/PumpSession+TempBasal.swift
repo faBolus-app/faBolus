@@ -32,7 +32,7 @@ extension PumpSession {
         }
         let refusal = result.flatMap(TempBasalRefusal.init(rawValue:))
         if outcome == .accepted, let result, result != 0 { outcome = refusal == nil ? .unconfirmed : .refused }
-        await readBasalAfterTempRate()
+        await readBasalAfterTempRate(outcome)
         return TempBasalStart(outcome: outcome, refusal: outcome == .refused ? refusal : nil)
     }
 
@@ -42,21 +42,28 @@ extension PumpSession {
         tempRateWriteUnderway = true
         defer { tempRateWriteUnderway = false }
         let outcome = await signedWrite(StopTempRateRequest()) { ($0 as? StopTempRateResponse)?.status }
-        await readBasalAfterTempRate()
+        await readBasalAfterTempRate(outcome)
         return outcome
     }
 
     /// After a temp rate write, waited on before the write returns: the basal's flags first, then, when they
     /// show a temp rate, its percent and end, so the temp rate is never judged against the flags from before the
-    /// write. `tempRateReadBackAt` says when both came in, or nil when they didn't.
-    private func readBasalAfterTempRate() async {
+    /// write. `tempRateReadBackAt` says when both came in, or nil when they didn't. Nothing is read after a write
+    /// that wasn't sent, and each read waits for its turn no longer than a management write does: one held
+    /// behind a bolus that started meanwhile would otherwise keep the write out, and the next one closed, for
+    /// as long as that bolus runs. The routine reads bring the basal in then.
+    private func readBasalAfterTempRate(_ outcome: PumpWriteOutcome) async {
         tempRateReadBackAt = nil
+        guard outcome != .notSent else { return }
         let flags = CurrentBasalStatusRequest()
-        guard case .reply = await exchange(flags, priority: isSuspected(flags) ? .probe : .user) else { return }
+        guard case .reply = await readBack(flags) else { return }
         if case .tempRate = state.basalDeliveryState?.value {
-            let rate = TempRateStatusRequest()
-            guard case .reply = await exchange(rate, priority: isSuspected(rate) ? .probe : .user) else { return }
+            guard case .reply = await readBack(TempRateStatusRequest()) else { return }
         }
         tempRateReadBackAt = state.basalDeliveryState?.receivedAt
+    }
+
+    private func readBack(_ read: any TandemMessages.Message) async -> RequestResult {
+        await exchange(read, priority: isSuspected(read) ? .probe : .user, longestWait: Self.managementWriteWait)
     }
 }

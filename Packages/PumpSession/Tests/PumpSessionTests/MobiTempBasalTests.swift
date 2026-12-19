@@ -120,6 +120,36 @@ import Testing
         #expect(rig.pump.arrivals(of: StopTempRateRequest.self).isEmpty)
     }
 
+    /// A start already waiting for its turn when a bolus begins isn't sent once the bolus holds the link: it
+    /// would reach the pump only when the bolus is over, long after the press. Nothing is read back for it.
+    @Test func aStartWaitingWhenABolusBeginsIsntSent() async {
+        let rig = Rig(model: .mobi, configure: { $0.unsupportedReads = [] })
+        await rig.startHeld()
+        await rig.settle()
+        // The clock read before the write answers late, so the bolus begins while the write waits.
+        let clockReads = rig.pump.arrivals(of: TimeSinceResetRequest.self).count
+        rig.pump.nextAnswers[MessageKey(TimeSinceResetRequest.self)] = [.late(seconds: 3)]
+        let session = rig.session
+        let start = Task { await session.setTempBasal(percent: 0, minutes: 60) }
+        for _ in 0..<40 where rig.pump.arrivals(of: TimeSinceResetRequest.self).count == clockReads {
+            await rig.settle()
+        }
+        let dose = ComposedDose(
+            request: DoseRequest(
+                id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 2, duration: 1800)),
+            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+            usedIncludedStaleGlucose: false, notices: [])
+        let delivery = Task { await session.deliver(dose) }
+        await rig.run(for: 30, step: 1)
+        guard case .started = await rig.value(of: delivery) else {
+            Issue.record("the extended bolus must start")
+            return
+        }
+        #expect(await rig.value(of: start) == TempBasalStart(outcome: .notSent))
+        #expect(rig.pump.arrivals(of: SetTempRateRequest.self).isEmpty)
+        #expect(await session.tempRateReadBackAt == nil)
+    }
+
     /// The write waits for its own read-back before it returns: the basal's flags first, then the temp rate
     /// they show, so the temp rate is never judged against the flags from before it.
     @Test func theReadBackIsAwaitedFlagsFirst() async {
