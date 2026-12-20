@@ -39,15 +39,17 @@ final class Phone {
         GlucoseSourceRegistry(settings: GlucoseSourceSettings(defaults: settings), secrets: cgmSecrets)
     }
 
-    /// A launched app, in the foreground or (no view at all) in the background.
+    /// A launched app, in the foreground or (no view at all) in the background. `adjust` changes its environment
+    /// first, to watch what the app asks of it.
     func launch(
         paired: Bool = true, appActive: Bool = true, wipe: FirstLaunchWipe? = nil,
-        liveActivity: (any LiveActivityHosting)? = nil
+        liveActivity: (any LiveActivityHosting)? = nil, adjust: (inout AppEnvironment) -> Void = { _ in }
     ) async -> AppModel {
-        let env = mock.environment(
+        var env = mock.environment(
             directory: directory, settings: settings, paired: paired, historyStoreURL: historyURL, wipe: wipe,
             notifications: notifications, glucoseSources: registry, watchTransport: watch, watchClock: StoppedClock(),
             reloadWidgets: { [weak self] in self?.reloads += 1 }, liveActivity: liveActivity)
+        adjust(&env)
         let model = AppModel(environment: env)
         await model.launch(appActive: appActive)
         await settle(model)

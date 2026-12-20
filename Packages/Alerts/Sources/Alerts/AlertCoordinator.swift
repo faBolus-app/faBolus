@@ -262,9 +262,9 @@ public actor AlertCoordinator {
         await run(.controlIQFocus(identifier: identifier, title: title, body: body))
     }
 
-    /// The notices to hold for stops a Focus's end left waiting, each fired by the OS at its time unless
-    /// withdrawn first; one no longer in the set is withdrawn. The notice `controlIQFocusNotice` posts under one's
-    /// identifier replaces it.
+    /// The notices to hold for stops a Focus's end left waiting, each shown at its time, or at once with none;
+    /// one no longer in the set is withdrawn, shown or still to come, and one changed under its identifier
+    /// replaces it.
     public func controlIQFocusScheduledChanged(_ notices: [ScheduledNotice]) async {
         await run(.controlIQFocusScheduled(notices))
     }

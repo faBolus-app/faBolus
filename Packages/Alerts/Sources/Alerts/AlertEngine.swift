@@ -65,8 +65,9 @@ public enum AlertInput: Sendable {
     /// faBolus couldn't start or stop Exercise or Sleep for a Focus. Each notice replaces the one before it for
     /// the same activity (`identifier`).
     case controlIQFocus(identifier: String, title: String, body: String)
-    /// The notices to hold for stops a Focus's end left waiting, each posted by the OS at its time unless
-    /// withdrawn first: the whole set, so one no longer in it is withdrawn.
+    /// The notices to hold for stops a Focus's end left waiting: the whole set, so one no longer in it is
+    /// withdrawn, shown or still to come. One changed in place under its identifier replaces it: before its time
+    /// with no second alert, as the OS hasn't shown the first; after it, the OS alerts again.
     case controlIQFocusScheduled([ScheduledNotice])
 }
 
@@ -221,7 +222,7 @@ public struct AlertEngine: Sendable {
         state.bedtime?.fireDate?.addTimeInterval(seconds)
         state.bedtime?.until.addTimeInterval(seconds)
         for i in state.controlIQFocusScheduled.indices {
-            state.controlIQFocusScheduled[i].fireDate.addTimeInterval(seconds)
+            state.controlIQFocusScheduled[i].fireDate?.addTimeInterval(seconds)
         }
         for id in state.posted.keys { move(&state.posted[id]!) }
         for id in state.refused.keys { move(&state.refused[id]!) }
@@ -278,9 +279,6 @@ public struct AlertEngine: Sendable {
                     .remoteBolusRejected, .warning, id: id, title: "Remote bolus not delivered", body: reason)
             }
         case .controlIQFocus(let identifier, let title, let body):
-            // The app's own notice under a scheduled one's identifier replaces it, shown or still to come, and
-            // ends it: the user never has both.
-            state.controlIQFocusScheduled.removeAll { $0.identifier == identifier }
             announcements += announce(.controlIQFocus, .info, id: identifier, title: title, body: body)
         case .controlIQFocusScheduled(let notices):
             state.controlIQFocusScheduled = notices

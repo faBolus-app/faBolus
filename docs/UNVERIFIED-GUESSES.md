@@ -1168,8 +1168,10 @@ more.
   `SetFocusFilterIntent.current` returns with no Focus on, or in a launch with no view, isn't recorded. A start still
   waiting when the Focus ends is dropped and said so; a stop waits for the pump like a start, and a notice says so if
   it still waits 15 minutes after the Focus ended (faBolus's own figure). A notice the OS holds for that time covers a
-  suspended faBolus; that iOS shows it on time with no process running, and that the app's own notice posted under
-  its identifier replaces it rather than showing beside it, is iOS's documented behaviour, not tried on a device.
+  suspended faBolus; a running faBolus posts its own under the same identifier a minute before (faBolus's own figure),
+  and one that looks only after that time writes the logbook alone. That iOS shows the held notice on time with no
+  process running, and that a request replacing one still pending alerts once, not beside it or twice, is iOS's
+  documented behaviour, not tried on a device; that a minute is enough for faBolus's to reach iOS first is a guess.
 - **Settled by the pump's report:** a write is counted only when a ControlIQInfo read after its answer shows the
   activity. A write the pump didn't answer, or took while the next read disagrees, is sent once more after a read says
   it didn't take, then given up and said so; a later read showing a given-up start on makes it faBolus's after all. A

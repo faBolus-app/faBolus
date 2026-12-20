@@ -4,7 +4,7 @@ import Foundation
 /// following Tandem's Mobi app's Actions switches. The enable rule is the app's; the pump decides the rest.
 public enum ControlIQActivities {
     /// Why the switches can't be used.
-    public enum Closed: Sendable, Hashable {
+    public enum Closed: Sendable, Hashable, Codable {
         /// Control-IQ or the CGM session hasn't been read lately: not yet, or too long ago to count as current.
         case notRead
         case controlIQOff

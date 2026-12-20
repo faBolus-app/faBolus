@@ -75,7 +75,7 @@ public final class AppModel {
     @ObservationIgnored var focusFilterAskedAt: Date?
     /// The user has been told iOS gave no answer, since it last did.
     @ObservationIgnored var focusFilterUnansweredTold = false
-    /// The look again for when a waiting stop falls overdue, and that time.
+    /// The look again for when a waiting stop's overdue check falls due, and that time.
     @ObservationIgnored var controlIQFocusOverdueCheck: Task<Void, Never>?
     @ObservationIgnored var controlIQFocusOverdueCheckAt: Date?
     /// The notices last handed to the alerts to hold for waiting stops; nil until this process has handed any.

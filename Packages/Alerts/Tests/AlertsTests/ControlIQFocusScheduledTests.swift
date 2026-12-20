@@ -5,7 +5,7 @@ import faBolusCore
 @testable import Alerts
 
 /// The notice held for a stop a Focus's end left waiting: handed to the OS with its time, withdrawn when the set
-/// drops it, and replaced by the app's own notice under its identifier, never shown beside it.
+/// drops it, and replaced, before its time, by the app's own held in its place under its identifier.
 @Suite struct ControlIQFocusScheduledTests {
     let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     let id = "controlIQFocus-sleep-overdue"
@@ -51,17 +51,30 @@ import faBolusCore
         #expect(e.state.controlIQFocusScheduled.isEmpty)
     }
 
-    /// The app's notice posts under the scheduled one's identifier, replacing it with no withdrawal; the set that
-    /// follows without it withdraws nothing, so the app's notice stays.
+    /// The app's own notice, held in its place before its time, replaces it with one post at once and no
+    /// withdrawal, so the OS has only that one to show; dropped from the set, it is withdrawn like the other.
     @Test func theAppsOwnNoticeReplacesIt() {
         var e = engine()
         e.handle(.controlIQFocusScheduled([held]), now: t0)
-        let told = e.handle(.controlIQFocus(identifier: id, title: "Sleep not stopped yet", body: "b"), now: t0 + 900)
+        var own = held
+        own.title = "Sleep not stopped yet"
+        own.fireDate = nil
+        let told = e.handle(.controlIQFocusScheduled([own]), now: t0 + 840)
         #expect(withdrawals(told).isEmpty)
         #expect(posts(told).map(\.identifier) == [id])
         #expect(posts(told).first?.fireDate == nil && posts(told).first?.title == "Sleep not stopped yet")
-        #expect(e.state.controlIQFocusScheduled.isEmpty)
-        #expect(e.handle(.controlIQFocusScheduled([]), now: t0 + 901).isEmpty)
+        #expect(e.active(now: t0 + 840).map(\.title) == ["Sleep not stopped yet"])
+        #expect(e.handle(.controlIQFocusScheduled([own]), now: t0 + 900).isEmpty)
+        #expect(withdrawals(e.handle(.controlIQFocusScheduled([]), now: t0 + 960)) == [id])
+    }
+
+    /// Past its time it is kept as shown while the set still holds it, posting nothing again, until withdrawn.
+    @Test func pastItsTimeItIsKeptUntilWithdrawn() {
+        var e = engine()
+        e.handle(.controlIQFocusScheduled([held]), now: t0)
+        #expect(e.handle(.controlIQFocusScheduled([held]), now: t0 + 1800).isEmpty)
+        #expect(e.active(now: t0 + 1800).map(\.identifier) == [id])
+        #expect(withdrawals(e.handle(.controlIQFocusScheduled([]), now: t0 + 3600)) == [id])
     }
 
     @Test func itsSwitchSilencesIt() {

@@ -10,9 +10,9 @@ import Foundation
 ///   and only while the Focus lasts: a start still waiting when the Focus ends is dropped, never sent late.
 /// - A Focus turning off stops the activity only if faBolus started it for the Focus. One the user started, or a
 ///   sleep schedule did, or one already running when the Focus began, is left alone. A stop waits for the pump
-///   like a start, since the Focus is over either way, and the user is told if it still waits `stopNoticeAfter`
-///   after the Focus ended: by the app, or by a notice the OS holds for then (`stopFallsOverdueAt`) when iOS has
-///   the app suspended.
+///   like a start, since the Focus is over either way, and the user is told once if it still waits
+///   `stopNoticeAfter` after the Focus ended (`overdueNotice`): by a notice the OS holds for then, in case iOS has
+///   the app suspended, which the app's own replaces while it runs, shortly before that time.
 /// - The pump's report rules. A write the pump didn't confirm, or took while its next report says otherwise, is
 ///   sent once more after a report says it didn't take, then given up and said so.
 /// - A Focus asking for both is refused, and the user told: the pump runs one activity at a time, and faBolus
@@ -45,7 +45,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
     }
 
     /// Why a wish can't be sent now.
-    public enum Waiting: Sendable, Hashable {
+    public enum Waiting: Sendable, Hashable, Codable {
         case notConnected
         /// The Actions switches are closed for this reason.
         case closed(ControlIQActivities.Closed)
@@ -164,6 +164,23 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         }
     }
 
+    /// The notice held for a stop still waiting after its Focus ended, withdrawn once it no longer waits.
+    public enum OverdueNotice: Sendable, Hashable {
+        /// The OS holds it for this time, in case iOS has faBolus suspended then. Kept past that time, as what the
+        /// user was told, when faBolus looks only after it.
+        case scheduled(Date)
+        /// faBolus told it itself before that time, for this reason when one is known; it replaced the OS's.
+        case told(Waiting?)
+    }
+
+    /// How an overdue stop was told.
+    enum OverdueTold: Sendable, Hashable, Codable {
+        /// By faBolus's own notice, before the OS-held one's time.
+        case byApp(Waiting?)
+        /// By the OS-held notice, whose time had passed when faBolus looked: in the logbook alone.
+        case byOS
+    }
+
     /// What to do now: at most one write, and what to tell.
     public struct Step: Sendable, Hashable {
         public var send: Send?
@@ -203,9 +220,12 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         /// across Focus edges, which reset the wish and its count: a start that takes after them is still
         /// faBolus's, to stop when the Focus ends, never one "already on".
         var startOut = false
-        /// When a stop for the Focus that last ended falls overdue (`stopNoticeAfter` after it ended); nil once
-        /// told, and while the Focus is on.
+        /// When the stop wished as the Focus last ended falls overdue (`stopNoticeAfter` after it ended), the
+        /// OS-held notice's time. Nil with no such stop: while the Focus is on, once the wish settles or is
+        /// dropped, and once a write it sent at or after its check has been answered.
         var stopOverdueAt: Date?
+        /// How the overdue stop was told; nil while it hasn't been.
+        var overdueTold: OverdueTold?
     }
 
     /// How many writes one wish gets: the first, and one more after a report says it didn't take.
@@ -220,6 +240,11 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
     /// reconnect is normal; an activity running on unseen long after the Focus is a failure.
     public static let stopNoticeAfter: TimeInterval = 15 * 60
 
+    /// How long before the OS-held notice's time faBolus, while it runs, tells an overdue stop itself. Its own
+    /// notice must reach the alerts while the OS still holds the other unshown: a request posted under the
+    /// identifier of one already shown alerts again. A timer waking late and the alerts' queue fit well inside.
+    public static let overdueToldAhead: TimeInterval = 60
+
     var sleep = Track()
     var exercise = Track()
     /// The Focus asks for both, as last seen: refused once per Focus.
@@ -233,15 +258,24 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
     /// What faBolus means to do for `activity` and hasn't yet: start (true) or stop (false).
     public func pending(_ activity: ControlIQSwitch) -> Bool? { track(activity).wish }
 
-    /// When a stop still waiting falls overdue, so the app looks again then, with nothing else to wake it while
-    /// the pump is out of reach; nil when none waits untold.
-    public var stopOverdueAt: Date? { ControlIQSwitch.allCases.compactMap { stopFallsOverdueAt($0) }.min() }
+    /// When the app should look again for a stop still waiting untold, with nothing else to wake it while the pump
+    /// is out of reach: `overdueToldAhead` before its OS-held notice's time. Nil when none waits untold, and while
+    /// its write is out (its answer brings the next update). An update at or after this time tells the stop or
+    /// clears its time, so it never comes back for a time that has passed.
+    public var overdueCheckAt: Date? {
+        ControlIQSwitch.allCases.compactMap { activity -> Date? in
+            let t = track(activity)
+            guard t.wish == false, !t.sending, t.overdueTold == nil, let due = t.stopOverdueAt else { return nil }
+            return due.addingTimeInterval(-Self.overdueToldAhead)
+        }.min()
+    }
 
-    /// When `activity`'s stop, still waiting, falls overdue; nil when none waits untold. The app has the OS hold a
-    /// notice for then, since iOS may have suspended it by then.
-    public func stopFallsOverdueAt(_ activity: ControlIQSwitch) -> Date? {
+    /// The notice to hold for `activity`'s stop while it waits after its Focus ended; nil with none.
+    public func overdueNotice(_ activity: ControlIQSwitch) -> OverdueNotice? {
         let t = track(activity)
-        return t.wish == false ? t.stopOverdueAt : nil
+        guard t.wish == false, let due = t.stopOverdueAt else { return nil }
+        if case .byApp(let why)? = t.overdueTold { return .told(why) }
+        return .scheduled(due)
     }
 
     /// What to tell when iOS gives no answer on which Focus is on: each start still waiting for it, and each
@@ -363,8 +397,8 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         guard asked != t.asked else { return }
         modify(activity) {
             $0.asked = asked
-            // Kept even with no stop wished yet: a start that shows on only later is stopped for this ending.
-            $0.stopOverdueAt = asked ? nil : now.addingTimeInterval(Self.stopNoticeAfter)
+            $0.stopOverdueAt = nil
+            $0.overdueTold = nil
         }
         if asked {
             // On a pump managed elsewhere, nothing is wished; the Focus is still followed, so a pump offered later
@@ -389,6 +423,9 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
                 $0.sends = 0
                 $0.awaitingRead = false
                 $0.toldWaiting = false
+                // Only an ending gives a stop its time: one wished again later, with no new edge, would be
+                // overdue at once, with a time that is no longer true.
+                $0.stopOverdueAt = now.addingTimeInterval(Self.stopNoticeAfter)
             } else {
                 $0.wish = nil
             }
@@ -400,19 +437,32 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         _ conditions: Conditions, now: Date, into reports: [Report], mayWrite: Bool = true
     ) -> Step {
         var step = settleAndPick(conditions, now: now, into: reports, mayWrite: mayWrite)
+        // A stop settled or dropped is no longer overdue, and its notice goes.
+        for activity in ControlIQSwitch.allCases where track(activity).wish != false {
+            modify(activity) {
+                $0.stopOverdueAt = nil
+                $0.overdueTold = nil
+            }
+        }
         tellOverdueStops(waiting: conditions.waiting, now: now, into: &step.reports)
         return step
     }
 
-    /// A stop still not sent, or sent before it fell overdue and still unsettled, `stopNoticeAfter` after its
-    /// Focus ended: told once. One going now, or sent since, is told by its answer if it fails.
+    /// A stop still not sent, or sent before its check and still unsettled, `overdueToldAhead` before its OS-held
+    /// notice's time: told once. Before that time by faBolus's own notice, which replaces the OS's still unshown;
+    /// after it in the logbook alone, as the OS's has told the user. One whose write is out waits for its answer;
+    /// one sent since the check is told by its answer if it fails, and its time is cleared.
     private mutating func tellOverdueStops(waiting: Waiting?, now: Date, into reports: inout [Report]) {
         for activity in ControlIQSwitch.allCases {
             let t = track(activity)
-            guard t.wish == false, !t.sending, let due = t.stopOverdueAt, now >= due,
-                t.sentAt.map({ $0 < due }) ?? true
-            else { continue }
-            modify(activity) { $0.stopOverdueAt = nil }
+            guard t.wish == false, !t.sending, t.overdueTold == nil, let due = t.stopOverdueAt else { continue }
+            let check = due.addingTimeInterval(-Self.overdueToldAhead)
+            guard now >= check else { continue }
+            if let sentAt = t.sentAt, sentAt >= check {
+                modify(activity) { $0.stopOverdueAt = nil }
+                continue
+            }
+            modify(activity) { $0.overdueTold = now < due ? .byApp(waiting) : .byOS }
             reports.append(Report(activity, on: false, kind: .stopOverdue(waiting)))
         }
     }

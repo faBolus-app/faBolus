@@ -306,19 +306,46 @@ import Testing
 
     private var away: P.Conditions { ready(.sleep, readAt: 2, waiting: .notConnected) }
 
-    /// A stop still waiting `stopNoticeAfter` after its Focus ended is told once, as a failure, and still goes once
-    /// the pump can take it.
-    @Test func aStopStillWaitingLongAfterTheFocusIsTold() {
+    /// When the app looks again for a stop left waiting: `overdueToldAhead` before the OS-held notice's time.
+    private var check: TimeInterval { 3 + P.stopNoticeAfter - P.overdueToldAhead }
+
+    /// A stop still waiting `stopNoticeAfter` after its Focus ended is told once, as a failure, by the app shortly
+    /// before the OS-held notice's time, its own notice taking that one's place until the stop settles; the stop
+    /// still goes once the pump can take it.
+    @Test func aStopStillWaitingLongAfterTheFocusIsTold() throws {
         var p = stopWaiting()
-        #expect(p.stopOverdueAt == at(3 + P.stopNoticeAfter))
-        #expect(p.update(asks: none, conditions: away, now: at(2 + P.stopNoticeAfter)) == P.Step())
-        let late = p.update(asks: none, conditions: away, now: at(3 + P.stopNoticeAfter))
+        #expect(p.overdueCheckAt == at(check))
+        #expect(p.overdueNotice(.sleep) == .scheduled(at(3 + P.stopNoticeAfter)))
+        #expect(p.update(asks: none, conditions: away, now: at(check - 1)) == P.Step())
+        let late = p.update(asks: none, conditions: away, now: at(check))
         #expect(kinds(late) == [.stopOverdue(.notConnected)])
         #expect(late.send == nil && late.reports[0].isFailure && !late.reports[0].on)
-        #expect(p.stopOverdueAt == nil)
+        #expect(p.overdueCheckAt == nil)
+        #expect(p.overdueNotice(.sleep) == .told(.notConnected))
+        #expect(try JSONDecoder().decode(P.self, from: JSONEncoder().encode(p)) == p)
         #expect(p.update(asks: none, conditions: away, now: at(4000)) == P.Step())
         let back = p.update(asks: none, conditions: ready(.sleep, readAt: 3990), now: at(4001))
         #expect(back.send == P.Send(.sleep, on: false))
+        #expect(p.overdueNotice(.sleep) == .told(.notConnected))
+        let stopped = answer(&p, .init(.sleep, on: false), .accepted, .normal, now: 4002)
+        #expect(kinds(stopped) == [.stopped])
+        #expect(p.overdueNotice(.sleep) == nil)
+    }
+
+    /// Looked at only once the OS-held notice's time has passed, a stop still waiting is told for the logbook
+    /// alone: the OS's notice has told the user, and stays the one held until the stop no longer waits.
+    @Test func aStopFoundOverdueAfterTheOSNoticeKeepsThatNotice() {
+        var p = stopWaiting()
+        let due = at(3 + P.stopNoticeAfter)
+        let late = p.update(asks: none, conditions: away, now: due.addingTimeInterval(600))
+        #expect(kinds(late) == [.stopOverdue(.notConnected)])
+        #expect(p.overdueNotice(.sleep) == .scheduled(due))
+        #expect(p.overdueCheckAt == nil)
+        #expect(p.update(asks: none, conditions: away, now: at(5000)) == P.Step())
+        let back = p.update(asks: none, conditions: ready(.sleep, readAt: 5000), now: at(5001))
+        #expect(back.send == P.Send(.sleep, on: false))
+        _ = answer(&p, .init(.sleep, on: false), .accepted, .normal, now: 5002)
+        #expect(p.overdueNotice(.sleep) == nil)
     }
 
     /// A stop that goes within `stopNoticeAfter` says nothing more, nor does one a sleep schedule's night takes over.
@@ -328,45 +355,82 @@ import Testing
         #expect(goes.send == P.Send(.sleep, on: false))
         let stopped = answer(&p, .init(.sleep, on: false), .accepted, .normal, now: 102)
         #expect(kinds(stopped) == [.stopped])
-        #expect(p.stopOverdueAt == nil)
+        #expect(p.overdueCheckAt == nil && p.overdueNotice(.sleep) == nil)
         #expect(p.update(asks: none, conditions: ready(readAt: 2000), now: at(2001)) == P.Step())
 
         var q = stopWaiting()
         let night = q.update(
             asks: none, conditions: ready(.sleep, readAt: 2, waiting: .notConnected, scheduleRuns: true), now: at(4))
         #expect(kinds(night) == [.leftForSchedule])
-        #expect(q.stopOverdueAt == nil)
+        #expect(q.overdueCheckAt == nil && q.overdueNotice(.sleep) == nil)
         #expect(q.update(asks: none, conditions: away, now: at(3 + P.stopNoticeAfter)) == P.Step())
     }
 
-    /// A stop going as it falls due isn't told; held back by the session after all, it waits again and is.
+    /// A stop going as its check falls due isn't told, nor looked at again while its write is out; held back by
+    /// the session after all, it waits again and is.
     @Test func aStopGoingAsItFallsDueIsntTold() {
         var p = stopWaiting()
-        let goes = p.update(asks: none, conditions: ready(.sleep, readAt: 900), now: at(3 + P.stopNoticeAfter))
+        let goes = p.update(asks: none, conditions: ready(.sleep, readAt: check - 3), now: at(check))
         #expect(goes.send == P.Send(.sleep, on: false) && goes.reports.isEmpty)
-        let held = p.sent(
-            .init(.sleep, on: false), change: change(.notSent, nil), conditions: away, now: at(4 + P.stopNoticeAfter))
+        #expect(p.overdueCheckAt == nil)
+        let held = p.sent(.init(.sleep, on: false), change: change(.notSent, nil), conditions: away, now: at(check + 1))
         #expect(kinds(held) == [.stopOverdue(.notConnected)])
+        #expect(p.overdueNotice(.sleep) == .told(.notConnected))
     }
 
-    /// The time the app has the OS hold a notice for: each activity's own, only while its stop waits untold.
-    @Test func eachWaitingStopHasItsOwnOverdueTime() {
+    /// A stop whose write is out at its check, then answered with nothing sure as the pump drops, is told only by
+    /// its answer: nothing is left to look again for, then or later, and the OS-held notice goes.
+    @Test func aStopOutAtItsCheckLeavesNothingToLookAgainFor() {
         var p = stopWaiting()
-        #expect(p.stopFallsOverdueAt(.sleep) == at(3 + P.stopNoticeAfter))
-        #expect(p.stopFallsOverdueAt(.exercise) == nil)
+        let goes = p.update(asks: none, conditions: ready(.sleep, readAt: check - 3), now: at(check - 2))
+        #expect(goes.send == P.Send(.sleep, on: false))
+        #expect(p.update(asks: none, conditions: away, now: at(check)) == P.Step())
+        #expect(p.overdueCheckAt == nil)
+        let answered = p.sent(
+            .init(.sleep, on: false), change: change(.unconfirmed, nil), conditions: away, now: at(check + 3))
+        #expect(answered == P.Step())
+        #expect(p.pending(.sleep) == false)
+        #expect(p.overdueCheckAt == nil && p.overdueNotice(.sleep) == nil)
+        #expect(p.update(asks: none, conditions: away, now: at(check + 3600)) == P.Step())
+        #expect(p.overdueCheckAt == nil)
+    }
+
+    /// The notice held for each activity's stop: its own, only while that stop waits.
+    @Test func eachWaitingStopHasItsOwnOverdueNotice() {
+        var p = stopWaiting()
+        #expect(p.overdueNotice(.sleep) == .scheduled(at(3 + P.stopNoticeAfter)))
+        #expect(p.overdueNotice(.exercise) == nil)
         // The Focus back on wants no stop.
         var back = p
         _ = back.update(asks: sleepOn, conditions: away, now: at(10))
-        #expect(back.stopFallsOverdueAt(.sleep) == nil)
+        #expect(back.overdueNotice(.sleep) == nil && back.overdueCheckAt == nil)
         // Sleep found ended: nothing to stop.
         var ended = p
         let found = ended.update(asks: none, conditions: ready(readAt: 20), now: at(21))
         #expect(kinds(found) == [.alreadyOff])
-        #expect(ended.stopFallsOverdueAt(.sleep) == nil)
-        #expect(p.forgettingThePump().stopFallsOverdueAt(.sleep) == nil)
-        // Told by the app: its own notice takes the scheduled one's place.
-        _ = p.update(asks: none, conditions: away, now: at(3 + P.stopNoticeAfter))
-        #expect(p.stopFallsOverdueAt(.sleep) == nil)
+        #expect(ended.overdueNotice(.sleep) == nil)
+        #expect(p.forgettingThePump().overdueNotice(.sleep) == nil)
+        // Told by the app before the OS's time: its own notice takes the OS-held one's place.
+        _ = p.update(asks: none, conditions: away, now: at(check))
+        #expect(p.overdueNotice(.sleep) == .told(.notConnected))
+    }
+
+    /// A stop wished again with no new Focus edge (a start given up, its stop refused, then a read showing it on
+    /// long after) has no overdue time: one from the old ending would be overdue at once, with a wrong time.
+    @Test func aStopWishedAgainLaterHasNoOldOverdueTime() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = answer(&p, .init(.sleep, on: true), .accepted, nil, now: 2)
+        let off = p.update(asks: none, conditions: ready(), now: at(3))
+        #expect(off.send == P.Send(.sleep, on: false))
+        let refused = answer(&p, .init(.sleep, on: false), .refused, nil, now: 4)
+        #expect(kinds(refused) == [.refused])
+        #expect(p.pending(.sleep) == nil && p.overdueNotice(.sleep) == nil)
+        let later = p.update(asks: none, conditions: ready(.sleep, readAt: 1000, waiting: .notConnected), now: at(1001))
+        #expect(kinds(later) == [.waiting(.notConnected)])
+        #expect(p.pending(.sleep) == false)
+        #expect(p.overdueNotice(.sleep) == nil && p.overdueCheckAt == nil)
+        #expect(p.update(asks: none, conditions: away, now: at(5000)) == P.Step())
     }
 
     /// Exercise started by hand runs: a Sleep Focus doesn't end it, sends nothing and says why.

@@ -89,7 +89,8 @@ extension AppModel {
             }
         }
         for report in step.reports { tell(report) }
-        // After the reports, in the same order to the alerts: an overdue notice told now replaces its scheduled one.
+        // After the reports, in the same order to the alerts: a stop given up has its notice posted before the
+        // overdue one is withdrawn.
         holdOverdueStopNotices()
         scheduleOverdueStopCheck()
         if step.needsFocusRead { askForTheFocus() }
@@ -108,10 +109,10 @@ extension AppModel {
         }
     }
 
-    /// Looks again when a waiting stop falls overdue, on the app's clock: with the pump out of reach, no pump event
-    /// may come to tell the user.
+    /// Looks again when a waiting stop's check falls due, on the app's clock: with the pump out of reach, no pump
+    /// event may come to tell the user.
     private func scheduleOverdueStopCheck() {
-        let due = controlIQFocusPlanner.stopOverdueAt
+        let due = controlIQFocusPlanner.overdueCheckAt
         guard due != controlIQFocusOverdueCheckAt else { return }
         controlIQFocusOverdueCheck?.cancel()
         controlIQFocusOverdueCheck = nil
@@ -122,28 +123,39 @@ extension AppModel {
         controlIQFocusOverdueCheck = Task { [weak self] in
             await wait(seconds)
             guard !Task.isCancelled, let self else { return }
-            // Cleared first, so a check that ran a moment early is scheduled again.
-            self.controlIQFocusOverdueCheckAt = nil
+            // Cleared only for a check that ran a moment early, so it is scheduled again; never for a time that
+            // has passed, which would wake at once, over and over, if that check settled nothing.
+            if self.now < due { self.controlIQFocusOverdueCheckAt = nil }
             self.controlIQFocusChanged()
         }
     }
 
-    /// Has the OS hold a notice for each stop still waiting, for when it falls overdue: iOS may have faBolus
-    /// suspended by then, and the check above with it. Withdrawn once the stop is no longer waiting untold.
+    /// Has the alerts hold a notice for each stop still waiting after its Focus ended, withdrawn once it no longer
+    /// waits: first one the OS shows at its time, as iOS may have faBolus suspended then, and the check above
+    /// with it; then faBolus's own, once told, which replaces it before that time.
     private func holdOverdueStopNotices() {
         let notices = ControlIQSwitch.allCases.compactMap { activity -> ScheduledNotice? in
-            guard let due = controlIQFocusPlanner.stopFallsOverdueAt(activity) else { return nil }
-            return ScheduledNotice(
-                identifier: Self.overdueStopIdentifier(activity),
-                title: ControlIQFocusCopy.scheduledStopTitle(activity),
-                body: ControlIQFocusCopy.scheduledStopBody(activity), fireDate: due)
+            let identifier = Self.overdueStopIdentifier(activity)
+            switch controlIQFocusPlanner.overdueNotice(activity) {
+            case nil:
+                return nil
+            case .scheduled(let due)?:
+                return ScheduledNotice(
+                    identifier: identifier, title: ControlIQFocusCopy.scheduledStopTitle(activity),
+                    body: ControlIQFocusCopy.scheduledStopBody(activity), fireDate: due)
+            case .told(let why)?:
+                let report = ControlIQFocusPlanner.Report(activity, on: false, kind: .stopOverdue(why))
+                return ScheduledNotice(
+                    identifier: identifier, title: ControlIQFocusCopy.title(report),
+                    body: ControlIQFocusCopy.body(report), fireDate: nil)
+            }
         }
         guard notices != controlIQFocusHeldNotices else { return }
         controlIQFocusHeldNotices = notices
         toAlerts.send { [alerts] in await alerts.controlIQFocusScheduledChanged(notices) }
     }
 
-    /// The overdue notice's identifier, the scheduled one's and the app's own alike, so the app's replaces it.
+    /// The overdue notice's identifier, the OS-held one's and the app's own alike, so the app's replaces it.
     static func overdueStopIdentifier(_ activity: ControlIQSwitch) -> String {
         "controlIQFocus-\(activity.rawValue)-overdue"
     }
@@ -175,18 +187,17 @@ extension AppModel {
     }
 
     /// A logbook entry, and for a failure a notice too, replacing the last one for the same activity. What went
-    /// as asked posts nothing: the Actions tab and the logbook show it.
+    /// as asked posts nothing: the Actions tab and the logbook show it. An overdue stop's notice is held with the
+    /// stop instead (`holdOverdueStopNotices`), so it goes once the stop no longer waits.
     private func tell(_ report: ControlIQFocusPlanner.Report) {
         let title = ControlIQFocusCopy.title(report)
         let body = ControlIQFocusCopy.body(report)
         let at = now
-        if report.isFailure {
-            let identifier: String
-            switch report.kind {
-            case .bothAsked: identifier = "controlIQFocus-both"
-            case .stopOverdue: identifier = Self.overdueStopIdentifier(report.activity)
-            default: identifier = "controlIQFocus-\(report.activity.rawValue)"
-            }
+        var heldWithTheStop = false
+        if case .stopOverdue = report.kind { heldWithTheStop = true }
+        if report.isFailure, !heldWithTheStop {
+            let identifier =
+                report.kind == .bothAsked ? "controlIQFocus-both" : "controlIQFocus-\(report.activity.rawValue)"
             toAlerts.send { [alerts] in
                 await alerts.controlIQFocusNotice(identifier: identifier, title: title, body: body)
             }
