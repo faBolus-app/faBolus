@@ -6,7 +6,8 @@ import faBolusCore
 // and iOS automations (a time, a place, an Apple Watch workout starting and ending) can run them. They are
 // faBolus's first Shortcuts actions that write to the pump. Each goes through the Actions switch's checks, the
 // access policy as a tap on this phone does (the read-only switch stops it) and the pump session's signed write,
-// sends once or not at all, and posts a notice saying what happened (`AppModel.runControlIQShortcut`). None
+// sends once or not at all, says what happened and puts it in the logbook, with a notice only when it failed
+// (`AppModel.runControlIQShortcut`). None
 // reaches the bolus path. A pump with its own screen gets an answer and nothing sent.
 
 enum ControlIQActivityAppEnum: String, AppEnum {
@@ -47,7 +48,7 @@ struct StartControlIQActivityIntent: AppIntent {
             """
             Starts Control-IQ Exercise or Sleep on a pump with no screen of its own, as the switch in faBolus's \
             Actions tab does, and only when that switch could be used. Nothing is kept to send later. Gives True \
-            when the pump then reports the activity on, and posts a notice saying what happened.
+            when the pump then reports the activity on; a run that didn't start it posts a notice.
             """)
     }
 
@@ -77,8 +78,8 @@ struct StopControlIQActivityIntent: AppIntent {
         IntentDescription(
             """
             Stops Control-IQ Exercise or Sleep on a pump with no screen of its own, as the switch in faBolus's \
-            Actions tab does, whoever started it. Gives True when the pump then reports it off, and posts a \
-            notice saying what happened.
+            Actions tab does, whoever started it. Gives True when the pump then reports it off; a run that \
+            didn't stop it posts a notice.
             """)
     }
 

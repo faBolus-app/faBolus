@@ -8,7 +8,8 @@ import faBolusCore
 @testable import PhoneApp
 
 /// Exercise and Sleep from a Shortcuts action, through the app: the Actions switch's path and policy, one write or
-/// none, words from the pump's next read, and a notice and a logbook entry for every run. A t:slim gets nothing.
+/// none, words from the pump's next read, a logbook entry for every run and a notice only for a failed one. A t:slim
+/// gets nothing.
 @MainActor
 @Suite struct MobiControlIQShortcutAppTests {
     func connected(
@@ -29,6 +30,10 @@ import faBolusCore
         await phone.notifications.added.filter { $0.category == .controlIQFocus }.map(\.title)
     }
 
+    func logged(_ title: String, _ model: AppModel) -> Bool {
+        model.logbook.contains { $0.title == title && $0.detail.hasPrefix("From a Shortcut") }
+    }
+
     func run(_ activity: ControlIQSwitch, on: Bool, _ phone: Phone, _ model: AppModel) async
         -> ControlIQActivityResult
     {
@@ -43,29 +48,26 @@ import faBolusCore
         var result = await run(.exercise, on: true, phone, model)
         #expect(result == ControlIQActivityResult(succeeded: true, message: "Exercise started."))
         #expect(phone.mock.pump.modesSet == [3])
-        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Exercise on" })
-        #expect(
-            await phone.until(model) {
-                model.logbook.contains {
-                    $0.title == "Control-IQ Exercise on" && $0.detail.hasPrefix("From a Shortcut")
-                }
-            })
+        #expect(await phone.until(model) { logged("Control-IQ Exercise on", model) })
 
         result = await run(.exercise, on: false, phone, model)
         #expect(result == ControlIQActivityResult(succeeded: true, message: "Exercise stopped."))
         #expect(phone.mock.pump.modesSet == [3, 4])
-        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Exercise off" })
+        #expect(await phone.until(model) { logged("Control-IQ Exercise off", model) })
+        // What went as asked posts no notice: the logbook and the spoken answer say it.
+        #expect(await notices(phone).isEmpty)
         await model.shutdown()
     }
 
-    /// Sleep already on, by the pump's report: nothing is sent, and the run still says so.
+    /// Sleep already on, by the pump's report: nothing is sent, and the run says so in the logbook, with no notice.
     @Test func anActivityAlreadyOnIsNotSentAgain() async {
         let (phone, model) = await connected(.mobi()) { $0.controlIQUserMode = 1 }
         _ = await phone.until(model) { model.controlIQSwitchIsOn(.sleep) }
         let result = await run(.sleep, on: true, phone, model)
         #expect(result.succeeded)
         #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
-        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Sleep already on" })
+        #expect(await phone.until(model) { logged("Control-IQ Sleep already on", model) })
+        #expect(await notices(phone).isEmpty)
         await model.shutdown()
     }
 

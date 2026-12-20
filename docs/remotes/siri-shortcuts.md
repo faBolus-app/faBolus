@@ -55,9 +55,9 @@ automation (a time of day, arriving somewhere, an Apple Watch workout starting a
 - Each sends only when the Actions switch could be used: the pump connected, Control-IQ on, a CGM session
   running, no malfunction, and the phone not read-only. It sends once, or not at all, and keeps nothing to
   send later.
-- It gives True when the pump then reports the activity as asked, and posts a notice saying what happened,
-  which also goes in the logbook. Turn the notice off under Notifications, **Control-IQ from a Focus or
-  Shortcut**.
+- It gives True when the pump then reports the activity as asked, says what happened, and puts it in the
+  logbook. Only a run that didn't do what it asked posts a notice; turn that off under Notifications,
+  **Control-IQ Focus and Shortcut problems**.
 - Both run on a locked iPhone, so a workout automation works with the phone in a pocket. Neither has a Siri
   phrase: only a shortcut or automation you made runs them.
 - What a Shortcut starts is yours, as a tap is: a Focus ending later doesn't stop it. Whatever acts last (a

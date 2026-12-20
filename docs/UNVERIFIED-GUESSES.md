@@ -1208,8 +1208,8 @@ more.
   only after it, isn't checked. Neither action has a Siri phrase.
 - **A Focus, a schedule and a Shortcut together:** a Shortcut's start is the user's own, as a tap is: a Focus
   ending later doesn't stop it. A Shortcut's stop ends what a Focus started, and the Focus doesn't start it again.
-  Whichever acts last is what the pump runs, and each posts its notice under the same identifier per activity, so
-  the notice showing is the last one. A Shortcut run while a Focus's write is out goes through the session's queue
+  Whichever acts last is what the pump runs, and each is in the logbook; a failure's notice shares one identifier
+  per activity with a Focus's, so the notice showing is the last failure. A Shortcut run while a Focus's write is out goes through the session's queue
   behind it; the order the pump applies them in isn't checked.
 - **Waiting for the pump:** a run that launched faBolus waits up to 20 seconds for the pump's first reads, and one
   while the link is reconnecting waits as long; a pump out of reach is not waited for. Whether 20 seconds is long
@@ -1217,9 +1217,9 @@ more.
 - **Where:** `ControlIQShortcut.swift` in faBolusCore; `AppModel+ControlIQShortcut.swift` in PhoneApp;
   `ControlIQShortcutIntents.swift` and `ShortcutsGuideView` in the app target; the alerts' `controlIQFocus` notice
   and `PumpSession.logFocusActivity`, shared with section 74.
-- **Risk:** a Sleep or Exercise started by an automation the user made: every run is a notice and a logbook entry,
-  the actions need an unlocked iPhone, and the user can stop it in the Actions tab. An automation that doesn't run
-  leaves the activity as it was, and the notice is missing rather than wrong.
+- **Risk:** a Sleep or Exercise started by an automation the user made: every run is a logbook entry and a spoken
+  answer, a failed one a notice too, and the user can stop it in the Actions tab. An automation that doesn't run
+  leaves the activity as it was, and the logbook entry is missing rather than wrong.
 - **Verify:** Mobi bench: Start and Stop from the Shortcuts app; an Apple Watch workout automation with the iPhone
   unlocked and locked; a Shortcut start while a Focus has Sleep on, and the Focus ending after; a run that launches
   faBolus from not running.

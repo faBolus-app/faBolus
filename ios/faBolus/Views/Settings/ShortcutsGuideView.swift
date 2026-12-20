@@ -13,7 +13,7 @@ struct ShortcutsGuideView: View {
                 Text("faBolus's actions")
             } footer: {
                 Text(
-                    "Each does what the switch in the Actions tab does, once, and only when that switch could be used: the pump connected, Control-IQ on, a CGM session running, and this phone not read-only. Nothing is kept to send later. Each run posts a notice saying what the pump reports. They run on a locked iPhone too."
+                    "Each does what the switch in the Actions tab does, once, and only when that switch could be used: the pump connected, Control-IQ on, a CGM session running, and this phone not read-only. Nothing is kept to send later. Each run says what the pump reports and goes in the logbook; one that fails posts a notice too. They run on a locked iPhone too."
                 )
             }
             Section {

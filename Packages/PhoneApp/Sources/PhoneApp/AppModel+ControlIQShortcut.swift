@@ -17,8 +17,9 @@ extension AppModel {
     }
 
     /// Starts or stops Exercise or Sleep for a Shortcuts action: the Actions switch's checks, its policy and its
-    /// write, once, or nothing. What it says comes from the pump's read straight after the write, and every run
-    /// on a pump that offers the activities is a notice and a logbook entry, since an automation runs unseen.
+    /// write, once, or nothing. What it says comes from the pump's read straight after the write. Every run on a
+    /// pump that offers the activities is a logbook entry, since an automation runs unseen, and a notice too when
+    /// it failed.
     public func runControlIQShortcut(_ activity: ControlIQSwitch, on: Bool) async -> ControlIQActivityResult {
         guard offersControlIQActivities else {
             return ControlIQActivityResult(succeeded: false, message: ControlIQShortcutCopy.notOffered)
@@ -43,7 +44,8 @@ extension AppModel {
         tellControlIQActivity(
             identifier: "controlIQFocus-\(activity.rawValue)",
             title: ControlIQShortcutCopy.title(activity, on: on, outcome: outcome),
-            body: ControlIQShortcutCopy.body(activity, on: on, outcome: outcome, before: before), notice: true)
+            body: ControlIQShortcutCopy.body(activity, on: on, outcome: outcome, before: before),
+            notice: outcome.isFailure)
         return ControlIQActivityResult(
             succeeded: outcome.succeeded,
             message: ControlIQShortcutCopy.message(activity, on: on, outcome: outcome, before: before))

@@ -46,6 +46,16 @@ import Testing
         #expect(ControlIQShortcut.Outcome.already.succeeded)
     }
 
+    /// Only a run that didn't do what it asked posts a notice; done and already go to the logbook alone.
+    @Test func onlyAFailureIsANotice() {
+        #expect(!ControlIQShortcut.outcome(.sleep, on: true, change: change(.accepted, .sleep)).isFailure)
+        #expect(!ControlIQShortcut.Outcome.already.isFailure)
+        #expect(ControlIQShortcut.Outcome.notSent(.automationOff).isFailure)
+        #expect(ControlIQShortcut.Outcome.notSent(.notConnected).isFailure)
+        #expect(ControlIQShortcut.outcome(.sleep, on: true, change: change(.refused, nil)).isFailure)
+        #expect(ControlIQShortcut.outcome(.sleep, on: true, change: change(.unconfirmed, .sleep)).isFailure)
+    }
+
     @Test func theWords() {
         let done = ControlIQShortcut.outcome(.exercise, on: true, change: change(.accepted, .exercise))
         #expect(ControlIQShortcutCopy.title(.exercise, on: true, outcome: done) == "Control-IQ Exercise on")
