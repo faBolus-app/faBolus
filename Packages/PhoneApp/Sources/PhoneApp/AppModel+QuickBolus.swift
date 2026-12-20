@@ -40,8 +40,8 @@ extension AppModel {
         return QuickBolus.activeSegment(of: active, at: minute)?.carbRatio != nil
     }
 
-    /// The quick bolus screen opened: the settings are read now, as Tandem's Mobi app reads them on opening.
-    /// Returns whether a whole read came back.
+    /// The pump's settings screen or the quick bolus screen opened: the settings are read now, so the row and the
+    /// screen show what the pump has. Returns whether a whole read came back.
     @discardableResult
     public func refreshQuickBolusSettings() async -> Bool {
         guard offersQuickBolus else { return false }

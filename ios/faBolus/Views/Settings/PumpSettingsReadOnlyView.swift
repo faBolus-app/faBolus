@@ -40,7 +40,7 @@ struct PumpSettingsReadOnlyView: View {
             }
             if let model, model.offersQuickBolus {
                 // The pump button's quick bolus, after Control-IQ and before the limits, as Tandem's Mobi app lists
-                // it. Its screen reads the settings as it opens.
+                // it. The settings are read as this screen opens, and again as their own screen opens.
                 Section {
                     NavigationLink {
                         QuickBolusView(model: model)
@@ -54,6 +54,11 @@ struct PumpSettingsReadOnlyView: View {
             sections
         }
         .navigationTitle("Pump settings")
+        // One small read, so the quick bolus row says what the pump has at once rather than nothing until its own
+        // screen has been opened.
+        .task {
+            if let model, model.offersQuickBolus { await model.refreshQuickBolusSettings() }
+        }
     }
 
     /// On or off as the pump last reported Control-IQ's settings.
