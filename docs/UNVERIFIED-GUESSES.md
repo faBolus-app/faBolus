@@ -1260,8 +1260,20 @@ more.
   unique. These are Tandem's app's limits; whether the pump enforces the same isn't known. faBolus converts typed
   values on their digits, so 0.251 U/hr is sent as 251 mU/hr, where Tandem's app sends 250.
 - **During a bolus:** no profile write goes while a bolus is followed or being prepared, nor beside another
-  profile write, as for a temp rate: activating a profile or changing the active one's basal changes delivery
-  at once. Tandem's app has no such check on record; the pump may refuse such a write itself.
+  profile write or a temp rate write, as for a temp rate: activating a profile or changing the active one's basal
+  changes delivery at once. It is checked again after the clock read and when its turn comes. The other way
+  round, no bolus starts and no temp rate is sent while a profile write is out, and a dose's inputs are read
+  only once a queued write has ended, so no dose is composed from the profile of before a write and delivered
+  under the one after. Tandem's app has no such checks on record; the pump may refuse such a write itself.
+- **Checked against a fresh read:** a write goes only against a whole read of every slot on this connection since
+  the last profile write and notice (read first when there is none), with the profile it names in the slot it
+  names. Tandem's app writes against the list its screens last read. When the read after a write the pump took
+  doesn't come in whole, the list is dropped until it is read again, and the calculator side's active profile is
+  taken from that read, or dropped and read again at once. Control-IQ's rules and the basal limit are checked
+  only against a recent read of each; without one, faBolus sends nothing they govern.
+- **TandemKit's limits:** TandemKit builds no CreateIDP or SetIDPSegment with a basal over 15000 mU/hr (15 U/hr),
+  nor a value past its field. faBolus's own ranges refuse those first; a request TandemKit won't build is sent
+  nowhere and the user is told nothing was sent.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+Profiles.swift`; `PersonalProfiles.swift` in
   faBolusCore; `AppModel+Profiles.swift`; the views in `ios/faBolus/Views/Settings/Profiles`.
 - **Risk:** a refusal or op-77 shows as not saved, and the read after it shows what the pump has. An unanswered
