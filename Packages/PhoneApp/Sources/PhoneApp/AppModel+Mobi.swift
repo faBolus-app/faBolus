@@ -211,7 +211,7 @@ extension AppModel {
 
     /// Runs one Dexcom write and says how it went: done, refused, or not known yet when the pump's answer didn't
     /// come, which keeps the buttons off until the sensor status has been read again.
-    private func dexcomWrite(
+    func dexcomWrite(
         done: String, refused: (title: String?, message: String), _ write: () async -> PumpWriteOutcome
     ) async -> DexcomResult {
         guard mayManageCGM, !dexcomWriteUnderWay else { return notSentResult() }

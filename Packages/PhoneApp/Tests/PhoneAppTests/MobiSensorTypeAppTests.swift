@@ -6,7 +6,7 @@ import faBolusCore
 
 @testable import PhoneApp
 
-/// A Mobi's sensor type and pairing its running G7 again, through the app: offered while no session runs, sent
+/// A Mobi's sensor type and Rejoin G7, through the app: offered while no session runs, sent
 /// through the policy, worded in faBolus's words with where the screen goes next. A t:slim is offered neither.
 @MainActor
 @Suite struct MobiSensorTypeAppTests {
@@ -138,24 +138,50 @@ import faBolusCore
         #expect(phone.mock.pump.arrivals(of: SetSensorTypeRequest.self).isEmpty)
     }
 
-    /// A running G7 is paired again from its own entry with the G7 pairing write.
-    @Test func aRunningG7IsPairedAgain() async {
-        let (phone, model) = await connected(.mobi()) { $0.cgmSensorType = 3 }
-        #expect(model.canRejoinG7)
+    /// A stopped G7 whose code the pump holds is paired again with that code, never a typed one, as Tandem's Mobi
+    /// app's Rejoin G7 sends it.
+    @Test func aStoppedG7WithAStoredCodeIsPairedAgain() async {
+        let (phone, model) = await connected(.mobi()) {
+            $0.cgmSensorType = 3
+            $0.cgmSessionState = 0
+            $0.storedG7PairingCode = "1234"
+        }
+        #expect(!model.canRejoinG7)
+        await phone.driving(model) { await model.refreshStoredG7PairingCode() }
+        #expect(model.pumpStoredG7PairingCode == "1234" && model.canRejoinG7)
         var result: DexcomResult?
-        await phone.driving(model) { result = await model.rejoinG7(code: "1234", verify: "1234") }
+        await phone.driving(model) { result = await model.rejoinG7() }
         #expect(result?.message == DexcomCopy.g7Paired)
         #expect(phone.mock.pump.g7PairingCodes == [1234])
     }
 
-    /// Not for a G6, nor a G7 with no session running (its pairing is in the sensor's controls then).
-    @Test func rejoiningNeedsARunningG7() async {
+    /// No code held, or a read that fails, offers no Rejoin.
+    @Test func noStoredCodeOffersNoRejoin() async {
         let (phone, model) = await connected(.mobi()) {
             $0.cgmSensorType = 3
             $0.cgmSessionState = 0
+            $0.answers[MessageKey(GetG6TransmitterHardwareInfoRequest.self)] = .error(code: 6, drops: false)
+            $0.storedG7PairingCode = "1234"
         }
+        await phone.driving(model) { await model.refreshStoredG7PairingCode() }
+        #expect(model.pumpStoredG7PairingCode == nil && !model.canRejoinG7)
+        phone.mock.pump.answers = [:]
+        phone.mock.pump.storedG7PairingCode = nil
+        await phone.driving(model) { _ = await model.rejoinG7() }
+        #expect(phone.mock.pump.arrivals(of: SetDexcomG7PairingCodeRequest.self).isEmpty)
+    }
+
+    /// Never while a G7 session runs, nor for a G6: the code isn't even read then.
+    @Test func noRejoinWhileASessionRunsOrForAG6() async {
+        let (phone, model) = await connected(.mobi()) {
+            $0.cgmSensorType = 3
+            $0.storedG7PairingCode = "1234"
+        }
+        #expect(model.pumpCGMSessionRunning)
+        await phone.driving(model) { await model.refreshStoredG7PairingCode() }
         #expect(!model.canRejoinG7)
-        await phone.driving(model) { _ = await model.rejoinG7(code: "1234", verify: "1234") }
+        await phone.driving(model) { _ = await model.rejoinG7() }
+        #expect(phone.mock.pump.arrivals(of: GetG6TransmitterHardwareInfoRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: SetDexcomG7PairingCodeRequest.self).isEmpty)
     }
 
@@ -165,8 +191,10 @@ import faBolusCore
         await phone.driving(model) { await model.refreshPumpSensorOptions() }
         #expect(model.cgmSensorChoices.isEmpty)
         await phone.driving(model) { _ = await model.setCGMSensorType(.g6) }
-        await phone.driving(model) { _ = await model.rejoinG7(code: "1234", verify: "1234") }
+        await phone.driving(model) { await model.refreshStoredG7PairingCode() }
+        await phone.driving(model) { _ = await model.rejoinG7() }
         #expect(phone.mock.pump.arrivals(of: SetSensorTypeRequest.self).isEmpty)
+        #expect(phone.mock.pump.arrivals(of: GetG6TransmitterHardwareInfoRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: SetDexcomG7PairingCodeRequest.self).isEmpty)
     }
 }

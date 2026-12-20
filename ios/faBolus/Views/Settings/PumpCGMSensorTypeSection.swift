@@ -2,13 +2,20 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The pump's sensor type and pairing a running G7 again, on a pump whose Dexcom sensor is managed from the phone,
-/// following Tandem's Mobi app: Change Sensor Type opens a screen with a card per sensor while no session runs,
-/// and a running G7 has its own entry for its pairing code. A t:slim never shows it.
+/// The pump's sensor type and Rejoin G7, on a pump whose Dexcom sensor is managed from the phone, following
+/// Tandem's Mobi app: Change Sensor Type opens a screen with a card per sensor while no session runs, and with no
+/// session running a G7 whose pairing code the pump still holds can be paired again with that code. A t:slim never
+/// shows it.
 struct PumpCGMSensorTypeSection: View {
     @Bindable var model: AppModel
     @State private var rejoining = false
     @State private var result: DexcomResult?
+
+    /// What decides whether the pump's stored G7 code is worth reading: it is read again whenever one changes.
+    private var storedCodeReadKey: String {
+        "\(String(describing: model.pumpCGMSensor))|\(String(describing: model.pumpCGMSession))|"
+            + "\(model.pump.link == .connected)"
+    }
 
     var body: some View {
         Section {
@@ -29,14 +36,45 @@ struct PumpCGMSensorTypeSection: View {
         } footer: {
             Text(model.canRejoinG7 ? CGMSensorTypeCopy.rejoinG7Footer : CGMSensorTypeCopy.footer)
         }
+        .task(id: storedCodeReadKey) { await model.refreshStoredG7PairingCode() }
         .sheet(isPresented: $rejoining) {
             NavigationStack {
-                G7CodeForm(title: CGMSensorTypeCopy.rejoinG7) { code, verify in
-                    await model.rejoinG7(code: code, verify: verify)
-                } done: { outcome in
+                RejoinG7View(model: model) { outcome in
                     rejoining = false
                     if let outcome { result = outcome }
                 }
+            }
+        }
+    }
+}
+
+/// Rejoin G7: the pairing code the pump holds, sent back to it on Pair, as Tandem's Mobi app's Rejoin G7 sends it.
+/// The user never types it.
+struct RejoinG7View: View {
+    @Bindable var model: AppModel
+    let done: (DexcomResult?) -> Void
+    @State private var working = false
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent(CGMSensorTypeCopy.storedCode, value: model.pumpStoredG7PairingCode ?? "–")
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(CGMSensorTypeCopy.rejoinExplanation)
+                    if working { Text(DexcomCopy.g7Pairing) }
+                }
+            }
+        }
+        .navigationTitle(CGMSensorTypeCopy.rejoinG7)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(CGMSensorTypeCopy.rejoinSend) {
+                    working = true
+                    Task { done(await model.rejoinG7()) }
+                }
+                .disabled(working || !model.canRejoinG7)
             }
         }
     }

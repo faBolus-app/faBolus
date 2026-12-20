@@ -11,7 +11,7 @@ public struct CGMSensorTypeResult: Sendable, Hashable {
     public let next: CGMSensorTypeNext?
 }
 
-// MARK: - The pump's sensor type, and pairing a running G7 again
+// MARK: - The pump's sensor type, and Rejoin G7
 
 extension AppModel {
     /// The sensor types offered, as Tandem's Mobi app offers a card for each its pump's Dexcom feature bits
@@ -81,17 +81,37 @@ extension AppModel {
         }
     }
 
-    /// A running G7 may be paired again from its own entry, as Tandem's Mobi app offers: connected, the pump's
-    /// sensor a G7, and its session running. The write is the G7 pairing itself (`joinG7`).
+    /// Rejoin G7 is offered as Tandem's Mobi app offers it: the pump's sensor a G7, a recent read saying no session
+    /// runs (a pending start counts as running, and an unknown state offers nothing), the pump holding a G7 pairing
+    /// code, and a Dexcom write free to go. Tandem's app never offers it while a session runs.
     public var canRejoinG7: Bool {
-        managesPumpCGM && pump.link == .connected && pumpCGMSensor == .g7 && pumpCGMSessionRunning
+        canStartPumpCGMSession && pumpCGMSensor == .g7 && pumpStoredG7PairingCode != nil
     }
 
-    /// Pairs the running G7 again with its code, entered twice: the same write and words as pairing it.
-    public func rejoinG7(code: String, verify: String) async -> DexcomResult {
-        guard canRejoinG7 else {
-            return DexcomResult(succeeded: false, title: DexcomCopy.g7NotStartedTitle, message: DexcomCopy.g7NotStarted)
+    /// Reads the G7 pairing code the pump holds, only while a G7 with no session running could be paired again
+    /// with it: the read is untested on a Mobi, so it isn't sent when its answer couldn't be used. Never a t:slim.
+    public func refreshStoredG7PairingCode() async {
+        guard managesPumpCGM, pump.link == .connected, pumpCGMSensor == .g7, pumpCGMSession == false else {
+            pumpStoredG7PairingCode = nil
+            return
         }
-        return await joinG7(code: code, verify: verify)
+        pumpStoredG7PairingCode = await session.readStoredG7PairingCode()
+    }
+
+    /// Pairs the G7 again with the code the pump holds, the one the user was shown: the same write and words as
+    /// pairing it. Nothing goes if the pump no longer holds that code when the write's turn comes.
+    public func rejoinG7() async -> DexcomResult {
+        guard canRejoinG7, let code = pumpStoredG7PairingCode else {
+            if pumpCGMSessionRunning {
+                return DexcomResult(succeeded: false, title: nil, message: DexcomCopy.sessionRunning)
+            }
+            return DexcomResult(succeeded: false, title: nil, message: CGMSensorTypeCopy.rejoinNotOffered)
+        }
+        let result = await dexcomWrite(
+            done: DexcomCopy.g7Paired, refused: (DexcomCopy.g7NotStartedTitle, DexcomCopy.g7NotStarted)
+        ) { await session.rejoinG7(shownCode: code) }
+        // Not paired: the pump may hold another code now, or none, so what is offered next comes from a new read.
+        if !result.succeeded { await refreshStoredG7PairingCode() }
+        return result
     }
 }

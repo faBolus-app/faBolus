@@ -165,6 +165,9 @@ public final class AppModel {
     public internal(set) var dexcomWriteUnderWay = false
     /// The sensor types the pump's Dexcom feature set offers, from its last read; nil until it comes back whole.
     public internal(set) var pumpDexcomSensorChoices: [CGMSensorChoice]?
+    /// The G7 pairing code the pump holds, from its last CGM info read; nil when it holds none, or that read didn't
+    /// come back with one.
+    public internal(set) var pumpStoredG7PairingCode: String?
     /// A restart or cartridge step is waiting for the pump's answer: their buttons are off, wherever shown. A stop
     /// never is.
     public internal(set) var therapyWriteUnderWay = false

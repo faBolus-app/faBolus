@@ -121,7 +121,7 @@ public enum CGMSensorTypeNext: Sendable, Hashable {
     }
 }
 
-/// faBolus's words for the sensor type and for pairing a running G7 again.
+/// faBolus's words for the sensor type and for pairing a G7 again with the code the pump holds.
 public enum CGMSensorTypeCopy {
     public static let title = "Sensor Type"
     public static let change = "Change Sensor Type"
@@ -162,7 +162,15 @@ public enum CGMSensorTypeCopy {
         "The pump didn't say whether a sensor session is running, so faBolus can't open pairing. Try again in a "
         + "moment."
 
-    public static let rejoinG7 = "Pair Running G7 Again"
+    public static let rejoinG7 = "Rejoin G7"
     public static let rejoinG7Footer =
-        "If the pump has lost the G7 that's running, enter the sensor's pairing code again to reconnect it."
+        "The pump still holds the pairing code of the last G7 it paired with, so that sensor can be paired again "
+        + "without typing its code."
+    public static let storedCode = "Code held by the pump"
+    public static let rejoinSend = "Pair"
+    public static let rejoinExplanation =
+        "faBolus sends the pump the code it already holds. If that isn't the code on this sensor's applicator, "
+        + "cancel and pair the sensor from the pump's CGM controls instead."
+    public static let rejoinNotOffered =
+        "The pump isn't holding a G7 pairing code faBolus can use just now, so nothing was sent."
 }

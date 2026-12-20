@@ -156,12 +156,61 @@ import Testing
         #expect(await rig.run(upTo: 300) { await session.readDexcomSensorChoices() } == .some(nil))
     }
 
+    /// The G7 code the pump holds comes from its CGM info read (op 196); none held, a code Tandem's app wouldn't
+    /// take, or a read that fails is no code.
+    @Test func theStoredG7CodeIsRead() async {
+        let rig = await heldRig { $0.storedG7PairingCode = "1234" }
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.readStoredG7PairingCode() } == .some("1234"))
+        rig.pump.storedG7PairingCode = nil
+        #expect(await rig.run(upTo: 30) { await session.readStoredG7PairingCode() } == .some(nil))
+        rig.pump.storedG7PairingCode = "12"
+        #expect(await rig.run(upTo: 30) { await session.readStoredG7PairingCode() } == .some(nil))
+    }
+
+    @Test func aFailedCodeReadIsNoCode() async {
+        let rig = await heldRig {
+            $0.storedG7PairingCode = "1234"
+            $0.answers[MessageKey(GetG6TransmitterHardwareInfoRequest.self)] = .error(code: 6, drops: false)
+        }
+        let session = rig.session
+        #expect(await rig.run(upTo: 300) { await session.readStoredG7PairingCode() } == .some(nil))
+    }
+
+    /// Rejoin sends the code the pump holds, read again just before, and only the one the user was shown.
+    @Test func rejoinSendsTheStoredCode() async {
+        let rig = await heldRig {
+            $0.cgmSensorType = 3
+            $0.storedG7PairingCode = "1234"
+        }
+        let session = rig.session
+        #expect(await rig.run(upTo: 60) { await session.rejoinG7(shownCode: "5678") } == .notSent)
+        #expect(rig.pump.arrivals(of: SetDexcomG7PairingCodeRequest.self).isEmpty)
+        #expect(await rig.run(upTo: 60) { await session.rejoinG7(shownCode: "1234") } == .accepted)
+        #expect(rig.pump.g7PairingCodes == [1234])
+    }
+
+    /// Not while a session runs or its start is pending, whatever code the pump holds.
+    @Test(arguments: [UInt8(1), 2])
+    func noRejoinWhileASessionRuns(_ state: UInt8) async {
+        let rig = await heldRig {
+            $0.cgmSensorType = 3
+            $0.cgmSessionState = state
+            $0.storedG7PairingCode = "1234"
+        }
+        let session = rig.session
+        #expect(await rig.run(upTo: 60) { await session.rejoinG7(shownCode: "1234") } == .notSent)
+        #expect(rig.pump.arrivals(of: SetDexcomG7PairingCodeRequest.self).isEmpty)
+    }
+
     /// A t:slim's sensor type is set on the pump: faBolus sends it none.
     @Test func aTslimIsSentNone() async {
         let rig = await heldRig(.tslim)
         #expect(await set(rig, .g6) == CGMSensorTypeChange(outcome: .notSent))
         let session = rig.session
         #expect(await rig.run(upTo: 30) { await session.readDexcomSensorChoices() } == .some(nil))
+        #expect(await rig.run(upTo: 30) { await session.readStoredG7PairingCode() } == .some(nil))
+        #expect(rig.pump.arrivals(of: GetG6TransmitterHardwareInfoRequest.self).isEmpty)
         #expect(
             rig.pump.arrivals.allSatisfy {
                 $0.opCode != SetSensorTypeRequest.props.opCode || $0.characteristic != .control

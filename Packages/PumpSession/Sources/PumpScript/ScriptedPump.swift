@@ -263,6 +263,10 @@ public final class ScriptedPump {
     public var g6SensorCodes: [Int] = []
     public var g7PairingCodes: [Int] = []
     public var g7PairingStatus: UInt8 = 0
+    /// The G7 pairing code the pump holds, in its CGM info read (op 196, bytes 64-79), or nil for none; a G7
+    /// paired here stores its code. Answered only on a Mobi. What a Mobi holds there, and when it clears it, isn't
+    /// on record.
+    public var storedG7PairingCode: String?
     /// A Mobi's sensor type writes: SetSensorType's acknowledgement (byte 1, by Tandem's Mobi app's numbering: 1 a
     /// session running, 2 an invalid type, 3 a malfunction, 4 no support package, 5 the wrong screen state), and
     /// each type taken (1 G6, 3 G7). The status is `cgmWriteStatus`. Not on record from a Mobi.
@@ -1378,6 +1382,12 @@ public final class ScriptedTransport: LinkTransport {
             // Byte 16 is the CGM alerts' sound on a Mobi.
             if pump.isMobi { v[16] = UInt8(truncatingIfNeeded: pump.cgmSound) }
             return CGMHardwareInfoResponse(cargo: v)
+        case (.currentStatus, GetG6TransmitterHardwareInfoRequest.props.opCode) where pump.isMobi:
+            // Six 16-byte strings; only the pairing code (the fifth) is filled.
+            var v = [UInt8](repeating: 0, count: 96)
+            let code = Array((pump.storedG7PairingCode ?? "").utf8.prefix(16))
+            v.replaceSubrange(64..<(64 + code.count), with: code)
+            return GetG6TransmitterHardwareInfoResponse(cargo: v)
         case (.currentStatus, CGMStatusRequest.props.opCode):
             return CGMStatusResponse(
                 cargo: [pump.cgmSessionState] + le32(pump.cgmLastCalibrationAt) + le32(pump.cgmSensorStartedAt) + [0])
@@ -1647,7 +1657,10 @@ public final class ScriptedTransport: LinkTransport {
             return StopDexcomCGMSensorSessionResponse(cargo: [pump.cgmWriteStatus])
         case (.control, SetDexcomG7PairingCodeRequest.props.opCode) where pump.isMobi:
             if pump.cgmWriteStatus == 0, pump.g7PairingStatus == 0 {
-                pump.g7PairingCodes.append(Int(cargo[0]) | Int(cargo[1]) << 8)
+                let code = Int(cargo[0]) | Int(cargo[1]) << 8
+                pump.g7PairingCodes.append(code)
+                let digits = String(code)
+                pump.storedG7PairingCode = String(repeating: "0", count: max(0, 4 - digits.count)) + digits
                 pump.cgmSensorType = 3
                 pump.cgmSessionState = 1
                 pump.notice(.cgmChange)

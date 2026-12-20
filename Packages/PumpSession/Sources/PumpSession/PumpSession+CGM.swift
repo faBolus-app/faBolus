@@ -136,6 +136,29 @@ extension PumpSession {
         return CGMSensorTypeChange(outcome: outcome, refusal: refusal, after: after)
     }
 
+    /// The G7 pairing code the pump holds, from its CGM info read (GetG6TransmitterHardwareInfo, op 196, Tandem's
+    /// CGMInfoStringsB), as Tandem's Mobi app reads it to offer Rejoin G7. No Mobi reply is on record, and on a
+    /// t:slim with no sensor the read drew op-77 and a dropped link, so it goes only on a pump whose sensor is
+    /// managed from the phone and only when asked for, as an untested read. Anything but a whole reply carrying a
+    /// code Tandem's app would take counts as no code held.
+    public func readStoredG7PairingCode() async -> String? {
+        guard managesCGMSession else { return nil }
+        guard case .reply(let reply) = await exchange(GetG6TransmitterHardwareInfoRequest(), priority: .user),
+            let m = reply.message as? GetG6TransmitterHardwareInfoResponse,
+            m.cargo.count >= GetG6TransmitterHardwareInfoResponse.props.size
+        else { return nil }
+        let code = m.transmitterPairingCode.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
+        return DexcomSensorEntry.isG7PairingCode(code) ? code : nil
+    }
+
+    /// Pairs the G7 again with the code the pump holds, as Tandem's Mobi app's Rejoin G7 sends it, never a typed
+    /// one. The code is read again just before, and nothing goes unless it is still the one the user was shown;
+    /// the pairing itself goes only with no session running (`joinG7`).
+    public func rejoinG7(shownCode: String) async -> PumpWriteOutcome {
+        guard cgmWriteMayGo, let code = await readStoredG7PairingCode(), code == shownCode else { return .notSent }
+        return await joinG7(pairingCode: code)
+    }
+
     /// The sensor types the pump's Dexcom feature set offers, as Tandem's Mobi app picks its Select Sensor cards
     /// from it. Nil when the reply doesn't come back whole, with status 0, about that set: no card is offered then.
     public func readDexcomSensorChoices() async -> [CGMSensorChoice]? {
