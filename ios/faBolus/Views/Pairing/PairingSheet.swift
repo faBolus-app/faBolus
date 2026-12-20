@@ -14,7 +14,8 @@ struct PairingSheet: View {
     @State private var confirmReplacing = false
     @State private var replacingLeavesBolus = false
     /// The paired pump is being let go for the one picked: its link comes back so it can be told to unpair, and
-    /// that link coming up isn't the new pump pairing.
+    /// that link coming up, or failing, isn't the new pump pairing. The sheet can't be left meanwhile: the pump may
+    /// already have been told, and leaving would abandon the new pump's pairing with neither pump paired.
     @State private var lettingGo = false
     @State private var code = ""
     @State private var selected: AppModel.FoundPump?
@@ -141,7 +142,10 @@ struct PairingSheet: View {
                     [UnpairAdvisory.replaceBody, selected.flatMap { model.replacingPumpWarning(for: $0) }]
                         .compactMap { $0 }.joined(separator: " "))
             }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onDone) } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onDone).disabled(lettingGo) }
+            }
+            .interactiveDismissDisabled(lettingGo)
             .task { await model.scanForPumps() }
             // Leaving without pairing (Cancel, a swipe) brings the paired pump back.
             .onDisappear { Task { await model.endPairingScan() } }
@@ -157,7 +161,7 @@ struct PairingSheet: View {
                 if code.isEmpty { code = saved }
             }
             .onChange(of: model.linkFailure) { _, failure in
-                if let failure {
+                if let failure, !lettingGo {
                     error = PumpMessages.text(failure, wording: wording)
                     pairing = false
                 }
@@ -211,7 +215,10 @@ struct PairingSheet: View {
         guard let selected else { return }
         error = nil
         pairing = true
+        // From the tap, not from the first await, so the sheet can't be left between the checks and the let-go.
+        lettingGo = model.pairingLetsGoOfPairedPump(for: selected)
         Task {
+            defer { lettingGo = false }
             if !leavingUnsettledBolus {
                 switch await model.pairingBlock(for: selected) {
                 case .bolusOnReachablePump?:
@@ -231,8 +238,6 @@ struct PairingSheet: View {
                 pairing = false
                 return
             }
-            lettingGo = model.replacingPumpWarning(for: selected) != nil
-            defer { lettingGo = false }
             do {
                 if let refusal = try await model.pair(
                     selected, code: code.trimmingCharacters(in: .whitespaces),

@@ -272,6 +272,8 @@ public actor PumpSession {
     var linkWaiters: [LinkWaiter] = []
     /// Waiting for the paired pump's link to come back before it is unpaired (`reconnectToPairedPump`).
     var reconnectWaiters: [(deadline: Uptime, continuation: CheckedContinuation<Void, Never>)] = []
+    /// `stop()` has run: nothing opens the link again, and no wait is started that only the ticker would end.
+    var stopped = false
     var page: PageCollector?
     /// Whether the last page asked for was lost to a link drop: its failed request can reach the sync before
     /// the session hears of the drop, and the sync then pauses rather than calling it an error.
@@ -378,6 +380,7 @@ public actor PumpSession {
 
     /// Closes the link and stops the session's work. Waiting requests are answered.
     public func stop() async {
+        stopped = true
         ticker?.cancel()
         ticker = nil
         await connection.stop()
@@ -1212,9 +1215,13 @@ public actor PumpSession {
     /// Opens the link to the paired pump again, after a pairing scan closed it, and waits up to `wait` for it to
     /// connect and identify: a pump that is told to unpair (DisconnectPump) can only be told over that link before
     /// another pump is paired in its place. A pairing under way is abandoned first, as `endPairingScan` does.
-    /// Returns whether the link is up. Past `wait` the link is left trying, and an unpair then sends nothing.
+    ///
+    /// Returns whether the pump may be told: its link is up and this connection read that it runs no bolus
+    /// (`pumpRunsNoBolus`). Until that read, the session knows of no bolus started on the pump or from Tandem's
+    /// app, so the unpair button's check, made on a link that has been reading, isn't enough here. A bolus the
+    /// read finds is now `bolusUnderway`, which refuses the unpair. Past `wait` the link is left trying.
     public func reconnectToPairedPump(waitingUpTo wait: TimeInterval) async -> Bool {
-        guard record.pairing != nil else { return false }
+        guard record.pairing != nil, !stopped else { return false }
         if !pairedPumpUp {
             if pendingPairing != nil {
                 pendingPairing = nil
@@ -1232,7 +1239,8 @@ public actor PumpSession {
         if !pairedPumpUp, uptime() < deadline {
             await withCheckedContinuation { reconnectWaiters.append((deadline, $0)) }
         }
-        return pairedPumpUp
+        guard pairedPumpUp else { return false }
+        return await pumpRunsNoBolus()
     }
 
     /// Connected and identified on this connection, so a signed write can go.

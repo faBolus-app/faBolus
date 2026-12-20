@@ -590,6 +590,28 @@ import Testing
         #expect(tslimSteps.allSatisfy { $0 == nil })
     }
 
+    /// Reconnecting a Mobi after a pairing scan, so it can be told to unpair, answers whether it may be told: only
+    /// once this connection has read that it runs no bolus. One started on the pump while the scan had its link
+    /// closed says no, and is then known to the session. After `stop()` it says no at once, opening nothing.
+    @Test func aMobiReconnectedToBeToldToUnpairIsReadForABolusFirst() async {
+        let rig = Rig(model: .mobi)
+        await rig.startHeld()
+        let session = rig.session
+        await session.scanForPairing()
+        await rig.settle()
+        #expect(await session.state.link != .connected)
+        #expect(await rig.run(upTo: 40) { await session.reconnectToPairedPump(waitingUpTo: 30) } == true)
+
+        await session.scanForPairing()
+        await rig.settle()
+        rig.pump.startBolus(id: 4242, milliunits: 20_000)
+        #expect(await rig.run(upTo: 40) { await session.reconnectToPairedPump(waitingUpTo: 30) } == false)
+        #expect(await session.bolusUnderway, "the read found the bolus")
+
+        await session.stop()
+        #expect(await rig.run(upTo: 5) { await session.reconnectToPairedPump(waitingUpTo: 30) } == false)
+    }
+
     /// A wrong code: a Mobi drops the link at key confirmation, and the words for a pump with no screen say
     /// the code was wrong.
     @Test func aWrongCodeOnAMobiSaysTheCodeIsWrong() async {
