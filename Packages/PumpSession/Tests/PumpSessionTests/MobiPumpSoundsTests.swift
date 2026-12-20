@@ -220,6 +220,24 @@ import Testing
         #expect(rig.pump.arrivals(of: SetPumpAlertSnoozeRequest.self).isEmpty)
     }
 
+    /// While a dose is being prepared nothing is sent or read for a save: it is refused up front, before its clock
+    /// read, and says it wasn't sent.
+    @Test func nothingIsSentWhileADoseIsPrepared() async {
+        let rig = await heldRig()
+        let session = rig.session
+        rig.pump.answers[MessageKey(BolusCalcDataSnapshotRequest.self)] = .silent
+        let preparing = Task { await session.prepareDose() }
+        await rig.run(for: 1)
+        guard let snooze = PumpSnoozeChange(minutes: 30, current: nil) else { return }
+        let clockReads = rig.pump.arrivals(of: TimeSinceResetRequest.self).count
+        let save = await rig.run(upTo: 30) { await session.savePumpSounds(snooze: snooze, sounds: nil) }
+        #expect(save == PumpSoundsSave(snooze: .notSent, sounds: nil))
+        #expect(rig.pump.arrivals(of: TimeSinceResetRequest.self).count == clockReads)
+        #expect(rig.pump.arrivals(of: SetPumpAlertSnoozeRequest.self).isEmpty)
+        rig.pump.answers[MessageKey(BolusCalcDataSnapshotRequest.self)] = nil
+        _ = await rig.run(upTo: 300) { await preparing.value }
+    }
+
     /// A second save isn't sent while one is out with its reads after.
     @Test func aSecondSaveWhileOneIsOutIsntSent() async {
         let rig = await heldRig()

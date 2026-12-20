@@ -28,6 +28,24 @@ import faBolusCore
         }
     }
 
+    /// A save made from reports older than its screen's `readSince` sends nothing: the screen shows and edits only
+    /// what the pump reported since it opened or last saved.
+    @Test func aSaveFromAnOlderReadSendsNothing() async {
+        let (phone, model) = await connected(.mobi())
+        await phone.driving(model) { await model.refreshPumpSounds() }
+        guard let sounds = model.pumpSounds, let cgm = model.pumpCGMSound else {
+            Issue.record("the sounds should be read")
+            return
+        }
+        let opened = model.now.addingTimeInterval(1)
+        var result = PumpSoundsResult(succeeded: true, message: "")
+        await phone.driving(model) {
+            result = await model.savePumpSounds(snoozeMinutes: 20, sounds: sounds, cgm: cgm, readSince: opened)
+        }
+        #expect(result == PumpSoundsResult(succeeded: false, message: PumpSoundsCopy.notRead))
+        #expect(phone.mock.pump.arrivals(of: SetPumpAlertSnoozeRequest.self).isEmpty)
+    }
+
     @Test func aMobiOffersThemAndReadsAllThree() async {
         let (phone, model) = await connected(.mobi()) { $0.sounds.alerts = 3 }
         #expect(model.offersPumpSounds && model.canEditPumpAlerts)

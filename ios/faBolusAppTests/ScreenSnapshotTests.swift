@@ -568,8 +568,8 @@ import faBolusCore
         check(
             "mobi-settings", NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now)) },
             height: 1150)
-        // With the app: the profiles, Control-IQ, quick bolus, the limits, the alerts and reminders and the sleep
-        // schedules open from here.
+        // With the app: the profiles, Control-IQ, quick bolus, the limits, the alerts, reminders and sounds and the
+        // sleep schedules open from here.
         check(
             "mobi-settings-editable",
             NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now), model: model) },
@@ -716,7 +716,7 @@ import faBolusCore
         }
         await model.refreshPumpSounds()
         await mock.run(model, for: 3)
-        check("mobi-pump-sounds", NavigationStack { PumpSoundsView(model: model) })
+        check("mobi-pump-sounds", NavigationStack { PumpSoundsView(model: model, readSince: .distantPast) })
     }
 
     /// The delivery limits: the max bolus and basal limit as the pump reports them, and the profiles' highest basal

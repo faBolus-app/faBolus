@@ -28,6 +28,18 @@ extension AppModel {
     public var pumpCGMSound: PumpCGMSound? { pump.cgmAlertSound?.value }
     public var pumpSnooze: PumpAlertSnooze? { pump.alertSnooze?.value }
 
+    /// Each from a report received at `since` or later; nil otherwise. The sounds screen shows and edits only these,
+    /// as the alerts screens edit only a reading taken since they opened: a copy kept from before a drop may not be
+    /// the pump's, and every sound goes back with each save.
+    public func pumpSounds(readSince since: Date) -> PumpSounds? { reported(pump.pumpSounds, since) }
+    public func pumpCGMSound(readSince since: Date) -> PumpCGMSound? { reported(pump.cgmAlertSound, since) }
+    public func pumpSnooze(readSince since: Date) -> PumpAlertSnooze? { reported(pump.alertSnooze, since) }
+
+    private func reported<Value>(_ read: Observed<Value>?, _ since: Date) -> Value? {
+        guard let read, read.receivedAt >= since else { return nil }
+        return read.value
+    }
+
     /// Reads them again, when the screen opens.
     public func refreshPumpSounds() async {
         guard offersPumpSounds else { return }
@@ -35,15 +47,24 @@ extension AppModel {
     }
 
     /// Saves the snooze and the sounds together, as Tandem's Mobi app's Save does: each only when it differs from
-    /// what the pump last reported. Nothing is sent when neither does. The words come from the pump's answers and
-    /// the reads after them, never from the app's mirrored pump state, which can lag those reads.
-    public func savePumpSounds(snoozeMinutes: Int, sounds: PumpSounds, cgm: PumpCGMSound) async -> PumpSoundsResult {
-        let snooze = PumpSnoozeChange(minutes: snoozeMinutes, current: pumpSnooze)
-        let soundsChange = PumpSoundsChange(sounds: sounds, cgm: cgm, current: pumpSounds, currentCGM: pumpCGMSound)
+    /// what the pump reported at `readSince` or later. Nothing is sent when neither does, or when those reports
+    /// aren't all in. The words come from the pump's answers and the reads after them, never from the app's
+    /// mirrored pump state, which can lag those reads.
+    public func savePumpSounds(
+        snoozeMinutes: Int, sounds: PumpSounds, cgm: PumpCGMSound, readSince: Date = .distantPast
+    ) async -> PumpSoundsResult {
+        let readSounds = pumpSounds(readSince: readSince)
+        let readCGM = pumpCGMSound(readSince: readSince)
+        let readSnooze = pumpSnooze(readSince: readSince)
+        guard readSounds != nil, readCGM != nil, readSnooze != nil else {
+            return PumpSoundsResult(succeeded: false, message: PumpSoundsCopy.notRead)
+        }
+        let snooze = PumpSnoozeChange(minutes: snoozeMinutes, current: readSnooze)
+        let soundsChange = PumpSoundsChange(sounds: sounds, cgm: cgm, current: readSounds, currentCGM: readCGM)
         // A change that can't be sent (a choice off Tandem's lists, or sounds not read yet) sends nothing at all,
         // rather than half of what the user asked for.
-        let snoozeAsked = snoozeMinutes != pumpSnooze?.shownMinutes
-        let soundsAsked = sounds != pumpSounds || cgm != pumpCGMSound
+        let snoozeAsked = snoozeMinutes != readSnooze?.shownMinutes
+        let soundsAsked = sounds != readSounds || cgm != readCGM
         guard offersPumpSounds, snooze != nil || soundsChange != nil, !snoozeAsked || snooze != nil,
             !soundsAsked || soundsChange != nil
         else { return PumpSoundsResult(succeeded: false, message: PumpSoundsCopy.notSentChoice) }

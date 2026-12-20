@@ -4,8 +4,8 @@ import faBolusCore
 
 /// The pump's own settings, read from it and shown as they are: for a pump with no screen, the phone is the
 /// only place to see them. Nothing here changes the pump, apart from the screens a pump that offers them opens
-/// from their rows: the personal profiles, Control-IQ, quick bolus, the limits, the alerts and reminders and the sleep
-/// schedules.
+/// from their rows: the personal profiles, Control-IQ, quick bolus, the limits, the alerts, reminders and sounds and
+/// the sleep schedules.
 struct PumpSettingsReadOnlyView: View {
     let display: PumpDisplay
     /// The app, for the screens a row opens; nil shows every row read-only.
@@ -136,22 +136,23 @@ struct PumpSettingsReadOnlyView: View {
             {
                 Text(
                     "These are the pump's own settings, as it last reported them. The personal profiles, "
-                        + "Control-IQ, quick bolus, the limits, the alerts and reminders and the sleep schedules "
-                        + "change here.")
+                        + "Control-IQ, quick bolus, the limits, the alerts, reminders and sounds and the sleep "
+                        + "schedules change here.")
             } else if model?.offersPumpAlerts == true, model?.offersDeliveryLimits == true,
                 model?.offersControlIQSettings == true
             {
                 Text(
                     "These are the pump's own settings, as it last reported them. The personal profiles, "
-                        + "Control-IQ, the limits, the alerts and reminders and the sleep schedules change here.")
+                        + "Control-IQ, the limits, the alerts, reminders and sounds and the sleep schedules change "
+                        + "here.")
             } else if model?.offersPumpAlerts == true, model?.offersDeliveryLimits == true {
                 Text(
                     "These are the pump's own settings, as it last reported them. The personal profiles, the "
-                        + "limits, the alerts and reminders and the sleep schedules change here.")
+                        + "limits, the alerts, reminders and sounds and the sleep schedules change here.")
             } else if model?.offersPumpAlerts == true {
                 Text(
                     "These are the pump's own settings, as it last reported them. The personal profiles, the "
-                        + "alerts and reminders and the sleep schedules change here; the limits don't.")
+                        + "alerts, reminders and sounds and the sleep schedules change here; the limits don't.")
             } else if model?.offersProfiles == true {
                 Text(
                     "These are the pump's own settings, as it last reported them. Only the personal profiles "

@@ -13,6 +13,17 @@ struct PumpSoundsView: View {
     @State private var snoozeMinutes: Int?
     @State private var message: String?
     @State private var working = false
+    /// Only reports from this time on are shown and edited: set as the screen opens and as a save starts.
+    @State private var readSince: Date?
+
+    init(model: AppModel, readSince: Date? = nil) {
+        _model = Bindable(wrappedValue: model)
+        _readSince = State(initialValue: readSince)
+    }
+
+    private var readSounds: PumpSounds? { readSince.flatMap { model.pumpSounds(readSince: $0) } }
+    private var readCGM: PumpCGMSound? { readSince.flatMap { model.pumpCGMSound(readSince: $0) } }
+    private var readSnooze: PumpAlertSnooze? { readSince.flatMap { model.pumpSnooze(readSince: $0) } }
 
     var body: some View {
         Form {
@@ -46,11 +57,19 @@ struct PumpSoundsView: View {
             }
         }
         .navigationTitle(PumpSoundsCopy.title)
-        .task { await model.refreshPumpSounds() }
+        .task {
+            if readSince == nil { readSince = model.now }
+            await model.refreshPumpSounds()
+        }
+        // A screen whose reads were lost to a drop fills in once the pump is back.
+        .onChange(of: model.pump.link) { _, link in
+            if link == .connected { Task { await model.refreshPumpSounds() } }
+        }
     }
 
-    /// All three reads are in: Save needs them, as every sound is sent each time.
-    private var read: Bool { model.pumpSounds != nil && model.pumpCGMSound != nil && model.pumpSnooze != nil }
+    /// All three reads are in, from since the screen opened or last saved: Save needs them, as every sound is sent
+    /// each time.
+    private var read: Bool { readSounds != nil && readCGM != nil && readSnooze != nil }
 
     private func soundPicker(_ category: PumpSoundCategory) -> some View {
         Picker(
@@ -58,7 +77,7 @@ struct PumpSoundsView: View {
             selection: Binding(get: { shownSounds[category] }, set: { chosen[category] = $0 })
         ) {
             ForEach(
-                withHeld(PumpSoundRules.soundChoices, model.pumpSounds?[category], shownSounds[category]), id: \.self
+                withHeld(PumpSoundRules.soundChoices, readSounds?[category], shownSounds[category]), id: \.self
             ) {
                 Text(PumpSoundsCopy.soundText($0)).tag($0)
             }
@@ -69,27 +88,26 @@ struct PumpSoundsView: View {
     private var shownSounds: PumpSounds {
         let beep = PumpSoundOption.beep.rawValue
         var sounds =
-            model.pumpSounds ?? PumpSounds(quickBolus: beep, bolus: beep, reminders: beep, alerts: beep, alarms: beep)
+            readSounds ?? PumpSounds(quickBolus: beep, bolus: beep, reminders: beep, alerts: beep, alarms: beep)
         for (category, sound) in chosen { sounds[category] = sound }
         return sounds
     }
-    private var shownCGM: PumpCGMSound { cgm ?? model.pumpCGMSound ?? .normal }
-    private var shownSnooze: Int { snoozeMinutes ?? model.pumpSnooze?.shownMinutes ?? 0 }
+    private var shownCGM: PumpCGMSound { cgm ?? readCGM ?? .normal }
+    private var shownSnooze: Int { snoozeMinutes ?? readSnooze?.shownMinutes ?? 0 }
 
     /// Tandem's CGM sounds, and the pump's own if it is one the app doesn't offer, so it shows as it is.
     private var cgmChoices: [PumpCGMSound] {
-        let held = [model.pumpCGMSound, shownCGM].compactMap { $0 }.filter { !PumpSoundRules.cgmChoices.contains($0) }
+        let held = [readCGM, shownCGM].compactMap { $0 }.filter { !PumpSoundRules.cgmChoices.contains($0) }
         return PumpSoundRules.cgmChoices + Array(Set(held)).sorted { $0.rawValue < $1.rawValue }
     }
     private var snoozeChoices: [Int] {
-        withHeld(PumpSoundRules.snoozeChoices, model.pumpSnooze?.shownMinutes, shownSnooze)
+        withHeld(PumpSoundRules.snoozeChoices, readSnooze?.shownMinutes, shownSnooze)
     }
 
     private var changed: Bool {
         read
-            && (PumpSnoozeChange(minutes: shownSnooze, current: model.pumpSnooze) != nil
-                || PumpSoundsChange(
-                    sounds: shownSounds, cgm: shownCGM, current: model.pumpSounds, currentCGM: model.pumpCGMSound)
+            && (PumpSnoozeChange(minutes: shownSnooze, current: readSnooze) != nil
+                || PumpSoundsChange(sounds: shownSounds, cgm: shownCGM, current: readSounds, currentCGM: readCGM)
                     != nil)
     }
 
@@ -97,8 +115,13 @@ struct PumpSoundsView: View {
         working = true
         message = nil
         Task {
-            let result = await model.savePumpSounds(snoozeMinutes: shownSnooze, sounds: shownSounds, cgm: shownCGM)
+            let since = readSince ?? model.now
+            let sentAt = model.now
+            let result = await model.savePumpSounds(
+                snoozeMinutes: shownSnooze, sounds: shownSounds, cgm: shownCGM, readSince: since)
             message = result.message
+            // Only reports from the save on count from here.
+            readSince = sentAt
             followPump(result.after)
             working = false
         }

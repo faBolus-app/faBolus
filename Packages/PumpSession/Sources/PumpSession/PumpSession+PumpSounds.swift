@@ -25,9 +25,10 @@ extension PumpSession {
     /// reads nothing back; faBolus reads all three again either way and returns that read, so the screen and its
     /// words show what the pump holds rather than what was asked.
     public func savePumpSounds(snooze: PumpSnoozeChange?, sounds: PumpSoundsChange?) async -> PumpSoundsSave {
-        // Not while a bolus goes, as the pump's other alert writes aren't: a save would wait behind the bolus being
-        // followed. Nor beside another sounds save, whose reads after it this one would race.
-        guard offersPumpSounds, !bolusUnderway, !pumpSoundsWriteUnderway else {
+        // Not while a bolus goes or a dose is being prepared, as the pump's other alert writes aren't: a save would
+        // wait behind the bolus, and its reads would compete with the dose's. Nor beside another sounds save, whose
+        // reads after it this one would race.
+        guard offersPumpSounds, !bolusUnderway, preparingDose == 0, !pumpSoundsWriteUnderway else {
             return .notSent(snooze: snooze, sounds: sounds)
         }
         guard snooze != nil || sounds != nil else { return .notSent(snooze: nil, sounds: nil) }
@@ -49,10 +50,13 @@ extension PumpSession {
             // The reply has only its status; a short or empty one never counts as saved (TandemKit fails it closed).
             snoozeOutcome = await signedWrite(request) { ($0 as? SetPumpAlertSnoozeResponse)?.status }
         }
+        // A first write held back (a bolus that began, the queue's wait) sent nothing: nothing more goes, nothing is
+        // read after it, and the screen says it wasn't sent rather than that the pump didn't take it.
+        if snoozeOutcome == .notSent { return .notSent(snooze: snooze, sounds: sounds) }
         var soundsOutcome: PumpWriteOutcome?
         if let request = soundsRequest {
             soundsOutcome = .notSent
-            if snoozeOutcome == nil || snoozeOutcome == .accepted {
+            if snoozeOutcome == nil || snoozeOutcome == .accepted, !bolusUnderway, preparingDose == 0 {
                 soundsOutcome = await signedWrite(request) { message in
                     guard let reply = message as? SetPumpSoundsResponse else { return nil }
                     // A short or empty reply never counts as saved, and `accepted` only on 0.
@@ -60,6 +64,7 @@ extension PumpSession {
                 }
             }
         }
+        if snoozeOutcome == nil, soundsOutcome == .notSent { return .notSent(snooze: snooze, sounds: sounds) }
         let after = await readPumpSoundsNow()
         // A write the pump took counts only once what it changed is read back whole.
         if snoozeOutcome == .accepted, after.snooze == nil { snoozeOutcome = .unconfirmed }
