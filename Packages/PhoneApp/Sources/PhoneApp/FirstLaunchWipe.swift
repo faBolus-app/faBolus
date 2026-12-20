@@ -44,6 +44,13 @@ public struct FirstLaunchWipe {
 
     private var markerURL: URL? { appGroupDirectory?.appendingPathComponent(Self.markerName) }
 
+    /// This app's mark is there but the setting written with it reads as unset: the settings can't be read
+    /// yet (before the phone's first unlock), so nothing may be built on them. Not a first launch either.
+    public var settingsLookUnread: Bool {
+        guard let markerURL, FileManager.default.fileExists(atPath: markerURL.path) else { return false }
+        return !standard.bool(forKey: Self.doneKey)
+    }
+
     /// A first launch: neither the setting nor this app's mark says the wipe has run.
     public var isNeeded: Bool {
         if standard.bool(forKey: Self.doneKey) { return false }
@@ -56,6 +63,9 @@ public struct FirstLaunchWipe {
     public func runIfNeeded() -> Bool {
         guard isNeeded else {
             writeMarker()
+            // Built with the mark beside unset settings (an app the user has open, whose settings can be read):
+            // the setting is written again, so a later launch reads them as set.
+            if !standard.bool(forKey: Self.doneKey) { standard.set(true, forKey: Self.doneKey) }
             return false
         }
         if let standardDomain { standard.removePersistentDomain(forName: standardDomain) }

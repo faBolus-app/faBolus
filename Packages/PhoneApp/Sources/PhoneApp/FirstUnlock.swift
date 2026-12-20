@@ -24,7 +24,8 @@ public struct FirstUnlock: Sendable {
     /// and reads back), and the Keychain doesn't refuse the pump pairing's item as not yet unlocked.
     public func hasHappened() -> Bool {
         if keychainLocked() { return false }
-        guard let probeURL else { return true }
+        // No App Group folder: nothing to judge from, so only an active app (`repair`) builds.
+        guard let probeURL else { return false }
         if (try? Data(contentsOf: probeURL)) != nil { return true }
         // Missing, or unreadable: write it, then it must read back. Writing a file of this protection fails
         // before the first unlock, and a read of an existing one fails there too.
@@ -35,6 +36,14 @@ public struct FirstUnlock: Sendable {
             return false
         }
         return (try? Data(contentsOf: probeURL)) != nil
+    }
+
+    /// Writes the probe again, from an app the user has open (which proves the first unlock): a probe that
+    /// can't be read for another reason would otherwise hold every later background launch.
+    public func repair() {
+        guard let probeURL, (try? Data(contentsOf: probeURL)) == nil else { return }
+        try? FileManager.default.removeItem(at: probeURL)
+        try? Data([1]).write(to: probeURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
     /// The Keychain refuses the pump pairing's item with "interaction not allowed", as it does for an

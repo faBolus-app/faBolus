@@ -99,7 +99,33 @@ import faBolusCore
         try FileManager.default.removeItem(at: probe)
         try FileManager.default.createDirectory(at: probe, withIntermediateDirectories: false)
         #expect(!unlocked.hasHappened())
-        #expect(FirstUnlock(directory: nil, keychainLocked: { false }).hasHappened())
+        // An app the user has open writes it again.
+        try FileManager.default.removeItem(at: probe)
+        try FileManager.default.createDirectory(at: probe, withIntermediateDirectories: false)
+        unlocked.repair()
+        #expect(unlocked.hasHappened())
+        // No App Group folder: nothing to judge from, so only an open app builds.
+        #expect(!FirstUnlock(directory: nil, keychainLocked: { false }).hasHappened())
+    }
+
+    /// The mark beside settings that read as unset says they can't be read yet: nothing is built on them. An
+    /// app the user has open (whose settings read) writes the setting again.
+    @Test func theMarkBesideUnsetSettingsSaysTheyCantBeReadYet() throws {
+        let phone = Phone()
+        let domain = "wipe-standard-\(UUID().uuidString)"
+        let standard = try #require(UserDefaults(suiteName: domain))
+        defer { standard.removePersistentDomain(forName: domain) }
+        let wipe = FirstLaunchWipe(
+            standard: standard, standardDomain: domain, appGroupID: nil, appGroupDirectory: phone.directory,
+            clearKeychain: {})
+        #expect(!wipe.settingsLookUnread)
+        #expect(wipe.runIfNeeded())
+        #expect(!wipe.settingsLookUnread)
+        standard.removePersistentDomain(forName: domain)
+        #expect(wipe.settingsLookUnread)
+        #expect(!wipe.runIfNeeded())
+        #expect(!wipe.settingsLookUnread)
+        #expect(standard.bool(forKey: FirstLaunchWipe.doneKey))
     }
 
     /// A launch that wiped withdraws every notification the old app left scheduled and clears the history

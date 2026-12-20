@@ -6,6 +6,7 @@ import WatchLink
 import StatusContent
 import WidgetKit
 import faBolusCore
+import os
 
 @main
 struct FaBolusApp: App {
@@ -30,7 +31,8 @@ struct FaBolusApp: App {
                         }
                     }
             } else {
-                Color(.systemBackground).ignoresSafeArea()
+                Text("faBolus starts once your iPhone has been unlocked.")
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
             }
         }
     }
@@ -59,7 +61,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         center.setNotificationCategories(AlertNotificationCategories.registered())
-        if Self.isMock || Self.firstUnlock.hasHappened() {
+        // An app the user brings to the foreground proves the first unlock: it builds then whatever the checks
+        // say, so a launch held before the unlock and suspended since still starts when opened.
+        becameActive = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.model == nil else { return }
+                Self.firstUnlock.repair()
+                self.build(application)
+            }
+        }
+        if Self.isMock || isReady() {
             build(application)
         } else {
             waitForFirstUnlock(application)
@@ -67,9 +80,20 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         return true
     }
 
-    private static let firstUnlock = FirstUnlock(
-        directory: FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: StatusSnapshotStore.appGroupID))
+    private static let directory = FileManager.default.containerURL(
+        forSecurityApplicationGroupIdentifier: StatusSnapshotStore.appGroupID)
+    private static let firstUnlock = FirstUnlock(directory: directory)
+    private static let log = Logger(subsystem: "com.fabolus.app", category: "app")
+    private static let waitingNotice = "fabolus.waitingForFirstUnlock"
+    @ObservationIgnored private var becameActive: (any NSObjectProtocol)?
+
+    /// The app's data can be read: the first unlock has happened, and the settings don't read as unset beside
+    /// this app's install mark (which would build on defaults, the remote limits among them).
+    private func isReady() -> Bool {
+        guard Self.firstUnlock.hasHappened() else { return false }
+        let wipe = FirstLaunchWipe(appGroupID: StatusSnapshotStore.appGroupID, appGroupDirectory: Self.directory)
+        return !wipe.settingsLookUnread
+    }
 
     private static var isMock: Bool {
         #if DEBUG
@@ -82,8 +106,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// The first unlock: iOS says protected data became available. A timer checks too, in case that comes
     /// before the files can be read.
     private func waitForFirstUnlock(_ application: UIApplication) {
+        Self.log.notice("launch: waiting for the first unlock before building")
+        // iOS may suspend this launch before the unlock, and nothing then wakes it: the lock screen says to
+        // open faBolus, until the app is built.
+        let content = UNMutableNotificationContent()
+        content.title = "faBolus isn't running yet"
+        content.body = "Open faBolus after unlocking your iPhone to start pump and CGM alerts."
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(
+                identifier: Self.waitingNotice, content: content,
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)))
         let check: @MainActor () -> Void = { [weak self] in
-            guard let self, self.model == nil, Self.firstUnlock.hasHappened() else { return }
+            guard let self, self.model == nil, self.isReady() else { return }
             self.build(application)
         }
         unlockWait = NotificationCenter.default.addObserver(
@@ -101,6 +135,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         unlockPoll?.invalidate()
         unlockPoll = nil
         let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [Self.waitingNotice])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.waitingNotice])
         let model = AppModel(environment: environment())
         self.model = model
         // Before the launch, so a Live Activity tap that launched the app waits for no one. The model
@@ -161,6 +197,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
     }
 
+    /// The model, built first if the app's data can be read: a notification's answer that arrives while the
+    /// model waits for the first unlock is kept, not dropped, once it can be.
+    private func readyModel() -> AppModel? {
+        if model == nil, isReady() { build(UIApplication.shared) }
+        return model
+    }
+
     // MARK: Notifications
 
     /// Apple calls this only in the foreground; the alert shows there too.
@@ -182,14 +225,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let info = response.notification.request.content.userInfo
         let category = response.notification.request.content.categoryIdentifier
         if let acknowledged = AlertNotificationCategories.alertToAcknowledge(userInfo: info),
-            let model = await MainActor.run(body: { [weak self] in self?.model })
+            let model = await readyModel()
         {
             await model.acknowledgeAlert(acknowledged)
         }
         if let answer = AlertNotificationCategories.missedMealResponse(
             actionIdentifier: action, categoryIdentifier: category)
         {
-            guard let model = await MainActor.run(body: { [weak self] in self?.model }) else { return }
+            guard let model = await readyModel() else { return }
             await model.missedMealAddressed(openBolus: answer == .bolus)
             return
         }
@@ -197,7 +240,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             return
         }
         // Awaited, so iOS keeps a background launch running while the clear waits for the pump and is sent.
-        guard let model = await MainActor.run(body: { [weak self] in self?.model }) else { return }
+        guard let model = await readyModel() else { return }
         _ = await model.clearFromNotification(alert)
     }
 }
