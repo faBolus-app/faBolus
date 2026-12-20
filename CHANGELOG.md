@@ -10,6 +10,8 @@ experimental and demonstration use.
 
 ### Added
 
+- A Mobi's Control-IQ settings (on or off, weight and total daily insulin) from the phone (built against the simulated
+  Mobi).
 - A Mobi's delivery limits (maximum bolus and basal limit) from the phone (built against the simulated Mobi).
 - A Mobi's CGM alerts (high, low, rise, fall and no sensor readings) from the phone (built against the simulated
   Mobi).
