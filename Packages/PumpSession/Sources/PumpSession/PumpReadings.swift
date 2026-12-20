@@ -35,8 +35,8 @@ public struct PumpClockAnchor: Sendable, Equatable {
 /// doesn't end the suspension, and the rate is there again when the icon says delivery is back.
 struct PumpBasalParts: Sendable, Equatable {
     var rate: Observed<Double>?
-    /// CurrentBasalStatus's modified bits, on a pump whose read plan takes the basal state from them (no
-    /// home-screen mirror): read with the rate, in the same reply.
+    /// CurrentBasalStatus's modified bits, on a pump whose read plan takes the basal state from them: read
+    /// with the rate, in the same reply. They decide the state before the mirror's icon does.
     var flags: Observed<Int>?
     /// `nil` inside for an icon id TandemKit doesn't name.
     var icon: Observed<HomeScreenMirrorResponse.BasalStatusIcon?>?
@@ -55,20 +55,29 @@ struct PumpBasalParts: Sendable, Equatable {
             case .zeroTempRate: .tempRate(unitsPerHour: 0, percent: 0)
             default: nil
             }
-        if let icon, let byIcon { return Observed(byIcon, measuredAt: icon.measuredAt, receivedAt: icon.receivedAt) }
-        guard let rate else { return nil }
-        if icon == nil, let flags {
-            // Tandem's Mobi app's reading: suspended by the user first, then a temp rate. The algorithm's bit
-            // changes only the rate, which the rate already shows.
+        if let rate, let flags {
+            // Tandem's Mobi app's reading, on a pump whose plan takes the state from the basal status's flags:
+            // the suspended bit first, then the icon (a suspension, Basal-IQ's, or a zero temp rate), then a temp
+            // rate. The algorithm's bit changes only the rate, which the rate already shows.
             let bits = PumpBasalFlags(flags.value)
+            if bits.suspended {
+                return Observed(.suspended, measuredAt: rate.measuredAt, receivedAt: rate.receivedAt)
+            }
+            if let icon, let byIcon {
+                // It rests on the flags too, so it is as old as the older of the two.
+                let older = icon.measuredAt < rate.measuredAt
+                return Observed(
+                    byIcon, measuredAt: older ? icon.measuredAt : rate.measuredAt,
+                    receivedAt: older ? icon.receivedAt : rate.receivedAt)
+            }
             let value: BasalDeliveryState =
-                bits.suspended
-                ? .suspended
-                : bits.tempRate
-                    ? .tempRate(unitsPerHour: rate.value, percent: tempPercent?.value ?? nil)
-                    : .active(unitsPerHour: rate.value)
+                bits.tempRate
+                ? .tempRate(unitsPerHour: rate.value, percent: tempPercent?.value ?? nil)
+                : .active(unitsPerHour: rate.value)
             return Observed(value, measuredAt: rate.measuredAt, receivedAt: rate.receivedAt)
         }
+        if let icon, let byIcon { return Observed(byIcon, measuredAt: icon.measuredAt, receivedAt: icon.receivedAt) }
+        guard let rate else { return nil }
         let value: BasalDeliveryState =
             icon?.value == .tempRate
             ? .tempRate(unitsPerHour: rate.value, percent: tempPercent?.value ?? nil)
@@ -317,7 +326,11 @@ enum PumpReadings {
                 return []
             }
             let measured = anchor.date(forPumpTime: UInt32(truncatingIfNeeded: m.bgReadingTimestampSeconds))
-            let trend = state.glucose?.value.trend
+            // The trend is the mirror's, kept for the same reading. A pump whose CGM notice reads no mirror
+            // (a Mobi) shows a new reading with no arrow until the mirror is read again: the last arrow was
+            // the earlier reading's.
+            let sameReading = state.glucose?.measuredAt == measured
+            let trend = plan.notices == .mobi && !sameReading ? nil : state.glucose?.value.trend
             let outOfRange: GlucoseOutOfRange? =
                 switch m.egvStatus {
                 case .low: .low
@@ -334,13 +347,18 @@ enum PumpReadings {
             state.cgmDisplay = observed(PumpCGMDisplay(state: cgmState(m), checkBG: m.isCheckBG))
             // The basal icon says whether delivery is suspended or a temp rate runs, as t:connect's dashboard
             // takes it.
-            if m.basalStatusIcon != .tempRate { basal.tempPercent = nil }
+            // On a pump whose temp percent is keyed on the basal status's flags, the flags drop it instead.
+            if plan.basal == .homeScreenMirror, m.basalStatusIcon != .tempRate { basal.tempPercent = nil }
             basal.icon = observed(m.basalStatusIcon)
             state.basalDeliveryState = basal.state
             state.statusIcons = observed(statusIcons(m))
-            // The "+" t:connect shows before the cartridge's units.
-            state.insulinPlus = observed(m.remainingInsulinPlusIcon)
-            let read: Set<PumpState.Reading> = [.cgmDisplay, .basalDeliveryState, .statusIcons, .insulinPlus]
+            // The "+" t:connect shows before the cartridge's units. Tandem's Mobi app shows none: its low and
+            // empty come from the cartridge gauge.
+            var read: Set<PumpState.Reading> = [.cgmDisplay, .basalDeliveryState, .statusIcons]
+            if plan.cartridgeLow == .threshold {
+                state.insulinPlus = observed(m.remainingInsulinPlusIcon)
+                read.insert(.insulinPlus)
+            }
             // The pump's own trend icon is the trend. "No arrow" is a real answer: no trend, not flat.
             guard var glucose = state.glucose else { return read }
             glucose.value.trend = GlucoseTrend(rawValue: m.cgmTrendArrow)

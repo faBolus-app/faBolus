@@ -345,14 +345,14 @@ public final class ScriptedPump {
     /// raised). Not on record; the scripted reply unless a test says otherwise.
     public var answerWhileSuspended: Answer = .normal
 
-    /// Reads Tandem's Mobi app never sends, which a Mobi's read plan mustn't send either: the home-screen mirror,
-    /// TempRate (op 43), and the first forms of the CGM status and the last bolus, where the Mobi app asks only
-    /// B or C. How a Mobi answers one isn't on record (nor is any Mobi op-77); the Mobi profile answers them as
-    /// P1 does (op-77, then a drop) by default, so a suite fails if the read plan sends one. Take them out of
-    /// `unsupportedReads` to answer them as written.
+    /// Reads Tandem's Mobi app never sends, which a Mobi's read plan mustn't send either: TempRate (op 43), and
+    /// the first forms of the CGM status and the last bolus, where the Mobi app asks only B or C. (It does read
+    /// the home-screen mirror, which a Mobi answers here as a t:slim does.) How a Mobi answers one isn't on
+    /// record (nor is any Mobi op-77); the Mobi profile answers them as P1 does (op-77, then a drop) by
+    /// default, so a suite fails if the read plan sends one. Take them out of `unsupportedReads` to answer them
+    /// as written.
     public nonisolated static let readsNotOnRecordForMobi: Set<MessageKey> = [
-        MessageKey(HomeScreenMirrorRequest.self), MessageKey(TempRateRequest.self), MessageKey(CGMStatusRequest.self),
-        MessageKey(LastBolusStatusV2Request.self)
+        MessageKey(TempRateRequest.self), MessageKey(CGMStatusRequest.self), MessageKey(LastBolusStatusV2Request.self)
     ]
 
     // MARK: Notices

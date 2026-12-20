@@ -1089,6 +1089,8 @@ public actor PumpSession {
         }
         // Before the link is ready nothing can be read; becoming ready reads everything.
         guard identity != nil else { return }
+        // A resume the pump reports, whoever made it: the home screen's icon was from before it.
+        if events.contains(.pumpResume) { deliveryChanged() }
         // What each bit names is read now, as t:connect does, rather than waiting for its timed group.
         // The same filters as the timed reads: not one already waiting, not one resting after the pump left
         // it unanswered (each would hold the wire a whole deadline ahead of a cancel or a dose step), and no

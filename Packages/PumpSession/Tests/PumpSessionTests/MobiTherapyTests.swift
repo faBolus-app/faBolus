@@ -41,6 +41,30 @@ import Testing
         #expect(rig.pump.arrivals(of: SuspendPumpingRequest.self).map(\.cargo) == [[]])
     }
 
+    /// A resume the pump took ends a suspension its home-screen icon still showed: the basal status read next
+    /// decides until the mirror is read again.
+    @Test func aResumeEndsASuspensionTheIconStillShows() async {
+        let rig = await heldRig {
+            $0.suspended = true
+            $0.basalIcon = 4
+        }
+        let session = rig.session
+        #expect(await session.state.basalDeliveryState?.value == .suspended)
+        #expect(await rig.run(upTo: 30) { await session.resumeInsulin() } == .sent(.accepted))
+        await rig.settle()
+        #expect(await session.state.basalDeliveryState?.value.isSuspended == false)
+    }
+
+    /// Insulin stopped is answered from the basal status just read, though the state rests on an older icon:
+    /// Basal-IQ's suspension isn't the user's stop.
+    @Test func insulinStoppedIsAnsweredBesideAnOlderIcon() async {
+        let rig = await heldRig { $0.basalIcon = 5 }
+        let session = rig.session
+        #expect(await session.state.basalDeliveryState?.value == .basalIQSuspended)
+        await rig.run(for: 60)
+        #expect(await rig.run(upTo: 10) { await session.readInsulinStopped() } == false)
+    }
+
     /// A second cartridge step while one waits for its answer sends nothing: two taps can't fill the cannula
     /// twice.
     @Test func aSecondStepWhileOneGoesSendsNothing() async {

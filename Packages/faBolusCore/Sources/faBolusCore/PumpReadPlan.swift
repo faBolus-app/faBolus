@@ -8,8 +8,8 @@ public struct PumpReadPlan: Sendable, Hashable {
     public enum Notices: Sendable, Hashable {
         /// t:connect's, for a t:slim.
         case tconnect
-        /// Tandem's Mobi app's: no home-screen mirror, and reads for the malfunction (3), global settings
-        /// (24), snooze (25) and pumping-status (26) bits t:connect ignores.
+        /// Tandem's Mobi app's: the home-screen mirror only on its own bit, and reads for the malfunction (3),
+        /// global settings (24), snooze (25) and pumping-status (26) bits t:connect ignores.
         case mobi
     }
 
@@ -67,7 +67,8 @@ public struct PumpReadPlan: Sendable, Hashable {
     }
 
     public var notices: Notices
-    /// The home-screen mirror is read. Tandem's Mobi app never sends it, so a Mobi's answer isn't known.
+    /// The home-screen mirror is read: the CGM's state, the trend icon and the status icons. Tandem's Mobi app
+    /// reads it too, on connecting, on refreshing and on its home-screen bit.
     public var readsHomeScreenMirror: Bool
     public var basal: BasalSource
     public var correctionCheck: CorrectionCheck
@@ -121,7 +122,7 @@ public struct PumpReadPlan: Sendable, Hashable {
     /// Tandem's Mobi app's plan. The bolus timing is what a Mobi's own logs show: `requesting` for 15 s in
     /// every bolus, then 28.75 s a unit below 10 U and 11.2 s a unit from 10 U.
     public static let mobi = PumpReadPlan(
-        notices: .mobi, readsHomeScreenMirror: false, basal: .basalStatusFlags, correctionCheck: .calculatorSnapshot,
+        notices: .mobi, readsHomeScreenMirror: true, basal: .basalStatusFlags, correctionCheck: .calculatorSnapshot,
         cartridgeLow: .gauge,
         readsLastBolusWithStatus: true, readsSecondaryFeatures: true, filtersMalfunctionTwins: true,
         readsMalfunctionCode: true, bolusRereadAfterExpectedEnd: 30,
