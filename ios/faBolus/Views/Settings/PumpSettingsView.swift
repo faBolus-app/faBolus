@@ -83,7 +83,8 @@ struct PumpSettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            // A Mobi's charging-pad warning is in this first question, before anything can unpair it.
+            // A Mobi's charging-pad warning is in this first question, before anything can unpair it, and again in
+            // the second.
             Text(model.forgetMessage)
         }
         // A pump with no screen is asked about twice, as Tandem's Mobi app asks.
@@ -96,7 +97,7 @@ struct PumpSettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(model.pumpWording.forgetSecondQuestion?.body ?? "")
+            Text(model.forgetSecondMessage ?? "")
         }
         .alert(
             "Not unpaired", isPresented: Binding(get: { forgetRefusal != nil }, set: { if !$0 { forgetRefusal = nil } })

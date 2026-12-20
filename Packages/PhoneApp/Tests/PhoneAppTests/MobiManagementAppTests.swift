@@ -55,6 +55,10 @@ import faBolusCore
         let warning = try #require(model.unpairWarning)
         #expect(warning == UnpairAdvisory.chargingPadWarning(for: .mobi))
         #expect(model.forgetMessage.contains(warning))
+        // The second question, the last before the pump is told, shows it again after its own words.
+        let second = try #require(model.forgetSecondMessage)
+        #expect(second.hasPrefix(try #require(model.pumpWording.forgetSecondQuestion?.body)))
+        #expect(second.contains(warning))
 
         var refusal: String?
         await phone.driving(model) { refusal = await model.forgetPump() }
@@ -208,6 +212,7 @@ import faBolusCore
         #expect(model.unpairWarning == nil)
         let w = model.pumpWording
         #expect(model.forgetMessage == "\(w.forgetBody) \(w.pairingAgain) " + w.unknownOutcomeOutlivesForgetting)
+        #expect(model.forgetSecondMessage == nil, "asked once")
         let other = AppModel.FoundPump(peripheralID: UUID(), name: "Tandem Mobi 2", model: .mobi)
         #expect(model.replacingPumpWarning(for: other) == nil)
         await phone.driving(model) { await model.findMyPump() }

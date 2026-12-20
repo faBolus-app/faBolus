@@ -36,8 +36,8 @@ experimental and demonstration use.
   pump beep and vibrate so you can find it, locked for 10 seconds after each press. A t:slim gets none of these.
 - Before faBolus lets go of a Mobi (unpairing it, a full reset, or pairing a different pump in its place), it warns
   that pairing the Mobi again, to faBolus or to Tandem's app, needs its charging pad, which is the only way into
-  pairing mode. Nothing is sent or forgotten until the user goes on past that warning. A t:slim pairs from its
-  own screen, so its questions are unchanged.
+  pairing mode. Both of a Mobi's unpair questions show it. Nothing is sent or forgotten until the user goes on past
+  that warning. A t:slim pairs from its own screen, so its questions are unchanged.
 
 - A bolus on a pump with no screen of its own, built against the simulated Mobi. A bolus whose outcome is unknown is settled from the pump's own records at once and on every
   reconnect: the bolus running, its last-bolus record, its bolus counter, then history. What they can't settle

@@ -412,6 +412,12 @@ extension AppModel {
             .compactMap { $0 }.joined(separator: " ")
     }
 
+    /// What the second unpair question says, for a pump asked about twice (a Mobi): its own question, then the
+    /// charging-pad warning again, so the last step before the pump is told shows it too. Nil for a pump asked once.
+    public var forgetSecondMessage: String? {
+        pumpWording.forgetSecondQuestion.map { [$0.body, unpairWarning].compactMap { $0 }.joined(separator: " ") }
+    }
+
     /// Forgets the pump, telling it to unpair first where its capabilities say so (`PumpSession.unpair`). The
     /// ledger is kept: an unknown outcome stays blocking until confirmed on the pump. Returns why it was refused,
     /// or nil once forgotten.
