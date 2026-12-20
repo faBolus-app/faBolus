@@ -991,7 +991,7 @@ more.
   is 0 and its second byte (Tandem's pairing status) is 0; Tandem's app reads that byte only after status 0, and
   shows one message for every other value. Tandem's app builds the G7 request's cargo in native code, so faBolus's
   bytes are pumpX2's and the captures'. Starting a sensor follows the type the pump reports; the type itself
-  is set separately (section 82). A G6's Start is offered only with a transmitter
+  is set separately (section 84). A G6's Start is offered only with a transmitter
   set, judged from the CGM hardware string the pump reports, itself taken to be the transmitter ID (unverified).
   Tandem's Mobi app's Dexcom screen offers Stop Sensor for a session that is active or whose start is pending,
   and Start Sensor (a G7's pairing) only for one stopped or whose stop is pending; it has no case of its own for
@@ -1560,7 +1560,7 @@ more.
   and back; the CGM sound to each of its three choices, read back from CGMHardwareInfo; whether bytes 0 and 6 at
   4 are taken; an empty reply.
 
-## 82. A Mobi's sensor type set from the phone, and a running G7 paired again
+## 84. A Mobi's sensor type set from the phone, and a running G7 paired again
 
 - **The guess:** a Mobi takes SetSensorType (op 192, one byte: 1 G6, 3 G7) from faBolus as Tandem's Mobi app
   sends it from its Select Sensor screen, on a tap, while no sensor session runs. No real Mobi is on record taking
