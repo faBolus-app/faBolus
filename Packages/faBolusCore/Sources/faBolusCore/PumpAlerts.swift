@@ -273,9 +273,10 @@ extension Array {
 }
 
 /// faBolus's words for the pump's alerts and reminders. The meal-bolus reminders are the pump's own, kept apart in
-/// name from faBolus's "Possible missed meal" alert, which works from glucose on the phone.
+/// name from faBolus's "Possible missed meal" alert, which works from glucose on the phone. The title names the
+/// sounds too, since the pump sounds screen opens from this one.
 public enum PumpAlertsCopy {
-    public static let title = "Alerts & reminders"
+    public static let title = "Alerts and sounds"
     public static let alertsHeader = "Pump alerts"
     public static let remindersHeader = "Pump reminders"
     public static let lowInsulin = "Low insulin level"

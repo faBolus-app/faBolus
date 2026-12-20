@@ -3,9 +3,10 @@ import SwiftUI
 import faBolusCore
 
 /// The pump's own alerts and reminders, for a pump with no screen of its own, following Tandem's Mobi app's Alerts
-/// & Sounds screens: the low-insulin alert and Auto-Off, saved together, and a screen per reminder. What shows is
-/// what the pump reports, read when the screen opens and again after each save. Each screen edits only what the
-/// pump reported since it opened or since its last save (`readSince`), never a reading kept from before.
+/// & Sounds screens: the low-insulin alert and Auto-Off, saved together, a screen per reminder, and the pump's sounds
+/// and CGM alerts on screens of their own. What shows is what the pump reports, read when the screen opens and again
+/// after each save. Each screen edits only what the pump reported since it opened or since its last save
+/// (`readSince`), never a reading kept from before.
 struct PumpAlertsView: View {
     @Bindable var model: AppModel
     @State private var readSince: Date?
@@ -26,8 +27,10 @@ struct PumpAlertsView: View {
         Form {
             alarmsSection
             remindersSection
-            // The pump's CGM alerts. faBolus has none of its own for high, low or rate: their screen says so.
+            // The pump's sounds and snooze, and its CGM alerts. faBolus has none of its own for high, low or rate:
+            // the CGM alerts screen says so.
             Section {
+                NavigationLink(PumpSoundsCopy.title) { PumpSoundsView(model: model) }
                 NavigationLink(PumpCGMAlertsCopy.title) { PumpCGMAlertsView(model: model) }
             }
             if let message {

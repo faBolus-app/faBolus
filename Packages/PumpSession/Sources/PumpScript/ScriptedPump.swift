@@ -337,6 +337,18 @@ public final class ScriptedPump {
     public var quickBolusTaken: [[UInt8]] = []
     /// The write is answered with no bytes at all, and nothing is taken.
     public var quickBolusEmptyReply = false
+    /// The pump's sounds as its PumpGlobals reply (op 87) gives them, bytes 7-13, each 0 loudest beep to 3 vibrate,
+    /// and its CGM alerts' sound (CGMHardwareInfo byte 16: 0 vibrate, 1 soft, 2 normal, 3 repeating lows). Not on
+    /// record from a Mobi.
+    public var sounds:
+        (
+            button: Int, quickBolus: Int, bolus: Int, reminders: Int, alerts: Int, alarms: Int,
+            fillTubing: Int
+        ) = (0, 0, 0, 0, 0, 0, 0)
+    public var cgmSound = 2
+    /// What the snooze and sounds writes answer in place of `alertWriteStatus`, when set.
+    public var snoozeWriteStatus: UInt8?
+    public var soundsWriteStatus: UInt8?
 
     // MARK: Faults
 
@@ -1308,12 +1320,15 @@ public final class ScriptedTransport: LinkTransport {
             if pump.cartridgeLoaded && pump.tubingFilled { bits |= 1 << 15 }
             return PumpStatusResponse(cargo: le32(bits))
         case (.currentStatus, PumpGlobalsRequest.props.opCode) where pump.isMobi:
-            // Bytes 6 on (the validity mask and the sounds) aren't scripted: faBolus reads only the quick bolus.
+            // Byte 6 (the quick bolus status) isn't scripted; bytes 7 to 13 are the seven sounds.
             var v = [UInt8](repeating: 0, count: 14)
             v[0] = pump.quickBolusEnabled ? 1 : 0
             v.replaceSubrange(1...2, with: le16(pump.quickBolusUnitsStep))
             v.replaceSubrange(3...4, with: le16(pump.quickBolusCarbsStep))
             v[5] = pump.quickBolusType
+            let s = pump.sounds
+            let sounds = [s.button, s.quickBolus, s.bolus, s.reminders, s.alerts, s.alarms, s.fillTubing]
+            v.replaceSubrange(7...13, with: sounds.map { UInt8(truncatingIfNeeded: $0) })
             return PumpGlobalsResponse(cargo: v)
         case (.currentStatus, SnoozeSettingsRequest.props.opCode) where pump.isMobi:
             // Op 116 on a Mobi is its snooze settings: on, then minutes. Not on record from a Mobi.
@@ -1344,6 +1359,8 @@ public final class ScriptedTransport: LinkTransport {
         case (.currentStatus, CGMHardwareInfoRequest.props.opCode):
             var v = Array(pump.cgmHardwareInfo.utf8.prefix(16))
             v += [UInt8](repeating: 0, count: 17 - v.count)
+            // Byte 16 is the CGM alerts' sound on a Mobi.
+            if pump.isMobi { v[16] = UInt8(truncatingIfNeeded: pump.cgmSound) }
             return CGMHardwareInfoResponse(cargo: v)
         case (.currentStatus, CGMStatusRequest.props.opCode):
             return CGMStatusResponse(
@@ -1881,6 +1898,31 @@ public final class ScriptedTransport: LinkTransport {
                 pump.notice(.globalPumpSettings)
             }
             return SetQuickBolusSettingsResponse(cargo: [pump.quickBolusWriteStatus])
+        case (.control, SetPumpAlertSnoozeRequest.props.opCode) where pump.isMobi:
+            // On, then minutes; no mask.
+            let status = pump.snoozeWriteStatus ?? pump.alertWriteStatus
+            if status == 0, cargo.count >= 2 { pump.snooze = (enabled: cargo[0] != 0, minutes: Int(cargo[1])) }
+            return SetPumpAlertSnoozeResponse(cargo: [status])
+        case (.control, SetPumpSoundsRequest.props.opCode) where pump.isMobi:
+            // The seven sounds, the CGM sound, then the mask: bit 0 the button through bit 6 fill tubing, bit 7 the
+            // CGM sound. Only a marked field changes.
+            let status = pump.soundsWriteStatus ?? pump.alertWriteStatus
+            if status == 0, cargo.count >= 9 {
+                let mask = Int(cargo[8])
+                pump.alertWriteMasks.append(mask)
+                func take(_ bit: Int, _ value: inout Int, _ byte: Int) {
+                    if mask & (1 << bit) != 0 { value = Int(cargo[byte]) }
+                }
+                take(0, &pump.sounds.button, 0)
+                take(1, &pump.sounds.quickBolus, 1)
+                take(2, &pump.sounds.bolus, 2)
+                take(3, &pump.sounds.reminders, 3)
+                take(4, &pump.sounds.alerts, 4)
+                take(5, &pump.sounds.alarms, 5)
+                take(6, &pump.sounds.fillTubing, 6)
+                take(7, &pump.cgmSound, 7)
+            }
+            return SetPumpSoundsResponse(cargo: [status])
         case (.control, DisconnectPumpRequest.props.opCode) where pump.isMobi:
             pump.toldToUnpair = true
             return DisconnectPumpResponse(cargo: [0])

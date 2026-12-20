@@ -165,7 +165,7 @@ public enum PumpManagementAction: String, Sendable, Hashable, CaseIterable {
     /// deleted, their time segments and bolus settings.
     case profiles
     /// The pump's alerts and reminders set from the phone: low insulin, Auto-Off, the glucose, meal-bolus and site
-    /// change reminders, and the pump's CGM alerts.
+    /// change reminders, the pump's CGM alerts, and its sounds and snooze.
     case pumpAlerts
     /// The pump's max bolus and basal limit set from the phone.
     case deliveryLimits

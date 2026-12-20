@@ -320,6 +320,8 @@ public actor PumpSession {
     /// A quick bolus settings save is out, with its read after: a second one isn't sent until it ends, nor a profile
     /// write.
     var quickBolusWriteUnderway = false
+    /// A pump sounds save is out, with its reads after: a second one isn't sent until it ends.
+    var pumpSoundsWriteUnderway = false
     /// When the last temp rate write's read-back came in whole (the basal's flags, and the temp rate when they
     /// show one); nil when it didn't. What the app shows from then on is what the pump runs.
     public internal(set) var tempRateReadBackAt: Date?
@@ -533,7 +535,8 @@ public actor PumpSession {
             RemindersRequest.self, SetLowInsulinAlertRequest.self, SetAutoOffAlertRequest.self,
             SetBgReminderRequest.self, SetMissedMealBolusReminderRequest.self, SetSiteChangeReminderRequest.self,
             CGMGlucoseAlertSettingsRequest.self, CGMRateAlertSettingsRequest.self, CGMOORAlertSettingsRequest.self,
-            CgmHighLowAlertRequest.self, CgmRiseFallAlertRequest.self, CgmOutOfRangeAlertRequest.self
+            CgmHighLowAlertRequest.self, CgmRiseFallAlertRequest.self, CgmOutOfRangeAlertRequest.self,
+            PumpGlobalsRequest.self, SetPumpAlertSnoozeRequest.self, SetPumpSoundsRequest.self
         ]
         for type in others { names[MessageKey(type)] = String(describing: type) }
         return names

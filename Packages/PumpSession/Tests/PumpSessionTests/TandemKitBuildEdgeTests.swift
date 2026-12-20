@@ -492,4 +492,41 @@ import Testing
         #expect(PersonalProfiles.basalMilliunits("15") == 15_000)
         #expect(PersonalProfiles.basalMilliunits("15.001") == nil)
     }
+
+    /// Every snooze length faBolus offers, as the session builds it.
+    @Test func everySnoozeChoiceBuilds() {
+        for minutes in PumpSoundRules.snoozeChoices {
+            guard let change = PumpSnoozeChange(minutes: minutes, current: nil) else {
+                Issue.record("faBolus refused a \(minutes)-minute snooze")
+                continue
+            }
+            #expect(PumpSession.snoozeRequest(change)?.cargo.count == 2, "snooze \(minutes) min")
+        }
+    }
+
+    /// Every sound faBolus offers for each kind, over every sound a pump can hold for the rest (sent back as it is),
+    /// with every CGM sound offered or held, as the session builds it with the button and fill-tubing sounds.
+    @Test func everySoundChoiceBuilds() {
+        let held = PumpSoundOption.allCases.map(\.rawValue)
+        for kept in held {
+            let current = PumpSounds(quickBolus: kept, bolus: kept, reminders: kept, alerts: kept, alarms: kept)
+            for category in PumpSoundCategory.allCases {
+                for choice in PumpSoundRules.soundChoices {
+                    var chosen = current
+                    chosen[category] = choice
+                    for currentCGM in PumpCGMSound.allCases {
+                        for cgm in PumpSoundRules.cgmChoices + [currentCGM] {
+                            guard
+                                let change = PumpSoundsChange(
+                                    sounds: chosen, cgm: cgm, current: current, currentCGM: currentCGM)
+                            else { continue }
+                            #expect(
+                                PumpSession.soundsRequest(change) != nil,
+                                "\(category) \(choice) over \(kept), CGM \(cgm) over \(currentCGM)")
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

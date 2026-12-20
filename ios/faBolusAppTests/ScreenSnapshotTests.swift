@@ -568,8 +568,8 @@ import faBolusCore
         check(
             "mobi-settings", NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now)) },
             height: 1150)
-        // With the app: the profiles, Control-IQ, quick bolus, the limits, the alerts and reminders and the sleep
-        // schedules open from here.
+        // With the app: the profiles, Control-IQ, quick bolus, the limits, the alerts, reminders and sounds and the
+        // sleep schedules open from here.
         check(
             "mobi-settings-editable",
             NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now), model: model) },
@@ -676,7 +676,7 @@ import faBolusCore
         await mock.run(model, for: 3)
         // The read above stands for the one each screen asks for as it opens.
         let since = Date.distantPast
-        check("mobi-pump-alerts", NavigationStack { PumpAlertsView(model: model, readSince: since) })
+        check("mobi-pump-alerts", NavigationStack { PumpAlertsView(model: model, readSince: since) }, height: 1300)
         check(
             "mobi-glucose-reminder",
             NavigationStack { GlucoseReminderView(model: model, kind: .low, readSince: since) })
@@ -702,6 +702,21 @@ import faBolusCore
         check(
             "mobi-cgm-fall-alert", NavigationStack { CGMRateAlertView(model: model, kind: .fall, readSince: since) })
         check("mobi-cgm-out-of-range-alert", NavigationStack { CGMOutOfRangeAlertView(model: model, readSince: since) })
+    }
+
+    /// The pump's sounds and snooze as the pump reports them: the alarms on vibrate, the CGM alerts repeating lows,
+    /// a 20-minute snooze, and the word that faBolus's own alerts keep their sounds.
+    @Test func mobiPumpSounds() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            let pump = mock.pump
+            pump.wallClockAtStart = Self.mobiClock
+            pump.sounds.alarms = 3
+            pump.cgmSound = 3
+            pump.snooze = (enabled: true, minutes: 20)
+        }
+        await model.refreshPumpSounds()
+        await mock.run(model, for: 3)
+        check("mobi-pump-sounds", NavigationStack { PumpSoundsView(model: model, readSince: .distantPast) })
     }
 
     /// The delivery limits: the max bolus and basal limit as the pump reports them, and the profiles' highest basal
