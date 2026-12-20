@@ -1207,7 +1207,9 @@ more.
   the background, with faBolus's files and its Bluetooth link usable before the first unlock after a restart or
   only after it, isn't checked. Neither action has a Siri phrase.
 - **A Focus, a schedule and a Shortcut together:** a Shortcut's start is the user's own, as a tap is: a Focus
-  ending later doesn't stop it. A Shortcut's stop ends what a Focus started, and the Focus doesn't start it again.
+  ending later doesn't stop it. A Shortcut's stop ends what a Focus started, and the Focus doesn't start it again:
+  a write that may have reached the pump drops what the Focus still meant to do with that activity, retries
+  included, until the Focus's next edge.
   Whichever acts last is what the pump runs, and each is in the logbook; a failure's notice shares one identifier
   per activity with a Focus's, so the notice showing is the last failure. A Shortcut run while a Focus's write is out goes through the session's queue
   behind it; the order the pump applies them in isn't checked.

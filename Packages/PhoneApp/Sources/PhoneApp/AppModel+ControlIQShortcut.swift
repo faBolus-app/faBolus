@@ -106,6 +106,8 @@ extension AppModel {
             return self.now <= sendBy
         }
         let change = await sendControlIQActivity(activity, on: on, stillWanted: stillWanted)
+        // A Focus's pending write or retry must not undo the user's change.
+        if change.outcome == .accepted || change.outcome == .unconfirmed { controlIQChangedByUser(activity, on: on) }
         if change.outcome == .notSent, Task.isCancelled { return .notSent(.cancelled) }
         if change.outcome == .notSent, now > sendBy { return .notSent(.late) }
         return ControlIQShortcut.outcome(activity, on: on, change: change)

@@ -304,6 +304,31 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         return next
     }
 
+    /// The user changed `activity` another way (a Shortcuts action), turning it `on` or off: what faBolus meant to
+    /// do with it for the Focus is dropped, so a retry can't undo the user's change, and whatever runs now is the
+    /// user's, never faBolus's to stop when the Focus ends. A start also drops a start of the other activity still
+    /// waiting, which would end the user's. The Focus is still followed: only its next edge acts again.
+    public mutating func userChanged(_ activity: ControlIQSwitch, on: Bool) {
+        modify(activity) {
+            $0.wish = nil
+            $0.sends = 0
+            $0.sending = false
+            $0.awaitingRead = false
+            $0.toldWaiting = false
+            $0.startedByFocus = false
+            $0.startOut = false
+        }
+        guard on, let other = ControlIQSwitch.allCases.first(where: { $0 != activity }), track(other).wish == true
+        else { return }
+        modify(other) {
+            $0.wish = nil
+            $0.sends = 0
+            $0.sending = false
+            $0.awaitingRead = false
+            $0.toldWaiting = false
+        }
+    }
+
     /// After a relaunch: a write that was out when the last process ended may or may not have reached the pump.
     /// The next report settles it, as for a write the pump didn't answer.
     public func relaunched() -> ControlIQFocusPlanner {

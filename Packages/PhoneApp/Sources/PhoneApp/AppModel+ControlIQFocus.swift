@@ -66,6 +66,14 @@ extension AppModel {
             startedByFocus: controlIQFocusPlanner.startedByFocus(activity))
     }
 
+    /// The user changed `activity` with a Shortcut, and the write may have reached the pump: the Focus no longer
+    /// acts on it until its next edge (`ControlIQFocusPlanner.userChanged`).
+    func controlIQChangedByUser(_ activity: ControlIQSwitch, on: Bool) {
+        var planner = controlIQFocusPlanner
+        planner.userChanged(activity, on: on)
+        apply(ControlIQFocusPlanner.Step(), planner)
+    }
+
     /// Another pump, or none: what faBolus started or meant to send was on the last one, never this.
     func forgetControlIQFocusPump() {
         apply(ControlIQFocusPlanner.Step(), controlIQFocusPlanner.forgettingThePump())
