@@ -111,11 +111,14 @@ extension PumpSession {
     /// quiet, as after a profile notice.
     public func writeProfile(_ write: ProfileWrite) async -> ProfileWriteResult {
         let profiles = state.personalProfiles?.value ?? []
-        // Activating a profile, or changing the active one's basal, changes delivery at once, so, as for a temp
-        // rate, nothing goes while a bolus is under way or being prepared, nor beside another profile write.
-        guard managesProfiles, !profileWriteUnderway, !bolusUnderway, preparingDose == 0,
-            Self.mayWrite(write, over: profiles), let request = Self.request(for: write)
-        else { return ProfileWriteResult(outcome: .notSent) }
+        if let hold = profileWriteHold(write, over: profiles) {
+            return ProfileWriteResult(outcome: .notSent, held: hold)
+        }
+        // TandemKit builds a request only from values in its ranges; faBolus checked them first, so a nil here is
+        // the two disagreeing, and nothing goes.
+        guard let request = built(Self.request(for: write), Self.requestName(write)) else {
+            return ProfileWriteResult(outcome: .notSent, held: .outOfRange)
+        }
         profileWriteUnderway = true
         defer { profileWriteUnderway = false }
         var refusal: ProfileWriteRefusal?
@@ -144,6 +147,33 @@ extension PumpSession {
             after: readWhole ? state.personalProfiles?.value : nil)
     }
 
+    /// Why a profile write isn't sent now, if it isn't. Activating a profile, or changing the active one's basal,
+    /// changes delivery at once, so, as for a temp rate, nothing goes while a bolus is under way or being
+    /// prepared, nor beside another profile write.
+    func profileWriteHold(_ write: ProfileWrite, over profiles: [PersonalProfile]) -> ProfileWriteHold? {
+        guard managesProfiles else { return .notConnected }
+        if bolusUnderway || preparingDose > 0 { return .bolus }
+        if profileWriteUnderway { return .busy }
+        guard Self.valuesAllowed(write) else { return .outOfRange }
+        guard Self.mayWrite(write, over: profiles) else { return .limit }
+        return nil
+    }
+
+    /// The values a write sets are ones the screens take, checked again here so no caller sends past them. A
+    /// segment's deletion sends the pump's own values, marked unset, and isn't checked.
+    static func valuesAllowed(_ write: ProfileWrite) -> Bool {
+        switch write {
+        case .create(_, let segment, let duration, _):
+            return PersonalProfiles.isSendable(segment) && PersonalProfiles.insulinDurationRange.contains(duration)
+        case .segment(_, _, _, let operation, let values, _):
+            return operation == .delete || PersonalProfiles.isSendable(values)
+        case .bolusSettings(_, _, let duration, _, _):
+            return PersonalProfiles.insulinDurationRange.contains(duration)
+        case .duplicate, .rename, .delete, .activate:
+            return true
+        }
+    }
+
     /// The screens' own limits, checked again here so no caller sends past them: six profiles, and never the
     /// active one deleted.
     static func mayWrite(_ write: ProfileWrite, over profiles: [PersonalProfile]) -> Bool {
@@ -155,7 +185,20 @@ extension PumpSession {
         }
     }
 
-    /// The TandemKit request for a write; nil for a name the pump's field can't hold whole.
+    /// The TandemKit request's name, for the log when TandemKit won't build it.
+    static func requestName(_ write: ProfileWrite) -> StaticString {
+        switch write {
+        case .create, .duplicate: return "CreateIDPRequest"
+        case .rename: return "RenameIDPRequest"
+        case .delete: return "DeleteIDPRequest"
+        case .activate: return "SetActiveIDPRequest"
+        case .segment: return "SetIDPSegmentRequest"
+        case .bolusSettings: return "SetIDPSettingsRequest"
+        }
+    }
+
+    /// The TandemKit request for a write; nil when TandemKit won't build it: a name the pump's field can't hold
+    /// whole, a basal over 15 U/hr, or a value past its field.
     static func request(for write: ProfileWrite) -> (any TandemMessages.Message)? {
         switch write {
         case .create(let name, let segment, let duration, let carbs):

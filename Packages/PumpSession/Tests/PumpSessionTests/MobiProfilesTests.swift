@@ -213,6 +213,22 @@ import Testing
         #expect(await profiles(rig).last?.segments.count == 2)
     }
 
+    /// A basal over 15 U/hr is sent nowhere, a new profile's first segment included, and the caller is told why.
+    @Test func aBasalOver15UnitsAnHourIsntSent() async {
+        let rig = await heldRig()
+        _ = await read(rig)
+        let over = ProfileSegmentValues(startMinute: 12 * 60, basalMilliunits: 15_001)
+        let added = await write(
+            rig, .segment(profileID: 3, slot: 1, index: 0, operation: .add, values: over, fields: [.basal, .startTime]))
+        #expect(added?.outcome == .notSent && added?.held == .outOfRange)
+        let first = ProfileSegmentValues(startMinute: 0, basalMilliunits: 15_001)
+        let created = await write(
+            rig, .create(name: "Travel", firstSegment: first, insulinDurationMinutes: 300, carbEntry: false))
+        #expect(created?.outcome == .notSent && created?.held == .outOfRange)
+        #expect(rig.pump.arrivals(of: SetIDPSegmentRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: CreateIDPRequest.self).isEmpty)
+    }
+
     /// Bolus settings: the duration and carbs with the mask of what changed (bit 0 and bit 2).
     @Test func bolusSettingsAreSent() async {
         let rig = await heldRig()

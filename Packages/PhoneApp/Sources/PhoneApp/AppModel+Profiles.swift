@@ -66,7 +66,8 @@ extension AppModel {
             }
             return ProfileResult(succeeded: false, message: ProfilesCopy.unconfirmed)
         case .refused: return ProfileResult(succeeded: false, message: ProfilesCopy.notSaved(result.refusal))
-        case .notSent: return ProfileResult(succeeded: false, message: ProfilesCopy.notSent)
+        case .notSent:
+            return ProfileResult(succeeded: false, message: result.held.map(ProfilesCopy.held) ?? ProfilesCopy.notSent)
         }
     }
 

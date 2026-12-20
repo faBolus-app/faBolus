@@ -178,11 +178,27 @@ public enum ProfileWriteRefusal: Int, Sendable, Hashable {
     case valuesOutOfRange = 1
 }
 
+/// Why faBolus sent nothing for a profile write.
+public enum ProfileWriteHold: Sendable, Hashable {
+    /// No pump whose profiles are edited from the phone is connected.
+    case notConnected
+    /// A bolus is under way or being prepared: activating or editing a profile can change delivery at once.
+    case bolus
+    /// Another profile write is still out, with its read after.
+    case busy
+    /// A value outside what faBolus or TandemKit lets through (a basal over 15 U/hr, say), so no request was made.
+    case outOfRange
+    /// The screens' own limits: six profiles at most, and never the active one deleted or made active again.
+    case limit
+}
+
 /// How a profile write went: the write's outcome, the pump's reason when it gave one, and for a new profile or a
 /// copy, the profile the read after it found.
 public struct ProfileWriteResult: Sendable, Hashable {
     public let outcome: PumpWriteOutcome
     public let refusal: ProfileWriteRefusal?
+    /// Why nothing was sent, when faBolus held it back itself.
+    public let held: ProfileWriteHold?
     /// A profile in the read after the write that wasn't in the read before it, with the name asked for.
     public let created: PersonalProfile?
     /// Every slot as the read after the write found them; nil when that read didn't come in whole. The words come
@@ -191,10 +207,11 @@ public struct ProfileWriteResult: Sendable, Hashable {
 
     public init(
         outcome: PumpWriteOutcome, refusal: ProfileWriteRefusal? = nil, created: PersonalProfile? = nil,
-        after: [PersonalProfile]? = nil
+        after: [PersonalProfile]? = nil, held: ProfileWriteHold? = nil
     ) {
         self.outcome = outcome
         self.refusal = refusal
+        self.held = held
         self.created = created
         self.after = after
     }
@@ -286,6 +303,16 @@ public enum PersonalProfiles {
 
     public static func isValidBasal(_ milliunits: Int) -> Bool {
         milliunits == 0 || basalMilliunitsRange.contains(milliunits)
+    }
+
+    /// Every value a segment write would set is one the screens take: checked again before anything is built, so
+    /// no caller sends past them (TandemKit also refuses a basal over 15 U/hr, but that should never be what stops
+    /// it).
+    public static func isSendable(_ values: ProfileSegmentValues) -> Bool {
+        (0..<(24 * 60)).contains(values.startMinute) && (values.basalMilliunits.map(isValidBasal) ?? true)
+            && (values.carbRatioMilli.map(isValidCarbRatio) ?? true)
+            && (values.correctionFactor.map(correctionFactorRange.contains) ?? true)
+            && (values.targetMgdl.map(targetRange.contains) ?? true)
     }
 
     /// A carb ratio typed in grams per unit, as thousandths, or nil when it isn't one the screen takes: 1 to 300,
@@ -620,6 +647,17 @@ public enum ProfilesCopy {
     public static let unconfirmed =
         "The pump didn't answer. faBolus read the profiles again: what shows is what the pump has."
     public static let notSent = "Nothing was sent to the pump."
+
+    /// Why faBolus sent nothing itself.
+    public static func held(_ hold: ProfileWriteHold) -> String {
+        switch hold {
+        case .notConnected: return "Nothing was sent: the pump isn't connected."
+        case .bolus: return "Nothing was sent while a bolus is under way or being set up. Try again once it's done."
+        case .busy: return "Nothing was sent: another change to the profiles is still going. Try again in a moment."
+        case .outOfRange: return "Nothing was sent: a value is outside what the pump takes."
+        case .limit: return "Nothing was sent: the pump keeps six profiles at most and always keeps the active one."
+        }
+    }
     public static let createdNotSeen =
         "The pump took the new profile, but it isn't in the profiles read since. It shows here once the pump lists it."
 
