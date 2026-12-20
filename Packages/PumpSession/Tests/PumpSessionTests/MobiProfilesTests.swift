@@ -334,6 +334,32 @@ import Testing
         #expect(await rig.session.state.profile?.value.segments.first?.basalUnitsPerHour == 1.2)
     }
 
+    /// A segment deletion whose answer went missing, sent again as it was, deletes no other segment: the segment
+    /// that moved into its index starts at another time, so nothing is sent.
+    @Test func aRepeatedDeleteAfterALostAnswerDeletesNothingElse() async {
+        let rig = await heldRig {
+            $0.profiles[1].segments.append(
+                ScriptedProfile.Segment(startMinute: 12 * 60, basalMilliunitsPerHour: 1_000))
+            $0.nextAnswers[MessageKey(SetIDPSegmentRequest.self)] = [.actedWithoutReply]
+        }
+        _ = await read(rig)
+        guard let weekend = await profiles(rig).last,
+            let deletion = PersonalProfiles.segmentDeletion(index: 1, in: weekend)
+        else {
+            Issue.record("the 07:00 segment can be deleted")
+            return
+        }
+        let first = await rig.run(upTo: 200, step: 1) { [session = rig.session] in
+            await session.writeProfile(deletion)
+        }
+        #expect(first?.outcome == .unconfirmed)
+        #expect(rig.pump.profiles[1].segments.map(\.startMinute) == [0, 12 * 60])
+        let again = await write(rig, deletion)
+        #expect(again?.outcome == .notSent && again?.held == .notRead)
+        #expect(rig.pump.profiles[1].segments.map(\.startMinute) == [0, 12 * 60])
+        #expect(rig.pump.arrivals(of: SetIDPSegmentRequest.self).count == 1)
+    }
+
     /// Bolus settings: the duration and carbs with the mask of what changed (bit 0 and bit 2).
     @Test func bolusSettingsAreSent() async {
         let rig = await heldRig()
