@@ -15,7 +15,10 @@ let appLog = Logger(subsystem: "com.fabolus.app", category: "app")
 public struct FirstLaunchWipe {
     /// Set once the wipe has run. Kept in the standard defaults, after their old contents are removed.
     public static let doneKey = "fabolus.firstLaunchWipe.v2"
-    public static let keptFiles: Set<String> = ["bolus-ledger.json"]
+    /// This app's own mark in its App Group folder, written once the wipe has run or been found done. Settings
+    /// that read as empty (a launch before the phone's first unlock) never make a launch with it a first one.
+    public static let markerName = "fabolus-installed"
+    public static let keptFiles: Set<String> = ["bolus-ledger.json", markerName, FirstUnlock.probeName]
 
     let standard: UserDefaults
     /// The standard defaults' domain (the bundle ID).
@@ -39,19 +42,37 @@ public struct FirstLaunchWipe {
         self.clearKeychain = clearKeychain
     }
 
-    public var isNeeded: Bool { !standard.bool(forKey: Self.doneKey) }
+    private var markerURL: URL? { appGroupDirectory?.appendingPathComponent(Self.markerName) }
+
+    /// A first launch: neither the setting nor this app's mark says the wipe has run.
+    public var isNeeded: Bool {
+        if standard.bool(forKey: Self.doneKey) { return false }
+        if let markerURL, FileManager.default.fileExists(atPath: markerURL.path) { return false }
+        return true
+    }
 
     /// Runs the wipe when this is the first launch. Returns whether it ran.
     @discardableResult
     public func runIfNeeded() -> Bool {
-        guard isNeeded else { return false }
+        guard isNeeded else {
+            writeMarker()
+            return false
+        }
         if let standardDomain { standard.removePersistentDomain(forName: standardDomain) }
         if let appGroupID { appGroup?.removePersistentDomain(forName: appGroupID) }
         if let appGroupDirectory { removeFiles(in: appGroupDirectory) }
         clearKeychain()
         standard.set(true, forKey: Self.doneKey)
+        writeMarker()
         appLog.notice("first launch: the earlier app's data was removed")
         return true
+    }
+
+    private func writeMarker() {
+        guard let markerURL, !FileManager.default.fileExists(atPath: markerURL.path) else { return }
+        do { try Data().write(to: markerURL, options: .atomic) } catch {
+            appLog.error("first launch: the install mark wasn't written: \(error)")
+        }
     }
 
     private func removeFiles(in directory: URL) {

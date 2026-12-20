@@ -34,14 +34,72 @@ import faBolusCore
         #expect(wipe.runIfNeeded())
         #expect(standard.object(forKey: "garminBolusEnabled") == nil)
         #expect(UserDefaults(suiteName: group)?.object(forKey: "widgetSnapshot") == nil)
-        let left = try FileManager.default.contentsOfDirectory(atPath: dir.path)
-        #expect(left == ["bolus-ledger.json"])
+        let left = try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted()
+        #expect(left == ["bolus-ledger.json", FirstLaunchWipe.markerName])
         #expect(keychainClears == 1)
 
         standard.set(true, forKey: "garminBolusEnabled")
         #expect(!wipe.runIfNeeded())
         #expect(standard.bool(forKey: "garminBolusEnabled"))
         #expect(keychainClears == 1)
+    }
+
+    /// Settings that read as empty, as before the phone's first unlock, never make a launch a first one
+    /// while this app's mark is there: the pairing and everything else stay.
+    @Test func emptySettingsBesideTheMarkWipeNothing() throws {
+        let phone = Phone()
+        let domain = "wipe-standard-\(UUID().uuidString)"
+        let standard = try #require(UserDefaults(suiteName: domain))
+        defer { standard.removePersistentDomain(forName: domain) }
+        let dir = phone.directory
+        var keychainClears = 0
+        let wipe = FirstLaunchWipe(
+            standard: standard, standardDomain: domain, appGroupID: nil, appGroupDirectory: dir,
+            clearKeychain: { keychainClears += 1 })
+        #expect(wipe.runIfNeeded())
+        try Data("{}".utf8).write(to: dir.appendingPathComponent("pump-session.json"))
+        // The settings read as empty: the setting that says the wipe ran is gone.
+        standard.removePersistentDomain(forName: domain)
+        #expect(!wipe.isNeeded)
+        #expect(!wipe.runIfNeeded())
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("pump-session.json").path))
+        #expect(keychainClears == 1)
+    }
+
+    /// An install from before the mark gets it on its next launch, so a later launch with empty settings
+    /// wipes nothing either.
+    @Test func anEarlierInstallIsMarkedOnItsNextLaunch() throws {
+        let phone = Phone()
+        let domain = "wipe-standard-\(UUID().uuidString)"
+        let standard = try #require(UserDefaults(suiteName: domain))
+        defer { standard.removePersistentDomain(forName: domain) }
+        standard.set(true, forKey: FirstLaunchWipe.doneKey)
+        let wipe = FirstLaunchWipe(
+            standard: standard, standardDomain: domain, appGroupID: nil, appGroupDirectory: phone.directory,
+            clearKeychain: {})
+        #expect(!wipe.runIfNeeded())
+        #expect(
+            FileManager.default.fileExists(
+                atPath: phone.directory.appendingPathComponent(FirstLaunchWipe.markerName).path))
+        standard.removePersistentDomain(forName: domain)
+        #expect(!wipe.runIfNeeded())
+    }
+
+    /// Nothing is built before the phone's first unlock: a Keychain that refuses its items says no, and so
+    /// does a probe file that can't be read. Otherwise the probe is written once and read after.
+    @Test func theFirstUnlockIsJudgedFromTheKeychainAndAProbe() throws {
+        let phone = Phone()
+        #expect(!FirstUnlock(directory: phone.directory, keychainLocked: { true }).hasHappened())
+        let unlocked = FirstUnlock(directory: phone.directory, keychainLocked: { false })
+        #expect(unlocked.hasHappened())
+        let probe = phone.directory.appendingPathComponent(FirstUnlock.probeName)
+        #expect(FileManager.default.fileExists(atPath: probe.path))
+        #expect(unlocked.hasHappened())
+        // A probe there that can't be read, as before the first unlock.
+        try FileManager.default.removeItem(at: probe)
+        try FileManager.default.createDirectory(at: probe, withIntermediateDirectories: false)
+        #expect(!unlocked.hasHappened())
+        #expect(FirstUnlock(directory: nil, keychainLocked: { false }).hasHappened())
     }
 
     /// A launch that wiped withdraws every notification the old app left scheduled and clears the history
