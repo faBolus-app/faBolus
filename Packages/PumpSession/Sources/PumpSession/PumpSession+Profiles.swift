@@ -36,11 +36,12 @@ extension PumpSession {
     }
 
     /// Reads every profile slot and publishes them (`PumpState.personalProfiles`), on a pump whose profiles are
-    /// edited from the phone. Not while a bolus goes: a chain of up to a hundred reads would sit between a cancel
-    /// and the wire. Returns whether a whole read came back; a read asked for during one waits for the next.
+    /// edited from the phone. Not while a bolus goes or is being prepared: a chain of up to a hundred reads would
+    /// sit between a cancel and the wire, or ahead of a dose's input reads. Returns whether a whole read came
+    /// back; a read asked for during one waits for the next.
     @discardableResult
     public func readProfiles() async -> Bool {
-        guard managesProfiles, !bolusUnderway else { return false }
+        guard managesProfiles, !bolusUnderway, preparingDose == 0 else { return false }
         if profileSlots.reading {
             profileSlots.again = true
             return await withCheckedContinuation { profileSlots.waiters.append($0) }
@@ -97,10 +98,14 @@ extension PumpSession {
             carbEntryEnabled: settings.carbEntry, segments: segments)
     }
 
+    /// One read of the chain. A bolus that started, or began being prepared, since the chain began ends it here,
+    /// not as a whole read: none of the rest goes during it.
     private func readReply<R: TandemMessages.Message>(
         to request: any TandemMessages.Message, as type: R.Type
     ) async -> R? {
-        guard case .reply(let reply) = await exchange(request, priority: .user) else { return nil }
+        guard !bolusUnderway, preparingDose == 0,
+            case .reply(let reply) = await exchange(request, priority: .user)
+        else { return nil }
         return reply.message as? R
     }
 
