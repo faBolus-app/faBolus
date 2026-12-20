@@ -140,10 +140,28 @@ import Testing
         #expect(rig.pump.sensorTypesSet == [3])
     }
 
+    /// The cards come from the Dexcom feature set (index 4), read as Tandem's Mobi app reads it.
+    @Test(arguments: [(0x06, [.g6, .g7]), (0x04, [.g7]), (0x02, [.g6]), (0x01, [])] as [(UInt32, [CGMSensorChoice])])
+    func theDexcomFeatureSetPicksTheCards(_ bits: UInt32, _ choices: [CGMSensorChoice]) async {
+        let rig = await heldRig { $0.dexcomFeatures = bits }
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.readDexcomSensorChoices() } == .some(choices))
+        #expect(rig.pump.arrivals(of: PumpFeaturesV2Request.self).last?.cargo == [4])
+    }
+
+    /// A feature set read that doesn't come back says nothing, so no card is offered.
+    @Test func noFeatureSetReplyOffersNoCards() async {
+        let rig = await heldRig { $0.answers[MessageKey(PumpFeaturesV2Request.self)] = .error(code: 6, drops: false) }
+        let session = rig.session
+        #expect(await rig.run(upTo: 300) { await session.readDexcomSensorChoices() } == .some(nil))
+    }
+
     /// A t:slim's sensor type is set on the pump: faBolus sends it none.
     @Test func aTslimIsSentNone() async {
         let rig = await heldRig(.tslim)
         #expect(await set(rig, .g6) == CGMSensorTypeChange(outcome: .notSent))
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.readDexcomSensorChoices() } == .some(nil))
         #expect(
             rig.pump.arrivals.allSatisfy {
                 $0.opCode != SetSensorTypeRequest.props.opCode || $0.characteristic != .control

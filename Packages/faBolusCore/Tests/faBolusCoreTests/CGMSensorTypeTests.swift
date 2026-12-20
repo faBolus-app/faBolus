@@ -12,6 +12,17 @@ import Testing
         #expect(CGMSensorChoice(nil) == nil)
     }
 
+    /// The cards follow the Dexcom feature set's G6 (0x02) and G7 (0x04) bits, and only a reply about that set.
+    @Test func theCardsFollowTheDexcomFeatureBits() {
+        #expect(DexcomFeatureSet.choices(replyIndex: 4, bitmask: 0x06) == [.g6, .g7])
+        #expect(DexcomFeatureSet.choices(replyIndex: 4, bitmask: 0x02) == [.g6])
+        #expect(DexcomFeatureSet.choices(replyIndex: 4, bitmask: 0x04) == [.g7])
+        // G5, auto-calibration and graph smoothing say nothing about the cards.
+        #expect(DexcomFeatureSet.choices(replyIndex: 4, bitmask: 0x01 | 0x08 | 0x10) == [])
+        #expect(DexcomFeatureSet.choices(replyIndex: 6, bitmask: 0x06) == nil)
+        #expect(DexcomFeatureSet.choices(replyIndex: 2, bitmask: 0x06) == nil)
+    }
+
     @Test func theAcknowledgementCodesAreRefusals() {
         #expect(CGMSensorTypeRefusal(code: 0) == nil)
         #expect(CGMSensorTypeRefusal(code: 1) == .sessionRunning)

@@ -158,6 +158,9 @@ public final class ScriptedPump {
     /// The secondary feature set's dynamic CGM warm-up bit (PumpFeaturesV2 index 6, bit 9), which turns a
     /// Mobi's CGM status read to form C.
     public var dynamicCGMWarmUp = false
+    /// The Dexcom feature set's bits (PumpFeaturesV2 index 4): G6 0x02 and G7 0x04, as pumpX2 names them. What a
+    /// Mobi reports there isn't on record; both by default.
+    public var dexcomFeatures: UInt32 = 0x06
     /// The pump's max bolus setting (GlobalMaxBolusSettings), milliunits.
     public var maxBolusSettingMilliunits = 25_000
     /// The pump's basal limit (BasalLimitSettings), milliunits an hour.
@@ -1305,9 +1308,15 @@ public final class ScriptedTransport: LinkTransport {
             v += [UInt8(truncatingIfNeeded: pump.cgmSensorType), pump.graceSecondsLeft == nil ? 0 : 1]
             return CGMStatusCResponse(cargo: v + le16(0) + le16(0))
         case (.currentStatus, PumpFeaturesV2Request.props.opCode):
-            // The secondary set (index 6) carries the warm-up bit; any other set answers with no bits.
+            // The secondary set (index 6) carries the warm-up bit and the Dexcom set (index 4) the sensors; any
+            // other set answers with no bits.
             let index = cargo.first ?? 2
-            let bits: UInt32 = index == 6 && pump.dynamicCGMWarmUp ? 0x200 : 0
+            let bits: UInt32 =
+                switch index {
+                case 6: pump.dynamicCGMWarmUp ? 0x200 : 0
+                case 4: pump.dexcomFeatures
+                default: 0
+                }
             return PumpFeaturesV2Response(cargo: [0, index] + le32(bits))
         case (.currentStatus, GlobalMaxBolusSettingsRequest.props.opCode):
             return GlobalMaxBolusSettingsResponse(cargo: le16(pump.maxBolusSettingMilliunits) + le16(25_000))

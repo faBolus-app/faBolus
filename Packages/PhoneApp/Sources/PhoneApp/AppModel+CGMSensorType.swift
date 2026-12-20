@@ -15,9 +15,17 @@ public struct CGMSensorTypeResult: Sendable, Hashable {
 
 extension AppModel {
     /// The sensor types offered, as Tandem's Mobi app offers a card for each its pump's Dexcom feature bits
-    /// name. Which bits those are isn't on record, so both are offered and the pump's own refusal (an invalid
-    /// type, or no support package) says when it can't take one.
-    public var cgmSensorChoices: [CGMSensorChoice] { CGMSensorChoice.allCases }
+    /// name: none until that read comes back whole.
+    public var cgmSensorChoices: [CGMSensorChoice] { pumpDexcomSensorChoices ?? [] }
+
+    /// Reads what the sensor type screens offer from the pump: its Dexcom feature set. Never a t:slim.
+    public func refreshPumpSensorOptions() async {
+        guard managesPumpCGM, pump.link == .connected else {
+            pumpDexcomSensorChoices = nil
+            return
+        }
+        pumpDexcomSensorChoices = await session.readDexcomSensorChoices()
+    }
 
     /// The sensor type may be changed, as Tandem's Mobi app opens Select Sensor: a pump whose sensor is managed
     /// from the phone, connected, no bolus going and no other Dexcom write out, and a recent read saying no

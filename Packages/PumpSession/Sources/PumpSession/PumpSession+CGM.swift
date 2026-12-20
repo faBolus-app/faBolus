@@ -136,6 +136,18 @@ extension PumpSession {
         return CGMSensorTypeChange(outcome: outcome, refusal: refusal, after: after)
     }
 
+    /// The sensor types the pump's Dexcom feature set offers, as Tandem's Mobi app picks its Select Sensor cards
+    /// from it. Nil when the reply doesn't come back whole, with status 0, about that set: no card is offered then.
+    public func readDexcomSensorChoices() async -> [CGMSensorChoice]? {
+        guard managesCGMSession else { return nil }
+        let read = PumpFeaturesV2Request(input: DexcomFeatureSet.index)
+        guard case .reply(let reply) = await exchange(read, priority: .user),
+            let m = reply.message as? PumpFeaturesV2Response,
+            m.cargo.count >= PumpFeaturesV2Response.props.size, m.status == 0
+        else { return nil }
+        return DexcomFeatureSet.choices(replyIndex: m.supportedFeatureIndexId, bitmask: m.pumpFeaturesBitmask)
+    }
+
     /// The sensor type write, or nil when TandemKit won't build it: a type past its byte.
     static func sensorTypeRequest(_ choice: CGMSensorChoice) -> SetSensorTypeRequest? {
         SetSensorTypeRequest(cgmSensorType: choice.rawValue)

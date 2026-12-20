@@ -24,6 +24,29 @@ public enum CGMSensorChoice: Int, Sendable, Hashable, CaseIterable {
     }
 }
 
+/// The pump's Dexcom feature set (PumpFeaturesV2 with index 4), from which Tandem's Mobi app picks its G6 and G7
+/// cards. The bits are counted from the low bit, as Tandem's app and pumpX2 both read them (pumpX2 names G5 1, G6 2,
+/// G7 4, auto-calibration 8, graph smoothing off 16). TandemKit has no named accessors for them yet, so they are
+/// named here and nowhere else.
+public enum DexcomFeatureSet {
+    /// The feature set index for the Dexcom bits.
+    public static let index = 4
+    public static let g6Bit = 0x02
+    public static let g7Bit = 0x04
+
+    /// The sensor types a reply offers, in the cards' order: nil for a reply about another feature set, which says
+    /// nothing about these.
+    public static func choices(replyIndex: Int, bitmask: Int) -> [CGMSensorChoice]? {
+        guard replyIndex == index else { return nil }
+        return CGMSensorChoice.allCases.filter { choice in
+            switch choice {
+            case .g6: return bitmask & g6Bit != 0
+            case .g7: return bitmask & g7Bit != 0
+            }
+        }
+    }
+}
+
 /// Why the pump said no to a sensor type, from byte 1 of SetSensorType's reply, as Tandem's Mobi app numbers it.
 public enum CGMSensorTypeRefusal: Int, Sendable, Hashable {
     case sessionRunning = 1
@@ -103,6 +126,10 @@ public enum CGMSensorTypeCopy {
     public static let title = "Sensor Type"
     public static let change = "Change Sensor Type"
     public static let choose = "Pick the Dexcom sensor the pump should use. The pump takes it as soon as you tap."
+    public static let readingChoices = "Asking the pump which sensors it supports…"
+    public static let noChoices =
+        "faBolus couldn't read which Dexcom sensors the pump supports, so it offers none. Make sure the pump is "
+        + "connected and close by, then open this screen again."
     public static let footer = "The sensor type can be changed while no sensor session is running."
     public static let sending = "Sending to the pump…"
 

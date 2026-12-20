@@ -1576,9 +1576,13 @@ more.
   won't build is not sent. A pending start counts as running and a stopping session as stopped, as Tandem's app
   counts them (section 70). A state the pump calls unknown, or one not read recently, offers and sends nothing,
   where Tandem's app treats unknown as stopped on its CGM settings.
-- **The cards:** Tandem's app shows a G6 card and a G7 card by its pump's Dexcom feature bits (the Dexcom feature
-  set, index 4). Which bits those are isn't in any source we have, so faBolus offers both on every Mobi and shows
-  the pump's refusal (2 or 4) for a type it can't take.
+- **The cards:** Tandem's app shows a G6 card and a G7 card by its pump's Dexcom feature bits, and faBolus does
+  too: it reads PumpFeaturesV2 with index 4 when Select Sensor opens, and offers G6 for bit 0x02 and G7 for 0x04 of
+  a status-0 reply whose index is 4 (the bits as Tandem's app and pumpX2 both count them; TandemKit has no named
+  accessors yet, so faBolus names them in `DexcomFeatureSet`). No Mobi reply to index 4 is on record. A read that
+  doesn't come back offers no card, where Tandem's app would show its error. If a Mobi answered index 4 with an
+  error, faBolus's support record could hold back the secondary feature set's read (index 6) on that pump too,
+  since both are the same request.
 - **Where it opens:** Tandem's app opens Select Sensor from its CGM settings when no session runs and no G7
   pairing code is stored, and goes to its Rejoin G7 screen when one is stored. faBolus can't read the stored code
   (no CGM info read), so it offers the sensor type whenever no session runs, and pairing a G7 again while a G7
@@ -1591,4 +1595,4 @@ more.
   has. An unanswered write shows as unconfirmed until the read says what the pump did. The pump's CGM feeds
   Control-IQ, so the write goes through the read-only switch like the other Dexcom writes.
 - **Verify:** Mobi bench (saline): G6 and G7 with no session; each with a session running (expect byte 1 of 1);
-  the Dexcom feature set's reply; a G7 pairing code sent while its session runs.
+  the Dexcom feature set's reply (index 4); a G7 pairing code sent while its session runs.

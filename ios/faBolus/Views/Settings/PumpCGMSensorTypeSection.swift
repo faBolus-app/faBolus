@@ -42,11 +42,13 @@ struct PumpCGMSensorTypeSection: View {
     }
 }
 
-/// Select Sensor: a card per sensor type, each sent to the pump as soon as it is tapped, as Tandem's Mobi app
-/// sends it. Once the pump takes a G7 with no session running, its pairing code is asked for next.
+/// Select Sensor: a card per sensor type the pump's Dexcom feature set offers, each sent to the pump as soon as it
+/// is tapped, as Tandem's Mobi app sends it. Once the pump takes a G7 with no session running, its pairing code is
+/// asked for next.
 struct SelectCGMSensorView: View {
     @Bindable var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @State private var reading = false
     @State private var sending: CGMSensorChoice?
     @State private var failure: CGMSensorTypeResult?
     @State private var note: String?
@@ -73,13 +75,18 @@ struct SelectCGMSensorView: View {
                     .disabled(sending != nil || !model.canChangeCGMSensorType)
                 }
             } footer: {
-                Text(sending == nil ? CGMSensorTypeCopy.choose : CGMSensorTypeCopy.sending)
+                Text(footer)
             }
             if let message = pairResult?.message ?? note {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
         }
         .navigationTitle(CGMSensorTypeCopy.title)
+        .task {
+            reading = true
+            await model.refreshPumpSensorOptions()
+            reading = false
+        }
         .alert(
             failure?.title ?? CGMSensorTypeCopy.notChangedTitle,
             isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
@@ -102,6 +109,14 @@ struct SelectCGMSensorView: View {
                 }
             }
         }
+    }
+
+    private var footer: String {
+        if sending != nil { return CGMSensorTypeCopy.sending }
+        if model.cgmSensorChoices.isEmpty {
+            return reading ? CGMSensorTypeCopy.readingChoices : CGMSensorTypeCopy.noChoices
+        }
+        return CGMSensorTypeCopy.choose
     }
 
     private func send(_ choice: CGMSensorChoice) {

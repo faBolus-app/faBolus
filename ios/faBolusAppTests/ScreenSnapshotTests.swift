@@ -598,14 +598,22 @@ import faBolusCore
         check("mobi-temp-rate", NavigationStack { TempBasalView(model: model) })
     }
 
-    /// With no sensor session running: the CGM settings with Change Sensor Type open, and the card per sensor type
-    /// with the pump's G6 marked.
+    /// With no sensor session running: the CGM settings with Change Sensor Type open, and a card per sensor type
+    /// the pump's Dexcom feature set names, with the pump's G6 marked.
     @Test func mobiSensorType() async {
-        let model = await SnapshotFixture.model(profile: .mobi()) { mock in
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
             mock.pump.wallClockAtStart = Self.mobiClock
             mock.pump.cgmSessionState = 0
             mock.pump.cgmSensorType = 1
         }
+        // The read waits on the pump, whose clock moves only when run.
+        var done = false
+        Task { @MainActor in
+            await model.refreshPumpSensorOptions()
+            done = true
+        }
+        for _ in 0..<60 where !done { await mock.run(model, for: 1) }
+        #expect(model.cgmSensorChoices == [.g6, .g7])
         check("mobi-cgm-stopped", NavigationStack { CgmSettingsView(model: model) })
         check("mobi-sensor-type", NavigationStack { SelectCGMSensorView(model: model) })
     }

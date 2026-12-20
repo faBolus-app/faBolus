@@ -29,6 +29,8 @@ import faBolusCore
     @Test func aG6IsTakenAndTheScreenGoesBack() async {
         let (phone, model) = await connected(.mobi()) { stopped($0) }
         #expect(model.canChangeCGMSensorType)
+        #expect(model.cgmSensorChoices.isEmpty)
+        await phone.driving(model) { await model.refreshPumpSensorOptions() }
         #expect(model.cgmSensorChoices == [.g6, .g7])
         var result: CGMSensorTypeResult?
         await phone.driving(model) { result = await model.setCGMSensorType(.g6) }
@@ -37,6 +39,16 @@ import faBolusCore
                 == CGMSensorTypeResult(
                     succeeded: true, title: nil, message: CGMSensorTypeCopy.taken(.g6), next: .sensorControls))
         #expect(phone.mock.pump.sensorTypesSet == [1])
+    }
+
+    /// The cards follow the pump's Dexcom feature set: a pump that names only the G7 is offered only the G7.
+    @Test func theCardsFollowThePumpsDexcomFeatures() async {
+        let (phone, model) = await connected(.mobi()) {
+            stopped($0)
+            $0.dexcomFeatures = 0x04
+        }
+        await phone.driving(model) { await model.refreshPumpSensorOptions() }
+        #expect(model.cgmSensorChoices == [.g7])
     }
 
     /// A G7 taken with no session running goes on to its pairing code, and the words name the pump's sensor.
@@ -150,6 +162,8 @@ import faBolusCore
     @Test func aTslimIsOfferedNeither() async {
         let (phone, model) = await connected(.tslimX2()) { stopped($0) }
         #expect(!model.canChangeCGMSensorType && !model.canRejoinG7)
+        await phone.driving(model) { await model.refreshPumpSensorOptions() }
+        #expect(model.cgmSensorChoices.isEmpty)
         await phone.driving(model) { _ = await model.setCGMSensorType(.g6) }
         await phone.driving(model) { _ = await model.rejoinG7(code: "1234", verify: "1234") }
         #expect(phone.mock.pump.arrivals(of: SetSensorTypeRequest.self).isEmpty)

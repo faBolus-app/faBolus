@@ -163,6 +163,8 @@ public final class AppModel {
     public internal(set) var findMyPumpResult: PumpWriteOutcome?
     /// A Dexcom write to the pump is waiting for its answer: the Dexcom buttons are off, wherever they are shown.
     public internal(set) var dexcomWriteUnderWay = false
+    /// The sensor types the pump's Dexcom feature set offers, from its last read; nil until it comes back whole.
+    public internal(set) var pumpDexcomSensorChoices: [CGMSensorChoice]?
     /// A restart or cartridge step is waiting for the pump's answer: their buttons are off, wherever shown. A stop
     /// never is.
     public internal(set) var therapyWriteUnderWay = false
