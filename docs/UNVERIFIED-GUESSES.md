@@ -1523,7 +1523,7 @@ more.
   8); turn it off; read PumpGlobals after each and record its bytes; grams with no carb ratio in the segment
   running now, from a test build that skips faBolus's check; a press of the button in each mode; an empty reply.
 
-## 81. A Mobi's sounds and alert snooze set from the phone
+## 83. A Mobi's sounds and alert snooze set from the phone
 
 - **The guess:** a Mobi takes its alert snooze (op 212: on, then the minutes, one byte each; off sent as `[0, 0]`)
   and its sounds (op 228: nine bytes, the button, quick bolus, bolus, reminder, alert, alarm and fill-tubing
