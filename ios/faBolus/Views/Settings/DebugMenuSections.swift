@@ -202,8 +202,11 @@ struct DebugOverridesSection: View {
         _overrides = State(initialValue: model.debugOverrides)
     }
 
-    /// The delays offered, seconds: the last is a request's whole wait, so it times out.
-    private static let delays: [Double] = [2, 5, 10, 30, 60]
+    /// The delays offered, seconds, as Tandem's developer menu offers them; nil is its other choice, the request's
+    /// own deadline and a second more, so the request always times out.
+    private static let delays: [Double?] = [2, 5, 10, 30, 60, nil]
+    /// The delay a newly chosen request starts with.
+    private static let firstDelay: Double? = 5
 
     var body: some View {
         Section {
@@ -212,13 +215,18 @@ struct DebugOverridesSection: View {
                 ForEach(PumpSession.delayableRequests, id: \.self) { Text($0).tag($0) }
             }
             Picker("By", selection: delaySeconds) {
-                ForEach(Self.delays, id: \.self) { Text("\(Int($0)) s").tag($0) }
+                ForEach(Self.delays, id: \.self) { seconds in
+                    Text(seconds.map { "\(Int($0)) s" } ?? "Its deadline + 1 s").tag(seconds)
+                }
             }
             .disabled(overrides.requestDelay == nil)
         } header: {
             Text("Request delay")
         } footer: {
-            Text("Holds the chosen request back before it goes, and everything queued behind it. Applies at once.")
+            Text(
+                "Holds the chosen request back before it goes, and everything queued behind it. The hold counts "
+                    + "against the request's own deadline, so one as long as the deadline makes it time out unsent. "
+                    + "Applies at once.")
         }
         Section {
             Picker("Sensor type reply", selection: $overrides.fakeSensorTypeAcknowledgement) {
@@ -267,14 +275,14 @@ struct DebugOverridesSection: View {
         Binding(
             get: { overrides.requestDelay?.request ?? "" },
             set: { name in
-                overrides.requestDelay =
-                    name.isEmpty ? nil : RequestDelay(request: name, seconds: overrides.requestDelay?.seconds ?? 5)
+                let seconds = overrides.requestDelay.map(\.seconds) ?? Self.firstDelay
+                overrides.requestDelay = name.isEmpty ? nil : RequestDelay(request: name, seconds: seconds)
             })
     }
 
-    private var delaySeconds: Binding<Double> {
+    private var delaySeconds: Binding<Double?> {
         Binding(
-            get: { overrides.requestDelay?.seconds ?? 5 },
+            get: { overrides.requestDelay.map(\.seconds) ?? Self.firstDelay },
             set: { seconds in overrides.requestDelay?.seconds = seconds })
     }
 }

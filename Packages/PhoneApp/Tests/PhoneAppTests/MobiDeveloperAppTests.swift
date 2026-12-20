@@ -40,6 +40,11 @@ import faBolusCore
         overrides.fakeG7JoinTimeout = true
         overrides.save(to: phone.settings)
         #expect(DebugOverrides(defaults: phone.settings) == overrides)
+        overrides.requestDelay = RequestDelay(request: "PumpStatusRequest", seconds: nil)
+        overrides.save(to: phone.settings)
+        let pastDeadline = DebugOverrides(defaults: phone.settings).requestDelay
+        #expect(pastDeadline?.request == "PumpStatusRequest")
+        #expect(pastDeadline?.seconds == nil, "the deadline and a second more")
         let empty = UserDefaults(suiteName: "nothing-saved-\(UUID().uuidString)")!
         #expect(DebugOverrides(defaults: empty) == DebugOverrides())
     }

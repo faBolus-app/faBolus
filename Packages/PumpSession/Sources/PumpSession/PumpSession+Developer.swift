@@ -13,18 +13,33 @@ public enum DeveloperWriteOutcome: Sendable, Hashable {
 }
 
 /// DEBUG builds only: a delay the Debug menu puts on one request, by its name (`PumpSession.delayableRequests`), as
-/// Tandem's developer menu delays a chosen command.
+/// Tandem's developer menu delays a chosen command. The delay runs inside the request's own deadline, as Tandem's
+/// does, so a delay as long as the deadline makes the request time out.
 public struct RequestDelay: Sendable, Hashable, Codable {
     public var request: String
-    public var seconds: Double
+    /// Seconds, or nil for Tandem's other choice: the request's own deadline and one second more, so it always
+    /// times out, to try what follows a request left unanswered.
+    public var seconds: Double?
 
-    public init(request: String, seconds: Double) {
+    public init(request: String, seconds: Double?) {
         self.request = request
         self.seconds = seconds
     }
 
-    func applies(to message: any TandemMessages.Message) -> Bool {
-        seconds > 0 && String(describing: type(of: message)) == request
+    /// The requests that stop insulin, never delayed: a delay is kept across launches, and one forgotten on a
+    /// cancel or a suspend would quietly keep it from going. A delay saved on one of them before does nothing.
+    static let neverDelayed: Set<String> = [
+        String(describing: CancelBolusRequest.self), String(describing: SuspendPumpingRequest.self),
+        String(describing: StopTempRateRequest.self)
+    ]
+
+    /// How long to hold `message` back, nil for not at all: only the chosen request is held.
+    func wait(before message: any TandemMessages.Message, deadline: Double) -> Double? {
+        guard String(describing: type(of: message)) == request, !Self.neverDelayed.contains(request) else {
+            return nil
+        }
+        guard let seconds else { return deadline + 1 }
+        return seconds > 0 ? seconds : nil
     }
 }
 
@@ -107,8 +122,13 @@ extension PumpSession {
         defer { developerWriteUnderway = false }
         guard let status = await freshPumpStatus() else { return .refused(.checkNotRead) }
         if status.isDeliveringTherapy { return .refused(.insulinRunning) }
-        // That read awaited the pump: a bolus started or a dose begun meanwhile holds the reset back too.
-        guard !bolusUnderway, preparingDose == 0 else { return .refused(.bolusUnderway) }
+        // That read awaited the pump: a bolus started or a dose begun meanwhile holds the reset back too. So does
+        // one only this app can settle, unsettled or in flight, as for unpairing (`bolusKeepsThePump`): the reset
+        // erases the history that would settle it, and the pairing faBolus then couldn't forget. No bolus may
+        // start from this check until the reset is answered.
+        bolusHolds += 1
+        defer { bolusHolds -= 1 }
+        guard !bolusUnderway, preparingDose == 0, await !bolusKeepsThePump() else { return .refused(.bolusUnderway) }
         return .sent(await developerWrite(request, reply: FactoryResetBResponse.self))
     }
 
@@ -240,8 +260,11 @@ extension PumpSession {
         return info
     }
 
-    /// The requests the Debug menu can delay: every one the session sends, by name.
-    public static var delayableRequests: [String] { Array(Set(commandNames.values)).sorted() }
+    /// The requests the Debug menu can delay: every one the session sends, by name, but those that stop insulin
+    /// (`RequestDelay.neverDelayed`).
+    public static var delayableRequests: [String] {
+        Array(Set(commandNames.values).subtracting(RequestDelay.neverDelayed)).sorted()
+    }
 
     /// Sets or clears the Debug menu's delay on one request, from the next request sent.
     public func setRequestDelay(_ delay: RequestDelay?) {

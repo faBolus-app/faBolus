@@ -53,6 +53,26 @@ private let mobiWithWrites: PumpSupport = {
                 == [[0x3C, 0x55, 0xC3, 0xAA, 0x9D, 0x06, 0x00, 0x00, 0x00]])
     }
 
+    /// A bolus only this app can settle, its outcome unknown, refuses the reset even with insulin stopped: the reset
+    /// would erase the history that settles it, and leave a pairing faBolus couldn't forget.
+    @Test func anUnsettledBolusRefusesIt() async {
+        let rig = await heldRig()
+        rig.pump.nextAnswers[MessageKey(InitiateBolusRequest.self)] = [.drop(acted: true)]
+        guard case .started(_, .unknown) = await rig.session.deliver(composed(1.0)) else {
+            Issue.record("expected an unknown outcome")
+            return
+        }
+        // The pump's records go unread, so nothing settles it.
+        rig.pump.answers[MessageKey(HistoryLogRequest.self)] = .silent
+        rig.pump.answers[MessageKey(LastBolusStatusV3Request.self)] = .silent
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        rig.pump.suspended = true
+        await rig.untilConnected(limit: 60)
+        #expect(await rig.session.bolusKeepsThePump(), "the outcome is still unsettled")
+        #expect(await reset(rig) == .refused(.bolusUnderway))
+        #expect(rig.pump.arrivals(of: FactoryResetBRequest.self).isEmpty)
+    }
+
     @Test func insulinRunningRefusesIt() async {
         let rig = await heldRig()
         #expect(await reset(rig) == .refused(.insulinRunning))
@@ -207,14 +227,41 @@ private let mobiWithWrites: PumpSupport = {
         #expect(await open.session.state.link == .connected)
     }
 
+    /// A delay holds only the chosen request; Tandem's other choice holds it a second past its own deadline.
     @Test func aDelayAppliesToItsRequestOnly() {
         // By the name the session lists it under: TandemKit's `PumpStatusRequest` is an alias of another type.
         let name = String(describing: type(of: PumpStatusRequest()))
         let delay = RequestDelay(request: name, seconds: 5)
-        #expect(delay.applies(to: PumpStatusRequest()))
-        #expect(!delay.applies(to: AlarmStatusRequest()))
-        #expect(!RequestDelay(request: name, seconds: 0).applies(to: PumpStatusRequest()))
+        #expect(delay.wait(before: PumpStatusRequest(), deadline: 60) == 5)
+        #expect(delay.wait(before: AlarmStatusRequest(), deadline: 60) == nil)
+        #expect(RequestDelay(request: name, seconds: 0).wait(before: PumpStatusRequest(), deadline: 60) == nil)
+        let pastDeadline = RequestDelay(request: name, seconds: nil)
+        #expect(pastDeadline.wait(before: PumpStatusRequest(), deadline: 60) == 61)
+        #expect(pastDeadline.wait(before: AlarmStatusRequest(), deadline: 60) == nil)
         #expect(PumpSession.delayableRequests.contains(name))
+        // The requests that stop insulin are never delayed, even by a delay saved on one of them.
+        let cancel = String(describing: CancelBolusRequest.self)
+        #expect(!PumpSession.delayableRequests.contains(cancel))
+        let savedOnACancel = RequestDelay(request: cancel, seconds: nil)
+        #expect(savedOnACancel.wait(before: CancelBolusRequest(bolusId: 1), deadline: 60) == nil)
+    }
+
+    /// The delay counts against the request's own deadline: one past it ends the request as timed out with
+    /// nothing sent, and a shorter one lets it go. The delay waits in real time, so the deadlines here are short.
+    @Test func aDelayCountsAgainstTheRequestsDeadline() async {
+        let rig = await heldRig()
+        let session = rig.session
+        let before = rig.pump.arrivals(of: AlarmStatusRequest.self).count
+        await session.setRequestDelay(RequestDelay(request: "AlarmStatusRequest", seconds: nil))
+        let timedOut = await rig.value(
+            of: Task { await session.exchange(AlarmStatusRequest(), priority: .user, deadline: 0.3) })
+        #expect(timedOut == .unknown(.timedOut))
+        #expect(rig.pump.arrivals(of: AlarmStatusRequest.self).count == before)
+        await session.setRequestDelay(RequestDelay(request: "AlarmStatusRequest", seconds: 0.1))
+        let answered = await rig.value(
+            of: Task { await session.exchange(AlarmStatusRequest(), priority: .user, deadline: 10) })
+        if case .reply = answered {} else { Issue.record("a delay inside the deadline lets the request go") }
+        #expect(rig.pump.arrivals(of: AlarmStatusRequest.self).count == before + 1)
     }
 }
 #endif

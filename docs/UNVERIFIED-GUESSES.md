@@ -1630,6 +1630,10 @@ more.
   on record, so each reply's own MCU byte is shown rather than a name (Tandem's app shows ARM and NRF). The
   SoftDevice's version comes from BleSoftwareInfo (op 136), which drew an op-77 from a t:slim at API 2.5; faBolus
   asks a Mobi only. A read the pump refuses stops the connection's untested reads, as any probe does.
+- **The request delay:** it runs inside the chosen request's own deadline, as Tandem's app holds one, and what is
+  left of the deadline goes with the send. Tandem's other choice, the deadline and a second more, ends the request
+  as timed out before any byte goes; faBolus reports that as unanswered, as Tandem's app reports a timeout, so a
+  delayed signed write reads as unconfirmed though the pump never saw it.
 - **The API window override:** the highest version picked is taken as included (Tandem's window stops below 4.0;
   whether its highest-version override includes the version picked isn't known). The override reaches both
   faBolus's capabilities and TandemKit's link policy, and takes effect when the app is reopened.

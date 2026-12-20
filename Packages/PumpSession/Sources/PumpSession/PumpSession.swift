@@ -715,14 +715,26 @@ public actor PumpSession {
         if job.message is HistoryLogRequest { pageRequestSent() }
         let connection = connection
         #if DEBUG
-        let delay = requestDelay.flatMap { $0.applies(to: job.message) ? $0.seconds : nil }
+        let delay = requestDelay?.wait(before: job.message, deadline: job.deadline)
         #endif
         Task {
             #if DEBUG
-            // Before the request goes, holding the queue as a slow link would: its deadline runs from the send.
-            if let delay { try? await Task.sleep(for: .seconds(delay)) }
+            // Before the request goes, holding the queue as a slow link would. The hold counts against the
+            // request's own deadline, as Tandem's developer menu holds one: what is left of it goes with the send,
+            // and a hold as long as the deadline ends the request as timed out with nothing sent, so the path
+            // after an unanswered request can be tried.
+            if let delay {
+                try? await Task.sleep(for: .seconds(min(delay, job.deadline)))
+                guard delay < job.deadline else {
+                    self.finished(job, .unknown(.timedOut))
+                    return
+                }
+            }
+            let deadline = job.deadline - (delay ?? 0)
+            #else
+            let deadline = job.deadline
             #endif
-            let result = await connection.send(job.message, allowing: job.allowing, deadline: job.deadline)
+            let result = await connection.send(job.message, allowing: job.allowing, deadline: deadline)
             self.finished(job, result)
         }
     }
