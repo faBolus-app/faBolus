@@ -127,6 +127,7 @@ import Testing
         #expect(QuickBolusCopy.saved(grams) == "Saved. The pump reports quick bolus on, adding 15 g a press.")
         #expect(QuickBolusCopy.saved(pump) == "Saved. The pump reports quick bolus off.")
         #expect(QuickBolusCopy.refusal(.unchanged) == nil)
+        #expect(QuickBolusCopy.refusal(.busy)?.contains("Nothing was sent") == true)
     }
 
     /// The row that opens the screen says off, or the step a press adds.

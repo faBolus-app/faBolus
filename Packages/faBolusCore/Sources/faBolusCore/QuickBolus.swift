@@ -53,6 +53,8 @@ public enum QuickBolus {
         case activeSegmentNotRead
         /// Grams need a carb ratio in the segment of the active profile running now, which has none.
         case carbRatioMissing
+        /// Another quick bolus save, or a profile write with its read after, is out.
+        case busy
     }
 
     /// Checks a change before it is sent. `profiles` is every profile on the pump and `pumpMinute` the minute of
@@ -260,6 +262,9 @@ public enum QuickBolusCopy {
         case .carbRatioMissing:
             return "Carbs need a carb ratio in the time segment running now in your active profile. Add one under "
                 + "Personal profiles, or use units."
+        case .busy:
+            return "Another change to the pump's settings is still under way. Nothing was sent: try again once it's "
+                + "done."
         }
     }
 

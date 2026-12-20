@@ -8,8 +8,8 @@ import Testing
 
 /// The quick bolus settings saved from the phone, on a pump with no screen, as Tandem's Mobi app's Quick Bolus screen
 /// saves them: in Tandem's bytes with the mask naming what changed, grams never sent without a carb ratio in the
-/// active profile's segment running now, none while a bolus is followed or another save is out, and PumpGlobals
-/// read back after each write, a failed read counting against the save. A t:slim is sent none.
+/// active profile's segment running now, none while a bolus is followed or another save or a profile write is out,
+/// and PumpGlobals read back after each write, a failed read counting against the save. A t:slim is sent none.
 @MainActor
 @Suite struct MobiQuickBolusTests {
     /// The scripted pump's clock starts at 01:14 of its day.
@@ -176,10 +176,48 @@ import Testing
         let results = await rig.run(upTo: 90) {
             async let a = session.setQuickBolus(first)
             async let b = session.setQuickBolus(second)
-            return await [a.outcome, b.outcome]
+            return await [a, b]
         }
-        #expect(results?.contains(.accepted) == true && results?.contains(.notSent) == true)
+        #expect(results?.map(\.outcome).contains(.accepted) == true)
+        #expect(results?.contains(.notSent(.busy)) == true)
         #expect(rig.pump.arrivals(of: SetQuickBolusSettingsRequest.self).count == 1)
+    }
+
+    /// No quick bolus save goes while a profile write is out with its read after: grams would be checked against
+    /// profiles that write may be changing. Units wait too.
+    @Test func noSaveWhileAProfileWriteIsOut() async {
+        let rig = await heldRig {
+            $0.profiles = [ScriptedProfile(), ScriptedProfile(id: 2, name: "Weekend")]
+            $0.answers[MessageKey(RenameIDPRequest.self)] = .silent
+        }
+        let session = rig.session
+        #expect(await rig.run(upTo: 60) { await session.readProfiles() } == true)
+        let rename = Task { await session.writeProfile(.rename(profileID: 2, slot: 1, name: "Away")) }
+        await rig.run(for: 3)
+        #expect(rig.pump.arrivals(of: RenameIDPRequest.self).count == 1)
+        #expect(await session.setQuickBolus(change(true, .units)) == .notSent(.busy))
+        #expect(await session.setQuickBolus(change(true, .grams)) == .notSent(.busy))
+        await rig.run(for: 90, step: 1)
+        _ = await rig.value(of: rename)
+        #expect(rig.pump.arrivals(of: SetQuickBolusSettingsRequest.self).isEmpty)
+    }
+
+    /// The other way round: no profile write goes while a quick bolus save is out with its read after.
+    @Test func noProfileWriteWhileASaveIsOut() async {
+        let rig = await heldRig {
+            $0.profiles = [ScriptedProfile(), ScriptedProfile(id: 2, name: "Weekend")]
+            $0.answers[MessageKey(SetQuickBolusSettingsRequest.self)] = .silent
+        }
+        let session = rig.session
+        #expect(await rig.run(upTo: 60) { await session.readProfiles() } == true)
+        let save = Task { await session.setQuickBolus(change(true, .units, units: 1000)) }
+        await rig.run(for: 3)
+        #expect(rig.pump.arrivals(of: SetQuickBolusSettingsRequest.self).count == 1)
+        let rename = await session.writeProfile(.rename(profileID: 2, slot: 1, name: "Away"))
+        #expect(rename.outcome == .notSent && rename.held == .busy)
+        await rig.run(for: 90, step: 1)
+        #expect(await rig.value(of: save)?.outcome == .unconfirmed)
+        #expect(rig.pump.arrivals(of: RenameIDPRequest.self).isEmpty)
     }
 
     /// An empty reply never counts as saved: TandemKit reads it as status 1, refused. The read after still shows

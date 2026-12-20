@@ -17,10 +17,12 @@ extension PumpSession {
     /// unconfirmed, as Tandem's app counts it as not saved.
     public func setQuickBolus(_ change: QuickBolusChange) async -> QuickBolusWrite {
         // The settings let the pump's button give a bolus, so, as for a temp rate or a profile, nothing goes while a
-        // bolus is under way or being prepared, nor beside another quick bolus save. Nor beside a profile write:
-        // grams are checked against the profiles, which that write may be changing.
-        guard managesQuickBolus, !quickBolusWriteUnderway, !profileWriteUnderway, !bolusUnderway, preparingDose == 0
-        else { return .notSent() }
+        // bolus is under way or being prepared.
+        guard managesQuickBolus, !bolusUnderway, preparingDose == 0 else { return .notSent() }
+        // Nor beside another quick bolus save, nor beside a profile write and the slot read after it: grams are
+        // checked against the profiles, which that write may be changing. A profile write waits for this the same
+        // way (`profileWriteHold`).
+        if quickBolusWriteUnderway || profileWriteUnderway { return .notSent(.busy) }
         quickBolusWriteUnderway = true
         defer { quickBolusWriteUnderway = false }
         var profiles: [PersonalProfile]?

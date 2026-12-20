@@ -1264,9 +1264,9 @@ more.
   changes delivery at once. It is checked again after the clock read and when its turn comes. The other way
   round, no bolus starts and no temp rate is sent while a profile write is out, and a dose's inputs are read
   only once a queued write has ended, so no dose is composed from the profile of before a write and delivered
-  under the one after. Nor does one go while a pump limits save (section 80) or a Control-IQ save (section 81) is
-  out, whose basal limit or turn-on was checked against the profiles of before it. Tandem's app has no such checks
-  on record; the pump may refuse such a write itself.
+  under the one after. Nor does one go while a pump limits save (section 80), a Control-IQ save (section 81) or a
+  quick bolus save (section 82) is out, whose basal limit, turn-on or carb ratio was checked against the profiles
+  of before it. Tandem's app has no such checks on record; the pump may refuse such a write itself.
 - **Checked against a fresh read:** a write goes only against a whole read of every slot on this connection since
   the last profile write and notice (read first when there is none), with the profile it names in the slot it
   names. Tandem's app writes against the list its screens last read. When the read after a write the pump took
@@ -1506,8 +1506,10 @@ more.
   never swaps it for a listed step itself. Whether a Mobi ever reports one isn't known. Tandem's app checks no max
   bolus here, and neither does faBolus.
 - **Stricter than Tandem's app:** nothing is sent while a bolus is followed or a dose is being prepared, beside
-  another quick bolus save, or beside a profile write (grams are checked against the profiles). Tandem's app has
-  no such check. A request TandemKit won't build is not sent.
+  another quick bolus save, or beside a profile write and the read of every slot after it (grams are checked
+  against the profiles); the last two are answered as busy, and no profile write goes while a quick bolus save is
+  out either (section 76). Tandem's app has no such check, and queues every write in turn. A request TandemKit
+  won't build is not sent.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+QuickBolus.swift`; `QuickBolus.swift` in
   faBolusCore; `AppModel+QuickBolus.swift`; `QuickBolusView`, reached from `PumpSettingsReadOnlyView`.
 - **Risk:** the settings turn on a bolus given from the pump's button and set its size, so the write is on the dose

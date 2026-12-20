@@ -317,7 +317,8 @@ public actor PumpSession {
     /// A Control-IQ settings save is out, with its read after: a second one isn't sent until it ends, nor a profile
     /// write.
     var controlIQSettingsWriteUnderway = false
-    /// A quick bolus settings save is out, with its read after: a second one isn't sent until it ends.
+    /// A quick bolus settings save is out, with its read after: a second one isn't sent until it ends, nor a profile
+    /// write.
     var quickBolusWriteUnderway = false
     /// When the last temp rate write's read-back came in whole (the basal's flags, and the temp rate when they
     /// show one); nil when it didn't. What the app shows from then on is what the pump runs.
