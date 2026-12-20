@@ -26,6 +26,9 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     // safety stop the way suspending is (it can raise delivery back to the profile's rate), so the read-only
     // switch stops both; Stop Insulin stays always allowed.
     case setTempBasal, stopTempBasal
+    // Control-IQ's Exercise or Sleep started or stopped, and a Control-IQ sleep schedule changed: each changes how
+    // Control-IQ doses, so each is on the dose path.
+    case setControlIQActivity, editSleepSchedule
 
     /// The gate an action goes through.
     public enum Gate: String, Sendable, CaseIterable {
@@ -42,7 +45,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .cancelBolus, .dismissNotification, .acknowledgeMalfunction, .unpairOnPump, .suspendInsulin:
             return .alwaysAllowed
         case .findMyPump, .setPumpClock, .manageCGMSession, .resumeInsulin, .cartridgeAndFill, .setTempBasal,
-            .stopTempBasal:
+            .stopTempBasal, .setControlIQActivity, .editSleepSchedule:
             return .pumpManagement
         }
     }
@@ -52,7 +55,8 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         switch self {
         case .deliverBolus, .deliverExtendedBolus, .cancelBolus, .dismissNotification: return false
         case .acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession, .suspendInsulin,
-            .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal:
+            .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal, .setControlIQActivity,
+            .editSleepSchedule:
             return true
         }
     }
@@ -73,6 +77,8 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .suspendInsulin, .resumeInsulin: return caps.managementActions.contains(.suspendResume)
         case .cartridgeAndFill: return caps.managementActions.contains(.cartridgeChange)
         case .setTempBasal, .stopTempBasal: return caps.managementActions.contains(.tempBasal)
+        case .setControlIQActivity: return caps.managementActions.contains(.controlIQActivity)
+        case .editSleepSchedule: return caps.managementActions.contains(.sleepSchedule)
         }
     }
 }

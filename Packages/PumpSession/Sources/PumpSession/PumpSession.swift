@@ -148,6 +148,9 @@ public actor PumpSession {
     /// The management writes that go one at a time: a second press while one is under way sends nothing.
     enum ManagementWrite: Hashable {
         case findMyPump, unpair, cgm, therapy, suspend
+        /// Exercise, Sleep and the sleep schedules, one kind: a schedule save changes when Sleep runs, and each
+        /// is checked against the reads the other's read-back brings.
+        case controlIQ
     }
 
     // MARK: Dependencies
@@ -297,6 +300,10 @@ public actor PumpSession {
     /// When the last temp rate write's read-back came in whole (the basal's flags, and the temp rate when they
     /// show one); nil when it didn't. What the app shows from then on is what the pump runs.
     public internal(set) var tempRateReadBackAt: Date?
+    /// When the last Exercise or Sleep write's read of Control-IQ came in whole; nil when it didn't.
+    public internal(set) var controlIQReadBackAt: Date?
+    /// When the last sleep schedule save's read of the schedules came in whole; nil when it didn't.
+    public internal(set) var sleepSchedulesReadBackAt: Date?
     /// The profile read: what is wanted, and the chain under way.
     var profileReading = ProfileReading()
     /// The pump's clock is being set to the phone's (`followPhoneTime`).

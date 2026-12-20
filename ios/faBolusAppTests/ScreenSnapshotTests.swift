@@ -592,6 +592,21 @@ import faBolusCore
         check("mobi-temp-rate", NavigationStack { TempBasalView(model: model) })
     }
 
+    /// Control-IQ on with Sleep running: the Actions tab's Exercise and Sleep switches and its sleep schedules
+    /// entry, the two slots, and the first slot's details.
+    @Test func mobiControlIQActivities() async {
+        let model = await SnapshotFixture.model(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+            mock.pump.controlIQEnabled = true
+            mock.pump.controlIQUserMode = 1
+            mock.pump.cgmSessionState = 2
+            mock.pump.sleepSchedules[1] = (true, 0x60, 13 * 60, 15 * 60)
+        }
+        check("mobi-actions-control-iq", ActionsView(model: model))
+        check("mobi-sleep-schedules", NavigationStack { SleepSchedulesView(model: model) })
+        check("mobi-sleep-schedule", NavigationStack { SleepScheduleDetailView(model: model, slot: 0) })
+    }
+
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.
     @Test func mobiMalfunction() async {
         let model = await SnapshotFixture.model(profile: .mobi()) { mock in

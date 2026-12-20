@@ -11,6 +11,8 @@ struct ScreenlessPumpCard: View {
     @Environment(\.timeZone) private var timeZone
     let pumpName: String
     let wording: PumpWording
+    /// The app, for the settings screens that change the pump; nil shows them read-only.
+    var model: AppModel?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -32,7 +34,7 @@ struct ScreenlessPumpCard: View {
             row("Pump time", display.pumpClock(in: timeZone) ?? PumpDisplay.unknown, systemImage: "clock")
             Divider().padding(.leading, 14)
             NavigationLink {
-                PumpSettingsReadOnlyView(display: display)
+                PumpSettingsReadOnlyView(display: display, model: model)
             } label: {
                 Label("Pump settings", systemImage: "slider.horizontal.3").font(.subheadline)
                     .padding(.horizontal, 14).padding(.vertical, 12)
