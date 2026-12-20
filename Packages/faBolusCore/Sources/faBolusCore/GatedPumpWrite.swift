@@ -22,6 +22,10 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     case manageCGMSession
     // Insulin started again, a cartridge changed, its tubing and cannula filled: each delivers insulin.
     case resumeInsulin, cartridgeAndFill
+    // A temp rate set or stopped from the phone: it changes the basal the pump delivers. Stopping one isn't a
+    // safety stop the way suspending is (it can raise delivery back to the profile's rate), so the read-only
+    // switch stops both; Stop Insulin stays always allowed.
+    case setTempBasal, stopTempBasal
 
     /// The gate an action goes through.
     public enum Gate: String, Sendable, CaseIterable {
@@ -37,7 +41,9 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .deliverBolus, .deliverExtendedBolus: return .ledgeredDelivery
         case .cancelBolus, .dismissNotification, .acknowledgeMalfunction, .unpairOnPump, .suspendInsulin:
             return .alwaysAllowed
-        case .findMyPump, .setPumpClock, .manageCGMSession, .resumeInsulin, .cartridgeAndFill: return .pumpManagement
+        case .findMyPump, .setPumpClock, .manageCGMSession, .resumeInsulin, .cartridgeAndFill, .setTempBasal,
+            .stopTempBasal:
+            return .pumpManagement
         }
     }
 
@@ -46,7 +52,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         switch self {
         case .deliverBolus, .deliverExtendedBolus, .cancelBolus, .dismissNotification: return false
         case .acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession, .suspendInsulin,
-            .resumeInsulin, .cartridgeAndFill:
+            .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal:
             return true
         }
     }
@@ -66,6 +72,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .manageCGMSession: return caps.managementActions.contains(.cgmSession)
         case .suspendInsulin, .resumeInsulin: return caps.managementActions.contains(.suspendResume)
         case .cartridgeAndFill: return caps.managementActions.contains(.cartridgeChange)
+        case .setTempBasal, .stopTempBasal: return caps.managementActions.contains(.tempBasal)
         }
     }
 }

@@ -26,9 +26,10 @@ Tandem t:slim X2. Companion map: [`llms.txt`](llms.txt). Branches: [`BRANCHES.md
   ledger, `PumpSession`, then TandemKit's per-call write grant (`PumpConnection.send(_:allowing:)`) and a
   signed message byte-verified against the TandemKit oracle. Never add a delivery path that skips a layer.
 - The pump's own limits govern; the app adds no limit of its own beyond the optional remote size limit
-  and Tia mode (odd carb amounts only, off by default), both the user's own choice. Two exceptions, on a
-  Mobi only, follow Tandem's Mobi app (owner decisions): its 25 U bolus maximum and its extended-bolus
-  limits (`ExtendedBolus`).
+  and Tia mode (odd carb amounts only, off by default), both the user's own choice. Some exceptions, on a
+  Mobi only, follow Tandem's Mobi app (owner decisions): its 25 U bolus maximum, its extended-bolus
+  limits (`ExtendedBolus`), and, for a temp rate, its refusal of 100 % and its 0.1 U/hr floor, which
+  faBolus applies over every covered stretch by raising the percent (`TempBasal`).
 - An unknown bolus outcome blocks new boluses, across restarts, until pump history settles it or the
   user confirms on the pump. A Mobi has no screen: its pump records settle it, or the user clears it in
   the app after a fresh read shows the pump isn't running it.

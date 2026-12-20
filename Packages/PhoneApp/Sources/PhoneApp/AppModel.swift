@@ -88,6 +88,9 @@ public final class AppModel {
     public internal(set) var linkFailure: PumpLinkFailure?
     public internal(set) var lastDisconnect: PumpDisconnectReason?
     public internal(set) var connectionUnstable = false
+    /// The last temp rate write sent from the phone: until it is answered and a read after it settles what the
+    /// pump runs, no other goes.
+    public internal(set) var tempBasalWrite: TempBasalWrite?
     public internal(set) var alertSnapshot: AlertSnapshot?
     /// The logbook, newest first.
     public internal(set) var logbook: [HistoryEvent] = []
@@ -371,6 +374,9 @@ public final class AppModel {
             carriedSnapshot = nil
             let previousIOB = pump.insulinOnBoard
             pump = state
+            // A temp rate write a read has settled holds nothing more. Dropped then, not kept: settling compares
+            // stamps a phone clock change moves, and a kept one could read as unsettled again after one.
+            if tempBasalWrite?.answered == true, tempBasalWriteSettled { tempBasalWrite = nil }
             if changed.contains(.alerts) { forgetGoneMalfunctionAcknowledgements() }
             if changed.contains(.cgmHardwareInfo) { await applyTransmitterID() }
             if changed.contains(.insulinOnBoard), let iob = state.insulinOnBoard, iob != previousIOB {

@@ -10,10 +10,14 @@ experimental and demonstration use.
 
 ### Added
 
+- On a Mobi, an Actions tab with a temporary basal rate (start and end, the percent kept between Tandem's Mobi app's
+  floor of 0.1 U/hr and the basal limit), with stopping and resuming insulin and the cartridge moved there from
+  Settings → Pump (built against the simulated Mobi). Each write holds the next until a read shows what the pump did,
+  and none goes while a bolus runs or a dose is being prepared.
 - faBolus connects to and boluses a **Tandem Mobi** as well as a t:slim X2 (at firmware API 3.8 up to below 4.0,
   as Tandem's Mobi app takes it). This is new and hasn't been tested on a real Mobi yet: the Mobi parts listed
   below were built against a simulated Mobi. The watch and the Live Activity bolus a Mobi too.
-- A pump with no screen of its own is stopped, resumed and loaded from Settings → Pump, as Tandem's Mobi app
+- A pump with no screen of its own is stopped, resumed and loaded from the Actions tab, as Tandem's Mobi app
   does (built against the simulated Mobi): stopping and restarting insulin
   (refused without a cartridge or with its tubing unprimed), and "Cartridge and priming", which replaces the
   cartridge, primes the tubing while you hold the pump button and primes the cannula (0.1 to 1.0 U), each only with insulin
@@ -152,6 +156,9 @@ experimental and demonstration use.
 
 ### Changed
 
+- TandemKit 0.22.0, which adds a Mobi's settings writes (each sent only to a Mobi) and builds a write only from
+  values in its own ranges: a write it won't build is not sent. A short or empty reply to a write never counts
+  as taken; it ends unconfirmed or refused.
 - TandemKit 0.21.0, which adds a Mobi's PrimeTubingSuspend (ending a tubing fill before a cartridge change);
   from 0.20.0, a Mobi's malfunction acknowledgement; and from 0.19.0, a Mobi's management writes. A t:slim is
   sent none of them.

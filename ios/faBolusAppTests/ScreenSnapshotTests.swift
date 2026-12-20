@@ -574,6 +574,22 @@ import faBolusCore
         check("mobi-cgm", NavigationStack { CgmSettingsView(model: model) })
         // The cartridge and priming menu.
         check("mobi-cartridge", NavigationStack { LoadCartridgeView(model: model) })
+        // The Actions tab: insulin, the cartridge and the running temp rate; the temp rate with its time left
+        // and Stop.
+        check("mobi-actions", ActionsView(model: model))
+        check("mobi-temp-rate-running", NavigationStack { TempBasalView(model: model) })
+    }
+
+    /// The Temp Rate screen before a start: 100 % for 15 minutes, and the profile's basal over that time.
+    @Test func mobiTempRate() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+        }
+        // The covered time starts at the pump's clock once it is read, and at the phone's until then: wait for the
+        // read, so the image doesn't depend on how far the launch got.
+        for _ in 0..<60 where model.pumpDisplay(now: model.now).pumpMinuteOfDay == nil { await mock.run(model, for: 1) }
+        #expect(model.pumpDisplay(now: model.now).pumpMinuteOfDay != nil)
+        check("mobi-temp-rate", NavigationStack { TempBasalView(model: model) })
     }
 
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.

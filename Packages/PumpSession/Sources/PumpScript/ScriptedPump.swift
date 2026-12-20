@@ -253,6 +253,14 @@ public final class ScriptedPump {
     public var g6SensorCodes: [Int] = []
     public var g7PairingCodes: [Int] = []
     public var g7PairingStatus: UInt8 = 0
+    /// A Mobi's temp rate writes: the status SetTempRate and StopTempRate answer, SetTempRate's result (byte 3:
+    /// 1 bad values, 2 can't now, 3 one already running), and each temp rate taken as (minutes, percent).
+    public var tempRateWriteStatus: UInt8 = 0
+    public var tempRateResult: UInt8 = 0
+    /// SetTempRate's reply leaves out the result byte (taken all the same).
+    public var tempRateReplyShort = false
+    public var tempRatesSet: [(minutes: Int, percent: Int)] = []
+    public var tempRatesStopped = 0
 
     // MARK: Faults
 
@@ -1539,6 +1547,25 @@ public final class ScriptedTransport: LinkTransport {
             pump.cannulaFills.append(Int(cargo[0]) | Int(cargo[1]) << 8)
             laterStream(FillCannulaStateStreamResponse(cargo: [2]))
             return FillCannulaResponse(cargo: [0])
+        case (.control, SetTempRateRequest.props.opCode) where pump.isMobi:
+            let taken = pump.tempRateWriteStatus == 0 && pump.tempRateResult == 0 && cargo.count >= 6
+            if taken {
+                let minutes = Int(readU32(cargo, 0) / 60_000)
+                let percent = Int(cargo[4]) | Int(cargo[5]) << 8
+                pump.tempRatesSet.append((minutes, percent))
+                pump.tempRatePercent = percent
+                pump.tempRateDurationSeconds = UInt32(minutes * 60)
+                pump.notice(.basalChange)
+            }
+            let result: [UInt8] = pump.tempRateReplyShort ? [] : [pump.tempRateResult]
+            return SetTempRateResponse(cargo: [pump.tempRateWriteStatus] + le16(7) + result)
+        case (.control, StopTempRateRequest.props.opCode) where pump.isMobi:
+            if pump.tempRateWriteStatus == 0, pump.tempRatePercent != nil {
+                pump.tempRatePercent = nil
+                pump.tempRatesStopped += 1
+                pump.notice(.basalChange)
+            }
+            return StopTempRateResponse(cargo: [pump.tempRateWriteStatus] + le16(7))
         case (.control, DisconnectPumpRequest.props.opCode) where pump.isMobi:
             pump.toldToUnpair = true
             return DisconnectPumpResponse(cargo: [0])

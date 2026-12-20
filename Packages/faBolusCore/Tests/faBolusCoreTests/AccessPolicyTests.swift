@@ -156,6 +156,8 @@ import Testing
         ctx.phoneReadOnly = true
         #expect(P.evaluate(.findMyPump, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
         #expect(P.evaluate(.setPumpClock, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
+        #expect(P.evaluate(.setTempBasal, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
+        #expect(P.evaluate(.stopTempBasal, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
         #expect(P.evaluate(.unpairOnPump, surface: .phoneUI, context: ctx).allowed)
         #expect(P.evaluate(.acknowledgeMalfunction, surface: .phoneUI, context: ctx).allowed)
     }
@@ -167,7 +169,7 @@ import Testing
             ctx.capabilities = caps
             for a in [
                 A.findMyPump, .unpairOnPump, .acknowledgeMalfunction, .setPumpClock, .manageCGMSession, .suspendInsulin,
-                .resumeInsulin, .cartridgeAndFill
+                .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal
             ] {
                 #expect(P.evaluate(a, surface: .phoneUI, context: ctx).reason == .capabilityUnavailable, "\(a)")
             }
@@ -175,7 +177,7 @@ import Testing
         ctx.capabilities = .mobi
         for a in [
             A.findMyPump, .unpairOnPump, .acknowledgeMalfunction, .setPumpClock, .manageCGMSession, .suspendInsulin,
-            .resumeInsulin, .cartridgeAndFill
+            .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal
         ] {
             #expect(P.evaluate(a, surface: .phoneUI, context: ctx).allowed, "\(a)")
         }
