@@ -90,8 +90,10 @@ struct CompactLeading: View {
                     .foregroundStyle(alerts.topCritical ? AppTheme.low : AppTheme.high)
                     .accessibilityLabel("Pump alert")
             }
+            // The Mac's menu-bar pill can give this half less room than the number needs: it shrinks to fit
+            // rather than end in "…", which would hide digits of the glucose.
             Text(view.glucoseValue).font(.system(.body, design: .rounded).weight(.bold))
-                .foregroundStyle(view.glucoseColor)
+                .foregroundStyle(view.glucoseColor).lineLimit(1).minimumScaleFactor(0.5)
         }
     }
 }
@@ -109,7 +111,7 @@ struct CompactTrailing: View {
             }
             .foregroundStyle(status.color).lineLimit(1).fixedSize()
         } else {
-            Text(view.compactChoice).foregroundStyle(view.glucoseColor).lineLimit(1)
+            Text(view.compactChoice).foregroundStyle(view.glucoseColor).lineLimit(1).minimumScaleFactor(0.4)
         }
     }
 }
