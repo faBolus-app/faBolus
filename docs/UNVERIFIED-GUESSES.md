@@ -1314,7 +1314,8 @@ more.
   writes is sent while a bolus is being prepared or followed, nor beside another save of its kind (the low insulin
   level and Auto-Off as a pair, or a reminder), and Auto-Off is held again after the level goes.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+PumpAlerts.swift`; `PumpAlerts.swift` in
-  faBolusCore; `AppModel+PumpAlerts.swift`; `PumpAlertsView` and the site reminder step in `LoadCartridgeView`.
+  faBolusCore; `AppModel+PumpAlerts.swift`; `PumpAlertsView`, and in `LoadCartridgeView` the site reminder row
+  after the fills and the step after the cannula fill.
 - **Risk:** a refusal or op-77 shows as not saved, and the read shows what the pump holds. A pump that reads the
   Auto-Off value as minutes would alarm after 5-24 minutes with no interaction: the read after the save shows the
   number the pump keeps, and the bench check below settles it. Auto-Off stops insulin, so this is the one write here

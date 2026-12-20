@@ -93,6 +93,11 @@ struct LoadCartridgeView: View {
                         LabeledContent(which.title, value: PumpTherapyCopy.start)
                     }
                 }
+                // After the fills, as Tandem's Mobi app lists it: the site change reminder is set where a site
+                // change happens. The same setting as on the pump alerts screen.
+                if model.offersPumpAlerts {
+                    NavigationLink(PumpAlertsCopy.siteTitle) { SiteReminderView(model: model) }
+                }
             }
             if let message { Section { Text(message).font(.footnote).foregroundStyle(.secondary) } }
         }

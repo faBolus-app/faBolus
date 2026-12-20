@@ -572,7 +572,7 @@ import faBolusCore
         check("mobi-pump", NavigationStack { PumpSettingsView(model: model) })
         // The pump's G7 managed from the phone, above the backup CGM.
         check("mobi-cgm", NavigationStack { CgmSettingsView(model: model) })
-        // The cartridge and priming menu.
+        // The cartridge and priming menu, and the site change reminder after the fills.
         check("mobi-cartridge", NavigationStack { LoadCartridgeView(model: model) })
         // The Actions tab: insulin, the cartridge and the running temp rate; the temp rate with its time left
         // and Stop.
