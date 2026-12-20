@@ -330,15 +330,52 @@ extension AppModel {
 
     /// Pairs with `pump`. `leavingUnsettledBolus` replaces a paired pump with no screen of its own that can't be
     /// reached though a bolus on it is unsettled, after the user was warned (`leavePumpBlock`).
+    ///
+    /// Another pump in place of a paired one that is told to unpair (a Mobi) is paired only once that pump is let
+    /// go as the unpair button lets it go (`leaveForAnotherPump`), `chargingPadWarned` meaning the same. Returns
+    /// why it wasn't let go, with nothing paired; nil once pairing has started. A code the new pump can't take is
+    /// refused before the paired pump is let go.
+    @discardableResult
     public func pair(
-        _ pump: FoundPump, code: String, leavingUnsettledBolus: Bool = false
-    ) async throws(PumpSession.PairingRefusal) {
+        _ pump: FoundPump, code: String, leavingUnsettledBolus: Bool = false, chargingPadWarned: Bool = false
+    ) async throws(PumpSession.PairingRefusal) -> String? {
         linkFailure = nil
+        if let paired = pairing, pump.peripheralID != paired.peripheralID,
+            paired.model.capabilities.managementActions.contains(.unpairOnPump)
+        {
+            if let refusal = await session.pairingRefusal(advertisedName: pump.name, code: code) { throw refusal }
+            if let refusal = await leaveForAnotherPump(
+                leavingUnsettledBolus: leavingUnsettledBolus, chargingPadWarned: chargingPadWarned)
+            {
+                return refusal
+            }
+        }
         try await session.pair(
             peripheralID: pump.peripheralID, advertisedName: pump.name, code: code,
             leavingUnsettledBolus: leavingUnsettledBolus)
         pairing = await session.pairing
+        return nil
     }
+
+    /// Unpairs the paired pump before another is paired in its place, as the unpair button does (`forgetPump`:
+    /// the same refusals, AccessPolicy deciding whether the pump is told, and forgotten whatever it answers). The
+    /// pairing scan closed its link, so one that can be reached (`pumpRecentlyReachable`) is reconnected first, for
+    /// up to `replaceReconnectWait`, to be told; one that can't, or doesn't come back in time, is forgotten with
+    /// nothing sent. Returns why it wasn't, with nothing sent or forgotten.
+    private func leaveForAnotherPump(leavingUnsettledBolus: Bool, chargingPadWarned: Bool) async -> String? {
+        // Checked before the link is opened again, so a refusal leaves the pump as the scan left it.
+        if let refusal = await forgetRefusal(
+            leavingUnsettledBolus: leavingUnsettledBolus, chargingPadWarned: chargingPadWarned)
+        {
+            return refusal
+        }
+        if pumpRecentlyReachable { _ = await session.reconnectToPairedPump(waitingUpTo: Self.replaceReconnectWait) }
+        return await forgetPump(leavingUnsettledBolus: leavingUnsettledBolus, chargingPadWarned: chargingPadWarned)
+    }
+
+    /// How long pairing another pump waits for the paired one to come back so it can be told to unpair: time for
+    /// a pump in range to reconnect, and no longer, so the pairing sheet isn't held for a pump that has gone.
+    static let replaceReconnectWait: TimeInterval = 30
 
     /// What stands in the way of leaving the paired pump, by unpairing it or pairing another.
     public enum LeavePumpBlock: Sendable, Equatable {
@@ -429,20 +466,11 @@ extension AppModel {
     ///     only on its charging pad isn't unpaired, and the warning comes back instead.
     @discardableResult
     public func forgetPump(leavingUnsettledBolus: Bool = false, chargingPadWarned: Bool = false) async -> String? {
-        // A pump with no screen of its own is refused while a bolus goes or its outcome is unsettled, an extended
-        // bolus's later part too, which blocks no bolus all now: only this app can stop that bolus or settle it,
-        // and forgetting the pump would leave it running hours with nothing to stop it from. A t:slim's own
-        // screen can, so it's unchanged. The session checks again itself, with no bolus allowed to start until
-        // the pump is forgotten (`PumpSession.unpair`); this adds what the pump last reported. A pump that can't
-        // be reached may be left once the user has been warned.
-        switch await leavePumpBlock() {
-        case .bolusOnReachablePump?: return pumpWording.forgetRefusal
-        case .bolusOnUnreachablePump? where !leavingUnsettledBolus: return PumpWording.unreachableBolusBody
-        case .bolusOnUnreachablePump?, nil: break
+        if let refusal = await forgetRefusal(
+            leavingUnsettledBolus: leavingUnsettledBolus, chargingPadWarned: chargingPadWarned)
+        {
+            return refusal
         }
-        // Checked here, before anything is sent or forgotten, so no caller can unpair a Mobi without the warning:
-        // away from its charging pad it couldn't be paired again, to faBolus or to Tandem's app.
-        if let warning = unpairWarning, !chargingPadWarned { return warning }
         // Unpairing is always allowed; the policy still decides whether the pump is told.
         let tell = AccessPolicy.evaluate(.unpairOnPump, surface: .phoneUI, context: access).allowed
         switch await session.unpair(tellingThePump: tell, leavingUnsettledBolus: leavingUnsettledBolus) {
@@ -468,6 +496,24 @@ extension AppModel {
         recompute()
         await settingsChanged()
         return nil
+    }
+
+    /// Why `forgetPump` refuses now, before anything is sent or forgotten, or nil.
+    private func forgetRefusal(leavingUnsettledBolus: Bool, chargingPadWarned: Bool) async -> String? {
+        // A pump with no screen of its own is refused while a bolus goes or its outcome is unsettled, an extended
+        // bolus's later part too, which blocks no bolus all now: only this app can stop that bolus or settle it,
+        // and forgetting the pump would leave it running hours with nothing to stop it from. A t:slim's own
+        // screen can, so it's unchanged. The session checks again itself, with no bolus allowed to start until
+        // the pump is forgotten (`PumpSession.unpair`); this adds what the pump last reported. A pump that can't
+        // be reached may be left once the user has been warned.
+        switch await leavePumpBlock() {
+        case .bolusOnReachablePump?: return pumpWording.forgetRefusal
+        case .bolusOnUnreachablePump? where !leavingUnsettledBolus: return PumpWording.unreachableBolusBody
+        case .bolusOnUnreachablePump?, nil: break
+        }
+        // Checked here, before anything is sent or forgotten, so no caller can unpair a Mobi without the warning:
+        // away from its charging pad it couldn't be paired again, to faBolus or to Tandem's app.
+        return chargingPadWarned ? nil : unpairWarning
     }
 
     public func syncHistory() async { await session.syncHistory() }

@@ -37,6 +37,8 @@ extension PumpSession {
     /// Lets the waiting clears go once the pump is reachable or their deadline has passed (`all`: the
     /// session is stopping).
     func resumeLinkWaiters(all: Bool = false) {
+        // Run from the same places: the link coming up (identified), each tick, and the session stopping.
+        resumeReconnectWaiters(all: all)
         guard !linkWaiters.isEmpty else { return }
         let now = uptime()
         let goes = { (waiter: LinkWaiter) in

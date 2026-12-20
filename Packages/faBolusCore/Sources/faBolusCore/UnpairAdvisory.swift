@@ -35,6 +35,8 @@ public enum UnpairAdvisory {
     /// Pairing a different pump in place of one that pairs again only on its charging pad: the question, what it
     /// does (before `chargingPadWarning`), and the button that answers it.
     public static let replaceTitle = "Pair a different pump?"
-    public static let replaceBody = "faBolus forgets the pump paired now and stops using it."
+    public static let replaceBody =
+        "faBolus tells the pump paired now to unpair from this phone, if it can reach it, then forgets it and "
+        + "pairs the new one."
     public static let replaceConfirm = "Pair the new pump"
 }

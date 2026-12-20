@@ -13,6 +13,9 @@ struct PairingSheet: View {
     /// leave a bolus on it unsettled.
     @State private var confirmReplacing = false
     @State private var replacingLeavesBolus = false
+    /// The paired pump is being let go for the one picked: its link comes back so it can be told to unpair, and
+    /// that link coming up isn't the new pump pairing.
+    @State private var lettingGo = false
     @State private var code = ""
     @State private var selected: AppModel.FoundPump?
     @State private var pairing = false
@@ -160,7 +163,7 @@ struct PairingSheet: View {
                 }
             }
             .onChange(of: model.pump.link) { _, link in
-                guard link == .connected, pairing else { return }
+                guard link == .connected, pairing, !lettingGo else { return }
                 if savesCode { model.savePairingCode(saveCode ? code.trimmingCharacters(in: .whitespaces) : nil) }
                 // A pump on the FDA's recall list is warned about before the sheet closes; the user goes on.
                 if model.recallWarning != nil { showRecall = true } else { onDone() }
@@ -202,7 +205,8 @@ struct PairingSheet: View {
     /// Pairs the pump picked. Another pump than the paired one is held while a bolus only faBolus can stop or
     /// settle is on the paired one: refused while it can be reached, and after a warning when it can't. Another
     /// pump in place of a paired one that pairs again only on its charging pad (a Mobi) is paired only after the
-    /// charging-pad warning: the paired pump is forgotten once the new one pairs.
+    /// charging-pad warning; the paired one is then told to unpair, where it can be reached, and forgotten before
+    /// the new one pairs (`AppModel.pair`).
     private func pair(leavingUnsettledBolus: Bool = false, chargingPadWarned: Bool = false) {
         guard let selected else { return }
         error = nil
@@ -227,10 +231,18 @@ struct PairingSheet: View {
                 pairing = false
                 return
             }
+            lettingGo = model.replacingPumpWarning(for: selected) != nil
+            defer { lettingGo = false }
             do {
-                try await model.pair(
+                if let refusal = try await model.pair(
                     selected, code: code.trimmingCharacters(in: .whitespaces),
-                    leavingUnsettledBolus: leavingUnsettledBolus)
+                    leavingUnsettledBolus: leavingUnsettledBolus, chargingPadWarned: chargingPadWarned)
+                {
+                    // The paired pump wasn't let go (a bolus found on it once it came back, an unpair under way):
+                    // nothing was paired.
+                    error = refusal
+                    pairing = false
+                }
             } catch let refusal as PumpSession.PairingRefusal {
                 self.error = Self.text(refusal, model: selected.model, wording: wording)
                 pairing = false

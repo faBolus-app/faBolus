@@ -1,5 +1,7 @@
 import Foundation
 import PumpScript
+import PumpSession
+import TandemLink
 import TandemMessages
 import Testing
 import faBolusCore
@@ -109,6 +111,111 @@ import faBolusCore
         #expect(model.replacingPumpWarning(for: other) != nil)
         #expect(await model.forgetPump() == model.unpairWarning)
         #expect(model.pairing != nil)
+        await model.shutdown()
+    }
+
+    /// Pairs `found` in place of the paired pump, as the pairing sheet does: what `pair` returned, or what it threw.
+    func replace(
+        _ phone: Phone, _ model: AppModel, with found: AppModel.FoundPump, leavingUnsettledBolus: Bool = false,
+        chargingPadWarned: Bool = true
+    ) async -> String? {
+        var outcome: String? = "not run"
+        await phone.driving(model) {
+            do {
+                outcome = try await model.pair(
+                    found, code: ScriptedPump.mobiCode, leavingUnsettledBolus: leavingUnsettledBolus,
+                    chargingPadWarned: chargingPadWarned)
+            } catch {
+                outcome = "threw \(error)"
+            }
+        }
+        return outcome
+    }
+
+    /// Where the session asked for a link to `found`, pairing it; nil if it never did.
+    func connectIndex(_ phone: Phone, to found: AppModel.FoundPump) -> Int? {
+        phone.mock.transport.commands.firstIndex(of: .connect(found.peripheralID))
+    }
+
+    /// Pairing another pump in place of a Mobi that can be reached tells the Mobi to unpair, as the unpair button
+    /// does, then forgets it, and only then pairs the new one. The pairing scan closed the Mobi's link, so it is
+    /// reconnected for that. Without the charging-pad warning nothing is sent or forgotten.
+    @Test func pairingAnotherPumpTellsAReachableMobiToUnpairFirst() async throws {
+        let (phone, model) = await connected(.mobi())
+        let paired = try #require(model.pairing)
+        let other = AppModel.FoundPump(peripheralID: UUID(), name: "Tandem Mobi 2", model: .mobi)
+        await model.scanForPumps()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        #expect(model.pumpRecentlyReachable, "it answered moments ago")
+
+        #expect(await replace(phone, model, with: other, chargingPadWarned: false) == model.unpairWarning)
+        #expect(phone.mock.pump.arrivals(of: DisconnectPumpRequest.self).isEmpty)
+        #expect(model.pairing?.peripheralID == paired.peripheralID)
+        #expect(connectIndex(phone, to: other) == nil)
+        // A code the new pump can't take is refused before the Mobi is let go.
+        await #expect(throws: PumpSession.PairingRefusal.invalidCode) {
+            try await model.pair(other, code: "12", chargingPadWarned: true)
+        }
+        #expect(phone.mock.pump.arrivals(of: DisconnectPumpRequest.self).isEmpty)
+        #expect(model.pairing?.peripheralID == paired.peripheralID)
+
+        #expect(await replace(phone, model, with: other) == nil)
+        #expect(phone.mock.pump.arrivals(of: DisconnectPumpRequest.self).count == 1)
+        #expect(phone.mock.pump.toldToUnpair)
+        #expect(model.pairing == nil, "the Mobi is forgotten; the new pump isn't paired until it identifies")
+        let connect = try #require(connectIndex(phone, to: other))
+        let lastWrite = try #require(
+            phone.mock.transport.commands.lastIndex {
+                if case .write = $0 { return true }
+                return false
+            })
+        #expect(lastWrite < connect, "the DisconnectPump went before the new pump was asked for")
+        await model.shutdown()
+    }
+
+    /// A Mobi out of reach (silent past the window) is forgotten with nothing sent, and the new pump is paired.
+    @Test func pairingAnotherPumpForgetsAMobiOutOfReachWithNothingSent() async throws {
+        let (phone, model) = await connected(.mobi())
+        let paired = try #require(model.pairing)
+        let other = AppModel.FoundPump(peripheralID: UUID(), name: "Tandem Mobi 2", model: .mobi)
+        phone.mock.transport.pumpWalksAway()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        await phone.run(model, for: AppModel.reachableWindow + 60, step: 30)
+        #expect(!model.pumpRecentlyReachable)
+        await model.scanForPumps()
+
+        #expect(await replace(phone, model, with: other) == nil)
+        #expect(phone.mock.pump.arrivals(of: DisconnectPumpRequest.self).isEmpty)
+        #expect(!phone.mock.pump.toldToUnpair)
+        #expect(model.pairing?.peripheralID != paired.peripheralID)
+        #expect(connectIndex(phone, to: other) != nil)
+        await model.shutdown()
+    }
+
+    /// While a bolus is in flight on a Mobi, an extended bolus's later part included, another pump isn't paired in
+    /// its place: nothing is sent, and the Mobi stays paired, even with the user's choice to leave a bolus.
+    @Test func aMobiIsNotReplacedWhileABolusRuns() async throws {
+        let phone = Phone(profile: .mobi())
+        let model = await phone.launch()
+        _ = await phone.until(model) { model.pump.link == .connected }
+        await phone.run(model, for: 25)
+        let flow = BolusFlow(model: model)
+        flow.mode = .units
+        flow.unitsTyped("2")
+        await phone.driving(model) { await flow.confirm() }
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.run(model, for: phone.mock.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        #expect(phone.mock.pump.activeExtended != nil && phone.mock.pump.activeBolus == nil)
+        let paired = try #require(model.pairing)
+        let other = AppModel.FoundPump(peripheralID: UUID(), name: "Tandem Mobi 2", model: .mobi)
+
+        #expect(await replace(phone, model, with: other) == model.pumpWording.forgetRefusal)
+        let leaving = await replace(phone, model, with: other, leavingUnsettledBolus: true)
+        #expect(leaving == model.pumpWording.forgetRefusal, "a pump that can be reached is never left mid-bolus")
+        #expect(phone.mock.pump.arrivals(of: DisconnectPumpRequest.self).isEmpty)
+        #expect(model.pairing?.peripheralID == paired.peripheralID)
+        #expect(connectIndex(phone, to: other) == nil)
         await model.shutdown()
     }
 

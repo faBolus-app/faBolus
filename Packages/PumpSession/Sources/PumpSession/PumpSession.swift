@@ -270,6 +270,8 @@ public actor PumpSession {
     /// Clears waiting for the pump to be reachable, each until its deadline.
     typealias LinkWaiter = (kind: PumpAlertKind, deadline: Uptime, continuation: CheckedContinuation<Void, Never>)
     var linkWaiters: [LinkWaiter] = []
+    /// Waiting for the paired pump's link to come back before it is unpaired (`reconnectToPairedPump`).
+    var reconnectWaiters: [(deadline: Uptime, continuation: CheckedContinuation<Void, Never>)] = []
     var page: PageCollector?
     /// Whether the last page asked for was lost to a link drop: its failed request can reach the sync before
     /// the session hears of the drop, and the sync then pauses rather than calling it an error.
@@ -1167,13 +1169,7 @@ public actor PumpSession {
         if peripheralID != record.pairing?.peripheralID, !leavingUnsettledBolus, await bolusKeepsThePump() {
             throw .bolusOnPairedPump
         }
-        guard let credentials = PumpPairingCode.credentials(for: code) else { throw .invalidCode }
-        let model = advertisedName.map(faBolusCore.PumpModel.init(advertisedName:)) ?? .unknown
-        let capabilities = capabilities(model)
-        guard capabilities.canConnect, let linkModel = Self.linkModel(model) else {
-            throw model == .unknown ? .unknownModel : .mobiNotSupported
-        }
-        guard capabilities.pairingCodes.contains(PumpPairingCode.kind(of: credentials)) else { throw .invalidCode }
+        let (model, credentials, linkModel) = try pairingTarget(advertisedName: advertisedName, code: code)
         pendingPairing = PendingPairing(
             peripheralID: peripheralID, model: model, advertisedName: advertisedName, credentials: credentials)
         state = freshState()
@@ -1184,6 +1180,73 @@ public actor PumpSession {
         await connection.connect(
             to: PumpTarget(peripheralID: peripheralID, model: linkModel, credentials: credentials),
             support: SupportMatrix())
+    }
+
+    /// What `pair` pairs with for this name and code, or why it refuses them.
+    private func pairingTarget(
+        advertisedName: String?, code: String
+    ) throws(PairingRefusal) -> (
+        model: faBolusCore.PumpModel, credentials: PairingCredentials, linkModel: TandemMessages.PumpModel
+    ) {
+        guard let credentials = PumpPairingCode.credentials(for: code) else { throw .invalidCode }
+        let model = advertisedName.map(faBolusCore.PumpModel.init(advertisedName:)) ?? .unknown
+        let capabilities = capabilities(model)
+        guard capabilities.canConnect, let linkModel = Self.linkModel(model) else {
+            throw model == .unknown ? .unknownModel : .mobiNotSupported
+        }
+        guard capabilities.pairingCodes.contains(PumpPairingCode.kind(of: credentials)) else { throw .invalidCode }
+        return (model, credentials, linkModel)
+    }
+
+    /// Why `pair` would refuse this name and code, or nil, with nothing changed. Checked before a paired pump is
+    /// unpaired to make way for another: a code the new pump can't take mustn't leave the user with neither.
+    public func pairingRefusal(advertisedName: String?, code: String) -> PairingRefusal? {
+        do throws(PairingRefusal) {
+            _ = try pairingTarget(advertisedName: advertisedName, code: code)
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    /// Opens the link to the paired pump again, after a pairing scan closed it, and waits up to `wait` for it to
+    /// connect and identify: a pump that is told to unpair (DisconnectPump) can only be told over that link before
+    /// another pump is paired in its place. A pairing under way is abandoned first, as `endPairingScan` does.
+    /// Returns whether the link is up. Past `wait` the link is left trying, and an unpair then sends nothing.
+    public func reconnectToPairedPump(waitingUpTo wait: TimeInterval) async -> Bool {
+        guard record.pairing != nil else { return false }
+        if !pairedPumpUp {
+            if pendingPairing != nil {
+                pendingPairing = nil
+                state.model = record.pairing?.model ?? .unknown
+                await connection.stop()
+            }
+            // A link already reconnecting to the paired pump is left to it; a scan, or a link stopped or
+            // failed, is pointed back at the paired pump.
+            switch await connection.state.phase {
+            case .scanning(forPairing: true), .idle, .failed: await connectToStoredPairing()
+            default: break
+            }
+        }
+        let deadline = uptime().addingTimeInterval(wait)
+        if !pairedPumpUp, uptime() < deadline {
+            await withCheckedContinuation { reconnectWaiters.append((deadline, $0)) }
+        }
+        return pairedPumpUp
+    }
+
+    /// Connected and identified on this connection, so a signed write can go.
+    var pairedPumpUp: Bool { state.link.isConnected && identity != nil }
+
+    /// Lets the waits for the paired pump's link go once it is up or their deadline has passed (`all`: the
+    /// session is stopping).
+    func resumeReconnectWaiters(all: Bool = false) {
+        guard !reconnectWaiters.isEmpty else { return }
+        let now = uptime()
+        let goes = all || pairedPumpUp
+        let go = reconnectWaiters.filter { goes || now >= $0.deadline }
+        reconnectWaiters.removeAll { goes || now >= $0.deadline }
+        for waiter in go { waiter.continuation.resume() }
     }
 
     /// Forgets the pump: closes the link and removes the pairing, its secret, the support evidence,
