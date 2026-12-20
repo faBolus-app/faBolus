@@ -174,6 +174,38 @@ import Testing
         #expect(rig.pump.arrivals(of: SetActiveIDPRequest.self).count == 1)
     }
 
+    /// No bolus starts and no temp rate is sent while a profile write is out: the dose and the percent were worked
+    /// out from the profile of before it.
+    @Test func noBolusOrTempRateWhileAProfileWriteIsOut() async {
+        let rig = await heldRig { $0.answers[MessageKey(SetActiveIDPRequest.self)] = .silent }
+        _ = await read(rig)
+        let session = rig.session
+        let activation = Task { await session.writeProfile(.activate(profileID: 3, slot: 1)) }
+        await rig.run(for: 3)
+        #expect(rig.pump.arrivals(of: SetActiveIDPRequest.self).count == 1)
+        #expect(await session.deliver(composed(1.0)) == .notStarted(.pumpBusy))
+        #expect(await session.setTempBasal(percent: 120, minutes: 60).outcome == .notSent)
+        await rig.run(for: 90, step: 1)
+        _ = await rig.value(of: activation)
+        #expect(rig.pump.arrivals(of: SetTempRateRequest.self).isEmpty)
+    }
+
+    /// A dose prepared while a profile write waits withdraws it, and reads its inputs once it has ended: nothing
+    /// composed from the profile of before an activation is delivered under the one after.
+    @Test func aDosePreparedWhileAnActivationWaitsWithdrawsIt() async {
+        let rig = await heldRig()
+        _ = await read(rig)
+        let session = rig.session
+        rig.pump.nextAnswers[MessageKey(TimeSinceResetRequest.self)] = [.silent]
+        let activation = Task { await session.writeProfile(.activate(profileID: 3, slot: 1)) }
+        await rig.run(for: 1)
+        let preparation = Task { await session.prepareDose() }
+        await rig.run(for: 70, step: 1)
+        #expect(await rig.value(of: activation)?.outcome == .notSent)
+        #expect(await rig.value(of: preparation) != nil)
+        #expect(rig.pump.arrivals(of: SetActiveIDPRequest.self).isEmpty)
+    }
+
     /// A second write isn't sent while one is out with its read after.
     @Test func aSecondWriteWhileOneIsOutIsntSent() async {
         let rig = await heldRig()

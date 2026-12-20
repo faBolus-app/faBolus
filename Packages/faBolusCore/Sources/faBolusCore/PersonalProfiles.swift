@@ -184,7 +184,7 @@ public enum ProfileWriteHold: Sendable, Hashable {
     case notConnected
     /// A bolus is under way or being prepared: activating or editing a profile can change delivery at once.
     case bolus
-    /// Another profile write is still out, with its read after.
+    /// Another profile write is still out, with its read after, or a temp rate write.
     case busy
     /// A value outside what faBolus or TandemKit lets through (a basal over 15 U/hr, say), so no request was made.
     case outOfRange
@@ -661,7 +661,7 @@ public enum ProfilesCopy {
         switch hold {
         case .notConnected: return "Nothing was sent: the pump isn't connected."
         case .bolus: return "Nothing was sent while a bolus is under way or being set up. Try again once it's done."
-        case .busy: return "Nothing was sent: another change to the profiles is still going. Try again in a moment."
+        case .busy: return "Nothing was sent: another change to the pump is still going. Try again in a moment."
         case .outOfRange: return "Nothing was sent: a value is outside what the pump takes."
         case .limit: return "Nothing was sent: the pump keeps six profiles at most and always keeps the active one."
         }

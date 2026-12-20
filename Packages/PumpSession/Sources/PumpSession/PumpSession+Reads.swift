@@ -257,6 +257,8 @@ extension PumpSession {
         let askedClock = clock()
         preparingDose += 1
         defer { preparingDose -= 1 }
+        // A profile write out now may change what the dose is composed from: its inputs are read once it ends.
+        await profileWriteSettled()
         if state.link.isConnected {
             for read: any TandemMessages.Message in [
                 BolusCalcDataSnapshotRequest(), ControlIQIOBRequest(), CurrentEGVGuiDataRequest(),

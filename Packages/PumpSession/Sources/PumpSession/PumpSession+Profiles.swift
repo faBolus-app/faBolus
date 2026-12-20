@@ -120,7 +120,7 @@ extension PumpSession {
             return ProfileWriteResult(outcome: .notSent, held: .outOfRange)
         }
         profileWriteUnderway = true
-        defer { profileWriteUnderway = false }
+        defer { profileWriteEnded() }
         var refusal: ProfileWriteRefusal?
         let outcome = await signedWrite(
             request,
@@ -133,7 +133,7 @@ extension PumpSession {
                 }
                 return reply.status
             },
-            stillWanted: { await self.profileWriteStillWanted() })
+            stillWanted: { await self.profileWriteMayGo() })
         guard outcome != .notSent else {
             return ProfileWriteResult(outcome: .notSent, held: bolusUnderway || preparingDose > 0 ? .bolus : nil)
         }
@@ -158,16 +158,37 @@ extension PumpSession {
     func profileWriteHold(_ write: ProfileWrite, over profiles: [PersonalProfile]) -> ProfileWriteHold? {
         guard managesProfiles else { return .notConnected }
         if bolusUnderway || preparingDose > 0 { return .bolus }
-        if profileWriteUnderway { return .busy }
+        if profileWriteUnderway || tempRateWriteUnderway { return .busy }
         guard Self.valuesAllowed(write) else { return .outOfRange }
         guard Self.mayWrite(write, over: profiles) else { return .limit }
         return nil
     }
 
+    private func profileWriteEnded() {
+        profileWriteUnderway = false
+        profileWriteQueued = false
+        let waiters = profileWriteWaiters
+        profileWriteWaiters = []
+        for waiter in waiters { waiter.resume() }
+    }
+
+    /// Returns once no profile write that may reach the pump is out. A dose prepared meanwhile would be composed
+    /// from the carb ratio, correction factor and basal of before the write and delivered under the profile after
+    /// it. The caller counts as preparing a dose first, so a write not yet queued never will be
+    /// (`profileWriteMayGo`), one still queued is withdrawn, and the read after one ends early.
+    func profileWriteSettled() async {
+        guard profileWriteUnderway, profileWriteQueued else { return }
+        await withCheckedContinuation { profileWriteWaiters.append($0) }
+    }
+
     /// Asked again after the clock read, just before the write is queued: a bolus that started or began being
     /// prepared meanwhile withdraws it. The queue withdraws it too if one starts while it waits its turn, so it
     /// never reaches the pump during the bolus, or after it, long after the press.
-    func profileWriteStillWanted() -> Bool { managesProfiles && !bolusUnderway && preparingDose == 0 }
+    func profileWriteMayGo() -> Bool {
+        guard managesProfiles, !bolusUnderway, preparingDose == 0 else { return false }
+        profileWriteQueued = true
+        return true
+    }
 
     /// The values a write sets are ones the screens take, checked again here so no caller sends past them. A
     /// segment's deletion sends the pump's own values, marked unset, and isn't checked.

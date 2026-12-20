@@ -297,8 +297,13 @@ public actor PumpSession {
     var preparingDose = 0
     /// A temp rate start or stop is out, with its read-back: a second one isn't sent until both are in.
     var tempRateWriteUnderway = false
-    /// A profile write is out, with its read of every slot after: a second one isn't sent until both are in.
+    /// A profile write is out, with its read of every slot after: a second one isn't sent until both are in, nor
+    /// a temp rate, and no bolus starts meanwhile.
     var profileWriteUnderway = false
+    /// The profile write out has passed its last check and is queued or sent: a dose preparation waits for it.
+    var profileWriteQueued = false
+    /// Dose preparations waiting for the profile write out to end before they read the dose's inputs.
+    var profileWriteWaiters: [CheckedContinuation<Void, Never>] = []
     /// When the last temp rate write's read-back came in whole (the basal's flags, and the temp rate when they
     /// show one); nil when it didn't. What the app shows from then on is what the pump runs.
     public internal(set) var tempRateReadBackAt: Date?

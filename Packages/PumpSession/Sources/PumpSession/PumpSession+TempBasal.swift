@@ -7,9 +7,10 @@ extension PumpSession {
     /// A temp rate may be written now: a pump managed that way, connected, no other temp rate write out, and no
     /// bolus going or being prepared. An untested write waits while a bolus is followed (an extended bolus's
     /// later part included), so a press then would sit unanswered for hours and change the basal long after.
+    /// Nor while a profile write is out: the percent was checked against the basal of before it.
     var mayWriteTempBasal: Bool {
         connectionCapabilities?.managementActions.contains(.tempBasal) == true && state.link.isConnected
-            && !tempRateWriteUnderway && !bolusUnderway && preparingDose == 0
+            && !tempRateWriteUnderway && !profileWriteUnderway && !bolusUnderway && preparingDose == 0
     }
 
     /// Starts a temp rate of `percent` for `minutes` (SetTempRate), as Tandem's Mobi app's Temp Rate screen does.
