@@ -108,16 +108,16 @@ import Testing
         #expect((state.insulinPlus?.value == true) == (model == .tslim))
     }
 
-    /// A Mobi's basal flags decide before the mirror's icon: an icon left showing a suspension doesn't hold
-    /// one the flags say has ended, and Basal-IQ's suspension, which only the icon shows, still shows.
-    @Test func aMobisFlagsDecideBeforeTheIcon() async {
+    /// A Mobi's suspended state, as Tandem's Mobi app reads it: the basal status's suspended bit first, then the
+    /// mirror's icon, which alone shows Basal-IQ's suspension and still shows a suspension the bit doesn't.
+    @Test func aMobiIsSuspendedByItsFlagsThenItsIcon() async {
         let rig = await heldRig(.mobi)
         rig.pump.basalIcon = 4
         rig.pump.suspended = false
         rig.pump.basalMilliunitsPerHour = 800
         rig.transport.qualifyingEvents([.basalChange, .homeScreenChange])
         await rig.settle()
-        #expect(await rig.session.state.basalDeliveryState?.value == .active(unitsPerHour: 0.8))
+        #expect(await rig.session.state.basalDeliveryState?.value == .suspended)
         rig.pump.basalIcon = 5
         rig.transport.qualifyingEvents(.homeScreenChange)
         await rig.settle()
@@ -127,6 +127,37 @@ import Testing
         rig.transport.qualifyingEvents([.basalChange, .homeScreenChange])
         await rig.settle()
         #expect(await rig.session.state.basalDeliveryState?.value == .suspended)
+        rig.pump.suspended = false
+        rig.transport.qualifyingEvents(.basalChange)
+        await rig.settle()
+        #expect(await rig.session.state.basalDeliveryState?.value == .active(unitsPerHour: 0.8))
+    }
+
+    /// A Mobi's CGM notice reads no mirror, so a new reading shows no arrow until the mirror is read again: the
+    /// last arrow was the earlier reading's. A t:slim's CGM notice reads the mirror, so its arrow is current.
+    @Test(arguments: TestPump.allCases) func aNewReadingKeepsNoOlderArrow(_ model: TestPump) async {
+        let rig = await heldRig(model)
+        rig.pump.trendIcon = 2
+        rig.transport.qualifyingEvents([.cgmChange, .homeScreenChange])
+        await rig.settle()
+        #expect(await rig.session.state.glucose?.value.trend != nil)
+        rig.pump.glucose = (150, 10)
+        rig.transport.qualifyingEvents(.cgmChange)
+        await rig.settle()
+        let reading = await rig.session.state.glucose?.value
+        #expect(reading?.mgdl == 150)
+        #expect((reading?.trend == nil) == (model == .mobi))
+        rig.transport.qualifyingEvents(.homeScreenChange)
+        await rig.settle()
+        #expect(await rig.session.state.glucose?.value.trend != nil)
+    }
+
+    /// A dose's inputs read no mirror on a Mobi, as Tandem's Mobi app reads none for a dose; a t:slim's do.
+    @Test(arguments: TestPump.allCases) func aDosesInputsReadTheMirrorOnlyOnATslim(_ model: TestPump) async {
+        let rig = await heldRig(model)
+        let before = count(rig, HomeScreenMirrorRequest.self)
+        _ = await rig.session.prepareDose()
+        #expect(count(rig, HomeScreenMirrorRequest.self) - before == (model == .mobi ? 0 : 1))
     }
 
     @Test func aGlobalSettingsNoticeReadsTheLimitsOnlyOnAMobi() async {

@@ -32,12 +32,14 @@ extension PumpSession {
         return await freshPumpStatus()?.isDeliveringTherapy
     }
 
-    /// Whether insulin is stopped, read fresh (CurrentBasalStatus); nil when it doesn't answer.
+    /// Whether insulin is stopped, read fresh (CurrentBasalStatus); nil when it doesn't answer. The state is
+    /// decided from that reply with the last icon, so it may be dated by the icon: the reply's own time says
+    /// it was read for this question.
     public func readInsulinStopped() async -> Bool? {
         guard manages(.suspendResume) else { return nil }
         let asked = clock()
         guard case .reply = await exchange(CurrentBasalStatusRequest(), priority: .user),
-            let read = state.basalDeliveryState, read.receivedAt >= asked
+            let rate = basalParts.rate, rate.receivedAt >= asked, let read = state.basalDeliveryState
         else { return nil }
         return read.value.isSuspended
     }
@@ -63,6 +65,7 @@ extension PumpSession {
                 ($0 as? SuspendPumpingResponse)?.status
             }
         }
+        if outcome == .accepted { deliveryChanged() }
         if outcome != .notSent { readTherapyState() }
         return outcome
     }
@@ -77,6 +80,7 @@ extension PumpSession {
         if !status.isCartridgeInstalled { return .refused(.cartridgeNotInstalled) }
         if !status.isReadyForTherapy { return .refused(.tubingNotFilled) }
         let outcome = await signedWrite(ResumePumpingRequest()) { ($0 as? ResumePumpingResponse)?.status }
+        if outcome == .accepted { deliveryChanged() }
         readTherapyState()
         return .sent(outcome)
     }
@@ -162,6 +166,14 @@ extension PumpSession {
     }
 
     /// After a suspend, resume or cartridge step, what delivers is read again, as Tandem's Mobi app reads it.
+    /// The pump took a suspend or resume: the home screen's icon was from before it, so on a pump whose plan
+    /// takes the state from the basal status's flags, the flags decide from the basal status read next until
+    /// the mirror is read again. A suspension the pump just ended isn't shown from the icon.
+    private func deliveryChanged() {
+        guard readPlan.basal == .basalStatusFlags else { return }
+        basalParts.icon = nil
+    }
+
     private func readTherapyState() {
         let reads: [any TandemMessages.Message] = [
             CurrentBasalStatusRequest(), PumpStatusRequest(), LoadStatusRequest()

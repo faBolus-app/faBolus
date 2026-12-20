@@ -161,6 +161,9 @@ enum NoticeReads {
         (.reminder, [ReminderStatusRequest()]),
         (.cgmAlert, [CGMAlertStatusRequest()]),
         (.malfunction, [MalfunctionStatusRequest()]),
+        // Before the mirror: a notice raising both reads the new reading first, so the mirror's arrow is that
+        // reading's (a new reading keeps no arrow from an older one).
+        (.cgmChange, [CurrentEGVGuiDataRequest(), CGMStatusRequest()]),
         // The mirror alone, as Tandem's Mobi app reads it on this bit.
         (.homeScreenChange, [HomeScreenMirrorRequest()]),
         // The basal status too, which Tandem's Mobi app leaves to the basal bit: on a pump with no screen the
@@ -173,7 +176,6 @@ enum NoticeReads {
         // The last bolus too, which faBolus shows on the dashboard of a pump with no screen.
         (.bolusChange, [CurrentBolusStatusRequest(), LastBolusStatusV3Request()]),
         (.iobChange, [iob]),
-        (.cgmChange, [CurrentEGVGuiDataRequest(), CGMStatusRequest()]),
         (.battery, [CurrentBatteryV2Request()]),
         (.remainingInsulin, [InsulinStatusRequest()]),
         (.controlIQInfo, [ControlIQInfoV2Request()]),

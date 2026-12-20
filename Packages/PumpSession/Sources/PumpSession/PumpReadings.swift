@@ -57,14 +57,18 @@ struct PumpBasalParts: Sendable, Equatable {
             }
         if let rate, let flags {
             // Tandem's Mobi app's reading, on a pump whose plan takes the state from the basal status's flags:
-            // suspended by the user first, then the icon's Basal-IQ suspension or zero temp rate, then a temp
+            // the suspended bit first, then the icon (a suspension, Basal-IQ's, or a zero temp rate), then a temp
             // rate. The algorithm's bit changes only the rate, which the rate already shows.
             let bits = PumpBasalFlags(flags.value)
             if bits.suspended {
                 return Observed(.suspended, measuredAt: rate.measuredAt, receivedAt: rate.receivedAt)
             }
-            if let icon, let byIcon, byIcon != .suspended {
-                return Observed(byIcon, measuredAt: icon.measuredAt, receivedAt: icon.receivedAt)
+            if let icon, let byIcon {
+                // It rests on the flags too, so it is as old as the older of the two.
+                let older = icon.measuredAt < rate.measuredAt
+                return Observed(
+                    byIcon, measuredAt: older ? icon.measuredAt : rate.measuredAt,
+                    receivedAt: older ? icon.receivedAt : rate.receivedAt)
             }
             let value: BasalDeliveryState =
                 bits.tempRate
@@ -322,7 +326,11 @@ enum PumpReadings {
                 return []
             }
             let measured = anchor.date(forPumpTime: UInt32(truncatingIfNeeded: m.bgReadingTimestampSeconds))
-            let trend = state.glucose?.value.trend
+            // The trend is the mirror's, kept for the same reading. A pump whose CGM notice reads no mirror
+            // (a Mobi) shows a new reading with no arrow until the mirror is read again: the last arrow was
+            // the earlier reading's.
+            let sameReading = state.glucose?.measuredAt == measured
+            let trend = plan.notices == .mobi && !sameReading ? nil : state.glucose?.value.trend
             let outOfRange: GlucoseOutOfRange? =
                 switch m.egvStatus {
                 case .low: .low
@@ -339,7 +347,8 @@ enum PumpReadings {
             state.cgmDisplay = observed(PumpCGMDisplay(state: cgmState(m), checkBG: m.isCheckBG))
             // The basal icon says whether delivery is suspended or a temp rate runs, as t:connect's dashboard
             // takes it.
-            if m.basalStatusIcon != .tempRate { basal.tempPercent = nil }
+            // On a pump whose temp percent is keyed on the basal status's flags, the flags drop it instead.
+            if plan.basal == .homeScreenMirror, m.basalStatusIcon != .tempRate { basal.tempPercent = nil }
             basal.icon = observed(m.basalStatusIcon)
             state.basalDeliveryState = basal.state
             state.statusIcons = observed(statusIcons(m))
