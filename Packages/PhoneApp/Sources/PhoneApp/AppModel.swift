@@ -82,6 +82,8 @@ public final class AppModel {
     public internal(set) var backup: GlucoseSourceState?
     public internal(set) var backupSourceID: String?
     public internal(set) var pairing: StoredPairing?
+    /// The paired pump is being let go for another (`pair`): a second pairing meanwhile is refused.
+    var lettingGoOfPump = false
     /// Why the link stopped trying by itself, until it connects again.
     public internal(set) var linkFailure: PumpLinkFailure?
     public internal(set) var lastDisconnect: PumpDisconnectReason?

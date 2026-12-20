@@ -34,6 +34,12 @@ experimental and demonstration use.
   Alerts tab shows whether the pump took it and offers it again until it has. Unpairing tells the pump to forget
   the phone before faBolus forgets the pump, whatever it answers. Settings → Pump has "Beep the pump", which makes the
   pump beep and vibrate so you can find it, locked for 10 seconds after each press. A t:slim gets none of these.
+- Before faBolus lets go of a Mobi (unpairing it, a full reset, or pairing a different pump in its place), it warns
+  that pairing the Mobi again, to faBolus or to Tandem's app, needs its charging pad, which is the only way into
+  pairing mode. Both of a Mobi's unpair questions show it. Nothing is sent or forgotten until the user goes on past
+  that warning. A t:slim pairs from its own screen, so its questions are unchanged. Pairing a different pump in a
+  Mobi's place unpairs the Mobi as the unpair button does: one that can be reached is told to forget the phone
+  first, one that can't is forgotten with nothing sent, and neither is let go while a bolus is in flight on it.
 
 - A bolus on a pump with no screen of its own, built against the simulated Mobi. A bolus whose outcome is unknown is settled from the pump's own records at once and on every
   reconnect: the bolus running, its last-bolus record, its bolus counter, then history. What they can't settle

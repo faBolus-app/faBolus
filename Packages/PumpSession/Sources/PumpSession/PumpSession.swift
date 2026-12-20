@@ -270,6 +270,10 @@ public actor PumpSession {
     /// Clears waiting for the pump to be reachable, each until its deadline.
     typealias LinkWaiter = (kind: PumpAlertKind, deadline: Uptime, continuation: CheckedContinuation<Void, Never>)
     var linkWaiters: [LinkWaiter] = []
+    /// Waiting for the paired pump's link to come back before it is unpaired (`reconnectToPairedPump`).
+    var reconnectWaiters: [(deadline: Uptime, continuation: CheckedContinuation<Void, Never>)] = []
+    /// `stop()` has run: nothing opens the link again, and no wait is started that only the ticker would end.
+    var stopped = false
     var page: PageCollector?
     /// Whether the last page asked for was lost to a link drop: its failed request can reach the sync before
     /// the session hears of the drop, and the sync then pauses rather than calling it an error.
@@ -376,6 +380,7 @@ public actor PumpSession {
 
     /// Closes the link and stops the session's work. Waiting requests are answered.
     public func stop() async {
+        stopped = true
         ticker?.cancel()
         ticker = nil
         await connection.stop()
@@ -1167,13 +1172,7 @@ public actor PumpSession {
         if peripheralID != record.pairing?.peripheralID, !leavingUnsettledBolus, await bolusKeepsThePump() {
             throw .bolusOnPairedPump
         }
-        guard let credentials = PumpPairingCode.credentials(for: code) else { throw .invalidCode }
-        let model = advertisedName.map(faBolusCore.PumpModel.init(advertisedName:)) ?? .unknown
-        let capabilities = capabilities(model)
-        guard capabilities.canConnect, let linkModel = Self.linkModel(model) else {
-            throw model == .unknown ? .unknownModel : .mobiNotSupported
-        }
-        guard capabilities.pairingCodes.contains(PumpPairingCode.kind(of: credentials)) else { throw .invalidCode }
+        let (model, credentials, linkModel) = try pairingTarget(advertisedName: advertisedName, code: code)
         pendingPairing = PendingPairing(
             peripheralID: peripheralID, model: model, advertisedName: advertisedName, credentials: credentials)
         state = freshState()
@@ -1184,6 +1183,95 @@ public actor PumpSession {
         await connection.connect(
             to: PumpTarget(peripheralID: peripheralID, model: linkModel, credentials: credentials),
             support: SupportMatrix())
+    }
+
+    /// What `pair` pairs with for this name and code, or why it refuses them.
+    private func pairingTarget(
+        advertisedName: String?, code: String
+    ) throws(PairingRefusal) -> (
+        model: faBolusCore.PumpModel, credentials: PairingCredentials, linkModel: TandemMessages.PumpModel
+    ) {
+        guard let credentials = PumpPairingCode.credentials(for: code) else { throw .invalidCode }
+        let model = advertisedName.map(faBolusCore.PumpModel.init(advertisedName:)) ?? .unknown
+        let capabilities = capabilities(model)
+        guard capabilities.canConnect, let linkModel = Self.linkModel(model) else {
+            throw model == .unknown ? .unknownModel : .mobiNotSupported
+        }
+        guard capabilities.pairingCodes.contains(PumpPairingCode.kind(of: credentials)) else { throw .invalidCode }
+        return (model, credentials, linkModel)
+    }
+
+    /// Why `pair` would refuse this name and code, or nil, with nothing changed. Checked before a paired pump is
+    /// unpaired to make way for another: a code the new pump can't take mustn't leave the user with neither.
+    public func pairingRefusal(advertisedName: String?, code: String) -> PairingRefusal? {
+        do throws(PairingRefusal) {
+            _ = try pairingTarget(advertisedName: advertisedName, code: code)
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    /// Opens the link to the paired pump again, after a pairing scan closed it, and waits up to `wait` for it to
+    /// connect and identify: a pump that is told to unpair (DisconnectPump) can only be told over that link before
+    /// another pump is paired in its place. A pairing under way is abandoned first, as `endPairingScan` does.
+    ///
+    /// Says what this connection read (`bolusOnPump`): until that read, the session knows of no bolus started on
+    /// the pump or from Tandem's app, so the unpair button's check, made on a link that has been reading, isn't
+    /// enough here. Past `wait` the link is left trying.
+    public func reconnectToPairedPump(waitingUpTo wait: TimeInterval) async -> ReconnectReading {
+        guard record.pairing != nil, !stopped else { return .notRead }
+        if !pairedPumpUp {
+            if pendingPairing != nil {
+                pendingPairing = nil
+                state.model = record.pairing?.model ?? .unknown
+                await connection.stop()
+            }
+            // A link already reconnecting to the paired pump is left to it; a scan, or a link stopped or
+            // failed, is pointed back at the paired pump. `stop()` may have run during the awaits: then nothing
+            // opens the link again.
+            let phase = await connection.state.phase
+            guard !stopped else { return .notRead }
+            switch phase {
+            case .scanning(forPairing: true), .idle, .failed: await connectToStoredPairing()
+            default: break
+            }
+        }
+        let deadline = uptime().addingTimeInterval(wait)
+        // Checked after the last await, so no wait starts that only a ticker `stop()` cancelled would end.
+        if !pairedPumpUp, !stopped, uptime() < deadline {
+            await withCheckedContinuation { reconnectWaiters.append((deadline, $0)) }
+        }
+        guard pairedPumpUp else { return .notRead }
+        switch await bolusOnPump() {
+        case false?: return .runsNoBolus
+        case true?: return .runsBolus
+        case nil: return .notRead
+        }
+    }
+
+    /// What reconnecting the paired pump found (`reconnectToPairedPump`), before it is told to unpair.
+    public enum ReconnectReading: Sendable, Equatable {
+        /// Up, and this connection read that it runs no bolus: it may be told.
+        case runsNoBolus
+        /// This connection read a bolus running on it, an extended bolus's later part included: it isn't let go.
+        case runsBolus
+        /// Not back in time, stopped, or a read didn't come back: nothing is known of a bolus on it.
+        case notRead
+    }
+
+    /// Connected and identified on this connection, so a signed write can go.
+    var pairedPumpUp: Bool { state.link.isConnected && identity != nil }
+
+    /// Lets the waits for the paired pump's link go once it is up or their deadline has passed (`all`: the
+    /// session is stopping).
+    func resumeReconnectWaiters(all: Bool = false) {
+        guard !reconnectWaiters.isEmpty else { return }
+        let now = uptime()
+        let goes = all || pairedPumpUp
+        let go = reconnectWaiters.filter { goes || now >= $0.deadline }
+        reconnectWaiters.removeAll { goes || now >= $0.deadline }
+        for waiter in go { waiter.continuation.resume() }
     }
 
     /// Forgets the pump: closes the link and removes the pairing, its secret, the support evidence,

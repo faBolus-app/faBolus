@@ -885,8 +885,15 @@ more.
   place then either (the same pump with a new code is). A Mobi that can't be reached, dead or lost, may be
   unpaired or replaced after a warning: it can't stop or settle the bolus either, and the ledger keeps the bolus
   blocking new ones.
+- **Pairing another pump in its place** (owner's decision) unpairs the Mobi the same way first. The pairing scan
+  has closed its link, so a Mobi heard from in the last 5 minutes is reconnected for up to 30 s (faBolus's own
+  figure, not a pump fact) and told only once that connection has read CurrentBolusStatus (and, where it applies,
+  ExtendedBolusStatus) naming no bolus: until then nothing tells faBolus of a bolus started on the pump or from
+  Tandem's app. A bolus either read finds, an extended bolus's later part included, refuses the replace. A Mobi out of reach, not back in time or not read is
+  forgotten with nothing sent, then the new pump is paired, so a new pump that then fails to pair leaves none.
 - **Where:** `unpair` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Management.swift`;
-  `forgetPump` in `Packages/PhoneApp/Sources/PhoneApp/AppModel+Actions.swift`.
+  `reconnectToPairedPump` in `Packages/PumpSession/Sources/PumpSession/PumpSession.swift`;
+  `forgetPump`, `pair` and `leaveForAnotherPump` in `Packages/PhoneApp/Sources/PhoneApp/AppModel+Actions.swift`.
 - **Risk:** a Mobi that didn't take it still holds the pairing, and may refuse another phone's or the next
   pairing until it is unpaired some other way.
 - **Verify:** Mobi bench: unpair, then pair again from the charging pad.
