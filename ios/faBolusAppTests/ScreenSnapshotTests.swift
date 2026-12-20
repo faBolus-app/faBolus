@@ -568,6 +568,11 @@ import faBolusCore
         check(
             "mobi-settings", NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now)) },
             height: 1150)
+        // With the app: the profiles, the alerts and reminders and the sleep schedules open from here.
+        check(
+            "mobi-settings-editable",
+            NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now), model: model) },
+            height: 1150)
         // Find My Pump's beep button, and Unpair asked twice.
         check("mobi-pump", NavigationStack { PumpSettingsView(model: model) })
         // The pump's G7 managed from the phone, above the backup CGM.
@@ -676,6 +681,26 @@ import faBolusCore
             NavigationStack { GlucoseReminderView(model: model, kind: .low, readSince: since) })
         check("mobi-meal-reminder", NavigationStack { MealReminderView(model: model, index: 0, readSince: since) })
         check("mobi-site-reminder", NavigationStack { SiteReminderView(model: model, readSince: since) })
+    }
+
+    /// The pump's CGM alerts: the list with its word on faBolus's own alerts, and one screen of each kind.
+    @Test func mobiPumpCGMAlerts() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            let pump = mock.pump
+            pump.wallClockAtStart = Self.mobiClock
+            pump.cgmLowAlert = (enabled: true, mgdl: 70, repeatMinutes: 30)
+            pump.cgmFallAlert = (enabled: true, rate: 2)
+        }
+        await model.refreshPumpCGMAlerts()
+        await mock.run(model, for: 3)
+        // The read above stands for the one each screen asks for as it opens.
+        let since = Date.distantPast
+        check("mobi-cgm-alerts", NavigationStack { PumpCGMAlertsView(model: model, readSince: since) })
+        check(
+            "mobi-cgm-low-alert", NavigationStack { CGMGlucoseAlertView(model: model, kind: .low, readSince: since) })
+        check(
+            "mobi-cgm-fall-alert", NavigationStack { CGMRateAlertView(model: model, kind: .fall, readSince: since) })
+        check("mobi-cgm-out-of-range-alert", NavigationStack { CGMOutOfRangeAlertView(model: model, readSince: since) })
     }
 
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.

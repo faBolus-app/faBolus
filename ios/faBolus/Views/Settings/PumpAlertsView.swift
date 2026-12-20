@@ -26,6 +26,10 @@ struct PumpAlertsView: View {
         Form {
             alarmsSection
             remindersSection
+            // The pump's CGM alerts. faBolus has none of its own for high, low or rate: their screen says so.
+            Section {
+                NavigationLink(PumpCGMAlertsCopy.title) { PumpCGMAlertsView(model: model) }
+            }
             if let message {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
@@ -47,7 +51,6 @@ struct PumpAlertsView: View {
 
     private var settings: PumpUserSettings? { readSince.flatMap { model.pumpAlertSettings(readSince: $0) } }
     private var reminders: PumpReminders? { readSince.flatMap { model.pumpReminders(readSince: $0) } }
-
 
     // Before the read, Tandem's Mobi app's own defaults: 20 U and 12 hours.
     private var shownLow: Int {
@@ -460,46 +463,6 @@ private struct MinuteOfDayPicker: View {
         Binding(
             get: { Date(timeIntervalSince1970: TimeInterval(minute * 60)) },
             set: { minute = ((Int($0.timeIntervalSince1970) / 60) % 1440 + 1440) % 1440 })
-    }
-}
-
-/// A length of time in whole minutes, picked on an hour wheel and a minute wheel as Tandem's Mobi app picks it:
-/// every minute in `range` can be chosen. The minute wheel starts at the range's first minute on its first hour and
-/// stops at its last minute on its last hour.
-private struct DurationWheels: View {
-    let title: String
-    let range: ClosedRange<Int>
-    @Binding var minutes: Int
-
-    var body: some View {
-        VStack(alignment: .leading) {
-            LabeledContent(title, value: formatDuration(TimeInterval(minutes * 60)))
-            HStack(spacing: 0) {
-                Picker("Hours", selection: hour) {
-                    ForEach(range.lowerBound / 60...range.upperBound / 60, id: \.self) { Text("\($0) h").tag($0) }
-                }
-                Picker("Minutes", selection: minute) {
-                    ForEach(minuteChoices, id: \.self) { Text("\($0) min").tag($0) }
-                }
-            }
-            .pickerStyle(.wheel)
-            .frame(height: 120)
-        }
-    }
-
-    private var minuteChoices: [Int] {
-        let hour = minutes / 60
-        let first = hour == range.lowerBound / 60 ? range.lowerBound % 60 : 0
-        let last = hour == range.upperBound / 60 ? range.upperBound % 60 : 59
-        return Array(first...max(first, last))
-    }
-
-    // A change on either wheel that leaves the range is brought back into it, as Tandem's picker does.
-    private var hour: Binding<Int> {
-        Binding(get: { minutes / 60 }, set: { minutes = clamp($0 * 60 + minutes % 60, range) })
-    }
-    private var minute: Binding<Int> {
-        Binding(get: { minutes % 60 }, set: { minutes = clamp(minutes / 60 * 60 + $0, range) })
     }
 }
 

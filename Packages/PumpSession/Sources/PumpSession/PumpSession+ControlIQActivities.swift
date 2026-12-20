@@ -74,9 +74,11 @@ extension PumpSession {
         if changes.contains(.start) { mask.insert(.startTime) }
         if changes.contains(.end) { mask.insert(.endTime) }
         guard
-            let request = SetSleepScheduleRequest(
-                slot: slot, enabled: edit.enabled, activeDays: edit.days, startMinutes: edit.startMinutes,
-                endMinutes: edit.endMinutes, changes: mask)
+            let request = built(
+                SetSleepScheduleRequest(
+                    slot: slot, enabled: edit.enabled, activeDays: edit.days, startMinutes: edit.startMinutes,
+                    endMinutes: edit.endMinutes, changes: mask),
+                "SetSleepScheduleRequest")
         else { return SleepScheduleSave(outcome: .notSent) }
         writesUnderWay.insert(.controlIQ)
         defer { writesUnderWay.remove(.controlIQ) }

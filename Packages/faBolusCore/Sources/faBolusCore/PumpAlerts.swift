@@ -7,8 +7,8 @@ import Foundation
 public enum PumpAlertRules {
     /// The low-insulin alert's levels Tandem's Mobi app takes, whole units.
     public static let lowInsulinRange: ClosedRange<Int> = 15...40
-    /// Auto-Off's times, hours, in steps of 1. TandemKit and pumpX2 call the field minutes; Tandem's Mobi app
-    /// writes and reads hours.
+    /// Auto-Off's times, hours, in steps of 1. pumpX2 calls the field minutes; Tandem's Mobi app writes and reads
+    /// hours, and TandemKit builds it only from 5 to 24 hours.
     public static let autoOffHoursRange: ClosedRange<Int> = 5...24
     /// The meal-bolus reminders' windows, minutes: 5 minutes to 4 hours.
     public static let mealWindowMinutesRange: ClosedRange<Int> = 5...240
@@ -275,7 +275,7 @@ extension Array {
 /// faBolus's words for the pump's alerts and reminders. The meal-bolus reminders are the pump's own, kept apart in
 /// name from faBolus's "Possible missed meal" alert, which works from glucose on the phone.
 public enum PumpAlertsCopy {
-    public static let title = "Pump alerts & reminders"
+    public static let title = "Alerts & reminders"
     public static let alertsHeader = "Pump alerts"
     public static let remindersHeader = "Pump reminders"
     public static let lowInsulin = "Low insulin level"

@@ -5,9 +5,231 @@ import Testing
 @testable import faBolusCore
 
 /// TandemKit builds a write only from values in its own ranges, and the session fails closed when it won't. Every
-/// value faBolus's own checks let through must build, or a save the screen allowed would quietly not be sent: each
-/// range's ends are tried here, as the session builds each request.
+/// value faBolus's own checks let through must build, or a save the screen allowed would quietly not be sent. The
+/// alert and reminder ranges are small, so every value is tried, and the bytes are checked too: a request that
+/// builds but carries another value (minutes for hours, a clamped level) would pass a check that it merely exists.
 @Suite struct TandemKitBuildEdgeTests {
+    private static func le16(_ value: Int) -> [UInt8] { [UInt8(value & 0xFF), UInt8((value >> 8) & 0xFF)] }
+    private static func le32(_ value: Int) -> [UInt8] { le16(value) + le16(value >> 16) }
+
+    @Test func everyLowInsulinLevelBuildsAsItself() {
+        for units in PumpAlertRules.lowInsulinRange {
+            let request = SetLowInsulinAlertRequest(insulinThreshold: units)
+            #expect(request?.cargo == [UInt8(units)], "low insulin \(units) U")
+        }
+    }
+
+    /// Auto-Off stops insulin when it fires, so its duration must reach the pump in hours, as faBolus offers it.
+    @Test func everyAutoOffTimeBuildsInHours() {
+        for hours in PumpAlertRules.autoOffHoursRange {
+            for enabled in [true, false] {
+                guard let change = PumpAlarmsChange(lowInsulinUnits: 20, autoOffEnabled: enabled, autoOffHours: hours)
+                else {
+                    Issue.record("faBolus refused Auto-Off at \(hours) h")
+                    continue
+                }
+                let request = SetAutoOffAlertRequest(
+                    enableAutoOff: change.autoOffEnabled, autoOffDuration: change.autoOffHours,
+                    bitmask: change.autoOffChanges)
+                #expect(request?.autoOffDuration == hours, "Auto-Off \(hours) h, on \(enabled)")
+                #expect(
+                    request?.cargo == [enabled ? 1 : 0] + Self.le16(hours) + [0x03],
+                    "Auto-Off \(hours) h, on \(enabled)")
+            }
+        }
+    }
+
+    @Test(arguments: PumpGlucoseReminderKind.allCases)
+    func everyGlucoseReminderBuildsAsItself(_ kind: PumpGlucoseReminderKind) {
+        let thresholds: [Int?] = kind.thresholdRange.map { range in range.map { Optional($0) } } ?? [nil]
+        for minutes in kind.minutesRange {
+            for threshold in thresholds {
+                for enabled in [true, false] {
+                    let label = "\(kind) at \(minutes) min, \(String(describing: threshold))"
+                    guard
+                        let change = PumpGlucoseReminderChange(
+                            kind: kind, enabled: enabled, thresholdMgdl: threshold, minutes: minutes, current: nil)
+                    else {
+                        Issue.record("faBolus refused \(label)")
+                        continue
+                    }
+                    let request = SetBgReminderRequest(
+                        reminderType: change.kind.rawValue, enabledBGReminder: change.enabled,
+                        reminderThreshold: change.thresholdMgdl, reminderMinutes: UInt32(change.minutes),
+                        bitmask: change.changes)
+                    let expected: [UInt8] =
+                        [UInt8(kind.rawValue), enabled ? 1 : 0] + Self.le16(threshold ?? 0) + Self.le32(minutes)
+                        + [UInt8(change.changes)]
+                    #expect(request?.cargo == expected, "\(label)")
+                }
+            }
+        }
+    }
+
+    @Test func everyMealReminderWindowBuildsAsItself() {
+        for index in 0..<PumpAlertRules.mealReminderCount {
+            for start in [0, 12 * 60, 1439] {
+                for minutes in PumpAlertRules.mealWindowMinutesRange {
+                    for (enabled, days) in [(true, 1), (true, PumpAlertRules.everyDay), (false, 0)] {
+                        let label = "meal reminder \(index) at \(start)+\(minutes), days \(days)"
+                        guard
+                            let change = PumpMealReminderChange(
+                                index: index, enabled: enabled, startMinute: start, minutes: minutes, days: days,
+                                current: nil)
+                        else {
+                            Issue.record("faBolus refused \(label)")
+                            continue
+                        }
+                        let request = SetMissedMealBolusReminderRequest(
+                            reminderIndex: change.index, enabledReminder: change.enabled,
+                            startTime: change.startMinute, endTime: change.endMinute, selectedDays: change.days,
+                            bitmask: change.changes)
+                        let expected: [UInt8] =
+                            [UInt8(index), enabled ? 1 : 0] + Self.le16(start) + Self.le16((start + minutes) % 1440)
+                            + [UInt8(days), UInt8(change.changes)]
+                        #expect(request?.cargo == expected, "\(label)")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func everySiteReminderBuildsAsItself() {
+        for days in PumpAlertRules.siteChangeDaysRange {
+            for minute in Array(stride(from: 0, to: 1440, by: 30)) + [1439] {
+                for enabled in [true, false] {
+                    guard let change = PumpSiteReminderChange(enabled: enabled, days: days, minuteOfDay: minute)
+                    else {
+                        Issue.record("faBolus refused the site reminder at \(days) d, \(minute)")
+                        continue
+                    }
+                    let request = SetSiteChangeReminderRequest(
+                        enable: change.enabled, dayCount: change.days, timeOfDayMinutes: UInt32(change.minuteOfDay),
+                        bitmask: change.changes)
+                    #expect(
+                        request?.cargo == [enabled ? 1 : 0, UInt8(days)] + Self.le32(minute) + [0x07],
+                        "site reminder \(days) d at \(minute)")
+                }
+            }
+        }
+    }
+
+    /// Every percent a temp rate may ask for, at the shortest, an hour and the longest, built as the session
+    /// builds it.
+    @Test func everyTempRateBuilds() {
+        let durations = [TempBasal.minutesRange.lowerBound, 60, TempBasal.minutesRange.upperBound]
+        for percent in TempBasal.percentRange {
+            for minutes in durations where TempBasal.canStart(percent: percent, minutes: minutes) {
+                let request = try? SetTempRateRequest(minutes: minutes, percent: percent)
+                #expect(request != nil, "temp rate \(percent) % for \(minutes) min")
+            }
+        }
+    }
+
+    @Test func everyCannulaFillBuilds() {
+        for tenths in 1...10 {
+            let units = Double(tenths) / 10
+            guard let milliunits = CannulaFill.milliunits(units) else {
+                Issue.record("faBolus refused a cannula fill of \(units) U")
+                continue
+            }
+            let request = try? FillCannulaRequest(primeSize: milliunits)
+            #expect(request?.primeSize == milliunits, "cannula fill \(units) U")
+        }
+    }
+
+    @Test func everySleepScheduleBuilds() {
+        let mask: SetSleepScheduleRequest.ChangeMask = [.enabled, .activeDays, .startTime, .endTime]
+        for slot in SleepSchedules.slots {
+            for start in [0, 22 * 60, 1439] {
+                for end in [0, 7 * 60, 1439] {
+                    for (enabled, days) in [(true, 1), (true, SleepSchedules.everyDay), (false, 0)] {
+                        let request = SetSleepScheduleRequest(
+                            slot: slot, enabled: enabled, activeDays: days, startMinutes: start, endMinutes: end,
+                            changes: mask)
+                        #expect(request != nil, "sleep schedule \(slot) \(start)-\(end), days \(days)")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test(arguments: PumpCGMGlucoseAlertKind.allCases)
+    func everyCGMGlucoseAlertBuildsAtEveryEnd(_ kind: PumpCGMGlucoseAlertKind) {
+        for threshold in [kind.thresholdRange.lowerBound, kind.thresholdRange.upperBound] {
+            for repeatMinutes in PumpCGMAlertRules.repeatChoices {
+                for enabled in [true, false] {
+                    guard
+                        let change = PumpCGMGlucoseAlertChange(
+                            kind: kind, enabled: enabled, thresholdMgdl: threshold, repeatMinutes: repeatMinutes,
+                            current: nil)
+                    else {
+                        Issue.record("faBolus refused the \(kind) alert at \(threshold), repeat \(repeatMinutes)")
+                        continue
+                    }
+                    #expect(
+                        CgmHighLowAlertRequest(
+                            alertType: change.kind.rawValue, threshold: change.thresholdMgdl,
+                            repeatDurationMinutes: change.repeatMinutes, enableAlert: change.enabled,
+                            bitmask: change.changes) != nil,
+                        "\(kind) alert at \(threshold), repeat \(repeatMinutes)")
+                }
+            }
+        }
+    }
+
+    /// A 90-minute repeat the pump holds goes back as it is, unmarked, on a save of another field.
+    @Test(arguments: PumpCGMGlucoseAlertKind.allCases)
+    func aHeldNinetyMinuteRepeatBuilds(_ kind: PumpCGMGlucoseAlertKind) {
+        let held = PumpCGMGlucoseAlert(enabled: true, thresholdMgdl: kind.defaultMgdl, repeatMinutes: 90)
+        let current = PumpCGMGlucoseAlerts(high: held, low: held)
+        guard
+            let change = PumpCGMGlucoseAlertChange(
+                kind: kind, enabled: false, thresholdMgdl: kind.defaultMgdl, repeatMinutes: 90, current: current)
+        else {
+            Issue.record("faBolus refused the \(kind) alert turned off with a held 90")
+            return
+        }
+        let request = CgmHighLowAlertRequest(
+            alertType: change.kind.rawValue, threshold: change.thresholdMgdl,
+            repeatDurationMinutes: change.repeatMinutes, enableAlert: change.enabled, bitmask: change.changes)
+        #expect(request?.repeatDurationMinutes == 90 && request?.bitmask == 0x01)
+    }
+
+    @Test(arguments: PumpCGMRateAlertKind.allCases)
+    func everyCGMRateAlertBuilds(_ kind: PumpCGMRateAlertKind) {
+        for rate in PumpCGMAlertRules.rateChoices {
+            for enabled in [true, false] {
+                guard
+                    let change = PumpCGMRateAlertChange(kind: kind, enabled: enabled, mgdlPerMinute: rate, current: nil)
+                else {
+                    Issue.record("faBolus refused the \(kind) alert at \(rate)")
+                    continue
+                }
+                #expect(
+                    CgmRiseFallAlertRequest(
+                        alertType: change.kind.rawValue, enable: change.enabled, mgPerDl: change.mgdlPerMinute,
+                        bitmask: change.changes) != nil, "\(kind) alert at \(rate)")
+            }
+        }
+    }
+
+    /// The wait is picked to the minute, so every minute from 20 to 200 is tried.
+    @Test func theNoReadingsAlertBuildsAtEveryMinute() {
+        for minutes in PumpCGMAlertRules.outOfRangeMinutesRange {
+            for enabled in [true, false] {
+                guard let change = PumpCGMOutOfRangeChange(enabled: enabled, minutes: minutes, current: nil) else {
+                    Issue.record("faBolus refused the no readings alert at \(minutes), on \(enabled)")
+                    continue
+                }
+                #expect(
+                    CgmOutOfRangeAlertRequest(
+                        enable: change.enabled, alertDelay: change.minutes, bitmask: change.changes) != nil,
+                    "no readings alert at \(minutes), on \(enabled)")
+            }
+        }
+    }
+
     /// Every profile write, with each value at the ends faBolus's checks allow.
     @Test func everyProfileWriteBuildsAtEveryEnd() {
         let P = PersonalProfiles.self
@@ -60,6 +282,56 @@ import Testing
         for write in writes {
             #expect(PumpSession.valuesAllowed(write), "\(write)")
             #expect(PumpSession.request(for: write) != nil, "\(write)")
+        }
+    }
+
+    /// Profile writes as the screens make them, which leave values out: a segment with only a basal (the rest
+    /// sent as 0, their fields unmarked), a change marking only what differs, a deletion marking nothing, and a
+    /// new profile with carbs off and only a basal.
+    @Test func profileWritesBuildAsTheScreensMakeThem() {
+        let profile = PersonalProfile(
+            profileID: 9, slot: 1, name: "Weekend", insulinDurationMinutes: 300, carbEntryEnabled: false,
+            segments: [
+                InsulinDeliveryProfile.Segment(
+                    startMinute: 0, basalUnitsPerHour: 1, carbRatio: 10, targetMgdl: 110, insulinSensitivity: 50),
+                InsulinDeliveryProfile.Segment(
+                    startMinute: 7 * 60, basalUnitsPerHour: 0.8, carbRatio: nil, targetMgdl: nil,
+                    insulinSensitivity: nil)
+            ])
+        var draft = ProfileDraft(name: "Travel", active: profile)
+        draft.carbEntryEnabled = false
+        let changedTarget = ProfileSegmentValues(
+            startMinute: 0, basalMilliunits: 1_000, carbRatioMilli: 10_000, targetMgdl: 120, correctionFactor: 50)
+        let writes: [(String, ProfileWrite?)] = [
+            (
+                "a basal-only segment added",
+                PersonalProfiles.segmentWrite(
+                    ProfileSegmentValues(startMinute: 12 * 60, basalMilliunits: 500), index: nil, in: profile,
+                    draft: nil)
+            ),
+            (
+                "a basal-only segment changed",
+                PersonalProfiles.segmentWrite(
+                    ProfileSegmentValues(startMinute: 7 * 60, basalMilliunits: 900), index: 1, in: profile, draft: nil)
+            ),
+            (
+                "only the target changed",
+                PersonalProfiles.segmentWrite(changedTarget, index: 0, in: profile, draft: nil)
+            ),
+            ("a basal-only segment deleted", PersonalProfiles.segmentDeletion(index: 1, in: profile)),
+            (
+                "a new profile, carbs off, a zero basal only",
+                PersonalProfiles.segmentWrite(
+                    ProfileSegmentValues(startMinute: 0, basalMilliunits: 0), index: nil, in: nil, draft: draft)
+            )
+        ]
+        for (label, write) in writes {
+            guard let write else {
+                Issue.record("faBolus made no write for \(label)")
+                continue
+            }
+            #expect(PumpSession.valuesAllowed(write), "\(label)")
+            #expect(PumpSession.request(for: write) != nil, "\(label)")
         }
     }
 

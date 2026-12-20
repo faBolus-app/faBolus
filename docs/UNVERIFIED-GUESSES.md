@@ -1339,3 +1339,48 @@ more.
 - **Verify:** on a fresh pairing of each model, before any history sync, start an extended bolus, give a bolus
   all now during its later part and cancel it: the search's page request is answered and the bolus is settled
   stopped, with the link held.
+
+## 79. A Mobi's CGM alerts set from the phone
+
+- **The guess:** a Mobi takes its high and low glucose alerts (op 194: the level in mg/dL, u16; the repeat in
+  minutes, u16, 0 for never; type 0 high, 1 low; on; a mask with bit 0 on or off, bit 1 the level, bit 2 the
+  repeat), its rise and fall alerts (op 196: type 0 rise, 1 fall; on; the rate in mg/dL a minute, one byte; a mask
+  with bit 0 on or off, bit 1 the rate) and its out-of-range alert (op 198: on; the wait in minutes, one byte; a mask
+  with bit 0 on or off, bit 1 the wait) from faBolus as Tandem's Mobi app builds them. Every byte comes from the
+  app's readable cargo classes and matches TandemKit's; no real Mobi is on record answering any of the three, and
+  TandemKit lists them as untested. faBolus counts each as saved only on a reply with status 0; an empty reply never
+  counts (TandemKit fails it closed).
+- **The reads:** the settings come from CGMGlucoseAlertSettings (op 91, 12 bytes), CGMRateAlertSettings (op 93, 6
+  bytes) and CGMOORAlertSettings (op 95, 3 bytes), in the layouts Tandem's Mobi app parses. Each reply's last byte
+  per alert, which the app calls a default bitmask, isn't decoded. A reply shorter than its layout is ignored, since
+  TandemKit decodes it as zeros, which would read as every alert off.
+- **The masks:** each write marks only what changed from the pump's last report (every field when nothing has been
+  read), as Tandem's Mobi app does. A level, repeat, rate or wait the pump holds off Tandem's lists (a repeat of
+  90 minutes, which the pump's list has and the app never offers) is sent back as it is, unmarked. What the pump does
+  with an unmarked field, and whether its own checks refuse the out-of-list value it already holds, isn't known.
+- **A held 90-minute repeat:** Tandem's Mobi app shows a held 90 as an hour, on the alert's screen and in its CGM
+  alerts menu, and a save of another field sends 60 with the repeat bit (0x04) clear, without a word to the user.
+  faBolus shows 90 and sends 90 back with the bit clear, so the pump keeps 90 whichever way it treats the field.
+  Picking an hour from a held 90 sends 60 with the bit set. Open: does the pump ignore the repeat field when bit
+  0x04 is clear? Tandem's app relies on one answer or the other without saying, and no record settles it.
+- **Reads before and after:** Tandem's Mobi app shows these screens from values it already holds and reads one
+  setting when its screen opens; faBolus keeps no such store, so it reads all three when any of the screens opens.
+  After a save it reads that setting again whatever the answer, as the app does. Each screen saves only from a
+  read that came after it opened or after its last save, never from one kept from before.
+- **Choices:** the repeat list is Tandem's without 90 minutes; the rates 2 and 3; the out-of-range wait every
+  minute over 20 to 200 minutes, on hour and minute wheels as Tandem's Mobi app picks it. Turning the out-of-range
+  alert off asks first, as the app asks; turning the others off doesn't.
+- **Stricter than Tandem's app:** none of these writes is sent while a bolus is followed. The pump's answer is
+  shown after every save; Tandem's app says nothing after a failure.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+CGMAlerts.swift`; `PumpCGMAlerts.swift` in
+  faBolusCore; `AppModel+CGMAlerts.swift`; `PumpCGMAlertsView`, reached from `PumpAlertsView`.
+- **Risk:** a refusal or op-77 shows as not saved, and the read shows what the pump holds. A pump that took a level
+  or rate in other units would alert at the wrong glucose: the read after the save shows the number the pump keeps.
+  Apart from the backup CGM's urgent low, faBolus has no high, low, rise, fall or no-readings alert of its own:
+  the phone's notification for each is the pump's alert, mirrored under "CGM alerts & errors", and faBolus's CGM
+  data lost notice shows only in the app. So an alert turned off here is off on the phone too, and the screen says
+  so.
+- **Verify:** Mobi bench (saline, a sensor running or not): each write with status and the reread; a high alert at
+  250 with a 2-hour repeat read back as 250 and 120; the out-of-range alert turned off and on; a held 90-minute
+  repeat left as it is when only the switch changes; a held 90 written with 60 in the repeat field and bit 0x04
+  clear, then read back (90 if the pump ignores the field, 60 if not); an empty reply.

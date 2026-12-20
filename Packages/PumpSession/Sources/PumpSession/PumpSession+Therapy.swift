@@ -143,7 +143,7 @@ extension PumpSession {
     /// completed.
     public func fillCannula(units: Double) async -> PumpWriteOutcome {
         guard let milliunits = CannulaFill.milliunits(units),
-            let request = try? FillCannulaRequest(primeSize: milliunits)
+            let request = built(try? FillCannulaRequest(primeSize: milliunits), "FillCannulaRequest")
         else { return .notSent }
         return await cartridgeStep(request, needsCartridge: true) { ($0 as? FillCannulaResponse)?.status }
     }

@@ -156,6 +156,8 @@ public actor PumpSession {
         case pumpAlarms
         /// The reminders: each save's mask is worked out from the reminders read before it.
         case pumpReminders
+        /// The CGM alerts, likewise: each save's mask is worked out from the alerts read before it.
+        case pumpCGMAlerts
     }
 
     // MARK: Dependencies
@@ -520,7 +522,9 @@ public actor PumpSession {
             ResumePumpingRequest.self, EnterChangeCartridgeModeRequest.self, ExitChangeCartridgeModeRequest.self,
             EnterFillTubingModeRequest.self, ExitFillTubingModeRequest.self, FillCannulaRequest.self,
             RemindersRequest.self, SetLowInsulinAlertRequest.self, SetAutoOffAlertRequest.self,
-            SetBgReminderRequest.self, SetMissedMealBolusReminderRequest.self, SetSiteChangeReminderRequest.self
+            SetBgReminderRequest.self, SetMissedMealBolusReminderRequest.self, SetSiteChangeReminderRequest.self,
+            CGMGlucoseAlertSettingsRequest.self, CGMRateAlertSettingsRequest.self, CGMOORAlertSettingsRequest.self,
+            CgmHighLowAlertRequest.self, CgmRiseFallAlertRequest.self, CgmOutOfRangeAlertRequest.self
         ]
         for type in others { names[MessageKey(type)] = String(describing: type) }
         return names
