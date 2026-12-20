@@ -224,6 +224,11 @@ import faBolusCore
         snapshot.insulinLowThresholdUnits = nil
         snapshot.cartridgeGauge = Self.observed(.empty, age: 20 * 60)
         #expect(StatusReports.insulinRemaining(snapshot, now: Self.now).current == 12)
+        // A level past its window goes with the gauge read beside it: it was none.
+        snapshot.reservoirUnits = Self.observed(12, age: 20 * 60)
+        #expect(
+            StatusReports.insulinRemaining(snapshot, now: Self.now).dialog
+                == "The cartridge reading isn't current. It was 0 units when read 20 minutes ago.")
     }
 
     @Test func batteryBasalAndControlIQ() {

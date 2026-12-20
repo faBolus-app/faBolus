@@ -26,6 +26,18 @@ public struct CartridgeShown: Sendable, Hashable {
         self.lowThresholdUnits = lowThresholdUnits
     }
 
+    /// The level as it was read, whatever its age: 0 when the gauge read in the same reply said empty, so a
+    /// level reported past its window is never more than the pump said was there. A t:slim's gauge is never
+    /// taken (`lowFrom`).
+    public static func levelAsRead(
+        _ level: Observed<Double>, gauge: Observed<CartridgeGauge>?, lowFrom: PumpReadPlan.CartridgeLowSource
+    ) -> Double {
+        guard lowFrom == .gauge, let gauge, gauge.measuredAt == level.measuredAt, gauge.value == .empty else {
+            return level.value
+        }
+        return 0
+    }
+
     /// The gauge says the cartridge is empty.
     public var isEmpty: Bool { gauge == .empty }
 

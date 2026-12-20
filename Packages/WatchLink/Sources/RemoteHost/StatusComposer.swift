@@ -88,8 +88,12 @@ public enum StatusComposer {
         let window = inputs.freshness.glucoseStaleAfter
         guard let corrects = pump.correctionReading else { return .notRead }
         if corrects.valueIfFresh(within: window, now: inputs.now) != nil { return nil }
+        // The same reading, not only the same number: the phone judges including it from its own time.
         let shownStale = shown.valueIfFresh(within: window, now: inputs.now) == nil
-        return shownStale && corrects.value.mgdl == shown.value.mgdl ? nil : .notRead
+        let sameReading =
+            corrects.value.mgdl == shown.value.mgdl
+            && abs(corrects.measuredAt.timeIntervalSince(shown.measuredAt)) <= PumpState.sameReadingSlack
+        return shownStale && sameReading ? nil : .notRead
     }
 
     public static func compose(_ inputs: StatusInputs) -> StatusPayload {
@@ -113,10 +117,15 @@ public enum StatusComposer {
         }
         let iob = pump.insulinOnBoard.flatMap { o in at(o).flatMap { t in milliunits(o.value).map { Timed($0, at: t) } }
         }
-        // The units the phone's dashboard shows: none while the gauge says the cartridge is empty.
-        let cartridge = pump.cartridgeShown(within: inputs.freshness.pumpStatusStaleAfter, now: now)
+        // The units the phone's dashboard shows: none while the gauge read with the level says the cartridge is
+        // empty. The watch ages the level itself, so the gauge goes with it past its window.
+        let lowFrom = pump.capabilities.readPlan.cartridgeLow
         let reservoir = pump.reservoirUnits.flatMap { o in
-            at(o).flatMap { t in milliunits(cartridge.isEmpty ? 0 : o.value).map { Timed($0, at: t) } }
+            at(o).flatMap { t in
+                milliunits(CartridgeShown.levelAsRead(o, gauge: pump.cartridgeGauge, lowFrom: lowFrom)).map {
+                    Timed($0, at: t)
+                }
+            }
         }
         let battery = pump.battery.flatMap { o -> Timed<BatteryReading>? in
             guard (0...100).contains(o.value.percent) else { return nil }

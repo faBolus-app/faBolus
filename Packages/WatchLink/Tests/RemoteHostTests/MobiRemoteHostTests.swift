@@ -142,12 +142,15 @@ import Testing
         #expect(Self.status(none).glucose?.value.caution == .notRead)
         let old = Self.checkable(pump, reading: (150, 20 * 60))
         #expect(Self.status(old).glucose?.value.caution == .notRead)
-        // Both stale and the same reading: the phone may still include it at the user's word, so the watch
-        // still offers to.
-        let bothStale = Self.checkable(pump, shownAge: 20 * 60, reading: (142, 20 * 60))
+        // Both stale, young enough to include, and the same reading: the phone may still include it at the
+        // user's word, so the watch still offers to.
+        let bothStale = Self.checkable(pump, shownAge: 10 * 60, reading: (142, 10 * 60))
         #expect(Self.status(bothStale).glucose?.value.caution == nil)
-        let staleDiffering = Self.checkable(pump, shownAge: 20 * 60, reading: (150, 25 * 60))
+        let staleDiffering = Self.checkable(pump, shownAge: 10 * 60, reading: (150, 12 * 60))
         #expect(Self.status(staleDiffering).glucose?.value.caution == .notRead)
+        // The same number from an earlier reading isn't the reading the phone would include.
+        let sameNumberEarlier = Self.checkable(pump, shownAge: 10 * 60, reading: (142, 14 * 60))
+        #expect(Self.status(sameNumberEarlier).glucose?.value.caution == .notRead)
     }
 
     /// A reading from the backup CGM is its own correction reading: no calculator reading is asked of it.
@@ -163,6 +166,11 @@ import Testing
         mobi.reservoirUnits = Self.observed(12, age: 30)
         mobi.cartridgeGauge = Self.observed(.empty, age: 30)
         #expect(Self.status(mobi).reservoirMilliunits?.value == 0)
+        // Past its window the level goes with the gauge read beside it: still none.
+        mobi.reservoirUnits = Self.observed(12, age: 20 * 60)
+        mobi.cartridgeGauge = Self.observed(.empty, age: 20 * 60)
+        #expect(Self.status(mobi).reservoirMilliunits?.value == 0)
+        mobi.reservoirUnits = Self.observed(12, age: 30)
         mobi.cartridgeGauge = Self.observed(.low, age: 30)
         #expect(Self.status(mobi).reservoirMilliunits?.value == 12000)
         // A t:slim's gauge isn't read for low or empty: its level stands.

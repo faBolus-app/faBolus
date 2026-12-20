@@ -222,8 +222,17 @@ extension StatusReports {
         let empty = shown?.isEmpty == true
         let plus = shown?.plus == true && !empty
         let low = shown?.isLow == true ? (empty ? " The cartridge is empty." : " The cartridge is low.") : ""
+        // The level as read: 0 when the gauge read with it said empty, current or not.
+        let level = snapshot.flatMap { s in
+            s.reservoirUnits.map { o in
+                o.map { _ in
+                    CartridgeShown.levelAsRead(
+                        o, gauge: s.cartridgeGauge, lowFrom: s.cartridgeGauge != nil ? .gauge : .threshold)
+                }
+            }
+        }
         return PumpValueReport(
-            snapshot?.reservoirUnits.map { o in o.map { empty ? 0 : $0 } }, window: window, snapshot: snapshot,
+            level, window: window, snapshot: snapshot,
             now: now, none: "The cartridge hasn't been read from the pump.",
             currentText: {
                 "\(plus ? "+" : "")\(String(format: "%.0f", $0)) units of insulin left in the cartridge.\(low)"
