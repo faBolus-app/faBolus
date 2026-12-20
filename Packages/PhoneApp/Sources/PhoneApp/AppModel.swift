@@ -156,6 +156,8 @@ public final class AppModel {
     /// How the phone's last clear of each pump alert went (the Alerts tab's Clear or Dismiss, the full-screen
     /// alarm's Acknowledge), by its alert identifier, for its Alerts row (`alertClearMessage`).
     public internal(set) var alertClearOutcomes: [String: DismissOutcome] = [:]
+    /// The pump alerts the phone is sending a clear of now, by alert identifier (`alertClearUnderWay`).
+    public internal(set) var alertClearsUnderWay: Set<String> = []
     /// The pump took a Find My Pump less than 10 s ago: the button is locked, as in Tandem's Mobi app.
     public internal(set) var findMyPumpLocked = false
     /// A Find My Pump press is waiting for the pump's answer.

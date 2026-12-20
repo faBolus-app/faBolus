@@ -1711,9 +1711,13 @@ more.
   ARM, BLE and MSP and asks for on connecting. A real Mobi is on record answering op 142, but not for each of the
   three types. Each reply is read in the 51-byte Mobi layout pumpX2 decodes from captured replies, for the processor
   its first byte names; the app version string (bytes 1 to 17) is shown, and a reply too short, with no version or
-  naming another type shows nothing for it. A refusal (op-77 BAD_OPCODE) is recorded for the unit by TandemKit, as
-  for any read, and the type isn't asked again; the other reads go on. Whether a Mobi drops the link after such a
-  refusal isn't on record: if one does, the link reconnects as after any refused read. A t:slim is never asked.
+  naming another type shows nothing for it. Each connection shows only its own answers: the versions held are
+  cleared as its reads are scheduled. A refusal (op-77 BAD_OPCODE) is recorded by TandemKit, as for any read, per
+  opcode and not per type: one refusal of any type stops all three reads for that unit and firmware, on this
+  connection and every later one, until the firmware changes or the command is retested from the developer
+  settings. Two reads left unanswered likewise rest op 142, and the type still waiting isn't sent. The other reads
+  go on. Whether a Mobi drops the link after such a refusal isn't on record: if one does, the link reconnects as
+  after any refused read. A t:slim is never asked.
 - **The user guide:** the link opens the address Tandem's Mobi app's Help screen opens for its pump user guide (its
   `ui_help_user_guide_uri`, on Tandem's support site; `PumpUserGuide.mobiAddress`), shown on a paired Mobi only.
   Whether that page stays at the same address isn't known. faBolus copies nothing from the guide.

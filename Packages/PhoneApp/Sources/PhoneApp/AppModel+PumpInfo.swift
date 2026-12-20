@@ -74,14 +74,16 @@ extension AppModel {
     /// sends it (`PumpSession.dismiss`), as Tandem's Mobi app's alarm sheet does, so a pump with no screen isn't
     /// left holding an alarm the user has seen. The local acknowledgement stands whatever the pump answers: an
     /// alarm it keeps stays in the Alerts tab, its row saying so as after the tab's own Dismiss, to clear from
-    /// there. Nil when nothing was sent.
+    /// there. Nil when nothing was sent: the pump no longer reports the alarm, or a clear of it is under way.
     @discardableResult
     public func acknowledgeAlarmScreen(_ alarm: FullScreenAlarm) async -> DismissOutcome? {
         await alerts.acknowledge(alarm.identifier)
-        // The alarm as the session last read it: whether the pump takes a clear from the phone may have changed.
+        // The alarm as the session last read it: whether the pump takes a clear from the phone may have changed. One
+        // the pump no longer reports is sent nothing, as the Alerts tab sends only for a row it lists.
         let same = { (alert: PumpAlert) in alert.kind == .alarm && alert.id == alarm.alert.id && !alert.isMalfunction }
-        let current = pump.alerts?.value.first(where: same) ?? alarm.alert
-        guard pump.capabilities.acknowledgesAlertsOnDismiss, current.remoteClear == .available else { return nil }
+        guard let current = pump.alerts?.value.first(where: same), pump.capabilities.acknowledgesAlertsOnDismiss,
+            current.remoteClear == .available
+        else { return nil }
         return await sendClear(current)
     }
 }

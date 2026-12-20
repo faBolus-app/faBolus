@@ -717,7 +717,11 @@ final class LiveActivityFlow {
         clearNote = (id, Self.clearingNote)
         replaceKeepingScreen(.alert(index: index))
         model.publishSurfaces()
-        let outcome = await model.dismiss(pump)
+        // Nil: the app's own clear of it is under way, and its row in the Alerts tab says how that goes.
+        guard let outcome = await model.dismiss(pump) else {
+            clearNote = nil
+            return
+        }
         switch outcome {
         case .cleared:
             clearNote = nil

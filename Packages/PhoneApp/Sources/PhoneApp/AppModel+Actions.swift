@@ -240,8 +240,8 @@ extension AppModel {
 extension AppModel {
     /// Clear a pump alert from the phone (or the "Try clearing from phone" trial). Dismissing an alert that
     /// repeats until acknowledged acknowledges it too: the user has seen it, so its repeat and alarm stop now,
-    /// whatever the pump answers.
-    public func dismiss(_ alert: PumpAlert) async -> DismissOutcome {
+    /// whatever the pump answers. Nil when nothing was sent: a clear of it is already under way.
+    public func dismiss(_ alert: PumpAlert) async -> DismissOutcome? {
         let identifier = AlertEngine.pumpAlertIdentifier(alert)
         if alertSnapshot?.active.contains(where: { $0.identifier == identifier && $0.repeatsUntilAcknowledged }) == true
         {
@@ -250,13 +250,24 @@ extension AppModel {
         return await sendClear(alert)
     }
 
+    /// The phone is sending the pump a clear of `alert` now (the Alerts tab's Clear or Dismiss, the full-screen
+    /// alarm's Acknowledge), so its row offers no other until that's answered.
+    public func alertClearUnderWay(_ alert: PumpAlert) -> Bool {
+        alertClearsUnderWay.contains(AlertEngine.pumpAlertIdentifier(alert))
+    }
+
     /// Sends the pump the clear of `alert` and keeps how it went for the alert's row, which says nothing while
-    /// the clear is under way.
-    func sendClear(_ alert: PumpAlert) async -> DismissOutcome {
+    /// the clear is under way. One at a time per alert: a second, sent once the first has cleared it, would be
+    /// refused for an alert that's gone. Nil when one is already under way, and nothing is sent.
+    func sendClear(_ alert: PumpAlert) async -> DismissOutcome? {
         let identifier = AlertEngine.pumpAlertIdentifier(alert)
+        guard alertClearsUnderWay.insert(identifier).inserted else { return nil }
+        defer { alertClearsUnderWay.remove(identifier) }
         alertClearOutcomes[identifier] = nil
         let outcome = await session.dismiss(alert)
-        alertClearOutcomes[identifier] = outcome
+        // An alert the pump no longer reports keeps no result: one raised again on the same bit would open with it.
+        let showing = pump.alerts?.value.contains { AlertEngine.pumpAlertIdentifier($0) == identifier } ?? false
+        if showing { alertClearOutcomes[identifier] = outcome }
         return outcome
     }
 

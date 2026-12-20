@@ -26,6 +26,10 @@ struct PumpAlertsList: View {
     /// A clear needs the pump connected.
     private var canClear: Bool { model.pump.link == .connected }
 
+    /// Something for `alert` is with the pump: this tab's own press, or a clear from elsewhere in the app (the
+    /// full-screen alarm's Acknowledge), which the model tracks.
+    private func busy(_ alert: PumpAlert) -> Bool { clearing.contains(alert.key) || model.alertClearUnderWay(alert) }
+
     var body: some View {
         VStack(spacing: 8) {
             if let readAge, !alerts.isEmpty {
@@ -64,7 +68,7 @@ struct PumpAlertsList: View {
                 case .clear: EmptyView()
                 case .tryFromPhone:
                     Button("Try clearing from phone") { clear(alert) }
-                        .font(.caption).buttonStyle(.borderless).disabled(clearing.contains(alert.key) || !canClear)
+                        .font(.caption).buttonStyle(.borderless).disabled(busy(alert) || !canClear)
                 case .clearOnPump:
                     // A malfunction on a pump with no screen can't be cleared anywhere: its text says what to do.
                     if !(alert.isMalfunction && model.pump.capabilities.controls == .phoneIsDisplay) {
@@ -82,7 +86,7 @@ struct PumpAlertsList: View {
                 // A malfunction's acknowledgement to a pump with no screen, offered again until the pump takes it.
                 if model.malfunctionNeedsAcknowledging(alert) {
                     Button(PumpMalfunctionCopy.acknowledgeButton) { acknowledge(alert) }
-                        .font(.caption).buttonStyle(.borderless).disabled(clearing.contains(alert.key) || !canClear)
+                        .font(.caption).buttonStyle(.borderless).disabled(busy(alert) || !canClear)
                 }
             }
             Spacer(minLength: 8)
@@ -90,13 +94,13 @@ struct PumpAlertsList: View {
                 Button {
                     if model.pump.capabilities.acknowledgesAlertsOnDismiss { confirming = alert } else { clear(alert) }
                 } label: {
-                    if clearing.contains(alert.key) {
+                    if busy(alert) {
                         ProgressView()
                     } else {
                         Text(model.pumpWording.clearButton).font(.caption).fontWeight(.semibold)
                     }
                 }
-                .buttonStyle(.bordered).disabled(clearing.contains(alert.key) || !canClear)
+                .buttonStyle(.bordered).disabled(busy(alert) || !canClear)
             }
         }
         .padding(10)

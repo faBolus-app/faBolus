@@ -580,6 +580,12 @@ extension PumpSession {
             enqueue([read], priority: isSuspected(read) ? .probe : group.priority)
         }
         if group == .status { readShowingAlerts(now: now) }
+        // Pump information shows only this connection's answers: a processor that doesn't answer now shows no
+        // version, not an earlier connection's under this connection's time.
+        if group == .software, state.pumpSoftware != nil {
+            state.pumpSoftware = nil
+            emitReadings([.pumpSoftware])
+        }
     }
 
     /// With the status reads, the lists of the notifications the phone holds showing are read again, so one

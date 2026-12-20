@@ -63,6 +63,23 @@ import Testing
         #expect(await rig.session.state.pumpSoftware?.value.arm == "1.0.1-arm")
     }
 
+    /// A processor that gives no version on the next connection shows none, not the one an earlier connection read.
+    @Test func theNextConnectionShowsOnlyItsOwnAnswers() async {
+        let rig = Rig(model: .mobi)
+        await rig.startHeld()
+        await rig.run(for: 60, step: 5)
+        #expect(await rig.session.state.pumpSoftware?.value == Self.scripted)
+        let noVersion = [UInt8(1)] + [UInt8](repeating: 0, count: PumpSoftwareInfoResponse.size - 1)
+        rig.pump.nextAnswers[MessageKey(CommonSoftwareInfoRequest.self)] = [.normal, .cargo(noVersion), .normal]
+        rig.transport.drop()
+        await rig.untilConnected(limit: 5)
+        #expect(await rig.session.state.link == .connected)
+        await rig.run(for: 60, step: 5)
+        #expect(rig.pump.arrivals(of: CommonSoftwareInfoRequest.self).count == 6)
+        let expected = PumpSoftwareVersions(arm: "1.0.0-arm", msp: "1.0.0-msp")
+        #expect(await rig.session.state.pumpSoftware?.value == expected)
+    }
+
     /// A refusal (op-77 BAD_OPCODE) shows nothing, and the connection and its other reads go on as before.
     @Test func aRefusedSoftwareReadBreaksNothing() async {
         await checkNothingBreaks(.error(code: 6, drops: false))

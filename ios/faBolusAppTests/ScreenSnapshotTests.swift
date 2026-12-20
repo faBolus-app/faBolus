@@ -872,9 +872,8 @@ import faBolusCore
     }
 
     /// The information rows for a pump with no screen: its information screen as read, with each processor's
-    /// software, About with its maker's user
-    /// guide and the licence list, the list and an MIT licence, the chart's CGM alert levels setting, and an alarm
-    /// full screen.
+    /// software, About with its maker's user guide and the licence list, the list and an MIT licence, the chart's CGM
+    /// alert levels setting, and an alarm full screen.
     @Test func mobiInfoRows() async {
         let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
             mock.pump.wallClockAtStart = Self.mobiClock
