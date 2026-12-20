@@ -13,7 +13,7 @@ struct ShortcutsGuideView: View {
                 Text("faBolus's actions")
             } footer: {
                 Text(
-                    "Each does what the switch in the Actions tab does, once, and only when that switch could be used: the pump connected, Control-IQ on, a CGM session running, and this phone not read-only. Nothing is kept to send later. Each run posts a notice saying what the pump reports. For now your iPhone must be unlocked for them to run."
+                    "Each does what the switch in the Actions tab does, once, and only when that switch could be used: the pump connected, Control-IQ on, a CGM session running, and this phone not read-only. Nothing is kept to send later. Each run posts a notice saying what the pump reports. They run on a locked iPhone too."
                 )
             }
             Section {
@@ -29,7 +29,7 @@ struct ShortcutsGuideView: View {
                 Text("Exercise during a workout")
             } footer: {
                 Text(
-                    "The automation runs on your iPhone when a workout starts or ends on your Apple Watch; faBolus needs nothing on the watch. If your iPhone is locked then, iOS may ask you to unlock it, or the action may not run. Stopping Exercise at the end also stops one you started by hand during the workout."
+                    "The automation runs on your iPhone when a workout starts or ends on your Apple Watch; faBolus needs nothing on the watch. It runs with your iPhone locked. Stopping Exercise at the end also stops one you started by hand during the workout."
                 )
             }
             Section {

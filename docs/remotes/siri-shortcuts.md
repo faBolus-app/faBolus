@@ -58,7 +58,8 @@ automation (a time of day, arriving somewhere, an Apple Watch workout starting a
 - It gives True when the pump then reports the activity as asked, and posts a notice saying what happened,
   which also goes in the logbook. Turn the notice off under Notifications, **Control-IQ from a Focus or
   Shortcut**.
-- For now your iPhone must be unlocked for either to run.
+- Both run on a locked iPhone, so a workout automation works with the phone in a pocket. Neither has a Siri
+  phrase: only a shortcut or automation you made runs them.
 - What a Shortcut starts is yours, as a tap is: a Focus ending later doesn't stop it. Whatever acts last (a
   Focus, a Shortcut, a sleep schedule or the switch) is what the pump runs.
 

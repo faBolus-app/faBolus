@@ -1202,9 +1202,10 @@ more.
 - **Already on:** an activity the pump's last report already shows as asked gets no write, so whether a Mobi takes
   "Sleep on" while Sleep runs, or "Sleep off" while it doesn't, never comes up from a Shortcut. The Actions switch
   can't send either.
-- **A locked iPhone:** the actions ask iOS for an unlocked iPhone (`.requiresAuthentication`) until it is settled
-  whether a pump write may run while it is locked. What iOS does with a workout automation that fires while the
-  iPhone is locked (asks to unlock, waits, or skips the run) isn't checked; the Settings guide says it may not run.
+- **A locked iPhone:** the actions run while the iPhone is locked (`.alwaysAllowed`), so a workout automation in a
+  pocket isn't held for an unlock and run late. That iOS then runs a personal automation's faBolus action at once in
+  the background, with faBolus's files and its Bluetooth link usable before the first unlock after a restart or
+  only after it, isn't checked. Neither action has a Siri phrase.
 - **A Focus, a schedule and a Shortcut together:** a Shortcut's start is the user's own, as a tap is: a Focus
   ending later doesn't stop it. A Shortcut's stop ends what a Focus started, and the Focus doesn't start it again.
   Whichever acts last is what the pump runs, and each posts its notice under the same identifier per activity, so

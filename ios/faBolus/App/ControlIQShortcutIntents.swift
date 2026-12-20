@@ -51,9 +51,10 @@ struct StartControlIQActivityIntent: AppIntent {
             """)
     }
 
-    // A write to the pump. Until it is settled whether one may run on a locked iPhone (a workout automation in a
-    // pocket wants it; Siri asked by someone else is the risk), iOS asks for the iPhone to be unlocked first.
-    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+    // Runs on a locked iPhone (the owner's choice): a workout automation fires with the phone in a pocket, and one
+    // held for an unlock would start Exercise after the workout. Neither action has a Siri phrase, so only a
+    // shortcut or automation the user made runs them, and only once Focus and Shortcuts is on in faBolus.
+    static var authenticationPolicy: IntentAuthenticationPolicy { .alwaysAllowed }
     static var openAppWhenRun: Bool { false }
     @available(iOS 26, *)
     static var supportedModes: IntentModes { .background }
@@ -82,7 +83,7 @@ struct StopControlIQActivityIntent: AppIntent {
     }
 
     // As for the start.
-    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+    static var authenticationPolicy: IntentAuthenticationPolicy { .alwaysAllowed }
     static var openAppWhenRun: Bool { false }
     @available(iOS 26, *)
     static var supportedModes: IntentModes { .background }
