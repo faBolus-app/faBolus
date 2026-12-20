@@ -3,7 +3,43 @@ import faBolusCore
 
 // MARK: - Exercise and Sleep from a Shortcut
 
+/// An Exercise or Sleep a Shortcut started, and when the pump's answer came: a report after that showing another
+/// activity ends it.
+public struct ControlIQShortcutStart: Codable, Sendable, Hashable {
+    public let activity: ControlIQActivity
+    public let at: Date
+}
+
 extension AppModel {
+    static let controlIQShortcutStartKey = "controlIQ.shortcutStarted"
+
+    static func loadControlIQShortcutStart(_ defaults: UserDefaults) -> ControlIQShortcutStart? {
+        defaults.data(forKey: controlIQShortcutStartKey).flatMap {
+            try? JSONDecoder().decode(ControlIQShortcutStart.self, from: $0)
+        }
+    }
+
+    func setControlIQShortcutStarted(_ start: ControlIQShortcutStart?) {
+        guard start != controlIQShortcutStarted else { return }
+        controlIQShortcutStarted = start
+        let defaults = environment.settingsDefaults
+        if let start, let data = try? JSONEncoder().encode(start) {
+            defaults.set(data, forKey: Self.controlIQShortcutStartKey)
+        } else {
+            defaults.removeObject(forKey: Self.controlIQShortcutStartKey)
+        }
+        publishSurfaces()
+    }
+
+    /// What a Shortcut started ends once a report after its answer shows another activity, or when the user turns
+    /// Focus and Shortcuts off, as what a Focus started stops counting as faBolus's then. Called after every pump
+    /// event and settings change.
+    func settleControlIQShortcutStart() {
+        guard let start = controlIQShortcutStarted else { return }
+        let ended = pump.controlIQ.map { $0.receivedAt > start.at && $0.value.activity != start.activity } ?? false
+        if ended || !settings.controlIQFollowsFocus { setControlIQShortcutStarted(nil) }
+    }
+
     /// How long a run may wait for the pump: a run that launched faBolus, or one while the link is coming back.
     public static let controlIQShortcutWait: TimeInterval = 20
 
@@ -39,12 +75,10 @@ extension AppModel {
         _ activity: ControlIQSwitch, on: Bool,
         sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) async -> ControlIQActivityResult {
-        guard offersControlIQActivities else {
-            let message = pairing == nil ? ControlIQShortcutCopy.noPump : ControlIQShortcutCopy.notOffered
-            return ControlIQActivityResult(succeeded: false, message: message)
-        }
         let startedAt = now
         var cancelled = false
+        // The wait comes first: a run that launched faBolus can start before the pairing is even loaded, and the
+        // wait for the pump's first reads is there for it (`controlIQShortcutWaits`).
         do {
             while controlIQShortcutWaits, now.timeIntervalSince(startedAt) < Self.controlIQShortcutWait {
                 try await sleep(.seconds(1))
@@ -52,6 +86,10 @@ extension AppModel {
             try Task.checkCancellation()
         } catch {
             cancelled = true
+        }
+        guard offersControlIQActivities else {
+            let message = pairing == nil ? ControlIQShortcutCopy.noPump : ControlIQShortcutCopy.notOffered
+            return ControlIQActivityResult(succeeded: false, message: message)
         }
         // Runs go one at a time, each deciding from what the last left: two at once would both find the activity
         // not yet on and send it twice.
@@ -111,6 +149,14 @@ extension AppModel {
         if change.outcome == .accepted || change.outcome == .unconfirmed { controlIQChangedByUser(activity, on: on) }
         if change.outcome == .notSent, Task.isCancelled { return .notSent(.cancelled) }
         if change.outcome == .notSent, now > sendBy { return .notSent(.late) }
-        return ControlIQShortcut.outcome(activity, on: on, change: change)
+        let outcome = ControlIQShortcut.outcome(activity, on: on, change: change)
+        if case .done = outcome {
+            if on {
+                setControlIQShortcutStarted(ControlIQShortcutStart(activity: activity.activity, at: now))
+            } else if controlIQShortcutStarted?.activity == activity.activity {
+                setControlIQShortcutStarted(nil)
+            }
+        }
+        return outcome
     }
 }

@@ -607,6 +607,20 @@ import faBolusCore
         check("mobi-sleep-schedule", NavigationStack { SleepScheduleDetailView(model: model, slot: 0) })
     }
 
+    /// Exercise a Shortcut started: the dashboard's pump card marks it on the Control-IQ row.
+    @Test func mobiAutomationMark() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+            mock.pump.controlIQEnabled = true
+            mock.pump.cgmSessionState = 2
+        }
+        model.settings.controlIQFollowsFocus = true
+        let run = Task { await model.runControlIQShortcut(.exercise, on: true) }
+        await mock.run(model, for: 10)
+        _ = await run.value
+        check("mobi-automation", DashboardView(model: model), height: 1950)
+    }
+
     /// The Settings guide to faBolus's Exercise and Sleep actions and an Apple Watch workout automation.
     @Test func mobiShortcutsGuide() {
         check("mobi-shortcuts-guide", NavigationStack { ShortcutsGuideView() })

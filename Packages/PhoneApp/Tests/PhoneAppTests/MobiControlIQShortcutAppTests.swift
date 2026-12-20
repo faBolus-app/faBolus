@@ -42,6 +42,26 @@ import faBolusCore
         return result
     }
 
+    /// A run that launches faBolus starts before the launch has loaded the pairing: it waits for the pump's first
+    /// reads, then sends, rather than giving up at once as if no pump were paired.
+    @Test func aRunThatLaunchesFaBolusWaitsForThePump() async {
+        let (phone, first) = await connected(.mobi())
+        await first.shutdown()
+        @MainActor final class Box { var result: ControlIQActivityResult? }
+        let box = Box()
+        let model = await phone.launch(whileLaunching: { model in
+            Task { @MainActor in
+                box.result = await model.runControlIQShortcut(.exercise, on: true) { _ in
+                    await phone.run(model, for: 1)
+                }
+            }
+        })
+        for _ in 0..<60 where box.result == nil { await phone.run(model, for: 1) }
+        #expect(box.result == ControlIQActivityResult(succeeded: true, message: "Exercise started."))
+        #expect(phone.mock.pump.modesSet == [3])
+        await model.shutdown()
+    }
+
     @Test func exerciseStartsAndStops() async {
         let (phone, model) = await connected(.mobi())
         #expect(!model.controlIQShortcutWaits)
@@ -244,6 +264,32 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// What a Shortcut started carries the automation mark on the dashboard and in the snapshot the Live Activity
+    /// draws, until the pump reports it ended.
+    @Test func whatAShortcutStartedIsMarked() async {
+        let (phone, model) = await connected(.mobi())
+        #expect(model.controlIQAutomated == nil)
+        _ = await run(.exercise, on: true, phone, model)
+        #expect(await phone.until(model) { model.controlIQAutomated == .exercise })
+        #expect(model.statusSnapshot.controlIQAutomated == .exercise)
+        // Ended on the pump (by hand, say): the next report takes the mark away.
+        phone.mock.pump.controlIQUserMode = 0
+        await phone.run(model, for: 11 * 60, step: 30)
+        #expect(model.controlIQAutomated == nil)
+        #expect(model.controlIQShortcutStarted == nil)
+        await model.shutdown()
+    }
+
+    /// One started by hand carries no mark.
+    @Test func aTappedStartIsntMarked() async {
+        let (phone, model) = await connected(.mobi())
+        var result = ControlIQActivityResult(succeeded: false, message: "")
+        await phone.driving(model) { result = await model.setControlIQActivity(.sleep, on: true) }
+        #expect(result.succeeded)
+        #expect(model.controlIQAutomated == nil)
+        await model.shutdown()
+    }
+
     @Test func aTslimGetsNothing() async {
         let (phone, model) = await connected(.tslimX2())
         let result = await run(.sleep, on: true, phone, model)
@@ -251,6 +297,7 @@ import faBolusCore
         await phone.run(model, for: 5)
         #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
         #expect(await notices(phone).isEmpty)
+        #expect(model.controlIQAutomated == nil && model.statusSnapshot.controlIQAutomated == nil)
         await model.shutdown()
     }
 }

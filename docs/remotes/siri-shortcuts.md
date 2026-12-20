@@ -60,6 +60,8 @@ automation (a time of day, arriving somewhere, an Apple Watch workout starting a
   **Control-IQ Focus and Shortcut problems**.
 - Both run on a locked iPhone, so a workout automation works with the phone in a pocket. Neither has a Siri
   phrase: only a shortcut or automation you made runs them.
+- While an activity a Shortcut or a Focus started runs, the dashboard's pump card and the Live Activity mark it
+  with the activity's symbol and a wand.
 - What a Shortcut starts is yours, as a tap is: a Focus ending later doesn't stop it. Whatever acts last (a
   Focus, a Shortcut, a sleep schedule or the switch) is what the pump runs.
 

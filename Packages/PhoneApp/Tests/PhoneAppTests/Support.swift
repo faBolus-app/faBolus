@@ -40,10 +40,12 @@ final class Phone {
     }
 
     /// A launched app, in the foreground or (no view at all) in the background. `adjust` changes its environment
-    /// first, to watch what the app asks of it.
+    /// first, to watch what the app asks of it. `whileLaunching` is handed the model before its launch begins, for
+    /// work iOS may start in that gap (an App Intent run that launched the app).
     func launch(
         paired: Bool = true, appActive: Bool = true, wipe: FirstLaunchWipe? = nil,
-        liveActivity: (any LiveActivityHosting)? = nil, adjust: (inout AppEnvironment) -> Void = { _ in }
+        liveActivity: (any LiveActivityHosting)? = nil, adjust: (inout AppEnvironment) -> Void = { _ in },
+        whileLaunching: ((AppModel) -> Void)? = nil
     ) async -> AppModel {
         var env = mock.environment(
             directory: directory, settings: settings, paired: paired, historyStoreURL: historyURL, wipe: wipe,
@@ -51,6 +53,7 @@ final class Phone {
             reloadWidgets: { [weak self] in self?.reloads += 1 }, liveActivity: liveActivity)
         adjust(&env)
         let model = AppModel(environment: env)
+        whileLaunching?(model)
         await model.launch(appActive: appActive)
         await settle(model)
         return model

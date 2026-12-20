@@ -76,6 +76,7 @@ extension AppModel {
 
     /// Another pump, or none: what faBolus started or meant to send was on the last one, never this.
     func forgetControlIQFocusPump() {
+        setControlIQShortcutStarted(nil)
         apply(ControlIQFocusPlanner.Step(), controlIQFocusPlanner.forgettingThePump())
     }
 
@@ -83,6 +84,7 @@ extension AppModel {
     /// pump event, so a wish waiting for the pump goes as soon as the checks pass.
     func controlIQFocusChanged() {
         guard launched else { return }
+        settleControlIQShortcutStart()
         var planner = controlIQFocusPlanner
         let step = planner.update(asks: controlIQFocusAsks, conditions: controlIQFocusConditions, now: now)
         apply(step, planner)

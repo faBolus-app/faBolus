@@ -90,6 +90,17 @@ extension AppModel {
         return pump.controlIQ?.value.activity
     }
 
+    /// The Exercise or Sleep running now, by a recent read, that a Focus or a Shortcut started through faBolus,
+    /// for the dashboard's and the Live Activity's mark; nil otherwise, and always on a pump with its own screen.
+    public var controlIQAutomated: ControlIQActivity? {
+        guard offersControlIQActivities, let running = freshControlIQ?.activity, running != .normal else { return nil }
+        if controlIQShortcutStarted?.activity == running { return running }
+        let byFocus = ControlIQSwitch.allCases.contains {
+            $0.activity == running && controlIQFocusPlanner.startedByFocus($0)
+        }
+        return byFocus ? running : nil
+    }
+
     /// A switch shows on only while the pump's rule leaves it open and a recent read reports its activity, as
     /// Tandem's app shows it. A switch held for a bolus or a write still shows the pump's report. With only an
     /// old read, it shows that read's activity, marked as old by the screen, and stays closed, but only where that
