@@ -24,6 +24,35 @@ public struct PumpVersionInfo: Sendable, Hashable {
     }
 }
 
+/// Each processor's software version as the pump's per-processor read reports it (op 142), on a pump whose read
+/// plan sends it. Display only. A processor whose read didn't come back whole is nil.
+public struct PumpSoftwareVersions: Sendable, Hashable, Codable {
+    public var arm: String?
+    public var ble: String?
+    public var msp: String?
+
+    /// The processor types asked for, in order, as Tandem's Mobi app numbers them: ARM 0, BLE 1, MSP 2.
+    public static let mcuTypes = [0, 1, 2]
+
+    public init(arm: String? = nil, ble: String? = nil, msp: String? = nil) {
+        self.arm = arm
+        self.ble = ble
+        self.msp = msp
+    }
+
+    /// Takes `version` for the processor a reply names; false, and nothing taken, for a type not asked for.
+    @discardableResult
+    public mutating func set(_ version: String, mcuType: Int) -> Bool {
+        switch mcuType {
+        case 0: arm = version
+        case 1: ble = version
+        case 2: msp = version
+        default: return false
+        }
+        return true
+    }
+}
+
 /// The pump information screen's words.
 public enum PumpInfoCopy {
     public static let title = "Pump information"
@@ -35,9 +64,17 @@ public enum PumpInfoCopy {
     public static let footer = "As the pump last reported them. Read again each time this screen opens."
     public static let notRead = "The pump didn't answer. Its details show once it's connected."
     public static let reading = "Reading the pump…"
+    public static let processorSoftware = "Processor software"
+    public static let armProcessor = "ARM"
+    public static let bleProcessor = "Bluetooth (BLE)"
+    public static let mspProcessor = "MSP"
+    public static let processorFooter = "As the pump reported them when it last connected."
 
     /// A number the pump reports, as it reports it. Zero is a field the pump left empty.
     public static func number(_ value: UInt32) -> String { value == 0 ? "—" : String(value) }
+
+    /// A processor's version as the pump reports it; none read shows a dash.
+    public static func version(_ value: String?) -> String { value ?? "—" }
 }
 
 /// Where the paired pump's own user guide is published by its maker. Linked, never copied: faBolus shows none of

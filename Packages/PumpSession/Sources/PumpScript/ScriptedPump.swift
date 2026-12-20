@@ -63,6 +63,10 @@ public final class ScriptedPump {
     public var softwareVersion: UInt32 = 7
     /// PumpVersion's part number (bytes 20-23). No Mobi's is on record: a value for the information screen only.
     public var partNumber: UInt32 = 1_001_234
+    /// A Mobi's per-processor software read (op 142): the version it answers for each processor type, in the
+    /// layout pumpX2 decodes from captured Mobi replies. A type not listed answers with no version. Placeholders:
+    /// what a Mobi reports for each isn't used for anything but the information screen.
+    public var processorSoftware: [Int: String] = [0: "1.0.0-arm", 1: "1.0.0-ble", 2: "1.0.0-msp"]
     public var apiVersion: (major: Int, minor: Int)
     /// PumpVersion's model number (byte 44): 1000354 for a t:slim X2 and 1004000 for a Mobi, as pumpX2
     /// captured each. Nil reports 0, a number no model has.
@@ -1279,6 +1283,15 @@ public final class ScriptedTransport: LinkTransport {
             v.replaceSubrange(20..<24, with: le32(pump.partNumber))
             v.replaceSubrange(44..<48, with: le32(pump.modelNumber ?? 0))
             return PumpVersionResponse(cargo: v)
+        case (.currentStatus, CommonSoftwareInfoRequest.props.opCode) where pump.isMobi:
+            // The processor type asked for (byte 0), then its version (bytes 1-17); the part and bootloader fields
+            // are left zero.
+            let mcu = cargo.first ?? 0
+            var v = [UInt8](repeating: 0, count: PumpSoftwareInfoResponse.size)
+            v[0] = mcu
+            let version = Array((pump.processorSoftware[Int(mcu)] ?? "").utf8.prefix(17))
+            v.replaceSubrange(1..<(1 + version.count), with: version)
+            return CommonSoftwareInfoResponse(cargo: v)
         case (.currentStatus, TimeSinceResetRequest.props.opCode):
             return TimeSinceResetResponse(cargo: le32(pump.wallClock) + le32(pump.uptime))
         case (.currentStatus, ControlIQIOBRequest.props.opCode):

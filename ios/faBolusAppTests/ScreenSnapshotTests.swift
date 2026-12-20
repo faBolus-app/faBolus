@@ -871,7 +871,8 @@ import faBolusCore
         }
     }
 
-    /// The information rows for a pump with no screen: its information screen as read, About with its maker's user
+    /// The information rows for a pump with no screen: its information screen as read, with each processor's
+    /// software, About with its maker's user
     /// guide and the licence list, the list and an MIT licence, the chart's CGM alert levels setting, and an alarm
     /// full screen.
     @Test func mobiInfoRows() async {
@@ -881,6 +882,8 @@ import faBolusCore
         }
         Task { await model.refreshPumpInfo() }
         await mock.run(model, for: 5)
+        // Each processor's software is read once the connection's settings are, which can take a little longer.
+        for _ in 0..<30 where model.pumpSoftwareVersions == nil { await mock.run(model, for: 1) }
         check("mobi-pump-info", NavigationStack { PumpInfoView(model: model) })
         check(
             "mobi-about",

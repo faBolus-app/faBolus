@@ -18,6 +18,10 @@ extension AppModel {
         if let info = await session.readPumpVersion() { pumpVersionInfo = info }
     }
 
+    /// Each processor's software as the pump last reported it, read once a connection; nil until one is read, on a
+    /// pump not offered the screen, and once the pump is forgotten.
+    public var pumpSoftwareVersions: PumpSoftwareVersions? { offersPumpInfo ? pump.pumpSoftware?.value : nil }
+
     /// The paired pump's own user guide on its maker's site, for a model faBolus links one for (a Mobi).
     public var pumpUserGuideURL: URL? { pairing.flatMap { PumpUserGuide.url(for: $0.model) } }
 }
@@ -66,9 +70,17 @@ extension AppModel {
     }
 
     /// The user acknowledged the full-screen alarm: the alert pipeline takes it as acknowledged, as from its
-    /// notification or its alarm's Stop. Nothing is sent to the pump, whose own alarm goes on until it is dismissed
-    /// from the Alerts tab or the notification; the notification stays while the pump reports the alarm.
-    public func acknowledgeAlarmScreen(_ alarm: FullScreenAlarm) async {
+    /// notification or its alarm's Stop, and then the pump is sent its dismissal the way the Alerts tab's Dismiss
+    /// sends it (`PumpSession.dismiss`), as Tandem's Mobi app's alarm sheet does, so a pump with no screen isn't
+    /// left holding an alarm the user has seen. The local acknowledgement stands whatever the pump answers: an
+    /// alarm it keeps stays in the Alerts tab, to clear from there. Nil when nothing was sent.
+    @discardableResult
+    public func acknowledgeAlarmScreen(_ alarm: FullScreenAlarm) async -> DismissOutcome? {
         await alerts.acknowledge(alarm.identifier)
+        // The alarm as the session last read it: whether the pump takes a clear from the phone may have changed.
+        let same = { (alert: PumpAlert) in alert.kind == .alarm && alert.id == alarm.alert.id && !alert.isMalfunction }
+        let current = pump.alerts?.value.first(where: same) ?? alarm.alert
+        guard pump.capabilities.acknowledgesAlertsOnDismiss, current.remoteClear == .available else { return nil }
+        return await session.dismiss(current)
     }
 }

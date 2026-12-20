@@ -2,8 +2,9 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The pump's serial, part number, model number and software, read from it as the screen opens, for a pump with no
-/// screen of its own to show them on. Nothing here changes the pump.
+/// The pump's serial, part number, model number and software, read from it as the screen opens, and each processor's
+/// software, read once a connection, for a pump with no screen of its own to show them on. Nothing here changes the
+/// pump.
 struct PumpInfoView: View {
     @Bindable var model: AppModel
 
@@ -23,6 +24,17 @@ struct PumpInfoView: View {
                 }
             } footer: {
                 if model.pumpVersionInfo != nil { Text(PumpInfoCopy.footer) }
+            }
+            if let software = model.pumpSoftwareVersions {
+                Section {
+                    LabeledContent(PumpInfoCopy.armProcessor, value: PumpInfoCopy.version(software.arm))
+                    LabeledContent(PumpInfoCopy.bleProcessor, value: PumpInfoCopy.version(software.ble))
+                    LabeledContent(PumpInfoCopy.mspProcessor, value: PumpInfoCopy.version(software.msp))
+                } header: {
+                    Text(PumpInfoCopy.processorSoftware)
+                } footer: {
+                    Text(PumpInfoCopy.processorFooter)
+                }
             }
         }
         .navigationTitle(PumpInfoCopy.title)

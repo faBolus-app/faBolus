@@ -21,6 +21,8 @@ enum ReadGroup: CaseIterable, Hashable {
     case settings
     /// Once a connection: the CGM hardware string (the G6 transmitter ID, unverified).
     case cgmHardware
+    /// Once a connection, after the settings: each processor's software, on a pump whose plan reads it.
+    case software
     /// Once a connection, with the essential reads: the feature bits the read plan decides from (the CGM
     /// status form), on a pump whose plan reads them.
     case features
@@ -92,6 +94,14 @@ enum ReadGroup: CaseIterable, Hashable {
             // reads: it drew op-77 and a dropped link on P1. It goes only on demand, for a G7's stored pairing
             // code (`readStoredG7PairingCode`).
             return [CGMHardwareInfoRequest()]
+        case .software:
+            switch plan.notices {
+            // No t:slim is on record answering it.
+            case .tconnect: return []
+            // ARM, BLE and MSP, as Tandem's Mobi app asks for them on every connection. A real Mobi is on record
+            // answering it; one it refuses is recorded as such by the link and not asked again.
+            case .mobi: return PumpSoftwareVersions.mcuTypes.map { CommonSoftwareInfoRequest(mcuType: $0) }
+            }
         case .features:
             // The secondary feature set (index 6), which Tandem's Mobi app reads on every connection for its
             // CGM status form.
@@ -108,7 +118,7 @@ enum ReadGroup: CaseIterable, Hashable {
         case .essential, .features: return .essential
         case .alerts: return .alerts
         case .status: return .status
-        case .settings, .cgmHardware, .userSettings: return .settings
+        case .settings, .cgmHardware, .software, .userSettings: return .settings
         case .history, .clock: return .history
         }
     }
@@ -465,8 +475,7 @@ extension PumpSession {
         profileSlotsTick()
         clockTick(now: now)
         bolusEndRereadTick(now: now)
-        for group in [ReadGroup.essential, .features, .alerts, .status, .settings, .cgmHardware, .userSettings, .clock]
-        where isDue(group, now: now) {
+        for group in Self.timedGroups where isDue(group, now: now) {
             schedule(group, now: now)
         }
         // A sync whose page request would be held while a bolus is followed stays due until that ends.
@@ -485,10 +494,15 @@ extension PumpSession {
         }
     }
 
+    /// The read groups the tick schedules as they come due, in this order.
+    private static let timedGroups: [ReadGroup] = [
+        .essential, .features, .alerts, .status, .settings, .cgmHardware, .software, .userSettings, .clock
+    ]
+
     private func isDue(_ group: ReadGroup, now: Uptime) -> Bool {
         if group == .features { return !onceThisConnection.contains(.features) }
-        if group == .cgmHardware {
-            return !onceThisConnection.contains(.cgmHardware) && onceThisConnection.contains(.settings)
+        if group == .cgmHardware || group == .software {
+            return !onceThisConnection.contains(group) && onceThisConnection.contains(.settings)
         }
         // After the settings, like the hardware string, so it never holds up what the screens need.
         if group == .userSettings, !onceThisConnection.contains(.settings) { return false }
@@ -513,7 +527,7 @@ extension PumpSession {
         case .settings: config.settingsInterval
         case .userSettings: config.userSettingsInterval
         case .clock: config.clockInterval
-        case .alerts, .cgmHardware, .features, .history: nil
+        case .alerts, .cgmHardware, .software, .features, .history: nil
         }
     }
 
@@ -521,7 +535,7 @@ extension PumpSession {
         switch group {
         case .alerts: config.alertIntervalWhileBolusing
         case .essential, .status: config.statusIntervalWhileBolusing
-        case .settings, .cgmHardware, .features, .userSettings, .clock, .history: nil
+        case .settings, .cgmHardware, .software, .features, .userSettings, .clock, .history: nil
         }
     }
 

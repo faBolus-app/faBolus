@@ -5,7 +5,8 @@ import faBolusCore
 extension PumpSession {
     /// Reads the pump's version for its information screen: serial, part number, model number and software.
     /// PumpVersion goes out in every handshake, and a real Mobi is on record answering it, so a release build sends
-    /// it; nothing else is read for the screen. A reply too short for its layout counts as none, never as zeros.
+    /// it. Each processor's software is read once a connection (`ReadGroup.software`), not here. A reply too short
+    /// for its layout counts as none, never as zeros.
     public func readPumpVersion() async -> PumpVersionInfo? {
         guard state.link.isConnected,
             case .reply(let reply) = await exchange(PumpVersionRequest(), priority: .user),
