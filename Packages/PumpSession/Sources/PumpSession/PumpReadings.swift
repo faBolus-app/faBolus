@@ -532,6 +532,18 @@ enum PumpReadings {
             state.cgmHardwareInfo = observed(info)
             return read.union([.cgmHardwareInfo])
 
+        case let m as CommonSoftwareInfoResponse:
+            // Only a Mobi's layout is read: a t:slim answers with another, never asked for. The reply names its own
+            // processor (byte 0); one too short for the layout, with no version, or naming a processor not asked
+            // for says nothing, so a processor read before keeps its version.
+            guard plan.notices == .mobi, case .mobi(let reply)? = SoftwareInfoReply(m, model: .mobi) else { return [] }
+            let blank = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)
+            let version = reply.appSoftwareVersion.trimmingCharacters(in: blank)
+            var software = state.pumpSoftware?.value ?? PumpSoftwareVersions()
+            guard !version.isEmpty, software.set(version, mcuType: reply.mcuType) else { return [] }
+            state.pumpSoftware = observed(software)
+            return [.pumpSoftware]
+
         case let m as CurrentBolusStatusResponse:
             if m.isActive {
                 let entry = DoseEntry(

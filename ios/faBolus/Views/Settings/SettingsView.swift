@@ -18,7 +18,9 @@ struct SettingsView: View {
                     link("Bedtime check", "moon.zzz") { BedtimeCheckSettingsView(model: model) }
                 }
                 Section {
-                    link("Display & chart", "chart.xyaxis.line") { DisplaySettingsView(settings: model.settings) }
+                    link("Display & chart", "chart.xyaxis.line") {
+                        DisplaySettingsView(settings: model.settings, offersAlertLevels: model.offersChartAlertLevels)
+                    }
                     link("Live Activity", "platter.filled.bottom.iphone") {
                         LiveActivitySettingsView(settings: model.settings)
                     }
@@ -180,6 +182,8 @@ struct FreshnessSettingsView: View {
 
 struct DisplaySettingsView: View {
     @Bindable var settings: AppSettings
+    /// The paired pump's CGM alerts are set from the phone, so the chart can draw their levels.
+    var offersAlertLevels = false
 
     var body: some View {
         Form {
@@ -208,6 +212,15 @@ struct DisplaySettingsView: View {
                 Text(
                     "The plot style applies to every plot: this chart, the widgets, the Live Activity and the watch. A "
                         + "reading past the plot's range is drawn at its edge as a hollow ring or a dotted line.")
+            }
+            if offersAlertLevels {
+                Section {
+                    Toggle("Show the pump's CGM alert levels", isOn: $settings.showPumpCGMAlertLimits)
+                } footer: {
+                    Text(
+                        "Dashed lines on the dashboard chart at the pump's high and low CGM alerts, when they're on. "
+                            + "The shaded band stays the standard time-in-range band.")
+                }
             }
             Section {
                 Toggle("Show statistics card", isOn: $settings.showStats)

@@ -218,9 +218,9 @@ extension PumpSession {
             alarms: bits.map { DebugAlarmStatus.Alarm(bit: $0, name: AlarmStatusResponse.name(for: $0)?.title) })
     }
 
-    /// The MCU types the software read asks about. The values a Mobi takes aren't on record: each reply names its
-    /// own, and that is what is shown.
-    static let softwareInfoMCUTypes = [0, 1]
+    /// The MCU types the software read asks about, as the connection's own read asks (ARM, BLE and MSP). Each reply
+    /// names its own, and that is what is shown.
+    static let softwareInfoMCUTypes = PumpSoftwareVersions.mcuTypes
 
     /// Reads the pump's version and, on a Mobi, each MCU's software and the Bluetooth SoftDevice's version, as
     /// Tandem's developer menu shows them. A read that doesn't come back leaves its rows empty. A t:slim is sent

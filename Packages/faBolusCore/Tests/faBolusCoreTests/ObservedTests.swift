@@ -204,6 +204,7 @@ struct ObservedTests {
         state.quickBolus = o(
             QuickBolusSettings(
                 enabled: true, increment: .units, unitsIncrementMilliunits: 500, carbsIncrementMilligrams: 2000))
+        state.pumpSoftware = o(PumpSoftwareVersions(arm: "7.9.0.2", ble: "1.4.0", msp: "2.1.0"))
         state.phoneClockSet(by: -240)
         var readings = 0
         for child in Mirror(reflecting: state).children where "\(type(of: child.value))".contains("Observed<") {

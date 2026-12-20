@@ -72,7 +72,8 @@ struct DashboardView: View {
                 showBolusBars: settings.showBolusBars, showBasal: settings.showBasal,
                 floor: settings.glucosePlotFloor, ceiling: settings.glucosePlotCeiling,
                 style: settings.glucosePlotStyle, unit: settings.glucoseUnit,
-                showUnitLabel: settings.showGlucoseUnitLabels, now: now)
+                showUnitLabel: settings.showGlucoseUnitLabels, alertLevels: model.chartAlertLevels.map(\.mgdl),
+                now: now)
             Picker("Window", selection: $windowHours) {
                 ForEach(windows, id: \.self) { Text("\($0)h").tag($0) }
             }
@@ -97,6 +98,11 @@ struct DashboardView: View {
                 }
             }
             .font(.caption).toggleStyle(.button).controlSize(.small)
+        }
+        // The pump's CGM alert levels are read with their screens; the chart asks once when it is to draw them first.
+        // Again once the pump connects: at launch the dashboard appears before it, and the read then goes nowhere.
+        .task(id: [settings.showPumpCGMAlertLimits, model.pump.link == .connected]) {
+            await model.readChartAlertLevelsIfNeeded()
         }
     }
 }

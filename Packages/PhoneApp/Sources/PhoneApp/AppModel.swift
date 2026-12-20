@@ -153,6 +153,11 @@ public final class AppModel {
     var closedMalfunctionScreens: Set<String> = []
     /// How each malfunction's acknowledgement to the pump last went, by its alert identifier.
     public internal(set) var malfunctionAcknowledgements: [String: DismissOutcome] = [:]
+    /// How the phone's last clear of each pump alert went (the Alerts tab's Clear or Dismiss, the full-screen
+    /// alarm's Acknowledge), by its alert identifier, for its Alerts row (`alertClearMessage`).
+    public internal(set) var alertClearOutcomes: [String: DismissOutcome] = [:]
+    /// The pump alerts the phone is sending a clear of now, by alert identifier (`alertClearUnderWay`).
+    public internal(set) var alertClearsUnderWay: Set<String> = []
     /// The pump took a Find My Pump less than 10 s ago: the button is locked, as in Tandem's Mobi app.
     public internal(set) var findMyPumpLocked = false
     /// A Find My Pump press is waiting for the pump's answer.
@@ -174,6 +179,10 @@ public final class AppModel {
     /// When the last Dexcom write whose answer didn't come ended: the buttons stay off until the pump's sensor
     /// status is read after it.
     var dexcomUnconfirmedAt: Date?
+    /// The pump's version as its information screen last read it; nil until read, and after the pump is forgotten.
+    public internal(set) var pumpVersionInfo: PumpVersionInfo?
+    /// The information screen's read is out.
+    public internal(set) var pumpVersionReading = false
     /// Set by a widget or Live Activity link to the bolus screen; the tab view clears it.
     public var openBolusRequested = false
     /// A food entry for the bolus screen to take once (the missed-meal alert's estimate, with pre-fill on).
@@ -415,7 +424,10 @@ public final class AppModel {
             // stamps a phone clock change moves, and a kept one could read as unsettled again after one.
             if tempBasalWrite?.answered == true, tempBasalWriteSettled { tempBasalWrite = nil }
             if controlIQWrite?.answered == true, controlIQWriteSettled { controlIQWrite = nil }
-            if changed.contains(.alerts) { forgetGoneMalfunctionAcknowledgements() }
+            if changed.contains(.alerts) {
+                forgetGoneMalfunctionAcknowledgements()
+                forgetGoneAlertClearOutcomes()
+            }
             if changed.contains(.cgmHardwareInfo) { await applyTransmitterID() }
             if changed.contains(.insulinOnBoard), let iob = state.insulinOnBoard, iob != previousIOB {
                 iobHistory.append(IOBSample(date: iob.measuredAt, iob: iob.value))

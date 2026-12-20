@@ -472,7 +472,7 @@ import faBolusCore
         check("display", NavigationStack { DisplaySettingsView(settings: model.settings) })
         check("watch", NavigationStack { RemotesSettingsView(model: model) }, height: 1500)
         check("safety", NavigationStack { SafetySettingsView(settings: model.settings) })
-        // A fixed version and build: the real ones change with every build.
+        // A fixed version and build: the real ones change with every build. The licence list opens from here.
         check("about", NavigationStack { AboutSettingsView(model: model, version: "1.2.3 (45)", build: "0123456789+") })
         check("privacy", NavigationStack { PrivacyDataView(model: model) })
         check("hue", NavigationStack { HueLightsSettingsView(hue: model.hueLights) })
@@ -568,8 +568,8 @@ import faBolusCore
         check(
             "mobi-settings", NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now)) },
             height: 1150)
-        // With the app: the profiles, Control-IQ, quick bolus, the limits, the alerts, reminders and sounds and the
-        // sleep schedules open from here.
+        // With the app: the profiles, Control-IQ, quick bolus, the limits, the alerts, reminders and sounds, the
+        // sleep schedules and the pump information open from here.
         check(
             "mobi-settings-editable",
             NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now), model: model) },
@@ -869,6 +869,36 @@ import faBolusCore
         } else {
             Issue.record("a Mobi's malfunction brought up no full-screen message")
         }
+    }
+
+    /// The information rows for a pump with no screen: its information screen as read, with each processor's
+    /// software, About with its maker's user guide and the licence list, the list and an MIT licence, the chart's CGM
+    /// alert levels setting, and an alarm full screen.
+    @Test func mobiInfoRows() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+            mock.pump.partNumber = 1_005_678
+        }
+        Task { await model.refreshPumpInfo() }
+        await mock.run(model, for: 5)
+        // Each processor's software is read once the connection's settings are, which can take a little longer.
+        for _ in 0..<30 where model.pumpSoftwareVersions == nil { await mock.run(model, for: 1) }
+        check("mobi-pump-info", NavigationStack { PumpInfoView(model: model) })
+        check(
+            "mobi-about",
+            NavigationStack { AboutSettingsView(model: model, version: "1.2.3 (45)", build: "0123456789+") })
+        check("licences", NavigationStack { SoftwareLicencesView() }, height: 1500)
+        if let tandemKit = SoftwareLicences.components.first(where: { $0.name == "TandemKit" }) {
+            check("licence-mit", NavigationStack { SoftwareLicenceView(component: tandemKit) }, height: 1400)
+        }
+        check(
+            "mobi-display",
+            NavigationStack { DisplaySettingsView(settings: model.settings, offersAlertLevels: true) }, height: 1000)
+        let alarm = PumpAlert(
+            id: 3, kind: .alarm, title: "Occlusion", detail: "Insulin can't flow. Check the infusion set and tubing.")
+        check(
+            "mobi-alarm-screen",
+            AlarmScreen(alarm: FullScreenAlarm(identifier: AlertEngine.pumpAlertIdentifier(alarm), alert: alarm)) {})
     }
 
     /// A paired Mobi on the FDA's recall list: the warning, and the way on.

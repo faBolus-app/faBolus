@@ -1626,8 +1626,8 @@ more.
   and a request TandemKit wouldn't send in its form is refused before it is queued.
 - **Fill the pump's history log:** CreateHistoryLog is never sent. Tandem's app sets its framing in native code that
   no record shows, so the Debug menu shows it as not offered.
-- **Pump info:** each MCU's software comes from op 142 asked for MCU types 0 and 1; which types a Mobi takes isn't
-  on record, so each reply's own MCU byte is shown rather than a name (Tandem's app shows ARM and NRF). The
+- **Pump info:** each MCU's software comes from op 142 asked for MCU types 0, 1 and 2 (ARM, BLE and MSP, as
+  Tandem's app numbers them), and each reply's own MCU byte is shown rather than a name. The
   SoftDevice's version comes from BleSoftwareInfo (op 136), which drew an op-77 from a t:slim at API 2.5; faBolus
   asks a Mobi only. A read the pump refuses stops the connection's untested reads, as any probe does.
 - **The request delay:** it runs inside the chosen request's own deadline, as Tandem's app holds one, and what is
@@ -1643,7 +1643,7 @@ more.
   when the pump refused (or the reverse) only changes what the Debug menu says, apart from a reset, which faBolus
   forgets the pump after; it needs a status byte of 0 for that.
 - **Verify:** Mobi bench on a spare pump: FactoryResetB's and ActivateShelfMode's reply bytes; how a Mobi leaves
-  shelf mode; op 142 for MCU types 0 and 1; op 136; feature set 2's bit 30 on a production Mobi (expect clear).
+  shelf mode; op 136; feature set 2's bit 30 on a production Mobi (expect clear).
 
 ## 86. A Mobi's CGM calibrated from the phone, its CGM history and its CGM details
 
@@ -1696,3 +1696,56 @@ more.
 - **Verify:** Mobi bench (saline) with a G7 and a G6 session: a capture of Tandem's app calibrating (the source,
   type and bolus bytes); faBolus's calibration's reply and the CGM status's last calibration after it; a
   calibration during warm-up and with no session (expect a refusal); the history records written for each.
+
+## 87. A Mobi's pump information, its user guide link, the chart's CGM alert levels and its full-screen alarm
+
+- **The guess:** the pump information screen shows a Mobi's serial, part number, model number and its ARM and MSP
+  software versions from one PumpVersion read (op 85), sent as the screen opens. A real Mobi is on record answering
+  PumpVersion, and faBolus reads it in every handshake, so a release build sends it. Tandem's Pump Info screen
+  also shows software and hardware versions it reads in other ways; which rows it shows and where each comes from
+  aren't traced. Which processor PumpVersion's ARM and MSP numbers name on a Mobi isn't known, so the rows keep the
+  reply's own names. The part number's place in the reply (bytes 20 to 23) is pumpX2's; no Mobi capture with a part
+  number is on record.
+- **Processor software:** each processor's software comes from op 142, sent on every Mobi connection in every
+  build, once the settings have been read, for processor types 0, 1 and 2, which Tandem's Mobi app's code names
+  ARM, BLE and MSP and asks for on connecting. A real Mobi is on record answering op 142, but not for each of the
+  three types. Each reply is read in the 51-byte Mobi layout pumpX2 decodes from captured replies, for the processor
+  its first byte names; the app version string (bytes 1 to 17) is shown, and a reply too short, with no version or
+  naming another type shows nothing for it. Each connection shows only its own answers: the versions held are
+  cleared as its reads are scheduled. A refusal (op-77 BAD_OPCODE) is recorded by TandemKit, as for any read, per
+  opcode and not per type: one refusal of any type stops all three reads for that unit and firmware, on this
+  connection and every later one, until the firmware changes or the command is retested from the developer
+  settings. Two reads left unanswered likewise rest op 142, and the type still waiting isn't sent. The other reads
+  go on. Whether a Mobi drops the link after such a refusal isn't on record: if one does, the link reconnects as
+  after any refused read. A t:slim is never asked.
+- **The user guide:** the link opens the address Tandem's Mobi app's Help screen opens for its pump user guide (its
+  `ui_help_user_guide_uri`, on Tandem's support site; `PumpUserGuide.mobiAddress`), shown on a paired Mobi only.
+  Whether that page stays at the same address isn't known. faBolus copies nothing from the guide.
+- **Graph display:** Tandem's graph display sets high, low and target thresholds and can show the CGM alert levels;
+  its ranges and defaults aren't traced. faBolus keeps its fixed time-in-range band (an owner decision) and adds
+  only the alert levels, off by default: dashed lines at the pump's high and low CGM alerts while each is on, as the
+  pump last reported them. They are read once when the setting is on and none has been read, and again by the CGM
+  alert screens and after each save.
+- **The full-screen alarm:** Tandem's app shows a pump alarm full screen with a Dismiss that acknowledges it on the
+  pump. faBolus shows the first unacknowledged pump alarm full screen, on a pump whose alarms the phone sounds, while
+  the app is in front. Its Acknowledge is the alert pipeline's acknowledgement (faBolus's repeat and alarm sound
+  stop), then the pump dismissal the Alerts tab's Dismiss sends: DismissNotification (op 184) with the alarm type and
+  its id, through the same path, which a bolus doesn't hold back. The local acknowledgement stays whatever the pump
+  answers; an alarm the pump keeps stays in the Alerts tab and its notification stays while the pump reports it.
+  Tandem's Mobi app is on record sending this dismissal for reminders and alerts, not for an alarm: whether a Mobi
+  takes an alarm-type dismissal, and whether it then stops its own alarm, isn't known. A malfunction keeps its own
+  full-screen message, shown first.
+- **Where:** `PumpSession+PumpInfo.swift`, `ReadGroup.software` in `PumpSession+Reads.swift` and the
+  `CommonSoftwareInfoResponse` case in `PumpReadings.swift`; `PumpInfo.swift` in faBolusCore;
+  `AppModel+PumpInfo.swift`, `SoftwareLicences.swift`; `AlertEngine.fullScreenAlarm` in Alerts; `PumpInfoView.swift`
+  from the pump's settings, `SoftwareLicencesView.swift` and the guide link in About, the setting in Display & chart,
+  `AlarmScreen.swift`.
+- **Risk:** the information rows are display only: a wrong row name or a wrong guide page misleads but changes
+  nothing on the pump. The processor software read is a read with no dose effect; a refusal costs at most a
+  reconnect. The full-screen alarm never withholds a notification or a sound: it reads the alert pipeline's
+  conditions, and its Acknowledge does what the Alerts tab's Dismiss already does, which counts an alarm cleared
+  only once the pump's alarm read no longer lists it.
+- **Verify:** Mobi bench: PumpVersion's part number and software fields against what Tandem's Pump Info shows; op 142
+  for types 0, 1 and 2 (each reply's type byte and version, against Tandem's Pump Info); the guide's address from
+  Tandem's site; an occlusion alarm with the app in front (the full screen, its Acknowledge, the alarm-type
+  DismissNotification's reply, the notification left or cleared, the pump's own alarm after it).

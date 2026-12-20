@@ -174,6 +174,8 @@ import faBolusCore
         s.watchPlotCeiling = 250
         s.showBasal = false
         s.glucosePlotStyle = .line
+        #expect(!s.showPumpCGMAlertLimits)
+        s.showPumpCGMAlertLimits = true
         var layout = LiveActivityLayout()
         layout.style = .classic
         layout.fields = [.glucose, .lastAutoCorrection]
@@ -202,6 +204,7 @@ import faBolusCore
         #expect(r.watchPlotFloor == 50 && r.watchPlotCeiling == 250)
         #expect(!r.showBasal)
         #expect(r.glucosePlotStyle == .line)
+        #expect(r.showPumpCGMAlertLimits)
         #expect(r.liveActivityLayout == layout)
         #expect(r.controlIQFollowsFocus)
         r.remoteBolusLimitUnits = nil

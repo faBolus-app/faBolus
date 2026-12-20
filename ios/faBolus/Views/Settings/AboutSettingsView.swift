@@ -2,6 +2,7 @@ import GlucoseSources
 import PhoneApp
 import PumpSession
 import SwiftUI
+import faBolusCore
 
 struct AboutSettingsView: View {
     @Bindable var model: AppModel
@@ -18,6 +19,21 @@ struct AboutSettingsView: View {
                 }
                 LabeledContent("Version", value: version)
                 LabeledContent("Build", value: build)
+                NavigationLink {
+                    SoftwareLicencesView()
+                } label: {
+                    Label(SoftwareLicences.title, systemImage: "doc.text")
+                }
+            }
+            // A pump whose settings live only in the phone: its maker's own guide, linked and never copied.
+            if let guide = model.pumpUserGuideURL {
+                Section {
+                    Link(destination: guide) {
+                        Label(PumpUserGuide.linkTitle, systemImage: "book")
+                    }
+                } footer: {
+                    Text(PumpUserGuide.footer)
+                }
             }
             Section {
                 Button {

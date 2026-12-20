@@ -5,7 +5,7 @@ import faBolusCore
 /// The pump's own settings, read from it and shown as they are: for a pump with no screen, the phone is the
 /// only place to see them. Nothing here changes the pump, apart from the screens a pump that offers them opens
 /// from their rows: the personal profiles, Control-IQ, quick bolus, the limits, the alerts, reminders and sounds and
-/// the sleep schedules.
+/// the sleep schedules, and the pump information read from it.
 struct PumpSettingsReadOnlyView: View {
     let display: PumpDisplay
     /// The app, for the screens a row opens; nil shows every row read-only.
@@ -130,6 +130,15 @@ struct PumpSettingsReadOnlyView: View {
         }
         Section {
             LabeledContent("Pump time", value: display.pumpClock(in: timeZone) ?? PumpDisplay.unknown)
+            if let model, model.offersPumpInfo {
+                // A pump with no screen shows its serial and software nowhere else; after its clock, as Tandem's
+                // Mobi app lists them.
+                NavigationLink {
+                    PumpInfoView(model: model)
+                } label: {
+                    Text(PumpInfoCopy.title)
+                }
+            }
         } footer: {
             if model?.offersPumpAlerts == true, model?.offersDeliveryLimits == true,
                 model?.offersControlIQSettings == true, model?.offersQuickBolus == true

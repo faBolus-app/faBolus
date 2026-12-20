@@ -17,6 +17,8 @@ public struct AlertSnapshot: Sendable, Hashable {
     /// The missed-meal notice showing (turned on, announced, not yet addressed or expired), for the app to
     /// clear it on a bolus and to hand its estimate to the bolus screen.
     public var missedMeal: MissedMealNotice? = nil
+    /// The pump alarm to show full screen while the app is in front, until the user acknowledges it.
+    public var fullScreenAlarm: FullScreenAlarm? = nil
 }
 
 /// The phone's alert pipeline, the authority for alerts (R12).
@@ -326,7 +328,8 @@ public actor AlertCoordinator {
                 permission: permission),
             cgmLost: engine.state.cgmLost, permission: permission,
             missedMeal: engine.active(now: clock()).contains { $0.category == .missedMeal }
-                ? engine.state.missedMeal : nil)
+                ? engine.state.missedMeal : nil,
+            fullScreenAlarm: engine.fullScreenAlarm)
     }
 
     /// Every later snapshot. Each call returns its own stream.

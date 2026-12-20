@@ -10,7 +10,6 @@ import faBolusDesign
 struct PumpAlertsList: View {
     @Bindable var model: AppModel
     @State private var clearing: Set<String> = []
-    @State private var messages: [String: String] = [:]
     @State private var confirming: PumpAlert?
 
     private var alerts: [PumpAlert] { model.display.alerts?.value ?? [] }
@@ -26,6 +25,10 @@ struct PumpAlertsList: View {
 
     /// A clear needs the pump connected.
     private var canClear: Bool { model.pump.link == .connected }
+
+    /// Something for `alert` is with the pump: this tab's own press, or a clear from elsewhere in the app (the
+    /// full-screen alarm's Acknowledge), which the model tracks.
+    private func busy(_ alert: PumpAlert) -> Bool { clearing.contains(alert.key) || model.alertClearUnderWay(alert) }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -65,14 +68,17 @@ struct PumpAlertsList: View {
                 case .clear: EmptyView()
                 case .tryFromPhone:
                     Button("Try clearing from phone") { clear(alert) }
-                        .font(.caption).buttonStyle(.borderless).disabled(clearing.contains(alert.key) || !canClear)
+                        .font(.caption).buttonStyle(.borderless).disabled(busy(alert) || !canClear)
                 case .clearOnPump:
                     // A malfunction on a pump with no screen can't be cleared anywhere: its text says what to do.
                     if !(alert.isMalfunction && model.pump.capabilities.controls == .phoneIsDisplay) {
                         Text(model.pumpWording.clearOnPump).font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                if let message = messages[alert.key] { Text(message).font(.caption).foregroundStyle(.orange) }
+                // Kept by the model, so a full-screen alarm's Acknowledge the pump didn't take says so here too.
+                if let message = model.alertClearMessage(alert) {
+                    Text(message).font(.caption).foregroundStyle(.orange)
+                }
                 if alert.isMalfunction, let outcome = model.malfunctionAcknowledgement(alert) {
                     Text(PumpMalfunctionCopy.acknowledgement(outcome)).font(.caption).foregroundStyle(
                         outcome == .cleared ? Color.secondary : Color.orange)
@@ -80,7 +86,7 @@ struct PumpAlertsList: View {
                 // A malfunction's acknowledgement to a pump with no screen, offered again until the pump takes it.
                 if model.malfunctionNeedsAcknowledging(alert) {
                     Button(PumpMalfunctionCopy.acknowledgeButton) { acknowledge(alert) }
-                        .font(.caption).buttonStyle(.borderless).disabled(clearing.contains(alert.key) || !canClear)
+                        .font(.caption).buttonStyle(.borderless).disabled(busy(alert) || !canClear)
                 }
             }
             Spacer(minLength: 8)
@@ -88,13 +94,13 @@ struct PumpAlertsList: View {
                 Button {
                     if model.pump.capabilities.acknowledgesAlertsOnDismiss { confirming = alert } else { clear(alert) }
                 } label: {
-                    if clearing.contains(alert.key) {
+                    if busy(alert) {
                         ProgressView()
                     } else {
                         Text(model.pumpWording.clearButton).font(.caption).fontWeight(.semibold)
                     }
                 }
-                .buttonStyle(.bordered).disabled(clearing.contains(alert.key) || !canClear)
+                .buttonStyle(.bordered).disabled(busy(alert) || !canClear)
             }
         }
         .padding(10)
@@ -103,10 +109,8 @@ struct PumpAlertsList: View {
 
     private func clear(_ alert: PumpAlert) {
         clearing.insert(alert.key)
-        messages[alert.key] = nil
         Task {
-            let outcome = await model.dismiss(alert)
-            messages[alert.key] = AlertClearOffer.message(after: outcome, wording: model.pumpWording)
+            _ = await model.dismiss(alert)
             clearing.remove(alert.key)
         }
     }

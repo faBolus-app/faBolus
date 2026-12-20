@@ -240,14 +240,50 @@ extension AppModel {
 extension AppModel {
     /// Clear a pump alert from the phone (or the "Try clearing from phone" trial). Dismissing an alert that
     /// repeats until acknowledged acknowledges it too: the user has seen it, so its repeat and alarm stop now,
-    /// whatever the pump answers.
-    public func dismiss(_ alert: PumpAlert) async -> DismissOutcome {
+    /// whatever the pump answers. Nil when nothing was sent: a clear of it is already under way.
+    public func dismiss(_ alert: PumpAlert) async -> DismissOutcome? {
         let identifier = AlertEngine.pumpAlertIdentifier(alert)
         if alertSnapshot?.active.contains(where: { $0.identifier == identifier && $0.repeatsUntilAcknowledged }) == true
         {
             await alerts.acknowledge(identifier)
         }
-        return await session.dismiss(alert)
+        return await sendClear(alert)
+    }
+
+    /// The phone is sending the pump a clear of `alert` now (the Alerts tab's Clear or Dismiss, the full-screen
+    /// alarm's Acknowledge), so its row offers no other until that's answered.
+    public func alertClearUnderWay(_ alert: PumpAlert) -> Bool {
+        alertClearsUnderWay.contains(AlertEngine.pumpAlertIdentifier(alert))
+    }
+
+    /// Sends the pump the clear of `alert` and keeps how it went for the alert's row, which says nothing while
+    /// the clear is under way. One at a time per alert: a second, sent once the first has cleared it, would be
+    /// refused for an alert that's gone. Nil when one is already under way, and nothing is sent.
+    func sendClear(_ alert: PumpAlert) async -> DismissOutcome? {
+        let identifier = AlertEngine.pumpAlertIdentifier(alert)
+        guard alertClearsUnderWay.insert(identifier).inserted else { return nil }
+        defer { alertClearsUnderWay.remove(identifier) }
+        alertClearOutcomes[identifier] = nil
+        let outcome = await session.dismiss(alert)
+        // An alert the pump no longer reports keeps no result: one raised again on the same bit would open with it.
+        let showing = pump.alerts?.value.contains { AlertEngine.pumpAlertIdentifier($0) == identifier } ?? false
+        if showing { alertClearOutcomes[identifier] = outcome }
+        return outcome
+    }
+
+    /// What `alert`'s row says after the phone's last clear of it, when that didn't clear it.
+    public func alertClearMessage(_ alert: PumpAlert) -> String? {
+        alertClearOutcomes[AlertEngine.pumpAlertIdentifier(alert)].flatMap {
+            AlertClearOffer.message(after: $0, wording: pumpWording)
+        }
+    }
+
+    /// An alert the pump no longer reports takes its clear's result with it, so one raised again on the same bit
+    /// starts with nothing said.
+    func forgetGoneAlertClearOutcomes() {
+        guard !alertClearOutcomes.isEmpty else { return }
+        let showing = Set((pump.alerts?.value ?? []).map(AlertEngine.pumpAlertIdentifier))
+        alertClearOutcomes = alertClearOutcomes.filter { showing.contains($0.key) }
     }
 
     /// How long a notification's Clear waits for the pump: a background launch has about 30 s.
@@ -525,10 +561,12 @@ extension AppModel {
         pairing = nil
         forgetControlIQFocusPump()
         malfunctionAcknowledgements = [:]
+        alertClearOutcomes = [:]
         dexcomUnconfirmedAt = nil
         closedMalfunctionScreens = []
         findMyPumpResult = nil
         findMyPumpLocked = false
+        pumpVersionInfo = nil
         logbook = []
         pumpsFound = []
         pumpSignal = [:]
