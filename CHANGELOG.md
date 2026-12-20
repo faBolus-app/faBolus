@@ -12,7 +12,8 @@ experimental and demonstration use.
 
 - Exercise and Sleep can follow an iPhone Focus on a Mobi: the Focus's faBolus filter starts the activity, and its end
   stops what faBolus started. Off until turned on in faBolus ("Focus and Shortcuts"); every step goes in the logbook,
-  and a failure is a notice too (built against the simulated Mobi).
+  and a failure is a notice too, a stop still waiting for the pump 15 minutes after the Focus ended among them (built
+  against the simulated Mobi).
 - Control-IQ Exercise and Sleep, and the two sleep schedules, on a Mobi's Actions tab as Tandem's Mobi app offers them
   (built against the simulated Mobi): held while a bolus runs and until a read settles the last write. A Control-IQ
   read too old to count shows its activity marked old, with the switches closed. A schedule the pump has never set

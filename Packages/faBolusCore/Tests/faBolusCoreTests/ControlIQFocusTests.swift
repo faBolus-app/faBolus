@@ -294,6 +294,61 @@ import Testing
         #expect(night.send == nil && kinds(night) == [.leftForSchedule])
     }
 
+    /// faBolus's Sleep running, and the Focus ended at 3 s with the pump out of reach.
+    private func stopWaiting() -> P {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = answer(&p, .init(.sleep, on: true), .accepted, .sleep, now: 2)
+        let off = p.update(asks: none, conditions: away, now: at(3))
+        #expect(kinds(off) == [.waiting(.notConnected)])
+        return p
+    }
+
+    private var away: P.Conditions { ready(.sleep, readAt: 2, waiting: .notConnected) }
+
+    /// A stop still waiting `stopNoticeAfter` after its Focus ended is told once, as a failure, and still goes once
+    /// the pump can take it.
+    @Test func aStopStillWaitingLongAfterTheFocusIsTold() {
+        var p = stopWaiting()
+        #expect(p.stopOverdueAt == at(3 + P.stopNoticeAfter))
+        #expect(p.update(asks: none, conditions: away, now: at(2 + P.stopNoticeAfter)) == P.Step())
+        let late = p.update(asks: none, conditions: away, now: at(3 + P.stopNoticeAfter))
+        #expect(kinds(late) == [.stopOverdue(.notConnected)])
+        #expect(late.send == nil && late.reports[0].isFailure && !late.reports[0].on)
+        #expect(p.stopOverdueAt == nil)
+        #expect(p.update(asks: none, conditions: away, now: at(4000)) == P.Step())
+        let back = p.update(asks: none, conditions: ready(.sleep, readAt: 3990), now: at(4001))
+        #expect(back.send == P.Send(.sleep, on: false))
+    }
+
+    /// A stop that goes within `stopNoticeAfter` says nothing more, nor does one a sleep schedule's night takes over.
+    @Test func aStopInTimeOrLeftForTheScheduleIsntOverdue() {
+        var p = stopWaiting()
+        let goes = p.update(asks: none, conditions: ready(.sleep, readAt: 100), now: at(101))
+        #expect(goes.send == P.Send(.sleep, on: false))
+        let stopped = answer(&p, .init(.sleep, on: false), .accepted, .normal, now: 102)
+        #expect(kinds(stopped) == [.stopped])
+        #expect(p.stopOverdueAt == nil)
+        #expect(p.update(asks: none, conditions: ready(readAt: 2000), now: at(2001)) == P.Step())
+
+        var q = stopWaiting()
+        let night = q.update(
+            asks: none, conditions: ready(.sleep, readAt: 2, waiting: .notConnected, scheduleRuns: true), now: at(4))
+        #expect(kinds(night) == [.leftForSchedule])
+        #expect(q.stopOverdueAt == nil)
+        #expect(q.update(asks: none, conditions: away, now: at(3 + P.stopNoticeAfter)) == P.Step())
+    }
+
+    /// A stop going as it falls due isn't told; held back by the session after all, it waits again and is.
+    @Test func aStopGoingAsItFallsDueIsntTold() {
+        var p = stopWaiting()
+        let goes = p.update(asks: none, conditions: ready(.sleep, readAt: 900), now: at(3 + P.stopNoticeAfter))
+        #expect(goes.send == P.Send(.sleep, on: false) && goes.reports.isEmpty)
+        let held = p.sent(
+            .init(.sleep, on: false), change: change(.notSent, nil), conditions: away, now: at(4 + P.stopNoticeAfter))
+        #expect(kinds(held) == [.stopOverdue(.notConnected)])
+    }
+
     /// Exercise started by hand runs: a Sleep Focus doesn't end it, sends nothing and says why.
     @Test func anActivityStartedByHandIsntEnded() {
         var p = P()
@@ -440,7 +495,7 @@ import Testing
 
     /// Only what didn't happen posts a notice.
     @Test func onlyFailuresAreNoticed() {
-        let failures: [P.Report.Kind] = [.refused, .notConfirmed, .dropped, .bothAsked]
+        let failures: [P.Report.Kind] = [.refused, .notConfirmed, .dropped, .bothAsked, .stopOverdue(nil)]
         let others: [P.Report.Kind] = [.started, .stopped, .alreadyOn, .alreadyOff, .waiting(.notConnected)]
         #expect(failures.allSatisfy { P.Report(.sleep, on: true, kind: $0).isFailure })
         #expect(!others.contains { P.Report(.sleep, on: true, kind: $0).isFailure })
@@ -457,6 +512,12 @@ import Testing
                 == "faBolus will start Exercise once Control-IQ is on. Nothing is sent after your Focus ends.")
         let refusedStop = P.Report(.sleep, on: false, kind: .refused)
         #expect(ControlIQFocusCopy.title(refusedStop) == "Control-IQ Sleep not stopped")
+        let overdue = P.Report(.sleep, on: false, kind: .stopOverdue(.notConnected))
+        #expect(ControlIQFocusCopy.title(overdue) == "Control-IQ Sleep not stopped yet")
+        #expect(
+            ControlIQFocusCopy.body(overdue)
+                == "Your Focus ended 15 minutes ago, and faBolus hasn't been able to stop Sleep yet. It will once the "
+                + "pump connects.")
         #expect(ControlIQFocusCopy.status(pending: true, startedByFocus: false) == "Waiting to start for your Focus")
         #expect(ControlIQFocusCopy.status(pending: nil, startedByFocus: false) == nil)
         let both = P.Report(.sleep, on: true, kind: .bothAsked)

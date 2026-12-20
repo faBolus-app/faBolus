@@ -144,6 +144,46 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// faBolus's Sleep running, then the pump out of reach as the Focus ends: the stop waits, untold.
+    func stopWaiting(_ phone: Phone, _ model: AppModel) async {
+        await focus(sleep: true, phone, model)
+        #expect(await phone.until(model) { model.controlIQSwitchIsOn(.sleep) })
+        phone.mock.transport.pumpWalksAway()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        await focus(phone, model)
+        #expect(await phone.until(model) { logged("Control-IQ Sleep waiting", model) })
+        #expect(model.controlIQFocusPlanner.pending(.sleep) == false)
+    }
+
+    /// A stop still waiting for the pump 15 minutes after its Focus ended posts a notice, with no pump event to
+    /// prompt it; the stop still goes once the pump is back.
+    @Test func aStopStillWaitingAfterAQuarterHourIsNoticed() async {
+        let (phone, model) = await connected(.mobi())
+        await stopWaiting(phone, model)
+        await phone.run(model, for: ControlIQFocusPlanner.stopNoticeAfter - 60, step: 10)
+        #expect(await notices(phone).isEmpty)
+        await phone.run(model, for: 120, step: 10)
+        #expect(await phone.until(model) { await notices(phone) == ["Control-IQ Sleep not stopped yet"] })
+        #expect(phone.mock.pump.modesSet == [1])
+        phone.mock.transport.pumpComesBack()
+        #expect(await phone.until(model) { phone.mock.pump.modesSet == [1, 2] })
+        #expect(await phone.until(model) { logged("Control-IQ Sleep off", model) })
+        #expect(await notices(phone) == ["Control-IQ Sleep not stopped yet"])
+        await model.shutdown()
+    }
+
+    /// A stop that goes within the 15 minutes stays quiet, then and afterwards.
+    @Test func aStopThatGoesInTimeIsQuiet() async {
+        let (phone, model) = await connected(.mobi())
+        await stopWaiting(phone, model)
+        await phone.run(model, for: 5 * 60, step: 10)
+        phone.mock.transport.pumpComesBack()
+        #expect(await phone.until(model) { phone.mock.pump.modesSet == [1, 2] })
+        await phone.run(model, for: ControlIQFocusPlanner.stopNoticeAfter, step: 10)
+        #expect(await notices(phone).isEmpty)
+        await model.shutdown()
+    }
+
     /// Both switches on: nothing is sent, and the user is told why.
     @Test func aFocusAskingForBothSendsNothing() async {
         let (phone, model) = await connected(.mobi())

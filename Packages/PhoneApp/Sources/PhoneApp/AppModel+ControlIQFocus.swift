@@ -89,6 +89,7 @@ extension AppModel {
             }
         }
         for report in step.reports { tell(report) }
+        scheduleOverdueStopCheck()
         if step.needsFocusRead { askForTheFocus() }
         guard let send = step.send else { return }
         // The planner holds every other write back until this one's answer is in. The write asks again when its
@@ -102,6 +103,26 @@ extension AppModel {
             var planner = self.controlIQFocusPlanner
             let next = planner.sent(send, change: change, conditions: self.controlIQFocusConditions, now: self.now)
             self.apply(next, planner)
+        }
+    }
+
+    /// Looks again when a waiting stop falls overdue, on the app's clock: with the pump out of reach, no pump event
+    /// may come to tell the user.
+    private func scheduleOverdueStopCheck() {
+        let due = controlIQFocusPlanner.stopOverdueAt
+        guard due != controlIQFocusOverdueCheckAt else { return }
+        controlIQFocusOverdueCheck?.cancel()
+        controlIQFocusOverdueCheck = nil
+        controlIQFocusOverdueCheckAt = due
+        guard let due else { return }
+        let wait = environment.wait
+        let seconds = max(0, due.timeIntervalSince(now))
+        controlIQFocusOverdueCheck = Task { [weak self] in
+            await wait(seconds)
+            guard !Task.isCancelled, let self else { return }
+            // Cleared first, so a check that ran a moment early is scheduled again.
+            self.controlIQFocusOverdueCheckAt = nil
+            self.controlIQFocusChanged()
         }
     }
 

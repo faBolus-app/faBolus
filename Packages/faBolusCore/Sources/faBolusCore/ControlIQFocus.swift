@@ -10,7 +10,8 @@ import Foundation
 ///   and only while the Focus lasts: a start still waiting when the Focus ends is dropped, never sent late.
 /// - A Focus turning off stops the activity only if faBolus started it for the Focus. One the user started, or a
 ///   sleep schedule did, or one already running when the Focus began, is left alone. A stop waits for the pump
-///   like a start, since the Focus is over either way.
+///   like a start, since the Focus is over either way, and the user is told if it still waits `stopNoticeAfter`
+///   after the Focus ended.
 /// - The pump's report rules. A write the pump didn't confirm, or took while its next report says otherwise, is
 ///   sent once more after a report says it didn't take, then given up and said so.
 /// - A Focus asking for both is refused, and the user told: the pump runs one activity at a time, and faBolus
@@ -131,13 +132,17 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             /// longer faBolus's. A notice says so: whether the pump ends, at the schedule's end, a Sleep that
             /// faBolus started isn't known, and nothing else would tell the user it was left on.
             case leftForSchedule
+            /// The stop still waits `stopNoticeAfter` after the Focus ended, for this reason when one is known: what
+            /// faBolus started runs on past the Focus, and nothing else would tell the user.
+            case stopOverdue(Waiting?)
         }
 
         /// What the Focus asked for didn't happen, or won't: the only reports that post a notice. Everything else
         /// (started, stopped, left as it was, waiting) goes in the logbook alone, and shows in the Actions tab.
         public var isFailure: Bool {
             switch kind {
-            case .refused, .notConfirmed, .dropped, .bothAsked, .otherOn, .focusUnanswered, .leftForSchedule:
+            case .refused, .notConfirmed, .dropped, .bothAsked, .otherOn, .focusUnanswered, .leftForSchedule,
+                .stopOverdue:
                 return true
             case .started, .stopped, .alreadyOn, .alreadyOff, .waiting: return false
             }
@@ -197,6 +202,9 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         /// across Focus edges, which reset the wish and its count: a start that takes after them is still
         /// faBolus's, to stop when the Focus ends, never one "already on".
         var startOut = false
+        /// When a stop for the Focus that last ended falls overdue (`stopNoticeAfter` after it ended); nil once
+        /// told, and while the Focus is on.
+        var stopOverdueAt: Date?
     }
 
     /// How many writes one wish gets: the first, and one more after a report says it didn't take.
@@ -206,6 +214,10 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
     /// filter's runs, and one may never reach a process that is suspended, so a start that waited longer for the
     /// pump goes only once iOS says again that its Focus is still on.
     public static let focusReadFor: TimeInterval = 5 * 60
+
+    /// How long after its Focus ended a stop may wait before the user is told. A short wait for the pump to
+    /// reconnect is normal; an activity running on unseen long after the Focus is a failure.
+    public static let stopNoticeAfter: TimeInterval = 15 * 60
 
     var sleep = Track()
     var exercise = Track()
@@ -219,6 +231,15 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
 
     /// What faBolus means to do for `activity` and hasn't yet: start (true) or stop (false).
     public func pending(_ activity: ControlIQSwitch) -> Bool? { track(activity).wish }
+
+    /// When a stop still waiting falls overdue, so the app looks again then, with nothing else to wake it while
+    /// the pump is out of reach; nil when none waits untold.
+    public var stopOverdueAt: Date? {
+        ControlIQSwitch.allCases.compactMap { activity -> Date? in
+            let t = track(activity)
+            return t.wish == false ? t.stopOverdueAt : nil
+        }.min()
+    }
 
     /// What to tell when iOS gives no answer on which Focus is on: each start still waiting for it, and each
     /// activity faBolus started (or may have) that would run on unseen if the Focus ended while no process ran.
@@ -276,7 +297,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             if asks.both, conditions.offered { reports.append(Report(.sleep, on: true, kind: .bothAsked)) }
         }
         for activity in ControlIQSwitch.allCases {
-            focus(activity, asked: asks.asks(activity), offered: conditions.offered, into: &reports)
+            focus(activity, asked: asks.asks(activity), offered: conditions.offered, now: now, into: &reports)
         }
         return advance(conditions, now: now, into: reports)
     }
@@ -332,10 +353,16 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
 
     // MARK: - Steps
 
-    private mutating func focus(_ activity: ControlIQSwitch, asked: Bool, offered: Bool, into reports: inout [Report]) {
+    private mutating func focus(
+        _ activity: ControlIQSwitch, asked: Bool, offered: Bool, now: Date, into reports: inout [Report]
+    ) {
         let t = track(activity)
         guard asked != t.asked else { return }
-        modify(activity) { $0.asked = asked }
+        modify(activity) {
+            $0.asked = asked
+            // Kept even with no stop wished yet: a start that shows on only later is stopped for this ending.
+            $0.stopOverdueAt = asked ? nil : now.addingTimeInterval(Self.stopNoticeAfter)
+        }
         if asked {
             // On a pump managed elsewhere, nothing is wished; the Focus is still followed, so a pump offered later
             // doesn't act on an edge it never saw.
@@ -365,9 +392,31 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         }
     }
 
-    /// Settles each wish against the pump's report, then picks the next write: stops before starts.
+    /// Settles each wish against the pump's report, picks the next write, then tells of a stop overdue.
     private mutating func advance(
         _ conditions: Conditions, now: Date, into reports: [Report], mayWrite: Bool = true
+    ) -> Step {
+        var step = settleAndPick(conditions, now: now, into: reports, mayWrite: mayWrite)
+        tellOverdueStops(waiting: conditions.waiting, now: now, into: &step.reports)
+        return step
+    }
+
+    /// A stop still not sent, or sent before it fell overdue and still unsettled, `stopNoticeAfter` after its
+    /// Focus ended: told once. One going now, or sent since, is told by its answer if it fails.
+    private mutating func tellOverdueStops(waiting: Waiting?, now: Date, into reports: inout [Report]) {
+        for activity in ControlIQSwitch.allCases {
+            let t = track(activity)
+            guard t.wish == false, !t.sending, let due = t.stopOverdueAt, now >= due,
+                t.sentAt.map({ $0 < due }) ?? true
+            else { continue }
+            modify(activity) { $0.stopOverdueAt = nil }
+            reports.append(Report(activity, on: false, kind: .stopOverdue(waiting)))
+        }
+    }
+
+    /// Settles each wish against the pump's report, then picks the next write: stops before starts.
+    private mutating func settleAndPick(
+        _ conditions: Conditions, now: Date, into reports: [Report], mayWrite: Bool
     ) -> Step {
         var reports = reports
         if let activity = conditions.activity {
@@ -539,6 +588,7 @@ public enum ControlIQFocusCopy {
         case .leftForSchedule: return "\(name) left on"
         case .otherOn: return "\(name) not started"
         case .focusUnanswered: return "\(name): Focus unknown"
+        case .stopOverdue: return "\(name) not stopped yet"
         }
     }
 
@@ -580,6 +630,11 @@ public enum ControlIQFocusCopy {
         case .leftForSchedule:
             return "Your Focus ended while a sleep schedule on the pump runs, so faBolus left \(name) on for it. "
                 + "If it's still on once the schedule ends, stop it in Actions."
+        case .stopOverdue(let why):
+            let minutes = Int(ControlIQFocusPlanner.stopNoticeAfter / 60)
+            let ended = "Your Focus ended \(minutes) minutes ago, and faBolus hasn't been able to stop \(name) yet."
+            guard let why else { return ended + " It keeps trying. Check Actions." }
+            return ended + " It will once \(condition(why))."
         case .bothAsked:
             return "Your Focus has both Control-IQ Sleep and Control-IQ Exercise turned on. The pump runs one at a "
                 + "time, so faBolus started neither. Turn one off in the Focus's faBolus filter."

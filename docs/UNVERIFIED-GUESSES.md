@@ -1166,7 +1166,8 @@ more.
   waits until it does (asked again at most once a minute), or until the filter runs again, and the user is told once:
   a start waits, or what faBolus started may run on past a Focus that ended unseen. What
   `SetFocusFilterIntent.current` returns with no Focus on, or in a launch with no view, isn't recorded. A start still
-  waiting when the Focus ends is dropped and said so; a stop waits for the pump like a start.
+  waiting when the Focus ends is dropped and said so; a stop waits for the pump like a start, and a notice says so if
+  it still waits 15 minutes after the Focus ended (faBolus's own figure).
 - **Settled by the pump's report:** a write is counted only when a ControlIQInfo read after its answer shows the
   activity. A write the pump didn't answer, or took while the next read disagrees, is sent once more after a read says
   it didn't take, then given up and said so; a later read showing a given-up start on makes it faBolus's after all. A

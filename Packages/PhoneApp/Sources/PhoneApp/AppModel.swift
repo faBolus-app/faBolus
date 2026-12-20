@@ -75,6 +75,9 @@ public final class AppModel {
     @ObservationIgnored var focusFilterAskedAt: Date?
     /// The user has been told iOS gave no answer, since it last did.
     @ObservationIgnored var focusFilterUnansweredTold = false
+    /// The look again for when a waiting stop falls overdue, and that time.
+    @ObservationIgnored var controlIQFocusOverdueCheck: Task<Void, Never>?
+    @ObservationIgnored var controlIQFocusOverdueCheckAt: Date?
     /// The pump battery readings recorded, for the bedtime check's drain.
     @ObservationIgnored var batteryLog: [BatterySample]
     /// The quiet mode the alerts were last told.
@@ -355,6 +358,7 @@ public final class AppModel {
     public func shutdown() async {
         for t in tasks { t.cancel() }
         tasks = []
+        controlIQFocusOverdueCheck?.cancel()
         backupTask?.cancel()
         if let backupSource {
             await backupSource.stop()
