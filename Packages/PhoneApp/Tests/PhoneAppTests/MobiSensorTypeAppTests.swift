@@ -93,6 +93,30 @@ import faBolusCore
         #expect(phone.mock.pump.arrivals(of: SetSensorTypeRequest.self).isEmpty)
     }
 
+    /// A pending start counts as running: Stop is offered, and Start, the sensor type and Rejoin aren't.
+    @Test func aPendingStartCountsAsRunning() async {
+        let (phone, model) = await connected(.mobi()) {
+            $0.cgmSensorType = 3
+            $0.cgmSessionState = 1
+        }
+        #expect(model.pumpCGMSessionRunning)
+        #expect(model.canStopPumpCGMSession && !model.canStartPumpCGMSession)
+        #expect(!model.canChangeCGMSensorType && !model.canRejoinG7)
+        await phone.driving(model) { _ = await model.setCGMSensorType(.g6) }
+        #expect(phone.mock.pump.arrivals(of: SetSensorTypeRequest.self).isEmpty)
+    }
+
+    /// A state the pump calls unknown offers nothing.
+    @Test func anUnknownStateOffersNothing() async {
+        let (_, model) = await connected(.mobi()) {
+            $0.cgmSensorType = 3
+            $0.cgmSessionState = 4
+        }
+        #expect(model.pumpCGMSession == nil)
+        #expect(!model.canChangeCGMSensorType && !model.canRejoinG7)
+        #expect(!model.canStartPumpCGMSession && !model.canStopPumpCGMSession)
+    }
+
     @Test func readOnlyStopsIt() async {
         let (phone, model) = await connected(.mobi()) { stopped($0) }
         model.settings.phoneReadOnly = true

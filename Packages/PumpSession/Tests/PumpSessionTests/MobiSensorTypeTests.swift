@@ -124,6 +124,22 @@ import Testing
         #expect(rig.pump.arrivals(of: SetSensorTypeRequest.self).isEmpty)
     }
 
+    /// Not sent while a start is pending, which counts as running as Tandem's Mobi app counts it, nor while the
+    /// pump calls the session's state unknown: the read made just before says so, whatever the app last saw.
+    @Test(arguments: [UInt8(1), 4])
+    func notWhileAStartIsPendingOrTheStateIsUnknown(_ state: UInt8) async {
+        let rig = await heldRig { $0.cgmSessionState = state }
+        #expect(await set(rig, .g6) == CGMSensorTypeChange(outcome: .notSent))
+        #expect(rig.pump.arrivals(of: SetSensorTypeRequest.self).isEmpty)
+    }
+
+    /// A stopping session counts as stopped, as Tandem's Mobi app counts it.
+    @Test func aStoppingSessionCountsAsStopped() async {
+        let rig = await heldRig { $0.cgmSessionState = 3 }
+        #expect(await set(rig, .g7)?.outcome == .accepted)
+        #expect(rig.pump.sensorTypesSet == [3])
+    }
+
     /// A t:slim's sensor type is set on the pump: faBolus sends it none.
     @Test func aTslimIsSentNone() async {
         let rig = await heldRig(.tslim)

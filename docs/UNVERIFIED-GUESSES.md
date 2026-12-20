@@ -1572,8 +1572,10 @@ more.
   status-0 write whose read fails or names another type shows as unconfirmed. The words and where the screen goes
   next come from that read. Tandem's app also reads its CGM info strings then, which faBolus has no read for.
 - **Stricter than Tandem's app:** nothing is sent while a bolus is followed or a dose is being prepared, beside
-  another sensor type write, or while the pump reports a session running, and a request TandemKit won't build is
-  not sent.
+  another Dexcom write, or unless a CGM status read made just before says no session runs, and a request TandemKit
+  won't build is not sent. A pending start counts as running and a stopping session as stopped, as Tandem's app
+  counts them (section 70). A state the pump calls unknown, or one not read recently, offers and sends nothing,
+  where Tandem's app treats unknown as stopped on its CGM settings.
 - **The cards:** Tandem's app shows a G6 card and a G7 card by its pump's Dexcom feature bits (the Dexcom feature
   set, index 4). Which bits those are isn't in any source we have, so faBolus offers both on every Mobi and shows
   the pump's refusal (2 or 4) for a type it can't take.

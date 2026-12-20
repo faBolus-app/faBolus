@@ -170,7 +170,7 @@ extension AppModel {
     /// A Dexcom write may be offered: connected, no bolus going (the session refuses one then, and it would wait
     /// behind the bolus), no other Dexcom write under way, and the pump's sensor status read again since one
     /// whose answer didn't come.
-    private var dexcomWriteMayGo: Bool {
+    var dexcomWriteMayGo: Bool {
         managesPumpCGM && pump.link == .connected && !bolusGoingForManagement && !dexcomWriteUnderWay
             && dexcomOutcomeRead
     }

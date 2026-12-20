@@ -44,9 +44,11 @@ public enum CGMSensorTypeRefusal: Int, Sendable, Hashable {
 /// The pump's sensor and session as the CGM status read after a sensor type write reports them.
 public struct CGMSensorReadBack: Sendable, Hashable {
     public let sensor: PumpCGMSession.Sensor
-    public let sessionRunning: Bool
+    /// A session active or whose start is pending (`true`), stopped or stopping (`false`), or in a state the pump
+    /// calls unknown (`nil`).
+    public let sessionRunning: Bool?
 
-    public init(sensor: PumpCGMSession.Sensor, sessionRunning: Bool) {
+    public init(sensor: PumpCGMSession.Sensor, sessionRunning: Bool?) {
         self.sensor = sensor
         self.sessionRunning = sessionRunning
     }
@@ -81,11 +83,11 @@ public enum CGMSensorTypeNext: Sendable, Hashable {
     case sensorControls
     /// The G7's pairing code, entered twice.
     case pairG7
-    /// The session's state isn't known, so neither: Tandem's app stops there with an error too.
+    /// The pump calls the session's state unknown, so neither: Tandem's app stops there with an error too.
     case sessionUnknown
 
-    /// After `choice` was taken, with the pump reporting a session running (`true`), none (`false`), or not
-    /// read (`nil`).
+    /// After `choice` was taken, with the pump reporting a session running (`true`), none (`false`), or its state
+    /// as unknown (`nil`).
     public static func after(_ choice: CGMSensorChoice, sessionRunning: Bool?) -> CGMSensorTypeNext {
         switch (choice, sessionRunning) {
         case (.g6, _): return .sensorControls
@@ -110,8 +112,8 @@ public enum CGMSensorTypeCopy {
     }
     public static let notSentChoice = "faBolus couldn't build that sensor type for the pump, so nothing was sent."
     public static let notSentBusy =
-        "faBolus didn't send it: the pump is out of reach, a sensor session is running, or a bolus or another "
-        + "sensor type change is under way. Try again once it's done."
+        "faBolus didn't send it: the pump is out of reach, a sensor session is running or starting, the pump "
+        + "didn't say whether one is, or a bolus or another sensor change is under way. Try again once it's done."
     public static let notChangedTitle = "Sensor type not changed"
     public static func notChanged(_ refusal: CGMSensorTypeRefusal?) -> String {
         switch refusal {
@@ -130,7 +132,8 @@ public enum CGMSensorTypeCopy {
     public static let unconfirmed =
         "faBolus couldn't confirm the pump took it. The sensor shown is the one the pump last reported."
     public static let sessionUnknown =
-        "faBolus hasn't read the pump's sensor session yet, so it can't open pairing. Try again in a moment."
+        "The pump didn't say whether a sensor session is running, so faBolus can't open pairing. Try again in a "
+        + "moment."
 
     public static let rejoinG7 = "Pair Running G7 Again"
     public static let rejoinG7Footer =

@@ -20,10 +20,10 @@ extension AppModel {
     public var cgmSensorChoices: [CGMSensorChoice] { CGMSensorChoice.allCases }
 
     /// The sensor type may be changed, as Tandem's Mobi app opens Select Sensor: a pump whose sensor is managed
-    /// from the phone, connected, and no session running. Never a t:slim.
-    public var canChangeCGMSensorType: Bool {
-        managesPumpCGM && pump.link == .connected && pump.cgmSessionActive?.value == false
-    }
+    /// from the phone, connected, no bolus going and no other Dexcom write out, and a recent read saying no
+    /// session runs. A pending start counts as running, and a state not read or unknown offers nothing. Never a
+    /// t:slim.
+    public var canChangeCGMSensorType: Bool { dexcomWriteMayGo && pumpCGMSession == false }
 
     /// Sets the pump's sensor type, sent at once on a tap as Tandem's Mobi app sends it. The words and where the
     /// screen goes come from the pump's answer and the CGM status read after it, never from the app's mirrored
@@ -34,9 +34,15 @@ extension AppModel {
         else {
             return CGMSensorTypeResult(
                 succeeded: false, title: CGMSensorTypeCopy.notChangedTitle,
-                message: CGMSensorTypeCopy.notChanged(nil), next: nil)
+                message: pumpCGMSessionRunning
+                    ? CGMSensorTypeCopy.notChanged(.sessionRunning) : CGMSensorTypeCopy.notSentBusy,
+                next: nil)
         }
-        return Self.cgmSensorTypeResult(choice, await session.setCGMSensorType(choice))
+        // Held as the other Dexcom writes are, so none of them is offered while this one is out.
+        dexcomWriteUnderWay = true
+        let change = await session.setCGMSensorType(choice)
+        dexcomWriteUnderWay = false
+        return Self.cgmSensorTypeResult(choice, change)
     }
 
     /// The words for each way a sensor type write can end.

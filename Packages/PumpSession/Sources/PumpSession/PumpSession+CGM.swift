@@ -102,28 +102,32 @@ extension PumpSession {
     /// comes back as the refusal. That read is returned with the result, so the words come from what the pump
     /// reports rather than what was asked.
     public func setCGMSensorType(_ choice: CGMSensorChoice) async -> CGMSensorTypeChange {
-        // The pump's CGM feeds Control-IQ, so, as for the other writes that change how it doses, nothing goes while
-        // a bolus is under way or being prepared, nor beside another sensor type write, whose read after it this
-        // one would race. Nor while the pump reports a session running, which Tandem's app never reaches the
-        // screen with.
-        guard managesCGMSession, !cgmSensorTypeWriteUnderway, !bolusUnderway, preparingDose == 0,
-            state.cgmSessionActive?.value != true
-        else { return CGMSensorTypeChange(outcome: .notSent) }
+        // The pump's CGM feeds Control-IQ, so, as for the other Dexcom writes, nothing goes while a bolus is under
+        // way or being prepared (`cgmWriteMayGo`), nor beside another Dexcom write, whose read after it this one
+        // would race. Nor unless a read made now says no session runs, a pending start counting as running and an
+        // unknown state as not known: Tandem's app opens Select Sensor only with none running.
+        guard cgmWriteMayGo else { return CGMSensorTypeChange(outcome: .notSent) }
         guard let request = built(Self.sensorTypeRequest(choice), "SetSensorType") else {
             return CGMSensorTypeChange(outcome: .notSent, notBuilt: true)
         }
-        cgmSensorTypeWriteUnderway = true
-        defer { cgmSensorTypeWriteUnderway = false }
         var acknowledgement: Int?
-        var outcome = await signedWrite(request) { message in
-            guard let reply = message as? SetSensorTypeResponse else { return nil }
-            // A short reply says nothing about byte 1; TandemKit reads it as status 1, refused.
-            if reply.cargo.count >= SetSensorTypeResponse.props.size {
-                acknowledgement = reply.statusAcknowledgement
+        var after: CGMSensorReadBack?
+        var outcome = await oneAtATime(.cgm) {
+            let outcome = await withNoSessionRunning {
+                await signedWrite(request) { message in
+                    guard let reply = message as? SetSensorTypeResponse else { return nil }
+                    // A short reply says nothing about byte 1; TandemKit reads it as status 1, refused.
+                    if reply.cargo.count >= SetSensorTypeResponse.props.size {
+                        acknowledgement = reply.statusAcknowledgement
+                    }
+                    return reply.accepted ? 0 : max(reply.status, 1)
+                }
             }
-            return reply.accepted ? 0 : max(reply.status, 1)
+            // Read within the write's turn, so no other Dexcom write comes between the write and what it did.
+            if outcome != .notSent { after = await readCGMSensorNow() }
+            return outcome
         }
-        let after = await readCGMSensorNow()
+        guard outcome != .notSent else { return CGMSensorTypeChange(outcome: .notSent) }
         // A type the pump took counts only once the read after it names that type.
         if outcome == .accepted, after?.sensor != PumpCGMSession.Sensor(id: choice.rawValue) {
             outcome = .unconfirmed
@@ -137,19 +141,21 @@ extension PumpSession {
         SetSensorTypeRequest(cgmSensorType: choice.rawValue)
     }
 
-    /// What Tandem's Mobi app reads after a sensor type: the CGM status, which names the sensor type, in the form
-    /// this pump reads, published as any other read's is. Its CGM info strings follow there too, which faBolus has
-    /// no read for. Nil when the reply doesn't come back whole, or comes in a form that doesn't name the type.
+    /// What Tandem's Mobi app reads after a sensor type: the CGM status, which names the sensor type and the
+    /// session's state (running as `sessionRuns` counts it), in the form this pump reads, published as any other
+    /// read's is. Nil when the reply doesn't come back whole, or comes in a form that doesn't name the type.
     private func readCGMSensorNow() async -> CGMSensorReadBack? {
         let read = onThisPump(CGMStatusRequest(), now: uptime())
         guard case .reply(let reply) = await exchange(read, priority: .user) else { return nil }
         switch reply.message {
         case let m as CGMStatusCResponse where m.cargo.count >= CGMStatusCResponse.props.size:
             return CGMSensorReadBack(
-                sensor: PumpCGMSession.Sensor(id: m.cgmSensorTypeId), sessionRunning: m.sessionActive)
+                sensor: PumpCGMSession.Sensor(id: m.cgmSensorTypeId),
+                sessionRunning: Self.sessionRuns(m.sessionState))
         case let m as CgmStatusV2Response where m.cargo.count >= CgmStatusV2Response.props.size:
             return CGMSensorReadBack(
-                sensor: PumpCGMSession.Sensor(id: m.cgmSensorTypeId), sessionRunning: m.sessionActive)
+                sensor: PumpCGMSession.Sensor(id: m.cgmSensorTypeId),
+                sessionRunning: Self.sessionRuns(m.sessionState))
         default:
             return nil
         }
