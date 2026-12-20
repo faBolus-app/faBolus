@@ -325,7 +325,9 @@ public enum BedtimeCheck {
         }
 
         if settings.checksInsulin, let reservoir {
-            let units = reservoir.value
+            // 0 when the gauge read with the level says empty (a Mobi), as every screen shows it.
+            let units = CartridgeShown.levelAsRead(
+                reservoir, gauge: pump.cartridgeGauge, lowFrom: pump.capabilities.readPlan.cartridgeLow)
             // The pump's low-insulin alert level from its settings, else the level InsulinStatus reports, which
             // t:connect marks the cartridge low below (UNVERIFIED-GUESSES #35 and #46). A setting, so its age
             // doesn't matter; without either only running out is checked.

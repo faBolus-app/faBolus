@@ -175,6 +175,37 @@ import Testing
         #expect(Self.needed(1, pump(left: 2)).isEmpty)
     }
 
+    /// A Mobi's gauge read with the level says empty: nothing is left, so the low-insulin question is asked, as
+    /// every screen shows "0 U". A t:slim's gauge isn't taken.
+    @Test func aMobiWhoseGaugeSaysEmptyIsAskedAboutLowInsulin() {
+        var pump = F.pump()
+        pump.model = .mobi
+        pump.reservoirUnits = F.observed(12, age: 2)
+        pump.cartridgeGauge = F.observed(.empty, age: 2)
+        #expect(Self.needed(3, pump) == [.lowInsulin(doseUnits: 3, remainingUnits: 0)])
+        // Past the glucose window but inside the pump-status window the screens use, beside a fresh calculator
+        // value: still empty, as the screens still show it.
+        pump.bolusCalculator = F.observed(
+            {
+                var settings = F.settings
+                settings.insulinRemainingUnits = 12
+                return settings
+            }(), age: 2)
+        pump.reservoirUnits = F.observed(12, age: 7 * 60)
+        pump.cartridgeGauge = F.observed(.empty, age: 7 * 60)
+        #expect(Self.needed(3, pump) == [.lowInsulin(doseUnits: 3, remainingUnits: 0)])
+        // A gauge from an older reply, or past the pump-status window, says nothing.
+        pump.bolusCalculator = nil
+        pump.reservoirUnits = F.observed(12, age: 2)
+        pump.cartridgeGauge = F.observed(.empty, age: 20 * 60)
+        #expect(Self.needed(3, pump).isEmpty)
+        pump.cartridgeGauge = F.observed(.low, age: 2)
+        #expect(Self.needed(3, pump).isEmpty)
+        pump.model = .tslimX2
+        pump.cartridgeGauge = F.observed(.empty, age: 2)
+        #expect(Self.needed(3, pump).isEmpty)
+    }
+
     /// The lower of the calculator reply's and the insulin reading's, each while current.
     @Test func theLowerCurrentReadingOfWhatIsLeftCounts() {
         var pump = Self.pump { $0.insulinRemainingUnits = 3 }
