@@ -12,7 +12,7 @@ public enum StatusPublisher {
         display: PumpState, provenance: GlucoseProvenance, sourceName: String?, history: [GlucoseReading],
         lastAutoCorrection: Date?, settings: AppSettings, freshness: FreshnessThresholds, paired: Bool = false,
         alerts: [ActiveAlert] = [], bolusBlock: BolusBlock? = nil, boluses: [BolusMarker] = [],
-        controlIQAutomated: ControlIQActivity? = nil, controlIQActivityMarked: Bool = false, now: Date
+        controlIQAutomated: ControlIQActivity? = nil, now: Date
     ) -> StatusSnapshot {
         let day = points(history, hours: 24, now: now)
         let recent = points(history, hours: 2, now: now).suffix(maxPoints)
@@ -44,7 +44,7 @@ public enum StatusPublisher {
                 },
                 cgmDisplay: display.cgmDisplay, cgmSessionActive: display.cgmSessionActive,
                 cgmSessionTimes: display.cgmSessionTimes, insulinPlus: display.insulinPlus, day: day),
-            controlIQAutomated: controlIQAutomated, controlIQActivityMarked: controlIQActivityMarked ? true : nil)
+            controlIQAutomated: controlIQAutomated)
     }
 
     /// The pump's readings `previous` has where `snapshot` has none, each with its own times, so it is judged

@@ -218,7 +218,7 @@ struct LAView {
         }
     }
 
-    /// A running Exercise or Sleep, while the pump's report still shows it.
+    /// A running Exercise or Sleep on any pump, a t:slim's too, while the pump's report still shows it.
     var runningActivity: ControlIQActivity? { snapshot.controlIQActivityIfFresh(asOf: now) }
 
     /// Whether a Focus or a Shortcut started `runningActivity`, for the mark's wand.

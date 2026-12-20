@@ -793,8 +793,7 @@ extension AppModel {
             sourceName: backupSourceID.flatMap { glucoseSources.descriptor(id: $0)?.name },
             history: glucoseHistory, lastAutoCorrection: lastAutoCorrection, settings: settings,
             freshness: freshness, paired: pairing != nil, alerts: alertSnapshot?.active ?? [], bolusBlock: bolusBlock,
-            boluses: bolusMarkers, controlIQAutomated: controlIQAutomated,
-            controlIQActivityMarked: offersControlIQActivities, now: now)
+            boluses: bolusMarkers, controlIQAutomated: controlIQAutomated, now: now)
         return carriedSnapshot.map { StatusPublisher.carrying($0, into: snapshot) } ?? snapshot
     }
 

@@ -256,8 +256,8 @@ import faBolusCore
     }
 
     /// Sleep a Focus or a Shortcut started: each style marks it after the glucose's age, with the wand, and the
-    /// Dynamic Island's expanded view too. Sleep the pump's schedule started gets the plain mark. Only a pump whose
-    /// activities are switched from the phone ever sends the mark.
+    /// Dynamic Island's expanded view too. Sleep the pump's schedule or its own screen started, on any pump, gets
+    /// the plain mark.
     @Test func automation() {
         func automated(_ style: LiveActivityLayout.Style, byFaBolus: Bool = true) -> LiveActivityContent {
             var content = Self.content(.idle(.none))
@@ -265,7 +265,6 @@ import faBolusCore
             content.snapshot.controlIQ = Observed(
                 ControlIQStatus(isEnabled: true, activity: .sleep), measuredAt: Self.now.addingTimeInterval(-60),
                 receivedAt: Self.now)
-            content.snapshot.controlIQActivityMarked = true
             content.snapshot.controlIQAutomated = byFaBolus ? .sleep : nil
             return content
         }

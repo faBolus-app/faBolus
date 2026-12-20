@@ -280,22 +280,18 @@ import faBolusCore
         #expect(snapshot.controlIQAutomatedIfFresh(asOf: Self.now) == nil)
     }
 
-    /// The plain activity mark shows for any running Exercise or Sleep on a pump whose activities are marked,
-    /// whoever started it, while Control-IQ's report is current; never from a pump with its own screen.
+    /// The plain activity mark shows for any running Exercise or Sleep, on any pump and whoever started it, while
+    /// Control-IQ's report is current: a stale report, or one showing neither, draws none.
     @Test func theActivityMarkNeedsACurrentReportOfARunningActivity() {
         var snapshot = Self.snapshot()
-        snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .exercise), age: 60)
         #expect(snapshot.controlIQActivityIfFresh(asOf: Self.now) == nil)
-        snapshot.controlIQActivityMarked = true
+        snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .exercise), age: 60)
         #expect(snapshot.controlIQActivityIfFresh(asOf: Self.now) == .exercise)
         #expect(snapshot.controlIQAutomatedIfFresh(asOf: Self.now) == nil)
         snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .normal), age: 60)
         #expect(snapshot.controlIQActivityIfFresh(asOf: Self.now) == nil)
         snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .exercise), age: 3600)
         #expect(snapshot.controlIQActivityIfFresh(asOf: Self.now) == nil)
-        // A snapshot written before the flag was sent: one carrying a Focus's or a Shortcut's activity came from
-        // such a pump.
-        snapshot.controlIQActivityMarked = nil
         snapshot.controlIQAutomated = .sleep
         snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .sleep), age: 60)
         #expect(snapshot.controlIQActivityIfFresh(asOf: Self.now) == .sleep)

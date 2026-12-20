@@ -10,7 +10,7 @@ import faBolusCore
 
 /// Exercise and Sleep from a Shortcuts action, through the app: the Actions switch's path and policy, one write or
 /// none, words from the pump's next read, a logbook entry for every run and a notice only for a failed one. A t:slim
-/// gets nothing.
+/// gets nothing but the Live Activity's plain mark.
 @MainActor
 @Suite struct MobiControlIQShortcutAppTests {
     func connected(
@@ -321,7 +321,24 @@ import faBolusCore
         #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
         #expect(await notices(phone).isEmpty)
         #expect(model.controlIQAutomated == nil && model.statusSnapshot.controlIQAutomated == nil)
-        #expect(model.controlIQRunning == nil && model.statusSnapshot.controlIQActivityMarked == nil)
+        #expect(model.controlIQRunning == nil)
+        await model.shutdown()
+    }
+
+    /// A t:slim's Sleep, started on its own screen, gets the plain mark in the snapshot the Live Activity draws while
+    /// its read is fresh; its dashboard has no mark, and nothing gets the wand.
+    @Test func aTslimsSleepIsMarkedOnlyInTheLiveActivity() async {
+        let (phone, model) = await connected(.tslimX2())
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: model.now) == nil)
+        // Started on the pump's own screen: the next 10-minute read brings it.
+        phone.mock.pump.controlIQUserMode = 1
+        await phone.run(model, for: 11 * 60, step: 30)
+        #expect(model.pump.controlIQ?.value.activity == .sleep)
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: model.now) == .sleep)
+        #expect(model.statusSnapshot.controlIQAutomatedIfFresh(asOf: model.now) == nil)
+        #expect(model.controlIQRunning == nil && model.controlIQAutomated == nil)
+        let stale = model.now.addingTimeInterval(model.freshness.settingsStatusStaleAfter + 60)
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: stale) == nil)
         await model.shutdown()
     }
 }
