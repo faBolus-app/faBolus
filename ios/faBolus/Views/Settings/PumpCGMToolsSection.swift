@@ -46,7 +46,7 @@ struct CGMCalibrateView: View {
                     HStack(spacing: 4) {
                         TextField("", text: $text).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                             .focused($focused)
-                        Text("mg/dL").foregroundStyle(.secondary)
+                        Text(ProfilesCopy.unitName(unit)).foregroundStyle(.secondary)
                     }
                 }
             } footer: {

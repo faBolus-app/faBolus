@@ -95,6 +95,12 @@ import faBolusCore
         typed.glucoseText = "150"
         #expect(!typed.prefill(.glucose(mgdl: 210)))
         #expect(typed.glucoseText == "150")
+        // A screen that has followed a reading has the calculator's units filled in: the fingerstick still goes in.
+        let followed = BolusFlow(model: model)
+        followed.entryChanged()
+        #expect(!followed.unitsText.isEmpty && !followed.unitsEdited)
+        #expect(followed.prefill(.glucose(mgdl: 180)))
+        #expect(followed.typedGlucose == 180)
     }
 
     /// No session running: not offered, and nothing sent.

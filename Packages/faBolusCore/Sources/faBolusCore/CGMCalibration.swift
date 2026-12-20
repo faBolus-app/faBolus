@@ -162,20 +162,25 @@ public enum CGMCalibrationCopy {
         "Calibrating needs the pump connected and a sensor session running that has finished warming up."
     public static let sending = "Sending to the pump…"
 
+    /// A glucose in the user's unit, with its name: "132 mg/dL".
+    public static func glucose(_ mgdl: Int, unit: GlucoseUnit) -> String {
+        "\(unit.format(mgdl: mgdl)) \(ProfilesCopy.unitName(unit))"
+    }
+
     public static func confirmTitle(_ mgdl: Int, unit: GlucoseUnit) -> String {
-        "Calibrate with \(unit.format(mgdl: mgdl)) mg/dL?"
+        "Calibrate with \(glucose(mgdl, unit: unit))?"
     }
     public static let confirmMessage =
         "The sensor's readings will move toward this value. Use a fingerstick taken just now."
 
     public static func invalid(unit: GlucoseUnit) -> String {
         "Enter a BG from \(unit.format(mgdl: CalculatorGlucose.minimum)) to "
-            + "\(unit.format(mgdl: CalculatorGlucose.maximum)) mg/dL."
+            + "\(glucose(CalculatorGlucose.maximum, unit: unit))."
     }
 
     /// The pump took it. `lastCalibration` is the time the read after it reports, when it reported one.
     public static func taken(_ mgdl: Int, unit: GlucoseUnit, lastCalibration: String?) -> String {
-        let sent = "The pump took \(unit.format(mgdl: mgdl)) mg/dL as a calibration."
+        let sent = "The pump took \(glucose(mgdl, unit: unit)) as a calibration."
         return lastCalibration.map { "\(sent) It reports the last calibration \($0)." } ?? sent
     }
     public static let refused =
@@ -186,17 +191,17 @@ public enum CGMCalibrationCopy {
         + "for a dose."
     public static let notSentBusy =
         "faBolus didn't send it: the pump is out of reach, the sensor isn't ready to calibrate, or a bolus or "
-        + "another calibration is under way. Try again once it's done."
+        + "another sensor change is under way. Try again once it's done."
 
     public static let lowTitle = "Your BG is low"
     public static func lowMessage(_ mgdl: Int, unit: GlucoseUnit) -> String {
-        "The calibration went to the pump. \(unit.format(mgdl: mgdl)) mg/dL is under "
-            + "\(unit.format(mgdl: CGMCalibration.lowMgdl)) mg/dL: treat the low and check your BG again soon."
+        "The calibration went to the pump. \(glucose(mgdl, unit: unit)) is under "
+            + "\(glucose(CGMCalibration.lowMgdl, unit: unit)): treat the low and check your BG again soon."
     }
 
     public static let offerTitle = "Correct with a bolus?"
     public static func offerMessage(_ offer: CalibrationCorrectionOffer, unit: GlucoseUnit) -> String {
-        "Your fingerstick of \(unit.format(mgdl: offer.bgMgdl)) mg/dL is above your target, with "
+        "Your fingerstick of \(glucose(offer.bgMgdl, unit: unit)) is above your target, with "
             + "\(formatUnits(offer.insulinOnBoardUnits)) of insulin on board. Open the bolus screen with this BG "
             + "filled in? You'll see the dose and confirm it there. This closes after 3 minutes."
     }

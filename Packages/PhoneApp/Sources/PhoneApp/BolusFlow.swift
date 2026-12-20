@@ -115,13 +115,14 @@ public final class BolusFlow {
     /// it off), so a value typed by the user, or one of the other kind, is never replaced. The user still sees
     /// the calculator's dose and confirms it.
     ///
-    /// A calibration's fingerstick goes into an empty glucose field only, whatever food is dialed: it is the typed
-    /// glucose the calculator corrects from, as fresh as any the user types.
+    /// A calibration's fingerstick goes into an empty glucose field only, whatever food is dialed, unless the user
+    /// typed the units themselves: it is the typed glucose the calculator corrects from, as fresh as any the user
+    /// types. The units the calculator filled in (a screen that has followed a reading) don't keep it out.
     @discardableResult
     public func prefill(_ prefill: BolusPrefill) -> Bool {
         if case .glucose(let mgdl) = prefill {
-            guard phase == .editing, glucoseText.trimmingCharacters(in: .whitespaces).isEmpty,
-                unitsText.trimmingCharacters(in: .whitespaces).isEmpty, CalculatorGlucose.isValid(mgdl: mgdl)
+            guard phase == .editing, glucoseText.trimmingCharacters(in: .whitespaces).isEmpty, !unitsEdited,
+                CalculatorGlucose.isValid(mgdl: mgdl)
             else { return false }
             glucoseText = model.settings.glucoseUnit.format(mgdl: mgdl)
             mode = .carbs

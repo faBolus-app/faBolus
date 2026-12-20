@@ -65,7 +65,7 @@ extension AppModel {
             return CGMCalibrationResult(succeeded: false, message: CGMCalibrationCopy.unconfirmed)
         case .notSent:
             // The session's checks held it back: the pump out of reach, a session it doesn't offer it in, a bolus
-            // it follows or a dose being prepared, another calibration.
+            // it follows or a dose being prepared, another Dexcom write.
             return CGMCalibrationResult(succeeded: false, message: CGMCalibrationCopy.notSentBusy)
         }
     }
