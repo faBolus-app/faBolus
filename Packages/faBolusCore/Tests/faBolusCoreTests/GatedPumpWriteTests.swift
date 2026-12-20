@@ -51,9 +51,9 @@ import Testing
     @Test func managementNeedsAMobi() {
         for w in [
             GatedPumpWrite.acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession,
-            .calibrateCGM, .suspendInsulin, .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal, .setControlIQActivity,
-            .editSleepSchedule, .editProfiles, .activateProfile, .editPumpAlerts, .editDeliveryLimits,
-            .editControlIQSettings, .editQuickBolus
+            .calibrateCGM, .suspendInsulin, .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal,
+            .setControlIQActivity, .editSleepSchedule, .editProfiles, .activateProfile, .editPumpAlerts,
+            .editDeliveryLimits, .editControlIQSettings, .editQuickBolus
         ] {
             #expect(w.hasRequiredCapability(in: .mobi), "\(w)")
             #expect(!w.hasRequiredCapability(in: .tslimX2), "\(w)")
