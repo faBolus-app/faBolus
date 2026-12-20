@@ -415,7 +415,8 @@ until the pump confirms them. No t:slim has been seen restarting its log.
   read.
 - **Verify:** on P1 and P2, suspend the pump and read the mirror and CurrentBasalStatus, resume and read
   them again; then set a 150 % temp rate and read the mirror and TempRate. On a Basal-IQ pump, read the
-  mirror during a predicted-low suspension.
+  mirror during a predicted-low suspension. On a Mobi, read the mirror suspended, resumed and with a zero
+  temp rate, and note when its icon changes after a resume (#52).
 
 ## 35. The home screen's status and bolus icons, IOB time left, and the CGM session's times
 
@@ -666,8 +667,13 @@ more.
   settings (op 116 on a Mobi) are read on bit 25 and once a connection; no real Mobi is on record answering
   them. faBolus adds reads the Mobi app's table doesn't have: the basal status on a suspend or resume notice,
   and the last bolus (form C) with the status reads and on a bolus notice.
-  A gap, not a guess: with no home-screen mirror, only the basal status's bit 0 (suspended by the user) shows
-  delivery stopped. An occlusion, a malfunction or the cartridge mode shows as delivering at its rate (its
+  The home-screen mirror is read as Tandem's Mobi app reads it (its trend, CGM state and status icons), and
+  the suspended state is its rule: the basal status's bit 0 first, then the mirror's basal icon (#34's ids),
+  which alone shows Basal-IQ's suspension or a zero temp rate. After a suspend or resume the pump took, or its
+  resume notice, faBolus drops the icon until the mirror is read again, so an icon left from before doesn't
+  hold a suspension the bit says has ended; that is faBolus's own rule. A new CGM reading shows no arrow
+  until the mirror is read again.
+  A gap, not a guess: only the bit and the icon show delivery stopped. An occlusion, a malfunction or the cartridge mode shows as delivering at its rate (its
   alarm or malfunction shows on its own). Tandem's Mobi app's readable code uses PumpStatus only to refuse a
   resume (cartridge installed, ready for therapy), not to show delivery stopped, so faBolus doesn't read
   "not delivering" from PumpStatus's bit 0 or 5 either.

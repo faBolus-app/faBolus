@@ -165,15 +165,15 @@ extension PumpSession {
         return outcome
     }
 
-    /// After a suspend, resume or cartridge step, what delivers is read again, as Tandem's Mobi app reads it.
     /// The pump took a suspend or resume: the home screen's icon was from before it, so on a pump whose plan
     /// takes the state from the basal status's flags, the flags decide from the basal status read next until
     /// the mirror is read again. A suspension the pump just ended isn't shown from the icon.
-    private func deliveryChanged() {
+    func deliveryChanged() {
         guard readPlan.basal == .basalStatusFlags else { return }
         basalParts.icon = nil
     }
 
+    /// After a suspend, resume or cartridge step, what delivers is read again, as Tandem's Mobi app reads it.
     private func readTherapyState() {
         let reads: [any TandemMessages.Message] = [
             CurrentBasalStatusRequest(), PumpStatusRequest(), LoadStatusRequest()

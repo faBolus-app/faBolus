@@ -150,6 +150,27 @@ import Testing
         rig.transport.qualifyingEvents(.homeScreenChange)
         await rig.settle()
         #expect(await rig.session.state.glucose?.value.trend != nil)
+        // A notice raising both reads the new reading before the mirror, so the mirror's arrow stays with it.
+        rig.pump.glucose = (160, 5)
+        rig.transport.qualifyingEvents([.cgmChange, .homeScreenChange])
+        await rig.settle()
+        let both = await rig.session.state.glucose?.value
+        #expect(both?.mgdl == 160)
+        #expect(both?.trend != nil)
+    }
+
+    /// A resume the pump reports, from faBolus or not, ends a suspension its home-screen icon still shows.
+    @Test func aResumeNoticeEndsASuspensionTheIconStillShows() async {
+        let rig = await heldRig(.mobi)
+        rig.pump.suspended = true
+        rig.pump.basalIcon = 4
+        rig.transport.qualifyingEvents([.basalChange, .homeScreenChange])
+        await rig.settle()
+        #expect(await rig.session.state.basalDeliveryState?.value == .suspended)
+        rig.pump.suspended = false
+        rig.transport.qualifyingEvents(.pumpResume)
+        await rig.settle()
+        #expect(await rig.session.state.basalDeliveryState?.value.isSuspended == false)
     }
 
     /// A dose's inputs read no mirror on a Mobi, as Tandem's Mobi app reads none for a dose; a t:slim's do.
