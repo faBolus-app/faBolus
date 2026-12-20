@@ -278,7 +278,8 @@ public enum PumpCGMAlertsCopy {
     public static let outOfRangeOffQuestion = "Turn off the no sensor readings alert?"
     public static let outOfRangeOffDetail =
         "With it off, the pump won't tell you when readings stop reaching it, so you may not know when Control-IQ "
-        + "or your sensor glucose isn't available."
+        + "or your sensor glucose isn't available. This phone won't notify you either: faBolus's own CGM data lost "
+        + "notice shows only in the app."
     public static let turnOff = "Turn off"
     public static let keepOn = "Keep on"
 
