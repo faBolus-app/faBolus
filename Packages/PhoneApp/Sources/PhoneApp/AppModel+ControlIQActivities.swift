@@ -90,10 +90,18 @@ extension AppModel {
         return pump.controlIQ?.value.activity
     }
 
-    /// The Exercise or Sleep running now, by a recent read, that a Focus or a Shortcut started through faBolus,
-    /// for the dashboard's and the Live Activity's mark; nil otherwise, and always on a pump with its own screen.
-    public var controlIQAutomated: ControlIQActivity? {
+    /// The Exercise or Sleep running now by a recent read, whoever started it, for the dashboard's mark; nil
+    /// otherwise, and always on a pump with its own screen. A stale read shows no mark.
+    public var controlIQRunning: ControlIQActivity? {
         guard offersControlIQActivities, let running = freshControlIQ?.activity, running != .normal else { return nil }
+        return running
+    }
+
+    /// The Exercise or Sleep running now, by a recent read, that a Focus or a Shortcut started through faBolus,
+    /// for the wand on the dashboard's and the Live Activity's mark; nil otherwise, and always on a pump with its
+    /// own screen.
+    public var controlIQAutomated: ControlIQActivity? {
+        guard let running = controlIQRunning else { return nil }
         if controlIQShortcutStarted?.activity == running { return running }
         let byFocus = ControlIQSwitch.allCases.contains {
             $0.activity == running && controlIQFocusPlanner.startedByFocus($0)

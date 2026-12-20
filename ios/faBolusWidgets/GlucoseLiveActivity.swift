@@ -218,14 +218,22 @@ struct LAView {
         }
     }
 
-    /// A Focus's or a Shortcut's Exercise or Sleep, while the pump's report still shows it.
-    var automation: ControlIQActivity? { snapshot.controlIQAutomatedIfFresh(asOf: now) }
+    /// A running Exercise or Sleep, while the pump's report still shows it.
+    var runningActivity: ControlIQActivity? { snapshot.controlIQActivityIfFresh(asOf: now) }
 
-    /// The glucose's age, with the automation mark after it while there is one.
+    /// Whether a Focus or a Shortcut started `runningActivity`, for the mark's wand.
+    var activityAutomated: Bool {
+        runningActivity != nil && snapshot.controlIQAutomatedIfFresh(asOf: now) == runningActivity
+    }
+
+    /// The glucose's age, with the activity mark after it while there is one, its wand for a Focus's or a
+    /// Shortcut's.
     var ageLine: some View {
         HStack(spacing: 6) {
             ageText.font(.caption2).foregroundStyle(stale ? .orange : .secondary)
-            if let automation { ControlIQAutomationMark(activity: automation).font(.caption2) }
+            if let runningActivity {
+                ControlIQAutomationMark(activity: runningActivity, automated: activityAutomated).font(.caption2)
+            }
         }
     }
 

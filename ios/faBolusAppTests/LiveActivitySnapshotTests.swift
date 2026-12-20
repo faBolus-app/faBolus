@@ -255,21 +255,24 @@ import faBolusCore
             height: 60)
     }
 
-    /// Sleep a Focus or a Shortcut started: each style marks it after the glucose's age, and the Dynamic Island's
-    /// expanded view too. Only a pump whose activities are switched from the phone ever sends the mark.
+    /// Sleep a Focus or a Shortcut started: each style marks it after the glucose's age, with the wand, and the
+    /// Dynamic Island's expanded view too. Sleep the pump's schedule started gets the plain mark. Only a pump whose
+    /// activities are switched from the phone ever sends the mark.
     @Test func automation() {
-        func automated(_ style: LiveActivityLayout.Style) -> LiveActivityContent {
+        func automated(_ style: LiveActivityLayout.Style, byFaBolus: Bool = true) -> LiveActivityContent {
             var content = Self.content(.idle(.none))
             content.layout.style = style
             content.snapshot.controlIQ = Observed(
                 ControlIQStatus(isEnabled: true, activity: .sleep), measuredAt: Self.now.addingTimeInterval(-60),
                 receivedAt: Self.now)
-            content.snapshot.controlIQAutomated = .sleep
+            content.snapshot.controlIQActivityMarked = true
+            content.snapshot.controlIQAutomated = byFaBolus ? .sleep : nil
             return content
         }
         check("full-bleed", LockScreenView(view: Self.view(automated(.fullBleed))))
         check("classic", LockScreenView(view: Self.view(automated(.classic))))
         check("slim", LockScreenView(view: Self.view(automated(.slim))), height: 80)
+        check("full-bleed-plain", LockScreenView(view: Self.view(automated(.fullBleed, byFaBolus: false))))
     }
 
     /// A bolus going from any surface (here one started on the pump, so the card has no bolus screen): each

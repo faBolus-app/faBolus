@@ -43,12 +43,14 @@ struct ScreenlessPumpCard: View {
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 14))
     }
 
-    /// Control-IQ, with the mark for an Exercise or Sleep a Focus or a Shortcut started.
+    /// Control-IQ, with the mark for a running Exercise or Sleep, its wand for one a Focus or a Shortcut started.
     private var controlIQRow: some View {
         HStack {
             Label("Control-IQ", systemImage: "circle.hexagongrid").foregroundStyle(.secondary)
             Spacer()
-            if let automated = model?.controlIQAutomated { ControlIQAutomationMark(activity: automated) }
+            if let running = model?.controlIQRunning {
+                ControlIQAutomationMark(activity: running, automated: model?.controlIQAutomated == running)
+            }
             Text(display.controlIQText.text).fontWeight(.medium).multilineTextAlignment(.trailing)
         }
         .font(.subheadline).padding(.horizontal, 14).padding(.vertical, 10)

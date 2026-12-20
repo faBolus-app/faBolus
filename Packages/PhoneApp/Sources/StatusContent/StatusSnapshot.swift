@@ -54,6 +54,9 @@ public struct StatusSnapshot: Codable, Sendable, Hashable {
     /// The Exercise or Sleep a Focus or a Shortcut started through faBolus, when the app published this; `nil`
     /// otherwise, always on a pump with its own screen. Drawn only while `controlIQ` still reports it.
     public var controlIQAutomated: ControlIQActivity?
+    /// The pump's activities are switched from the phone, so a running Exercise or Sleep is marked whoever started
+    /// it; `nil` from a snapshot written before it was sent, or from a pump with its own screen.
+    public var controlIQActivityMarked: Bool?
 
     public init(
         glucose: Observed<PumpGlucose>? = nil, glucoseSourceName: String? = nil,
@@ -65,7 +68,7 @@ public struct StatusSnapshot: Codable, Sendable, Hashable {
         publishedAt: Date, recent: [Point] = [],
         freshness: FreshnessThresholds = .standard, unit: GlucoseUnit = .mgdl, showUnitLabel: Bool = false,
         plotFloorMgdl: Int? = nil, plotCeilingMgdl: Int? = nil, plotStyle: GlucosePlotStyle? = nil,
-        details: Details? = nil, controlIQAutomated: ControlIQActivity? = nil
+        details: Details? = nil, controlIQAutomated: ControlIQActivity? = nil, controlIQActivityMarked: Bool? = nil
     ) {
         self.glucose = glucose
         self.glucoseSourceName = glucoseSourceName
@@ -90,6 +93,7 @@ public struct StatusSnapshot: Codable, Sendable, Hashable {
         self.plotStyle = plotStyle
         self.details = details
         self.controlIQAutomated = controlIQAutomated
+        self.controlIQActivityMarked = controlIQActivityMarked
     }
 
     /// The plot range to draw in, made safe; the defaults when the snapshot has none.
@@ -163,6 +167,15 @@ public struct StatusSnapshot: Codable, Sendable, Hashable {
     /// that bring it (`settingsStatusStaleAfter`).
     public func controlIQIfFresh(asOf now: Date) -> ControlIQStatus? {
         controlIQ?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
+    }
+
+    /// The Exercise or Sleep Control-IQ's report at `now` shows running, whoever started it, on a pump whose
+    /// activities are marked: a report gone stale draws no mark.
+    public func controlIQActivityIfFresh(asOf now: Date) -> ControlIQActivity? {
+        guard controlIQActivityMarked == true || controlIQAutomated != nil,
+            let running = controlIQIfFresh(asOf: now)?.activity, running != .normal
+        else { return nil }
+        return running
     }
 
     /// The activity a Focus or a Shortcut started, while Control-IQ's report at `now` is current and still shows

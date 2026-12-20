@@ -1,6 +1,7 @@
 import Alerts
 import Foundation
 import PumpScript
+import StatusContent
 import TandemMessages
 import Testing
 import faBolusCore
@@ -252,41 +253,63 @@ import faBolusCore
         await model.shutdown()
     }
 
-    /// A cancelled run (the user stopped the shortcut, or iOS ended it) sends nothing.
+    /// A cancelled run (the user stopped the shortcut, or iOS ended it) sends nothing, and posts a notice: the two
+    /// can't be told apart from inside the run, and one iOS ended went unseen.
     @Test func aCancelledRunSendsNothing() async {
         let (phone, model) = await connected(.mobi())
         let task = Task { await model.runControlIQShortcut(.sleep, on: true, sleep: Self.briefly) }
         task.cancel()
         let result = await phone.value(of: task)
         #expect(result?.succeeded == false)
+        #expect(result?.message == "Nothing was sent: the run was stopped before it could send.")
+        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Sleep not started" })
+        #expect(await phone.until(model) { logged("Control-IQ Sleep not started", model) })
         await phone.run(model, for: 30)
         #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
         await model.shutdown()
     }
 
-    /// What a Shortcut started carries the automation mark on the dashboard and in the snapshot the Live Activity
-    /// draws, until the pump reports it ended.
+    /// What a Shortcut started carries the activity mark with its wand on the dashboard and in the snapshot the
+    /// Live Activity draws, until the pump reports it ended.
     @Test func whatAShortcutStartedIsMarked() async {
         let (phone, model) = await connected(.mobi())
-        #expect(model.controlIQAutomated == nil)
+        #expect(model.controlIQRunning == nil && model.controlIQAutomated == nil)
         _ = await run(.exercise, on: true, phone, model)
         #expect(await phone.until(model) { model.controlIQAutomated == .exercise })
+        #expect(model.controlIQRunning == .exercise)
         #expect(model.statusSnapshot.controlIQAutomated == .exercise)
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: model.now) == .exercise)
         // Ended on the pump (by hand, say): the next report takes the mark away.
         phone.mock.pump.controlIQUserMode = 0
         await phone.run(model, for: 11 * 60, step: 30)
-        #expect(model.controlIQAutomated == nil)
+        #expect(model.controlIQRunning == nil && model.controlIQAutomated == nil)
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: model.now) == nil)
         #expect(model.controlIQShortcutStarted == nil)
         await model.shutdown()
     }
 
-    /// One started by hand carries no mark.
-    @Test func aTappedStartIsntMarked() async {
+    /// One started by hand carries the plain mark, with no wand.
+    @Test func aTappedStartIsMarkedWithoutTheWand() async {
         let (phone, model) = await connected(.mobi())
         var result = ControlIQActivityResult(succeeded: false, message: "")
         await phone.driving(model) { result = await model.setControlIQActivity(.sleep, on: true) }
         #expect(result.succeeded)
+        #expect(await phone.until(model) { model.controlIQRunning == .sleep })
         #expect(model.controlIQAutomated == nil)
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: model.now) == .sleep)
+        #expect(model.statusSnapshot.controlIQAutomatedIfFresh(asOf: model.now) == nil)
+        await model.shutdown()
+    }
+
+    /// One the pump reports that faBolus didn't start (a sleep schedule's, say) is marked too, until its read is
+    /// stale: a stale read is never shown as current.
+    @Test func anActivityFaBolusDidntStartIsMarkedWhileItsReadIsFresh() async {
+        let (phone, model) = await connected(.mobi()) { $0.controlIQUserMode = 1 }
+        #expect(await phone.until(model) { model.controlIQRunning == .sleep })
+        #expect(model.controlIQAutomated == nil)
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: model.now) == .sleep)
+        let stale = model.now.addingTimeInterval(model.freshness.settingsStatusStaleAfter + 60)
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: stale) == nil)
         await model.shutdown()
     }
 
@@ -298,6 +321,7 @@ import faBolusCore
         #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
         #expect(await notices(phone).isEmpty)
         #expect(model.controlIQAutomated == nil && model.statusSnapshot.controlIQAutomated == nil)
+        #expect(model.controlIQRunning == nil && model.statusSnapshot.controlIQActivityMarked == nil)
         await model.shutdown()
     }
 }

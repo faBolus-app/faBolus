@@ -70,6 +70,7 @@ extension AppModel {
     ///
     /// A run that is cancelled (the user stops the shortcut, or iOS ends it at its time limit) sends nothing from
     /// then on: Shortcuts has already said it failed, so a change reaching the pump afterwards would be unseen.
+    /// Either posts the notice: both reach the run as the same task cancellation, and a run iOS ended went unseen.
     /// `sleep` waits between looks at the pump; tests pass one that moves their clock.
     public func runControlIQShortcut(
         _ activity: ControlIQSwitch, on: Bool,
