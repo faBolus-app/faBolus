@@ -10,6 +10,8 @@ experimental and demonstration use.
 
 ### Added
 
+- Control-IQ Exercise and Sleep, and the two sleep schedules, on a Mobi's Actions tab as Tandem's Mobi app offers them
+  (built against the simulated Mobi): held while a bolus runs and until a read settles the last write.
 - On a Mobi, an Actions tab with a temporary basal rate (start and end, the percent kept between Tandem's Mobi app's
   floor of 0.1 U/hr and the basal limit), with stopping and resuming insulin and the cartridge moved there from
   Settings → Pump (built against the simulated Mobi). Each write holds the next until a read shows what the pump did,
