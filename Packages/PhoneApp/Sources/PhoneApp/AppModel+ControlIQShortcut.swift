@@ -7,6 +7,11 @@ extension AppModel {
     /// How long a run may wait for the pump: a run that launched faBolus, or one while the link is coming back.
     public static let controlIQShortcutWait: TimeInterval = 20
 
+    /// How long after a run begins its write may still go: past this it is not sent, whatever held it (the wait,
+    /// the pump's clock read, the session's queue). An ask sent late, after a workout ended say, would be wrong.
+    /// The write itself then waits at most `PumpSession`'s management-write limit for its turn.
+    public static let controlIQShortcutSendBy: TimeInterval = 60
+
     /// A Shortcuts action should wait a little before judging: faBolus has just started and the pump's first reads
     /// may still be coming, or the link is on its way back. A pump out of reach is not waited for: the action
     /// gives up at once and says so. A run waits no longer than `controlIQShortcutWait`.
@@ -50,7 +55,8 @@ extension AppModel {
         if cancelled {
             outcome = .notSent(.cancelled)
         } else if let why = ControlIQShortcut.notSent(
-            enabled: settings.controlIQFollowsFocus, connected: pump.link == .connected, closed: controlIQActivitiesClosed, allowed: allowed)
+            enabled: settings.controlIQFollowsFocus, connected: pump.link == .connected,
+            closed: controlIQActivitiesClosed, allowed: allowed)
         {
             outcome = .notSent(why)
         } else if ControlIQShortcut.already(
@@ -59,13 +65,24 @@ extension AppModel {
             reported: pump.controlIQ?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)?.activity)
         {
             outcome = .already
+        } else if now.timeIntervalSince(startedAt) > Self.controlIQShortcutSendBy {
+            outcome = .notSent(.late)
         } else {
-            // Asked again just before the write goes, after the pump's clock is read: a run cancelled meanwhile
-            // sends nothing.
-            let change = await sendControlIQActivity(activity, on: on, stillWanted: { !Task.isCancelled })
-            outcome =
-                change.outcome == .notSent && Task.isCancelled
-                ? .notSent(.cancelled) : ControlIQShortcut.outcome(activity, on: on, change: change)
+            // Asked again just before the write goes, after the pump's clock is read: a run cancelled or too old
+            // by then sends nothing.
+            let sendBy = startedAt.addingTimeInterval(Self.controlIQShortcutSendBy)
+            let stillWanted: @Sendable () async -> Bool = { @MainActor [weak self] in
+                guard let self, !Task.isCancelled else { return false }
+                return self.now <= sendBy
+            }
+            let change = await sendControlIQActivity(activity, on: on, stillWanted: stillWanted)
+            if change.outcome == .notSent, Task.isCancelled {
+                outcome = .notSent(.cancelled)
+            } else if change.outcome == .notSent, now > sendBy {
+                outcome = .notSent(.late)
+            } else {
+                outcome = ControlIQShortcut.outcome(activity, on: on, change: change)
+            }
         }
         tellControlIQActivity(
             identifier: "controlIQFocus-\(activity.rawValue)",

@@ -31,6 +31,8 @@ public enum ControlIQShortcut {
         case notAllowed
         /// The run was cancelled before anything went: the user stopped it, or iOS ended it.
         case cancelled
+        /// The run waited so long for the pump that its write would have gone late.
+        case late
     }
 
     /// How a run ended.
@@ -131,6 +133,7 @@ public enum ControlIQShortcutCopy {
         case .closed(.malfunction): return "the pump reports a malfunction"
         case .notAllowed: return "faBolus is read-only on this phone"
         case .cancelled: return "the run was stopped before it could send"
+        case .late: return "the pump wasn't ready within a minute of the run, and a later change could come too late"
         }
     }
 }

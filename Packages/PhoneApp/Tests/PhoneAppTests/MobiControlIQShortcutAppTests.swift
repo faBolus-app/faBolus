@@ -187,6 +187,25 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// A run whose wait outlasts its minute sends nothing, though the pump is back by then.
+    @Test func aRunTooOldByThenSendsNothing() async {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.transport.pumpWalksAway()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        var result = ControlIQActivityResult(succeeded: false, message: "")
+        await phone.driving(model) {
+            result = await model.runControlIQShortcut(.exercise, on: true) { _ in
+                phone.mock.transport.pumpComesBack()
+                await phone.run(model, for: AppModel.controlIQShortcutSendBy + 10)
+            }
+        }
+        #expect(!result.succeeded)
+        #expect(result.message.hasPrefix("Nothing was sent: the pump wasn't ready within a minute"))
+        await phone.run(model, for: 30)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
     /// A cancelled run (the user stopped the shortcut, or iOS ended it) sends nothing.
     @Test func aCancelledRunSendsNothing() async {
         let (phone, model) = await connected(.mobi())
