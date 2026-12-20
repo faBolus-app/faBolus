@@ -123,7 +123,8 @@ import faBolusCore
     }
 
     /// The pump refuses the dismissal, or never answers it: the alarm stays acknowledged in the app (closed, not
-    /// repeating) and stays in the pump's alerts, to clear from the Alerts tab.
+    /// repeating) and stays in the pump's alerts, its row saying the pump hasn't cleared it as after the Alerts
+    /// tab's own Dismiss, until the pump no longer reports it.
     @Test(arguments: [(ScriptedPump.Answer.cargo([1]), DismissOutcome.refused), (.silent, .unconfirmed)])
     func theAcknowledgementStays(_ answer: ScriptedPump.Answer, _ expected: DismissOutcome) async throws {
         let (phone, model) = await connected(.mobi())
@@ -141,6 +142,38 @@ import faBolusCore
         #expect(model.pump.alerts?.value.contains { $0.kind == .alarm && $0.id == 3 } == true)
         let active = await model.alerts.snapshot.active.first { $0.identifier == alarm.identifier }
         #expect(active != nil && active?.repeatsUntilAcknowledged == false)
+        let row = try #require(model.pump.alerts?.value.first { $0.kind == .alarm && $0.id == 3 })
+        let said = expected == .refused ? model.pumpWording.clearRefused : model.pumpWording.clearUnanswered
+        #expect(model.alertClearMessage(row) == said)
+
+        // Gone from the pump, the row's message goes with it: raised again, the alarm starts with nothing said.
+        phone.mock.pump.alarmBitmap = 0
+        #expect(await phone.until(model) { model.alertClearMessage(row) == nil })
+        phone.mock.pump.alarmBitmap = 1 << 3
+        #expect(await phone.until(model) { model.pump.alerts?.value.contains { $0.kind == .alarm } == true })
+        #expect(model.alertClearMessage(row) == nil)
+    }
+
+    /// The message an unaccepted Acknowledge leaves on the alarm's row goes the way the Alerts tab's own goes: a
+    /// Dismiss from the tab the pump takes leaves nothing said.
+    @Test func theAlertsTabsDismissReplacesTheAcknowledgementsMessage() async throws {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.pump.alarmBitmap = 1 << 3
+        #expect(await phone.until(model) { model.alarmScreen != nil })
+        let alarm = try #require(model.alarmScreen)
+        phone.mock.pump.dismissLeavesAlert = true
+        phone.mock.pump.answers[MessageKey(DismissNotificationRequest.self)] = .cargo([1])
+        await phone.driving(model) { _ = await model.acknowledgeAlarmScreen(alarm) }
+        let row = try #require(model.pump.alerts?.value.first { $0.kind == .alarm && $0.id == 3 })
+        #expect(model.alertClearMessage(row) == model.pumpWording.clearRefused)
+
+        phone.mock.pump.dismissLeavesAlert = false
+        phone.mock.pump.answers[MessageKey(DismissNotificationRequest.self)] = nil
+        var outcome: DismissOutcome?
+        await phone.driving(model) { outcome = await model.dismiss(row) }
+        #expect(outcome == .cleared)
+        #expect(model.alertClearMessage(row) == nil)
+        #expect(phone.mock.pump.arrivals(of: DismissNotificationRequest.self).count == 2)
     }
 
     /// A malfunction's own message comes first: the alarm beside it waits until that closes.

@@ -247,7 +247,32 @@ extension AppModel {
         {
             await alerts.acknowledge(identifier)
         }
-        return await session.dismiss(alert)
+        return await sendClear(alert)
+    }
+
+    /// Sends the pump the clear of `alert` and keeps how it went for the alert's row, which says nothing while
+    /// the clear is under way.
+    func sendClear(_ alert: PumpAlert) async -> DismissOutcome {
+        let identifier = AlertEngine.pumpAlertIdentifier(alert)
+        alertClearOutcomes[identifier] = nil
+        let outcome = await session.dismiss(alert)
+        alertClearOutcomes[identifier] = outcome
+        return outcome
+    }
+
+    /// What `alert`'s row says after the phone's last clear of it, when that didn't clear it.
+    public func alertClearMessage(_ alert: PumpAlert) -> String? {
+        alertClearOutcomes[AlertEngine.pumpAlertIdentifier(alert)].flatMap {
+            AlertClearOffer.message(after: $0, wording: pumpWording)
+        }
+    }
+
+    /// An alert the pump no longer reports takes its clear's result with it, so one raised again on the same bit
+    /// starts with nothing said.
+    func forgetGoneAlertClearOutcomes() {
+        guard !alertClearOutcomes.isEmpty else { return }
+        let showing = Set((pump.alerts?.value ?? []).map(AlertEngine.pumpAlertIdentifier))
+        alertClearOutcomes = alertClearOutcomes.filter { showing.contains($0.key) }
     }
 
     /// How long a notification's Clear waits for the pump: a background launch has about 30 s.
@@ -525,6 +550,7 @@ extension AppModel {
         pairing = nil
         forgetControlIQFocusPump()
         malfunctionAcknowledgements = [:]
+        alertClearOutcomes = [:]
         dexcomUnconfirmedAt = nil
         closedMalfunctionScreens = []
         findMyPumpResult = nil

@@ -153,6 +153,9 @@ public final class AppModel {
     var closedMalfunctionScreens: Set<String> = []
     /// How each malfunction's acknowledgement to the pump last went, by its alert identifier.
     public internal(set) var malfunctionAcknowledgements: [String: DismissOutcome] = [:]
+    /// How the phone's last clear of each pump alert went (the Alerts tab's Clear or Dismiss, the full-screen
+    /// alarm's Acknowledge), by its alert identifier, for its Alerts row (`alertClearMessage`).
+    public internal(set) var alertClearOutcomes: [String: DismissOutcome] = [:]
     /// The pump took a Find My Pump less than 10 s ago: the button is locked, as in Tandem's Mobi app.
     public internal(set) var findMyPumpLocked = false
     /// A Find My Pump press is waiting for the pump's answer.
@@ -419,7 +422,10 @@ public final class AppModel {
             // stamps a phone clock change moves, and a kept one could read as unsettled again after one.
             if tempBasalWrite?.answered == true, tempBasalWriteSettled { tempBasalWrite = nil }
             if controlIQWrite?.answered == true, controlIQWriteSettled { controlIQWrite = nil }
-            if changed.contains(.alerts) { forgetGoneMalfunctionAcknowledgements() }
+            if changed.contains(.alerts) {
+                forgetGoneMalfunctionAcknowledgements()
+                forgetGoneAlertClearOutcomes()
+            }
             if changed.contains(.cgmHardwareInfo) { await applyTransmitterID() }
             if changed.contains(.insulinOnBoard), let iob = state.insulinOnBoard, iob != previousIOB {
                 iobHistory.append(IOBSample(date: iob.measuredAt, iob: iob.value))

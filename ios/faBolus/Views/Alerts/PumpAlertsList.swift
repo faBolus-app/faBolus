@@ -10,7 +10,6 @@ import faBolusDesign
 struct PumpAlertsList: View {
     @Bindable var model: AppModel
     @State private var clearing: Set<String> = []
-    @State private var messages: [String: String] = [:]
     @State private var confirming: PumpAlert?
 
     private var alerts: [PumpAlert] { model.display.alerts?.value ?? [] }
@@ -72,7 +71,10 @@ struct PumpAlertsList: View {
                         Text(model.pumpWording.clearOnPump).font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                if let message = messages[alert.key] { Text(message).font(.caption).foregroundStyle(.orange) }
+                // Kept by the model, so a full-screen alarm's Acknowledge the pump didn't take says so here too.
+                if let message = model.alertClearMessage(alert) {
+                    Text(message).font(.caption).foregroundStyle(.orange)
+                }
                 if alert.isMalfunction, let outcome = model.malfunctionAcknowledgement(alert) {
                     Text(PumpMalfunctionCopy.acknowledgement(outcome)).font(.caption).foregroundStyle(
                         outcome == .cleared ? Color.secondary : Color.orange)
@@ -103,10 +105,8 @@ struct PumpAlertsList: View {
 
     private func clear(_ alert: PumpAlert) {
         clearing.insert(alert.key)
-        messages[alert.key] = nil
         Task {
-            let outcome = await model.dismiss(alert)
-            messages[alert.key] = AlertClearOffer.message(after: outcome, wording: model.pumpWording)
+            _ = await model.dismiss(alert)
             clearing.remove(alert.key)
         }
     }
