@@ -1143,8 +1143,8 @@ more.
 ## 74. Exercise and Sleep following an iPhone Focus on a Mobi
 
 - **The guess:** the writes are section 73's SetModes, sent with no tap: the faBolus Focus filter's "Control-IQ Sleep"
-  or "Control-IQ Exercise" switch asks for one while its Focus is on, and only once the user has turned on Follow a
-  Focus in faBolus's Actions (off by default; turning it off forgets what waits and leaves whatever runs). Tandem's
+  or "Control-IQ Exercise" switch asks for one while its Focus is on, and only once the user has turned on Focus and
+  Shortcuts in faBolus's Actions (off by default; turning it off forgets what waits and leaves whatever runs). Tandem's
   Mobi app has nothing like it, so no record shows a Mobi taking SetModes this way, and none shows how the pump treats
   a Focus-started activity beside its own sleep schedule. faBolus sends only what the Actions switch would send, after
   the same checks (connected, Control-IQ on, a CGM session active, no malfunction, the phone not read-only).
@@ -1182,7 +1182,7 @@ more.
   PhoneApp; `NightFocusFilter` in the app target; `PumpSession.logFocusActivity`; the alerts' `controlIQFocus` notice.
 - **Risk:** a Sleep or Exercise the user didn't expect, from a Focus they set up: every start and stop is a logbook
   entry, anything that didn't go as asked is a notice too (on by default, and it can be turned off), the Actions tab
-  says what faBolus started or waits to send, and the user can stop it there or turn off Follow a Focus or the
+  says what faBolus started or waits to send, and the user can stop it there or turn off Focus and Shortcuts or the
   filter's switch. A stop that can't be sent leaves the activity running until the user stops it.
 - **Verify:** Mobi bench: a Focus starting Sleep and ending it; a Focus starting Sleep while a sleep schedule runs and
   past the schedule's end; a Focus ending inside a scheduled night, with ControlIQInfo read over the next minutes and again past the
@@ -1191,6 +1191,40 @@ more.
   Focus ending while the pump is out of range, then the pump coming back; Exercise from one Focus, then Sleep from
   another; a Sleep Focus while Exercise started by hand runs. iPhone: what `SetFocusFilterIntent.current` returns with
   no Focus on, and in a Bluetooth relaunch with no view.
+
+## 75. Exercise and Sleep from a Shortcut on a Mobi
+
+- **The guess:** the writes are section 73's SetModes, sent by a Shortcuts action (Start or Stop Control-IQ
+  Activity) with no tap: from Siri, or an iOS personal automation such as an Apple Watch workout starting and
+  ending. Tandem's Mobi app has nothing like it, so no record shows a Mobi taking SetModes this way. faBolus sends
+  only what the Actions switch would send, after the same checks (connected, Control-IQ on, a CGM session active,
+  no malfunction, the phone not read-only), once, and keeps nothing to send later.
+- **Already on:** a run reads Control-IQ just before it would write, and an activity that read shows as asked gets
+  no write, so whether a Mobi takes "Sleep on" while Sleep runs, or "Sleep off" while it doesn't, never comes up
+  from a Shortcut. With no answer to that read nothing is sent. The Actions switch can't send either.
+- **A locked iPhone:** the actions run while the iPhone is locked (`.alwaysAllowed`), so a workout automation in a
+  pocket isn't held for an unlock and run late. That iOS then runs a personal automation's faBolus action at once in
+  the background, with faBolus's files and its Bluetooth link usable before the first unlock after a restart or
+  only after it, isn't checked. Neither action has a Siri phrase.
+- **A Focus, a schedule and a Shortcut together:** a Shortcut's start is the user's own, as a tap is: a Focus
+  ending later doesn't stop it. A Shortcut's stop ends what a Focus started, and the Focus doesn't start it again:
+  a write that may have reached the pump drops what the Focus still meant to do with that activity, retries
+  included, until the Focus's next edge.
+  Whichever acts last is what the pump runs, and each is in the logbook; a failure's notice shares one identifier
+  per activity with a Focus's, so the notice showing is the last failure. A Shortcut run while a Focus's write is out goes through the session's queue
+  behind it; the order the pump applies them in isn't checked.
+- **Waiting for the pump:** a run that launched faBolus waits up to 20 seconds for the pump's first reads, and one
+  while the link is reconnecting waits as long; a pump out of reach is not waited for. Whether 20 seconds is long
+  enough for a background launch to connect to a Mobi isn't measured, nor how long iOS lets a background action run.
+- **Where:** `ControlIQShortcut.swift` in faBolusCore; `AppModel+ControlIQShortcut.swift` in PhoneApp;
+  `ControlIQShortcutIntents.swift` and `ShortcutsGuideView` in the app target; the alerts' `controlIQFocus` notice
+  and `PumpSession.logFocusActivity`, shared with section 74.
+- **Risk:** a Sleep or Exercise started by an automation the user made: every run is a logbook entry and a spoken
+  answer, a failed one a notice too, and the user can stop it in the Actions tab. An automation that doesn't run
+  leaves the activity as it was, and the logbook entry is missing rather than wrong.
+- **Verify:** Mobi bench: Start and Stop from the Shortcuts app; an Apple Watch workout automation with the iPhone
+  unlocked and locked, the locked one running as the workout starts rather than at the next unlock; a Shortcut start while a Focus has Sleep on, and the Focus ending after; a run that launches
+  faBolus from not running.
 
 ## 78. A history page read while a bolus is followed, before the pump has answered one
 

@@ -268,6 +268,37 @@ import faBolusCore
                 Self.now.addingTimeInterval(-12 * 60 + 11 * 60)))
     }
 
+    /// The automation mark shows only while Control-IQ's report is current and still shows that activity.
+    @Test func theAutomationMarkNeedsACurrentReportOfIt() {
+        var snapshot = Self.snapshot()
+        snapshot.controlIQAutomated = .sleep
+        snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .sleep), age: 60)
+        #expect(snapshot.controlIQAutomatedIfFresh(asOf: Self.now) == .sleep)
+        snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .normal), age: 60)
+        #expect(snapshot.controlIQAutomatedIfFresh(asOf: Self.now) == nil)
+        snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .sleep), age: 3600)
+        #expect(snapshot.controlIQAutomatedIfFresh(asOf: Self.now) == nil)
+    }
+
+    /// The plain activity mark shows for any running Exercise or Sleep, on any pump and whoever started it, while
+    /// Control-IQ's report is current: a stale report, or one showing neither, draws none.
+    @Test func theActivityMarkNeedsACurrentReportOfARunningActivity() {
+        var snapshot = Self.snapshot()
+        #expect(snapshot.controlIQActivityIfFresh(asOf: Self.now) == nil)
+        snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .exercise), age: 60)
+        #expect(snapshot.controlIQActivityIfFresh(asOf: Self.now) == .exercise)
+        #expect(snapshot.controlIQAutomatedIfFresh(asOf: Self.now) == nil)
+        snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .normal), age: 60)
+        #expect(snapshot.controlIQActivityIfFresh(asOf: Self.now) == nil)
+        snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .exercise), age: 3600)
+        #expect(snapshot.controlIQActivityIfFresh(asOf: Self.now) == nil)
+        // One faBolus started gets the wand as well, while its report is current.
+        snapshot.controlIQAutomated = .sleep
+        snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .sleep), age: 60)
+        #expect(snapshot.controlIQActivityIfFresh(asOf: Self.now) == .sleep)
+        #expect(snapshot.controlIQAutomatedIfFresh(asOf: Self.now) == .sleep)
+    }
+
     // MARK: Last bolus
 
     @Test func theLastBolusIsGivenWhateverItsAgeWithItsTime() {

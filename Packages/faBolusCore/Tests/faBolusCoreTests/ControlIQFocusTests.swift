@@ -135,6 +135,32 @@ import Testing
         #expect(off.send == P.Send(.sleep, on: false))
     }
 
+    /// A Shortcut stops a Sleep whose Focus start went unanswered: the Focus doesn't start it again on the next
+    /// report, nor stop anything when it ends.
+    @Test func aShortcutsStopIsntUndoneByTheFocus() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = answer(&p, .init(.sleep, on: true), .unconfirmed, nil, now: 2)
+        p.userChanged(.sleep, on: false)
+        #expect(p.update(asks: sleepOn, conditions: ready(.normal, readAt: 5), now: at(6)) == P.Step())
+        #expect(p.pending(.sleep) == nil && !p.startedByFocus(.sleep))
+        #expect(p.update(asks: none, conditions: ready(.normal, readAt: 5), now: at(7)).send == nil)
+    }
+
+    /// A Shortcut starts Sleep while the ended Focus's stop is unanswered: the stop isn't sent again, and the
+    /// Sleep is the user's.
+    @Test func aShortcutsStartIsntUndoneByTheFocus() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = answer(&p, .init(.sleep, on: true), .accepted, .sleep, now: 2)
+        let off = p.update(asks: none, conditions: ready(.sleep, readAt: 3), now: at(4))
+        #expect(off.send == P.Send(.sleep, on: false))
+        _ = answer(&p, .init(.sleep, on: false), .unconfirmed, nil, now: 5)
+        p.userChanged(.sleep, on: true)
+        #expect(p.update(asks: none, conditions: ready(.sleep, readAt: 8), now: at(9)) == P.Step())
+        #expect(p.pending(.sleep) == nil && !p.startedByFocus(.sleep))
+    }
+
     /// The pump refused: given up and said so.
     @Test func aRefusalIsGivenUp() {
         var p = P()

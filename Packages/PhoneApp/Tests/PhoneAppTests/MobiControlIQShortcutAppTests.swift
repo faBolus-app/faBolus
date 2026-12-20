@@ -1,0 +1,344 @@
+import Alerts
+import Foundation
+import PumpScript
+import StatusContent
+import TandemMessages
+import Testing
+import faBolusCore
+
+@testable import PhoneApp
+
+/// Exercise and Sleep from a Shortcuts action, through the app: the Actions switch's path and policy, one write or
+/// none, words from the pump's next read, a logbook entry for every run and a notice only for a failed one. A t:slim
+/// gets nothing but the Live Activity's plain mark.
+@MainActor
+@Suite struct MobiControlIQShortcutAppTests {
+    func connected(
+        _ profile: ScriptedPump.Profile, automation: Bool = true, configure: (ScriptedPump) -> Void = { _ in }
+    ) async -> (Phone, AppModel) {
+        let phone = Phone(profile: profile)
+        phone.mock.pump.controlIQEnabled = true
+        configure(phone.mock.pump)
+        let model = await phone.launch()
+        model.settings.controlIQFollowsFocus = automation
+        _ = await phone.until(model) { model.pump.link == .connected }
+        await phone.run(model, for: 25)
+        _ = await phone.until(model) { model.pump.controlIQ != nil && model.pump.cgmSessionActive != nil }
+        return (phone, model)
+    }
+
+    func notices(_ phone: Phone) async -> [String] {
+        await phone.notifications.added.filter { $0.category == .controlIQFocus }.map(\.title)
+    }
+
+    func logged(_ title: String, _ model: AppModel) -> Bool {
+        model.logbook.contains { $0.title == title && $0.detail.hasPrefix("From a Shortcut") }
+    }
+
+    func run(_ activity: ControlIQSwitch, on: Bool, _ phone: Phone, _ model: AppModel) async
+        -> ControlIQActivityResult
+    {
+        var result = ControlIQActivityResult(succeeded: false, message: "")
+        await phone.driving(model) { result = await model.runControlIQShortcut(activity, on: on) }
+        return result
+    }
+
+    /// A run that launches faBolus starts before the launch has loaded the pairing: it waits for the pump's first
+    /// reads, then sends, rather than giving up at once as if no pump were paired.
+    @Test func aRunThatLaunchesFaBolusWaitsForThePump() async {
+        let (phone, first) = await connected(.mobi())
+        await first.shutdown()
+        @MainActor final class Box { var result: ControlIQActivityResult? }
+        let box = Box()
+        let model = await phone.launch(whileLaunching: { model in
+            Task { @MainActor in
+                // The run only lets the app take in the pump's events between looks; the loop below alone moves
+                // the clock, so the run's 20 s wait is measured as the app would measure it.
+                box.result = await model.runControlIQShortcut(.exercise, on: true) { _ in await phone.settle(model) }
+            }
+        })
+        for _ in 0..<60 where box.result == nil { await phone.run(model, for: 0.5) }
+        #expect(box.result == ControlIQActivityResult(succeeded: true, message: "Exercise started."))
+        #expect(phone.mock.pump.modesSet == [3])
+        await model.shutdown()
+    }
+
+    @Test func exerciseStartsAndStops() async {
+        let (phone, model) = await connected(.mobi())
+        #expect(!model.controlIQShortcutWaits)
+        var result = await run(.exercise, on: true, phone, model)
+        #expect(result == ControlIQActivityResult(succeeded: true, message: "Exercise started."))
+        #expect(phone.mock.pump.modesSet == [3])
+        #expect(await phone.until(model) { logged("Control-IQ Exercise on", model) })
+
+        result = await run(.exercise, on: false, phone, model)
+        #expect(result == ControlIQActivityResult(succeeded: true, message: "Exercise stopped."))
+        #expect(phone.mock.pump.modesSet == [3, 4])
+        #expect(await phone.until(model) { logged("Control-IQ Exercise off", model) })
+        // What went as asked posts no notice: the logbook and the spoken answer say it.
+        #expect(await notices(phone).isEmpty)
+        await model.shutdown()
+    }
+
+    /// Sleep already on, by the pump's report: nothing is sent, and the run says so in the logbook, with no notice.
+    @Test func anActivityAlreadyOnIsNotSentAgain() async {
+        let (phone, model) = await connected(.mobi()) { $0.controlIQUserMode = 1 }
+        _ = await phone.until(model) { model.controlIQSwitchIsOn(.sleep) }
+        let result = await run(.sleep, on: true, phone, model)
+        #expect(result.succeeded)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        #expect(await phone.until(model) { logged("Control-IQ Sleep already on", model) })
+        #expect(await notices(phone).isEmpty)
+        await model.shutdown()
+    }
+
+    /// A sleep schedule started Sleep after the last timed read: the run reads Control-IQ first, so its stop goes.
+    @Test func aStopReadsThePumpFirst() async {
+        let (phone, model) = await connected(.mobi())
+        _ = await phone.until(model) { model.pump.controlIQ?.value.activity == .normal }
+        phone.mock.pump.controlIQUserMode = 1
+        let result = await run(.sleep, on: false, phone, model)
+        #expect(result.succeeded)
+        #expect(phone.mock.pump.modesSet == [2])
+        await model.shutdown()
+    }
+
+    /// And one that ended Sleep since: the stop finds nothing to do and sends nothing.
+    @Test func aStopOfWhatEndedSendsNothing() async {
+        let (phone, model) = await connected(.mobi()) { $0.controlIQUserMode = 1 }
+        _ = await phone.until(model) { model.controlIQSwitchIsOn(.sleep) }
+        phone.mock.pump.controlIQUserMode = 0
+        let result = await run(.sleep, on: false, phone, model)
+        #expect(result.succeeded)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
+    /// Off until the user turns on Focus and Shortcuts in faBolus: nothing is sent, and the run says why at once.
+    @Test func nothingRunsUntilTurnedOnInFaBolus() async {
+        let (phone, model) = await connected(.mobi(), automation: false)
+        #expect(!model.controlIQShortcutWaits)
+        let result = await run(.exercise, on: true, phone, model)
+        let said = "Nothing was sent: Focus and Shortcuts is off in faBolus's Actions tab."
+        #expect(result == ControlIQActivityResult(succeeded: false, message: said))
+        await phone.run(model, for: 10)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
+    /// The phone read-only stops it, as it stops a tap; the notice says why.
+    @Test func readOnlyStopsIt() async {
+        let (phone, model) = await connected(.mobi())
+        model.settings.phoneReadOnly = true
+        await phone.settle(model)
+        let result = await run(.sleep, on: true, phone, model)
+        let said = "Nothing was sent: faBolus is read-only on this phone."
+        #expect(result == ControlIQActivityResult(succeeded: false, message: said))
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Sleep not started" })
+        await model.shutdown()
+    }
+
+    /// With Control-IQ off nothing is sent, and nothing is kept to send later, unlike a Focus.
+    @Test func aClosedSwitchSendsNothingNowOrLater() async {
+        let (phone, model) = await connected(.mobi()) { $0.controlIQEnabled = false }
+        let result = await run(.exercise, on: true, phone, model)
+        #expect(result == ControlIQActivityResult(succeeded: false, message: "Nothing was sent: Control-IQ is off."))
+        phone.mock.pump.controlIQEnabled = true
+        await phone.run(model, for: 60)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
+    @Test func aRefusalIsSaid() async {
+        let (phone, model) = await connected(.mobi()) { $0.setModesStatus = 1 }
+        let result = await run(.sleep, on: true, phone, model)
+        #expect(result == ControlIQActivityResult(succeeded: false, message: "Sleep didn't start."))
+        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Sleep not started" })
+        await model.shutdown()
+    }
+
+    /// A Sleep a Shortcut started is the user's: a Focus ending later leaves it on.
+    @Test func aFocusEndingLeavesAShortcutsSleepAlone() async {
+        let (phone, model) = await connected(.mobi())
+        _ = await run(.sleep, on: true, phone, model)
+        var focus = NightFocus.saved(phone.settings)
+        focus.controlIQSleep = true
+        focus.save(phone.settings)
+        await phone.settle(model)
+        await phone.run(model, for: 5)
+        focus.controlIQSleep = false
+        focus.save(phone.settings)
+        await phone.settle(model)
+        await phone.run(model, for: 10)
+        #expect(phone.mock.pump.modesSet == [1])
+        #expect(model.controlIQSwitchIsOn(.sleep))
+        await model.shutdown()
+    }
+
+    /// A short real pause between the model's looks at the pump; `driving` moves the pump's clock meanwhile.
+    static let briefly: @Sendable (Duration) async throws -> Void = { _ in
+        try await Task.sleep(for: .milliseconds(10))
+    }
+
+    /// A run while the link is on its way back waits for it, then sends once.
+    @Test func aRunWaitsForThePumpComingBack() async {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.transport.pumpWalksAway()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        let start = model.now
+        var cameBack = false
+        var result = ControlIQActivityResult(succeeded: false, message: "")
+        await phone.driving(model) {
+            result = await model.runControlIQShortcut(.exercise, on: true) { duration in
+                if !cameBack, model.now.timeIntervalSince(start) >= 5 {
+                    cameBack = true
+                    phone.mock.transport.pumpComesBack()
+                }
+                try await Self.briefly(duration)
+            }
+        }
+        #expect(result.succeeded)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).count == 1)
+        await model.shutdown()
+    }
+
+    /// A pump that doesn't come back within the wait: nothing is sent then, and nothing later.
+    @Test func aRunGivesUpOnAPumpThatStaysAway() async {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.transport.pumpWalksAway()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        var result = ControlIQActivityResult(succeeded: false, message: "")
+        await phone.driving(model) {
+            result = await model.runControlIQShortcut(.exercise, on: true, sleep: Self.briefly)
+        }
+        let said = "Nothing was sent: faBolus isn't connected to the pump."
+        #expect(result == ControlIQActivityResult(succeeded: false, message: said))
+        phone.mock.transport.pumpComesBack()
+        await phone.run(model, for: 60)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
+    /// A run whose wait outlasts its minute sends nothing, though the pump is back by then.
+    @Test func aRunTooOldByThenSendsNothing() async {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.transport.pumpWalksAway()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        var result = ControlIQActivityResult(succeeded: false, message: "")
+        await phone.driving(model) {
+            result = await model.runControlIQShortcut(.exercise, on: true) { _ in
+                phone.mock.transport.pumpComesBack()
+                await phone.run(model, for: AppModel.controlIQShortcutSendBy + 10)
+            }
+        }
+        #expect(!result.succeeded)
+        #expect(result.message.hasPrefix("Nothing was sent: the pump wasn't ready within a minute"))
+        await phone.run(model, for: 30)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
+    /// Two runs at once: the second waits for the first and its read after, then finds Sleep on and sends nothing.
+    @Test func twoRunsAtOnceSendOnce() async {
+        let (phone, model) = await connected(.mobi())
+        var results: [ControlIQActivityResult] = []
+        await phone.driving(model) {
+            async let first = model.runControlIQShortcut(.sleep, on: true, sleep: Self.briefly)
+            async let second = model.runControlIQShortcut(.sleep, on: true, sleep: Self.briefly)
+            results = await [first, second]
+        }
+        #expect(phone.mock.pump.modesSet == [1])
+        #expect(results.count == 2 && results.allSatisfy(\.succeeded))
+        await model.shutdown()
+    }
+
+    /// A cancelled run (the user stopped the shortcut, or iOS ended it) sends nothing, and posts a notice: the two
+    /// can't be told apart from inside the run, and one iOS ended went unseen.
+    @Test func aCancelledRunSendsNothing() async {
+        let (phone, model) = await connected(.mobi())
+        let task = Task { await model.runControlIQShortcut(.sleep, on: true, sleep: Self.briefly) }
+        task.cancel()
+        let result = await phone.value(of: task)
+        #expect(result?.succeeded == false)
+        #expect(result?.message == "Nothing was sent: the run was stopped before it could send.")
+        #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Sleep not started" })
+        #expect(await phone.until(model) { logged("Control-IQ Sleep not started", model) })
+        await phone.run(model, for: 30)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
+    /// What a Shortcut started carries the activity mark with its wand on the dashboard and in the snapshot the
+    /// Live Activity draws, until the pump reports it ended.
+    @Test func whatAShortcutStartedIsMarked() async {
+        let (phone, model) = await connected(.mobi())
+        #expect(model.controlIQRunning == nil && model.controlIQAutomated == nil)
+        _ = await run(.exercise, on: true, phone, model)
+        #expect(await phone.until(model) { model.controlIQAutomated == .exercise })
+        #expect(model.controlIQRunning == .exercise)
+        #expect(model.statusSnapshot.controlIQAutomated == .exercise)
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: model.now) == .exercise)
+        // Ended on the pump (by hand, say): the next report takes the mark away.
+        phone.mock.pump.controlIQUserMode = 0
+        await phone.run(model, for: 11 * 60, step: 30)
+        #expect(model.controlIQRunning == nil && model.controlIQAutomated == nil)
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: model.now) == nil)
+        #expect(model.controlIQShortcutStarted == nil)
+        await model.shutdown()
+    }
+
+    /// One started by hand carries the plain mark, with no wand.
+    @Test func aTappedStartIsMarkedWithoutTheWand() async {
+        let (phone, model) = await connected(.mobi())
+        var result = ControlIQActivityResult(succeeded: false, message: "")
+        await phone.driving(model) { result = await model.setControlIQActivity(.sleep, on: true) }
+        #expect(result.succeeded)
+        #expect(await phone.until(model) { model.controlIQRunning == .sleep })
+        #expect(model.controlIQAutomated == nil)
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: model.now) == .sleep)
+        #expect(model.statusSnapshot.controlIQAutomatedIfFresh(asOf: model.now) == nil)
+        await model.shutdown()
+    }
+
+    /// One the pump reports that faBolus didn't start (a sleep schedule's, say) is marked too, until its read is
+    /// stale: a stale read is never shown as current.
+    @Test func anActivityFaBolusDidntStartIsMarkedWhileItsReadIsFresh() async {
+        let (phone, model) = await connected(.mobi()) { $0.controlIQUserMode = 1 }
+        #expect(await phone.until(model) { model.controlIQRunning == .sleep })
+        #expect(model.controlIQAutomated == nil)
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: model.now) == .sleep)
+        let stale = model.now.addingTimeInterval(model.freshness.settingsStatusStaleAfter + 60)
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: stale) == nil)
+        await model.shutdown()
+    }
+
+    @Test func aTslimGetsNothing() async {
+        let (phone, model) = await connected(.tslimX2())
+        let result = await run(.sleep, on: true, phone, model)
+        #expect(result == ControlIQActivityResult(succeeded: false, message: ControlIQShortcutCopy.notOffered))
+        await phone.run(model, for: 5)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        #expect(await notices(phone).isEmpty)
+        #expect(model.controlIQAutomated == nil && model.statusSnapshot.controlIQAutomated == nil)
+        #expect(model.controlIQRunning == nil)
+        await model.shutdown()
+    }
+
+    /// A t:slim's Sleep, started on its own screen, gets the plain mark in the snapshot the Live Activity draws while
+    /// its read is fresh; its dashboard has no mark, and nothing gets the wand.
+    @Test func aTslimsSleepIsMarkedOnlyInTheLiveActivity() async {
+        let (phone, model) = await connected(.tslimX2())
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: model.now) == nil)
+        // Started on the pump's own screen: the next 10-minute read brings it.
+        phone.mock.pump.controlIQUserMode = 1
+        await phone.run(model, for: 11 * 60, step: 30)
+        #expect(model.pump.controlIQ?.value.activity == .sleep)
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: model.now) == .sleep)
+        #expect(model.statusSnapshot.controlIQAutomatedIfFresh(asOf: model.now) == nil)
+        #expect(model.controlIQRunning == nil && model.controlIQAutomated == nil)
+        let stale = model.now.addingTimeInterval(model.freshness.settingsStatusStaleAfter + 60)
+        #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: stale) == nil)
+        await model.shutdown()
+    }
+}

@@ -150,8 +150,9 @@ public final class AppSettings {
 
     // MARK: Control-IQ automation
 
-    /// Exercise and Sleep follow a Focus whose faBolus filter asks for one, on a pump whose activities are
-    /// switched from the phone. Off by default: a Focus changes nothing on the pump until the user turns this on.
+    /// Exercise and Sleep follow a Focus whose faBolus filter asks for one, and faBolus's Shortcuts actions may
+    /// start and stop them, on a pump whose activities are switched from the phone. Off by default: neither a Focus
+    /// nor a Shortcut changes anything on the pump until the user turns this on. The key predates Shortcuts.
     public var controlIQFollowsFocus: Bool { didSet { set(controlIQFollowsFocus, .controlIQFollowsFocus) } }
 
     // MARK: First run

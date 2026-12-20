@@ -23,7 +23,7 @@ struct GlucoseLiveActivity: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading, spacing: 6) {
-                        v.ageText.font(.caption2).foregroundStyle(v.stale ? .orange : .secondary)
+                        v.ageLine
                         if v.runningBolus != nil {
                             v.bolusLine
                         } else if let chip = v.chips().first {
@@ -218,6 +218,26 @@ struct LAView {
         }
     }
 
+    /// A running Exercise or Sleep on any pump, a t:slim's too, while the pump's report still shows it.
+    var runningActivity: ControlIQActivity? { snapshot.controlIQActivityIfFresh(asOf: now) }
+
+    /// Whether a Focus or a Shortcut started `runningActivity`, for the mark's wand.
+    var activityAutomated: Bool {
+        runningActivity != nil && snapshot.controlIQAutomatedIfFresh(asOf: now) == runningActivity
+    }
+
+    /// The glucose's age, with the activity mark after it while there is one, its wand for a Focus's or a
+    /// Shortcut's.
+    var ageLine: some View {
+        HStack(spacing: 6) {
+            ageText.font(.caption2).foregroundStyle(stale ? .orange : .secondary)
+            if let runningActivity {
+                ControlIQAutomationMark(activity: runningActivity, automated: activityAutomated, speaksPlain: true)
+                    .font(.caption2)
+            }
+        }
+    }
+
     var ageText: Text {
         guard let at = snapshot.glucose?.measuredAt else { return Text("No reading") }
         guard ticking else { return Text(LiveActivityMetrics.shortAge(at, now: now)) }
@@ -350,7 +370,7 @@ struct LockScreenView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 0) {
                     view.glucose(size: 34).overCurve()
-                    view.ageText.font(.caption2).foregroundStyle(view.stale ? .orange : .secondary).overCurve()
+                    view.ageLine.overCurve()
                     view.bolusLine.overCurve()
                 }
                 Spacer()
@@ -398,7 +418,7 @@ struct LockScreenView: View {
         VStack(spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 view.glucose(size: 28)
-                view.ageText.font(.caption2).foregroundStyle(view.stale ? .orange : .secondary)
+                view.ageLine
                 Spacer()
                 if view.runningBolus != nil {
                     view.bolusLine
@@ -417,7 +437,7 @@ struct LockScreenView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 0) {
                     view.glucose(size: 40)
-                    view.ageText.font(.caption2).foregroundStyle(view.stale ? .orange : .secondary)
+                    view.ageLine
                     view.bolusLine
                 }
                 Spacer()

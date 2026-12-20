@@ -51,6 +51,9 @@ public struct StatusSnapshot: Codable, Sendable, Hashable {
     public var plotStyle: GlucosePlotStyle?
     /// What Siri and Shortcuts read and no widget draws; `nil` from a snapshot written before it was sent.
     public var details: Details?
+    /// The Exercise or Sleep a Focus or a Shortcut started through faBolus, when the app published this; `nil`
+    /// otherwise, always on a pump with its own screen. Drawn only while `controlIQ` still reports it.
+    public var controlIQAutomated: ControlIQActivity?
 
     public init(
         glucose: Observed<PumpGlucose>? = nil, glucoseSourceName: String? = nil,
@@ -62,7 +65,7 @@ public struct StatusSnapshot: Codable, Sendable, Hashable {
         publishedAt: Date, recent: [Point] = [],
         freshness: FreshnessThresholds = .standard, unit: GlucoseUnit = .mgdl, showUnitLabel: Bool = false,
         plotFloorMgdl: Int? = nil, plotCeilingMgdl: Int? = nil, plotStyle: GlucosePlotStyle? = nil,
-        details: Details? = nil
+        details: Details? = nil, controlIQAutomated: ControlIQActivity? = nil
     ) {
         self.glucose = glucose
         self.glucoseSourceName = glucoseSourceName
@@ -86,6 +89,7 @@ public struct StatusSnapshot: Codable, Sendable, Hashable {
         self.plotCeilingMgdl = plotCeilingMgdl
         self.plotStyle = plotStyle
         self.details = details
+        self.controlIQAutomated = controlIQAutomated
     }
 
     /// The plot range to draw in, made safe; the defaults when the snapshot has none.
@@ -159,6 +163,22 @@ public struct StatusSnapshot: Codable, Sendable, Hashable {
     /// that bring it (`settingsStatusStaleAfter`).
     public func controlIQIfFresh(asOf now: Date) -> ControlIQStatus? {
         controlIQ?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
+    }
+
+    /// The Exercise or Sleep Control-IQ's report at `now` shows running, whoever started it, on any pump: a report
+    /// gone stale draws no mark.
+    public func controlIQActivityIfFresh(asOf now: Date) -> ControlIQActivity? {
+        guard let running = controlIQIfFresh(asOf: now)?.activity, running != .normal else { return nil }
+        return running
+    }
+
+    /// The activity a Focus or a Shortcut started, while Control-IQ's report at `now` is current and still shows
+    /// it: a report gone stale, or showing it ended, draws no mark.
+    public func controlIQAutomatedIfFresh(asOf now: Date) -> ControlIQActivity? {
+        guard let automated = controlIQAutomated, controlIQIfFresh(asOf: now)?.activity == automated else {
+            return nil
+        }
+        return automated
     }
 
     /// Active insulin on its own window, the one the dose path uses, so the widget never shows an IOB the

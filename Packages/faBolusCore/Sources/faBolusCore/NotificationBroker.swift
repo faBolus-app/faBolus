@@ -105,8 +105,10 @@ public enum NotificationBroker {
         case missedMeal
         /// faBolus set the pump's clock to the phone's, and by how much it moved.
         case pumpClock
-        /// faBolus couldn't do what a Focus asked of Control-IQ's Exercise or Sleep. Only failures: what went as
-        /// asked is in the logbook alone. Only for a pump whose activities are switched from the phone.
+        /// faBolus couldn't do what a Focus or a Shortcut asked of Control-IQ's Exercise or Sleep. Only failures:
+        /// what went as asked is in the logbook alone. Only for a pump whose activities are switched from the
+        /// phone. The name predates Shortcuts and is kept: it is stored with the
+        /// alert settings.
         case controlIQFocus
 
         /// The fixed interruption level. The app's own safety alerts are time-sensitive: the pump knows
@@ -192,7 +194,7 @@ public enum NotificationBroker {
             case .bedtimeCheck: return "Bedtime check"
             case .missedMeal: return "Possible missed meal"
             case .pumpClock: return "Pump clock set"
-            case .controlIQFocus: return "Control-IQ Focus problems"
+            case .controlIQFocus: return "Control-IQ Focus and Shortcut problems"
             }
         }
     }

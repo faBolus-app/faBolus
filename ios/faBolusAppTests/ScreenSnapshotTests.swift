@@ -593,7 +593,8 @@ import faBolusCore
     }
 
     /// Control-IQ on with Sleep running: the Actions tab's Exercise and Sleep switches and its sleep schedules
-    /// entry, the two slots, and the first slot's details.
+    /// entry, the two slots, the first slot's details, and the dashboard's plain Sleep mark, with no wand since
+    /// faBolus didn't start it.
     @Test func mobiControlIQActivities() async {
         let model = await SnapshotFixture.model(profile: .mobi()) { mock in
             mock.pump.wallClockAtStart = Self.mobiClock
@@ -605,6 +606,26 @@ import faBolusCore
         check("mobi-actions-control-iq", ActionsView(model: model))
         check("mobi-sleep-schedules", NavigationStack { SleepSchedulesView(model: model) })
         check("mobi-sleep-schedule", NavigationStack { SleepScheduleDetailView(model: model, slot: 0) })
+        check("mobi-activity", DashboardView(model: model), height: 1950)
+    }
+
+    /// Exercise a Shortcut started: the dashboard's pump card marks it on the Control-IQ row.
+    @Test func mobiAutomationMark() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+            mock.pump.controlIQEnabled = true
+            mock.pump.cgmSessionState = 2
+        }
+        model.settings.controlIQFollowsFocus = true
+        let run = Task { await model.runControlIQShortcut(.exercise, on: true) }
+        await mock.run(model, for: 10)
+        _ = await run.value
+        check("mobi-automation", DashboardView(model: model), height: 1950)
+    }
+
+    /// The Settings guide to faBolus's Exercise and Sleep actions and an Apple Watch workout automation.
+    @Test func mobiShortcutsGuide() {
+        check("mobi-shortcuts-guide", NavigationStack { ShortcutsGuideView() })
     }
 
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.

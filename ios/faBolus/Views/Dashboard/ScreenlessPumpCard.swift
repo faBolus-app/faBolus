@@ -21,7 +21,7 @@ struct ScreenlessPumpCard: View {
             Divider().padding(.leading, 14)
             row("Delivery", delivery, systemImage: display.isSuspended ? "pause.circle.fill" : "waveform.path.ecg")
             Divider().padding(.leading, 14)
-            row("Control-IQ", display.controlIQText.text, systemImage: "circle.hexagongrid")
+            controlIQRow
             Divider().padding(.leading, 14)
             row("Active insulin", activeInsulin, systemImage: "drop.fill")
             Divider().padding(.leading, 14)
@@ -41,6 +41,20 @@ struct ScreenlessPumpCard: View {
             }
         }
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    /// Control-IQ, with the mark for a running Exercise or Sleep, its wand for one a Focus or a Shortcut started.
+    private var controlIQRow: some View {
+        HStack {
+            Label("Control-IQ", systemImage: "circle.hexagongrid").foregroundStyle(.secondary)
+            Spacer()
+            if let running = model?.controlIQRunning {
+                ControlIQAutomationMark(activity: running, automated: model?.controlIQAutomated == running)
+            }
+            Text(display.controlIQText.text).fontWeight(.medium).multilineTextAlignment(.trailing)
+        }
+        .font(.subheadline).padding(.horizontal, 14).padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
     }
 
     private var delivery: String {

@@ -80,6 +80,10 @@ public final class AppModel {
     @ObservationIgnored var controlIQFocusOverdueCheckAt: Date?
     /// The notices last handed to the alerts to hold for waiting stops; nil until this process has handed any.
     @ObservationIgnored var controlIQFocusHeldNotices: [ScheduledNotice]?
+    /// A Shortcuts action for Exercise or Sleep is deciding or sending: the next waits for it.
+    @ObservationIgnored var controlIQShortcutRunning = false
+    /// The Exercise or Sleep a Shortcut started, until a later report shows it ended; saved with the settings.
+    public internal(set) var controlIQShortcutStarted: ControlIQShortcutStart? = nil
     /// The pump battery readings recorded, for the bedtime check's drain.
     @ObservationIgnored var batteryLog: [BatterySample]
     /// The quiet mode the alerts were last told.
@@ -231,6 +235,7 @@ public final class AppModel {
         freshness = settings.freshness
         bedtimePlanner = Self.loadBedtimePlanner(environment.settingsDefaults)
         controlIQFocusPlanner = Self.loadControlIQFocusPlanner(environment.settingsDefaults)
+        controlIQShortcutStarted = Self.loadControlIQShortcutStart(environment.settingsDefaults)
         batteryLog = Self.loadBatteryLog(environment.settingsDefaults)
         let clock = environment.clock
         let sessionClock = SessionClock(now: clock, uptime: environment.uptime)
