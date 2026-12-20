@@ -214,6 +214,23 @@ import faBolusCore
         check("delivered", pill(delivered), width: 180, height: 32)
     }
 
+    /// The Mac's menu bar can give each half less room than its text needs: the text shrinks to fit, and never
+    /// ends in "…" with digits of the glucose hidden.
+    @Test func narrowPill() {
+        var content = Self.content(.idle(.bolus))
+        content.layout.compact = .iob
+        let v = Self.view(content)
+        check(
+            "narrow",
+            HStack(spacing: 4) {
+                CompactLeading(view: v).frame(width: 20)
+                CompactTrailing(view: v).frame(width: 26)
+            }
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .background(Color.black.opacity(0.85), in: Capsule())
+            .environment(\.colorScheme, .dark), width: 76, height: 32)
+    }
+
     /// The Chips style with every field: two rows of chips at most, so the bottom row still fits.
     @Test func chips() {
         var content = Self.content(
