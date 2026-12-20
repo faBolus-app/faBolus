@@ -572,7 +572,7 @@ import faBolusCore
         check("mobi-pump", NavigationStack { PumpSettingsView(model: model) })
         // The pump's G7 managed from the phone, above the backup CGM.
         check("mobi-cgm", NavigationStack { CgmSettingsView(model: model) })
-        // The cartridge and priming menu.
+        // The cartridge and priming menu, and the site change reminder after the fills.
         check("mobi-cartridge", NavigationStack { LoadCartridgeView(model: model) })
         // The Actions tab: insulin, the cartridge and the running temp rate; the temp rate with its time left
         // and Stop.
@@ -653,6 +653,29 @@ import faBolusCore
         check(
             "mobi-profile-bolus", NavigationStack { ProfileBolusSettingsView(model: model, profileID: 1) { _ in } })
         check("mobi-profile-name", NavigationStack { ProfileNameView(model: model, mode: .new) })
+    }
+
+    /// The pump's alerts and reminders as the pump reports them: the alerts with Auto-Off on, a reminder of each
+    /// kind, a meal-bolus pump reminder and the site change reminder.
+    @Test func mobiPumpAlerts() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            let pump = mock.pump
+            pump.wallClockAtStart = Self.mobiClock
+            pump.autoOffEnabled = true
+            pump.reminders[0] = (enabled: true, frequency: 15, start: 0, end: 0, days: 0)
+            pump.reminders[3] = (enabled: true, frequency: 0, start: 7 * 60, end: 9 * 60, days: 0x1F)
+            pump.reminders[2] = (enabled: true, frequency: 20 * 60, start: 0, end: 0, days: 0)
+        }
+        await model.refreshPumpAlerts()
+        await mock.run(model, for: 3)
+        // The read above stands for the one each screen asks for as it opens.
+        let since = Date.distantPast
+        check("mobi-pump-alerts", NavigationStack { PumpAlertsView(model: model, readSince: since) })
+        check(
+            "mobi-glucose-reminder",
+            NavigationStack { GlucoseReminderView(model: model, kind: .low, readSince: since) })
+        check("mobi-meal-reminder", NavigationStack { MealReminderView(model: model, index: 0, readSince: since) })
+        check("mobi-site-reminder", NavigationStack { SiteReminderView(model: model, readSince: since) })
     }
 
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.

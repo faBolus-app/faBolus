@@ -1284,6 +1284,45 @@ more.
   segment, including one with an unset field in another segment; change the insulin duration and carbs
   (SetIDPSettings); each with Control-IQ off and on, and the reply's byte 1 in each case.
 
+## 77. A Mobi's alerts and reminders set from the phone
+
+- **The guess:** a Mobi takes the low-insulin alert (op 222, one byte of units), Auto-Off (op 224: on, the time
+  in hours as a u16, mask 3), the glucose reminders (op 216: type 0 high, 1 low, 2 after bolus; on; the level in
+  mg/dL, u16; minutes, u32; a mask of what changed), the four meal-bolus reminders (op 218: index 0-3, on, start
+  and end in minutes after midnight, the days with Monday at bit 0, a mask) and the site change reminder (op 220:
+  on, 1-3 days, the time of day as minutes, u32, mask 7) from faBolus as Tandem's Mobi app builds them. Every
+  byte comes from the app's readable cargo classes; no real Mobi is on record answering any of these writes, and
+  TandemKit lists all five as untested. faBolus counts each as saved only on a reply with status 0 (and, for the
+  low insulin level and Auto-Off, TandemKit's `accepted`), and never counts an empty reply to any of the five as
+  saved: TandemKit fails it closed, so it ends refused or unconfirmed.
+- **Auto-Off in hours:** TandemKit and pumpX2 call the duration minutes; Tandem's Mobi app writes and reads hours
+  (5-24), and faBolus follows the app.
+- **The reads:** the reminders come from the Reminders reply's nine blocks (op 89) as Tandem's Mobi app reads them.
+  The glucose reminders' minutes and the site change's time of day are each read from a block's u32 field the app
+  calls its frequency; the after-bolus reminder's minutes are assumed to be there too. A meal-bolus reminder whose
+  times aren't a 5-minute to 4-hour window is offered at 12:00 for 2 hours; when the pump reports it on, it shows
+  as on with its time not read, and its screen says the time shown isn't the pump's. A site change time of 0 with
+  the reminder off is taken as never set, and the screen starts at the pump's clock rounded up to the half hour
+  (Tandem's app uses a validity bit faBolus doesn't decode).
+- **The masks:** the low and high reminders mark only what changed from the pump's last report (all three bits
+  when nothing has been read); the after-bolus one always marks 5; a meal-bolus reminder marks the start and the
+  end together whenever either the start or the length changed. All as Tandem's Mobi app does; what the pump does
+  with an unmarked field isn't known.
+- **Stricter than Tandem's app:** a meal-bolus reminder turned on with no day isn't sent. Nothing is saved from a
+  reading older than the screen, or than its last save: each screen waits for its own read. The reminders are read
+  again after every reminder write, including the low and high ones Tandem's app doesn't read back. None of these
+  writes is sent while a bolus is being prepared or followed, nor beside another save of its kind (the low insulin
+  level and Auto-Off as a pair, or a reminder), and Auto-Off is held again after the level goes.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+PumpAlerts.swift`; `PumpAlerts.swift` in
+  faBolusCore; `AppModel+PumpAlerts.swift`; `PumpAlertsView`, and in `LoadCartridgeView` the site reminder row
+  after the fills and the step after the cannula fill.
+- **Risk:** a refusal or op-77 shows as not saved, and the read shows what the pump holds. A pump that reads the
+  Auto-Off value as minutes would alarm after 5-24 minutes with no interaction: the read after the save shows the
+  number the pump keeps, and the bench check below settles it. Auto-Off stops insulin, so this is the one write here
+  that touches delivery.
+- **Verify:** Mobi bench (saline): each write with status and the reread; Auto-Off set to 5 h and read back as 5;
+  a meal-bolus window across midnight; a site change reminder from the end of a cartridge load; an empty reply.
+
 ## 78. A history page read while a bolus is followed, before the pump has answered one
 
 - **The guess:** every pump faBolus pairs with answers HistoryLogRequest, so a search settling a bolus may send

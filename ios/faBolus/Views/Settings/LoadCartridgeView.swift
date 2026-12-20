@@ -93,6 +93,11 @@ struct LoadCartridgeView: View {
                         LabeledContent(which.title, value: PumpTherapyCopy.start)
                     }
                 }
+                // After the fills, as Tandem's Mobi app lists it: the site change reminder is set where a site
+                // change happens. The same setting as on the pump alerts screen.
+                if model.offersPumpAlerts {
+                    NavigationLink(PumpAlertsCopy.siteTitle) { SiteReminderView(model: model) }
+                }
             }
             if let message { Section { Text(message).font(.footnote).foregroundStyle(.secondary) } }
         }
@@ -280,6 +285,8 @@ private struct CartridgeStepsView: View {
             Button("Start") { send(.fillCannula(units: cannulaUnits), then: .cannulaFilling) }
                 .buttonStyle(.borderedProminent)
         case .cannulaFilled:
+            // Tandem's Mobi app offers the site change reminder here.
+            if model.offersPumpAlerts { NavigationLink(PumpAlertsCopy.siteOffer) { SiteReminderView(model: model) } }
             Button("Finish") { done(PumpTherapyCopy.cannulaFilledResume) }.buttonStyle(.borderedProminent)
         case .preparing, .detecting, .pressAndHold, .filling, .cannulaFilling: EmptyView()
         }

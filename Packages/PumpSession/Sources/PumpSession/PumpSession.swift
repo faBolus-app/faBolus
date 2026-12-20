@@ -151,6 +151,11 @@ public actor PumpSession {
         /// Exercise, Sleep and the sleep schedules, one kind: a schedule save changes when Sleep runs, and each
         /// is checked against the reads the other's read-back brings.
         case controlIQ
+        /// The low insulin level and Auto-Off, saved as a pair: two saves interleaved would leave the pump with one
+        /// save's level and the other's Auto-Off.
+        case pumpAlarms
+        /// The reminders: each save's mask is worked out from the reminders read before it.
+        case pumpReminders
     }
 
     // MARK: Dependencies
@@ -513,7 +518,9 @@ public actor PumpSession {
             SetG6TransmitterIdRequest.self, StartDexcomG6SensorSessionRequest.self,
             StopDexcomCGMSensorSessionRequest.self, SetDexcomG7PairingCodeRequest.self, SuspendPumpingRequest.self,
             ResumePumpingRequest.self, EnterChangeCartridgeModeRequest.self, ExitChangeCartridgeModeRequest.self,
-            EnterFillTubingModeRequest.self, ExitFillTubingModeRequest.self, FillCannulaRequest.self
+            EnterFillTubingModeRequest.self, ExitFillTubingModeRequest.self, FillCannulaRequest.self,
+            RemindersRequest.self, SetLowInsulinAlertRequest.self, SetAutoOffAlertRequest.self,
+            SetBgReminderRequest.self, SetMissedMealBolusReminderRequest.self, SetSiteChangeReminderRequest.self
         ]
         for type in others { names[MessageKey(type)] = String(describing: type) }
         return names

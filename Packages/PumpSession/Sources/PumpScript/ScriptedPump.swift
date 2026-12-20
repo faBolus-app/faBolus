@@ -279,6 +279,21 @@ public final class ScriptedPump {
     public var profileWritesTaken: [UInt8] = []
     var takesProfileWrite: Bool { profileWriteStatus == 0 && profileWriteStatusType == 2 }
     var profileWriteReply: [UInt8] { [profileWriteStatus, profileWriteStatusType] }
+    /// The pump's nine reminders as its Reminders reply (op 89) gives them, in its order: low glucose, high
+    /// glucose, site change, the four meal-bolus reminders, after bolus, additional bolus. Then the low and high
+    /// glucose levels (mg/dL) and the site change's days. Not on record from a Mobi.
+    public var reminders: [(enabled: Bool, frequency: UInt32, start: Int, end: Int, days: Int)] = Array(
+        repeating: (enabled: false, frequency: 0, start: 0, end: 0, days: 0), count: 9)
+    public var lowGlucoseReminderMgdl = 80
+    public var highGlucoseReminderMgdl = 200
+    public var siteChangeDays = 3
+    /// The status a Mobi's alert and reminder writes answer (low insulin, Auto-Off, the glucose, meal-bolus and
+    /// site change reminders), and the masks each took, in order. A refused write changes nothing. None of these
+    /// writes is on record from a Mobi.
+    public var alertWriteStatus: UInt8 = 0
+    public var alertWriteMasks: [Int] = []
+    /// What Auto-Off answers in place of `alertWriteStatus`, when set.
+    public var autoOffWriteStatus: UInt8?
 
     // MARK: Faults
 
@@ -1300,6 +1315,16 @@ public final class ScriptedTransport: LinkTransport {
             return PumpSettingsResponse(
                 cargo: [UInt8(truncatingIfNeeded: pump.lowInsulinAlertUnits), 3, pump.autoOffEnabled ? 1 : 0]
                     + le16(pump.autoOffHours) + [0, 0, 0, 0])
+        case (.currentStatus, RemindersRequest.props.opCode):
+            // Each reminder: frequency, start, end, days, on, and a validity byte.
+            var v: [UInt8] = []
+            for r in pump.reminders.prefix(9) {
+                v += le32(r.frequency) + le16(r.start) + le16(r.end)
+                v += [UInt8(truncatingIfNeeded: r.days), r.enabled ? 1 : 0, 0]
+            }
+            v += le16(pump.lowGlucoseReminderMgdl) + le16(pump.highGlucoseReminderMgdl)
+            v += [UInt8(truncatingIfNeeded: pump.siteChangeDays), 0]
+            return RemindersResponse(cargo: v)
         case (.currentStatus, ControlIQSleepScheduleRequest.props.opCode):
             return ControlIQSleepScheduleResponse(
                 cargo: pump.sleepSchedules.prefix(4).flatMap {
@@ -1655,6 +1680,55 @@ public final class ScriptedTransport: LinkTransport {
                 pump.notice(.profileChange)
             }
             return SetIDPSettingsResponse(cargo: pump.profileWriteReply)
+        case (.control, SetLowInsulinAlertRequest.props.opCode) where pump.isMobi:
+            if pump.alertWriteStatus == 0, cargo.count >= 1 { pump.lowInsulinAlertUnits = Int(cargo[0]) }
+            return SetLowInsulinAlertResponse(cargo: [pump.alertWriteStatus])
+        case (.control, SetAutoOffAlertRequest.props.opCode) where pump.isMobi:
+            // Hours, as Tandem's Mobi app writes them; bit 0 marks on or off, bit 1 the hours.
+            let status = pump.autoOffWriteStatus ?? pump.alertWriteStatus
+            if status == 0, cargo.count >= 4 {
+                let mask = Int(cargo[3])
+                pump.alertWriteMasks.append(mask)
+                if mask & 1 != 0 { pump.autoOffEnabled = cargo[0] != 0 }
+                if mask & 2 != 0 { pump.autoOffHours = readU16(cargo, 1) }
+            }
+            return SetAutoOffAlertResponse(cargo: [status])
+        case (.control, SetBgReminderRequest.props.opCode) where pump.isMobi:
+            // Type 0 high, 1 low, 2 after bolus; bit 0 marks on or off, bit 1 the level, bit 2 the minutes.
+            let slots = [0: 1, 1: 0, 2: 7]
+            if pump.alertWriteStatus == 0, cargo.count >= 9, let slot = slots[Int(cargo[0])] {
+                let mask = Int(cargo[8])
+                pump.alertWriteMasks.append(mask)
+                if mask & 1 != 0 { pump.reminders[slot].enabled = cargo[1] != 0 }
+                if mask & 2 != 0, slot != 7 {
+                    if slot == 0 { pump.lowGlucoseReminderMgdl = readU16(cargo, 2) }
+                    if slot == 1 { pump.highGlucoseReminderMgdl = readU16(cargo, 2) }
+                }
+                if mask & 4 != 0 { pump.reminders[slot].frequency = readU32(cargo, 4) }
+            }
+            return SetBgReminderResponse(cargo: [pump.alertWriteStatus])
+        case (.control, SetMissedMealBolusReminderRequest.props.opCode) where pump.isMobi:
+            // Index 0-3; bit 0 marks on or off, bit 1 the start, bit 2 the end, bit 3 the days.
+            if pump.alertWriteStatus == 0, cargo.count >= 8, cargo[0] < 4 {
+                let slot = 3 + Int(cargo[0])
+                let mask = Int(cargo[7])
+                pump.alertWriteMasks.append(mask)
+                if mask & 1 != 0 { pump.reminders[slot].enabled = cargo[1] != 0 }
+                if mask & 2 != 0 { pump.reminders[slot].start = readU16(cargo, 2) }
+                if mask & 4 != 0 { pump.reminders[slot].end = readU16(cargo, 4) }
+                if mask & 8 != 0 { pump.reminders[slot].days = Int(cargo[6]) }
+            }
+            return SetMissedMealBolusReminderResponse(cargo: [pump.alertWriteStatus])
+        case (.control, SetSiteChangeReminderRequest.props.opCode) where pump.isMobi:
+            // The time of day goes in the reminder's frequency field, as Tandem's Mobi app reads it back.
+            if pump.alertWriteStatus == 0, cargo.count >= 7 {
+                let mask = Int(cargo[6])
+                pump.alertWriteMasks.append(mask)
+                if mask & 1 != 0 { pump.reminders[2].enabled = cargo[0] != 0 }
+                if mask & 2 != 0 { pump.siteChangeDays = Int(cargo[1]) }
+                if mask & 4 != 0 { pump.reminders[2].frequency = readU32(cargo, 2) }
+            }
+            return SetSiteChangeReminderResponse(cargo: [pump.alertWriteStatus])
         case (.control, DisconnectPumpRequest.props.opCode) where pump.isMobi:
             pump.toldToUnpair = true
             return DisconnectPumpResponse(cargo: [0])
