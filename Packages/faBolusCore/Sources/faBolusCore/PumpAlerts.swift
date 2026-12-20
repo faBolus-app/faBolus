@@ -357,6 +357,11 @@ public enum PumpAlertsCopy {
         "The pump reminds you when no bolus was given during the window you set. These reminders are the pump's "
         + "own, separate from faBolus's Possible missed meal alert, which watches your glucose."
     public static let mealNeedsDay = "Choose at least one day."
+    /// A reminder the pump reports on whose window can't be read as one: never shown as off.
+    public static let mealOnTimeNotRead = "On, time not read"
+    public static let mealWindowNotRead =
+        "The pump has this reminder on, but its time couldn't be read. The time shown isn't the pump's: saving "
+        + "sends it in place of whatever the pump holds."
     public static func mealSummary(enabled: Bool, start: String, end: String, days: Int) -> String {
         guard enabled else { return off }
         let when = days == PumpAlertRules.everyDay ? "Daily" : daysText(days)

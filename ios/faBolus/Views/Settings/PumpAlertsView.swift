@@ -291,7 +291,9 @@ struct MealRemindersView: View {
     private func summary(_ index: Int) -> String {
         guard let since = readSince, let reminder = model.pumpReminders(readSince: since)?.mealBolus[safe: index]
         else { return PumpAlertsCopy.notRead }
-        guard let window = reminder.mealWindow else { return PumpAlertsCopy.off }
+        guard let window = reminder.mealWindow else {
+            return reminder.enabled ? PumpAlertsCopy.mealOnTimeNotRead : PumpAlertsCopy.off
+        }
         return PumpAlertsCopy.mealSummary(
             enabled: reminder.enabled, start: pumpClockText(window.startMinute),
             end: pumpClockText(window.startMinute + window.minutes), days: reminder.days)
@@ -333,6 +335,9 @@ struct MealReminderView: View {
                     Text(PumpAlertsCopy.notRead)
                 } else if shownEnabled, shownDays == 0 {
                     Text(PumpAlertsCopy.mealNeedsDay)
+                } else if let read, read.enabled, read.mealWindow == nil {
+                    // The default window stands in for one the pump holds but faBolus can't read.
+                    Text(PumpAlertsCopy.mealWindowNotRead)
                 }
             }
             .disabled(reminders == nil)

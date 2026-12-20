@@ -1300,9 +1300,10 @@ more.
 - **The reads:** the reminders come from the Reminders reply's nine blocks (op 89) as Tandem's Mobi app reads them.
   The glucose reminders' minutes and the site change's time of day are each read from a block's u32 field the app
   calls its frequency; the after-bolus reminder's minutes are assumed to be there too. A meal-bolus reminder whose
-  times aren't a 5-minute to 4-hour window is taken as never set and offered at 12:00 for 2 hours. A site change
-  time of 0 with the reminder off is taken as never set, and the screen starts at the pump's clock rounded up to
-  the half hour (Tandem's app uses a validity bit faBolus doesn't decode).
+  times aren't a 5-minute to 4-hour window is offered at 12:00 for 2 hours; when the pump reports it on, it shows
+  as on with its time not read, and its screen says the time shown isn't the pump's. A site change time of 0 with
+  the reminder off is taken as never set, and the screen starts at the pump's clock rounded up to the half hour
+  (Tandem's app uses a validity bit faBolus doesn't decode).
 - **The masks:** the low and high reminders mark only what changed from the pump's last report (all three bits
   when nothing has been read); the after-bolus one always marks 5; a meal-bolus reminder marks the start and the
   end together whenever either the start or the length changed. All as Tandem's Mobi app does; what the pump does
