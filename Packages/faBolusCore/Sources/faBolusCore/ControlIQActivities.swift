@@ -173,8 +173,8 @@ public enum SleepSchedules {
         !changes(from: read, to: edit).isEmpty && (!edit.enabled || edit.days & everyDay != 0)
     }
 
-    /// A slot the pump has never set: it reports the same minute (midnight) as start and end, which no saved
-    /// schedule can have.
+    /// A slot the pump has never set: it reports the same minute as start and end (midnight, as read so far), which
+    /// no saved schedule can have.
     public static func neverSet(_ read: ControlIQSleepSchedule) -> Bool { read.startMinutes == read.endMinutes }
 
     /// Whether the times may be saved: always on a slot the pump has set; on one it has never set, only once the

@@ -92,9 +92,17 @@ extension AppModel {
 
     /// A switch shows on only while the pump's rule leaves it open and a recent read reports its activity, as
     /// Tandem's app shows it. A switch held for a bolus or a write still shows the pump's report. With only an
-    /// old read, it shows that read's activity, marked as old by the screen, and stays closed.
+    /// old read, it shows that read's activity, marked as old by the screen, and stays closed, but only where that
+    /// read would have shown it on while recent (the same rule on its own values), so it never claims more than a
+    /// current read showed.
     public func controlIQSwitchIsOn(_ activity: ControlIQSwitch) -> Bool {
-        if let old = oldControlIQActivity { return old == activity.activity }
+        if let old = oldControlIQActivity {
+            let wouldShow =
+                ControlIQActivities.closed(
+                    controlIQ: pump.controlIQ?.value, cgmSessionActive: pump.cgmSessionActive?.value,
+                    malfunction: pumpMalfunctioning) == nil
+            return wouldShow && old == activity.activity
+        }
         return controlIQActivitiesClosed == nil && freshControlIQ?.activity == activity.activity
     }
 

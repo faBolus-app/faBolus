@@ -142,6 +142,20 @@ import faBolusCore
         #expect(!model.controlIQSwitchIsOn(.sleep) && !model.controlIQSwitchIsOn(.exercise))
     }
 
+    /// An old read shows its activity on only where it would have while recent: Sleep reported with Control-IQ off
+    /// showed both switches off while fresh, and still does once it ages, marked old.
+    @Test func anOldReadClaimsNoMoreThanItShowedWhileRecent() async {
+        let (phone, model) = await connected(.mobi()) {
+            $0.controlIQEnabled = false
+            $0.controlIQUserMode = 1
+        }
+        #expect(model.controlIQActivitiesClosed == .controlIQOff)
+        #expect(!model.controlIQSwitchIsOn(.sleep) && !model.controlIQSwitchIsOn(.exercise))
+        phone.mock.clock.advance(by: model.freshness.settingsStatusStaleAfter + 60)
+        #expect(model.oldControlIQActivity == .sleep && !model.canSwitchControlIQActivity)
+        #expect(!model.controlIQSwitchIsOn(.sleep) && !model.controlIQSwitchIsOn(.exercise))
+    }
+
     /// While an extended bolus's later part runs, neither write is offered or sent, and the reason is said.
     @Test func aBolusHoldsBoth() async {
         let (phone, model) = await connected(.mobi())

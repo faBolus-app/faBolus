@@ -126,12 +126,19 @@ struct SleepScheduleDetailView: View {
     }
 
     /// Turning a slot on keeps the pump's times; on a slot the pump has never set, Save waits for the user's own.
+    /// Turning a never-set slot back off puts the pump's times back and forgets the picks, so an off slot saves no
+    /// times the screen no longer shows.
     private var enabledBinding: Binding<Bool> {
         Binding(
             get: { shown?.enabled ?? false },
             set: { on in
                 guard var next = shown else { return }
                 next.enabled = on
+                if !on, let read, SleepSchedules.neverSet(read) {
+                    next.startMinutes = read.startMinutes
+                    next.endMinutes = read.endMinutes
+                    picked = []
+                }
                 edit = next
                 message = nil
             })
