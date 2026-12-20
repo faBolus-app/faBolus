@@ -47,5 +47,10 @@ struct NightFocusFilter: SetFocusFilterIntent {
                 hueNight: current.nightLights, bedtimeCheck: current.bedtimeCheck, quietAlerts: current.quietAlerts))
     }
 
-    @MainActor private static func save(_ focus: NightFocus) { focus.save(.standard) }
+    /// Not before the app's state is built (the phone's first unlock): the settings can't be read then, and
+    /// `resync` saves the filter iOS has applied once the app is active.
+    @MainActor private static func save(_ focus: NightFocus) {
+        guard IntentHost.model != nil else { return }
+        focus.save(.standard)
+    }
 }

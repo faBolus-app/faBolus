@@ -91,11 +91,10 @@ final class LiveActivityHost: LiveActivityHosting {
 @MainActor
 private final class StartTimes {
     private static let key = "liveActivityStartTimes"
-    private var times: [String: Double]
-
-    init() {
-        times = UserDefaults.standard.dictionary(forKey: Self.key) as? [String: Double] ?? [:]
-    }
+    /// Read on first use, not when the app starts: before the phone's first unlock the settings read as empty,
+    /// and a save from that would replace what was stored.
+    private lazy var times: [String: Double] =
+        UserDefaults.standard.dictionary(forKey: Self.key) as? [String: Double] ?? [:]
 
     func startedAt(_ id: String) -> Date? { times[id].map(Date.init(timeIntervalSince1970:)) }
 
