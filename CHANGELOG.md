@@ -152,6 +152,9 @@ experimental and demonstration use.
 
 ### Changed
 
+- TandemKit 0.22.0, which adds a Mobi's settings writes (each sent only to a Mobi) and builds a write only from
+  values in its own ranges. A save TandemKit won't build is not sent, and the screen says nothing was sent; it
+  isn't reported as the pump refusing it. An empty or short reply to a settings write now counts as refused.
 - TandemKit 0.21.0, which adds a Mobi's PrimeTubingSuspend (ending a tubing fill before a cartridge change);
   from 0.20.0, a Mobi's malfunction acknowledgement; and from 0.19.0, a Mobi's management writes. A t:slim is
   sent none of them.
