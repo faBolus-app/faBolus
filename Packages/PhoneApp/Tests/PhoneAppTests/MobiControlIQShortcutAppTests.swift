@@ -143,6 +143,62 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// A short real pause between the model's looks at the pump; `driving` moves the pump's clock meanwhile.
+    static let briefly: @Sendable (Duration) async throws -> Void = { _ in
+        try await Task.sleep(for: .milliseconds(10))
+    }
+
+    /// A run while the link is on its way back waits for it, then sends once.
+    @Test func aRunWaitsForThePumpComingBack() async {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.transport.pumpWalksAway()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        let start = model.now
+        var cameBack = false
+        var result = ControlIQActivityResult(succeeded: false, message: "")
+        await phone.driving(model) {
+            result = await model.runControlIQShortcut(.exercise, on: true) { duration in
+                if !cameBack, model.now.timeIntervalSince(start) >= 5 {
+                    cameBack = true
+                    phone.mock.transport.pumpComesBack()
+                }
+                try await Self.briefly(duration)
+            }
+        }
+        #expect(result.succeeded)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).count == 1)
+        await model.shutdown()
+    }
+
+    /// A pump that doesn't come back within the wait: nothing is sent then, and nothing later.
+    @Test func aRunGivesUpOnAPumpThatStaysAway() async {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.transport.pumpWalksAway()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        var result = ControlIQActivityResult(succeeded: false, message: "")
+        await phone.driving(model) {
+            result = await model.runControlIQShortcut(.exercise, on: true, sleep: Self.briefly)
+        }
+        let said = "Nothing was sent: faBolus isn't connected to the pump."
+        #expect(result == ControlIQActivityResult(succeeded: false, message: said))
+        phone.mock.transport.pumpComesBack()
+        await phone.run(model, for: 60)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
+    /// A cancelled run (the user stopped the shortcut, or iOS ended it) sends nothing.
+    @Test func aCancelledRunSendsNothing() async {
+        let (phone, model) = await connected(.mobi())
+        let task = Task { await model.runControlIQShortcut(.sleep, on: true, sleep: Self.briefly) }
+        task.cancel()
+        let result = await phone.value(of: task)
+        #expect(result?.succeeded == false)
+        await phone.run(model, for: 30)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
     @Test func aTslimGetsNothing() async {
         let (phone, model) = await connected(.tslimX2())
         let result = await run(.sleep, on: true, phone, model)

@@ -29,6 +29,8 @@ public enum ControlIQShortcut {
         case closed(ControlIQActivities.Closed)
         /// The access policy refused it: the phone is read-only.
         case notAllowed
+        /// The run was cancelled before anything went: the user stopped it, or iOS ended it.
+        case cancelled
     }
 
     /// How a run ended.
@@ -128,6 +130,7 @@ public enum ControlIQShortcutCopy {
         case .closed(.noCGMSession): return "no CGM session is running"
         case .closed(.malfunction): return "the pump reports a malfunction"
         case .notAllowed: return "faBolus is read-only on this phone"
+        case .cancelled: return "the run was stopped before it could send"
         }
     }
 }

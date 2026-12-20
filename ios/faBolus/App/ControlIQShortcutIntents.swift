@@ -26,17 +26,11 @@ enum ControlIQActivityAppEnum: String, AppEnum {
     }
 }
 
-/// The run both actions share.
+/// The run both actions share. The model waits for the pump, bounded, and stops if the run is cancelled.
 @MainActor
 enum ControlIQShortcutRunner {
-    /// How long a run may wait for the pump: a run that launched faBolus, or one while the link is coming back.
-    static let waitSeconds = 20
-
     static func run(_ activity: ControlIQSwitch, on: Bool) async throws -> ControlIQActivityResult {
         let model = try IntentHost.requireModel()
-        for _ in 0..<waitSeconds where model.controlIQShortcutWaits {
-            try? await Task.sleep(for: .seconds(1))
-        }
         return await model.runControlIQShortcut(activity, on: on)
     }
 }
