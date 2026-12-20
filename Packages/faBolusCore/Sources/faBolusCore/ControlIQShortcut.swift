@@ -33,6 +33,10 @@ public enum ControlIQShortcut {
         case cancelled
         /// The run waited so long for the pump that its write would have gone late.
         case late
+        /// A bolus is going or being prepared, which a write would wait behind.
+        case bolus
+        /// Another change to Exercise or Sleep was still out when the wait ended.
+        case busy
     }
 
     /// How a run ended.
@@ -133,6 +137,8 @@ public enum ControlIQShortcutCopy {
         case .closed(.malfunction): return "the pump reports a malfunction"
         case .notAllowed: return "faBolus is read-only on this phone"
         case .cancelled: return "the run was stopped before it could send"
+        case .bolus: return "a bolus is going or being prepared"
+        case .busy: return "another change to Exercise or Sleep hadn't been settled by the pump yet"
         case .late: return "the pump wasn't ready within a minute of the run, and a later change could come too late"
         }
     }

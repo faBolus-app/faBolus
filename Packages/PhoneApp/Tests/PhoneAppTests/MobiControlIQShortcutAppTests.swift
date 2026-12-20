@@ -206,6 +206,20 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// Two runs at once: the second waits for the first and its read after, then finds Sleep on and sends nothing.
+    @Test func twoRunsAtOnceSendOnce() async {
+        let (phone, model) = await connected(.mobi())
+        var results: [ControlIQActivityResult] = []
+        await phone.driving(model) {
+            async let first = model.runControlIQShortcut(.sleep, on: true, sleep: Self.briefly)
+            async let second = model.runControlIQShortcut(.sleep, on: true, sleep: Self.briefly)
+            results = await [first, second]
+        }
+        #expect(phone.mock.pump.modesSet == [1])
+        #expect(results.count == 2 && results.allSatisfy(\.succeeded))
+        await model.shutdown()
+    }
+
     /// A cancelled run (the user stopped the shortcut, or iOS ended it) sends nothing.
     @Test func aCancelledRunSendsNothing() async {
         let (phone, model) = await connected(.mobi())

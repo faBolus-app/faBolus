@@ -13,11 +13,14 @@ extension AppModel {
     public static let controlIQShortcutSendBy: TimeInterval = 60
 
     /// A Shortcuts action should wait a little before judging: faBolus has just started and the pump's first reads
-    /// may still be coming, or the link is on its way back. A pump out of reach is not waited for: the action
-    /// gives up at once and says so. A run waits no longer than `controlIQShortcutWait`.
+    /// may still be coming, or the link is on its way back, or another run, a tap's or a Focus's write is out and
+    /// its answer and the read after it will say whether anything is left to do. A pump out of reach is not
+    /// waited for: the action gives up at once and says so. A run waits no longer than `controlIQShortcutWait`.
     public var controlIQShortcutWaits: Bool {
         // Off in faBolus: the run says so at once, whatever the pump.
         guard settings.controlIQFollowsFocus else { return false }
+        if controlIQShortcutRunning || controlIQFocusPlanner.isSending { return true }
+        if controlIQWrite != nil, !controlIQWriteSettled { return true }
         let ready = offersControlIQActivities && pump.link == .connected && controlIQActivitiesClosed != .notRead
         if ready { return false }
         if isAwaitingFirstPumpRead { return true }
@@ -49,6 +52,13 @@ extension AppModel {
         } catch {
             cancelled = true
         }
+        // Runs go one at a time, each deciding from what the last left: two at once would both find the activity
+        // not yet on and send it twice.
+        let busy =
+            controlIQShortcutRunning || controlIQFocusPlanner.isSending
+            || (controlIQWrite != nil && !controlIQWriteSettled)
+        if !busy { controlIQShortcutRunning = true }
+        defer { if !busy { controlIQShortcutRunning = false } }
         let before = pump.controlIQ?.value.activity
         let outcome: ControlIQShortcut.Outcome
         let allowed = AccessPolicy.evaluate(.setControlIQActivity, surface: .phoneUI, context: access).allowed
@@ -59,6 +69,10 @@ extension AppModel {
             closed: controlIQActivitiesClosed, allowed: allowed)
         {
             outcome = .notSent(why)
+        } else if bolusHoldsTempBasal {
+            outcome = .notSent(.bolus)
+        } else if busy {
+            outcome = .notSent(.busy)
         } else if ControlIQShortcut.already(
             activity, on: on,
             // Only a recent report may stand in for a write: an old one may miss a schedule or the pump ending it.

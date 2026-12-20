@@ -80,6 +80,8 @@ public final class AppModel {
     @ObservationIgnored var controlIQFocusOverdueCheckAt: Date?
     /// The notices last handed to the alerts to hold for waiting stops; nil until this process has handed any.
     @ObservationIgnored var controlIQFocusHeldNotices: [ScheduledNotice]?
+    /// A Shortcuts action for Exercise or Sleep is deciding or sending: the next waits for it.
+    @ObservationIgnored var controlIQShortcutRunning = false
     /// The pump battery readings recorded, for the bedtime check's drain.
     @ObservationIgnored var batteryLog: [BatterySample]
     /// The quiet mode the alerts were last told.
