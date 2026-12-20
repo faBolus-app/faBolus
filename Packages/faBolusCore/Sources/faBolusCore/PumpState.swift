@@ -75,9 +75,6 @@ public enum PumpGlucoseCaution: Sendable, Hashable {
     case autoFillOff
     /// The pump's CGM state wasn't read for this dose, so it can't be checked.
     case cgmStateNotRead
-    /// The pump never reports its CGM's state (a Mobi sends no home-screen mirror), so its reading can
-    /// never be checked and never corrects a dose by itself: the user types a BG to correct.
-    case cgmStateNotReported
 }
 
 public struct PumpBattery: Sendable, Hashable, Codable {
@@ -641,8 +638,14 @@ public struct PumpState: Sendable, Hashable, Codable {
     public func glucoseCaution(cgmStateReadSince: Date? = nil) -> PumpGlucoseCaution? {
         guard let reading = correctionReading ?? glucose, reading.source == .pump else { return nil }
         if let range = reading.value.outOfRange { return .outOfRange(range) }
-        // No read for the dose can bring a state this pump never sends.
-        guard capabilities.reportsCGMState else { return .cgmStateNotReported }
+        // A Mobi is checked as Tandem's Mobi app's calculator checks it: from the calculator snapshot, read
+        // for this dose. Its reading is there only when the snapshot marks it valid (LOW and HIGH are caught
+        // above), and the pump's auto-fill flag must say it may fill one.
+        guard capabilities.readPlan.correctionCheck == .homeScreenMirror else {
+            guard let calculator = bolusCalculator, calculator.receivedAt >= (cgmStateReadSince ?? .distantPast)
+            else { return .cgmStateNotRead }
+            return calculator.value.glucoseAutoFillAllowed == true ? nil : .autoFillOff
+        }
         guard let display = cgmDisplay, display.receivedAt >= (cgmStateReadSince ?? .distantPast) else {
             return .cgmStateNotRead
         }

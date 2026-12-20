@@ -53,9 +53,9 @@ enum DoseFixtures {
         )
     }
 
-    /// - Parameter pumpReading: the reading is the pump's own. A Mobi's never corrects by itself (it reports no
-    ///   CGM state), so by default a Mobi's comes from a glucose source, as it would for a Mobi user with one,
-    ///   and the dose rules run over both pumps as they did.
+    /// - Parameter pumpReading: the reading is the pump's own. A Mobi's is checked from its calculator snapshot
+    ///   (its auto-fill flag and reading), which `settings` doesn't carry, so by default a Mobi's comes from a
+    ///   glucose source, as it would for a Mobi user with one, and the dose rules run over both pumps as they did.
     static func pump(glucose: Int? = 180, glucoseAge: TimeInterval = 60, pumpReading: Bool? = nil) -> PumpState {
         var pump = PumpState()
         pump.link = .connected

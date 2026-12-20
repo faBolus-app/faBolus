@@ -4,7 +4,7 @@ import Testing
 @testable import faBolusCore
 
 /// A bolus on a pump with no screen: the extended bolus a Mobi is offered and a t:slim never is, a Mobi
-/// reading that never corrects by itself, the phone as the only surface that boluses one for now, and the
+/// reading checked from its calculator snapshot, the phone as the only surface that boluses one for now, and the
 /// unknown outcome its records settle.
 @Suite struct MobiBolusCoreTests {
     typealias F = DoseFixtures
@@ -19,7 +19,6 @@ import Testing
             model: .mobi, apiVersion: Self.api38, features: [], support: Self.mobiSupport)
         #expect(mobi.supportsExtendedBolus)
         #expect(mobi.unknownOutcome == .pumpRecordsThenClearInApp)
-        #expect(!mobi.reportsCGMState)
         // A support that names no remote for a Mobi keeps its bolus on the phone.
         #expect(mobi.canDeliverBolus && !mobi.offersRemoteBolus)
         // This build's remotes take a Mobi, though nothing delivers to one until the build does.
@@ -34,7 +33,6 @@ import Testing
         let tslim = PumpCapabilities.derive(model: .tslimX2, apiVersion: nil, features: [])
         #expect(!tslim.supportsExtendedBolus)
         #expect(tslim.unknownOutcome == .historyOrCheckOnPump)
-        #expect(tslim.reportsCGMState)
         #expect(tslim.offersRemoteBolus)
         #expect(!GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: tslim))
 
@@ -255,37 +253,54 @@ import Testing
 
     // MARK: - A Mobi's reading
 
-    @Test func aMobiReadingNeverCorrectsByItself() throws {
+    /// A Mobi sends no home-screen mirror, so its reading is checked as Tandem's Mobi app checks it: from the
+    /// calculator snapshot read for the dose, with the pump's auto-fill flag on. faBolus's freshness rule
+    /// still applies, which Tandem's Mobi app has none of.
+    @Test func aMobiReadingCorrectsFromItsSnapshot() throws {
         try mobi {
-            let pump = F.pump(pumpReading: true)
-            #expect(pump.glucoseCaution(cgmStateReadSince: F.requestedAt) == .cgmStateNotReported)
-            #expect(pump.glucoseForCorrection(thresholds: .standard, now: F.now) == nil)
-            // A reading the screen corrected from is asked about: carbs only, or cancel to type a BG.
-            guard
-                case .pumpGlucoseCaution(.cgmStateNotReported, _)? =
-                    DoseComposer.composePhone(F.phone(F.cgmDose()), context: F.context(pump: pump)).prompt
-            else {
-                Issue.record("expected the caution prompt")
-                return
+            func pump(
+                mgdl: Int = 180, readingAge: TimeInterval = 60, outOfRange: GlucoseOutOfRange? = nil,
+                autoFill: Bool? = true, snapshotAge: TimeInterval = 2
+            ) -> PumpState {
+                var pump = F.pump(glucose: mgdl, glucoseAge: readingAge, pumpReading: true)
+                var settings = F.settings
+                settings.glucoseAutoFillAllowed = autoFill
+                settings.reading = .init(
+                    mgdl: mgdl, measuredAt: F.now.addingTimeInterval(-readingAge), outOfRange: outOfRange)
+                pump.bolusCalculator = F.observed(settings, age: snapshotAge)
+                // A Mobi never sends one; a state left over must not decide anything.
+                pump.cgmDisplay = F.observed(PumpCGMDisplay(state: .warmingUp, checkBG: true), age: 2)
+                return pump
             }
-            // A screen that showed none (it never does on a Mobi) doses carbs only, with nothing asked.
-            let carbsOnly = DoseComposer.recommend(carbsGrams: 60, glucoseMgdl: nil, context: F.context(pump: pump))
-                .units
-            let dose = try #require(
-                DoseComposer.composePhone(
-                    F.phone(F.cgmDose(shown: nil, recommended: carbsOnly, entered: carbsOnly)),
-                    context: F.context(pump: pump)
-                ).dose)
-            #expect(dose.correctionGlucoseMgdl == nil)
-            // A stale one is never offered for inclusion either.
+            let fresh = pump()
+            #expect(fresh.glucoseCaution(cgmStateReadSince: F.requestedAt) == nil)
             #expect(
-                !DoseComposer.mayIncludeStaleReading(F.context(pump: F.pump(glucoseAge: 20 * 60, pumpReading: true))))
+                fresh.glucoseForCorrection(thresholds: .standard, now: F.now, cgmStateReadSince: F.requestedAt)
+                    == PumpGlucose(mgdl: 180, trend: nil))
+            // The dose the screen corrected from it goes ahead with no caution asked.
+            let composed = DoseComposer.composePhone(F.phone(F.cgmDose()), context: F.context(pump: fresh))
+            if case .pumpGlucoseCaution? = composed.prompt { Issue.record("a fresh snapshot reading was cautioned") }
+
+            // The pump's auto-fill flag off, or not said: carbs only, as Tandem's Mobi app.
+            #expect(pump(autoFill: false).glucoseCaution(cgmStateReadSince: F.requestedAt) == .autoFillOff)
+            #expect(pump(autoFill: nil).glucoseCaution(cgmStateReadSince: F.requestedAt) == .autoFillOff)
+            // A snapshot not read for this dose can't vouch for the reading.
+            #expect(pump(snapshotAge: 30).glucoseCaution(cgmStateReadSince: F.requestedAt) == .cgmStateNotRead)
+            // LOW and HIGH say to check a BG.
+            #expect(
+                pump(mgdl: 400, outOfRange: .high).glucoseCaution(cgmStateReadSince: F.requestedAt)
+                    == .outOfRange(.high))
+            // A stale reading never fills a correction, though Tandem's Mobi app checks no age.
+            let stale = pump(readingAge: 20 * 60)
+            #expect(stale.glucoseCaution(cgmStateReadSince: F.requestedAt) == nil)
+            #expect(
+                stale.glucoseForCorrection(thresholds: .standard, now: F.now, cgmStateReadSince: F.requestedAt) == nil)
 
             // A typed BG still corrects.
             let typed = DoseComposer.composePhone(
                 F.phone(
                     .calculator(carbsGrams: 60, glucose: .typed(mgdl: 180), recommendedUnits: 7.25, enteredUnits: 7.25)),
-                context: F.context(pump: pump))
+                context: F.context(pump: pump(autoFill: false)))
             if case .correction(let mgdl, _, _, _)? = typed.prompt {
                 #expect(mgdl == 180)
             } else {

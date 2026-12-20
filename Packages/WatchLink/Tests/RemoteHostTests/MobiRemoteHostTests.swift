@@ -100,10 +100,19 @@ import Testing
         #expect(!Self.status(PumpState()).noPumpScreen, "not identified yet: the generic words")
     }
 
-    @Test func aMobiReadingIsCautionedAsNeverReported() {
+    /// A Mobi's reading goes to the watch checked from its calculator snapshot, as the phone checks it.
+    @Test func aMobiReadingIsCheckedFromItsSnapshot() {
         var pump = Self.mobi()
         pump.glucose = Self.observed(PumpGlucose(mgdl: 142, trend: nil), age: 60)
-        #expect(Self.status(pump).glucose?.value.caution == .notReported)
+        #expect(Self.status(pump).glucose?.value.caution == .notRead)
+        pump.bolusCalculator = Self.observed(
+            BolusCalculatorSettings(
+                carbRatio: 10, correctionFactor: 40, targetMgdl: 110, maxBolusUnits: 25, glucoseAutoFillAllowed: true,
+                reading: .init(mgdl: 142, measuredAt: Self.now.addingTimeInterval(-60))),
+            age: 5)
+        #expect(Self.status(pump).glucose?.value.caution == nil)
+        pump.bolusCalculator?.value.glucoseAutoFillAllowed = false
+        #expect(Self.status(pump).glucose?.value.caution == .autoFillOff)
     }
 
     @Test func aMobiOffersTheWatchAnExtendedBolusAndATslimNever() {

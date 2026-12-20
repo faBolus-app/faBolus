@@ -26,8 +26,9 @@ public enum GlucoseCautionToken: String, Sendable, Hashable, CaseIterable {
     case autoFillOff = "autofilloff"
     /// The pump's CGM state hasn't been read, so it can't be checked yet.
     case notRead = "notread"
-    /// The pump never reports its CGM's state (a pump with no screen of its own), so its reading can never
-    /// be checked and never corrects a dose: the remote doses carbs only from it, every time.
+    /// The pump never reports its CGM's state, so its reading never corrects a dose. This phone no longer
+    /// sends it (a Mobi's state comes from its calculator snapshot); the token stays so a watch still reads
+    /// a status from a phone that does.
     case notReported = "notreported"
 }
 

@@ -22,6 +22,16 @@ public struct PumpReadPlan: Sendable, Hashable {
         case basalStatusFlags
     }
 
+    /// What says whether the pump's own CGM reading may fill a correction.
+    public enum CorrectionCheck: Sendable, Hashable {
+        /// The home-screen mirror's CGM state (sensor state, check BG) read for the dose, then the
+        /// calculator's auto-fill flag, as faBolus checks a t:slim.
+        case homeScreenMirror
+        /// The calculator snapshot read for the dose: its reading (there only when the snapshot marks it
+        /// valid) and the pump's auto-fill flag, as Tandem's Mobi app's calculator checks it.
+        case calculatorSnapshot
+    }
+
     /// Where "low" and "empty" for the cartridge come from.
     public enum CartridgeLowSource: Sendable, Hashable {
         /// The level is below the pump's low-insulin threshold, as t:connect marks it.
@@ -60,6 +70,7 @@ public struct PumpReadPlan: Sendable, Hashable {
     /// The home-screen mirror is read. Tandem's Mobi app never sends it, so a Mobi's answer isn't known.
     public var readsHomeScreenMirror: Bool
     public var basal: BasalSource
+    public var correctionCheck: CorrectionCheck
     public var cartridgeLow: CartridgeLowSource
     /// The last bolus (form C) is read with the routine status reads, for the dashboard's "Last bolus": a
     /// pump without a screen shows it nowhere else.
@@ -80,14 +91,16 @@ public struct PumpReadPlan: Sendable, Hashable {
     public var recordsPumpClock: Bool
 
     public init(
-        notices: Notices, readsHomeScreenMirror: Bool, basal: BasalSource, cartridgeLow: CartridgeLowSource,
-        readsLastBolusWithStatus: Bool, readsSecondaryFeatures: Bool, filtersMalfunctionTwins: Bool,
+        notices: Notices, readsHomeScreenMirror: Bool, basal: BasalSource, correctionCheck: CorrectionCheck,
+        cartridgeLow: CartridgeLowSource, readsLastBolusWithStatus: Bool, readsSecondaryFeatures: Bool,
+        filtersMalfunctionTwins: Bool,
         readsMalfunctionCode: Bool, bolusRereadAfterExpectedEnd: TimeInterval?, bolusTiming: BolusTiming?,
         recordsPumpClock: Bool
     ) {
         self.notices = notices
         self.readsHomeScreenMirror = readsHomeScreenMirror
         self.basal = basal
+        self.correctionCheck = correctionCheck
         self.cartridgeLow = cartridgeLow
         self.readsLastBolusWithStatus = readsLastBolusWithStatus
         self.readsSecondaryFeatures = readsSecondaryFeatures
@@ -100,14 +113,16 @@ public struct PumpReadPlan: Sendable, Hashable {
 
     /// t:connect's plan, which the t:slim keeps unchanged.
     public static let tconnect = PumpReadPlan(
-        notices: .tconnect, readsHomeScreenMirror: true, basal: .homeScreenMirror, cartridgeLow: .threshold,
+        notices: .tconnect, readsHomeScreenMirror: true, basal: .homeScreenMirror, correctionCheck: .homeScreenMirror,
+        cartridgeLow: .threshold,
         readsLastBolusWithStatus: false, readsSecondaryFeatures: false, filtersMalfunctionTwins: false,
         readsMalfunctionCode: false, bolusRereadAfterExpectedEnd: nil, bolusTiming: nil, recordsPumpClock: false)
 
     /// Tandem's Mobi app's plan. The bolus timing is what a Mobi's own logs show: `requesting` for 15 s in
     /// every bolus, then 28.75 s a unit below 10 U and 11.2 s a unit from 10 U.
     public static let mobi = PumpReadPlan(
-        notices: .mobi, readsHomeScreenMirror: false, basal: .basalStatusFlags, cartridgeLow: .gauge,
+        notices: .mobi, readsHomeScreenMirror: false, basal: .basalStatusFlags, correctionCheck: .calculatorSnapshot,
+        cartridgeLow: .gauge,
         readsLastBolusWithStatus: true, readsSecondaryFeatures: true, filtersMalfunctionTwins: true,
         readsMalfunctionCode: true, bolusRereadAfterExpectedEnd: 30,
         bolusTiming: BolusTiming(
