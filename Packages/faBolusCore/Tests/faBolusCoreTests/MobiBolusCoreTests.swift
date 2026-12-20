@@ -295,6 +295,19 @@ import Testing
             #expect(stale.glucoseCaution(cgmStateReadSince: F.requestedAt) == nil)
             #expect(
                 stale.glucoseForCorrection(thresholds: .standard, now: F.now, cgmStateReadSince: F.requestedAt) == nil)
+            // The user may choose to include a stale one only when the snapshot read for this dose vouches for it.
+            let includable = pump(readingAge: 10 * 60)
+            #expect(DoseComposer.includableStaleReading(F.context(pump: includable))?.value.mgdl == 180)
+            #expect(DoseComposer.mayIncludeStaleReading(F.context(pump: includable)))
+            #expect(
+                DoseComposer.includableStaleReading(F.context(pump: pump(readingAge: 10 * 60, autoFill: false))) == nil)
+            #expect(!DoseComposer.mayIncludeStaleReading(F.context(pump: pump(readingAge: 10 * 60, autoFill: false))))
+            // The screen may offer it before Confirm reads the snapshot; Confirm itself never includes it unread.
+            let unread = pump(readingAge: 10 * 60, snapshotAge: 30)
+            #expect(DoseComposer.includableStaleReading(F.context(pump: unread)) == nil)
+            #expect(DoseComposer.mayIncludeStaleReading(F.context(pump: unread)))
+            // Too old to include at all.
+            #expect(!DoseComposer.mayIncludeStaleReading(F.context(pump: pump(readingAge: 40 * 60))))
 
             // A typed BG still corrects.
             let typed = DoseComposer.composePhone(
