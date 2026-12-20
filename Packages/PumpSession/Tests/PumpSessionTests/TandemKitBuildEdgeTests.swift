@@ -529,4 +529,10 @@ import Testing
             }
         }
     }
+
+    /// Every sensor type faBolus offers, as the session builds it.
+    @Test(arguments: CGMSensorChoice.allCases)
+    func everySensorTypeBuilds(_ choice: CGMSensorChoice) {
+        #expect(PumpSession.sensorTypeRequest(choice)?.cargo == [UInt8(choice.rawValue)], "\(choice)")
+    }
 }

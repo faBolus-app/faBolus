@@ -170,7 +170,7 @@ extension AppModel {
     /// A Dexcom write may be offered: connected, no bolus going (the session refuses one then, and it would wait
     /// behind the bolus), no other Dexcom write under way, and the pump's sensor status read again since one
     /// whose answer didn't come.
-    private var dexcomWriteMayGo: Bool {
+    var dexcomWriteMayGo: Bool {
         managesPumpCGM && pump.link == .connected && !bolusGoingForManagement && !dexcomWriteUnderWay
             && dexcomOutcomeRead
     }
@@ -211,7 +211,7 @@ extension AppModel {
 
     /// Runs one Dexcom write and says how it went: done, refused, or not known yet when the pump's answer didn't
     /// come, which keeps the buttons off until the sensor status has been read again.
-    private func dexcomWrite(
+    func dexcomWrite(
         done: String, refused: (title: String?, message: String), _ write: () async -> PumpWriteOutcome
     ) async -> DexcomResult {
         guard mayManageCGM, !dexcomWriteUnderWay else { return notSentResult() }

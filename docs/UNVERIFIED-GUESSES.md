@@ -232,7 +232,7 @@ that worked.
   an ID typed in settings wins.
 - **Evidence:** on P1, `CGMHardwareInfoRequest` (op-96) was answered with no sensor paired; with a sensor
   it's untested. Don't use `GetG6TransmitterHardwareInfo` instead: on P1 it draws op-77 and a dropped
-  link.
+  link. faBolus sends that read only on demand, for a Mobi's stored G7 pairing code (section 84).
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpReadings.swift`,
   `Packages/GlucoseSources/Sources/GlucoseSources/GlucoseSourceRegistry.swift`.
 - **Verify:** with a G6 paired to the pump, compare **From the pump** in **Settings → CGM & backup** with
@@ -990,8 +990,8 @@ more.
   entered twice, not one of the 240 codes Tandem's app refuses. A G7 pairing counts only when the reply's status
   is 0 and its second byte (Tandem's pairing status) is 0; Tandem's app reads that byte only after status 0, and
   shows one message for every other value. Tandem's app builds the G7 request's cargo in native code, so faBolus's
-  bytes are pumpX2's and the captures'. faBolus can't change the sensor type (op 192 isn't among the Mobi's
-  writes), so starting a sensor follows the type the pump reports. A G6's Start is offered only with a transmitter
+  bytes are pumpX2's and the captures'. Starting a sensor follows the type the pump reports; the type itself
+  is set separately (section 84). A G6's Start is offered only with a transmitter
   set, judged from the CGM hardware string the pump reports, itself taken to be the transmitter ID (unverified).
   Tandem's Mobi app's Dexcom screen offers Stop Sensor for a session that is active or whose start is pending,
   and Start Sensor (a G7's pairing) only for one stopped or whose stop is pending; it has no case of its own for
@@ -1559,3 +1559,47 @@ more.
 - **Verify:** Mobi bench (saline): the snooze off and at 10, 20 and 30 minutes, read back; the alarms to vibrate
   and back; the CGM sound to each of its three choices, read back from CGMHardwareInfo; whether bytes 0 and 6 at
   4 are taken; an empty reply.
+
+## 84. A Mobi's sensor type set from the phone, and Rejoin G7
+
+- **The guess:** a Mobi takes SetSensorType (op 192, one byte: 1 G6, 3 G7) from faBolus as Tandem's Mobi app
+  sends it from its Select Sensor screen, on a tap, while no sensor session runs. No real Mobi is on record taking
+  it, from any app. Its reply's byte 1 is read as Tandem's Mobi app reads it (0 taken, 1 a session running, 2 an
+  invalid type, 3 a malfunction, 4 no CGM support package, 5 the wrong screen state, 6 unknown), from its readable
+  code. TandemKit reads a short or empty reply as status 1, refused.
+- **The read after:** faBolus reads the CGM status (form B or C) after every write either way, as Tandem's app
+  does, and counts the type as taken only on status 0, byte 1 of 0 and that read naming the type asked for; a
+  status-0 write whose read fails or names another type shows as unconfirmed. The words and where the screen goes
+  next come from that read. Tandem's app also reads its CGM info strings then, which faBolus reads only for
+  Rejoin G7.
+- **Stricter than Tandem's app:** nothing is sent while a bolus is followed or a dose is being prepared, beside
+  another Dexcom write, or unless a CGM status read made just before says no session runs, and a request TandemKit
+  won't build is not sent. A pending start counts as running and a stopping session as stopped, as Tandem's app
+  counts them (section 70). A state the pump calls unknown, or one not read recently, offers and sends nothing,
+  where Tandem's app treats unknown as stopped on its CGM settings.
+- **The cards:** Tandem's app shows a G6 card and a G7 card by its pump's Dexcom feature bits, and faBolus does
+  too: it reads PumpFeaturesV2 with index 4 when Select Sensor opens, and offers G6 for bit 0x02 and G7 for 0x04 of
+  a status-0 reply whose index is 4 (the bits as Tandem's app and pumpX2 both count them; TandemKit has no named
+  accessors yet, so faBolus names them in `DexcomFeatureSet`). No Mobi reply to index 4 is on record. A read that
+  doesn't come back offers no card, where Tandem's app would show its error. If a Mobi answered index 4 with an
+  error, faBolus's support record could hold back the secondary feature set's read (index 6) on that pump too,
+  since both are the same request.
+- **Rejoin G7:** Tandem's app opens Select Sensor from its CGM settings when no session runs and no G7 pairing code
+  is stored, and its Rejoin G7 screen when one is stored, which sends that stored code (JoinG7), never a typed one;
+  it never offers Rejoin while a session runs or its start is pending. faBolus follows that rule: it reads the code
+  from GetG6TransmitterHardwareInfo (current status op 196, Tandem's CGMInfoStringsB; the code is its fifth 16-byte
+  string) only while the pump reports a G7 with no session running, offers Rejoin G7 only when that read comes back
+  whole with a code Tandem's app would take, shows the code, and on Pair reads it again and sends it only if it is
+  still the code shown. No Mobi reply to op 196 is on record; on P1 (a t:slim with no sensor) it drew op-77 and a
+  dropped link. faBolus sends it as an untested read, never among the routine reads, and any failure counts as no
+  code, so Rejoin isn't offered. Where Tandem's app treats an unknown session state as stopped, faBolus offers
+  nothing.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+CGM.swift`; `CGMSensorType.swift` in
+  faBolusCore; `AppModel+CGMSensorType.swift`; `PumpCGMSensorTypeSection`, `SelectCGMSensorView` and
+  `RejoinG7View`, under the pump's Dexcom section in the CGM settings, where the sensor the pump reads is shown.
+- **Risk:** a refusal shows as not changed with its reason, and the CGM status read shows the sensor the pump
+  has. An unanswered write shows as unconfirmed until the read says what the pump did. The pump's CGM feeds
+  Control-IQ, so the write goes through the read-only switch like the other Dexcom writes.
+- **Verify:** Mobi bench (saline): G6 and G7 with no session; each with a session running (expect byte 1 of 1);
+  the Dexcom feature set's reply (index 4); op 196 with no sensor, a G7 running and a G7 stopped, and where the
+  stored code sits in its reply; when the pump clears that code.

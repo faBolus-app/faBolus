@@ -576,8 +576,9 @@ import faBolusCore
             height: 1150)
         // Find My Pump's beep button, and Unpair asked twice.
         check("mobi-pump", NavigationStack { PumpSettingsView(model: model) })
-        // The pump's G7 managed from the phone, above the backup CGM.
-        check("mobi-cgm", NavigationStack { CgmSettingsView(model: model) })
+        // The pump's G7 managed from the phone, and its sensor type (not offered while the G7 runs), above the
+        // backup CGM.
+        check("mobi-cgm", NavigationStack { CgmSettingsView(model: model) }, height: 1800)
         // The cartridge and priming menu, and the site change reminder after the fills.
         check("mobi-cartridge", NavigationStack { LoadCartridgeView(model: model) })
         // The Actions tab: insulin, the cartridge and the running temp rate; the temp rate with its time left
@@ -596,6 +597,47 @@ import faBolusCore
         for _ in 0..<60 where model.pumpDisplay(now: model.now).pumpMinuteOfDay == nil { await mock.run(model, for: 1) }
         #expect(model.pumpDisplay(now: model.now).pumpMinuteOfDay != nil)
         check("mobi-temp-rate", NavigationStack { TempBasalView(model: model) })
+    }
+
+    /// With no sensor session running: the CGM settings with Change Sensor Type open, and a card per sensor type
+    /// the pump's Dexcom feature set names, with the pump's G6 marked.
+    @Test func mobiSensorType() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+            mock.pump.cgmSessionState = 0
+            mock.pump.cgmSensorType = 1
+        }
+        // The read waits on the pump, whose clock moves only when run.
+        var done = false
+        Task { @MainActor in
+            await model.refreshPumpSensorOptions()
+            done = true
+        }
+        for _ in 0..<60 where !done { await mock.run(model, for: 1) }
+        #expect(model.cgmSensorChoices == [.g6, .g7])
+        check("mobi-cgm-stopped", NavigationStack { CgmSettingsView(model: model) }, height: 1300)
+        check("mobi-sensor-type", NavigationStack { SelectCGMSensorView(model: model) })
+    }
+
+    /// A stopped G7 whose pairing code the pump holds: the CGM settings with Rejoin G7 offered, and its screen
+    /// showing the code it sends.
+    @Test func mobiRejoinG7() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+            mock.pump.cgmSessionState = 0
+            mock.pump.cgmSensorType = 3
+            mock.pump.storedG7PairingCode = "5172"
+        }
+        // The read waits on the pump, whose clock moves only when run.
+        var done = false
+        Task { @MainActor in
+            await model.refreshStoredG7PairingCode()
+            done = true
+        }
+        for _ in 0..<60 where !done { await mock.run(model, for: 1) }
+        #expect(model.canRejoinG7)
+        check("mobi-cgm-rejoin", NavigationStack { CgmSettingsView(model: model) }, height: 1300)
+        check("mobi-rejoin-g7", NavigationStack { RejoinG7View(model: model) { _ in } })
     }
 
     /// Control-IQ on with Sleep running: the Actions tab's Exercise and Sleep switches and its sleep schedules

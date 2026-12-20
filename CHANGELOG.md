@@ -10,6 +10,8 @@ experimental and demonstration use.
 
 ### Added
 
+- A Mobi's CGM sensor type and Rejoin G7 from the phone, as Tandem's Mobi app offers them (built against the simulated
+  Mobi).
 - A Mobi's sounds and alert snooze from the phone, from the pump alerts screen (built against the simulated Mobi).
 - A Mobi's quick bolus settings (the pump button's step, in units or grams) from the phone (built against the
   simulated Mobi).

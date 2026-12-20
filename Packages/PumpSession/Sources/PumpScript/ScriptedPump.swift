@@ -158,6 +158,9 @@ public final class ScriptedPump {
     /// The secondary feature set's dynamic CGM warm-up bit (PumpFeaturesV2 index 6, bit 9), which turns a
     /// Mobi's CGM status read to form C.
     public var dynamicCGMWarmUp = false
+    /// The Dexcom feature set's bits (PumpFeaturesV2 index 4): G6 0x02 and G7 0x04, as pumpX2 names them. What a
+    /// Mobi reports there isn't on record; both by default.
+    public var dexcomFeatures: UInt32 = 0x06
     /// The pump's max bolus setting (GlobalMaxBolusSettings), milliunits.
     public var maxBolusSettingMilliunits = 25_000
     /// The pump's basal limit (BasalLimitSettings), milliunits an hour.
@@ -260,6 +263,17 @@ public final class ScriptedPump {
     public var g6SensorCodes: [Int] = []
     public var g7PairingCodes: [Int] = []
     public var g7PairingStatus: UInt8 = 0
+    /// The G7 pairing code the pump holds, in its CGM info read (op 196, bytes 64-79), or nil for none; a G7
+    /// paired here stores its code. Answered only on a Mobi. What a Mobi holds there, and when it clears it, isn't
+    /// on record.
+    public var storedG7PairingCode: String?
+    /// A Mobi's sensor type writes: SetSensorType's acknowledgement (byte 1, by Tandem's Mobi app's numbering: 1 a
+    /// session running, 2 an invalid type, 3 a malfunction, 4 no support package, 5 the wrong screen state), and
+    /// each type taken (1 G6, 3 G7). The status is `cgmWriteStatus`. Not on record from a Mobi.
+    public var sensorTypeAcknowledgement: UInt8 = 0
+    public var sensorTypesSet: [Int] = []
+    /// SetSensorType answers with an empty reply, and takes nothing.
+    public var sensorTypeEmptyReply = false
     /// A Mobi's temp rate writes: the status SetTempRate and StopTempRate answer, SetTempRate's result (byte 3:
     /// 1 bad values, 2 can't now, 3 one already running), and each temp rate taken as (minutes, percent).
     public var tempRateWriteStatus: UInt8 = 0
@@ -1298,9 +1312,15 @@ public final class ScriptedTransport: LinkTransport {
             v += [UInt8(truncatingIfNeeded: pump.cgmSensorType), pump.graceSecondsLeft == nil ? 0 : 1]
             return CGMStatusCResponse(cargo: v + le16(0) + le16(0))
         case (.currentStatus, PumpFeaturesV2Request.props.opCode):
-            // The secondary set (index 6) carries the warm-up bit; any other set answers with no bits.
+            // The secondary set (index 6) carries the warm-up bit and the Dexcom set (index 4) the sensors; any
+            // other set answers with no bits.
             let index = cargo.first ?? 2
-            let bits: UInt32 = index == 6 && pump.dynamicCGMWarmUp ? 0x200 : 0
+            let bits: UInt32 =
+                switch index {
+                case 6: pump.dynamicCGMWarmUp ? 0x200 : 0
+                case 4: pump.dexcomFeatures
+                default: 0
+                }
             return PumpFeaturesV2Response(cargo: [0, index] + le32(bits))
         case (.currentStatus, GlobalMaxBolusSettingsRequest.props.opCode):
             return GlobalMaxBolusSettingsResponse(cargo: le16(pump.maxBolusSettingMilliunits) + le16(25_000))
@@ -1362,6 +1382,12 @@ public final class ScriptedTransport: LinkTransport {
             // Byte 16 is the CGM alerts' sound on a Mobi.
             if pump.isMobi { v[16] = UInt8(truncatingIfNeeded: pump.cgmSound) }
             return CGMHardwareInfoResponse(cargo: v)
+        case (.currentStatus, GetG6TransmitterHardwareInfoRequest.props.opCode) where pump.isMobi:
+            // Six 16-byte strings; only the pairing code (the fifth) is filled.
+            var v = [UInt8](repeating: 0, count: 96)
+            let code = Array((pump.storedG7PairingCode ?? "").utf8.prefix(16))
+            v.replaceSubrange(64..<(64 + code.count), with: code)
+            return GetG6TransmitterHardwareInfoResponse(cargo: v)
         case (.currentStatus, CGMStatusRequest.props.opCode):
             return CGMStatusResponse(
                 cargo: [pump.cgmSessionState] + le32(pump.cgmLastCalibrationAt) + le32(pump.cgmSensorStartedAt) + [0])
@@ -1631,12 +1657,27 @@ public final class ScriptedTransport: LinkTransport {
             return StopDexcomCGMSensorSessionResponse(cargo: [pump.cgmWriteStatus])
         case (.control, SetDexcomG7PairingCodeRequest.props.opCode) where pump.isMobi:
             if pump.cgmWriteStatus == 0, pump.g7PairingStatus == 0 {
-                pump.g7PairingCodes.append(Int(cargo[0]) | Int(cargo[1]) << 8)
+                let code = Int(cargo[0]) | Int(cargo[1]) << 8
+                pump.g7PairingCodes.append(code)
+                let digits = String(code)
+                pump.storedG7PairingCode = String(repeating: "0", count: max(0, 4 - digits.count)) + digits
                 pump.cgmSensorType = 3
                 pump.cgmSessionState = 1
                 pump.notice(.cgmChange)
             }
             return SetDexcomG7PairingCodeResponse(cargo: [pump.cgmWriteStatus, pump.g7PairingStatus])
+        case (.control, SetSensorTypeRequest.props.opCode) where pump.isMobi:
+            if pump.sensorTypeEmptyReply { return SetSensorTypeResponse(cargo: []) }
+            // A session starting or running is refused as Tandem's Mobi app numbers it, unless another answer is
+            // scripted.
+            var acknowledgement = pump.sensorTypeAcknowledgement
+            if acknowledgement == 0, [1, 2].contains(pump.cgmSessionState) { acknowledgement = 1 }
+            if pump.cgmWriteStatus == 0, acknowledgement == 0, let type = cargo.first {
+                pump.sensorTypesSet.append(Int(type))
+                pump.cgmSensorType = Int(type)
+                pump.notice(.cgmChange)
+            }
+            return SetSensorTypeResponse(cargo: [pump.cgmWriteStatus, acknowledgement])
         case (.control, SuspendPumpingRequest.props.opCode) where pump.isMobi:
             if pump.therapyWriteStatus == 0 {
                 pump.suspended = true

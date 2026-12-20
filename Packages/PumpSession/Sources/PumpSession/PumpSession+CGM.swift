@@ -96,6 +96,110 @@ extension PumpSession {
         }
     }
 
+    /// Sets the sensor type (SetSensorType: 1 G6, 3 G7), as Tandem's Mobi app's Select Sensor screen does on a
+    /// tap. It counts as taken only when the reply's status and its acknowledgement (byte 1) are both 0, and the
+    /// CGM status read after it names the type asked for; Tandem's app reads byte 1 for its messages, and its code
+    /// comes back as the refusal. That read is returned with the result, so the words come from what the pump
+    /// reports rather than what was asked.
+    public func setCGMSensorType(_ choice: CGMSensorChoice) async -> CGMSensorTypeChange {
+        // The pump's CGM feeds Control-IQ, so, as for the other Dexcom writes, nothing goes while a bolus is under
+        // way or being prepared (`cgmWriteMayGo`), nor beside another Dexcom write, whose read after it this one
+        // would race. Nor unless a read made now says no session runs, a pending start counting as running and an
+        // unknown state as not known: Tandem's app opens Select Sensor only with none running.
+        guard cgmWriteMayGo else { return CGMSensorTypeChange(outcome: .notSent) }
+        guard let request = built(Self.sensorTypeRequest(choice), "SetSensorType") else {
+            return CGMSensorTypeChange(outcome: .notSent, notBuilt: true)
+        }
+        var acknowledgement: Int?
+        var after: CGMSensorReadBack?
+        var outcome = await oneAtATime(.cgm) {
+            let outcome = await withNoSessionRunning {
+                await signedWrite(request) { message in
+                    guard let reply = message as? SetSensorTypeResponse else { return nil }
+                    // A short reply says nothing about byte 1; TandemKit reads it as status 1, refused.
+                    if reply.cargo.count >= SetSensorTypeResponse.props.size {
+                        acknowledgement = reply.statusAcknowledgement
+                    }
+                    return reply.accepted ? 0 : max(reply.status, 1)
+                }
+            }
+            // Read within the write's turn, so no other Dexcom write comes between the write and what it did.
+            if outcome != .notSent { after = await readCGMSensorNow() }
+            return outcome
+        }
+        guard outcome != .notSent else { return CGMSensorTypeChange(outcome: .notSent) }
+        // A type the pump took counts only once the read after it names that type.
+        if outcome == .accepted, after?.sensor != PumpCGMSession.Sensor(id: choice.rawValue) {
+            outcome = .unconfirmed
+        }
+        let refusal = outcome == .refused ? acknowledgement.flatMap { CGMSensorTypeRefusal(code: $0) } : nil
+        return CGMSensorTypeChange(outcome: outcome, refusal: refusal, after: after)
+    }
+
+    /// The G7 pairing code the pump holds, from its CGM info read (GetG6TransmitterHardwareInfo, op 196, Tandem's
+    /// CGMInfoStringsB), as Tandem's Mobi app reads it to offer Rejoin G7. No Mobi reply is on record, and on a
+    /// t:slim with no sensor the read drew op-77 and a dropped link, so it goes only on a pump whose sensor is
+    /// managed from the phone and only when asked for, as an untested read. Anything but a whole reply carrying a
+    /// code Tandem's app would take counts as no code held.
+    /// Never beside a bolus or a dose being prepared, held back when its turn comes too: the read once drew a
+    /// dropped link, which mid-bolus would leave the bolus's outcome unknown.
+    public func readStoredG7PairingCode() async -> String? {
+        guard cgmWriteMayGo else { return nil }
+        guard
+            case .reply(let reply) = await exchange(
+                GetG6TransmitterHardwareInfoRequest(), priority: .user, notDuringBolus: true),
+            let m = reply.message as? GetG6TransmitterHardwareInfoResponse,
+            m.cargo.count >= GetG6TransmitterHardwareInfoResponse.props.size
+        else { return nil }
+        let code = m.transmitterPairingCode.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
+        return DexcomSensorEntry.isG7PairingCode(code) ? code : nil
+    }
+
+    /// Pairs the G7 again with the code the pump holds, as Tandem's Mobi app's Rejoin G7 sends it, never a typed
+    /// one. The code is read again just before, and nothing goes unless it is still the one the user was shown;
+    /// the pairing itself goes only with no session running (`joinG7`).
+    public func rejoinG7(shownCode: String) async -> PumpWriteOutcome {
+        guard cgmWriteMayGo, let code = await readStoredG7PairingCode(), code == shownCode else { return .notSent }
+        return await joinG7(pairingCode: code)
+    }
+
+    /// The sensor types the pump's Dexcom feature set offers, as Tandem's Mobi app picks its Select Sensor cards
+    /// from it. Nil when the reply doesn't come back whole, with status 0, about that set: no card is offered then.
+    public func readDexcomSensorChoices() async -> [CGMSensorChoice]? {
+        guard managesCGMSession else { return nil }
+        let read = PumpFeaturesV2Request(input: DexcomFeatureSet.index)
+        guard case .reply(let reply) = await exchange(read, priority: .user),
+            let m = reply.message as? PumpFeaturesV2Response,
+            m.cargo.count >= PumpFeaturesV2Response.props.size, m.status == 0
+        else { return nil }
+        return DexcomFeatureSet.choices(replyIndex: m.supportedFeatureIndexId, bitmask: m.pumpFeaturesBitmask)
+    }
+
+    /// The sensor type write, or nil when TandemKit won't build it: a type past its byte.
+    static func sensorTypeRequest(_ choice: CGMSensorChoice) -> SetSensorTypeRequest? {
+        SetSensorTypeRequest(cgmSensorType: choice.rawValue)
+    }
+
+    /// What Tandem's Mobi app reads after a sensor type: the CGM status, which names the sensor type and the
+    /// session's state (running as `sessionRuns` counts it), in the form this pump reads, published as any other
+    /// read's is. Nil when the reply doesn't come back whole, or comes in a form that doesn't name the type.
+    private func readCGMSensorNow() async -> CGMSensorReadBack? {
+        let read = onThisPump(CGMStatusRequest(), now: uptime())
+        guard case .reply(let reply) = await exchange(read, priority: .user) else { return nil }
+        switch reply.message {
+        case let m as CGMStatusCResponse where m.cargo.count >= CGMStatusCResponse.props.size:
+            return CGMSensorReadBack(
+                sensor: PumpCGMSession.Sensor(id: m.cgmSensorTypeId),
+                sessionRunning: Self.sessionRuns(m.sessionState))
+        case let m as CgmStatusV2Response where m.cargo.count >= CgmStatusV2Response.props.size:
+            return CGMSensorReadBack(
+                sensor: PumpCGMSession.Sensor(id: m.cgmSensorTypeId),
+                sessionRunning: Self.sessionRuns(m.sessionState))
+        default:
+            return nil
+        }
+    }
+
     /// A session write, one at a time, then the CGM status read again whenever one went out, whatever the
     /// answer: it says what the pump did.
     private func cgmSessionWrite(

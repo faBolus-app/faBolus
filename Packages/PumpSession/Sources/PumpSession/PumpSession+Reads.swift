@@ -88,8 +88,9 @@ enum ReadGroup: CaseIterable, Hashable {
             case .mobi: return [PumpSettingsRequest(), ControlIQSleepScheduleRequest(), SnoozeSettingsRequest()]
             }
         case .cgmHardware:
-            // op-96: answered on P1 with no sensor. GetG6TransmitterHardwareInfo is never sent: it drew
-            // op-77 and a dropped link on P1.
+            // op-96: answered on P1 with no sensor. GetG6TransmitterHardwareInfo is never among the routine
+            // reads: it drew op-77 and a dropped link on P1. It goes only on demand, for a G7's stored pairing
+            // code (`readStoredG7PairingCode`).
             return [CGMHardwareInfoRequest()]
         case .features:
             // The secondary feature set (index 6), which Tandem's Mobi app reads on every connection for its
