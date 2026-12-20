@@ -142,16 +142,18 @@ extension DoseComposer {
     }
 
     /// The insulin left: the lower of the calculator reply's and the insulin reading's, each while no older
-    /// than the window a reservoir reading is shown on. `nil` when neither is current. The reading is 0 while the
-    /// gauge read with it says empty (a Mobi), as every screen shows it, so the low-insulin question is asked.
+    /// than the glucose window. `nil` when neither is current. 0 while the pump's gauge says empty (a Mobi),
+    /// judged on the pump-status window the screens show it on, whatever the calculator reports, so the
+    /// low-insulin question is asked whenever a screen shows "0 U".
     static func insulinRemaining(_ context: DoseContext) -> Double? {
+        let pump = context.pump
+        if pump.cartridgeShown(within: context.freshness.pumpStatusStaleAfter, now: context.now).isEmpty { return 0 }
         let window = context.freshness.glucoseStaleAfter
         let fromCalculator = context.pump.bolusCalculator.flatMap { reading in
             reading.value.insulinRemainingUnits.flatMap {
                 reading.isStale(after: window, now: context.now) ? nil : $0
             }
         }
-        let pump = context.pump
         let fromReading = pump.reservoirUnits.flatMap { reading in
             reading.valueIfFresh(within: window, now: context.now).map { _ in
                 CartridgeShown.levelAsRead(

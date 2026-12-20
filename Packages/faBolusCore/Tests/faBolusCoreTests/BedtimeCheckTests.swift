@@ -83,9 +83,17 @@ import Testing
         mobi.model = .mobi
         mobi.cartridgeGauge = mobi.reservoirUnits.map { $0.map { _ in .empty } }
         #expect(report(mobi).issues.first == .cartridgeEmpty)
+        // A gauge from another reply leaves the level as read.
+        var older = mobi
+        older.cartridgeGauge = older.reservoirUnits.map { reading in
+            Observed(
+                CartridgeGauge.empty, measuredAt: reading.measuredAt.addingTimeInterval(-60),
+                receivedAt: reading.receivedAt)
+        }
+        #expect(report(older).issues == report(pump(units: 12, low: nil)).issues)
         var tslim = mobi
         tslim.model = .tslimX2
-        #expect(report(tslim).issues.first != .cartridgeEmpty)
+        #expect(report(tslim).issues == report(pump(units: 12, low: nil)).issues)
     }
 
     @Test func aCartridgeAtOrBelowItsLowLevelIsReportedAsLowNow() {
