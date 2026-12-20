@@ -37,6 +37,6 @@ public enum UnpairAdvisory {
     public static let replaceTitle = "Pair a different pump?"
     public static let replaceBody =
         "faBolus tells the pump paired now to unpair from this phone, if it can reach it, then forgets it and "
-        + "pairs the new one."
+        + "pairs the new one. If the new pump then doesn't pair, no pump will be paired."
     public static let replaceConfirm = "Pair the new pump"
 }

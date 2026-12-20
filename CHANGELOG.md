@@ -40,6 +40,8 @@ experimental and demonstration use.
   that warning. A t:slim pairs from its own screen, so its questions are unchanged. Pairing a different pump in a
   Mobi's place unpairs the Mobi as the unpair button does: one that can be reached is told to forget the phone
   first, one that can't is forgotten with nothing sent, and neither is let go while a bolus is in flight on it.
+  The question says that if the new pump then doesn't pair, no pump will be paired, and a Mobi in range gets up to
+  35 s to come back and be told.
 
 - A bolus on a pump with no screen of its own, built against the simulated Mobi. A bolus whose outcome is unknown is settled from the pump's own records at once and on every
   reconnect: the bolus running, its last-bolus record, its bolus counter, then history. What they can't settle

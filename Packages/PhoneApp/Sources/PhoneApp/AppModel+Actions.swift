@@ -403,9 +403,10 @@ extension AppModel {
             replacing: true)
     }
 
-    /// How long pairing another pump waits for the paired one to come back so it can be told to unpair: time for
-    /// a pump in range to reconnect, and no longer, so the pairing sheet isn't held for a pump that has gone.
-    static let replaceReconnectWait: TimeInterval = 30
+    /// How long pairing another pump waits for the paired one to come back so it can be told to unpair: Tandem's
+    /// Mobi app's budget for a connection and its authentication (owner's decision), so a pump in range has one
+    /// whole attempt, and no longer, so the pairing sheet isn't held for a pump that has gone.
+    static let replaceReconnectWait: TimeInterval = 35
 
     /// What stands in the way of leaving the paired pump, by unpairing it or pairing another.
     public enum LeavePumpBlock: Sendable, Equatable {
