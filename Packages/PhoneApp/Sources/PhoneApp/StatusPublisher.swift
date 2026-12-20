@@ -15,9 +15,13 @@ public enum StatusPublisher {
     ) -> StatusSnapshot {
         let day = points(history, hours: 24, now: now)
         let recent = points(history, hours: 2, now: now).suffix(maxPoints)
+        // Only what the pump's plan decides low from, so the widgets decide it as the dashboard does.
+        let gaugeLow = display.capabilities.readPlan.cartridgeLow == .gauge
         return StatusSnapshot(
             glucose: display.glucose, glucoseSourceName: provenance.isFailover ? sourceName : nil,
             insulinOnBoard: display.insulinOnBoard, reservoirUnits: display.reservoirUnits,
+            cartridgeGauge: gaugeLow ? display.cartridgeGauge : nil,
+            insulinLowThresholdUnits: gaugeLow ? nil : display.insulinLowThresholdUnits,
             battery: display.battery, basal: display.basalDeliveryState, controlIQ: display.controlIQ,
             lastBolus: lastBolus(display.lastBolus, history: LastBolus.newestRecord(boluses, now: now)),
             runningBolus: display.bolusState.flatMap { o in
@@ -51,7 +55,13 @@ public enum StatusPublisher {
             s.glucoseSourceName = previous.glucoseSourceName
         }
         s.insulinOnBoard = s.insulinOnBoard ?? previous.insulinOnBoard
-        s.reservoirUnits = s.reservoirUnits ?? previous.reservoirUnits
+        // The gauge and low level only with the level they came with: a gauge status the pump stopped naming
+        // is dropped on purpose, and mustn't come back beside a newer level.
+        if s.reservoirUnits == nil {
+            s.reservoirUnits = previous.reservoirUnits
+            s.cartridgeGauge = previous.cartridgeGauge
+            s.insulinLowThresholdUnits = previous.insulinLowThresholdUnits
+        }
         s.battery = s.battery ?? previous.battery
         s.basal = s.basal ?? previous.basal
         s.controlIQ = s.controlIQ ?? previous.controlIQ

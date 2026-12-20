@@ -465,7 +465,8 @@ more.
   t:connect reads B for it below API 4.1 (form C at 4.1 or later, which TandemKit doesn't have), and says
   about 2 hours from 2101 to 7500 s left and about 30 minutes from 1 to 2100 s; faBolus puts that in alert
   32's detail. Whether the time left is the session's or the grace period's own is unshown; the windows
-  don't depend on it.
+  don't depend on it. Form C (204 → 205) has form B's bytes at form B's offsets (pumpX2, both apps), so a
+  Mobi that reads C routinely takes the time left from it the same way.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession.swift` (`readGracePeriodIfRaised`),
   `Packages/PumpSession/Sources/PumpSession/PumpReadings.swift` (`PumpAlertLists.graceDetail`).
 - **Risk:** display only. A wrong byte would say the wrong time left, or none.

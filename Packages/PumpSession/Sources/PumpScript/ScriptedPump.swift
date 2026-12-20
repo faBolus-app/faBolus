@@ -1195,10 +1195,11 @@ public final class ScriptedTransport: LinkTransport {
                     + le32(percent == nil ? 0 : pump.uptime &- 60)
                     + le32(percent == nil ? 0 : pump.tempRateDurationSeconds))
         case (.currentStatus, CGMStatusCRequest.props.opCode):
-            // Form B's bytes, then the warm-up's length and time left (none here).
+            // Form B's bytes, its grace period too, then the warm-up's length and time left (none here).
             var v = [pump.cgmSessionState] + le32(pump.cgmLastCalibrationAt) + le32(pump.cgmSensorStartedAt)
             v += [UInt8(truncatingIfNeeded: pump.cgmTransmitterBattery)] + le32(pump.cgmSessionSeconds)
-            v += le32(pump.cgmSessionSecondsLeft) + [UInt8(truncatingIfNeeded: pump.cgmSensorType), 0]
+            v += le32(pump.graceSecondsLeft ?? pump.cgmSessionSecondsLeft)
+            v += [UInt8(truncatingIfNeeded: pump.cgmSensorType), pump.graceSecondsLeft == nil ? 0 : 1]
             return CGMStatusCResponse(cargo: v + le16(0) + le16(0))
         case (.currentStatus, PumpFeaturesV2Request.props.opCode):
             // The secondary set (index 6) carries the warm-up bit; any other set answers with no bits.

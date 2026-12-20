@@ -29,13 +29,18 @@ public struct StatusInputs: Sendable {
     /// The watch app said in its last poll that it handles a pump with no screen of its own. Without it such a
     /// pump shows `remoteBolusNotOffered`, as the composer refuses its requests.
     public var watchHandlesNoScreenPump: Bool
+    /// The phone's freshness windows (`PumpSession.freshness`), so what the status says a dose may use is what
+    /// the phone's composer would take.
+    public var freshness: FreshnessThresholds
 
     public init(
         pump: PumpState, glucoseProvenance: GlucoseProvenance, access: AccessPolicy.AccessContext,
         bolusBlock: BolusBlock?, alerts: [ActiveAlert], lastAutoCorrection: Date?, historyBolus: RecordedBolus? = nil,
         configRevision: String, remoteSizeLimitUnits: Double?, now: Date, missedMealPrefill: BolusPrefill? = nil,
-        extendedInFlight: RemoteBolusLedger.Entry? = nil, watchHandlesNoScreenPump: Bool = false
+        extendedInFlight: RemoteBolusLedger.Entry? = nil, watchHandlesNoScreenPump: Bool = false,
+        freshness: FreshnessThresholds = .standard
     ) {
+        self.freshness = freshness
         self.watchHandlesNoScreenPump = watchHandlesNoScreenPump
         self.extendedInFlight = extendedInFlight
         self.missedMealPrefill = missedMealPrefill
@@ -69,6 +74,24 @@ public enum StatusComposer {
         }
     }
 
+    /// The caution the status's reading carries. Besides the pump's own: the status shows the pump's latest
+    /// CGM reading, but the phone corrects from the one its calculator reply carries
+    /// (`PumpState.correctionReading`). While that one is missing or past the glucose window the phone
+    /// corrects nothing from a current reading, so the watch is told the reading can't be checked and doses
+    /// carbs only, rather than offer a correction the phone would drop. A stale reading the user may still
+    /// include stays offered while it is the same reading the phone would include. A reading from another
+    /// glucose source is its own correction reading, judged as before.
+    static func caution(_ inputs: StatusInputs) -> GlucoseCautionToken? {
+        let pump = inputs.pump
+        if let caution = pump.glucoseCaution() { return cautionToken(caution) }
+        guard let shown = pump.glucose, shown.source == .pump else { return nil }
+        let window = inputs.freshness.glucoseStaleAfter
+        guard let corrects = pump.correctionReading else { return .notRead }
+        if corrects.valueIfFresh(within: window, now: inputs.now) != nil { return nil }
+        let shownStale = shown.valueIfFresh(within: window, now: inputs.now) == nil
+        return shownStale && corrects.value.mgdl == shown.value.mgdl ? nil : .notRead
+    }
+
     public static func compose(_ inputs: StatusInputs) -> StatusPayload {
         let pump = inputs.pump
         let now = inputs.now
@@ -85,13 +108,15 @@ public enum StatusComposer {
                     GlucoseReading(
                         mgdl: g.value.mgdl, trend: g.value.trend.flatMap(trendToken),
                         backup: inputs.glucoseProvenance.isFailover,
-                        caution: pump.glucoseCaution().map(cautionToken)), at: $0)
+                        caution: caution(inputs)), at: $0)
             }
         }
         let iob = pump.insulinOnBoard.flatMap { o in at(o).flatMap { t in milliunits(o.value).map { Timed($0, at: t) } }
         }
+        // The units the phone's dashboard shows: none while the gauge says the cartridge is empty.
+        let cartridge = pump.cartridgeShown(within: inputs.freshness.pumpStatusStaleAfter, now: now)
         let reservoir = pump.reservoirUnits.flatMap { o in
-            at(o).flatMap { t in milliunits(o.value).map { Timed($0, at: t) } }
+            at(o).flatMap { t in milliunits(cartridge.isEmpty ? 0 : o.value).map { Timed($0, at: t) } }
         }
         let battery = pump.battery.flatMap { o -> Timed<BatteryReading>? in
             guard (0...100).contains(o.value.percent) else { return nil }

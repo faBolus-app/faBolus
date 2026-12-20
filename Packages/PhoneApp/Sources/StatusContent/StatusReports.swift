@@ -214,14 +214,20 @@ extension StatusReports {
             staleText: { "Active insulin isn't current. It was \(formatUnits($0)) when read \($1)." })
     }
 
-    /// The insulin left in the cartridge, with the "+" the pump's home screen shows before it.
+    /// The insulin left in the cartridge as the dashboard shows it (`CartridgeShown`): with the "+" the pump's
+    /// home screen shows before it, none when the gauge says empty, and low or empty said.
     public static func insulinRemaining(_ snapshot: StatusSnapshot?, now: Date) -> PumpValueReport<Double> {
         let window = snapshot?.freshness.pumpStatusStaleAfter ?? 0
-        let plus = snapshot?.details?.insulinPlus?.valueIfFresh(within: window, now: now) == true
+        let shown = snapshot?.cartridge(asOf: now)
+        let empty = shown?.isEmpty == true
+        let plus = shown?.plus == true && !empty
+        let low = shown?.isLow == true ? (empty ? " The cartridge is empty." : " The cartridge is low.") : ""
         return PumpValueReport(
-            snapshot?.reservoirUnits, window: window, snapshot: snapshot, now: now,
-            none: "The cartridge hasn't been read from the pump.",
-            currentText: { "\(plus ? "+" : "")\(String(format: "%.0f", $0)) units of insulin left in the cartridge." },
+            snapshot?.reservoirUnits.map { o in o.map { empty ? 0 : $0 } }, window: window, snapshot: snapshot,
+            now: now, none: "The cartridge hasn't been read from the pump.",
+            currentText: {
+                "\(plus ? "+" : "")\(String(format: "%.0f", $0)) units of insulin left in the cartridge.\(low)"
+            },
             staleText: {
                 "The cartridge reading isn't current. It was \(String(format: "%.0f", $0)) units when read \($1)."
             })

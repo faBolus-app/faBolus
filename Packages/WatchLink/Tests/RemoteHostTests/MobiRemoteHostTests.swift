@@ -115,6 +115,63 @@ import Testing
         #expect(Self.status(pump).glucose?.value.caution == .autoFillOff)
     }
 
+    /// `pump` with a current CGM reading of 142 the pump raises no caution on, and a calculator reply whose own
+    /// reading is `reading` (none when nil).
+    static func checkable(
+        _ pump: PumpState, shownAge: TimeInterval = 60, reading: (mgdl: Int, age: TimeInterval)?
+    ) -> PumpState {
+        var p = pump
+        p.glucose = observed(PumpGlucose(mgdl: 142, trend: nil), age: shownAge)
+        p.cgmDisplay = observed(PumpCGMDisplay(state: .noError, checkBG: false), age: 5)
+        p.bolusCalculator = observed(
+            BolusCalculatorSettings(
+                carbRatio: 10, correctionFactor: 40, targetMgdl: 110, maxBolusUnits: 25, glucoseAutoFillAllowed: true,
+                reading: reading.map { .init(mgdl: $0.mgdl, measuredAt: now.addingTimeInterval(-$0.age)) }),
+            age: 5)
+        return p
+    }
+
+    /// The phone corrects from the calculator reply's reading, not the latest CGM reading the status shows:
+    /// while that one is missing or past the glucose window, the watch is told the reading can't be checked
+    /// (and doses carbs only), rather than offer a correction the phone would drop.
+    @Test(arguments: [true, false]) func theWatchCorrectsOnlyWhereThePhoneWould(_ isMobi: Bool) {
+        let pump = isMobi ? Self.mobi() : Self.tslim()
+        let fresh = Self.checkable(pump, reading: (142, 60))
+        #expect(Self.status(fresh).glucose?.value.caution == nil)
+        let none = Self.checkable(pump, reading: nil)
+        #expect(Self.status(none).glucose?.value.caution == .notRead)
+        let old = Self.checkable(pump, reading: (150, 20 * 60))
+        #expect(Self.status(old).glucose?.value.caution == .notRead)
+        // Both stale and the same reading: the phone may still include it at the user's word, so the watch
+        // still offers to.
+        let bothStale = Self.checkable(pump, shownAge: 20 * 60, reading: (142, 20 * 60))
+        #expect(Self.status(bothStale).glucose?.value.caution == nil)
+        let staleDiffering = Self.checkable(pump, shownAge: 20 * 60, reading: (150, 25 * 60))
+        #expect(Self.status(staleDiffering).glucose?.value.caution == .notRead)
+    }
+
+    /// A reading from the backup CGM is its own correction reading: no calculator reading is asked of it.
+    @Test(arguments: [true, false]) func aBackupReadingIsntCheckedAgainstTheCalculator(_ isMobi: Bool) {
+        var pump = Self.checkable(isMobi ? Self.mobi() : Self.tslim(), reading: nil)
+        pump.glucose?.source = .glucoseSource(id: "dexcom")
+        #expect(Self.status(pump).glucose?.value.caution == nil)
+    }
+
+    /// The watch is sent the units the phone's dashboard shows: none on a Mobi whose gauge says empty.
+    @Test func anEmptyMobiCartridgeIsZeroOnTheWatch() {
+        var mobi = Self.mobi()
+        mobi.reservoirUnits = Self.observed(12, age: 30)
+        mobi.cartridgeGauge = Self.observed(.empty, age: 30)
+        #expect(Self.status(mobi).reservoirMilliunits?.value == 0)
+        mobi.cartridgeGauge = Self.observed(.low, age: 30)
+        #expect(Self.status(mobi).reservoirMilliunits?.value == 12000)
+        // A t:slim's gauge isn't read for low or empty: its level stands.
+        var tslim = Self.tslim()
+        tslim.reservoirUnits = Self.observed(12, age: 30)
+        tslim.cartridgeGauge = Self.observed(.empty, age: 30)
+        #expect(Self.status(tslim).reservoirMilliunits?.value == 12000)
+    }
+
     @Test func aMobiOffersTheWatchAnExtendedBolusAndATslimNever() {
         #expect(Self.status(Self.mobi()).extendedOffer == ExtendedBolusOffer(longestSeconds: 7200, stepMilliunits: 50))
         var off = Self.mobi()

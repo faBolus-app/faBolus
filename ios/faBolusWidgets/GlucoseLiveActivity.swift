@@ -242,7 +242,7 @@ struct LAView {
         case .delta: return delta
         case .tir: return LiveActivityMetrics.timeInRange(snapshot.recent).map { "\($0)% TIR" }
         case .battery: return snapshot.batteryIfFresh(asOf: now).map { "\($0.percent)%" }
-        case .reservoir: return snapshot.reservoirIfFresh(asOf: now).map { String(format: "%.0f U", $0) }
+        case .reservoir: return snapshot.reservoirText(asOf: now)
         case .none: return nil
         }
     }
@@ -276,7 +276,7 @@ struct LAView {
         case .reservoir:
             return Chip(
                 icon: "cross.vial.fill",
-                value: snapshot.reservoirIfFresh(asOf: now).map { String(format: "%.0f U", $0) } ?? "—")
+                value: snapshot.reservoirText(asOf: now) ?? "—")
         case .battery:
             let b = snapshot.batteryIfFresh(asOf: now)
             return Chip(

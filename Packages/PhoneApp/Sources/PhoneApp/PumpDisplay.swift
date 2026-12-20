@@ -88,50 +88,31 @@ public struct PumpDisplay: Sendable {
         value(pump.insulinOnBoard, window: freshness.insulinOnBoardStaleAfter) { formatUnits($0) }
     }
 
+    private var readPlan: PumpReadPlan { pump.capabilities.readPlan }
+
+    /// The cartridge as every surface shows it (`CartridgeShown`), on the pump-status window.
+    public var cartridge: CartridgeShown { pump.cartridgeShown(within: freshness.pumpStatusStaleAfter, now: now) }
+
     /// The cartridge's units, with the "+" the pump's home screen shows before them. On a pump whose gauge
     /// says empty, "0 U" whatever the level, as Tandem's Mobi app shows it.
     public var reservoir: Value {
-        let plus = pump.insulinPlus?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now) == true
-        let empty = gauge == .empty
-        return value(pump.reservoirUnits, window: freshness.pumpStatusStaleAfter) {
-            empty ? "0 U" : (plus ? "+" : "") + String(format: "%.0f U", $0)
-        }
+        let shown = cartridge
+        return value(pump.reservoirUnits, window: freshness.pumpStatusStaleAfter) { shown.text($0) }
     }
 
-    private var readPlan: PumpReadPlan { pump.capabilities.readPlan }
-
-    /// The cartridge gauge's status while current, on a pump whose plan reads it.
-    private var gauge: CartridgeGauge? {
-        guard readPlan.cartridgeLow == .gauge else { return nil }
-        return pump.cartridgeGauge?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
-    }
-
-    /// The cartridge is low: below the pump's low-insulin level, as t:connect marks it, or low or empty by the
-    /// gauge's own status on a pump whose plan takes it from there, as Tandem's Mobi app does.
-    public var reservoirIsLow: Bool {
-        if readPlan.cartridgeLow == .gauge { return gauge == .low || gauge == .empty }
-        guard let units = pump.reservoirUnits?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now),
-            let low = pump.insulinLowThresholdUnits?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
-        else { return false }
-        return units < low
-    }
+    /// The cartridge is low (`CartridgeShown.isLow`).
+    public var reservoirIsLow: Bool { cartridge.isLow }
 
     /// The gauge's word for the cartridge ("Low", "Empty"), or nil while it says neither.
-    public var cartridgeStatus: String? {
-        switch gauge {
-        case .low: return "Low"
-        case .empty: return "Empty"
-        case .normal, .plus, nil: return nil
-        }
-    }
+    public var cartridgeStatus: String? { cartridge.status }
 
     /// How full the cartridge is, 0 to 1, for drawing a gauge: on a model whose cartridge size is known, while
     /// the level is current. Only for drawing; low and empty come from the pump.
     public var cartridgeFill: Double? {
         guard let full = pump.capabilities.cartridgeFullScaleUnits, full > 0,
-            let units = pump.reservoirUnits?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
+            let units = cartridge.units
         else { return nil }
-        return gauge == .empty ? 0 : min(1, max(0, units / full))
+        return min(1, max(0, units / full))
     }
 
     public var battery: PumpBattery? { pump.battery?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now) }
