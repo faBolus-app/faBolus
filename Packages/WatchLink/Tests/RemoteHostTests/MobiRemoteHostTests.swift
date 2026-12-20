@@ -151,6 +151,11 @@ import Testing
         // The same number from an earlier reading isn't the reading the phone would include.
         let sameNumberEarlier = Self.checkable(pump, shownAge: 10 * 60, reading: (142, 14 * 60))
         #expect(Self.status(sameNumberEarlier).glucose?.value.caution == .notRead)
+        // One reading placed a moment apart through the two anchors is still the same reading.
+        let placedApart = Self.checkable(pump, shownAge: 10 * 60, reading: (142, 10 * 60 + 20))
+        #expect(Self.status(placedApart).glucose?.value.caution == nil)
+        let notTheSame = Self.checkable(pump, shownAge: 10 * 60, reading: (142, 10 * 60 + 40))
+        #expect(Self.status(notTheSame).glucose?.value.caution == .notRead)
     }
 
     /// A reading from the backup CGM is its own correction reading: no calculator reading is asked of it.
