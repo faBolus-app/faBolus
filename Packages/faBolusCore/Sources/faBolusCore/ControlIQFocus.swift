@@ -11,7 +11,8 @@ import Foundation
 /// - A Focus turning off stops the activity only if faBolus started it for the Focus. One the user started, or a
 ///   sleep schedule did, or one already running when the Focus began, is left alone. A stop waits for the pump
 ///   like a start, since the Focus is over either way, and the user is told if it still waits `stopNoticeAfter`
-///   after the Focus ended.
+///   after the Focus ended: by the app, or by a notice the OS holds for then (`stopFallsOverdueAt`) when iOS has
+///   the app suspended.
 /// - The pump's report rules. A write the pump didn't confirm, or took while its next report says otherwise, is
 ///   sent once more after a report says it didn't take, then given up and said so.
 /// - A Focus asking for both is refused, and the user told: the pump runs one activity at a time, and faBolus
@@ -234,11 +235,13 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
 
     /// When a stop still waiting falls overdue, so the app looks again then, with nothing else to wake it while
     /// the pump is out of reach; nil when none waits untold.
-    public var stopOverdueAt: Date? {
-        ControlIQSwitch.allCases.compactMap { activity -> Date? in
-            let t = track(activity)
-            return t.wish == false ? t.stopOverdueAt : nil
-        }.min()
+    public var stopOverdueAt: Date? { ControlIQSwitch.allCases.compactMap { stopFallsOverdueAt($0) }.min() }
+
+    /// When `activity`'s stop, still waiting, falls overdue; nil when none waits untold. The app has the OS hold a
+    /// notice for then, since iOS may have suspended it by then.
+    public func stopFallsOverdueAt(_ activity: ControlIQSwitch) -> Date? {
+        let t = track(activity)
+        return t.wish == false ? t.stopOverdueAt : nil
     }
 
     /// What to tell when iOS gives no answer on which Focus is on: each start still waiting for it, and each
@@ -639,6 +642,20 @@ public enum ControlIQFocusCopy {
             return "Your Focus has both Control-IQ Sleep and Control-IQ Exercise turned on. The pump runs one at a "
                 + "time, so faBolus started neither. Turn one off in the Focus's faBolus filter."
         }
+    }
+
+    /// The notice the OS holds for a stop still waiting, shown when it falls overdue unless faBolus withdraws it
+    /// first. faBolus may have been closed since it last looked, so it claims only what was last known.
+    public static func scheduledStopTitle(_ activity: ControlIQSwitch) -> String {
+        "\(filterSwitch(activity)) may still be on"
+    }
+
+    public static func scheduledStopBody(_ activity: ControlIQSwitch) -> String {
+        let name = ControlIQActivityCopy.name(activity)
+        let minutes = Int(ControlIQFocusPlanner.stopNoticeAfter / 60)
+        return "Your Focus ended \(minutes) minutes ago, and faBolus hadn't stopped \(name) when it last checked. "
+            + "This may not be up to date, as faBolus may have been closed. Open faBolus to check whether \(name) "
+            + "stopped."
     }
 
     /// What has to change before the wish can go.

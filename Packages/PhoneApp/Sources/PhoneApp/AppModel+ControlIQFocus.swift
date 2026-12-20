@@ -89,6 +89,8 @@ extension AppModel {
             }
         }
         for report in step.reports { tell(report) }
+        // After the reports, in the same order to the alerts: an overdue notice told now replaces its scheduled one.
+        holdOverdueStopNotices()
         scheduleOverdueStopCheck()
         if step.needsFocusRead { askForTheFocus() }
         guard let send = step.send else { return }
@@ -126,6 +128,26 @@ extension AppModel {
         }
     }
 
+    /// Has the OS hold a notice for each stop still waiting, for when it falls overdue: iOS may have faBolus
+    /// suspended by then, and the check above with it. Withdrawn once the stop is no longer waiting untold.
+    private func holdOverdueStopNotices() {
+        let notices = ControlIQSwitch.allCases.compactMap { activity -> ScheduledNotice? in
+            guard let due = controlIQFocusPlanner.stopFallsOverdueAt(activity) else { return nil }
+            return ScheduledNotice(
+                identifier: Self.overdueStopIdentifier(activity),
+                title: ControlIQFocusCopy.scheduledStopTitle(activity),
+                body: ControlIQFocusCopy.scheduledStopBody(activity), fireDate: due)
+        }
+        guard notices != controlIQFocusHeldNotices else { return }
+        controlIQFocusHeldNotices = notices
+        toAlerts.send { [alerts] in await alerts.controlIQFocusScheduledChanged(notices) }
+    }
+
+    /// The overdue notice's identifier, the scheduled one's and the app's own alike, so the app's replaces it.
+    static func overdueStopIdentifier(_ activity: ControlIQSwitch) -> String {
+        "controlIQFocus-\(activity.rawValue)-overdue"
+    }
+
     /// Asks iOS again which Focus is on, at most once a minute, for a start that waits only for that.
     private func askForTheFocus() {
         guard readFocusFilter != nil else { return }
@@ -159,8 +181,12 @@ extension AppModel {
         let body = ControlIQFocusCopy.body(report)
         let at = now
         if report.isFailure {
-            let identifier =
-                report.kind == .bothAsked ? "controlIQFocus-both" : "controlIQFocus-\(report.activity.rawValue)"
+            let identifier: String
+            switch report.kind {
+            case .bothAsked: identifier = "controlIQFocus-both"
+            case .stopOverdue: identifier = Self.overdueStopIdentifier(report.activity)
+            default: identifier = "controlIQFocus-\(report.activity.rawValue)"
+            }
             toAlerts.send { [alerts] in
                 await alerts.controlIQFocusNotice(identifier: identifier, title: title, body: body)
             }

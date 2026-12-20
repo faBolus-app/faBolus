@@ -65,6 +65,9 @@ public enum AlertInput: Sendable {
     /// faBolus couldn't start or stop Exercise or Sleep for a Focus. Each notice replaces the one before it for
     /// the same activity (`identifier`).
     case controlIQFocus(identifier: String, title: String, body: String)
+    /// The notices to hold for stops a Focus's end left waiting, each posted by the OS at its time unless
+    /// withdrawn first: the whole set, so one no longer in it is withdrawn.
+    case controlIQFocusScheduled([ScheduledNotice])
 }
 
 /// The alert state machine. Pure: it holds the conditions that matter for alerts, works out from them
@@ -147,6 +150,8 @@ public struct AlertEngine: Sendable {
         /// The most the paired pump lets alerts escalate. Saved, so a relaunch doesn't stop and restart an
         /// alarm that is sounding before the pump is known again.
         public internal(set) var escalationCeiling: AlertEscalation = .none
+        /// The notices held for stops a Focus's end left waiting (`controlIQFocusScheduled`).
+        public internal(set) var controlIQFocusScheduled: [ScheduledNotice] = []
         var nextSequence: UInt64 = 1
 
         public init() {}
@@ -158,6 +163,7 @@ public struct AlertEngine: Sendable {
             case boluses, ledgerUnreadable, linkDownSince, linkDownGrace, closedAfterFailure, connectionUnstable
             case urgentLow, cgmLost, pumpAlerts, clearFailed, posted, outbox, refused, recentlyAnnounced, nextSequence
             case bedtime, quiet, missedMeal, connectionUnstableRaisedAt, acknowledged, escalationCeiling
+            case controlIQFocusScheduled
         }
 
         public init(from decoder: Decoder) throws {
@@ -185,6 +191,7 @@ public struct AlertEngine: Sendable {
             missedMeal = (try? c.decodeIfPresent(MissedMealNotice.self, forKey: .missedMeal)) ?? nil
             acknowledged = field(.acknowledged, [])
             escalationCeiling = field(.escalationCeiling, .none)
+            controlIQFocusScheduled = field(.controlIQFocusScheduled, [])
             // Never reuse a sequence number still in the outbox.
             nextSequence = max(field(.nextSequence, 1), (outbox.map(\.sequence).max() ?? 0) + 1)
         }
@@ -213,6 +220,9 @@ public struct AlertEngine: Sendable {
         state.connectionUnstableRaisedAt?.addTimeInterval(seconds)
         state.bedtime?.fireDate?.addTimeInterval(seconds)
         state.bedtime?.until.addTimeInterval(seconds)
+        for i in state.controlIQFocusScheduled.indices {
+            state.controlIQFocusScheduled[i].fireDate.addTimeInterval(seconds)
+        }
         for id in state.posted.keys { move(&state.posted[id]!) }
         for id in state.refused.keys { move(&state.refused[id]!) }
         for i in state.outbox.indices {
@@ -268,7 +278,12 @@ public struct AlertEngine: Sendable {
                     .remoteBolusRejected, .warning, id: id, title: "Remote bolus not delivered", body: reason)
             }
         case .controlIQFocus(let identifier, let title, let body):
+            // The app's own notice under a scheduled one's identifier replaces it, shown or still to come, and
+            // ends it: the user never has both.
+            state.controlIQFocusScheduled.removeAll { $0.identifier == identifier }
             announcements += announce(.controlIQFocus, .info, id: identifier, title: title, body: body)
+        case .controlIQFocusScheduled(let notices):
+            state.controlIQFocusScheduled = notices
         case .pumpClearFailed(let alert):
             // The alert's own notification comes back saying so (the one the user acted on is gone), at its
             // own level, and goes when the alert does.
@@ -655,6 +670,11 @@ public struct AlertEngine: Sendable {
             add(
                 .missedMeal, .info, id: Self.missedMealId, title: Self.missedMealTitle, body: Self.missedMealBody,
                 fireDate: meal.fireDate)
+        }
+        for notice in state.controlIQFocusScheduled {
+            add(
+                .controlIQFocus, .info, id: notice.identifier, title: notice.title, body: notice.body,
+                fireDate: notice.fireDate)
         }
         for alert in state.pumpAlerts {
             let id = Self.pumpAlertIdentifier(alert)

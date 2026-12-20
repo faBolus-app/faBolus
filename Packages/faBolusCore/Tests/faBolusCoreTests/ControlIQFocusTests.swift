@@ -349,6 +349,26 @@ import Testing
         #expect(kinds(held) == [.stopOverdue(.notConnected)])
     }
 
+    /// The time the app has the OS hold a notice for: each activity's own, only while its stop waits untold.
+    @Test func eachWaitingStopHasItsOwnOverdueTime() {
+        var p = stopWaiting()
+        #expect(p.stopFallsOverdueAt(.sleep) == at(3 + P.stopNoticeAfter))
+        #expect(p.stopFallsOverdueAt(.exercise) == nil)
+        // The Focus back on wants no stop.
+        var back = p
+        _ = back.update(asks: sleepOn, conditions: away, now: at(10))
+        #expect(back.stopFallsOverdueAt(.sleep) == nil)
+        // Sleep found ended: nothing to stop.
+        var ended = p
+        let found = ended.update(asks: none, conditions: ready(readAt: 20), now: at(21))
+        #expect(kinds(found) == [.alreadyOff])
+        #expect(ended.stopFallsOverdueAt(.sleep) == nil)
+        #expect(p.forgettingThePump().stopFallsOverdueAt(.sleep) == nil)
+        // Told by the app: its own notice takes the scheduled one's place.
+        _ = p.update(asks: none, conditions: away, now: at(3 + P.stopNoticeAfter))
+        #expect(p.stopFallsOverdueAt(.sleep) == nil)
+    }
+
     /// Exercise started by hand runs: a Sleep Focus doesn't end it, sends nothing and says why.
     @Test func anActivityStartedByHandIsntEnded() {
         var p = P()
@@ -518,6 +538,11 @@ import Testing
             ControlIQFocusCopy.body(overdue)
                 == "Your Focus ended 15 minutes ago, and faBolus hasn't been able to stop Sleep yet. It will once the "
                 + "pump connects.")
+        #expect(ControlIQFocusCopy.scheduledStopTitle(.exercise) == "Control-IQ Exercise may still be on")
+        #expect(
+            ControlIQFocusCopy.scheduledStopBody(.sleep)
+                == "Your Focus ended 15 minutes ago, and faBolus hadn't stopped Sleep when it last checked. This may "
+                + "not be up to date, as faBolus may have been closed. Open faBolus to check whether Sleep stopped.")
         #expect(ControlIQFocusCopy.status(pending: true, startedByFocus: false) == "Waiting to start for your Focus")
         #expect(ControlIQFocusCopy.status(pending: nil, startedByFocus: false) == nil)
         let both = P.Report(.sleep, on: true, kind: .bothAsked)

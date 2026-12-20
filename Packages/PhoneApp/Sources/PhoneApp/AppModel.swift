@@ -78,6 +78,8 @@ public final class AppModel {
     /// The look again for when a waiting stop falls overdue, and that time.
     @ObservationIgnored var controlIQFocusOverdueCheck: Task<Void, Never>?
     @ObservationIgnored var controlIQFocusOverdueCheckAt: Date?
+    /// The notices last handed to the alerts to hold for waiting stops; nil until this process has handed any.
+    @ObservationIgnored var controlIQFocusHeldNotices: [ScheduledNotice]?
     /// The pump battery readings recorded, for the bedtime check's drain.
     @ObservationIgnored var batteryLog: [BatterySample]
     /// The quiet mode the alerts were last told.

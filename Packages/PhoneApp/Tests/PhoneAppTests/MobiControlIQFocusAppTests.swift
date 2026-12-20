@@ -39,8 +39,19 @@ import faBolusCore
         await phone.settle(model)
     }
 
+    /// The notices posted to show at once.
     func notices(_ phone: Phone) async -> [String] {
-        await phone.notifications.added.filter { $0.category == .controlIQFocus }.map(\.title)
+        await phone.notifications.added.filter { $0.category == .controlIQFocus && $0.fireDate == nil }.map(\.title)
+    }
+
+    /// The notices handed to the OS to show later, for a stop still waiting.
+    func scheduled(_ phone: Phone) async -> [AlertRequest] {
+        await phone.notifications.added.filter { $0.category == .controlIQFocus && $0.fireDate != nil }
+    }
+
+    /// The overdue notice for `activity`, scheduled or the app's own, has been withdrawn.
+    func withdrawn(_ phone: Phone, _ activity: ControlIQSwitch = .sleep) async -> Bool {
+        await phone.notifications.removed.contains(AppModel.overdueStopIdentifier(activity))
     }
 
     func logged(_ title: String, _ model: AppModel) -> Bool { model.logbook.contains { $0.title == title } }
@@ -155,32 +166,79 @@ import faBolusCore
         #expect(model.controlIQFocusPlanner.pending(.sleep) == false)
     }
 
+    /// A stop left waiting has the OS hold a notice for when it falls overdue, in case iOS suspends faBolus first.
+    @Test func aStopLeftWaitingHasANoticeScheduled() async {
+        let (phone, model) = await connected(.mobi())
+        await stopWaiting(phone, model)
+        #expect(await phone.until(model) { await scheduled(phone).count == 1 })
+        let held = await scheduled(phone).first
+        #expect(held?.identifier == AppModel.overdueStopIdentifier(.sleep))
+        #expect(held?.fireDate != nil && held?.fireDate == model.controlIQFocusPlanner.stopOverdueAt)
+        #expect(held?.title == "Control-IQ Sleep may still be on")
+        #expect(held?.body.contains("Open faBolus to check whether Sleep stopped.") == true)
+        #expect(await notices(phone).isEmpty)
+        await model.shutdown()
+    }
+
     /// A stop still waiting for the pump 15 minutes after its Focus ended posts a notice, with no pump event to
-    /// prompt it; the stop still goes once the pump is back.
+    /// prompt it; the stop still goes once the pump is back. The app's notice replaces the scheduled one under its
+    /// identifier, so the user never has both, and nothing withdraws the app's afterwards.
     @Test func aStopStillWaitingAfterAQuarterHourIsNoticed() async {
         let (phone, model) = await connected(.mobi())
         await stopWaiting(phone, model)
+        #expect(await phone.until(model) { await scheduled(phone).count == 1 })
         await phone.run(model, for: ControlIQFocusPlanner.stopNoticeAfter - 60, step: 10)
         #expect(await notices(phone).isEmpty)
         await phone.run(model, for: 120, step: 10)
         #expect(await phone.until(model) { await notices(phone) == ["Control-IQ Sleep not stopped yet"] })
+        let told = await phone.notifications.added.last { $0.category == .controlIQFocus && $0.fireDate == nil }
+        #expect(told?.identifier == AppModel.overdueStopIdentifier(.sleep))
+        #expect(await withdrawn(phone) == false)
         #expect(phone.mock.pump.modesSet == [1])
         phone.mock.transport.pumpComesBack()
         #expect(await phone.until(model) { phone.mock.pump.modesSet == [1, 2] })
         #expect(await phone.until(model) { logged("Control-IQ Sleep off", model) })
+        await phone.settle(model)
         #expect(await notices(phone) == ["Control-IQ Sleep not stopped yet"])
+        #expect(await scheduled(phone).count == 1)
+        #expect(await withdrawn(phone) == false)
         await model.shutdown()
     }
 
-    /// A stop that goes within the 15 minutes stays quiet, then and afterwards.
+    /// A stop that goes within the 15 minutes stays quiet, then and afterwards, and its scheduled notice goes.
     @Test func aStopThatGoesInTimeIsQuiet() async {
         let (phone, model) = await connected(.mobi())
         await stopWaiting(phone, model)
+        #expect(await phone.until(model) { await scheduled(phone).count == 1 })
         await phone.run(model, for: 5 * 60, step: 10)
         phone.mock.transport.pumpComesBack()
         #expect(await phone.until(model) { phone.mock.pump.modesSet == [1, 2] })
+        #expect(await phone.until(model) { await withdrawn(phone) })
         await phone.run(model, for: ControlIQFocusPlanner.stopNoticeAfter, step: 10)
         #expect(await notices(phone).isEmpty)
+        #expect(await scheduled(phone).count == 1)
+        await model.shutdown()
+    }
+
+    /// The Focus back on wants no stop: the scheduled notice goes, and nothing is told later.
+    @Test func theFocusBackOnWithdrawsTheScheduledNotice() async {
+        let (phone, model) = await connected(.mobi())
+        await stopWaiting(phone, model)
+        #expect(await phone.until(model) { await scheduled(phone).count == 1 })
+        await focus(sleep: true, phone, model)
+        #expect(await phone.until(model) { await withdrawn(phone) })
+        #expect(model.controlIQFocusPlanner.stopOverdueAt == nil)
+        #expect(await notices(phone).isEmpty)
+        await model.shutdown()
+    }
+
+    /// Forgetting the pump forgets its stop, and the scheduled notice with it.
+    @Test func forgettingThePumpWithdrawsTheScheduledNotice() async {
+        let (phone, model) = await connected(.mobi())
+        await stopWaiting(phone, model)
+        #expect(await phone.until(model) { await scheduled(phone).count == 1 })
+        #expect(await model.forgetPump(chargingPadWarned: true) == nil)
+        #expect(await phone.until(model) { await withdrawn(phone) })
         await model.shutdown()
     }
 
