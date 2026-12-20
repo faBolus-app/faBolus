@@ -13,53 +13,82 @@ struct PumpSettingsReadOnlyView: View {
 
     var body: some View {
         Form {
-            Section {
-                ForEach(profileRows, id: \.0) { row in LabeledContent(row.0, value: row.1) }
-                if let profile {
-                    ForEach(Array(profile.segments.enumerated()), id: \.offset) { _, segment in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(time(segment.startMinute)).font(.subheadline.weight(.semibold))
-                            Text(segmentText(segment, carbEntry: profile.carbEntryEnabled)).font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            } header: {
-                Text("Active profile")
-            } footer: {
-                if profile == nil { Text("Read from the pump once it connects.") }
-            }
-            Section("Limits") {
-                LabeledContent("Max bolus", value: display.maxBolusSetting ?? PumpDisplay.unknown)
-                LabeledContent("Max basal", value: display.maxBasal ?? PumpDisplay.unknown)
-            }
-            Section("Alerts and reminders") {
-                LabeledContent("Low insulin alert", value: display.lowInsulinAlert ?? PumpDisplay.unknown)
-                LabeledContent("Auto-Off", value: display.autoOff ?? PumpDisplay.unknown)
-                if let snooze = display.alertSnooze { LabeledContent("Alert snooze", value: snooze) }
-                if let model, model.offersSleepSchedules {
+            if let model, model.offersProfiles {
+                // A pump whose profiles are edited from the phone keeps them here, as Tandem's Mobi app keeps them
+                // with the pump's settings; the profiles screens show the active one, so it isn't shown twice.
+                Section {
                     NavigationLink {
-                        SleepSchedulesView(model: model)
+                        ProfilesView(model: model)
                     } label: {
-                        LabeledContent(SleepScheduleCopy.title, value: model.sleepSchedulesSummary)
+                        LabeledContent(ProfilesCopy.title, value: activeProfileName)
                     }
-                } else {
-                    LabeledContent("Sleep schedule", value: display.sleepSchedule ?? PumpDisplay.unknown)
                 }
+            } else {
+                activeProfileSection
             }
-            Section {
-                LabeledContent("Pump time", value: display.pumpClock(in: timeZone) ?? PumpDisplay.unknown)
-            } footer: {
-                if model?.offersSleepSchedules == true {
-                    Text(
-                        "These are the pump's own settings, as it last reported them. Only the sleep schedules "
-                            + "change here.")
-                } else {
-                    Text("These are the pump's own settings, as it last reported them. faBolus doesn't change them.")
-                }
-            }
+            sections
         }
         .navigationTitle("Pump settings")
+    }
+
+    private var activeProfileName: String {
+        guard let profile else { return PumpDisplay.unknown }
+        return profile.name.isEmpty ? "—" : profile.name
+    }
+
+    private var activeProfileSection: some View {
+        Section {
+            ForEach(profileRows, id: \.0) { row in LabeledContent(row.0, value: row.1) }
+            if let profile {
+                ForEach(Array(profile.segments.enumerated()), id: \.offset) { _, segment in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(time(segment.startMinute)).font(.subheadline.weight(.semibold))
+                        Text(segmentText(segment, carbEntry: profile.carbEntryEnabled)).font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        } header: {
+            Text("Active profile")
+        } footer: {
+            if profile == nil { Text("Read from the pump once it connects.") }
+        }
+    }
+
+    @ViewBuilder private var sections: some View {
+        Section("Limits") {
+            LabeledContent("Max bolus", value: display.maxBolusSetting ?? PumpDisplay.unknown)
+            LabeledContent("Max basal", value: display.maxBasal ?? PumpDisplay.unknown)
+        }
+        Section("Alerts and reminders") {
+            LabeledContent("Low insulin alert", value: display.lowInsulinAlert ?? PumpDisplay.unknown)
+            LabeledContent("Auto-Off", value: display.autoOff ?? PumpDisplay.unknown)
+            if let snooze = display.alertSnooze { LabeledContent("Alert snooze", value: snooze) }
+            if let model, model.offersSleepSchedules {
+                NavigationLink {
+                    SleepSchedulesView(model: model)
+                } label: {
+                    LabeledContent(SleepScheduleCopy.title, value: model.sleepSchedulesSummary)
+                }
+            } else {
+                LabeledContent("Sleep schedule", value: display.sleepSchedule ?? PumpDisplay.unknown)
+            }
+        }
+        Section {
+            LabeledContent("Pump time", value: display.pumpClock(in: timeZone) ?? PumpDisplay.unknown)
+        } footer: {
+            if model?.offersProfiles == true {
+                Text(
+                    "These are the pump's own settings, as it last reported them. Only the personal profiles "
+                        + "and the sleep schedules change here.")
+            } else if model?.offersSleepSchedules == true {
+                Text(
+                    "These are the pump's own settings, as it last reported them. Only the sleep schedules "
+                        + "change here.")
+            } else {
+                Text("These are the pump's own settings, as it last reported them. faBolus doesn't change them.")
+            }
+        }
     }
 
     private var profile: InsulinDeliveryProfile? { display.pump.profile?.value }

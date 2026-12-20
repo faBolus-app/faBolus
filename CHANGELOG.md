@@ -10,6 +10,9 @@ experimental and demonstration use.
 
 ### Added
 
+- A Mobi's personal profiles from the phone: create, rename, copy, activate and delete a profile and edit its
+  segments, each refused while a bolus runs and checked against a whole read of every profile (built against the
+  simulated Mobi).
 - Shortcuts actions that start and stop Exercise and Sleep on a Mobi, with a guide to a workout automation, and a mark
   on a Mobi's dashboard card and in the Live Activity (a t:slim's too) for a running Exercise or Sleep, whoever started
   it, with a wand for one a Focus or a Shortcut started. VoiceOver reads the wand's mark everywhere, and the plain

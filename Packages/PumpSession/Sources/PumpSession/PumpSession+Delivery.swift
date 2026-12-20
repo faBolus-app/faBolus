@@ -30,7 +30,8 @@ public enum DeliveryRefusal: Sendable, Equatable {
     /// An extended bolus to a pump that isn't offered one (a t:slim): nothing is recorded or sent, whatever
     /// TandemKit's write table would allow.
     case extendedNotOffered
-    /// A change no bolus may start during is under way (an unpair). Nothing was recorded or sent.
+    /// A change no bolus may start during is under way (an unpair, or a profile write with its read after).
+    /// Nothing was recorded or sent.
     case pumpBusy
 }
 
@@ -142,8 +143,9 @@ extension PumpSession {
         // made while the request is being recorded is seen.
         guard delivery == nil else { return .notStarted(.blocked(.bolusInProgress)) }
         // Checked in the same step as the claim, so an unpair that has checked no bolus goes can't have one
-        // start before it forgets the pump.
-        guard bolusHolds == 0 else { return .notStarted(.pumpBusy) }
+        // start before it forgets the pump. Nor while a profile write is out: the dose was composed from the
+        // profile of before it, and would be delivered under the one after.
+        guard bolusHolds == 0, !profileWriteUnderway else { return .notStarted(.pumpBusy) }
         let key = dose.request.ledgerKey
         let owner = UUID()
         delivery = DeliveryInProgress(key: key, owner: owner, startedAt: uptime())
