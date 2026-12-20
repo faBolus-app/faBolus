@@ -254,14 +254,20 @@ public final class AppModel {
             appLog.error("history store unavailable: \(error)")
             historyStore = nil
         }
-        connection = environment.makeConnection(environment.sessionConfiguration.support)
+        #if DEBUG
+        var sessionConfiguration = environment.sessionConfiguration
+        DebugOverrides(defaults: environment.settingsDefaults).apply(to: &sessionConfiguration)
+        #else
+        let sessionConfiguration = environment.sessionConfiguration
+        #endif
+        connection = environment.makeConnection(sessionConfiguration.support)
         let sessionStore: any PumpSessionPersisting =
             directory.map { FilePumpSessionStore(url: $0.appendingPathComponent("pump-session.json")) }
             ?? MemoryPumpSessionStore()
         session = PumpSession(
             connection: connection, ledger: ledger, store: sessionStore, secrets: environment.pairingSecrets,
             historySink: historyStore.map(HistoryStoreSink.init(store:)), freshness: settings.freshness,
-            configuration: environment.sessionConfiguration, clock: sessionClock)
+            configuration: sessionConfiguration, clock: sessionClock)
         let alertDirectory = directory ?? FileManager.default.temporaryDirectory
         alerts = AlertCoordinator(
             store: FileAlertStore(directory: alertDirectory), scheduler: environment.notifications, ledger: ledger,

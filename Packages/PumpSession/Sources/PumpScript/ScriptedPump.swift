@@ -161,6 +161,9 @@ public final class ScriptedPump {
     /// The Dexcom feature set's bits (PumpFeaturesV2 index 4): G6 0x02 and G7 0x04, as pumpX2 names them. What a
     /// Mobi reports there isn't on record; both by default.
     public var dexcomFeatures: UInt32 = 0x06
+    /// The control feature set's bits (PumpFeaturesV2 index 2). Bit 30 marks Tandem's test-firmware request; a
+    /// production Mobi presumably leaves it clear, so none by default.
+    public var controlFeatures: UInt32 = 0
     /// The pump's max bolus setting (GlobalMaxBolusSettings), milliunits.
     public var maxBolusSettingMilliunits = 25_000
     /// The pump's basal limit (BasalLimitSettings), milliunits an hour.
@@ -363,6 +366,16 @@ public final class ScriptedPump {
     /// What the snooze and sounds writes answer in place of `alertWriteStatus`, when set.
     public var snoozeWriteStatus: UInt8?
     public var soundsWriteStatus: UInt8?
+    /// A Mobi's developer-menu writes (FactoryResetB, ActivateShelfMode): the cargo each reply carries (a status
+    /// byte, as Tandem's Mobi app reads it, 0 taking it; pumpX2's layout has none, and an empty reply takes it too),
+    /// and what it took: each reset's serial, and the shelf mode starts. None is on record from a Mobi.
+    public var developerWriteReply: [UInt8] = [0]
+    public var factoryResets: [UInt32] = []
+    public var shelfModeStarts = 0
+    /// A Mobi's test-firmware request (TipsControlGenericTest): the status it answers (1 an unknown test, 2 an
+    /// unknown command, by Tandem's Mobi app's numbering), and each one's six parameters taken.
+    public var testRequestStatus: UInt8 = 0
+    public var testRequests: [[UInt32]] = []
 
     // MARK: Faults
 
@@ -396,9 +409,25 @@ public final class ScriptedPump {
         /// The pump acts now, and its reply arrives this many seconds later. How long a t:slim takes to
         /// answer any request is unconfirmed.
         case late(seconds: Double)
+        /// The pump doesn't act, and this reply comes in place of its own: a fake answer, as the Debug menu
+        /// fakes a sensor-type reply.
+        case reply(any ResponseMessage)
     }
     /// Answers by request, overriding the scripted one each time it arrives.
     public var answers: [MessageKey: Answer] = [:]
+
+    /// The Debug menu's fake answers, as Tandem's developer menu fakes them: a sensor-type change answered with this
+    /// acknowledgement (byte 1, its status 0) in place of the pump's own, or nil for the pump's own.
+    public func fakeSensorTypeAcknowledgement(_ acknowledgement: Int?) {
+        answers[MessageKey(SetSensorTypeRequest.self)] = acknowledgement.map {
+            .reply(SetSensorTypeResponse(cargo: [0, UInt8(truncatingIfNeeded: $0)]))
+        }
+    }
+
+    /// The Debug menu's fake G7 join that times out: the pump never answers one.
+    public func fakeG7JoinTimeout(_ on: Bool) {
+        answers[MessageKey(SetDexcomG7PairingCodeRequest.self)] = on ? .silent : nil
+    }
     /// Answers for the next arrival only, consumed in order.
     public var nextAnswers: [MessageKey: [Answer]] = [:]
     /// Reads this pump doesn't support, answered as P1 does: op-77 with cargo `00 00`, then a drop.
@@ -1193,6 +1222,8 @@ public final class ScriptedTransport: LinkTransport {
             otherAppReply(before: true, to: reply, key: key, txId: txId)
             send(type(of: reply).init(cargo: captured), txId: txId)
             otherAppReply(before: false, to: reply, key: key, txId: txId)
+        case .reply(let fake):
+            send(fake, txId: txId)
         case .late(let seconds):
             guard let reply = respond(characteristic, opCode, cargo) else { return }
             otherAppReply(before: true, to: reply, key: key, txId: txId)
@@ -1312,13 +1343,14 @@ public final class ScriptedTransport: LinkTransport {
             v += [UInt8(truncatingIfNeeded: pump.cgmSensorType), pump.graceSecondsLeft == nil ? 0 : 1]
             return CGMStatusCResponse(cargo: v + le16(0) + le16(0))
         case (.currentStatus, PumpFeaturesV2Request.props.opCode):
-            // The secondary set (index 6) carries the warm-up bit and the Dexcom set (index 4) the sensors; any
-            // other set answers with no bits.
+            // The secondary set (index 6) carries the warm-up bit, the Dexcom set (index 4) the sensors and the
+            // control set (index 2) the test request's bit; any other set answers with no bits.
             let index = cargo.first ?? 2
             let bits: UInt32 =
                 switch index {
                 case 6: pump.dynamicCGMWarmUp ? 0x200 : 0
                 case 4: pump.dexcomFeatures
+                case 2: pump.controlFeatures
                 default: 0
                 }
             return PumpFeaturesV2Response(cargo: [0, index] + le32(bits))
@@ -1964,6 +1996,19 @@ public final class ScriptedTransport: LinkTransport {
                 take(7, &pump.cgmSound, 7)
             }
             return SetPumpSoundsResponse(cargo: [status])
+        case (.control, FactoryResetBRequest.props.opCode) where pump.isMobi:
+            if (pump.developerWriteReply.first ?? 0) == 0, cargo.count >= 8 {
+                pump.factoryResets.append(readU32(cargo, 4))
+            }
+            return FactoryResetBResponse(cargo: pump.developerWriteReply)
+        case (.control, ActivateShelfModeRequest.props.opCode) where pump.isMobi:
+            if (pump.developerWriteReply.first ?? 0) == 0 { pump.shelfModeStarts += 1 }
+            return ActivateShelfModeResponse(cargo: pump.developerWriteReply)
+        case (.control, SendTipsControlGenericTestRequest.props.opCode) where pump.isMobi:
+            if pump.testRequestStatus == 0, cargo.count >= 24 {
+                pump.testRequests.append((0..<6).map { readU32(cargo, $0 * 4) })
+            }
+            return SendTipsControlGenericTestResponse(cargo: [pump.testRequestStatus])
         case (.control, DisconnectPumpRequest.props.opCode) where pump.isMobi:
             pump.toldToUnpair = true
             return DisconnectPumpResponse(cargo: [0])
@@ -2102,7 +2147,7 @@ public final class ScriptedTransport: LinkTransport {
         case .error(let code, let drops):
             sendError(.authorization, request: opCode, code: code, txId: txId)
             if drops { _ = clock.schedule(after: 0.09) { [weak self] in self?.drop() } }
-        case .cargo, .badCRC, .badSignature, .wrongTxId, .duplicate, .late:
+        case .cargo, .badCRC, .badSignature, .wrongTxId, .duplicate, .late, .reply:
             preconditionFailure("this fault isn't modelled for a J-PAKE request")
         case .normal, .notice:
             guard let (replyOpCode, payload) = jpakeReply(opCode, cargo) else {

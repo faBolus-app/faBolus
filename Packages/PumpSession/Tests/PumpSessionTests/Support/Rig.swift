@@ -169,11 +169,12 @@ final class Rig {
     ///   - asShipped: the app's own support and link configuration, whatever the pump.
     ///   - paired: start with the scripted pump's pairing stored.
     ///   - ledger: the ledger saved before this launch.
+    ///   - support: the session's and the link's support in place of the pump's own (the Debug menu's overrides).
     init(
         model: TestPump = .tslim, asShipped: Bool = false, paired: Bool = true, ledger saved: RemoteBolusLedger? = nil,
         ledgerStore: MemoryLedgerStore? = nil, record: PumpSessionRecord? = nil, sink: (any PumpHistorySink)? = nil,
         configure: (ScriptedPump) -> Void = { _ in },
-        configuration: PumpSession.Configuration = PumpSession.Configuration()
+        configuration: PumpSession.Configuration = PumpSession.Configuration(), support: PumpSupport? = nil
     ) {
         self.model = model
         historySink = sink ?? RecordingSink()
@@ -185,7 +186,9 @@ final class Rig {
         transport = ScriptedTransport(pump: pump)
         connection = PumpConnection(
             transport: transport, clock: clock,
-            config: asShipped ? PumpSession.linkConfiguration(for: .thisBuild) : model.linkConfiguration)
+            config: asShipped
+                ? PumpSession.linkConfiguration(for: .thisBuild)
+                : support.map(PumpSession.linkConfiguration(for:)) ?? model.linkConfiguration)
         self.ledgerStore = ledgerStore ?? MemoryLedgerStore(saved)
         let clock = self.clock
         let sessionClock = SessionClock(now: { clock.date }, uptime: { clock.elapsed })
@@ -194,7 +197,7 @@ final class Rig {
         let pairingSecrets = PairingSecrets(store: secrets)
         if paired { try? pairingSecrets.store(model.credentials) }
         var configuration = configuration
-        configuration.support = asShipped ? .thisBuild : model.support
+        configuration.support = asShipped ? .thisBuild : support ?? model.support
         session = PumpSession(
             connection: connection, ledger: ledger, store: store, secrets: pairingSecrets, historySink: historySink,
             configuration: configuration, clock: sessionClock)

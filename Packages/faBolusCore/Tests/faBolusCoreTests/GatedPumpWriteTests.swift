@@ -12,7 +12,7 @@ import Testing
 
     @Test func declaredSetIsStableAndFullyClassified() {
         // Pin the size: adding a reachable pump-write entry point without classifying it here fails visibly.
-        #expect(GatedPumpWrite.allCases.count == 22)
+        #expect(GatedPumpWrite.allCases.count == 23)
         for w in GatedPumpWrite.allCases { _ = w.gate }  // exhaustive switch → also proves no crash
     }
 
@@ -27,7 +27,7 @@ import Testing
             names(.pumpManagement) == [
                 "findMyPump", "setPumpClock", "manageCGMSession", "resumeInsulin", "cartridgeAndFill", "setTempBasal",
                 "stopTempBasal", "setControlIQActivity", "editSleepSchedule", "editProfiles", "activateProfile",
-                "editPumpAlerts", "editDeliveryLimits", "editControlIQSettings", "editQuickBolus"
+                "editPumpAlerts", "editDeliveryLimits", "editControlIQSettings", "editQuickBolus", "debugPumpWrite"
             ])
         // The partition is total and disjoint.
         #expect(
@@ -59,6 +59,18 @@ import Testing
             #expect(!w.hasRequiredCapability(in: .unknown), "\(w)")
             #expect(w.isPhoneOnly)
         }
+    }
+
+    /// The developer writes need their own capability, which a Mobi lacks until a DEBUG build turns it on, and a
+    /// t:slim never has.
+    @Test func theDeveloperWritesNeedTheirOwnCapability() {
+        #expect(GatedPumpWrite.debugPumpWrite.isPhoneOnly)
+        for caps in [PumpCapabilities.tslimX2, .mobi, .unknown] {
+            #expect(!GatedPumpWrite.debugPumpWrite.hasRequiredCapability(in: caps))
+        }
+        var caps = PumpCapabilities.mobi
+        caps.managementActions.insert(.developerWrites)
+        #expect(GatedPumpWrite.debugPumpWrite.hasRequiredCapability(in: caps))
     }
 }
 

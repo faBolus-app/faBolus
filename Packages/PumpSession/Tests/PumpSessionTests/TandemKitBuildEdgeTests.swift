@@ -535,4 +535,46 @@ import Testing
     func everySensorTypeBuilds(_ choice: CGMSensorChoice) {
         #expect(PumpSession.sensorTypeRequest(choice)?.cargo == [UInt8(choice.rawValue)], "\(choice)")
     }
+
+    #if DEBUG
+    /// Every test request faBolus lets through, at the ends of its ranges, is in the form TandemKit sends; the ones
+    /// just past them, which faBolus refuses, TandemKit refuses too.
+    @Test func everyTestRequestIsInTandemKitsForm() {
+        let percents = DeveloperTestRequest.batteryPercentRange
+        let delays = DeveloperTestRequest.delaySecondsRange
+        for percent in [percents.lowerBound, percents.upperBound] {
+            for delay in [delays.lowerBound, delays.upperBound] {
+                guard let test = DeveloperTestRequest.batteryOverride(percent: percent, delaySeconds: delay) else {
+                    Issue.record("faBolus refused a battery override at \(percent) %, \(delay) s")
+                    continue
+                }
+                let request = PumpSession.testRequest(test)
+                #expect(PumpSession.developerRequest(request, "test") != nil, "\(percent) %, \(delay) s")
+            }
+        }
+        for type in [DeveloperTestRequest.testTypes.lowerBound, DeveloperTestRequest.testTypes.upperBound] {
+            let max = UInt32.max
+            guard let test = DeveloperTestRequest(parameters: [type, type == 1 ? 101 : max, max, max, max, max]) else {
+                Issue.record("faBolus refused test \(type)")
+                continue
+            }
+            #expect(PumpSession.developerRequest(PumpSession.testRequest(test), "test") != nil, "test \(type)")
+        }
+        #expect(DeveloperTestRequest.batteryOverride(percent: percents.upperBound + 1, delaySeconds: 0) == nil)
+        for refused: [UInt32] in [[0, 0, 0, 0, 0, 0], [5, 0, 0, 0, 0, 0], [1, 102, 0, 0, 0, 0]] {
+            #expect(DeveloperTestRequest(parameters: refused) == nil, "\(refused)")
+            let request = SendTipsControlGenericTestRequest(
+                param1: refused[0], param2: refused[1], param3: 0, param4: 0, param5: 0, param6: 0)
+            #expect(PumpSession.developerRequest(request, "test") == nil, "\(refused)")
+        }
+    }
+
+    /// The factory reset as the session builds it, for any serial, is in TandemKit's form.
+    @Test func everyFactoryResetIsInTandemKitsForm() {
+        for serial: UInt32 in [0, 1693, .max] {
+            #expect(PumpSession.developerRequest(FactoryResetBRequest(serialNumber: serial), "reset") != nil)
+        }
+        #expect(PumpSession.developerRequest(ActivateShelfModeRequest(), "shelf") != nil)
+    }
+    #endif
 }

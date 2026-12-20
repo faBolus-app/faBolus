@@ -87,7 +87,8 @@ struct ShareSheet: UIViewControllerRepresentable {
 }
 
 #if DEBUG
-/// Debug builds only: the scripted pump instead of a real one, and retesting a command the pump rejected.
+/// Debug builds only: the scripted pump instead of a real one, retesting a command the pump rejected, and what
+/// Tandem's Mobi app keeps in its hidden developer menu that means something here (`DebugMenuSections`).
 struct DebugMenuView: View {
     @Bindable var model: AppModel
     @AppStorage(DebugMock.key) private var mockPump = false
@@ -130,6 +131,12 @@ struct DebugMenuView: View {
                     "Retest forgets what this pump did with a command, so it's sent again. A command the pump doesn't have can make it drop the link once more."
                 )
             }
+            DebugPumpInfoSection(model: model)
+            DebugLinkSection(model: model)
+            DebugLogsSection(model: model)
+            DebugHistorySection(model: model)
+            DebugOverridesSection(model: model)
+            DebugPumpWritesSection(model: model)
         }
         .navigationTitle("Debug")
         .task { retestable = await model.retestableCommands() }

@@ -187,6 +187,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         if DebugMock.isOn {
             let mock = DebugMock.pump
             mock.runInRealTime()
+            mock.applyFakeAnswers(DebugOverrides(defaults: .standard))
             var env = mock.environment(
                 directory: DebugMock.directory, settings: .standard, paired: true,
                 notifications: AppEnvironment.deviceNotifications(), statusStore: StatusSnapshotStore(),

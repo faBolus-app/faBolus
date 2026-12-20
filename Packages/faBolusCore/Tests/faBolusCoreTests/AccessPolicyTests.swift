@@ -153,6 +153,7 @@ import Testing
             #expect(P.evaluate(.unpairOnPump, surface: s, context: ctx).reason == .phoneOnly)
             #expect(P.evaluate(.acknowledgeMalfunction, surface: s, context: ctx).reason == .phoneOnly)
             #expect(P.evaluate(.editPumpAlerts, surface: s, context: ctx).reason == .phoneOnly)
+            #expect(P.evaluate(.debugPumpWrite, surface: s, context: ctx).reason == .phoneOnly)
         }
         ctx.phoneReadOnly = true
         #expect(P.evaluate(.findMyPump, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
@@ -167,6 +168,7 @@ import Testing
         #expect(P.evaluate(.editDeliveryLimits, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
         #expect(P.evaluate(.editControlIQSettings, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
         #expect(P.evaluate(.editQuickBolus, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
+        #expect(P.evaluate(.debugPumpWrite, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
         #expect(P.evaluate(.unpairOnPump, surface: .phoneUI, context: ctx).allowed)
         #expect(P.evaluate(.acknowledgeMalfunction, surface: .phoneUI, context: ctx).allowed)
     }

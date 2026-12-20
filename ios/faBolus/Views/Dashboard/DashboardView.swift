@@ -146,6 +146,15 @@ struct DashboardBanners: View {
                     Text("The pump keeps dropping the link. Keep the phone close to the pump.").font(.subheadline)
                 }
             }
+            #if DEBUG
+            // The Debug menu's API window, while it differs from Tandem's: a build that connects where Tandem's app
+            // wouldn't says so on the screen the user looks at most.
+            if let window = model.overriddenMobiAPIWindow {
+                Card(icon: "hammer.fill", tint: .purple, title: "API window changed") {
+                    Text(window).font(.subheadline)
+                }
+            }
+            #endif
             if let recall = model.recallWarning {
                 Card(icon: "exclamationmark.octagon.fill", tint: .red, title: recall.title) {
                     Text(recall.message).font(.subheadline)
