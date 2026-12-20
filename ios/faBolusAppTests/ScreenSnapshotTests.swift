@@ -693,10 +693,14 @@ import faBolusCore
         }
         await model.refreshPumpCGMAlerts()
         await mock.run(model, for: 3)
-        check("mobi-cgm-alerts", NavigationStack { PumpCGMAlertsView(model: model) })
-        check("mobi-cgm-low-alert", NavigationStack { CGMGlucoseAlertView(model: model, kind: .low) })
-        check("mobi-cgm-fall-alert", NavigationStack { CGMRateAlertView(model: model, kind: .fall) })
-        check("mobi-cgm-out-of-range-alert", NavigationStack { CGMOutOfRangeAlertView(model: model) })
+        // The read above stands for the one each screen asks for as it opens.
+        let since = Date.distantPast
+        check("mobi-cgm-alerts", NavigationStack { PumpCGMAlertsView(model: model, readSince: since) })
+        check(
+            "mobi-cgm-low-alert", NavigationStack { CGMGlucoseAlertView(model: model, kind: .low, readSince: since) })
+        check(
+            "mobi-cgm-fall-alert", NavigationStack { CGMRateAlertView(model: model, kind: .fall, readSince: since) })
+        check("mobi-cgm-out-of-range-alert", NavigationStack { CGMOutOfRangeAlertView(model: model, readSince: since) })
     }
 
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.

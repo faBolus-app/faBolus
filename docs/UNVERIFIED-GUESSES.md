@@ -1365,7 +1365,8 @@ more.
   0x04 is clear? Tandem's app relies on one answer or the other without saying, and no record settles it.
 - **Reads before and after:** Tandem's Mobi app shows these screens from values it already holds and reads one
   setting when its screen opens; faBolus keeps no such store, so it reads all three when any of the screens opens.
-  After a save it reads that setting again whatever the answer, as the app does.
+  After a save it reads that setting again whatever the answer, as the app does. Each screen saves only from a
+  read that came after it opened or after its last save, never from one kept from before.
 - **Choices:** the repeat list is Tandem's without 90 minutes; the rates 2 and 3; the out-of-range wait every
   minute over 20 to 200 minutes, on hour and minute wheels as Tandem's Mobi app picks it. Turning the out-of-range
   alert off asks first, as the app asks; turning the others off doesn't.
