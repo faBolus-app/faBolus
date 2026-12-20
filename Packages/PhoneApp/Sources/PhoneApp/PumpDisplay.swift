@@ -330,13 +330,15 @@ public struct PumpDisplay: Sendable {
         guard let tonight = on.first(where: { $0.starts(on: evening, calendar: calendar) }) else {
             return "Not tonight"
         }
-        return "\(clock(tonight.startMinutes, calendar))–\(clock(tonight.endMinutes, calendar))"
+        return "\(Self.clock(tonight.startMinutes))–\(Self.clock(tonight.endMinutes))"
     }
 
-    /// A time of day, by the clock (not minutes from midnight, which a change to summer time shifts).
-    private func clock(_ minutes: Int, _ calendar: Calendar) -> String {
-        let date = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: now) ?? now
-        return date.formatted(date: .omitted, time: .shortened)
+    /// A time of day by the pump's clock, which has no time zone: the minutes are shown as they are, so neither the
+    /// phone's zone nor a change to summer time moves them.
+    static func clock(_ minutes: Int, locale: Locale = .autoupdatingCurrent) -> String {
+        let utc = TimeZone(identifier: "UTC") ?? .gmt
+        return Date(timeIntervalSince1970: TimeInterval((minutes % 1440) * 60)).formatted(
+            Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: utc))
     }
 
     /// The newer of the pump's status and its history (`LastBolus`), so a bolus given on the pump's own

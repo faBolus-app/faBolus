@@ -246,8 +246,16 @@ import faBolusCore
             $0.sleepSchedules = at(
                 [ControlIQSleepSchedule(enabled: true, days: 0x7F, startMinutes: 1320, endMinutes: 420)], age: 0)
         }
-        #expect(every.detail(.sleepSchedule)?.contains("–") == true)
+        #expect(every.detail(.sleepSchedule) == "\(PumpDisplay.clock(1320))–\(PumpDisplay.clock(420))")
         #expect(display { _ in }.detail(.sleepSchedule) == nil)
+    }
+
+    /// The schedule's times are the pump's clock as it is: no time zone moves them.
+    @Test func theSleepScheduleShowsThePumpsClock() {
+        let us = Locale(identifier: "en_US")
+        #expect(PumpDisplay.clock(1320, locale: us) == "10:00\u{202F}PM")
+        #expect(PumpDisplay.clock(420, locale: us) == "7:00\u{202F}AM")
+        #expect(PumpDisplay.clock(0, locale: us) == "12:00\u{202F}AM")
     }
 
     /// The watch's contract names its rows: the phone's new ones aren't offered for the watch.
