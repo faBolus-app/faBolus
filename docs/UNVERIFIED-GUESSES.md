@@ -1246,8 +1246,10 @@ more.
 - **Start times:** Tandem's picker allows any minute and no grid was found; faBolus offers any minute too.
 - **Bolus settings' duration:** SetIDPSettings' u16 is read as minutes, as IDPSettings reports the duration (the
   conversion in Tandem's app is in native code). With Control-IQ on, faBolus, like Tandem's app, saves no bolus
-  settings and sends a new segment the fixed target of 110 mg/dL that its screen shows; whether Tandem's app sends
-  110 there or leaves the target unset isn't certain from its code. Sending 110 marked as set is the owner's decision (2026-12-17).
+  settings and shows a fixed target of 110 mg/dL. Tandem's app never sends 110: it only shows it. faBolus sends a
+  new segment (a new profile's first included) 110 marked as set; that is faBolus's choice, the owner's decision
+  (2026-12-17, confirmed 2026-12-19), not Tandem's behaviour. A change to an existing segment whose target is unset
+  leaves it unset and unmarked, so a save never writes a target the user didn't touch.
 - **Activating:** with Control-IQ on, only a profile with carbs on and every segment's four values set, as Tandem's
   app checks (it lets a profile with no segments through; faBolus doesn't). Neither checks a running bolus or temp
   rate: the pump answers for itself. The order of the other slots after an activation isn't known; faBolus shows

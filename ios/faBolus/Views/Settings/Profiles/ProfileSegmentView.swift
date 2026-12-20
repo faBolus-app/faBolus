@@ -121,7 +121,8 @@ struct ProfileSegmentView: View {
         if model.controlIQOn {
             LabeledContent(
                 ProfilesCopy.target,
-                value: "\(unit.format(mgdl: fixedTarget)) \(ProfilesCopy.unitName(unit))")
+                value: fixedTarget.map { "\(unit.format(mgdl: $0)) \(ProfilesCopy.unitName(unit))" }
+                    ?? ProfilesCopy.notSet)
         } else {
             Picker(ProfilesCopy.target, selection: $target) {
                 Text(ProfilesCopy.notSet).tag(Int?.none)
@@ -132,9 +133,9 @@ struct ProfileSegmentView: View {
         }
     }
 
-    /// With Control-IQ on the target isn't the user's: a segment keeps the one it has, and a new one takes
-    /// Control-IQ's, which the screen shows.
-    private var fixedTarget: Int { original?.targetMgdl ?? PersonalProfiles.controlIQTargetMgdl }
+    /// With Control-IQ on the target isn't the user's: a new segment takes Control-IQ's, which the screen shows, and
+    /// an existing one keeps what it has, unset included.
+    private var fixedTarget: Int? { PersonalProfiles.controlIQTarget(keeping: original, isNew: original == nil) }
 
     private func load() {
         guard !loaded else { return }

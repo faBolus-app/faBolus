@@ -427,6 +427,14 @@ public enum PersonalProfiles {
         return .ask(questions)
     }
 
+    /// The target a segment save sends while Control-IQ is on, when the screen shows it fixed. A new segment (a new
+    /// profile's first included) is sent Control-IQ's 110 mg/dL, marked as set: faBolus's choice, as Tandem's app
+    /// only shows that value. An existing segment keeps the target it has, and one with none stays unset, so a save
+    /// never writes a target the user didn't touch.
+    public static func controlIQTarget(keeping original: InsulinDeliveryProfile.Segment?, isNew: Bool) -> Int? {
+        isNew ? controlIQTargetMgdl : original?.targetMgdl
+    }
+
     /// The fields a write of `values` sets: each one that differs from `original` (every one set, for a new
     /// segment) and, for a new segment or a moved one, the start time. An unset value is never sent as set.
     public static func changedFields(

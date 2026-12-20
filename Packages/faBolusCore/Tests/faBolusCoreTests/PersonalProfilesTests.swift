@@ -202,4 +202,23 @@ import Testing
         #expect(ProfilesCopy.refusal(.basalAboveLimit(limitMilliunits: 2_500)).contains("2.5 U/hr"))
         #expect(ProfilesCopy.activated("Weekend") == "Weekend is the active profile now.")
     }
+
+    /// With Control-IQ on, only a new segment is sent the fixed 110 mg/dL, marked as set. Changing another value
+    /// of a segment with no target leaves its target unset and unmarked.
+    @Test func controlIQsTargetGoesOnlyToANewSegment() {
+        #expect(PersonalProfiles.controlIQTarget(keeping: nil, isNew: true) == 110)
+        #expect(PersonalProfiles.controlIQTarget(keeping: segment(0, target: 120), isNew: false) == 120)
+        let unset = segment(7 * 60, target: nil)
+        let target = PersonalProfiles.controlIQTarget(keeping: unset, isNew: false)
+        #expect(target == nil)
+        var values = ProfileSegmentValues(unset)
+        values.basalMilliunits = 1_200
+        values.targetMgdl = target
+        let fields = PersonalProfiles.changedFields(values, from: unset)
+        #expect(fields == [.basal])
+        let added = ProfileSegmentValues(
+            startMinute: 9 * 60, basalMilliunits: 900, carbRatioMilli: 10_000,
+            targetMgdl: PersonalProfiles.controlIQTarget(keeping: nil, isNew: true), correctionFactor: 40)
+        #expect(PersonalProfiles.changedFields(added, from: nil).contains(.target))
+    }
 }
