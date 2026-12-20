@@ -1358,6 +1358,11 @@ more.
   read), as Tandem's Mobi app does. A level, repeat, rate or wait the pump holds off Tandem's lists (a repeat of
   90 minutes, which the pump's list has and the app never offers) is sent back as it is, unmarked. What the pump does
   with an unmarked field, and whether its own checks refuse the out-of-list value it already holds, isn't known.
+- **A held 90-minute repeat:** Tandem's Mobi app shows a held 90 as an hour, on the alert's screen and in its CGM
+  alerts menu, and a save of another field sends 60 with the repeat bit (0x04) clear, without a word to the user.
+  faBolus shows 90 and sends 90 back with the bit clear, so the pump keeps 90 whichever way it treats the field.
+  Picking an hour from a held 90 sends 60 with the bit set. Open: does the pump ignore the repeat field when bit
+  0x04 is clear? Tandem's app relies on one answer or the other without saying, and no record settles it.
 - **Reads before and after:** Tandem's Mobi app shows these screens from values it already holds and reads one
   setting when its screen opens; faBolus keeps no such store, so it reads all three when any of the screens opens.
   After a save it reads that setting again whatever the answer, as the app does.
@@ -1373,4 +1378,5 @@ more.
   These alerts are the pump's; faBolus's own glucose alerts on the phone don't depend on them.
 - **Verify:** Mobi bench (saline, a sensor running or not): each write with status and the reread; a high alert at
   250 with a 2-hour repeat read back as 250 and 120; the out-of-range alert turned off and on; a held 90-minute
-  repeat left as it is when only the switch changes; an empty reply.
+  repeat left as it is when only the switch changes; a held 90 written with 60 in the repeat field and bit 0x04
+  clear, then read back (90 if the pump ignores the field, 60 if not); an empty reply.

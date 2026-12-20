@@ -88,6 +88,56 @@ import Testing
         #expect(low.enabled && low.mgdl == 70 && low.repeatMinutes == 15)
     }
 
+    /// A 90-minute repeat the pump holds is read as 90. A save of the level sends 90 back with the repeat bit
+    /// clear, and the pump keeps it; picking an hour from it sends 60 with the repeat bit set.
+    @Test func aHeldNinetyMinuteRepeatIsKeptOrChangedOnPurpose() async {
+        let rig = await heldRig { $0.cgmHighAlert = (enabled: true, mgdl: 200, repeatMinutes: 90) }
+        await read(rig)
+        let session = rig.session
+        let current = await session.state.cgmGlucoseAlerts?.value
+        #expect(current?.high.repeatMinutes == 90)
+        guard
+            let level = PumpCGMGlucoseAlertChange(
+                kind: .high, enabled: true, thresholdMgdl: 250, repeatMinutes: 90, current: current)
+        else {
+            Issue.record("no change")
+            return
+        }
+        #expect(await rig.run(upTo: 30) { await session.saveCGMGlucoseAlert(level) } == .accepted)
+        // 250 = 0xFA, 90 = 0x5A; only bit 1, the level.
+        #expect(rig.pump.arrivals(of: CgmHighLowAlertRequest.self).last?.cargo == [0xFA, 0, 0x5A, 0, 0, 1, 0x02])
+        await rig.settle()
+        let afterLevel = await session.state.cgmGlucoseAlerts?.value
+        #expect(afterLevel?.high == PumpCGMGlucoseAlert(enabled: true, thresholdMgdl: 250, repeatMinutes: 90))
+        guard
+            let anHour = PumpCGMGlucoseAlertChange(
+                kind: .high, enabled: true, thresholdMgdl: 250, repeatMinutes: 60, current: afterLevel)
+        else {
+            Issue.record("an hour from a held 90 is a change")
+            return
+        }
+        #expect(await rig.run(upTo: 30) { await session.saveCGMGlucoseAlert(anHour) } == .accepted)
+        #expect(rig.pump.arrivals(of: CgmHighLowAlertRequest.self).last?.cargo == [0xFA, 0, 60, 0, 0, 1, 0x04])
+        #expect(rig.pump.cgmHighAlert.repeatMinutes == 60)
+    }
+
+    /// Picking an hour when the pump already holds an hour sends nothing for the repeat: its bit stays clear.
+    @Test func anHourWhenThePumpHoldsAnHourIsNoRepeatChange() async {
+        let rig = await heldRig { $0.cgmHighAlert = (enabled: true, mgdl: 200, repeatMinutes: 60) }
+        await read(rig)
+        let session = rig.session
+        let current = await session.state.cgmGlucoseAlerts?.value
+        guard
+            let change = PumpCGMGlucoseAlertChange(
+                kind: .high, enabled: false, thresholdMgdl: 200, repeatMinutes: 60, current: current)
+        else {
+            Issue.record("no change")
+            return
+        }
+        #expect(await rig.run(upTo: 30) { await session.saveCGMGlucoseAlert(change) } == .accepted)
+        #expect(rig.pump.arrivals(of: CgmHighLowAlertRequest.self).map(\.cargo) == [[200, 0, 60, 0, 0, 0, 0x01]])
+    }
+
     /// The rise alert sends type 0, on, the rate, and its mask; the rates are read back.
     @Test func theRiseAlertIsSentAndReadBack() async {
         let rig = await heldRig()

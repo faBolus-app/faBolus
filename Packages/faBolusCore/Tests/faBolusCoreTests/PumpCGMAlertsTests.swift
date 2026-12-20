@@ -61,6 +61,25 @@ import Testing
         #expect(change?.changes == 0x01 && change?.repeatMinutes == 90)
     }
 
+    /// A 90-minute repeat the pump holds is shown as itself, and kept on a save of another field. Picking an hour
+    /// from it is a change, marked; picking an hour when the pump holds an hour isn't.
+    @Test func aHeldNinetyMinuteRepeatIsShownAndKept() {
+        let held = PumpCGMGlucoseAlerts(
+            high: PumpCGMGlucoseAlert(enabled: true, thresholdMgdl: 200, repeatMinutes: 90), low: Self.glucose.low)
+        #expect(PumpCGMAlertsCopy.repeatText(90) == "1 h 30 min")
+        #expect(
+            PumpCGMAlertsCopy.glucoseSummary(enabled: true, threshold: "200 mg/dL", repeatMinutes: 90)
+                == "200 mg/dL, again after 1 h 30 min")
+        let otherField = glucose(.high, true, 250, 90, held)
+        #expect(otherField?.repeatMinutes == 90 && otherField?.changes == 0x02)
+        let anHour = glucose(.high, true, 200, 60, held)
+        #expect(anHour?.repeatMinutes == 60 && anHour?.changes == 0x04)
+        #expect(glucose(.high, true, 200, 90, held) == nil, "the held value again is no change")
+        let holdsAnHour = PumpCGMGlucoseAlerts(
+            high: PumpCGMGlucoseAlert(enabled: true, thresholdMgdl: 200, repeatMinutes: 60), low: Self.glucose.low)
+        #expect(glucose(.high, true, 250, 60, holdsAnHour)?.changes == 0x02)
+    }
+
     @Test func aRateAlertMarksWhatChangedAndTakesTwoOrThree() {
         func rate(_ kind: PumpCGMRateAlertKind, _ enabled: Bool, _ value: Int, _ current: PumpCGMRateAlerts?)
             -> PumpCGMRateAlertChange?

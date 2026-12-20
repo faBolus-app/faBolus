@@ -6,7 +6,8 @@ import Foundation
 /// The ranges and choices are the app's; the pump enforces its own as well. None of these changes delivery.
 public enum PumpCGMAlertRules {
     /// The repeat times Tandem's Mobi app offers, minutes, 0 for never. The pump's own list also has 90, which the
-    /// app never offers, so faBolus doesn't either.
+    /// app never offers, so faBolus doesn't either. A 90 the pump already holds is shown as 90 and kept, where
+    /// Tandem's app shows it as an hour: picking an hour from it is a change, sent marked.
     public static let repeatChoices = [0, 15, 30, 60, 120, 180, 240, 300]
     /// The rates Tandem's Mobi app offers for the rise and fall alerts, mg/dL a minute.
     public static let rateChoices = [2, 3]

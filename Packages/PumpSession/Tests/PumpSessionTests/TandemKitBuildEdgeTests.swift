@@ -178,6 +178,24 @@ import Testing
         }
     }
 
+    /// A 90-minute repeat the pump holds goes back as it is, unmarked, on a save of another field.
+    @Test(arguments: PumpCGMGlucoseAlertKind.allCases)
+    func aHeldNinetyMinuteRepeatBuilds(_ kind: PumpCGMGlucoseAlertKind) {
+        let held = PumpCGMGlucoseAlert(enabled: true, thresholdMgdl: kind.defaultMgdl, repeatMinutes: 90)
+        let current = PumpCGMGlucoseAlerts(high: held, low: held)
+        guard
+            let change = PumpCGMGlucoseAlertChange(
+                kind: kind, enabled: false, thresholdMgdl: kind.defaultMgdl, repeatMinutes: 90, current: current)
+        else {
+            Issue.record("faBolus refused the \(kind) alert turned off with a held 90")
+            return
+        }
+        let request = CgmHighLowAlertRequest(
+            alertType: change.kind.rawValue, threshold: change.thresholdMgdl,
+            repeatDurationMinutes: change.repeatMinutes, enableAlert: change.enabled, bitmask: change.changes)
+        #expect(request?.repeatDurationMinutes == 90 && request?.bitmask == 0x01)
+    }
+
     @Test(arguments: PumpCGMRateAlertKind.allCases)
     func everyCGMRateAlertBuilds(_ kind: PumpCGMRateAlertKind) {
         for rate in PumpCGMAlertRules.rateChoices {
