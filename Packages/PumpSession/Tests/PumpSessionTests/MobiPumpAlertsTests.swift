@@ -147,6 +147,82 @@ import Testing
         #expect(rig.pump.siteChangeDays == 3)
     }
 
+    /// An Auto-Off write the pump never answers is unconfirmed, and the settings are read again to see what it has.
+    @Test func anUnansweredAutoOffIsUnconfirmed() async {
+        let rig = await heldRig { $0.answers[MessageKey(SetAutoOffAlertRequest.self)] = .silent }
+        let before = rig.pump.arrivals(of: PumpSettingsRequest.self).count
+        #expect(
+            await alarms(rig, low: 30, autoOff: true, hours: 8)
+                == PumpAlarmsSave(lowInsulin: .accepted, autoOff: .unconfirmed))
+        await rig.settle()
+        #expect(rig.pump.arrivals(of: PumpSettingsRequest.self).count > before)
+    }
+
+    /// A second save of the pair while one is out isn't sent: the pump never holds one save's level with the
+    /// other's Auto-Off.
+    @Test func aSecondAlarmsSaveWhileOneIsOutIsntSent() async {
+        let rig = await heldRig()
+        guard let first = PumpAlarmsChange(lowInsulinUnits: 25, autoOffEnabled: true, autoOffHours: 8),
+            let second = PumpAlarmsChange(lowInsulinUnits: 30, autoOffEnabled: false, autoOffHours: 12)
+        else { return }
+        let session = rig.session
+        let saves = await rig.run(upTo: 30) {
+            async let one = session.savePumpAlarms(first)
+            async let two = session.savePumpAlarms(second)
+            return await [one, two]
+        }
+        #expect(saves?.filter { $0 == .notSent }.count == 1)
+        #expect(rig.pump.arrivals(of: SetLowInsulinAlertRequest.self).count == 1)
+        #expect(rig.pump.arrivals(of: SetAutoOffAlertRequest.self).count == 1)
+    }
+
+    func extendedBolus() -> ComposedDose {
+        ComposedDose(
+            request: DoseRequest(
+                id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 2, duration: 1800)),
+            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+            usedIncludedStaleGlucose: false, notices: [])
+    }
+
+    /// While an extended bolus's later part is followed, none of the five writes is sent.
+    @Test func nothingIsSentWhileABolusIsFollowed() async {
+        let rig = await heldRig()
+        guard case .started = await rig.session.deliver(extendedBolus()) else {
+            Issue.record("the extended bolus must start")
+            return
+        }
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        #expect(await alarms(rig, low: 30, autoOff: true, hours: 8) == .notSent)
+        if let change = PumpSiteReminderChange(enabled: true, days: 2, minuteOfDay: 600) {
+            let session = rig.session
+            #expect(await rig.run(upTo: 30) { await session.saveSiteReminder(change) } == .notSent)
+        }
+        #expect(rig.pump.arrivals(of: SetLowInsulinAlertRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: SetAutoOffAlertRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: SetSiteChangeReminderRequest.self).isEmpty)
+    }
+
+    /// A bolus that starts while the low insulin level is out keeps Auto-Off, a write that can stop insulin, from
+    /// going after it.
+    @Test func aBolusStartingAfterTheLevelKeepsAutoOffBack() async {
+        let rig = await heldRig()
+        await rig.settle()
+        // The level's reply comes late, so the bolus begins between the two writes.
+        rig.pump.nextAnswers[MessageKey(SetLowInsulinAlertRequest.self)] = [.late(seconds: 3)]
+        guard let change = PumpAlarmsChange(lowInsulinUnits: 30, autoOffEnabled: true, autoOffHours: 8) else { return }
+        let session = rig.session
+        let save = Task { await session.savePumpAlarms(change) }
+        for _ in 0..<40 where rig.pump.arrivals(of: SetLowInsulinAlertRequest.self).isEmpty { await rig.settle() }
+        let delivery = Task { await session.deliver(extendedBolus()) }
+        await rig.run(for: 30, step: 1)
+        guard case .started = await rig.value(of: delivery) else {
+            Issue.record("the extended bolus must start")
+            return
+        }
+        #expect(await rig.value(of: save) == PumpAlarmsSave(lowInsulin: .accepted, autoOff: .notSent))
+        #expect(rig.pump.arrivals(of: SetAutoOffAlertRequest.self).isEmpty)
+    }
+
     /// A t:slim's alerts and reminders are on its own screen: faBolus sends it none, and reads none.
     @Test func aTslimIsSentNone() async {
         let rig = await heldRig(.tslim)

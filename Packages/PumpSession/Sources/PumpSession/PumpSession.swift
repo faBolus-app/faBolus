@@ -151,6 +151,11 @@ public actor PumpSession {
         /// Exercise, Sleep and the sleep schedules, one kind: a schedule save changes when Sleep runs, and each
         /// is checked against the reads the other's read-back brings.
         case controlIQ
+        /// The low insulin level and Auto-Off, saved as a pair: two saves interleaved would leave the pump with one
+        /// save's level and the other's Auto-Off.
+        case pumpAlarms
+        /// The reminders: each save's mask is worked out from the reminders read before it.
+        case pumpReminders
     }
 
     // MARK: Dependencies
