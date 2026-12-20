@@ -253,11 +253,11 @@ import Testing
 
     // MARK: - A Mobi's reading
 
-    /// A Mobi sends no home-screen mirror, so its reading is checked as Tandem's Mobi app checks it: from the
-    /// calculator snapshot read for the dose, with the pump's auto-fill flag on. faBolus's freshness rule
+    /// A Mobi's reading is checked as Tandem's Mobi app checks it: from the calculator snapshot read for the
+    /// dose, with the pump's auto-fill flag on, not from the home-screen mirror. faBolus's freshness rule
     /// still applies, which Tandem's Mobi app has none of.
-    @Test func aMobiReadingCorrectsFromItsSnapshot() throws {
-        try mobi {
+    @Test func aMobiReadingCorrectsFromItsSnapshot() {
+        mobi {
             func pump(
                 mgdl: Int = 180, readingAge: TimeInterval = 60, outOfRange: GlucoseOutOfRange? = nil,
                 autoFill: Bool? = true, snapshotAge: TimeInterval = 2
