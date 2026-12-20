@@ -22,6 +22,11 @@ public struct StatusSnapshot: Codable, Sendable, Hashable {
     public var glucoseSourceName: String?
     public var insulinOnBoard: Observed<Double>?
     public var reservoirUnits: Observed<Double>?
+    /// The cartridge gauge's status, only from a pump whose plan takes low and empty from it; `nil` from a
+    /// snapshot written before it was sent.
+    public var cartridgeGauge: Observed<CartridgeGauge>?
+    /// The pump's low-insulin level, only from a pump whose plan marks the cartridge low below it.
+    public var insulinLowThresholdUnits: Observed<Double>?
     public var battery: Observed<PumpBattery>?
     public var basal: Observed<BasalDeliveryState>?
     public var controlIQ: Observed<ControlIQStatus>?
@@ -50,6 +55,7 @@ public struct StatusSnapshot: Codable, Sendable, Hashable {
     public init(
         glucose: Observed<PumpGlucose>? = nil, glucoseSourceName: String? = nil,
         insulinOnBoard: Observed<Double>? = nil, reservoirUnits: Observed<Double>? = nil,
+        cartridgeGauge: Observed<CartridgeGauge>? = nil, insulinLowThresholdUnits: Observed<Double>? = nil,
         battery: Observed<PumpBattery>? = nil, basal: Observed<BasalDeliveryState>? = nil,
         controlIQ: Observed<ControlIQStatus>? = nil, lastBolus: Observed<Double>? = nil,
         runningBolus: Observed<RunningBolus>? = nil, lastAutoCorrection: Date? = nil, connected: Bool = false,
@@ -62,6 +68,8 @@ public struct StatusSnapshot: Codable, Sendable, Hashable {
         self.glucoseSourceName = glucoseSourceName
         self.insulinOnBoard = insulinOnBoard
         self.reservoirUnits = reservoirUnits
+        self.cartridgeGauge = cartridgeGauge
+        self.insulinLowThresholdUnits = insulinLowThresholdUnits
         self.battery = battery
         self.basal = basal
         self.controlIQ = controlIQ
@@ -115,6 +123,28 @@ public struct StatusSnapshot: Codable, Sendable, Hashable {
         reservoirUnits?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
     }
 
+    /// The cartridge at `now` as the phone's dashboard shows it (`CartridgeShown`), on the pump-status window.
+    /// Only one of the gauge and the low-insulin level is ever published, the one the pump's plan decides low
+    /// from, so which is there says where low comes from.
+    public func cartridge(asOf now: Date) -> CartridgeShown {
+        let window = freshness.pumpStatusStaleAfter
+        return CartridgeShown(
+            levelUnits: reservoirIfFresh(asOf: now),
+            plus: details?.insulinPlus?.valueIfFresh(within: window, now: now) == true,
+            lowFrom: cartridgeGauge != nil ? .gauge : .threshold,
+            gauge: cartridgeGauge?.valueIfFresh(within: window, now: now),
+            lowThresholdUnits: insulinLowThresholdUnits?.valueIfFresh(within: window, now: now))
+    }
+
+    /// The cartridge as a widget or the Live Activity writes it ("0 U · Empty", "30 U · Low"), while the
+    /// level is current at `now`.
+    public func reservoirText(asOf now: Date) -> String? {
+        let shown = cartridge(asOf: now)
+        guard let units = shown.unitsText else { return nil }
+        guard shown.isLow else { return units }
+        return "\(units) · \(shown.status ?? "Low")"
+    }
+
     /// Battery while the pump's report is current at `now` (the pump-status window).
     public func batteryIfFresh(asOf now: Date) -> PumpBattery? {
         battery?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)
@@ -147,6 +177,8 @@ public struct StatusSnapshot: Codable, Sendable, Hashable {
         var out = [
             crossing(glucose, freshness.glucoseStaleAfter),
             crossing(reservoirUnits, freshness.pumpStatusStaleAfter),
+            crossing(cartridgeGauge, freshness.pumpStatusStaleAfter),
+            crossing(insulinLowThresholdUnits, freshness.pumpStatusStaleAfter),
             crossing(battery, freshness.pumpStatusStaleAfter),
             crossing(basal, freshness.pumpStatusStaleAfter),
             crossing(controlIQ, freshness.settingsStatusStaleAfter),
@@ -214,6 +246,8 @@ extension StatusSnapshot {
         s.glucose = glucose?.withoutReceiveTime
         s.insulinOnBoard = insulinOnBoard?.withoutReceiveTime
         s.reservoirUnits = reservoirUnits?.withoutReceiveTime
+        s.cartridgeGauge = cartridgeGauge?.withoutReceiveTime
+        s.insulinLowThresholdUnits = insulinLowThresholdUnits?.withoutReceiveTime
         s.battery = battery?.withoutReceiveTime
         s.basal = basal?.withoutReceiveTime
         s.controlIQ = controlIQ?.withoutReceiveTime

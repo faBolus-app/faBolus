@@ -54,6 +54,30 @@ import faBolusCore
         #expect(try publish(PumpState(), paired: false).paired == false)
     }
 
+    /// The widgets get what the pump's plan decides low from, so they show low and empty as the dashboard
+    /// does: a Mobi's gauge, a t:slim's low-insulin level. The units a Mobi's empty gauge shows are none.
+    @Test func theCartridgeIsPublishedAsThePlanDecidesIt() throws {
+        let suite = "status-cartridge-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func publish(_ model: PumpModel) -> StatusSnapshot {
+            var pump = PumpState()
+            pump.model = model
+            pump.reservoirUnits = Observed(12, measuredAt: t0, receivedAt: t0)
+            pump.cartridgeGauge = Observed(.empty, measuredAt: t0, receivedAt: t0)
+            pump.insulinLowThresholdUnits = Observed(20, measuredAt: t0, receivedAt: t0)
+            return StatusPublisher.snapshot(
+                display: pump, provenance: .pump, sourceName: nil, history: [], lastAutoCorrection: nil,
+                settings: AppSettings(defaults: defaults), freshness: .standard, now: t0)
+        }
+        let mobi = publish(.mobi)
+        #expect(mobi.cartridgeGauge?.value == .empty && mobi.insulinLowThresholdUnits == nil)
+        #expect(mobi.reservoirText(asOf: t0) == "0 U · Empty")
+        let tslim = publish(.tslimX2)
+        #expect(tslim.cartridgeGauge == nil && tslim.insulinLowThresholdUnits?.value == 20)
+        #expect(tslim.reservoirText(asOf: t0) == "12 U · Low")
+    }
+
     /// The newest bolus of the pump's history the phone holds, from any source.
     @Test func theNewestHistoryBolus() throws {
         let suite = "history-bolus-\(UUID().uuidString)"

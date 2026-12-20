@@ -837,10 +837,8 @@ public actor PumpSession {
         }
     }
 
-    /// Readings closer together than this are the same sensor reading: the CGM status and the calculator
-    /// snapshot place one reading through anchors that may differ by a moment, and a CGM sends a new one only
-    /// every 5 minutes.
-    static let snapshotReadingSlack: TimeInterval = 30
+    /// Readings closer together than this are the same sensor reading (`PumpState.sameReadingSlack`).
+    static let snapshotReadingSlack = PumpState.sameReadingSlack
 
     /// A CGM read brought a reading newer than the one the calculator snapshot carries: the snapshot is read
     /// right after it, once per reading, so the two agree within seconds. The correction a remote is offered,

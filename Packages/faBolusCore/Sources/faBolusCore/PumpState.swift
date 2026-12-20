@@ -611,6 +611,11 @@ public struct PumpState: Sendable, Hashable, Codable {
         glucose?.valueIfFresh(within: thresholds.glucoseStaleAfter, now: now)
     }
 
+    /// Readings closer together than this are the same sensor reading: the CGM status and the calculator
+    /// snapshot place one reading through anchors that may differ by a moment, and a CGM sends a new one only
+    /// every 5 minutes.
+    public static let sameReadingSlack: TimeInterval = 30
+
     /// The reading a correction is computed from. The pump's own is the one its calculator reply carries,
     /// aged from that reply's reading time, as t:connect's calculator takes it, not the latest CGM reading;
     /// with none there, the pump's CGM corrects nothing. A reading from another glucose source stays that

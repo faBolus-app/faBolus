@@ -872,7 +872,8 @@ public actor RemoteHost {
                 pump: pump, glucoseProvenance: provenance, access: settings.access, bolusBlock: block, alerts: alerts,
                 lastAutoCorrection: autoCorrection, historyBolus: historyBolus, configRevision: config.revision,
                 remoteSizeLimitUnits: settings.remoteSizeLimitUnits, now: now, missedMealPrefill: missedMealPrefill,
-                extendedInFlight: extended, watchHandlesNoScreenPump: watchHandlesNoScreenPump))
+                extendedInFlight: extended, watchHandlesNoScreenPump: watchHandlesNoScreenPump,
+                freshness: settings.freshness))
         // Nothing the watch would see changed: leave the one already queued or delivered.
         var unchanged = status
         unchanged.sentAt = lastStatus?.sentAt ?? status.sentAt

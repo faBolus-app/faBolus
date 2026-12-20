@@ -146,7 +146,7 @@ struct StatusWidgetView: View {
             Divider()
             VStack(alignment: .leading, spacing: 6) {
                 metric("syringe", "Active insulin", snapshot.insulinOnBoardIfFresh(asOf: now).map { formatUnits($0) })
-                metric("drop", "Reservoir", snapshot.reservoirIfFresh(asOf: now).map { String(format: "%.0f U", $0) })
+                metric("drop", "Reservoir", snapshot.reservoirText(asOf: now))
                 let battery = BatteryChargingPresentation.make(
                     percent: snapshot.batteryIfFresh(asOf: now)?.percent,
                     charging: snapshot.batteryIfFresh(asOf: now)?.isCharging == true)

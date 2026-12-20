@@ -118,14 +118,16 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
             p.cgmDisplay = nil
             #expect(compose(p).glucose?.value.caution == .notRead)
             p.cgmDisplay = observed(PumpCGMDisplay(state: .noError, checkBG: false), age: 5)
-            #expect(compose(p).glucose?.value.caution == (mobi ? .notRead : nil))
-            guard mobi else { return }
-            // The snapshot with the pump's auto-fill flag on clears it; with the flag off, carbs only.
+            // With no calculator reply, or one without a reading, the phone has no reading to correct from.
+            #expect(compose(p).glucose?.value.caution == .notRead)
             p.bolusCalculator = observed(
                 BolusCalculatorSettings(
                     carbRatio: 10, correctionFactor: 40, targetMgdl: 110, maxBolusUnits: 25,
                     glucoseAutoFillAllowed: true),
                 age: 5)
+            #expect(compose(p).glucose?.value.caution == .notRead)
+            // The snapshot's reading with the pump's auto-fill flag on clears it; with the flag off, carbs only.
+            p.bolusCalculator?.value.reading = .init(mgdl: 142, measuredAt: Self.now.addingTimeInterval(-80))
             #expect(compose(p).glucose?.value.caution == nil)
             p.bolusCalculator?.value.glucoseAutoFillAllowed = false
             #expect(compose(p).glucose?.value.caution == .autoFillOff)

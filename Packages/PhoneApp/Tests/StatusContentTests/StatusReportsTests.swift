@@ -201,6 +201,36 @@ import faBolusCore
         #expect(stale.dialog == "The cartridge reading isn't current. It was 40 units when read 20 minutes ago.")
     }
 
+    /// Siri says the cartridge as the dashboard shows it: none left on a cartridge the gauge says is empty,
+    /// whatever level was read, and low when it is.
+    @Test func insulinRemainingSaysLowAndEmptyAsTheDashboardDoes() {
+        var snapshot = Self.snapshot(details: StatusSnapshot.Details(insulinPlus: Self.observed(true, age: 60)))
+        snapshot.reservoirUnits = Self.observed(12, age: 60)
+        snapshot.cartridgeGauge = Self.observed(.empty, age: 60)
+        let empty = StatusReports.insulinRemaining(snapshot, now: Self.now)
+        #expect(empty.current == 0)
+        #expect(empty.dialog == "0 units of insulin left in the cartridge. The cartridge is empty.")
+        snapshot.cartridgeGauge = Self.observed(.low, age: 60)
+        #expect(
+            StatusReports.insulinRemaining(snapshot, now: Self.now).dialog
+                == "+12 units of insulin left in the cartridge. The cartridge is low.")
+        // A t:slim's low comes from its low-insulin level.
+        snapshot.cartridgeGauge = nil
+        snapshot.insulinLowThresholdUnits = Self.observed(20, age: 60)
+        #expect(
+            StatusReports.insulinRemaining(snapshot, now: Self.now).dialog
+                == "+12 units of insulin left in the cartridge. The cartridge is low.")
+        // A gauge past its window says nothing.
+        snapshot.insulinLowThresholdUnits = nil
+        snapshot.cartridgeGauge = Self.observed(.empty, age: 20 * 60)
+        #expect(StatusReports.insulinRemaining(snapshot, now: Self.now).current == 12)
+        // A level past its window goes with the gauge read beside it: it was none.
+        snapshot.reservoirUnits = Self.observed(12, age: 20 * 60)
+        #expect(
+            StatusReports.insulinRemaining(snapshot, now: Self.now).dialog
+                == "The cartridge reading isn't current. It was 0 units when read 20 minutes ago.")
+    }
+
     @Test func batteryBasalAndControlIQ() {
         var snapshot = Self.snapshot()
         snapshot.battery = Self.observed(PumpBattery(percent: 80, isCharging: true), age: 60)

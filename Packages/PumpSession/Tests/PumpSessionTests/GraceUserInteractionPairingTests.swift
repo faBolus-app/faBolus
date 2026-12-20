@@ -97,6 +97,36 @@ import Testing
         #expect(PumpAlertLists.graceDetail(secondsLeft: 0) == nil)
     }
 
+    /// A Mobi with dynamic warm-up reads CGM status C routinely: its grace flag and time left are form B's, so
+    /// alert 32 says how long is left from it, as from B.
+    @Test func aMobiReadingStatusCSaysHowLongIsLeft() async {
+        let rig = Rig(
+            model: .mobi,
+            configure: {
+                $0.dynamicCGMWarmUp = true
+                $0.cgmSensorType = 3
+            })
+        await rig.startHeld()
+        await rig.run(for: 60, step: 10)
+        #expect(await rig.session.state.capabilities.cgmStatusForm == .c)
+        // From here only status C carries the grace period.
+        let formB = rig.pump.arrivals(of: CgmStatusV2Request.self).count
+        let formC = rig.pump.arrivals(of: CGMStatusCRequest.self).count
+        rig.pump.graceSecondsLeft = 1200
+        rig.pump.cgmAlertBitmap = 1 << 32
+        rig.transport.qualifyingEvents(.cgmAlert)
+        await rig.run(for: 21 * 60, step: 10)
+        #expect(rig.pump.arrivals(of: CgmStatusV2Request.self).count == formB)
+        #expect(rig.pump.arrivals(of: CGMStatusCRequest.self).count > formC)
+        #expect(await graceAlert(rig)?.detail == "About 30 minutes of the sensor's grace period are left.")
+        // Out of the grace period, the next status C says nothing about it, and the alert keeps its own text.
+        rig.pump.graceSecondsLeft = nil
+        await rig.run(for: 21 * 60, step: 10)
+        rig.transport.qualifyingEvents(.cgmAlert)
+        await rig.settle()
+        #expect(await graceAlert(rig)?.detail == "The sensor's grace period ends soon.")
+    }
+
     /// At API 4.1 or later t:connect asks form C, which TandemKit doesn't have: nothing is read.
     @Test func atAPI4Point1NothingIsRead() async {
         let rig = await rig(api: (4, 1))

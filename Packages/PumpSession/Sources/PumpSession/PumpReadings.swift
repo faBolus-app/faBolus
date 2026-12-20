@@ -429,8 +429,9 @@ enum PumpReadings {
 
         case let m as CGMStatusCResponse:
             // Form C: form B's fields at form B's offsets, with the warm-up after, read where Tandem's Mobi app
-            // reads it. Its grace period isn't asked of a pump that reads C (the capabilities name no form for
-            // it), so only the session is taken.
+            // reads it. Its grace flag (byte 19) and time left (byte 14) mean what form B's do: t:connect reads
+            // C for alert 32's time left at API 4.1 or later, and Tandem's Mobi app takes the grace text from
+            // whichever of B and C it last read. So the routine read sets the grace period's end as B does.
             guard m.cargo.count >= CGMStatusCResponse.props.size else { return [] }
             state.cgmSessionActive = observed(m.sessionActive)
             state.cgmSessionRunning = PumpSession.sessionRuns(m.sessionState).map { observed($0) }
@@ -442,7 +443,10 @@ enum PumpReadings {
                     secondsRemaining: m.sessionTimeRemainingSeconds, durationSeconds: m.sessionDurationSeconds,
                     gracePeriod: m.gracePeriod,
                     transmitterBattery: PumpCGMSession.TransmitterBattery(id: m.transmitterBatteryStatusId)))
-            return [.cgmSessionActive, .cgmSessionRunning, .cgmSessionTimes, .cgmSession]
+            let read: Set<PumpState.Reading> = [.cgmSessionActive, .cgmSessionRunning, .cgmSessionTimes, .cgmSession]
+            return read.union(
+                setGrace(
+                    m.gracePeriod, secondsLeft: m.sessionTimeRemainingSeconds, state: &state, alerts: &alerts, at: at))
 
         case let m as PumpFeaturesV2Response:
             // Only the secondary set's reply (index 6) carries the bit the plan decides from; status 0 is
@@ -548,19 +552,9 @@ enum PumpReadings {
                         durationSeconds: m.sessionDurationSeconds, gracePeriod: m.gracePeriod,
                         transmitterBattery: PumpCGMSession.TransmitterBattery(id: m.transmitterBatteryStatusId)))
             }
-            // The grace period's time left (byte 14, with the grace flag at 19), for alert 32's text; a reply
-            // outside a grace period says nothing about it.
-            alerts.graceEndsAt =
-                m.gracePeriod ? at.addingTimeInterval(TimeInterval(m.sessionTimeRemainingSeconds)) : nil
-            alerts.asOf = at
-            // Only a change to the list (alert 32's time left) restamps it: status B is a routine read from API
-            // 3.2, and the list is as old as its last alert read.
-            let merged = alerts.merged
-            if let before = state.alerts?.value, before != merged {
-                state.alerts = Observed(merged, measuredAt: at, receivedAt: at)
-                read.insert(.alerts)
-            }
-            return read
+            return read.union(
+                setGrace(
+                    m.gracePeriod, secondsLeft: m.sessionTimeRemainingSeconds, state: &state, alerts: &alerts, at: at))
 
         case let m as PumpSettingsResponse:
             // Too short a reply decodes as zeros; a low-insulin level of 0 is no setting.
@@ -677,6 +671,21 @@ enum PumpReadings {
     /// EGV status per pumpx2: 1 valid, 2 low, 3 high; 0 invalid and 4 unavailable carry no reading.
     static func isValidReading(status: Int, mgdl: Int) -> Bool {
         (1...3).contains(status) && mgdl > 0 && mgdl < 600
+    }
+
+    /// The grace period's time left from CGM status B or C (byte 14, with the grace flag at 19), for alert
+    /// 32's text; a reply outside a grace period says nothing about it.
+    private static func setGrace(
+        _ gracePeriod: Bool, secondsLeft: Int, state: inout PumpState, alerts: inout PumpAlertLists, at: Date
+    ) -> Set<PumpState.Reading> {
+        alerts.graceEndsAt = gracePeriod ? at.addingTimeInterval(TimeInterval(secondsLeft)) : nil
+        alerts.asOf = at
+        // Only a change to the list (alert 32's time left) restamps it: status B or C is a routine read, and
+        // the list is as old as its last alert read.
+        let merged = alerts.merged
+        guard let before = state.alerts?.value, before != merged else { return [] }
+        state.alerts = Observed(merged, measuredAt: at, receivedAt: at)
+        return [.alerts]
     }
 
     private static func setAlerts(

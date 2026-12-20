@@ -317,8 +317,9 @@ public struct PumpCapabilities: Sendable, Hashable {
             bolusMinimumUnits: 0.05, bolusStepUnits: 0.05, bolusMaximumUnits: 25,
             // As Tandem's Mobi app offers it, behind the same checks as any bolus.
             supportsExtendedBolus: true, lastBolusForm: api.map { _ in .c }, cgmStatusForm: cgm,
-            // Which form Tandem's Mobi app reads after the grace-period alert isn't known, so none is read and
-            // the alert keeps its own text.
+            // Which form Tandem's Mobi app reads after the grace-period alert isn't known, so none is read for
+            // it: the alert's time left comes from the routine CGM status read (B or C), as Tandem's Mobi app
+            // takes its grace text from the status it last read.
             gracePeriodStatusForm: nil,
             // Tandem's Mobi app sends UserInteraction on each move to the foreground instead, and acknowledges
             // each alert, alarm, reminder and CGM alert to the pump when the user dismisses it.
