@@ -114,16 +114,32 @@ import faBolusCore
         #expect(phone.mock.pump.arrivals(of: SetSleepScheduleRequest.self).isEmpty)
     }
 
-    /// After a link loss longer than Control-IQ's window, the switches close as not read and show nothing on,
-    /// and the schedules line doesn't know: a scheduled Sleep may have ended meanwhile.
-    @Test func aControlIQReadTooLongAgoClosesThem() async {
+    /// After a link loss longer than Control-IQ's window, the switches close as not read but still show the last
+    /// activity read, as old: a scheduled Sleep may still run, so off isn't claimed. Nothing is sent from the old
+    /// read, and the schedules line doesn't know.
+    @Test func aControlIQReadTooLongAgoShowsTheLastActivityAsOldAndClosesThem() async {
         let (phone, model) = await connected(.mobi()) { $0.controlIQUserMode = 1 }
         #expect(await phone.until(model) { model.controlIQSwitchIsOn(.sleep) })
+        #expect(model.oldControlIQActivity == nil)
         phone.mock.clock.advance(by: model.freshness.settingsStatusStaleAfter + 60)
         #expect(model.controlIQActivitiesClosed == .notRead && !model.canSwitchControlIQActivity)
-        #expect(!model.controlIQSwitchIsOn(.sleep))
+        #expect(model.oldControlIQActivity == .sleep)
+        #expect(model.controlIQSwitchIsOn(.sleep) && !model.controlIQSwitchIsOn(.exercise))
         #expect(model.sleepSchedulesClosed == .notRead && !model.canOpenSleepSchedules)
         #expect(model.sleepSchedulesSummary == PumpDisplay.unknown)
+        var result = ControlIQActivityResult(succeeded: true, message: "")
+        await phone.driving(model) { result = await model.setControlIQActivity(.sleep, on: false) }
+        #expect(!result.succeeded && !result.wasSent)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+    }
+
+    /// An old read with neither activity on shows both switches off, marked as old, and closed.
+    @Test func anOldReadWithNeitherOnShowsBothOffAsOld() async {
+        let (phone, model) = await connected(.mobi())
+        #expect(model.canSwitchControlIQActivity)
+        phone.mock.clock.advance(by: model.freshness.settingsStatusStaleAfter + 60)
+        #expect(model.oldControlIQActivity == .normal && !model.canSwitchControlIQActivity)
+        #expect(!model.controlIQSwitchIsOn(.sleep) && !model.controlIQSwitchIsOn(.exercise))
     }
 
     /// While an extended bolus's later part runs, neither write is offered or sent, and the reason is said.

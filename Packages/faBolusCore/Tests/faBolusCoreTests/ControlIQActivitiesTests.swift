@@ -71,6 +71,20 @@ import Testing
         #expect(!SleepSchedules.canSave(schedule(true, 0, 1320, 420), read: read))
     }
 
+    /// A slot the pump has never set (midnight to midnight) takes no times faBolus makes up: its times may be
+    /// saved only once the user has picked both. A slot the pump has set keeps its own times without a pick.
+    @Test func aNeverSetSlotWaitsForBothTimesToBePicked() {
+        let neverSet = schedule(false, 0, 0, 0)
+        #expect(SleepSchedules.neverSet(neverSet))
+        #expect(!SleepSchedules.timesChosen(read: neverSet, picked: []))
+        #expect(!SleepSchedules.timesChosen(read: neverSet, picked: .start))
+        #expect(!SleepSchedules.timesChosen(read: neverSet, picked: .end))
+        #expect(SleepSchedules.timesChosen(read: neverSet, picked: [.start, .end]))
+        let set = schedule(false, 0x7F, 1320, 420)
+        #expect(!SleepSchedules.neverSet(set))
+        #expect(SleepSchedules.timesChosen(read: set, picked: []))
+    }
+
     /// The words say what the pump's next read shows, not what was asked.
     @Test func theWordsFollowTheRead() {
         func said(

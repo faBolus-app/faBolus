@@ -68,6 +68,9 @@ public enum ControlIQActivityCopy {
         }
     }
 
+    /// A switch's label while it shows a Control-IQ read too old to count as current.
+    public static func old(_ activity: ControlIQSwitch) -> String { "\(name(activity)) (old)" }
+
     public static func closed(_ reason: ControlIQActivities.Closed) -> String {
         switch reason {
         case .notRead: return "faBolus has no recent read of Control-IQ and the CGM session from the pump."
@@ -133,9 +136,6 @@ public enum SleepSchedules {
     public static let minutesRange: ClosedRange<Int> = 0...1439
     /// Every day: Monday is bit 0, Sunday bit 6.
     public static let everyDay = 0x7F
-    /// The times offered when a slot the pump has never set is turned on (it reports both as midnight).
-    public static let defaultStartMinutes = 22 * 60
-    public static let defaultEndMinutes = 7 * 60
 
     /// What a save would refuse.
     public enum Problem: Sendable, Hashable {
@@ -171,6 +171,17 @@ public enum SleepSchedules {
     /// Save may be pressed, as Tandem's app enables it: something changed, and a slot turned on has a day.
     public static func canSave(_ edit: ControlIQSleepSchedule, read: ControlIQSleepSchedule) -> Bool {
         !changes(from: read, to: edit).isEmpty && (!edit.enabled || edit.days & everyDay != 0)
+    }
+
+    /// A slot the pump has never set: it reports the same minute (midnight) as start and end, which no saved
+    /// schedule can have.
+    public static func neverSet(_ read: ControlIQSleepSchedule) -> Bool { read.startMinutes == read.endMinutes }
+
+    /// Whether the times may be saved: always on a slot the pump has set; on one it has never set, only once the
+    /// user has picked both (`picked` holds `.start` and `.end`). faBolus offers no times of its own: a schedule
+    /// decides when Control-IQ runs Sleep.
+    public static func timesChosen(read: ControlIQSleepSchedule, picked: Changes) -> Bool {
+        !neverSet(read) || picked.isSuperset(of: [.start, .end])
     }
 
     /// Why `edit` can't be saved beside `other` (the other slot as last read), or nil when it can.
@@ -246,6 +257,8 @@ public enum SleepScheduleCopy {
     public static let controlIQOff = "Control-IQ off"
     public static let footer =
         "Control-IQ uses Sleep during these hours on the days picked. Turning a schedule off keeps its times."
+    /// A slot the pump has never set, before the user has picked both times.
+    public static let pickTimes = "Pick a start and an end time to save this schedule."
 
     public static func problem(_ problem: SleepSchedules.Problem) -> String {
         switch problem {

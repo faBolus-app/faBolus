@@ -1114,8 +1114,9 @@ more.
   included), and faBolus also carries a Sunday night into Monday, which Tandem's app doesn't: a Sunday night
   running past midnight is refused beside a Monday schedule it would meet. That carry is the owner's choice and
   is listed with the Mobi exceptions in AGENTS.md's Safety section; whether the pump itself runs a Sunday night
-  into Monday this way isn't known. A slot the pump reports at midnight to midnight is taken as never set, and
-  turning it on offers 10 PM to 7 AM.
+  into Monday this way isn't known. A slot the pump reports at midnight to midnight is taken as never set:
+  faBolus shows those times, offers none of its own, and keeps Save closed until the user has picked a start and
+  an end.
 - **Enable rules:** the switches need Control-IQ on, a CGM session active (one starting doesn't count) and no
   malfunction; the schedules need Control-IQ on and no malfunction, as Tandem's app enables them. Whether the pump
   refuses either outside those isn't known. faBolus judges them on Control-IQ and the CGM session read within

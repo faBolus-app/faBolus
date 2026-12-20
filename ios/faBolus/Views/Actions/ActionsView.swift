@@ -53,12 +53,17 @@ struct ActionsView: View {
     }
 
     /// Exercise and Sleep, each a switch that shows what the pump reports. A tap sends the change at once, as in
-    /// Tandem's app; what it says afterwards comes from the pump's next read.
+    /// Tandem's app; what it says afterwards comes from the pump's next read. A read too old to count as current
+    /// still shows, each switch marked as old and closed.
     private var activitiesSection: some View {
         Section {
             ForEach(ControlIQSwitch.allCases, id: \.self) { activity in
-                Toggle(ControlIQActivityCopy.name(activity), isOn: switchBinding(activity))
-                    .disabled(switching || !model.canSwitchControlIQActivity)
+                Toggle(
+                    model.oldControlIQActivity == nil
+                        ? ControlIQActivityCopy.name(activity) : ControlIQActivityCopy.old(activity),
+                    isOn: switchBinding(activity)
+                )
+                .disabled(switching || !model.canSwitchControlIQActivity)
             }
         } footer: {
             if model.pump.link == .connected, let closed = model.controlIQActivitiesClosed {

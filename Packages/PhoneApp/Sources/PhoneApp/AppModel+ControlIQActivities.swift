@@ -32,7 +32,7 @@ extension AppModel {
     private var pumpMalfunctioning: Bool { (pump.alerts?.value ?? []).contains(where: \.isMalfunction) }
 
     /// Control-IQ only while read recently enough to show as current: the pump isn't asked again on a link drop,
-    /// and a scheduled Sleep may have ended meanwhile. Older counts as not read, as the dashboard shows it.
+    /// and a scheduled Sleep may have ended meanwhile. Older counts as not read, and shows only marked as old.
     var freshControlIQ: ControlIQStatus? {
         pump.controlIQ?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
     }
@@ -83,10 +83,19 @@ extension AppModel {
             && controlIQWriteHeld == nil
     }
 
+    /// The activity the last Control-IQ read reported, when that read is too old to count as current; nil while
+    /// it is recent or none came. Shown marked as old rather than as off: a scheduled Sleep may still run.
+    public var oldControlIQActivity: ControlIQActivity? {
+        guard freshControlIQ == nil else { return nil }
+        return pump.controlIQ?.value.activity
+    }
+
     /// A switch shows on only while the pump's rule leaves it open and a recent read reports its activity, as
-    /// Tandem's app shows it. A switch held for a bolus or a write still shows the pump's report.
+    /// Tandem's app shows it. A switch held for a bolus or a write still shows the pump's report. With only an
+    /// old read, it shows that read's activity, marked as old by the screen, and stays closed.
     public func controlIQSwitchIsOn(_ activity: ControlIQSwitch) -> Bool {
-        controlIQActivitiesClosed == nil && freshControlIQ?.activity == activity.activity
+        if let old = oldControlIQActivity { return old == activity.activity }
+        return controlIQActivitiesClosed == nil && freshControlIQ?.activity == activity.activity
     }
 
     /// Starts or stops Exercise or Sleep. What it says comes from the pump's read straight after the write.

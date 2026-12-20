@@ -42,6 +42,8 @@ struct SleepScheduleDetailView: View {
     @Bindable var model: AppModel
     let slot: Int
     @State private var edit: ControlIQSleepSchedule?
+    /// The times the user has picked since the screen last followed the pump.
+    @State private var picked: SleepSchedules.Changes = []
     @State private var message: String?
     @State private var working = false
 
@@ -51,11 +53,17 @@ struct SleepScheduleDetailView: View {
                 Section {
                     Toggle(SleepScheduleCopy.on, isOn: enabledBinding)
                     if shown.enabled {
-                        PumpClockPicker(title: SleepScheduleCopy.start, minutes: binding(\.startMinutes))
-                        PumpClockPicker(title: SleepScheduleCopy.end, minutes: binding(\.endMinutes))
+                        PumpClockPicker(
+                            title: SleepScheduleCopy.start, minutes: binding(\.startMinutes, picks: .start))
+                        PumpClockPicker(title: SleepScheduleCopy.end, minutes: binding(\.endMinutes, picks: .end))
                     }
                 } footer: {
-                    if let problem { Text(SleepScheduleCopy.problem(problem)) }
+                    // Until both times are picked, that is what to say, not that the pump's midnights match.
+                    if needsTimes {
+                        Text(SleepScheduleCopy.pickTimes)
+                    } else if let problem {
+                        Text(SleepScheduleCopy.problem(problem))
+                    }
                 }
                 if shown.enabled {
                     Section(SleepScheduleCopy.days) { DaysPicker(days: binding(\.days)) }
@@ -92,38 +100,38 @@ struct SleepScheduleDetailView: View {
     private var canSave: Bool {
         guard let edit, let read else { return false }
         return !working && model.canSaveSleepSchedule && SleepSchedules.canSave(edit, read: read) && problem == nil
+            && SleepSchedules.timesChosen(read: read, picked: picked)
+    }
+
+    /// On a slot the pump has never set, turned on, until the user has picked both times.
+    private var needsTimes: Bool {
+        guard let read, shown?.enabled == true else { return false }
+        return !SleepSchedules.timesChosen(read: read, picked: picked)
     }
 
     private static let unset = ControlIQSleepSchedule(enabled: false, days: 0, startMinutes: 0, endMinutes: 0)
 
-    private func binding<Value>(_ field: WritableKeyPath<ControlIQSleepSchedule, Value>) -> Binding<Value> {
+    private func binding<Value>(
+        _ field: WritableKeyPath<ControlIQSleepSchedule, Value>, picks: SleepSchedules.Changes = []
+    ) -> Binding<Value> {
         Binding(
             get: { (shown ?? Self.unset)[keyPath: field] },
             set: { value in
                 guard var next = shown else { return }
                 next[keyPath: field] = value
                 edit = next
+                picked.formUnion(picks)
                 message = nil
             })
     }
 
-    /// Turning on a slot the pump has never set (it reports both times as midnight) offers a night's times to
-    /// start from; the user sees them before Save.
+    /// Turning a slot on keeps the pump's times; on a slot the pump has never set, Save waits for the user's own.
     private var enabledBinding: Binding<Bool> {
         Binding(
             get: { shown?.enabled ?? false },
             set: { on in
                 guard var next = shown else { return }
                 next.enabled = on
-                if on, next.startMinutes == next.endMinutes {
-                    next.startMinutes = SleepSchedules.defaultStartMinutes
-                    next.endMinutes = SleepSchedules.defaultEndMinutes
-                }
-                // Back off on a slot that was off: the offered times go, so nothing is left to save.
-                if !on, let read, !read.enabled, read.startMinutes == read.endMinutes {
-                    next.startMinutes = read.startMinutes
-                    next.endMinutes = read.endMinutes
-                }
                 edit = next
                 message = nil
             })
@@ -138,7 +146,10 @@ struct SleepScheduleDetailView: View {
             message = result.message
             // Sent (taken, or unanswered): the pump's report shows from here, never what was asked. Refused or
             // not sent: the edit stays to try again.
-            if result.wasSent { self.edit = nil }
+            if result.wasSent {
+                self.edit = nil
+                picked = []
+            }
             working = false
         }
     }
