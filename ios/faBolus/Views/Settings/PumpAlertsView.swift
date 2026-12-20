@@ -187,11 +187,20 @@ struct GlucoseReminderView: View {
                         ForEach(Array(range), id: \.self) { Text(glucoseText($0, model.settings.glucoseUnit)).tag($0) }
                     }
                 }
-                Picker(
-                    PumpAlertsCopy.glucoseMinutesLabel(kind),
-                    selection: Binding(get: { shownMinutes }, set: { minutes = $0 })
-                ) {
-                    ForEach(minuteChoices, id: \.self) { Text(formatDuration(TimeInterval($0 * 60))).tag($0) }
+                if kind == .low {
+                    // Tandem's Mobi app lists the low reminder's 10 to 20 minutes, every minute.
+                    Picker(
+                        PumpAlertsCopy.glucoseMinutesLabel(kind),
+                        selection: Binding(get: { shownMinutes }, set: { minutes = $0 })
+                    ) {
+                        ForEach(Array(kind.minutesRange), id: \.self) {
+                            Text(formatDuration(TimeInterval($0 * 60))).tag($0)
+                        }
+                    }
+                } else {
+                    DurationWheels(
+                        title: PumpAlertsCopy.glucoseMinutesLabel(kind), range: kind.minutesRange,
+                        minutes: Binding(get: { shownMinutes }, set: { minutes = $0 }))
                 }
                 Button(PumpAlertsCopy.save) { save() }
                     .disabled(working || !changed || !model.canEditPumpAlerts)
@@ -217,22 +226,7 @@ struct GlucoseReminderView: View {
     }
     private var shownMinutes: Int {
         let range = kind.minutesRange
-        let picked = minutes ?? read?.frequency ?? range.lowerBound
-        return minuteChoices.contains(picked) ? picked : clamp(picked, range)
-    }
-
-    /// Every minute for the low reminder's 10 to 20; five-minute steps over the others' hour to three hours, each
-    /// a value Tandem's Mobi app's hour and minute wheels could send. A value the pump holds off those steps is
-    /// offered too, so it shows as it is.
-    private var minuteChoices: [Int] {
-        let range = kind.minutesRange
-        var choices =
-            kind == .low ? Array(range) : Array(stride(from: range.lowerBound, through: range.upperBound, by: 5))
-        if let held = read?.frequency, range.contains(held), !choices.contains(held) {
-            choices.append(held)
-            choices.sort()
-        }
-        return choices
+        return clamp(minutes ?? read?.frequency ?? range.lowerBound, range)
     }
 
     private var changed: Bool {
@@ -324,9 +318,9 @@ struct MealReminderView: View {
                 Toggle(PumpAlertsCopy.mealSlot(index), isOn: Binding(get: { shownEnabled }, set: { enabled = $0 }))
                 MinuteOfDayPicker(
                     title: PumpAlertsCopy.mealStart, minute: Binding(get: { shownStart }, set: { start = $0 }))
-                Picker(PumpAlertsCopy.mealLength, selection: Binding(get: { shownMinutes }, set: { minutes = $0 })) {
-                    ForEach(minuteChoices, id: \.self) { Text(formatDuration(TimeInterval($0 * 60))).tag($0) }
-                }
+                DurationWheels(
+                    title: PumpAlertsCopy.mealLength, range: PumpAlertRules.mealWindowMinutesRange,
+                    minutes: Binding(get: { shownMinutes }, set: { minutes = $0 }))
                 DayChips(days: Binding(get: { shownDays }, set: { days = $0 }))
                 Button(PumpAlertsCopy.save) { save() }
                     .disabled(working || !changed || !model.canEditPumpAlerts)
@@ -356,17 +350,6 @@ struct MealReminderView: View {
     private var shownStart: Int { start ?? read?.mealWindow?.startMinute ?? PumpAlertRules.defaultMealStartMinute }
     private var shownMinutes: Int { minutes ?? read?.mealWindow?.minutes ?? PumpAlertRules.defaultMealWindowMinutes }
     private var shownDays: Int { days ?? read?.days ?? PumpAlertRules.everyDay }
-
-    /// Five-minute steps from 5 minutes to 4 hours, and the pump's own length if it is off those steps.
-    private var minuteChoices: [Int] {
-        let range = PumpAlertRules.mealWindowMinutesRange
-        var choices = Array(stride(from: range.lowerBound, through: range.upperBound, by: 5))
-        if let held = read?.mealWindow?.minutes, !choices.contains(held) {
-            choices.append(held)
-            choices.sort()
-        }
-        return choices
-    }
 
     private var changed: Bool {
         guard let reminders else { return false }
@@ -477,6 +460,46 @@ private struct MinuteOfDayPicker: View {
         Binding(
             get: { Date(timeIntervalSince1970: TimeInterval(minute * 60)) },
             set: { minute = ((Int($0.timeIntervalSince1970) / 60) % 1440 + 1440) % 1440 })
+    }
+}
+
+/// A length of time in whole minutes, picked on an hour wheel and a minute wheel as Tandem's Mobi app picks it:
+/// every minute in `range` can be chosen. The minute wheel starts at the range's first minute on its first hour and
+/// stops at its last minute on its last hour.
+private struct DurationWheels: View {
+    let title: String
+    let range: ClosedRange<Int>
+    @Binding var minutes: Int
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            LabeledContent(title, value: formatDuration(TimeInterval(minutes * 60)))
+            HStack(spacing: 0) {
+                Picker("Hours", selection: hour) {
+                    ForEach(range.lowerBound / 60...range.upperBound / 60, id: \.self) { Text("\($0) h").tag($0) }
+                }
+                Picker("Minutes", selection: minute) {
+                    ForEach(minuteChoices, id: \.self) { Text("\($0) min").tag($0) }
+                }
+            }
+            .pickerStyle(.wheel)
+            .frame(height: 120)
+        }
+    }
+
+    private var minuteChoices: [Int] {
+        let hour = minutes / 60
+        let first = hour == range.lowerBound / 60 ? range.lowerBound % 60 : 0
+        let last = hour == range.upperBound / 60 ? range.upperBound % 60 : 59
+        return Array(first...max(first, last))
+    }
+
+    // A change on either wheel that leaves the range is brought back into it, as Tandem's picker does.
+    private var hour: Binding<Int> {
+        Binding(get: { minutes / 60 }, set: { minutes = clamp($0 * 60 + minutes % 60, range) })
+    }
+    private var minute: Binding<Int> {
+        Binding(get: { minutes % 60 }, set: { minutes = clamp(minutes / 60 * 60 + $0, range) })
     }
 }
 
