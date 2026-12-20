@@ -10,6 +10,8 @@ experimental and demonstration use.
 
 ### Added
 
+- A Mobi's low insulin alert, Auto-Off and reminders (glucose after a bolus, missed meal boluses, site change) from
+  the phone, as Tandem's Mobi app sets them (built against the simulated Mobi).
 - A Mobi's personal profiles from the phone: create, rename, copy, activate and delete a profile and edit its
   segments, each refused while a bolus runs and checked against a whole read of every profile (built against the
   simulated Mobi).
