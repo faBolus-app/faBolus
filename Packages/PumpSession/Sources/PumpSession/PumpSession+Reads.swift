@@ -121,7 +121,8 @@ enum ReadGroup: CaseIterable, Hashable {
 ///
 /// Tandem's Mobi app's table, limited the same way: the home-screen mirror only on its home-screen bit, no IOB
 /// on Control-IQ's bit, no glucose on a resume, and reads for the malfunction, global-settings and
-/// pumping-status bits t:connect ignores.
+/// pumping-status bits t:connect ignores. The global-settings bit also reads PumpGlobals, as pumpX2 does and
+/// Tandem's Mobi app doesn't.
 enum NoticeReads {
     private static let iob: any TandemMessages.Message = ControlIQIOBRequest()
     private static let tconnect: [(QualifyingEvent, [any TandemMessages.Message])] = [
@@ -180,9 +181,13 @@ enum NoticeReads {
         (.remainingInsulin, [InsulinStatusRequest()]),
         (.controlIQInfo, [ControlIQInfoV2Request()]),
         (.controlIQSleep, [ControlIQSleepScheduleRequest()]),
-        // Global settings: the max bolus and the basal limit. Its localization read isn't sent: faBolus shows
-        // nothing from it.
-        (.globalPumpSettings, [GlobalMaxBolusSettingsRequest(), BasalLimitSettingsRequest()]),
+        // Global settings: the max bolus and the basal limit, and PumpGlobals for the quick bolus settings, which
+        // pumpX2 reads on this bit and Tandem's Mobi app doesn't, so a change made elsewhere reaches the screen
+        // showing them. Its localization read isn't sent: faBolus shows nothing from it.
+        (
+            .globalPumpSettings,
+            [GlobalMaxBolusSettingsRequest(), BasalLimitSettingsRequest(), PumpGlobalsRequest()]
+        ),
         // PumpStatus, as Tandem's Mobi app reads it; a change in what it says is delivering reads the states
         // faBolus shows from their own reads (`readAfterPumpStatus`).
         (.pumpingStatus, [PumpStatusRequest()]),

@@ -521,6 +521,9 @@ public struct PumpState: Sendable, Hashable, Codable {
     /// Control-IQ's settings (ControlIQInfo's weight and total daily insulin beside the switch), from a whole reply
     /// only. Never read by the dose path.
     public var controlIQSettings: Observed<ControlIQSettings>?
+    /// The pump's quick bolus settings (PumpGlobals), from a whole reply only, read while the quick bolus screen
+    /// opens and after a write from it. Never read by the dose path: the pump applies them to its own button.
+    public var quickBolus: Observed<QuickBolusSettings>?
 
     /// - Parameter support: the models the build connects to and delivers to. One place gives it to the app
     ///   and the session alike (`PumpSession.support`), so an empty state never disagrees with the session's.
@@ -583,6 +586,7 @@ public struct PumpState: Sendable, Hashable, Codable {
         move(&cgmRateAlerts)
         move(&cgmOutOfRangeAlert)
         move(&controlIQSettings)
+        move(&quickBolus)
         // Placed by the pump-clock anchor in the clock before the step, like the last bolus's times.
         if let rate = tempRate?.value, let ends = rate.endsAt {
             tempRate?.value = PumpTempRate(percent: rate.percent, endsAt: ends.addingTimeInterval(seconds))
@@ -606,7 +610,7 @@ public struct PumpState: Sendable, Hashable, Codable {
         case insulinLowThresholdUnits, insulinPlus, cgmSession, pumpSettings, sleepSchedules, profile
         case features, cartridgeGauge, tempRate, pumpTime, maxBolusUnits, alertSnooze, cgmSessionRunning
         case personalProfiles, reminders
-        case cgmGlucoseAlerts, cgmRateAlerts, cgmOutOfRangeAlert, controlIQSettings
+        case cgmGlucoseAlerts, cgmRateAlerts, cgmOutOfRangeAlert, controlIQSettings, quickBolus
     }
 
     /// What the app does with this pump: its model (from the pairing) at the API version it reported, with

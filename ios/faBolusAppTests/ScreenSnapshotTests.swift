@@ -568,8 +568,8 @@ import faBolusCore
         check(
             "mobi-settings", NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now)) },
             height: 1150)
-        // With the app: the profiles, Control-IQ, the limits, the alerts and reminders and the sleep schedules open
-        // from here.
+        // With the app: the profiles, Control-IQ, quick bolus, the limits, the alerts and reminders and the sleep
+        // schedules open from here.
         check(
             "mobi-settings-editable",
             NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now), model: model) },
@@ -741,6 +741,29 @@ import faBolusCore
             mock.pump.controlIQTotalDailyInsulin = 42
         }
         check("mobi-control-iq-off", NavigationStack { ControlIQSettingsView(model: off) })
+    }
+
+    /// The pump button's quick bolus as the pump reports it: on in grams, 10 g a press; and off, the steps hidden
+    /// until it is turned on.
+    @Test func mobiQuickBolus() async {
+        let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+            mock.pump.quickBolusEnabled = true
+            mock.pump.quickBolusType = 1
+            mock.pump.quickBolusCarbsStep = 10_000
+        }
+        Task {
+            await model.watchProfiles(true)
+            await model.refreshQuickBolusSettings()
+        }
+        await mock.run(model, for: 10)
+        check("mobi-quick-bolus", NavigationStack { QuickBolusView(model: model, readSince: .distantPast) })
+        let (off, offMock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+        }
+        Task { await off.refreshQuickBolusSettings() }
+        await offMock.run(off, for: 10)
+        check("mobi-quick-bolus-off", NavigationStack { QuickBolusView(model: off, readSince: .distantPast) })
     }
 
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.

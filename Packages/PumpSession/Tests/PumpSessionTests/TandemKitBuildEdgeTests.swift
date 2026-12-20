@@ -315,6 +315,54 @@ import Testing
         }
     }
 
+    /// The quick bolus settings with every step faBolus offers, in units and grams, on and off, under every mask a
+    /// save can name; faBolus offers exactly the steps TandemKit builds. Any other step, chosen or held by the pump
+    /// and left alone, is refused by faBolus first and builds nothing.
+    @Test func theQuickBolusSettingsBuildAtEveryChoice() {
+        #expect(Set(QuickBolus.unitsChoicesMilliunits) == SetQuickBolusSettingsRequest.unitsIncrementsMilliunits)
+        #expect(Set(QuickBolus.carbsChoicesMilligrams) == SetQuickBolusSettingsRequest.carbsIncrementsMilligrams)
+        let withRatio = PersonalProfile(
+            profileID: 1, slot: 0, name: "", insulinDurationMinutes: 300, carbEntryEnabled: true,
+            segments: [
+                .init(startMinute: 0, basalUnitsPerHour: 0.8, carbRatio: 10, targetMgdl: nil, insulinSensitivity: nil)
+            ])
+        for units in QuickBolus.unitsChoicesMilliunits {
+            for carbs in QuickBolus.carbsChoicesMilligrams {
+                for increment in QuickBolusIncrement.allCases {
+                    for enabled in [true, false] {
+                        for mask in UInt8(1)...0x0F {
+                            let change = QuickBolusChange(
+                                enabled: enabled, increment: increment, unitsIncrementMilliunits: units,
+                                carbsIncrementMilligrams: carbs, changes: QuickBolusChange.Fields(rawValue: mask))
+                            #expect(QuickBolus.check(change, profiles: [withRatio], pumpMinute: 0) == nil)
+                            #expect(
+                                PumpSession.quickBolusRequest(change)?.cargo.count == 7,
+                                "\(units) mU, \(carbs) mg, \(increment), on \(enabled), mask \(mask)")
+                        }
+                    }
+                }
+            }
+        }
+        let otherUnits = [0, 100, 250, 499, 501, 750, 999, 1500, 3000, 4999, 5001, 10_000, 0x1_0000]
+        let otherCarbs = [0, 1000, 1999, 2001, 3000, 4999, 7500, 12_000, 14_999, 15_001, 20_000, 0x1_0000]
+        let steps =
+            otherUnits.map { (units: $0, carbs: 2000, field: QuickBolusIncrement.units) }
+            + otherCarbs.map { (units: 500, carbs: $0, field: QuickBolusIncrement.grams) }
+        for step in steps {
+            let named: QuickBolusChange.Fields = step.field == .units ? .unitsStep : .carbsStep
+            let chosen = QuickBolusChange(
+                enabled: true, increment: step.field, unitsIncrementMilliunits: step.units,
+                carbsIncrementMilligrams: step.carbs, changes: [.enabled, named])
+            #expect(QuickBolus.check(chosen, profiles: nil, pumpMinute: nil) == .stepNotOffered)
+            #expect(PumpSession.quickBolusRequest(chosen) == nil, "\(step.units) mU, \(step.carbs) mg, chosen")
+            let held = QuickBolusChange(
+                enabled: true, increment: .units, unitsIncrementMilliunits: step.units,
+                carbsIncrementMilligrams: step.carbs, changes: .enabled)
+            #expect(QuickBolus.check(held, profiles: nil, pumpMinute: nil) == .stepHeld(step.field))
+            #expect(PumpSession.quickBolusRequest(held) == nil, "\(step.units) mU, \(step.carbs) mg, held")
+        }
+    }
+
     /// Every profile write, with each value at the ends faBolus's checks allow.
     @Test func everyProfileWriteBuildsAtEveryEnd() {
         let P = PersonalProfiles.self

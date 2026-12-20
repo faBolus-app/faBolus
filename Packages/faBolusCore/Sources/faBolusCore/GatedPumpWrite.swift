@@ -42,6 +42,10 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     // Control-IQ's settings from the phone: turning it on or off, the weight and total daily insulin it works
     // from. Turning it on or off changes delivery at once.
     case editControlIQSettings
+    // The pump's quick bolus set from the phone: on or off, and the step each press of the pump's button adds,
+    // in units or in grams of carbs. It delivers nothing itself, but it turns on a bolus given from the pump's
+    // button and sets its size, so it is on the dose path.
+    case editQuickBolus
 
     /// The gate an action goes through.
     public enum Gate: String, Sendable, CaseIterable {
@@ -59,7 +63,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
             return .alwaysAllowed
         case .findMyPump, .setPumpClock, .manageCGMSession, .resumeInsulin, .cartridgeAndFill, .setTempBasal,
             .stopTempBasal, .setControlIQActivity, .editSleepSchedule, .editProfiles, .activateProfile,
-            .editPumpAlerts, .editDeliveryLimits, .editControlIQSettings:
+            .editPumpAlerts, .editDeliveryLimits, .editControlIQSettings, .editQuickBolus:
             return .pumpManagement
         }
     }
@@ -71,7 +75,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .acknowledgeMalfunction, .unpairOnPump, .findMyPump, .setPumpClock, .manageCGMSession, .suspendInsulin,
             .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal, .setControlIQActivity,
             .editSleepSchedule, .editProfiles, .activateProfile, .editPumpAlerts, .editDeliveryLimits,
-            .editControlIQSettings:
+            .editControlIQSettings, .editQuickBolus:
             return true
         }
     }
@@ -98,6 +102,7 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
         case .editPumpAlerts: return caps.managementActions.contains(.pumpAlerts)
         case .editDeliveryLimits: return caps.managementActions.contains(.deliveryLimits)
         case .editControlIQSettings: return caps.managementActions.contains(.controlIQSettings)
+        case .editQuickBolus: return caps.managementActions.contains(.quickBolus)
         }
     }
 }

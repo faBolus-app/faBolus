@@ -1264,9 +1264,9 @@ more.
   changes delivery at once. It is checked again after the clock read and when its turn comes. The other way
   round, no bolus starts and no temp rate is sent while a profile write is out, and a dose's inputs are read
   only once a queued write has ended, so no dose is composed from the profile of before a write and delivered
-  under the one after. Nor does one go while a pump limits save (section 80) or a Control-IQ save (section 81) is
-  out, whose basal limit or turn-on was checked against the profiles of before it. Tandem's app has no such checks
-  on record; the pump may refuse such a write itself.
+  under the one after. Nor does one go while a pump limits save (section 80), a Control-IQ save (section 81) or a
+  quick bolus save (section 82) is out, whose basal limit, turn-on or carb ratio was checked against the profiles
+  of before it. Tandem's app has no such checks on record; the pump may refuse such a write itself.
 - **Checked against a fresh read:** a write goes only against a whole read of every slot on this connection since
   the last profile write and notice (read first when there is none), with the profile it names in the slot it
   names. Tandem's app writes against the list its screens last read. When the read after a write the pump took
@@ -1477,3 +1477,48 @@ more.
   (masks 2 and 4); turn it off on a pump with no weight or total set; turn it on with carbs off in the active
   profile and with a temp rate running, from a test build that skips faBolus's check, and record the reply's
   bytes 1 and 2; turn it off during Sleep and read ControlIQInfo after; an empty reply.
+
+## 82. The quick bolus settings saved on a Mobi from the phone
+
+- **The guess:** a Mobi takes SetQuickBolusSettings (op 210: on or off, the step type 0 units or 1 grams, the units
+  step in milliunits as u16, the carbs step in milligrams as u16, then a change mask) from faBolus as it takes it
+  from Tandem's Mobi app, in the same bytes. Captures show Tandem's app sending it with a status-0 reply. The mask
+  names each setting that differs from the pump's last PumpGlobals read (switch 1, type 2, units step 4, carbs step
+  8), as Tandem's app builds it, and both steps go with every save, the one not in use included. pumpX2 marks only
+  the step in use, and ignores the type and steps when turning off; which a Mobi expects isn't on record beyond
+  Tandem's app sending its own way.
+- **The reply:** status alone, as TandemKit reads it (an empty reply fails closed). faBolus counts a save done only
+  on status 0 and a whole PumpGlobals read after it, as Tandem's app counts a failed read as not saved; a status-0
+  save whose read fails shows as unconfirmed. The screen and its words show that read.
+- **PumpGlobals:** bytes 0 to 5 are read as Tandem's Mobi app and TandemKit read them (on, units step, carbs step,
+  step type). No Mobi reply is on record; TandemKit's only evidence for the read is a t:slim answering it. A step
+  type other than 0 or 1, or a short reply, shows nothing. faBolus reads it when the pump's settings screen opens,
+  so the quick bolus row shows a value at once, when the quick bolus screen opens, after each save, and on the
+  global settings notice, as pumpX2 reads it on that bit. Tandem's app reads it on its dashboard refresh instead,
+  never on that notice, and its pump settings row shows no value. Whether a Mobi raises that notice for a quick
+  bolus change isn't on record. A report that comes while the screen is being edited leaves the values the user
+  changed as they are and moves only the others; a save names whatever differs from the latest report.
+- **Grams:** never sent unless the segment of the active profile running now, by the pump's clock, has a carb
+  ratio, as Tandem's app checks. faBolus reads every profile again just before sending, and takes the minute from
+  its last read of the pump's clock; a read that doesn't come back whole, or no clock read, sends nothing. Where
+  Tandem's app finds no active profile or segment and sends anyway, faBolus refuses. Whether the pump itself refuses
+  grams without a carb ratio, or what its button does then, isn't known.
+- **Values:** 0.5, 1, 2 or 5 U and 2, 5, 10 or 15 g, as Tandem's app offers them, and the only steps TandemKit
+  builds the write with. A step the pump reports outside those shows as the pump has it, marked as its own, and is
+  listed beside the choices only while the pump holds it. A save that leaves it alone isn't sent, since every save
+  sends both steps and TandemKit sends no other step back; the screen says to set it to a listed one first. faBolus
+  never swaps it for a listed step itself. Whether a Mobi ever reports one isn't known. Tandem's app checks no max
+  bolus here, and neither does faBolus.
+- **Stricter than Tandem's app:** nothing is sent while a bolus is followed or a dose is being prepared, beside
+  another quick bolus save, or beside a profile write and the read of every slot after it (grams are checked
+  against the profiles); the last two are answered as busy, and no profile write goes while a quick bolus save is
+  out either (section 76). Tandem's app has no such check, and queues every write in turn. A request TandemKit
+  won't build is not sent.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+QuickBolus.swift`; `QuickBolus.swift` in
+  faBolusCore; `AppModel+QuickBolus.swift`; `QuickBolusView`, reached from `PumpSettingsReadOnlyView`.
+- **Risk:** the settings turn on a bolus given from the pump's button and set its size, so the write is on the dose
+  path: it goes through the read-only switch and TandemKit's delivery grant. A refusal or op-77 shows as not saved,
+  and an unanswered write as unconfirmed; either way the read after it shows what the pump has.
+- **Verify:** Mobi bench (saline): turn quick bolus on in units and in grams; change each step alone (masks 4 and
+  8); turn it off; read PumpGlobals after each and record its bytes; grams with no carb ratio in the segment
+  running now, from a test build that skips faBolus's check; a press of the button in each mode; an empty reply.
