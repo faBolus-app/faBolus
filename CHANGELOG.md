@@ -10,6 +10,7 @@ experimental and demonstration use.
 
 ### Added
 
+- A Mobi's delivery limits (maximum bolus and basal limit) from the phone (built against the simulated Mobi).
 - A Mobi's CGM alerts (high, low, rise, fall and no sensor readings) from the phone (built against the simulated
   Mobi).
 - A write TandemKit 0.22.0 won't build from its values (a temp rate, a cannula fill, a sleep schedule, an alert or a

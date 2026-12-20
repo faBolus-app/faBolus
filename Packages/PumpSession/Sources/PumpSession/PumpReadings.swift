@@ -407,6 +407,8 @@ enum PumpReadings {
             return [.basalDeliveryState]
 
         case let m as BasalLimitSettingsResponse:
+            // A short reply reads as a limit of 0, which the delivery limits screen would show as the pump's.
+            guard m.cargo.count >= BasalLimitSettingsResponse.props.size, m.basalLimit > 0 else { return [] }
             state.maxBasalUnitsPerHour = observed(m.basalLimitUnitsPerHour)
             return [.maxBasalUnitsPerHour]
 

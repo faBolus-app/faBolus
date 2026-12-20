@@ -3,8 +3,8 @@ import SwiftUI
 import faBolusCore
 
 /// The pump's own settings, read from it and shown as they are: for a pump with no screen, the phone is the
-/// only place to see them. Nothing here changes the pump, apart from the sleep schedules' own screen, which a
-/// pump that offers it opens from its row.
+/// only place to see them. Nothing here changes the pump, apart from the screens a pump that offers them opens
+/// from their rows: the personal profiles, the limits, the alerts and reminders and the sleep schedules.
 struct PumpSettingsReadOnlyView: View {
     let display: PumpDisplay
     /// The app, for the screens a row opens; nil shows every row read-only.
@@ -57,8 +57,16 @@ struct PumpSettingsReadOnlyView: View {
 
     @ViewBuilder private var sections: some View {
         Section("Limits") {
-            LabeledContent("Max bolus", value: display.maxBolusSetting ?? PumpDisplay.unknown)
-            LabeledContent("Max basal", value: display.maxBasal ?? PumpDisplay.unknown)
+            if let model, model.offersDeliveryLimits {
+                // A pump whose limits are set from the phone opens their screen from the rows that show them.
+                NavigationLink {
+                    DeliveryLimitsView(model: model)
+                } label: {
+                    VStack(spacing: 6) { limitRows }
+                }
+            } else {
+                limitRows
+            }
         }
         Section("Alerts and reminders") {
             if let model, model.offersPumpAlerts {
@@ -87,7 +95,11 @@ struct PumpSettingsReadOnlyView: View {
         Section {
             LabeledContent("Pump time", value: display.pumpClock(in: timeZone) ?? PumpDisplay.unknown)
         } footer: {
-            if model?.offersPumpAlerts == true {
+            if model?.offersPumpAlerts == true, model?.offersDeliveryLimits == true {
+                Text(
+                    "These are the pump's own settings, as it last reported them. The personal profiles, the "
+                        + "limits, the alerts and reminders and the sleep schedules change here.")
+            } else if model?.offersPumpAlerts == true {
                 Text(
                     "These are the pump's own settings, as it last reported them. The personal profiles, the "
                         + "alerts and reminders and the sleep schedules change here; the limits don't.")
@@ -103,6 +115,11 @@ struct PumpSettingsReadOnlyView: View {
                 Text("These are the pump's own settings, as it last reported them. faBolus doesn't change them.")
             }
         }
+    }
+
+    @ViewBuilder private var limitRows: some View {
+        LabeledContent("Max bolus", value: display.maxBolusSetting ?? PumpDisplay.unknown)
+        LabeledContent("Max basal", value: display.maxBasal ?? PumpDisplay.unknown)
     }
 
     private var profile: InsulinDeliveryProfile? { display.pump.profile?.value }
