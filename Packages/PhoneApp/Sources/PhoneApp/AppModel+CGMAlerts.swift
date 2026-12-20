@@ -48,12 +48,16 @@ extension AppModel {
         return Self.cgmAlertResult(await session.saveCGMRateAlert(change))
     }
 
-    /// Saves the out-of-range alert. The screen asks before turning it off; this sends what it is given.
-    public func saveCGMOutOfRangeAlert(enabled: Bool, minutes: Int) async -> PumpAlertsResult {
+    /// Saves the out-of-range alert. Turning it off is sent only with `confirmedOff`, the user's yes to the
+    /// question asked first: with it off, nothing tells them when the sensor's readings stop reaching the pump.
+    public func saveCGMOutOfRangeAlert(enabled: Bool, minutes: Int, confirmedOff: Bool) async -> PumpAlertsResult {
         guard
             let change = PumpCGMOutOfRangeChange(enabled: enabled, minutes: minutes, current: pumpCGMOutOfRangeAlert),
             mayEditPumpCGMAlerts
         else { return Self.cgmAlertResult(.notSent) }
+        guard !change.turnsOff || confirmedOff else {
+            return PumpAlertsResult(succeeded: false, message: PumpCGMAlertsCopy.notSentNotConfirmed)
+        }
         return Self.cgmAlertResult(await session.saveCGMOutOfRangeAlert(change))
     }
 

@@ -64,10 +64,30 @@ import faBolusCore
         let (phone, model) = await connected(.mobi())
         await read(phone, model)
         var result = PumpAlertsResult(succeeded: false, message: "")
-        await phone.driving(model) { result = await model.saveCGMOutOfRangeAlert(enabled: false, minutes: 20) }
+        await phone.driving(model) {
+            result = await model.saveCGMOutOfRangeAlert(enabled: false, minutes: 20, confirmedOff: true)
+        }
         #expect(result.succeeded)
         #expect(await phone.until(model) { model.pumpCGMOutOfRangeAlert?.enabled == false })
         #expect(phone.mock.pump.arrivals(of: CgmOutOfRangeAlertRequest.self).map(\.cargo) == [[0, 20, 1]])
+    }
+
+    /// The only notice that the sensor's readings have stopped goes off only with the user's yes: without it,
+    /// nothing is sent, whoever calls.
+    @Test func theOutOfRangeAlertIsNotTurnedOffUnasked() async {
+        let (phone, model) = await connected(.mobi())
+        await read(phone, model)
+        var result = PumpAlertsResult(succeeded: true, message: "")
+        await phone.driving(model) {
+            result = await model.saveCGMOutOfRangeAlert(enabled: false, minutes: 20, confirmedOff: false)
+        }
+        #expect(result == PumpAlertsResult(succeeded: false, message: PumpCGMAlertsCopy.notSentNotConfirmed))
+        #expect(phone.mock.pump.arrivals(of: CgmOutOfRangeAlertRequest.self).isEmpty)
+        // A new wait with the alert left on needs no yes.
+        await phone.driving(model) {
+            result = await model.saveCGMOutOfRangeAlert(enabled: true, minutes: 45, confirmedOff: false)
+        }
+        #expect(result.succeeded)
     }
 
     @Test func aRefusedAlertIsSaid() async {
@@ -89,7 +109,7 @@ import faBolusCore
         await phone.driving(model) {
             results.append(await model.saveCGMGlucoseAlert(.high, enabled: true, thresholdMgdl: 250, repeatMinutes: 90))
             results.append(await model.saveCGMRateAlert(.rise, enabled: true, mgdlPerMinute: 4))
-            results.append(await model.saveCGMOutOfRangeAlert(enabled: true, minutes: 10))
+            results.append(await model.saveCGMOutOfRangeAlert(enabled: true, minutes: 10, confirmedOff: false))
         }
         #expect(results.allSatisfy { !$0.succeeded })
         #expect(phone.mock.pump.arrivals(of: CgmHighLowAlertRequest.self).isEmpty)
@@ -102,7 +122,9 @@ import faBolusCore
         await read(phone, model)
         model.settings.phoneReadOnly = true
         var result = PumpAlertsResult(succeeded: true, message: "")
-        await phone.driving(model) { result = await model.saveCGMOutOfRangeAlert(enabled: false, minutes: 20) }
+        await phone.driving(model) {
+            result = await model.saveCGMOutOfRangeAlert(enabled: false, minutes: 20, confirmedOff: true)
+        }
         #expect(!result.succeeded)
         #expect(phone.mock.pump.arrivals(of: CgmOutOfRangeAlertRequest.self).isEmpty)
     }
@@ -112,7 +134,7 @@ import faBolusCore
         #expect(!model.offersPumpCGMAlerts)
         await phone.driving(model) {
             await model.refreshPumpCGMAlerts()
-            _ = await model.saveCGMOutOfRangeAlert(enabled: false, minutes: 20)
+            _ = await model.saveCGMOutOfRangeAlert(enabled: false, minutes: 20, confirmedOff: true)
             _ = await model.saveCGMGlucoseAlert(.high, enabled: true, thresholdMgdl: 250, repeatMinutes: 0)
         }
         #expect(phone.mock.pump.arrivals(of: CGMOORAlertSettingsRequest.self).isEmpty)

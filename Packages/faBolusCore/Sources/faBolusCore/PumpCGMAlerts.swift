@@ -282,6 +282,8 @@ public enum PumpCGMAlertsCopy {
         + "notice shows only in the app."
     public static let turnOff = "Turn off"
     public static let keepOn = "Keep on"
+    public static let notSentNotConfirmed =
+        "Nothing was sent: the no sensor readings alert goes off only once you say yes to turning it off."
 
     public static let saved = "The pump took the new alert setting."
     public static let notSaved = "The pump didn't take the alert setting."

@@ -195,6 +195,8 @@ struct CGMOutOfRangeAlertView: View {
     @State private var enabled: Bool?
     @State private var minutes: Int?
     @State private var askingOff = false
+    /// The user said yes to turning it off; the save says so, and the model sends a turn-off only with it.
+    @State private var confirmedOff = false
     @State private var message: String?
     @State private var working = false
 
@@ -206,7 +208,12 @@ struct CGMOutOfRangeAlertView: View {
                     isOn: Binding(
                         get: { shownEnabled },
                         set: { turnedOn in
-                            if turnedOn { enabled = true } else { askingOff = true }
+                            if turnedOn {
+                                enabled = true
+                                confirmedOff = false
+                            } else {
+                                askingOff = true
+                            }
                         })
                 )
                 // Every minute from 20 to 200, on hour and minute wheels, as Tandem's Mobi app picks it. A wait the
@@ -228,7 +235,10 @@ struct CGMOutOfRangeAlertView: View {
         .confirmationDialog(
             PumpCGMAlertsCopy.outOfRangeOffQuestion, isPresented: $askingOff, titleVisibility: .visible
         ) {
-            Button(PumpCGMAlertsCopy.turnOff, role: .destructive) { enabled = false }
+            Button(PumpCGMAlertsCopy.turnOff, role: .destructive) {
+                enabled = false
+                confirmedOff = true
+            }
             Button(PumpCGMAlertsCopy.keepOn, role: .cancel) {}
         } message: {
             Text(PumpCGMAlertsCopy.outOfRangeOffDetail)
@@ -247,10 +257,12 @@ struct CGMOutOfRangeAlertView: View {
         working = true
         message = nil
         Task {
-            let result = await model.saveCGMOutOfRangeAlert(enabled: shownEnabled, minutes: shownMinutes)
+            let result = await model.saveCGMOutOfRangeAlert(
+                enabled: shownEnabled, minutes: shownMinutes, confirmedOff: confirmedOff)
             message = result.message
             enabled = nil
             minutes = nil
+            confirmedOff = false
             working = false
         }
     }
