@@ -51,12 +51,12 @@ import faBolusCore
         let box = Box()
         let model = await phone.launch(whileLaunching: { model in
             Task { @MainActor in
-                box.result = await model.runControlIQShortcut(.exercise, on: true) { _ in
-                    await phone.run(model, for: 1)
-                }
+                // The run only lets the app take in the pump's events between looks; the loop below alone moves
+                // the clock, so the run's 20 s wait is measured as the app would measure it.
+                box.result = await model.runControlIQShortcut(.exercise, on: true) { _ in await phone.settle(model) }
             }
         })
-        for _ in 0..<60 where box.result == nil { await phone.run(model, for: 1) }
+        for _ in 0..<60 where box.result == nil { await phone.run(model, for: 0.5) }
         #expect(box.result == ControlIQActivityResult(succeeded: true, message: "Exercise started."))
         #expect(phone.mock.pump.modesSet == [3])
         await model.shutdown()

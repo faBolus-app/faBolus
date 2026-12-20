@@ -10,6 +10,9 @@ experimental and demonstration use.
 
 ### Added
 
+- Shortcuts actions that start and stop Exercise and Sleep on a Mobi, with a guide to a workout automation, and a mark
+  on the dashboard card and in the Live Activity for an activity a Focus or a Shortcut started (built against the
+  simulated Mobi).
 - Exercise and Sleep can follow an iPhone Focus on a Mobi: the Focus's faBolus filter starts the activity, and its end
   stops what faBolus started. Off until turned on in faBolus ("Focus and Shortcuts"); every step goes in the logbook,
   and a failure is a notice too, a stop still waiting for the pump 15 minutes after the Focus ended among them, posted
