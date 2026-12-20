@@ -1427,7 +1427,7 @@ more.
   below 1.0 U/hr; a basal limit below a profile's rate sent anyway from a test build, to see whether the pump
   refuses it; the calculator settings' max bolus after a max bolus write; an empty reply.
 
-## 79. Control-IQ settings saved on a Mobi from the phone
+## 81. Control-IQ settings saved on a Mobi from the phone
 
 - **The guess:** a Mobi takes ChangeControlIQSettings (op 202: on or off, the weight as u16, its unit 1 for
   pounds, the total daily insulin as one byte, then a change mask) from faBolus as it takes it from Tandem's Mobi
