@@ -576,9 +576,9 @@ import faBolusCore
             height: 1150)
         // Find My Pump's beep button, and Unpair asked twice.
         check("mobi-pump", NavigationStack { PumpSettingsView(model: model) })
-        // The pump's G7 managed from the phone, and its sensor type (not offered while the G7 runs), above the
-        // backup CGM.
-        check("mobi-cgm", NavigationStack { CgmSettingsView(model: model) }, height: 1800)
+        // The pump's G7 managed from the phone, its calibration, details and history, and its sensor type (not
+        // offered while the G7 runs), above the backup CGM.
+        check("mobi-cgm", NavigationStack { CgmSettingsView(model: model) }, height: 1050)
         // The cartridge and priming menu, and the site change reminder after the fills.
         check("mobi-cartridge", NavigationStack { LoadCartridgeView(model: model) })
         // The Actions tab: insulin, the cartridge and the running temp rate; the temp rate with its time left
@@ -638,6 +638,27 @@ import faBolusCore
         #expect(model.canRejoinG7)
         check("mobi-cgm-rejoin", NavigationStack { CgmSettingsView(model: model) }, height: 1300)
         check("mobi-rejoin-g7", NavigationStack { RejoinG7View(model: model) { _ in } })
+    }
+
+    /// A G7 three days into its session, with a calibration and an alert in the pump's history: Calibrate CGM with
+    /// its entry, the CGM details as the pump reports them, and the CGM history.
+    @Test func mobiCGMScreens() async {
+        let model = await SnapshotFixture.model(profile: .mobi()) { mock in
+            let pump = mock.pump
+            pump.wallClockAtStart = Self.mobiClock
+            pump.cgmSessionState = 2
+            pump.cgmSensorType = 3
+            pump.cgmSessionSeconds = 864_000
+            pump.cgmSessionSecondsLeft = 600_000
+            pump.cgmSensorStartedAt = Self.mobiClock - 3 * 86_400
+            pump.cgmLastCalibrationAt = Self.mobiClock - 5400
+            // CGM Calibration G7 (438), 132 mg/dL, and CGM Alert Activated B (369), a rise alert (5).
+            _ = pump.appendHistory(typeId: 438, at: Self.mobiClock - 5400, body: [132, 0, 0, 0])
+            _ = pump.appendHistory(typeId: 369, at: Self.mobiClock - 1800, body: [5])
+        }
+        check("mobi-cgm-calibrate", NavigationStack { CGMCalibrateView(model: model) })
+        check("mobi-cgm-details", NavigationStack { CGMInfoView(model: model) })
+        check("mobi-cgm-history", NavigationStack { CGMHistoryView(model: model) })
     }
 
     /// Control-IQ on with Sleep running: the Actions tab's Exercise and Sleep switches and its sleep schedules

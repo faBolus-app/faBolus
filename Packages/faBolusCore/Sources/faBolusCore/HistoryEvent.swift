@@ -15,6 +15,9 @@ public struct HistoryEvent: Identifiable, Sendable, Equatable {
         case couldNotDeliver
         /// faBolus set the pump's clock to the phone's.
         case clock
+        /// The pump's CGM: an alert it raised, a sensor session started, joined or stopped, a calibration. The CGM
+        /// history lists them all; the logbook shows a CGM alert with the pump's alerts and leaves the rest there.
+        case cgmAlert, cgmSession, cgmCalibration
         case other
 
         /// SF Symbol for the row icon.
@@ -35,9 +38,28 @@ public struct HistoryEvent: Identifiable, Sendable, Equatable {
             // Non-filled + amber (never red, never the alarm glyph) — informational, not an alarm.
             case .couldNotDeliver: return "exclamationmark.triangle"
             case .clock: return "clock.arrow.circlepath"
+            // The alert's own glyph, so the logbook shows a CGM alert as it shows the pump's.
+            case .cgmAlert: return "bell.fill"
+            case .cgmSession: return "sensor.tag.radiowaves.forward"
+            case .cgmCalibration: return "scope"
             case .other: return "circle.fill"
             }
         }
+
+        /// The category the logbook shows and filters an event under, or nil for one it leaves to the CGM history.
+        public var logbookCategory: Category? {
+            switch self {
+            case .cgmAlert: return .alert
+            case .cgmSession, .cgmCalibration: return nil
+            default: return self
+            }
+        }
+
+        /// The categories the logbook's filter offers.
+        public static var logbookCases: [Category] { allCases.filter { $0.logbookCategory == $0 } }
+
+        /// The categories the CGM history lists, in its filter's order.
+        public static let cgmCases: [Category] = [.cgmAlert, .cgmSession, .cgmCalibration]
     }
 
     public let id: UInt32  // pump sequence number (stable, monotonic)

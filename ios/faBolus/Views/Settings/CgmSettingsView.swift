@@ -25,6 +25,7 @@ struct CgmSettingsView: View {
         Form {
             if model.managesPumpCGM {
                 PumpDexcomSection(model: model)
+                PumpCGMToolsSection(model: model)
                 PumpCGMSensorTypeSection(model: model)
             }
             Section {

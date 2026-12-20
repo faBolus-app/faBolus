@@ -10,8 +10,11 @@ struct LogbookView: View {
     /// Days and times in the phone's time zone, or one set for the view (the snapshot tests').
     @Environment(\.timeZone) private var timeZone
 
+    /// The events the logbook shows: a CGM session or calibration is left to the CGM history.
+    private var shown: [HistoryEvent] { model.logbook.filter { $0.category.logbookCategory != nil } }
+
     private var filtered: [HistoryEvent] {
-        filter.map { f in model.logbook.filter { $0.category == f } } ?? model.logbook
+        filter.map { f in shown.filter { $0.category.logbookCategory == f } } ?? shown
     }
 
     private var sections: [(day: Date, events: [HistoryEvent])] {
@@ -24,7 +27,7 @@ struct LogbookView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if model.logbook.isEmpty {
+                if shown.isEmpty {
                     ContentUnavailableView(
                         "No history yet", systemImage: "clock.arrow.circlepath",
                         description: Text(
@@ -50,7 +53,7 @@ struct LogbookView: View {
                     Menu {
                         Button("All events") { filter = nil }
                         Divider()
-                        ForEach(HistoryEvent.Category.allCases, id: \.self) { category in
+                        ForEach(HistoryEvent.Category.logbookCases, id: \.self) { category in
                             Button {
                                 filter = category
                             } label: {

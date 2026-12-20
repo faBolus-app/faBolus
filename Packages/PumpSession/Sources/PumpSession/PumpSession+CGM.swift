@@ -200,6 +200,60 @@ extension PumpSession {
         }
     }
 
+    /// Sends a fingerstick to the pump's Dexcom as a calibration (RemoteBgEntry with its calibrate flag on), as
+    /// Tandem's Mobi app's Calibrate CGM sends it, under the `.settings` grant TandemKit asks of a calibration. Taken
+    /// on the reply's status, the only field it has; a short or empty reply never counts as taken. The CGM
+    /// status is read after it whatever the answer, and its times returned with the result, so the words come from
+    /// what the pump reports.
+    public func calibrateCGM(mgdl: Int) async -> CGMCalibrationWrite {
+        // A calibration shifts every later reading Control-IQ and the bolus calculator dose from, so, as for the
+        // writes that change how the pump doses, nothing goes while a bolus is under way or being prepared
+        // (`cgmWriteMayGo`, checked again when its turn comes), nor beside another Dexcom write, whose read after
+        // it this one would race. Nor in a session Tandem's app offers no calibration in: none running (a pending
+        // start counts as running, as `sessionRuns` has it), a state not known, or a sensor still warming up.
+        guard cgmWriteMayGo, CGMCalibration.isValid(mgdl: mgdl),
+            CGMCalibration.isOffered(
+                connected: true, sessionRunning: state.cgmSessionRunning?.value, session: state.cgmSession,
+                sensorStarted: state.cgmSessionTimes?.value.sensorStarted, lastReading: state.glucose?.measuredAt,
+                now: clock())
+        else { return CGMCalibrationWrite(outcome: .notSent) }
+        var after: PumpCGMSessionTimes?
+        let outcome = await oneAtATime(.cgm) {
+            let outcome = await signedWrite(stampedWith: { Self.calibrationRequest(mgdl: mgdl, uptime: $0) }) {
+                ($0 as? RemoteBgEntryResponse)?.status
+            }
+            // Read within the write's turn, so no other Dexcom write comes between the write and what it did.
+            if outcome != .notSent { after = await readCGMSessionTimesNow() }
+            return outcome
+        }
+        guard outcome != .notSent else { return CGMCalibrationWrite(outcome: .notSent) }
+        return CGMCalibrationWrite(outcome: outcome, after: after)
+    }
+
+    /// The calibration: the BG entry a bolus sends, with the calibrate flag on and no bolus named. Nil when TandemKit
+    /// won't build it, and then nothing is sent.
+    static func calibrationRequest(mgdl: Int, uptime: UInt32) -> RemoteBgEntryRequest? {
+        BolusCommands.bgEntry(mgdl: mgdl, uptime: uptime, bolusId: 0, calibrating: true)
+    }
+
+    /// The CGM status read now, in the form this pump reads, for when it says the sensor started and was last
+    /// calibrated; published as any other read's is. Nil when the reply doesn't come back whole.
+    private func readCGMSessionTimesNow() async -> PumpCGMSessionTimes? {
+        let read = onThisPump(CGMStatusRequest(), now: uptime())
+        guard case .reply(let reply) = await exchange(read, priority: .user) else { return nil }
+        let context = PumpReadings.Context(receivedAt: clock(), anchor: anchor)
+        switch reply.message {
+        case let m as CGMStatusCResponse where m.cargo.count >= CGMStatusCResponse.props.size:
+            return PumpReadings.sessionTimes(m.sensorStartedTimestamp, m.lastCalibrationTimestamp, context)
+        case let m as CgmStatusV2Response where m.cargo.count >= CgmStatusV2Response.props.size:
+            return PumpReadings.sessionTimes(m.sensorStartedTimestamp, m.lastCalibrationTimestamp, context)
+        case let m as CGMStatusResponse where m.cargo.count >= CGMStatusResponse.props.size:
+            return PumpReadings.sessionTimes(m.sensorStartedTimestamp, m.lastCalibrationTimestamp, context)
+        default:
+            return nil
+        }
+    }
+
     /// A session write, one at a time, then the CGM status read again whenever one went out, whatever the
     /// answer: it says what the pump did.
     private func cgmSessionWrite(

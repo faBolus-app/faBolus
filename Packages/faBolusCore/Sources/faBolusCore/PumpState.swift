@@ -144,7 +144,7 @@ public struct PumpCGMSessionTimes: Sendable, Hashable, Codable {
 }
 
 /// The CGM session as the pump's CGM status B reports it (pumpX2's CgmStatusV2), which t:connect reads at
-/// API 3.2 or later. Display and the bedtime check only: no dose reads it.
+/// API 3.2 or later. Display, the bedtime check and whether a calibration is offered: no dose reads it.
 public struct PumpCGMSession: Sendable, Hashable, Codable {
     /// The sensor type (byte 18, pumpX2's ids).
     public enum Sensor: Sendable, Hashable, Codable {
@@ -184,16 +184,20 @@ public struct PumpCGMSession: Sendable, Hashable, Codable {
     /// A G7's 12-hour grace period is running (byte 19).
     public var gracePeriod: Bool
     public var transmitterBattery: TransmitterBattery?
+    /// The sensor's warm-up time left when read, seconds: CGM status C's bytes 22-23. Nil from status B, which
+    /// doesn't carry it.
+    public var warmUpSecondsRemaining: Int?
 
     public init(
         sensor: Sensor, secondsRemaining: Int, durationSeconds: Int, gracePeriod: Bool,
-        transmitterBattery: TransmitterBattery?
+        transmitterBattery: TransmitterBattery?, warmUpSecondsRemaining: Int? = nil
     ) {
         self.sensor = sensor
         self.secondsRemaining = secondsRemaining
         self.durationSeconds = durationSeconds
         self.gracePeriod = gracePeriod
         self.transmitterBattery = transmitterBattery
+        self.warmUpSecondsRemaining = warmUpSecondsRemaining
     }
 
     /// A G7's grace period, which its time left includes until the grace period starts.

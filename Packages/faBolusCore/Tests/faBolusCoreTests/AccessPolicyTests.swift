@@ -154,6 +154,7 @@ import Testing
             #expect(P.evaluate(.acknowledgeMalfunction, surface: s, context: ctx).reason == .phoneOnly)
             #expect(P.evaluate(.editPumpAlerts, surface: s, context: ctx).reason == .phoneOnly)
             #expect(P.evaluate(.debugPumpWrite, surface: s, context: ctx).reason == .phoneOnly)
+            #expect(P.evaluate(.calibrateCGM, surface: s, context: ctx).reason == .phoneOnly)
         }
         ctx.phoneReadOnly = true
         #expect(P.evaluate(.findMyPump, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
@@ -169,6 +170,7 @@ import Testing
         #expect(P.evaluate(.editControlIQSettings, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
         #expect(P.evaluate(.editQuickBolus, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
         #expect(P.evaluate(.debugPumpWrite, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
+        #expect(P.evaluate(.calibrateCGM, surface: .phoneUI, context: ctx).reason == .phoneReadOnly)
         #expect(P.evaluate(.unpairOnPump, surface: .phoneUI, context: ctx).allowed)
         #expect(P.evaluate(.acknowledgeMalfunction, surface: .phoneUI, context: ctx).allowed)
     }
@@ -182,7 +184,7 @@ import Testing
                 A.findMyPump, .unpairOnPump, .acknowledgeMalfunction, .setPumpClock, .manageCGMSession, .suspendInsulin,
                 .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal, .setControlIQActivity,
                 .editSleepSchedule, .editProfiles, .activateProfile, .editPumpAlerts, .editDeliveryLimits,
-                .editControlIQSettings, .editQuickBolus
+                .editControlIQSettings, .editQuickBolus, .calibrateCGM
             ] {
                 #expect(P.evaluate(a, surface: .phoneUI, context: ctx).reason == .capabilityUnavailable, "\(a)")
             }
@@ -192,7 +194,7 @@ import Testing
             A.findMyPump, .unpairOnPump, .acknowledgeMalfunction, .setPumpClock, .manageCGMSession, .suspendInsulin,
             .resumeInsulin, .cartridgeAndFill, .setTempBasal, .stopTempBasal, .setControlIQActivity, .editSleepSchedule,
             .editProfiles, .activateProfile, .editPumpAlerts, .editDeliveryLimits, .editControlIQSettings,
-            .editQuickBolus
+            .editQuickBolus, .calibrateCGM
         ] {
             #expect(P.evaluate(a, surface: .phoneUI, context: ctx).allowed, "\(a)")
         }

@@ -164,7 +164,8 @@ public enum UnknownOutcomeRule: Sendable, Hashable {
 public enum PumpManagementAction: String, Sendable, Hashable, CaseIterable {
     /// The pump's clock follows the phone's local time, time zone changes included.
     case setClock
-    /// A Dexcom G6 transmitter ID set, a G6 session started, a G7 paired, a session stopped, the sensor type set.
+    /// A Dexcom G6 transmitter ID set, a G6 session started, a G7 paired, a session stopped, the sensor type set,
+    /// the sensor calibrated with a fingerstick.
     case cgmSession
     /// A cartridge changed and its tubing and cannula filled, from the phone.
     case cartridgeChange
