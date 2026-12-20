@@ -10,6 +10,8 @@ experimental and demonstration use.
 
 ### Added
 
+- A Mobi's pump information screen, the licences, a link to Tandem's Mobi user guide, the pump's CGM alert levels on
+  the glucose chart (off by default) and the full-screen alarm (built against the simulated Mobi).
 - Calibrating a Mobi's Dexcom from the phone, then the offer to bolus from that fingerstick, and the CGM history and
   details (built against the simulated Mobi).
 - Debug builds only: a developer menu for a Mobi like Tandem's (pump information, the link, logs, overrides, a request
