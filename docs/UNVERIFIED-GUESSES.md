@@ -1478,7 +1478,7 @@ more.
   profile and with a temp rate running, from a test build that skips faBolus's check, and record the reply's
   bytes 1 and 2; turn it off during Sleep and read ControlIQInfo after; an empty reply.
 
-## 80. The quick bolus settings saved on a Mobi from the phone
+## 82. The quick bolus settings saved on a Mobi from the phone
 
 - **The guess:** a Mobi takes SetQuickBolusSettings (op 210: on or off, the step type 0 units or 1 grams, the units
   step in milliunits as u16, the carbs step in milligrams as u16, then a change mask) from faBolus as it takes it
