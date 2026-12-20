@@ -73,30 +73,8 @@ extension AppModel {
             outcome = .notSent(.bolus)
         } else if busy {
             outcome = .notSent(.busy)
-        } else if ControlIQShortcut.already(
-            activity, on: on,
-            // Only a recent report may stand in for a write: an old one may miss a schedule or the pump ending it.
-            reported: pump.controlIQ?.valueIfFresh(within: freshness.pumpStatusStaleAfter, now: now)?.activity)
-        {
-            outcome = .already
-        } else if now.timeIntervalSince(startedAt) > Self.controlIQShortcutSendBy {
-            outcome = .notSent(.late)
         } else {
-            // Asked again just before the write goes, after the pump's clock is read: a run cancelled or too old
-            // by then sends nothing.
-            let sendBy = startedAt.addingTimeInterval(Self.controlIQShortcutSendBy)
-            let stillWanted: @Sendable () async -> Bool = { @MainActor [weak self] in
-                guard let self, !Task.isCancelled else { return false }
-                return self.now <= sendBy
-            }
-            let change = await sendControlIQActivity(activity, on: on, stillWanted: stillWanted)
-            if change.outcome == .notSent, Task.isCancelled {
-                outcome = .notSent(.cancelled)
-            } else if change.outcome == .notSent, now > sendBy {
-                outcome = .notSent(.late)
-            } else {
-                outcome = ControlIQShortcut.outcome(activity, on: on, change: change)
-            }
+            outcome = await sendControlIQShortcut(activity, on: on, startedAt: startedAt)
         }
         tellControlIQActivity(
             identifier: "controlIQFocus-\(activity.rawValue)",
@@ -106,5 +84,30 @@ extension AppModel {
         return ControlIQActivityResult(
             succeeded: outcome.succeeded,
             message: ControlIQShortcutCopy.message(activity, on: on, outcome: outcome, before: before))
+    }
+
+    /// A run past its checks: decides from a read of Control-IQ made now, not the last timed one, which may be
+    /// minutes old with a sleep schedule having started or ended Sleep since. Without that read nothing is sent:
+    /// whether the pump takes a second "on" for an activity already on is unverified.
+    private func sendControlIQShortcut(
+        _ activity: ControlIQSwitch, on: Bool, startedAt: Date
+    ) async -> ControlIQShortcut.Outcome {
+        let read = await session.readControlIQ()
+        if Task.isCancelled { return .notSent(.cancelled) }
+        guard let read else { return .notSent(.notRead) }
+        if !read.isEnabled { return .notSent(.closed(.controlIQOff)) }
+        if ControlIQShortcut.already(activity, on: on, reported: read.activity) { return .already }
+        if now.timeIntervalSince(startedAt) > Self.controlIQShortcutSendBy { return .notSent(.late) }
+        // Asked again just before the write goes, after the pump's clock is read: a run cancelled or too old by
+        // then sends nothing.
+        let sendBy = startedAt.addingTimeInterval(Self.controlIQShortcutSendBy)
+        let stillWanted: @Sendable () async -> Bool = { @MainActor [weak self] in
+            guard let self, !Task.isCancelled else { return false }
+            return self.now <= sendBy
+        }
+        let change = await sendControlIQActivity(activity, on: on, stillWanted: stillWanted)
+        if change.outcome == .notSent, Task.isCancelled { return .notSent(.cancelled) }
+        if change.outcome == .notSent, now > sendBy { return .notSent(.late) }
+        return ControlIQShortcut.outcome(activity, on: on, change: change)
     }
 }

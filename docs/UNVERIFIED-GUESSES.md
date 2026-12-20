@@ -1199,9 +1199,9 @@ more.
   ending. Tandem's Mobi app has nothing like it, so no record shows a Mobi taking SetModes this way. faBolus sends
   only what the Actions switch would send, after the same checks (connected, Control-IQ on, a CGM session active,
   no malfunction, the phone not read-only), once, and keeps nothing to send later.
-- **Already on:** an activity the pump's last report already shows as asked gets no write, so whether a Mobi takes
-  "Sleep on" while Sleep runs, or "Sleep off" while it doesn't, never comes up from a Shortcut. The Actions switch
-  can't send either.
+- **Already on:** a run reads Control-IQ just before it would write, and an activity that read shows as asked gets
+  no write, so whether a Mobi takes "Sleep on" while Sleep runs, or "Sleep off" while it doesn't, never comes up
+  from a Shortcut. With no answer to that read nothing is sent. The Actions switch can't send either.
 - **A locked iPhone:** the actions run while the iPhone is locked (`.alwaysAllowed`), so a workout automation in a
   pocket isn't held for an unlock and run late. That iOS then runs a personal automation's faBolus action at once in
   the background, with faBolus's files and its Bluetooth link usable before the first unlock after a restart or

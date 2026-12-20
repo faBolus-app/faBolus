@@ -14,8 +14,9 @@ import Foundation
 /// - Nothing is sent unless the Actions switch could send it now: connected, open, and the phone not read-only.
 ///   A run doesn't wait for a check to pass or keep a wish for later, as a Focus does: a Shortcut is a single
 ///   ask, and an ask sent late (after a workout ended, say) would be wrong.
-/// - An activity the pump already reports as asked gets no write: whether the pump takes a second "on" for an
-///   activity already on is unverified, and the answer is the same either way.
+/// - An activity the pump reports as asked, in a read made just before the write, gets no write: whether the pump
+///   takes a second "on" for an activity already on is unverified, and the answer is the same either way. With no
+///   such read nothing is sent.
 /// - What a run says comes from the pump's read straight after the write, as the switch's words do.
 /// - A run is the user's own ask, like a tap: a Focus ending later doesn't stop what a Shortcut started. Whichever
 ///   of a Focus, a schedule, a Shortcut or a tap acts last wins on the pump, and each says so.
@@ -37,6 +38,8 @@ public enum ControlIQShortcut {
         case bolus
         /// Another change to Exercise or Sleep was still out when the wait ended.
         case busy
+        /// The pump didn't answer the read of Control-IQ made just before the write.
+        case notRead
     }
 
     /// How a run ended.
@@ -137,6 +140,7 @@ public enum ControlIQShortcutCopy {
         case .closed(.malfunction): return "the pump reports a malfunction"
         case .notAllowed: return "faBolus is read-only on this phone"
         case .cancelled: return "the run was stopped before it could send"
+        case .notRead: return "the pump didn't answer a read of Control-IQ, so faBolus couldn't tell what runs"
         case .bolus: return "a bolus is going or being prepared"
         case .busy: return "another change to Exercise or Sleep hadn't been settled by the pump yet"
         case .late: return "the pump wasn't ready within a minute of the run, and a later change could come too late"

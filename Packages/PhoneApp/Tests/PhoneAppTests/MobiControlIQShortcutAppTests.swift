@@ -71,13 +71,25 @@ import faBolusCore
         await model.shutdown()
     }
 
-    /// A report too old to trust doesn't stand in for the write: the start goes, and the pump's read after says.
-    @Test func anOldReportIsNotTakenAsAlreadyOn() async {
+    /// A sleep schedule started Sleep after the last timed read: the run reads Control-IQ first, so its stop goes.
+    @Test func aStopReadsThePumpFirst() async {
+        let (phone, model) = await connected(.mobi())
+        _ = await phone.until(model) { model.pump.controlIQ?.value.activity == .normal }
+        phone.mock.pump.controlIQUserMode = 1
+        let result = await run(.sleep, on: false, phone, model)
+        #expect(result.succeeded)
+        #expect(phone.mock.pump.modesSet == [2])
+        await model.shutdown()
+    }
+
+    /// And one that ended Sleep since: the stop finds nothing to do and sends nothing.
+    @Test func aStopOfWhatEndedSendsNothing() async {
         let (phone, model) = await connected(.mobi()) { $0.controlIQUserMode = 1 }
         _ = await phone.until(model) { model.controlIQSwitchIsOn(.sleep) }
-        phone.mock.clock.advance(by: model.freshness.pumpStatusStaleAfter + 60)
-        _ = await run(.sleep, on: true, phone, model)
-        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).count == 1)
+        phone.mock.pump.controlIQUserMode = 0
+        let result = await run(.sleep, on: false, phone, model)
+        #expect(result.succeeded)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
         await model.shutdown()
     }
 

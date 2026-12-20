@@ -105,11 +105,27 @@ extension PumpSession {
     /// Control-IQ read straight after a write, waited on; nil when it doesn't come back whole. The reply also
     /// updates the session's state, as any read's does.
     private func readControlIQAfterWrite() async -> ControlIQStatus? {
+        guard let read = await readControlIQStatus() else { return nil }
+        controlIQReadBackAt = state.controlIQ?.receivedAt
+        return read
+    }
+
+    /// Control-IQ read now and waited on, for a write made with no tap that first asks whether anything is left
+    /// to do (a Shortcut's): the last timed read may be minutes old, and a sleep schedule may have started or
+    /// ended Sleep since. Nil when the pump isn't managed that way, isn't connected, or the read doesn't come
+    /// back whole. It waits for its turn no longer than a management write does.
+    public func readControlIQ() async -> ControlIQStatus? {
+        guard connectionCapabilities?.managementActions.contains(.controlIQActivity) == true,
+            state.link.isConnected
+        else { return nil }
+        return await readControlIQStatus()
+    }
+
+    private func readControlIQStatus() async -> ControlIQStatus? {
         guard case .reply(let reply) = await controlIQReadBack(ControlIQInfoV2Request()),
             let info = reply.message as? ControlIQInfoV2Response,
             info.cargo.count >= ControlIQInfoV2Response.props.size
         else { return nil }
-        controlIQReadBackAt = state.controlIQ?.receivedAt
         return ControlIQStatus(
             isEnabled: info.closedLoopEnabled, activity: ControlIQActivity(rawMode: info.currentUserModeType))
     }
