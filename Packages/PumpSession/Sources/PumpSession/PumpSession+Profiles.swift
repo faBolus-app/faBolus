@@ -146,8 +146,8 @@ extension PumpSession {
     /// Sends one profile write, as Tandem's Mobi app sends it from its profiles screens. It counts as done only
     /// when the reply's status is 0 and, where the reply has one, its status type says success (2), which Tandem's
     /// app checks too. Whatever the answer, the slots are read again at once, so the screens show what the pump
-    /// has rather than what was asked, and the calculator side's active profile is read again once edits go
-    /// quiet, as after a profile notice.
+    /// has rather than what was asked. After a write the pump took, or may have, the calculator side's active
+    /// profile is the one that read found, or none until it is read again (`activeProfileAfterWrite`).
     ///
     /// It is checked against a whole read of every slot on this connection since the last profile write and
     /// notice, read first if there is none: the profile it names must be in the slot it names, so a screen showing
@@ -187,8 +187,12 @@ extension PumpSession {
         guard outcome != .notSent else {
             return ProfileWriteResult(outcome: .notSent, held: bolusUnderway || preparingDose > 0 ? .bolus : nil)
         }
-        profileReading.askAfterEdit(now: uptime())
         let readWhole = await readProfiles()
+        if outcome != .refused {
+            activeProfileAfterWrite(readWhole ? state.personalProfiles?.value.first(where: \.isActive) : nil)
+        } else {
+            profileReading.askAfterEdit(now: uptime())
+        }
         // The pump took it, or may have, and no whole read since says what it has: the list shown is dropped, so
         // the screens say it isn't read and offer nothing until it is.
         if !readWhole, outcome != .refused, state.personalProfiles != nil {

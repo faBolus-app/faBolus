@@ -696,7 +696,7 @@ public actor PumpSession {
         }
         if case .reply(let reply) = result {
             unanswered[MessageKey(job.message)] = nil
-            applyReply(reply.message)
+            applyReply(reply.message, waited: job.continuation != nil)
         } else if job.continuation == nil, case .unknown(.timedOut) = result {
             let key = MessageKey(job.message)
             let misses = (unanswered[key]?.count ?? 0) + 1
@@ -822,7 +822,8 @@ public actor PumpSession {
     }
 
     /// Applies any reply that carries pump state, whoever asked for it.
-    func applyReply(_ message: any TandemMessages.Message) {
+    /// - Parameter waited: someone waits on this reply (`exchange`).
+    func applyReply(_ message: any TandemMessages.Message, waited: Bool = false) {
         followPhoneClock()
         let now = clock()
         if let time = message as? TimeSinceResetResponse {
@@ -855,7 +856,7 @@ public actor PumpSession {
             enqueue([read], priority: isSuspected(read) ? .probe : .status)
         }
         readGracePeriodIfRaised(after: message)
-        applyProfileReply(message)
+        applyProfileReply(message, waited: waited)
         if message is CurrentEGVGuiDataResponse, changed.contains(.glucose) { readSnapshotForNewReading() }
         settleRemoteClearTrial(after: message, now: uptime())
         if let kind = Self.statusKind(of: message) {

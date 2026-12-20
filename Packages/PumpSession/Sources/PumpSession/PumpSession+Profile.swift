@@ -108,12 +108,13 @@ extension PumpSession {
         enqueue([read], priority: isSuspected(read) ? .probe : .settings)
     }
 
-    /// Applies any reply the profile read follows.
-    func applyProfileReply(_ message: any TandemMessages.Message) {
+    /// Applies any reply the profile read follows. A profile reply someone waits on (the read of every slot) is
+    /// that caller's: it neither republishes the kept profile nor starts or feeds this chain.
+    func applyProfileReply(_ message: any TandemMessages.Message, waited: Bool = false) {
         switch message {
-        case let m as ProfileStatusResponse: profileStatus(m)
-        case let m as IDPSettingsResponse: profileSettings(m)
-        case let m as IDPSegmentResponse: profileSegment(m)
+        case let m as ProfileStatusResponse: if !waited { profileStatus(m) }
+        case let m as IDPSettingsResponse: if !waited { profileSettings(m) }
+        case let m as IDPSegmentResponse: if !waited { profileSegment(m) }
         case is BolusCalcDataSnapshotResponse: checkProfileAgainstSnapshot()
         case is TimeSinceResetResponse: refreshProfileClock()
         default: break
@@ -229,6 +230,48 @@ extension PumpSession {
         let now = clock()
         state.profile = Observed(placed, measuredAt: now, receivedAt: now)
         emitReadings([.profile])
+    }
+
+    /// A profile write the pump took, or may have taken: the active profile kept for the calculator side may be
+    /// the one from before it, and a missed-meal prefill or a temp rate's plan would use it. It is replaced at once
+    /// by the slot read's active profile when that read came in whole after the write, and dropped otherwise, and
+    /// then read whole again: at once when dropped, once the edits go quiet when replaced. A chain under way may
+    /// mix replies from before the write with ones after, so it ends here.
+    func activeProfileAfterWrite(_ slotRead: PersonalProfile?) {
+        profileReading.inFlight = nil
+        profileReading.statusFull = false
+        queue.removeAll {
+            $0.continuation == nil && ($0.message is IDPSegmentRequest || $0.message is IDPSettingsRequest)
+        }
+        let unit = identity?.unit
+        if let slotRead, slotRead.isActive, slotRead.segments.first?.startMinute == 0 {
+            let profile = InsulinDeliveryProfile(
+                profileID: slotRead.profileID, name: slotRead.name,
+                insulinDurationMinutes: slotRead.insulinDurationMinutes, carbEntryEnabled: slotRead.carbEntryEnabled,
+                segments: slotRead.segments, wallClockOffset: wallClockOffset ?? 0)
+            if let unit {
+                record.profiles[unit] = CachedProfile(profile: profile, readAt: clock())
+                saveRecord()
+            }
+            if wallClockOffset != nil {
+                publishProfile(profile)
+            } else if state.profile != nil {
+                state.profile = nil
+                emitReadings([.profile])
+            }
+            profileReading.askAfterEdit(now: uptime())
+            return
+        }
+        if let unit, record.profiles[unit] != nil {
+            record.profiles[unit] = nil
+            saveRecord()
+        }
+        if state.profile != nil {
+            state.profile = nil
+            emitReadings([.profile])
+        }
+        profileReading.quietUntil = nil
+        profileReading.ask(.full, notBefore: uptime())
     }
 
     /// The pump's clock was read again: the profile follows it when the offset moved (someone set the pump's

@@ -317,6 +317,23 @@ import Testing
         #expect(rig.pump.arrivals(of: CreateIDPRequest.self).isEmpty)
     }
 
+    /// An edit to the active profile is what the calculator side has at once: the slot read after the write gives
+    /// it, and no reply to that read puts back the profile kept from before.
+    @Test func anEditToTheActiveProfileReplacesTheKeptOne() async {
+        let rig = await heldRig()
+        await rig.run(for: 60)
+        _ = await read(rig)
+        let before = await rig.session.state.profile?.value.segments.first?.basalUnitsPerHour
+        #expect(before != nil && before != 1.2)
+        let changed = ProfileSegmentValues(startMinute: 0, basalMilliunits: 1_200)
+        let result = await write(
+            rig, .segment(profileID: 1, slot: 0, index: 0, operation: .modify, values: changed, fields: [.basal]))
+        #expect(result?.outcome == .accepted)
+        #expect(await rig.session.state.profile?.value.segments.first?.basalUnitsPerHour == 1.2)
+        await rig.run(for: 120, step: 1)
+        #expect(await rig.session.state.profile?.value.segments.first?.basalUnitsPerHour == 1.2)
+    }
+
     /// Bolus settings: the duration and carbs with the mask of what changed (bit 0 and bit 2).
     @Test func bolusSettingsAreSent() async {
         let rig = await heldRig()
