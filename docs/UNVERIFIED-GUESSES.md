@@ -1264,9 +1264,9 @@ more.
   changes delivery at once. It is checked again after the clock read and when its turn comes. The other way
   round, no bolus starts and no temp rate is sent while a profile write is out, and a dose's inputs are read
   only once a queued write has ended, so no dose is composed from the profile of before a write and delivered
-  under the one after. Nor does one go while a pump limits save is out (section 80), whose basal limit was
-  checked against the profiles of before it. Tandem's app has no such checks on record; the pump may refuse such
-  a write itself.
+  under the one after. Nor does one go while a pump limits save (section 80) or a Control-IQ save (section 81) is
+  out, whose basal limit or turn-on was checked against the profiles of before it. Tandem's app has no such checks
+  on record; the pump may refuse such a write itself.
 - **Checked against a fresh read:** a write goes only against a whole read of every slot on this connection since
   the last profile write and notice (read first when there is none), with the profile it names in the slot it
   names. Tandem's app writes against the list its screens last read. When the read after a write the pump took
@@ -1426,3 +1426,54 @@ more.
 - **Verify:** Mobi bench (saline): each limit alone and both together, with status and the reread; a basal limit
   below 1.0 U/hr; a basal limit below a profile's rate sent anyway from a test build, to see whether the pump
   refuses it; the calculator settings' max bolus after a max bolus write; an empty reply.
+
+## 81. Control-IQ settings saved on a Mobi from the phone
+
+- **The guess:** a Mobi takes ChangeControlIQSettings (op 202: on or off, the weight as u16, its unit 1 for
+  pounds, the total daily insulin as one byte, then a change mask) from faBolus as it takes it from Tandem's Mobi
+  app, in the same bytes. Captures of Tandem's app record the write answered with status 0, but not which masks
+  it sent. The mask names only the settings that differ from the pump's last ControlIQInfo read (switch 1, weight
+  2, total 4), as Tandem's app builds it, and every value goes with it; whether the pump applies a mask without
+  the switch bit, or ignores the values a mask leaves out, isn't on record.
+- **Unnamed values:** TandemKit checks the range of only the values the mask names, and so does faBolus. Turning
+  Control-IQ off names only the switch and sends the weight and total as the pump last reported them, 0 for one
+  it doesn't hold, so a pump with neither set can still be turned off; Tandem's app sends the values it last read
+  the same way. Turning on needs both in range whatever the mask names. An unnamed value the pump reported that is
+  neither 0 nor in range isn't sent back or replaced: TandemKit won't build it, and faBolus refuses the save
+  first, saying nothing was sent (no Mobi is on record reporting one). Nothing is turned off before the pump's
+  settings have been read whole.
+- **The reply's reasons:** bytes 1 and 2 are read as Tandem's Mobi app names their bits (a profile's basal, carb
+  ratio, target or correction factor missing, the bolus entry type, no weight, no total daily insulin, a temp
+  rate running, an extended bolus running), from its readable code; Tandem's app decodes them but never reads
+  them. Success follows the status byte alone, as Tandem's app judges it: status 0 is saved whatever bits come
+  beside it, and anything else (a short or empty reply included, which TandemKit fails closed) is not. The bits are shown only beside a
+  status that isn't 0. No reply on record has any bit set, and whether a real Mobi ever sends status 0 with bits
+  set is unrecorded. The read after the save shows what the pump has either way. The words for the bolus entry
+  type bit are a guess at its meaning (most likely carbs off in the active profile).
+- **Turning on:** never sent unless the active profile has carbs on and a basal rate, carb ratio, correction
+  factor and target in every segment, as Tandem's app checks. faBolus reads every profile again just before
+  sending, where Tandem's app uses the profile it last streamed; a read that doesn't come back whole sends
+  nothing. Turning off or changing a value while Control-IQ stays on checks no profile, as in Tandem's app.
+- **Values:** weight 20 to 440 whole pounds and total daily insulin 5 to 200 whole units, as Tandem's app offers
+  them and TandemKit enforces; a value TandemKit won't build is not sent. Kilograms are shown beside the weight,
+  converted at 2.2046 lb/kg to one decimal, and never sent. A weight the pump reports with unit byte 2 is taken as
+  kilograms and shown in pounds (Tandem's app reads every weight as pounds); no Mobi is on record reporting one.
+- **Stricter than Tandem's app:** nothing is sent while a bolus is followed or a dose is being prepared, beside
+  another Control-IQ save, or while a profile write or the slot read after it is out (turning on is checked
+  against the profiles); such a save is answered as busy, and the user is told nothing was sent. The other way
+  round, no profile write goes while a Control-IQ save is out. Tandem's app has no such check: it queues every
+  write in turn.
+- **After the write:** ControlIQInfo is read at once and waited for, as Tandem's app reads it, and the screen and
+  its words show that read. The scripted pump ends Sleep or Exercise when Control-IQ goes off; what a real Mobi
+  reports for the activity then isn't on record. faBolus asks before turning off a Control-IQ the pump reports
+  on, and holds the switch off when the profiles read shows the active one incomplete.
+- **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+ControlIQSettings.swift`;
+  `ControlIQSettings.swift` in faBolusCore; `AppModel+ControlIQSettings.swift`; `ControlIQSettingsView`, reached
+  from `PumpSettingsReadOnlyView`. ControlIQInfo's weight and total are taken only from a whole 19-byte reply.
+- **Risk:** turning Control-IQ on or off changes delivery at once, so the write goes through the read-only
+  switch and TandemKit's delivery grant. A refusal or op-77 shows as not saved with the pump's reasons where it
+  gave any; an unanswered write shows as unconfirmed until the read says what the pump has.
+- **Verify:** Mobi bench (saline): turn Control-IQ on and off; change the weight alone and the total alone
+  (masks 2 and 4); turn it off on a pump with no weight or total set; turn it on with carbs off in the active
+  profile and with a temp rate running, from a test build that skips faBolus's check, and record the reply's
+  bytes 1 and 2; turn it off during Sleep and read ControlIQInfo after; an empty reply.

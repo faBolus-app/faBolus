@@ -314,6 +314,9 @@ public actor PumpSession {
     /// A delivery limits save is out, with its reads after: a second one isn't sent until it ends, nor a profile
     /// write.
     var deliveryLimitsWriteUnderway = false
+    /// A Control-IQ settings save is out, with its read after: a second one isn't sent until it ends, nor a profile
+    /// write.
+    var controlIQSettingsWriteUnderway = false
     /// When the last temp rate write's read-back came in whole (the basal's flags, and the temp rate when they
     /// show one); nil when it didn't. What the app shows from then on is what the pump runs.
     public internal(set) var tempRateReadBackAt: Date?

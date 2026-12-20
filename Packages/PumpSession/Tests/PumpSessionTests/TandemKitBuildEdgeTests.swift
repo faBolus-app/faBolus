@@ -249,6 +249,72 @@ import Testing
         #expect(PumpSession.basalLimitRequest(milliunits: -1) == nil)
     }
 
+    /// Control-IQ's settings with each value at the ends faBolus's checks allow, under every mask a save can name,
+    /// turning on and off; and just past the ends, where faBolus refuses first.
+    @Test func theControlIQSettingsBuildAtEveryEnd() {
+        let complete = PersonalProfile(
+            profileID: 1, slot: 0, name: "", insulinDurationMinutes: 300, carbEntryEnabled: true,
+            segments: [
+                .init(startMinute: 0, basalUnitsPerHour: 0.8, carbRatio: 10, targetMgdl: 110, insulinSensitivity: 40)
+            ])
+        let masks: [ControlIQSettingsChange.Fields] = [
+            .enabled, .weight, .totalDailyInsulin, [.weight, .totalDailyInsulin], .all
+        ]
+        let weights = ControlIQ.weightPoundsRange, totals = ControlIQ.totalDailyInsulinRange
+        for weight in [weights.lowerBound, weights.upperBound] {
+            for total in [totals.lowerBound, totals.upperBound] {
+                for changes in masks {
+                    for enabled in [true, false] {
+                        let change = ControlIQSettingsChange(
+                            enabled: enabled, weightPounds: weight, totalDailyInsulinUnits: total, changes: changes)
+                        #expect(ControlIQ.check(change, profiles: [complete]) == nil)
+                        #expect(
+                            PumpSession.controlIQSettingsRequest(change)?.cargo.count == 6,
+                            "\(weight) lb, \(total) U, mask \(changes.rawValue), on \(enabled)")
+                    }
+                }
+            }
+        }
+        // A turn-off over a pump that holds neither value sends both as 0, unnamed, as TandemKit lets it.
+        let off = ControlIQSettingsChange(
+            turningOff: ControlIQSettings(enabled: true, weight: 0, weightUnitRaw: 0, totalDailyInsulin: 0))
+        #expect(ControlIQ.check(off, profiles: nil) == nil)
+        #expect(PumpSession.controlIQSettingsRequest(off)?.cargo == [0, 0, 0, 1, 0, 1])
+        for (weight, total) in [(19, 5), (441, 5), (20, 4), (20, 201)] {
+            let change = ControlIQSettingsChange(
+                enabled: true, weightPounds: weight, totalDailyInsulinUnits: total, changes: .all)
+            #expect(ControlIQ.check(change, profiles: [complete]) != nil)
+            #expect(PumpSession.controlIQSettingsRequest(change) == nil, "\(weight) lb, \(total) U")
+        }
+        // A value the mask leaves out goes as the pump reported it: 0 builds under every mask that leaves it out,
+        // turning off or changing the other value; one that is neither 0 nor in range is refused by faBolus first
+        // and never built.
+        let unnamed: [(weight: Int, total: Int, changes: ControlIQSettingsChange.Fields)] = [
+            (0, 40, .enabled), (150, 0, .enabled), (0, 0, .enabled), (0, 40, .totalDailyInsulin),
+            (150, 0, .weight), (0, 0, [])
+        ]
+        for value in unnamed where !value.changes.isEmpty {
+            let change = ControlIQSettingsChange(
+                enabled: false, weightPounds: value.weight, totalDailyInsulinUnits: value.total, changes: value.changes)
+            #expect(ControlIQ.check(change, profiles: nil) == nil)
+            #expect(
+                PumpSession.controlIQSettingsRequest(change)?.cargo.count == 6,
+                "\(value.weight) lb, \(value.total) U, mask \(value.changes.rawValue)")
+        }
+        let outside: [(weight: Int, total: Int, changes: ControlIQSettingsChange.Fields)] = [
+            (19, 40, .enabled), (441, 40, .totalDailyInsulin), (1_500, 40, .enabled), (150, 4, .enabled),
+            (150, 201, .weight), (150, 255, .enabled)
+        ]
+        for value in outside {
+            let change = ControlIQSettingsChange(
+                enabled: false, weightPounds: value.weight, totalDailyInsulinUnits: value.total, changes: value.changes)
+            #expect(ControlIQ.check(change, profiles: nil) == .pumpValueOutOfRange)
+            #expect(
+                PumpSession.controlIQSettingsRequest(change) == nil,
+                "\(value.weight) lb, \(value.total) U, mask \(value.changes.rawValue)")
+        }
+    }
+
     /// Every profile write, with each value at the ends faBolus's checks allow.
     @Test func everyProfileWriteBuildsAtEveryEnd() {
         let P = PersonalProfiles.self

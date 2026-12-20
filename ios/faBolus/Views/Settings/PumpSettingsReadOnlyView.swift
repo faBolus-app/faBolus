@@ -4,7 +4,7 @@ import faBolusCore
 
 /// The pump's own settings, read from it and shown as they are: for a pump with no screen, the phone is the
 /// only place to see them. Nothing here changes the pump, apart from the screens a pump that offers them opens
-/// from their rows: the personal profiles, the limits, the alerts and reminders and the sleep schedules.
+/// from their rows: the personal profiles, Control-IQ, the limits, the alerts and reminders and the sleep schedules.
 struct PumpSettingsReadOnlyView: View {
     let display: PumpDisplay
     /// The app, for the screens a row opens; nil shows every row read-only.
@@ -26,9 +26,26 @@ struct PumpSettingsReadOnlyView: View {
             } else {
                 activeProfileSection
             }
+            if let model, model.offersControlIQSettings {
+                // A pump whose Control-IQ is set from the phone keeps it here with its other settings, after the
+                // profiles it needs, as Tandem's Mobi app lists it.
+                Section {
+                    NavigationLink {
+                        ControlIQSettingsView(model: model)
+                    } label: {
+                        LabeledContent(ControlIQSettingsCopy.title, value: controlIQState(model))
+                    }
+                }
+            }
             sections
         }
         .navigationTitle("Pump settings")
+    }
+
+    /// On or off as the pump last reported Control-IQ's settings.
+    private func controlIQState(_ model: AppModel) -> String {
+        guard let settings = model.controlIQSettings else { return PumpDisplay.unknown }
+        return settings.enabled ? ControlIQSettingsCopy.on : ControlIQSettingsCopy.off
     }
 
     private var activeProfileName: String {
@@ -95,7 +112,13 @@ struct PumpSettingsReadOnlyView: View {
         Section {
             LabeledContent("Pump time", value: display.pumpClock(in: timeZone) ?? PumpDisplay.unknown)
         } footer: {
-            if model?.offersPumpAlerts == true, model?.offersDeliveryLimits == true {
+            if model?.offersPumpAlerts == true, model?.offersDeliveryLimits == true,
+                model?.offersControlIQSettings == true
+            {
+                Text(
+                    "These are the pump's own settings, as it last reported them. The personal profiles, "
+                        + "Control-IQ, the limits, the alerts and reminders and the sleep schedules change here.")
+            } else if model?.offersPumpAlerts == true, model?.offersDeliveryLimits == true {
                 Text(
                     "These are the pump's own settings, as it last reported them. The personal profiles, the "
                         + "limits, the alerts and reminders and the sleep schedules change here.")

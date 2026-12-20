@@ -419,7 +419,10 @@ enum PumpReadings {
             state.controlIQ = observed(
                 ControlIQStatus(
                     isEnabled: m.closedLoopEnabled, activity: ControlIQActivity(rawMode: m.currentUserModeType)))
-            return [.controlIQ]
+            // A short reply reads as no weight and no total, which the Control-IQ screen would show as the pump's.
+            guard m.cargo.count >= ControlIQInfoV2Response.props.size else { return [.controlIQ] }
+            state.controlIQSettings = observed(controlIQSettings(m))
+            return [.controlIQ, .controlIQSettings]
 
         case let m as LoadStatusResponse:
             state.cartridge = observed(CartridgeLoadState(rawValue: m.loadStateId))
@@ -708,6 +711,12 @@ enum PumpReadings {
         case .low: return .low
         case .empty: return .empty
         }
+    }
+
+    static func controlIQSettings(_ m: ControlIQInfoV2Response) -> ControlIQSettings {
+        ControlIQSettings(
+            enabled: m.closedLoopEnabled, weight: m.weight, weightUnitRaw: m.weightUnitRaw,
+            totalDailyInsulin: m.totalDailyInsulinUnits)
     }
 
     static func displayedIOB(_ m: ControlIQIOBResponse) -> UInt32 {
