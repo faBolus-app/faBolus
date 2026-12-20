@@ -35,8 +35,8 @@ public struct PumpClockAnchor: Sendable, Equatable {
 /// doesn't end the suspension, and the rate is there again when the icon says delivery is back.
 struct PumpBasalParts: Sendable, Equatable {
     var rate: Observed<Double>?
-    /// CurrentBasalStatus's modified bits, on a pump whose read plan takes the basal state from them (no
-    /// home-screen mirror): read with the rate, in the same reply.
+    /// CurrentBasalStatus's modified bits, on a pump whose read plan takes the basal state from them: read
+    /// with the rate, in the same reply. They decide the state before the mirror's icon does.
     var flags: Observed<Int>?
     /// `nil` inside for an icon id TandemKit doesn't name.
     var icon: Observed<HomeScreenMirrorResponse.BasalStatusIcon?>?
@@ -55,20 +55,25 @@ struct PumpBasalParts: Sendable, Equatable {
             case .zeroTempRate: .tempRate(unitsPerHour: 0, percent: 0)
             default: nil
             }
-        if let icon, let byIcon { return Observed(byIcon, measuredAt: icon.measuredAt, receivedAt: icon.receivedAt) }
-        guard let rate else { return nil }
-        if icon == nil, let flags {
-            // Tandem's Mobi app's reading: suspended by the user first, then a temp rate. The algorithm's bit
-            // changes only the rate, which the rate already shows.
+        if let rate, let flags {
+            // Tandem's Mobi app's reading, on a pump whose plan takes the state from the basal status's flags:
+            // suspended by the user first, then the icon's Basal-IQ suspension or zero temp rate, then a temp
+            // rate. The algorithm's bit changes only the rate, which the rate already shows.
             let bits = PumpBasalFlags(flags.value)
+            if bits.suspended {
+                return Observed(.suspended, measuredAt: rate.measuredAt, receivedAt: rate.receivedAt)
+            }
+            if let icon, let byIcon, byIcon != .suspended {
+                return Observed(byIcon, measuredAt: icon.measuredAt, receivedAt: icon.receivedAt)
+            }
             let value: BasalDeliveryState =
-                bits.suspended
-                ? .suspended
-                : bits.tempRate
-                    ? .tempRate(unitsPerHour: rate.value, percent: tempPercent?.value ?? nil)
-                    : .active(unitsPerHour: rate.value)
+                bits.tempRate
+                ? .tempRate(unitsPerHour: rate.value, percent: tempPercent?.value ?? nil)
+                : .active(unitsPerHour: rate.value)
             return Observed(value, measuredAt: rate.measuredAt, receivedAt: rate.receivedAt)
         }
+        if let icon, let byIcon { return Observed(byIcon, measuredAt: icon.measuredAt, receivedAt: icon.receivedAt) }
+        guard let rate else { return nil }
         let value: BasalDeliveryState =
             icon?.value == .tempRate
             ? .tempRate(unitsPerHour: rate.value, percent: tempPercent?.value ?? nil)
@@ -338,9 +343,13 @@ enum PumpReadings {
             basal.icon = observed(m.basalStatusIcon)
             state.basalDeliveryState = basal.state
             state.statusIcons = observed(statusIcons(m))
-            // The "+" t:connect shows before the cartridge's units.
-            state.insulinPlus = observed(m.remainingInsulinPlusIcon)
-            let read: Set<PumpState.Reading> = [.cgmDisplay, .basalDeliveryState, .statusIcons, .insulinPlus]
+            // The "+" t:connect shows before the cartridge's units. Tandem's Mobi app shows none: its low and
+            // empty come from the cartridge gauge.
+            var read: Set<PumpState.Reading> = [.cgmDisplay, .basalDeliveryState, .statusIcons]
+            if plan.cartridgeLow == .threshold {
+                state.insulinPlus = observed(m.remainingInsulinPlusIcon)
+                read.insert(.insulinPlus)
+            }
             // The pump's own trend icon is the trend. "No arrow" is a real answer: no trend, not flat.
             guard var glucose = state.glucose else { return read }
             glucose.value.trend = GlucoseTrend(rawValue: m.cgmTrendArrow)

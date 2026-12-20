@@ -55,13 +55,14 @@ enum ReadGroup: CaseIterable, Hashable {
                     LoadStatusRequest(), MalfunctionStatusRequest()
                 ]
             case .mobi:
-                // No home-screen mirror: Tandem's Mobi app never sends one. The suspended and temp-rate states
-                // come from the basal status's flags, so it is read here at the status pace, and the last
+                // The home-screen mirror, as Tandem's Mobi app reads it on connecting and refreshing: the CGM's
+                // state, the trend and the status icons. The suspended and temp-rate states come from the basal
+                // status's flags, so it is read here at the status pace, and the last
                 // bolus is read for the dashboard, which a pump with no screen shows nowhere else. PumpStatus too,
                 // as Tandem's Mobi app reads it on connecting and refreshing: the baseline its notice is judged
                 // against (`readAfterPumpStatus`).
                 return [
-                    InsulinStatusRequest(), CurrentBatteryV2Request(), LoadStatusRequest(),
+                    HomeScreenMirrorRequest(), InsulinStatusRequest(), CurrentBatteryV2Request(), LoadStatusRequest(),
                     MalfunctionStatusRequest(), CurrentBasalStatusRequest(), LastBolusStatusV3Request(),
                     PumpStatusRequest()
                 ]
@@ -118,9 +119,9 @@ enum ReadGroup: CaseIterable, Hashable {
 /// ExtendedBolusStatus, LastBolusStatus and the Basal-IQ and sleep settings, which faBolus neither reads nor
 /// shows. The bit values are confirmed; whether a t:slim raises each bit on every change is not.
 ///
-/// Tandem's Mobi app's table, limited the same way: no home-screen mirror anywhere (its home-screen bit reads
-/// only the mirror, so that bit reads nothing here), no IOB on Control-IQ's bit, no glucose on a resume, and
-/// reads for the malfunction, global-settings and pumping-status bits t:connect ignores.
+/// Tandem's Mobi app's table, limited the same way: the home-screen mirror only on its home-screen bit, no IOB
+/// on Control-IQ's bit, no glucose on a resume, and reads for the malfunction, global-settings and
+/// pumping-status bits t:connect ignores.
 enum NoticeReads {
     private static let iob: any TandemMessages.Message = ControlIQIOBRequest()
     private static let tconnect: [(QualifyingEvent, [any TandemMessages.Message])] = [
@@ -160,6 +161,8 @@ enum NoticeReads {
         (.reminder, [ReminderStatusRequest()]),
         (.cgmAlert, [CGMAlertStatusRequest()]),
         (.malfunction, [MalfunctionStatusRequest()]),
+        // The mirror alone, as Tandem's Mobi app reads it on this bit.
+        (.homeScreenChange, [HomeScreenMirrorRequest()]),
         // The basal status too, which Tandem's Mobi app leaves to the basal bit: on a pump with no screen the
         // suspended state is shown from it, and a basal notice lost in a drop is never sent again.
         (.pumpSuspend, [InsulinStatusRequest(), iob, CurrentBasalStatusRequest()]),
@@ -256,7 +259,11 @@ extension PumpSession {
             for read: any TandemMessages.Message in [
                 BolusCalcDataSnapshotRequest(), ControlIQIOBRequest(), CurrentEGVGuiDataRequest(),
                 HomeScreenMirrorRequest()
-            ] where readsOnThisPump(read) {
+            ]
+            where readsOnThisPump(read)
+                && (!(read is HomeScreenMirrorRequest) || readPlan.correctionCheck == .homeScreenMirror)
+            {
+                // The mirror only where it checks the reading: Tandem's Mobi app reads none for a dose.
                 _ = await exchange(read, priority: .doseInputs)
             }
             // The CGM read brought a newer reading than the snapshot carries: the dose corrects from the

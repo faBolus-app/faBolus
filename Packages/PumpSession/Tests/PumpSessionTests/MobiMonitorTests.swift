@@ -83,11 +83,50 @@ import Testing
         #expect(count(rig, TempRateStatusRequest.self) == before + 1)
     }
 
-    @Test func aHomeScreenNoticeReadsNothingOnAMobi() async {
+    @Test func aHomeScreenNoticeReadsTheMirror() async {
         await expectNotice(.tslim, .homeScreenChange, reads: [HomeScreenMirrorRequest.self])
+        // On a Mobi the mirror alone, as Tandem's Mobi app reads it on this bit.
         await expectNotice(
-            .mobi, .homeScreenChange, reads: [],
-            notReads: [HomeScreenMirrorRequest.self, CurrentBasalStatusRequest.self, ControlIQInfoV2Request.self])
+            .mobi, .homeScreenChange, reads: [HomeScreenMirrorRequest.self],
+            notReads: [CurrentBasalStatusRequest.self, ControlIQInfoV2Request.self])
+    }
+
+    /// The mirror brings a Mobi its trend, its CGM's state and its status icons, as a t:slim; never the "+"
+    /// before the units, which Tandem's Mobi app doesn't show.
+    @Test(arguments: TestPump.allCases) func theMirrorBringsTheTrendAndTheCGMState(_ model: TestPump) async {
+        let rig = await heldRig(model)
+        rig.pump.trendIcon = 2
+        // The first warm-up icon: the state that explains a missing number.
+        rig.pump.cgmAlertIcon = 0
+        rig.pump.insulinPlusIcon = true
+        rig.transport.qualifyingEvents([.cgmChange, .homeScreenChange])
+        await rig.settle()
+        let state = await rig.session.state
+        #expect(state.glucose?.value.trend != nil)
+        #expect(state.cgmDisplay?.value.state == .warmingUp)
+        #expect(state.statusIcons != nil)
+        #expect((state.insulinPlus?.value == true) == (model == .tslim))
+    }
+
+    /// A Mobi's basal flags decide before the mirror's icon: an icon left showing a suspension doesn't hold
+    /// one the flags say has ended, and Basal-IQ's suspension, which only the icon shows, still shows.
+    @Test func aMobisFlagsDecideBeforeTheIcon() async {
+        let rig = await heldRig(.mobi)
+        rig.pump.basalIcon = 4
+        rig.pump.suspended = false
+        rig.pump.basalMilliunitsPerHour = 800
+        rig.transport.qualifyingEvents([.basalChange, .homeScreenChange])
+        await rig.settle()
+        #expect(await rig.session.state.basalDeliveryState?.value == .active(unitsPerHour: 0.8))
+        rig.pump.basalIcon = 5
+        rig.transport.qualifyingEvents(.homeScreenChange)
+        await rig.settle()
+        #expect(await rig.session.state.basalDeliveryState?.value == .basalIQSuspended)
+        rig.pump.suspended = true
+        rig.pump.basalIcon = 0
+        rig.transport.qualifyingEvents([.basalChange, .homeScreenChange])
+        await rig.settle()
+        #expect(await rig.session.state.basalDeliveryState?.value == .suspended)
     }
 
     @Test func aGlobalSettingsNoticeReadsTheLimitsOnlyOnAMobi() async {
