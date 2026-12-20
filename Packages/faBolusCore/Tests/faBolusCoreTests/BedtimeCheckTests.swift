@@ -76,6 +76,18 @@ import Testing
         #expect(at < wake)
     }
 
+    /// A Mobi's gauge read with the level says empty: the cartridge is empty, whatever level was read, as every
+    /// screen shows it. A t:slim's gauge isn't taken.
+    @Test func aMobiWhoseGaugeSaysEmptyIsEmpty() {
+        var mobi = pump(units: 12, low: nil)
+        mobi.model = .mobi
+        mobi.cartridgeGauge = mobi.reservoirUnits.map { $0.map { _ in .empty } }
+        #expect(report(mobi).issues.first == .cartridgeEmpty)
+        var tslim = mobi
+        tslim.model = .tslimX2
+        #expect(report(tslim).issues.first != .cartridgeEmpty)
+    }
+
     @Test func aCartridgeAtOrBelowItsLowLevelIsReportedAsLowNow() {
         #expect(report(pump(units: 18)).issues == [.insulinLow(units: 18, lowLevel: 20)])
         #expect(report(pump(units: 0)).issues == [.cartridgeEmpty])
