@@ -1361,9 +1361,9 @@ more.
 - **Reads before and after:** Tandem's Mobi app shows these screens from values it already holds and reads one
   setting when its screen opens; faBolus keeps no such store, so it reads all three when any of the screens opens.
   After a save it reads that setting again whatever the answer, as the app does.
-- **Choices:** the repeat list is Tandem's without 90 minutes; the rates 2 and 3; the out-of-range wait in 5-minute
-  steps over 20 to 200 minutes (Tandem's hour and minute wheels allow any minute). Turning the out-of-range alert
-  off asks first, as the app asks; turning the others off doesn't.
+- **Choices:** the repeat list is Tandem's without 90 minutes; the rates 2 and 3; the out-of-range wait every
+  minute over 20 to 200 minutes, on hour and minute wheels as Tandem's Mobi app picks it. Turning the out-of-range
+  alert off asks first, as the app asks; turning the others off doesn't.
 - **Stricter than Tandem's app:** none of these writes is sent while a bolus is followed. The pump's answer is
   shown after every save; Tandem's app says nothing after a failure.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+CGMAlerts.swift`; `PumpCGMAlerts.swift` in

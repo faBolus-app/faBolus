@@ -196,9 +196,9 @@ import Testing
         }
     }
 
-    @Test func theNoReadingsAlertBuildsAtEveryEnd() {
-        let range = PumpCGMAlertRules.outOfRangeMinutesRange
-        for minutes in [range.lowerBound, range.upperBound] {
+    /// The wait is picked to the minute, so every minute from 20 to 200 is tried.
+    @Test func theNoReadingsAlertBuildsAtEveryMinute() {
+        for minutes in PumpCGMAlertRules.outOfRangeMinutesRange {
             for enabled in [true, false] {
                 guard let change = PumpCGMOutOfRangeChange(enabled: enabled, minutes: minutes, current: nil) else {
                     Issue.record("faBolus refused the no readings alert at \(minutes), on \(enabled)")

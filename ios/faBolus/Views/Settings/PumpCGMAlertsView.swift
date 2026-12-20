@@ -209,11 +209,11 @@ struct CGMOutOfRangeAlertView: View {
                             if turnedOn { enabled = true } else { askingOff = true }
                         })
                 )
-                Picker(
-                    PumpCGMAlertsCopy.outOfRangeLabel, selection: Binding(get: { shownMinutes }, set: { minutes = $0 })
-                ) {
-                    ForEach(minuteChoices, id: \.self) { Text(formatDuration(TimeInterval($0 * 60))).tag($0) }
-                }
+                // Every minute from 20 to 200, on hour and minute wheels, as Tandem's Mobi app picks it. A wait the
+                // pump holds outside that shows as it is until a wheel moves it.
+                DurationWheels(
+                    title: PumpCGMAlertsCopy.outOfRangeLabel, range: PumpCGMAlertRules.outOfRangeMinutesRange,
+                    minutes: Binding(get: { shownMinutes }, set: { minutes = $0 }))
                 Button(PumpCGMAlertsCopy.save) { save() }
                     .disabled(working || !changed || !model.canEditPumpAlerts)
             } footer: {
@@ -238,13 +238,6 @@ struct CGMOutOfRangeAlertView: View {
     private var read: PumpCGMOutOfRangeAlert? { model.pumpCGMOutOfRangeAlert }
     private var shownEnabled: Bool { enabled ?? read?.enabled ?? false }
     private var shownMinutes: Int { minutes ?? read?.minutes ?? PumpCGMAlertRules.defaultOutOfRangeMinutes }
-
-    /// Five-minute steps over Tandem's 20 to 200 minutes, each a value its app's hour and minute wheels could send,
-    /// and the pump's own wait if it is off those steps.
-    private var minuteChoices: [Int] {
-        let range = PumpCGMAlertRules.outOfRangeMinutesRange
-        return withHeld(Array(stride(from: range.lowerBound, through: range.upperBound, by: 5)), read?.minutes)
-    }
 
     private var changed: Bool {
         read != nil && PumpCGMOutOfRangeChange(enabled: shownEnabled, minutes: shownMinutes, current: read) != nil
