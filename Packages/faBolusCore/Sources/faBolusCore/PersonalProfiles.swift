@@ -617,7 +617,9 @@ public enum ProfilesCopy {
 
     public static let saveAnyway = "Save"
     public static let goBack = "Go back"
-    public static let deleteSegmentQuestion = "Delete this segment?"
+    public static func deleteSegmentQuestion(_ start: String) -> String {
+        "Delete the segment that starts at \(start)?"
+    }
     public static let segmentGone = "This segment isn't in the pump's profile any more. Go back to see what it has."
 
     public static let insulinDuration = "Insulin duration"

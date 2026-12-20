@@ -7,11 +7,14 @@ public struct ProfileResult: Sendable, Hashable {
     public let message: String
     /// The profile a new profile or a copy became, as the read after it found it.
     public let profile: PersonalProfile?
+    /// The pump's answer went missing: it may have made the change. A screen offers no second try of it.
+    public let unconfirmed: Bool
 
-    public init(succeeded: Bool, message: String, profile: PersonalProfile? = nil) {
+    public init(succeeded: Bool, message: String, profile: PersonalProfile? = nil, unconfirmed: Bool = false) {
         self.succeeded = succeeded
         self.message = message
         self.profile = profile
+        self.unconfirmed = unconfirmed
     }
 }
 
@@ -64,7 +67,7 @@ extension AppModel {
             if let created = result.created {
                 return ProfileResult(succeeded: true, message: doneMessage(write, result), profile: created)
             }
-            return ProfileResult(succeeded: false, message: ProfilesCopy.unconfirmed)
+            return ProfileResult(succeeded: false, message: ProfilesCopy.unconfirmed, unconfirmed: true)
         case .refused: return ProfileResult(succeeded: false, message: ProfilesCopy.notSaved(result.refusal))
         case .notSent:
             return ProfileResult(succeeded: false, message: result.held.map(ProfilesCopy.held) ?? ProfilesCopy.notSent)

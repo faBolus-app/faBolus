@@ -23,6 +23,13 @@ struct ProfileSegmentView: View {
     @State private var pendingValues: ProfileSegmentValues?
     @State private var confirmingDelete = false
     @State private var working = false
+    /// The segment as the screen opened it. Each save and delete finds it again by its start and values: the
+    /// pump's index moves when a segment is added, deleted or moved, so after an answer that went missing the
+    /// index alone could name another segment.
+    @State private var opened: InsulinDeliveryProfile.Segment?
+    /// A write's answer went missing. The read after it shows what the pump has, and this screen offers nothing
+    /// more, so a second tap can't repeat a change the pump may have made.
+    @State private var unsure = false
     @Environment(\.dismiss) private var dismiss
 
     /// A segment of a profile on the pump: `index` is the pump's, nil for a new one.
@@ -43,14 +50,25 @@ struct ProfileSegmentView: View {
     }
 
     private var profile: PersonalProfile? { profileID.flatMap(model.personalProfile(id:)) }
-    private var original: InsulinDeliveryProfile.Segment? {
+    private var editing: Bool { index != nil }
+    /// The segment at the index the screen was opened with, before it is loaded.
+    private var atIndex: InsulinDeliveryProfile.Segment? {
         guard let profile, let index, profile.segments.indices.contains(index) else { return nil }
         return profile.segments[index]
     }
+    /// The opened segment in the pump's latest read, with the index the pump knows it by now; nil once it is
+    /// gone or changed. Before the screen has loaded it, the one at the index it was opened with.
+    private var current: (index: Int, segment: InsulinDeliveryProfile.Segment)? {
+        guard loaded else { return index.flatMap { i in atIndex.map { (i, $0) } } }
+        guard let profile, let opened, let i = profile.segments.firstIndex(of: opened) else { return nil }
+        return (i, profile.segments[i])
+    }
+    private var original: InsulinDeliveryProfile.Segment? { current?.segment }
+    private var gone: Bool { editing && loaded && current == nil }
     private var carbs: Bool { profile?.carbEntryEnabled ?? draft?.wrappedValue?.carbEntryEnabled ?? true }
     private var unit: GlucoseUnit { model.settings.glucoseUnit }
     /// The midnight segment, and a new profile's first, keep their start.
-    private var startIsFixed: Bool { profile == nil || original?.startMinute == 0 }
+    private var startIsFixed: Bool { profile == nil || (opened ?? atIndex)?.startMinute == 0 }
 
     var body: some View {
         Form {
@@ -70,19 +88,20 @@ struct ProfileSegmentView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     if startIsFixed { Text(ProfilesCopy.firstAtMidnight) }
                     if model.controlIQOn { Text(ProfilesCopy.fixedTarget(unit)) }
+                    if gone, note == nil { Text(ProfilesCopy.segmentGone) }
                     if let note { Text(note) }
                 }
             }
             Section {
                 Button(ProfilesCopy.save) { save() }
-                    .disabled(working || model.pump.link != .connected)
-                if let profile, let index, PersonalProfiles.segmentDeletion(index: index, in: profile) != nil {
+                    .disabled(working || unsure || gone || model.pump.link != .connected)
+                if let profile, let current, PersonalProfiles.segmentDeletion(index: current.index, in: profile) != nil {
                     Button(ProfilesCopy.deleteSegment, role: .destructive) { confirmingDelete = true }
-                        .disabled(working || model.pump.link != .connected)
+                        .disabled(working || unsure || model.pump.link != .connected)
                 }
             }
         }
-        .navigationTitle(original == nil ? ProfilesCopy.newSegment : ProfilesCopy.segment)
+        .navigationTitle(editing ? ProfilesCopy.segment : ProfilesCopy.newSegment)
         .onAppear(perform: load)
         .confirmationDialog(
             questions.first.map(ProfilesCopy.question) ?? "", isPresented: asking, titleVisibility: .visible
@@ -94,7 +113,8 @@ struct ProfileSegmentView: View {
             }
         }
         .confirmationDialog(
-            ProfilesCopy.deleteSegmentQuestion, isPresented: $confirmingDelete, titleVisibility: .visible
+            ProfilesCopy.deleteSegmentQuestion(profileClock(opened?.startMinute ?? 0)),
+            isPresented: $confirmingDelete, titleVisibility: .visible
         ) {
             Button(ProfilesCopy.deleteSegment, role: .destructive) { deleteSegment() }
             Button("Cancel", role: .cancel) {}
@@ -135,12 +155,13 @@ struct ProfileSegmentView: View {
 
     /// With Control-IQ on the target isn't the user's: a new segment takes Control-IQ's, which the screen shows, and
     /// an existing one keeps what it has, unset included.
-    private var fixedTarget: Int? { PersonalProfiles.controlIQTarget(keeping: original, isNew: original == nil) }
+    private var fixedTarget: Int? { PersonalProfiles.controlIQTarget(keeping: original, isNew: !editing) }
 
     private func load() {
         guard !loaded else { return }
         loaded = true
-        guard let original else {
+        opened = atIndex
+        guard let original = opened else {
             // A new segment starts an hour after the latest one, a time no other segment has.
             if let latest = profile?.segments.map(\.startMinute).max() { startMinute = min(latest + 60, 24 * 60 - 1) }
             return
@@ -180,14 +201,14 @@ struct ProfileSegmentView: View {
 
     private func save() {
         note = nil
-        // The segment opened is gone from the pump's read: nothing is saved over another one.
-        if index != nil, original == nil {
+        // The segment opened is gone from the pump's read, or changed: nothing is saved over another one.
+        if editing, current == nil {
             note = ProfilesCopy.segmentGone
             return
         }
         guard let values = enteredValues() else { return }
         let check = PersonalProfiles.check(
-            values, index: original == nil ? nil : index, in: profile, carbEntry: carbs,
+            values, index: current?.index, in: profile, carbEntry: carbs,
             basalLimitMilliunits: model.basalLimitMilliunits)
         switch check {
         case .refused(let refusal): note = ProfilesCopy.refusal(refusal)
@@ -213,14 +234,18 @@ struct ProfileSegmentView: View {
 
     private func send(_ values: ProfileSegmentValues) {
         guard
+            !(editing && current == nil),
             let write = PersonalProfiles.segmentWrite(
-                values, index: original == nil ? nil : index, in: profile, draft: draft?.wrappedValue)
+                values, index: current?.index, in: profile, draft: draft?.wrappedValue)
         else { return }
         submit(write)
     }
 
     private func deleteSegment() {
-        guard let profile, let index, let write = PersonalProfiles.segmentDeletion(index: index, in: profile) else {
+        guard let profile, let current,
+            let write = PersonalProfiles.segmentDeletion(index: current.index, in: profile)
+        else {
+            note = ProfilesCopy.segmentGone
             return
         }
         submit(write)
@@ -235,6 +260,7 @@ struct ProfileSegmentView: View {
                 onSaved(result.profile, result.message)
                 dismiss()
             } else {
+                if result.unconfirmed { unsure = true }
                 note = result.message
             }
         }
