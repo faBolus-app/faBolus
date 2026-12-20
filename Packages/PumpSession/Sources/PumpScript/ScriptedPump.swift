@@ -161,6 +161,9 @@ public final class ScriptedPump {
     /// The Dexcom feature set's bits (PumpFeaturesV2 index 4): G6 0x02 and G7 0x04, as pumpX2 names them. What a
     /// Mobi reports there isn't on record; both by default.
     public var dexcomFeatures: UInt32 = 0x06
+    /// The control feature set's bits (PumpFeaturesV2 index 2). Bit 30 marks Tandem's test-firmware request; a
+    /// production Mobi presumably leaves it clear, so none by default.
+    public var controlFeatures: UInt32 = 0
     /// The pump's max bolus setting (GlobalMaxBolusSettings), milliunits.
     public var maxBolusSettingMilliunits = 25_000
     /// The pump's basal limit (BasalLimitSettings), milliunits an hour.
@@ -1340,13 +1343,14 @@ public final class ScriptedTransport: LinkTransport {
             v += [UInt8(truncatingIfNeeded: pump.cgmSensorType), pump.graceSecondsLeft == nil ? 0 : 1]
             return CGMStatusCResponse(cargo: v + le16(0) + le16(0))
         case (.currentStatus, PumpFeaturesV2Request.props.opCode):
-            // The secondary set (index 6) carries the warm-up bit and the Dexcom set (index 4) the sensors; any
-            // other set answers with no bits.
+            // The secondary set (index 6) carries the warm-up bit, the Dexcom set (index 4) the sensors and the
+            // control set (index 2) the test request's bit; any other set answers with no bits.
             let index = cargo.first ?? 2
             let bits: UInt32 =
                 switch index {
                 case 6: pump.dynamicCGMWarmUp ? 0x200 : 0
                 case 4: pump.dexcomFeatures
+                case 2: pump.controlFeatures
                 default: 0
                 }
             return PumpFeaturesV2Response(cargo: [0, index] + le32(bits))

@@ -83,7 +83,7 @@ import Testing
         #expect(DeveloperTestRequest(parameters: [1, 102, 0, 0, 0, 0]) == nil)
         #expect(DeveloperTestRequest(parameters: [1, 101, 0, 0, 0, 0]) != nil)
         #expect(DeveloperTestRequest(parameters: [2, .max, .max, .max, .max, .max]) != nil)
-        #expect(DeveloperTestRequest.featureBit == nil, "not known, so no test request goes")
+        #expect(1 << DeveloperTestRequest.featureBit == 0x4000_0000, "control feature set 2's last bit")
     }
 
     @Test func theDashboardSaysTheWindow() {

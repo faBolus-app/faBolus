@@ -131,14 +131,29 @@ private let mobiWithWrites: PumpSupport = {
                 "FactoryResetB") == nil)
     }
 
-    /// Which feature bit marks the test isn't known: no test request goes.
-    @Test func aTestRequestWaitsForItsFeatureBit() async {
-        let rig = await heldRig()
+    /// A pump whose control features don't report the test is sent no test request.
+    @Test func aTestRequestNeedsItsFeatureBit() async {
+        let rig = await heldRig { $0.controlFeatures = 0x3FFF_FFFF }
         let session = rig.session
         let test = DeveloperTestRequest.batteryOverride(percent: 20, delaySeconds: 0)!
         let outcome = await rig.run(upTo: 40) { await session.sendTestRequest(test) }
-        #expect(outcome == .refused(.testFeatureUnknown))
+        #expect(outcome == .refused(.testFeatureOff))
         #expect(rig.pump.arrivals(of: SendTipsControlGenericTestRequest.self).isEmpty)
+    }
+
+    /// With bit 30 of the control features set, the test goes with its six parameters, and the pump's status
+    /// decides how it went.
+    @Test func aTestRequestGoesWithItsFeatureBit() async {
+        let rig = await heldRig { $0.controlFeatures = 0x4000_0000 }
+        let session = rig.session
+        let test = DeveloperTestRequest.batteryOverride(percent: 20, delaySeconds: 5)!
+        let taken = await rig.run(upTo: 40) { await session.sendTestRequest(test) }
+        #expect(taken == .sent(.accepted))
+        #expect(rig.pump.testRequests == [[1, 20, 5, 0, 0, 0]])
+        rig.pump.testRequestStatus = 2
+        let refused = await rig.run(upTo: 40) { await session.sendTestRequest(test) }
+        #expect(refused == .sent(.refused))
+        #expect(rig.pump.testRequests.count == 1)
     }
 
     /// Without the switch, or to a t:slim, none goes.

@@ -99,8 +99,8 @@ public struct DeveloperTestRequest: Sendable, Hashable {
     }
 
     /// The bit of the pump's control features (feature set 2) that marks the test as available, which Tandem's app
-    /// checks first. Which bit it is isn't in anything faBolus has read, so it is nil and no test request is sent.
-    public static let featureBit: Int? = nil
+    /// checks first: bit 30 (0x40000000), the last of the set, as Tandem's app and pumpX2 both place it.
+    public static let featureBit = 30
 }
 
 /// DEBUG builds only: why a developer write wasn't sent.
@@ -121,8 +121,6 @@ public enum DeveloperWriteRefusal: Sendable, Hashable {
     case insulinRunning
     /// The pump's serial isn't known, or the one typed isn't it.
     case serialMismatch
-    /// The test request: which feature bit marks it isn't known.
-    case testFeatureUnknown
     /// The test request: the pump doesn't report the test feature.
     case testFeatureOff
 }
@@ -182,8 +180,6 @@ public enum DeveloperMenuCopy {
         case .checkNotRead: return "The pump didn't answer the check made first. Nothing was sent."
         case .insulinRunning: return "Stop insulin first. Nothing was sent."
         case .serialMismatch: return "That isn't this pump's serial number. Nothing was sent."
-        case .testFeatureUnknown:
-            return "faBolus doesn't know which of the pump's feature bits marks the test, so it sends no test request."
         case .testFeatureOff: return "This pump doesn't report the test feature. Nothing was sent."
         }
     }

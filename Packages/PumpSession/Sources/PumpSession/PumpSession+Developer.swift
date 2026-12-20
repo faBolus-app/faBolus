@@ -125,11 +125,10 @@ extension PumpSession {
     }
 
     /// Sends a test-firmware request (TipsControlGenericTest), only when a fresh read of the pump's control features
-    /// reports the test, as Tandem's Mobi app checks first. Which bit marks it isn't known, so none goes yet
-    /// (`DeveloperTestRequest.featureBit`).
+    /// reports the test (`DeveloperTestRequest.featureBit`), as Tandem's Mobi app checks first. A pump that
+    /// doesn't report it, presumably any but Tandem's test firmware, is sent nothing.
     public func sendTestRequest(_ test: DeveloperTestRequest) async -> DeveloperWriteOutcome {
         if let refusal = developerWriteRefusal(.testRequest) { return .refused(refusal) }
-        guard let bit = DeveloperTestRequest.featureBit else { return .refused(.testFeatureUnknown) }
         guard let request = Self.developerRequest(Self.testRequest(test), "SendTipsControlGenericTest") else {
             return .refused(.notBuilt)
         }
@@ -139,7 +138,9 @@ extension PumpSession {
             let features = reply.message as? PumpFeaturesV2Response,
             features.cargo.count >= PumpFeaturesV2Response.props.size, features.supportedFeatureIndexId == 2
         else { return .refused(.checkNotRead) }
-        guard features.pumpFeaturesBitmask & (1 << bit) != 0 else { return .refused(.testFeatureOff) }
+        guard features.pumpFeaturesBitmask & (1 << DeveloperTestRequest.featureBit) != 0 else {
+            return .refused(.testFeatureOff)
+        }
         guard !bolusUnderway, preparingDose == 0 else { return .refused(.bolusUnderway) }
         return .sent(await developerWrite(request, reply: SendTipsControlGenericTestResponse.self))
     }

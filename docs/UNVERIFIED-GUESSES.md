@@ -1616,9 +1616,10 @@ more.
   follows by forgetting the pump, only once the reset is taken; an unconfirmed one leaves the pump paired, and the
   next connection shows whether it reset.
 - **The test request:** Tandem's app sends TipsControlGenericTest (op 118) only when the pump's control features
-  report the test. Which bit that is isn't in anything faBolus has read, so faBolus reads nothing and sends nothing
-  (`DeveloperTestRequest.featureBit` is nil). The set's index (2, control) is pumpX2's numbering. Its reply is read
-  from its first byte too, as TandemKit's field reads status 0 from an empty reply.
+  report the test: bit 30 (0x40000000) of feature set 2, the control set, where Tandem's app and pumpX2 both place
+  it. faBolus reads that set fresh before each one and sends nothing when the bit is clear. Which pumps set it isn't
+  on record; a production Mobi presumably doesn't, so only test firmware would take one. Its reply is read from its
+  first byte too, as TandemKit's field reads status 0 from an empty reply.
 - **Stricter than Tandem's app:** nothing is sent while a bolus is followed or a dose is being prepared, or beside
   another developer write; a reset types the pump's serial as well as checking insulin is stopped; a test request
   is offered only in the form TandemKit sends (a test type from 1 to 4, a battery override no higher than 101 %),
@@ -1638,4 +1639,4 @@ more.
   when the pump refused (or the reverse) only changes what the Debug menu says, apart from a reset, which faBolus
   forgets the pump after; it needs a status byte of 0 for that.
 - **Verify:** Mobi bench on a spare pump: FactoryResetB's and ActivateShelfMode's reply bytes; how a Mobi leaves
-  shelf mode; op 142 for MCU types 0 and 1; op 136; the control feature bit for the test request.
+  shelf mode; op 142 for MCU types 0 and 1; op 136; feature set 2's bit 30 on a production Mobi (expect clear).
