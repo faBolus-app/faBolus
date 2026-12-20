@@ -286,6 +286,33 @@ import Testing
             #expect(ControlIQ.check(change, profiles: [complete]) != nil)
             #expect(PumpSession.controlIQSettingsRequest(change) == nil, "\(weight) lb, \(total) U")
         }
+        // A value the mask leaves out goes as the pump reported it: 0 builds under every mask that leaves it out,
+        // turning off or changing the other value; one that is neither 0 nor in range is refused by faBolus first
+        // and never built.
+        let unnamed: [(weight: Int, total: Int, changes: ControlIQSettingsChange.Fields)] = [
+            (0, 40, .enabled), (150, 0, .enabled), (0, 0, .enabled), (0, 40, .totalDailyInsulin),
+            (150, 0, .weight), (0, 0, [])
+        ]
+        for value in unnamed where !value.changes.isEmpty {
+            let change = ControlIQSettingsChange(
+                enabled: false, weightPounds: value.weight, totalDailyInsulinUnits: value.total, changes: value.changes)
+            #expect(ControlIQ.check(change, profiles: nil) == nil)
+            #expect(
+                PumpSession.controlIQSettingsRequest(change)?.cargo.count == 6,
+                "\(value.weight) lb, \(value.total) U, mask \(value.changes.rawValue)")
+        }
+        let outside: [(weight: Int, total: Int, changes: ControlIQSettingsChange.Fields)] = [
+            (19, 40, .enabled), (441, 40, .totalDailyInsulin), (1_500, 40, .enabled), (150, 4, .enabled),
+            (150, 201, .weight), (150, 255, .enabled)
+        ]
+        for value in outside {
+            let change = ControlIQSettingsChange(
+                enabled: false, weightPounds: value.weight, totalDailyInsulinUnits: value.total, changes: value.changes)
+            #expect(ControlIQ.check(change, profiles: nil) == .pumpValueOutOfRange)
+            #expect(
+                PumpSession.controlIQSettingsRequest(change) == nil,
+                "\(value.weight) lb, \(value.total) U, mask \(value.changes.rawValue)")
+        }
     }
 
     /// Every profile write, with each value at the ends faBolus's checks allow.

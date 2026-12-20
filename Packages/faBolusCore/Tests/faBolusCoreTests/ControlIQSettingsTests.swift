@@ -58,6 +58,10 @@ import Testing
         #expect(ControlIQ.check(values(0, 0, .enabled), profiles: nil) == nil)
         #expect(ControlIQ.check(values(150, 0, .weight), profiles: nil) == nil)
         #expect(ControlIQ.check(values(0, 40, .totalDailyInsulin), profiles: nil) == nil)
+        // An unnamed value goes back as the pump reported it, so it must be 0 or in range, as TandemKit builds it.
+        #expect(ControlIQ.check(values(10, 40, .enabled), profiles: nil) == .pumpValueOutOfRange)
+        #expect(ControlIQ.check(values(150, 250, .weight), profiles: nil) == .pumpValueOutOfRange)
+        #expect(ControlIQSettingsCopy.refusal(.pumpValueOutOfRange)?.contains("Nothing was sent") == true)
         #expect(ControlIQ.check(change(true, .totalDailyInsulin, weight: 0), profiles: nil) == .weightOutOfRange)
         #expect(ControlIQ.check(change(false, []), profiles: nil) == .unchanged)
     }

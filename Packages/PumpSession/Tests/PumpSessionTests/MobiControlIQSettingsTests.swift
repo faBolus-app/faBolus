@@ -92,6 +92,18 @@ import Testing
         #expect(sent == [[0, 0, 0, 1, 0, 1]])
     }
 
+    /// A value the pump holds outside what TandemKit sends back, and that the save doesn't name, isn't replaced:
+    /// nothing is sent, and the refusal says why.
+    @Test func aPumpValueOutsideTheRangeSendsNothing() async {
+        let rig = await heldRig {
+            $0.controlIQEnabled = true
+            $0.controlIQWeight = 10
+        }
+        let pump = ControlIQSettings(enabled: true, weight: 10, weightUnitRaw: 1, totalDailyInsulin: 40)
+        #expect(await save(rig, ControlIQSettingsChange(turningOff: pump)) == .notSent(.pumpValueOutOfRange))
+        #expect(rig.pump.arrivals(of: ChangeControlIQSettingsRequest.self).isEmpty)
+    }
+
     /// A status-0 reply that names a reason is a refusal with its reasons, which Tandem's app would have called
     /// saved; the read after it shows the pump unchanged.
     @Test func aReasonInTheReplyRefusesIt() async {

@@ -1438,7 +1438,9 @@ more.
 - **Unnamed values:** TandemKit checks the range of only the values the mask names, and so does faBolus. Turning
   Control-IQ off names only the switch and sends the weight and total as the pump last reported them, 0 for one
   it doesn't hold, so a pump with neither set can still be turned off; Tandem's app sends the values it last read
-  the same way. Turning on needs both in range whatever the mask names. Nothing is turned off before the pump's
+  the same way. Turning on needs both in range whatever the mask names. An unnamed value the pump reported that is
+  neither 0 nor in range isn't sent back or replaced: TandemKit won't build it, and faBolus refuses the save
+  first, saying nothing was sent (no Mobi is on record reporting one). Nothing is turned off before the pump's
   settings have been read whole.
 - **The reply's reasons:** bytes 1 and 2 are read as Tandem's Mobi app names their bits (a profile's basal, carb
   ratio, target or correction factor missing, the bolus entry type, no weight, no total daily insulin, a temp

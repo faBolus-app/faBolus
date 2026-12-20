@@ -33,10 +33,10 @@ extension PumpSession {
             guard !bolusUnderway, preparingDose == 0 else { return .notSent() }
         }
         if let refusal = ControlIQ.check(change, profiles: profiles) { return .notSent(refusal) }
+        // The check above follows TandemKit's own (a named value in range, an unnamed one 0 or in range), so a nil
+        // here is one the two disagree on: nothing is sent, and the user is told so.
         guard let request = built(Self.controlIQSettingsRequest(change), "ChangeControlIQSettings") else {
-            let weightOutside = change.changes.contains(.weight)
-                && !ChangeControlIQSettingsRequest.weightPounds.contains(change.weightPounds)
-            return .notSent(weightOutside ? .weightOutOfRange : .totalDailyInsulinOutOfRange)
+            return .notSent(.pumpValueOutOfRange)
         }
         var pumpRefusal: ControlIQPumpRefusal = []
         let outcome = await signedWrite(request) { message in

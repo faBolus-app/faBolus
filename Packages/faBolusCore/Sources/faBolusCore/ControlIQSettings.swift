@@ -67,23 +67,33 @@ public enum ControlIQ {
         case activeProfileIncomplete
         /// Another Control-IQ save, or a profile write with its read after, is out.
         case busy
+        /// A value the save doesn't name, going back as the pump reported it, is neither 0 nor in range, so
+        /// TandemKit won't send it.
+        case pumpValueOutOfRange
     }
 
     /// Checks a change before it is sent, as Tandem's Mobi app checks it. `profiles` is every profile on the pump,
     /// nil while they haven't all been read; only turning Control-IQ on needs them. Both values go out with every
     /// change, but the pump applies only those the mask names, so only those must be in range: the others go as
-    /// the pump last reported them, 0 when it holds none, as Tandem's app sends them. Turning on needs both in
-    /// range whatever the mask names, as Control-IQ works from them.
+    /// the pump last reported them, 0 when it holds none. A save that leaves Control-IQ on, turning it on included,
+    /// needs both in range whatever the mask names, as Control-IQ works from them and as Tandem's Mobi app keeps
+    /// Save off while either is unset. Only turning it off may send an unset value back as 0. An unnamed value that
+    /// is neither 0 nor in range is refused, as TandemKit refuses it, rather than replaced with one the pump didn't
+    /// report.
     public static func check(_ change: ControlIQSettingsChange, profiles: [PersonalProfile]?) -> Refusal? {
         if change.isEmpty { return .unchanged }
-        if change.turnsOn || change.changes.contains(.weight), !weightPoundsRange.contains(change.weightPounds) {
+        if change.enabled || change.changes.contains(.weight), !weightPoundsRange.contains(change.weightPounds) {
             return .weightOutOfRange
         }
-        if change.turnsOn || change.changes.contains(.totalDailyInsulin),
+        if change.enabled || change.changes.contains(.totalDailyInsulin),
             !totalDailyInsulinRange.contains(change.totalDailyInsulinUnits)
         {
             return .totalDailyInsulinOutOfRange
         }
+        func sendable(_ value: Int, _ range: ClosedRange<Int>) -> Bool { value == 0 || range.contains(value) }
+        guard sendable(change.weightPounds, weightPoundsRange),
+            sendable(change.totalDailyInsulinUnits, totalDailyInsulinRange)
+        else { return .pumpValueOutOfRange }
         guard change.turnsOn else { return nil }
         guard let profiles else { return .profilesNotRead }
         guard profiles.first(where: \.isActive)?.isComplete == true else { return .activeProfileIncomplete }
@@ -232,6 +242,9 @@ public enum ControlIQSettingsCopy {
         case .busy:
             return "Another change to the pump's settings is still under way. Nothing was sent: try again once it's "
                 + "done."
+        case .pumpValueOutOfRange:
+            return "The pump reports a weight or total daily insulin outside what faBolus can send back (20 to 440 "
+                + "lb, 5 to 200 U). Nothing was sent."
         }
     }
 
