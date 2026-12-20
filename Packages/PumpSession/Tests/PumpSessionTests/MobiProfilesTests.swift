@@ -153,6 +153,27 @@ import Testing
         #expect(rig.pump.arrivals(of: RenameIDPRequest.self).isEmpty)
     }
 
+    /// A bolus asked for while an activation is out, its clock read still unanswered, is refused as the pump being
+    /// busy, with nothing sent: the dose would be worked out from the profile of before it. The activation then
+    /// goes, and only it reaches the pump.
+    @Test func aBolusWhileAnActivationIsOutIsRefused() async {
+        let rig = await heldRig()
+        _ = await read(rig)
+        let session = rig.session
+        rig.pump.nextAnswers[MessageKey(TimeSinceResetRequest.self)] = [.silent]
+        let activation = Task { await session.writeProfile(.activate(profileID: 3, slot: 1)) }
+        await rig.run(for: 1)
+        let bolus = Task { await session.deliver(composed(1.0)) }
+        await rig.run(for: 70, step: 1)
+        guard case .notStarted(.pumpBusy) = await rig.value(of: bolus) else {
+            Issue.record("the bolus should be refused while the activation is out")
+            return
+        }
+        #expect(await rig.value(of: activation)?.outcome == .accepted)
+        #expect(rig.pump.arrivals(of: InitiateBolusRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: SetActiveIDPRequest.self).count == 1)
+    }
+
     /// A second write isn't sent while one is out with its read after.
     @Test func aSecondWriteWhileOneIsOutIsntSent() async {
         let rig = await heldRig()

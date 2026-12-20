@@ -122,16 +122,21 @@ extension PumpSession {
         profileWriteUnderway = true
         defer { profileWriteUnderway = false }
         var refusal: ProfileWriteRefusal?
-        let outcome = await signedWrite(request) { message in
-            guard let reply = Self.profileReply(message) else { return nil }
-            // A status-0 reply whose status type isn't success is a refusal Tandem's app also counts as failed.
-            if reply.status == 0, !reply.accepted {
-                refusal = reply.statusType.flatMap(ProfileWriteRefusal.init(rawValue:))
-                return 1
-            }
-            return reply.status
+        let outcome = await signedWrite(
+            request,
+            status: { message in
+                guard let reply = Self.profileReply(message) else { return nil }
+                // A status-0 reply whose status type isn't success is a refusal Tandem's app also counts as failed.
+                if reply.status == 0, !reply.accepted {
+                    refusal = reply.statusType.flatMap(ProfileWriteRefusal.init(rawValue:))
+                    return 1
+                }
+                return reply.status
+            },
+            stillWanted: { await self.profileWriteStillWanted() })
+        guard outcome != .notSent else {
+            return ProfileWriteResult(outcome: .notSent, held: bolusUnderway || preparingDose > 0 ? .bolus : nil)
         }
-        guard outcome != .notSent else { return ProfileWriteResult(outcome: .notSent) }
         profileReading.askAfterEdit(now: uptime())
         let readWhole = await readProfiles()
         tick()
@@ -158,6 +163,11 @@ extension PumpSession {
         guard Self.mayWrite(write, over: profiles) else { return .limit }
         return nil
     }
+
+    /// Asked again after the clock read, just before the write is queued: a bolus that started or began being
+    /// prepared meanwhile withdraws it. The queue withdraws it too if one starts while it waits its turn, so it
+    /// never reaches the pump during the bolus, or after it, long after the press.
+    func profileWriteStillWanted() -> Bool { managesProfiles && !bolusUnderway && preparingDose == 0 }
 
     /// The values a write sets are ones the screens take, checked again here so no caller sends past them. A
     /// segment's deletion sends the pump's own values, marked unset, and isn't checked.
