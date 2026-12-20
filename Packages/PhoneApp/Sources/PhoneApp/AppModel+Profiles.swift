@@ -32,12 +32,25 @@ extension AppModel {
 
     public func personalProfile(id: Int) -> PersonalProfile? { personalProfiles?.first { $0.profileID == id } }
 
-    /// Control-IQ is on, as the pump last reported it: its rules fix the target and the bolus settings and limit
-    /// which profile may be made active.
-    public var controlIQOn: Bool { pump.controlIQ?.value.isEnabled == true }
+    /// Whether Control-IQ is on, while read recently enough to show as current; nil when it isn't.
+    private var freshControlIQOn: Bool? {
+        pump.controlIQ?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)?.isEnabled
+    }
 
-    /// The pump's basal limit, milliunits an hour, which no segment's basal may pass.
-    public var basalLimitMilliunits: Int? { pump.maxBasalUnitsPerHour.map { Int(($0.value * 1000).rounded()) } }
+    /// Control-IQ is on, as the pump recently reported it: its rules fix the target and the bolus settings and
+    /// limit which profile may be made active.
+    public var controlIQOn: Bool { freshControlIQOn == true }
+
+    /// Control-IQ was read recently enough to decide by. Not read, or read too long ago, is neither on nor off:
+    /// the writes its rules govern aren't sent until it is read again.
+    public var controlIQKnown: Bool { freshControlIQOn != nil }
+
+    /// The pump's basal limit, milliunits an hour, which no segment's basal may pass; nil when not read recently
+    /// enough to check against, and then no segment is saved.
+    public var basalLimitMilliunits: Int? {
+        pump.maxBasalUnitsPerHour?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
+            .map { Int(($0 * 1000).rounded()) }
+    }
 
     /// The profiles screens opened or closed: the slots are read while they are open.
     public func watchProfiles(_ watched: Bool) async {
@@ -55,9 +68,9 @@ extension AppModel {
     /// Sends one profile write through the policy, then says how it went from the pump's answer and the read
     /// after it: what the pump has, never what was asked for.
     public func saveProfile(_ write: ProfileWrite) async -> ProfileResult {
-        guard offersProfiles, screenAllows(write),
-            AccessPolicy.evaluate(write.gatedWrite, surface: .phoneUI, context: access).allowed
+        guard offersProfiles, AccessPolicy.evaluate(write.gatedWrite, surface: .phoneUI, context: access).allowed
         else { return ProfileResult(succeeded: false, message: ProfilesCopy.notSent) }
+        if let refusal = screenRefusal(write) { return ProfileResult(succeeded: false, message: refusal) }
         let result = await session.writeProfile(write)
         switch result.outcome {
         case .accepted:
@@ -74,16 +87,33 @@ extension AppModel {
         }
     }
 
-    /// The screens' Control-IQ rules, checked again here so nothing reaches the pump that the screens wouldn't
-    /// offer: with Control-IQ on, only a complete profile is made active and bolus settings aren't changed.
-    private func screenAllows(_ write: ProfileWrite) -> Bool {
+    /// The screens' Control-IQ and basal limit rules, checked again here so nothing reaches the pump that the
+    /// screens wouldn't offer, each on a recent read: with Control-IQ on, only a complete profile is made active
+    /// and bolus settings aren't changed, and no segment's basal passes the basal limit. Why not, if not.
+    private func screenRefusal(_ write: ProfileWrite) -> String? {
         switch write {
         case .activate(let id, _):
-            guard let profile = personalProfile(id: id) else { return false }
+            guard controlIQKnown else { return ProfilesCopy.settingsNotRead }
+            guard let profile = personalProfile(id: id) else { return ProfilesCopy.held(.notRead) }
             return PersonalProfiles.canActivate(profile, controlIQOn: controlIQOn)
-        case .bolusSettings: return !controlIQOn
-        default: return true
+                ? nil : ProfilesCopy.incompleteForControlIQ
+        case .bolusSettings:
+            guard controlIQKnown else { return ProfilesCopy.settingsNotRead }
+            return controlIQOn ? ProfilesCopy.fixedBolusSettings : nil
+        case .create(_, let values, _, _): return segmentRefusal(values)
+        case .segment(_, _, _, let operation, let values, _):
+            return operation == .delete ? nil : segmentRefusal(values)
+        case .duplicate, .rename, .delete: return nil
         }
+    }
+
+    /// A segment's target follows Control-IQ, and its basal the basal limit: both read recently.
+    private func segmentRefusal(_ values: ProfileSegmentValues) -> String? {
+        guard controlIQKnown, let limit = basalLimitMilliunits else { return ProfilesCopy.settingsNotRead }
+        if let basal = values.basalMilliunits, basal > limit {
+            return ProfilesCopy.refusal(.basalAboveLimit(limitMilliunits: limit))
+        }
+        return nil
     }
 
     /// The words for a write the pump took, naming what the read after it shows.

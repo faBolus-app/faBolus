@@ -11,9 +11,9 @@ import faBolusCore
 /// Control-IQ rules checked again. A t:slim is offered none.
 @MainActor
 @Suite struct MobiProfilesAppTests {
-    func connected(_ profile: ScriptedPump.Profile, configure: (ScriptedPump) -> Void = { _ in }) async
-        -> (Phone, AppModel)
-    {
+    func connected(
+        _ profile: ScriptedPump.Profile, waitForSettings: Bool = true, configure: (ScriptedPump) -> Void = { _ in }
+    ) async -> (Phone, AppModel) {
         let phone = Phone(profile: profile)
         phone.mock.pump.profiles = [
             ScriptedProfile(),
@@ -25,6 +25,9 @@ import faBolusCore
         let model = await phone.launch()
         _ = await phone.until(model) { model.pump.link == .connected }
         await phone.run(model, for: 25)
+        if waitForSettings, model.offersProfiles {
+            _ = await phone.until(model) { model.controlIQKnown && model.basalLimitMilliunits != nil }
+        }
         await phone.driving(model) { await model.watchProfiles(true) }
         return (phone, model)
     }
@@ -93,6 +96,25 @@ import faBolusCore
         #expect(!result.succeeded)
         #expect(phone.mock.pump.arrivals(of: RenameIDPRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: SetActiveIDPRequest.self).isEmpty)
+    }
+
+    /// Without a recent read of Control-IQ, nothing its rules govern is sent: neither an activation nor a segment.
+    @Test func nothingControlIQGovernsGoesWithoutARecentReadOfIt() async {
+        let (phone, model) = await connected(.mobi(), waitForSettings: false) {
+            $0.answers[MessageKey(ControlIQInfoV2Request.self)] = .silent
+        }
+        #expect(!model.controlIQKnown)
+        var result = ProfileResult(succeeded: true, message: "")
+        await phone.driving(model) { result = await model.saveProfile(.activate(profileID: 2, slot: 1)) }
+        #expect(result == ProfileResult(succeeded: false, message: ProfilesCopy.settingsNotRead))
+        let added = ProfileSegmentValues(startMinute: 12 * 60, basalMilliunits: 900)
+        await phone.driving(model) {
+            result = await model.saveProfile(
+                .segment(profileID: 2, slot: 1, index: 0, operation: .add, values: added, fields: [.basal, .startTime]))
+        }
+        #expect(result == ProfileResult(succeeded: false, message: ProfilesCopy.settingsNotRead))
+        #expect(phone.mock.pump.arrivals(of: SetActiveIDPRequest.self).isEmpty)
+        #expect(phone.mock.pump.arrivals(of: SetIDPSegmentRequest.self).isEmpty)
     }
 
     @Test func aTslimIsOfferedNone() async {

@@ -659,6 +659,8 @@ public enum ProfilesCopy {
     public static let unconfirmed =
         "The pump didn't answer. faBolus read the profiles again: what shows is what the pump has."
     public static let notSent = "Nothing was sent to the pump."
+    public static let settingsNotRead =
+        "Nothing was sent: faBolus needs a recent read of Control-IQ and the basal limit first. Try again in a moment."
 
     /// Why faBolus sent nothing itself.
     public static func held(_ hold: ProfileWriteHold) -> String {
