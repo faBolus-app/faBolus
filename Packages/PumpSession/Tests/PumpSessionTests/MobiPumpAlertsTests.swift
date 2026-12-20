@@ -147,6 +147,45 @@ import Testing
         #expect(rig.pump.siteChangeDays == 3)
     }
 
+    /// An empty reply to any of the five writes is never a save: TandemKit fails it closed, so it ends refused or
+    /// unconfirmed, and nothing after it is sent as if it had been taken.
+    @Test func anEmptyReplyIsRefused() async {
+        let notTaken: Set<PumpWriteOutcome> = [.refused, .unconfirmed]
+        let low = await heldRig { $0.answers[MessageKey(SetLowInsulinAlertRequest.self)] = .cargo([]) }
+        let lowSave = await alarms(low, low: 30, autoOff: true, hours: 8)
+        #expect(lowSave.map { notTaken.contains($0.lowInsulin) && $0.autoOff == .notSent } == true)
+        #expect(low.pump.arrivals(of: SetAutoOffAlertRequest.self).isEmpty)
+
+        let autoOff = await heldRig { $0.answers[MessageKey(SetAutoOffAlertRequest.self)] = .cargo([]) }
+        let autoOffSave = await alarms(autoOff, low: 30, autoOff: true, hours: 8)
+        #expect(autoOffSave.map { $0.lowInsulin == .accepted && notTaken.contains($0.autoOff) } == true)
+
+        let glucose = await heldRig { $0.answers[MessageKey(SetBgReminderRequest.self)] = .cargo([]) }
+        if let change = PumpGlucoseReminderChange(
+            kind: .afterBolus, enabled: true, thresholdMgdl: nil, minutes: 120, current: nil)
+        {
+            let session = glucose.session
+            let outcome = await glucose.run(upTo: 30) { await session.saveGlucoseReminder(change) }
+            #expect(outcome.map(notTaken.contains) == true)
+        }
+
+        let meal = await heldRig { $0.answers[MessageKey(SetMissedMealBolusReminderRequest.self)] = .cargo([]) }
+        if let change = PumpMealReminderChange(
+            index: 0, enabled: true, startMinute: 7 * 60, minutes: 60, days: 0x7F, current: nil)
+        {
+            let session = meal.session
+            let outcome = await meal.run(upTo: 30) { await session.saveMealReminder(change) }
+            #expect(outcome.map(notTaken.contains) == true)
+        }
+
+        let site = await heldRig { $0.answers[MessageKey(SetSiteChangeReminderRequest.self)] = .cargo([]) }
+        if let change = PumpSiteReminderChange(enabled: true, days: 2, minuteOfDay: 600) {
+            let session = site.session
+            let outcome = await site.run(upTo: 30) { await session.saveSiteReminder(change) }
+            #expect(outcome.map(notTaken.contains) == true)
+        }
+    }
+
     /// An Auto-Off write the pump never answers is unconfirmed, and the settings are read again to see what it has.
     @Test func anUnansweredAutoOffIsUnconfirmed() async {
         let rig = await heldRig { $0.answers[MessageKey(SetAutoOffAlertRequest.self)] = .silent }

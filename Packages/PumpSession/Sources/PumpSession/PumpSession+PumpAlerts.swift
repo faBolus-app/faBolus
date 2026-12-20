@@ -38,14 +38,20 @@ extension PumpSession {
         else { return .notSent }
         guard writesUnderWay.insert(.pumpAlarms).inserted else { return .notSent }
         defer { writesUnderWay.remove(.pumpAlarms) }
-        let lowInsulin = await signedWrite(lowRequest) { ($0 as? SetLowInsulinAlertResponse)?.status }
+        let lowInsulin = await signedWrite(lowRequest) { message in
+            guard let reply = message as? SetLowInsulinAlertResponse else { return nil }
+            return Self.status(reply.status, accepted: reply.accepted, cargo: reply.cargo)
+        }
         var autoOff = PumpWriteOutcome.notSent
         // Asked again before Auto-Off goes, and once more when its turn comes: a bolus may have started, or begun
         // being prepared, while the level was out.
         if lowInsulin == .accepted, managesPumpAlerts {
             autoOff = await signedWrite(
                 autoOffRequest,
-                status: { ($0 as? SetAutoOffAlertResponse)?.status },
+                status: { message in
+                    guard let reply = message as? SetAutoOffAlertResponse else { return nil }
+                    return Self.status(reply.status, accepted: reply.accepted, cargo: reply.cargo)
+                },
                 stillWanted: { await self.pumpAlertsMayGo() })
         }
         guard lowInsulin != .notSent else { return PumpAlarmsSave(lowInsulin: .notSent, autoOff: .notSent) }
@@ -114,8 +120,11 @@ extension PumpSession {
         return outcome
     }
 
-    /// A reminder reply's status, failing closed: TandemKit reads an empty reply to these three as status 0.
-    private static func status(_ status: Int, cargo: [UInt8]) -> Int? { cargo.isEmpty ? nil : status }
+    /// A reply's status, failing closed: one with no cargo, or whose `accepted` says no, counts as refused.
+    /// TandemKit reads an empty or short reply to these five as refused too; this keeps it so whatever it reads.
+    private static func status(_ status: Int, accepted: Bool = true, cargo: [UInt8]) -> Int? {
+        cargo.isEmpty || !accepted ? nil : status
+    }
 
     private func readAfterAlertWrite(_ reads: [any TandemMessages.Message]) {
         for read in reads where !queue.contains(where: { MessageKey($0.message) == MessageKey(read) }) {

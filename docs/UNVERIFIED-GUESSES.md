@@ -1292,8 +1292,9 @@ more.
   and end in minutes after midnight, the days with Monday at bit 0, a mask) and the site change reminder (op 220:
   on, 1-3 days, the time of day as minutes, u32, mask 7) from faBolus as Tandem's Mobi app builds them. Every
   byte comes from the app's readable cargo classes; no real Mobi is on record answering any of these writes, and
-  TandemKit lists all five as untested. faBolus counts each as saved only on a reply with status 0, and treats an
-  empty reminder reply as refused (TandemKit reads it as status 0).
+  TandemKit lists all five as untested. faBolus counts each as saved only on a reply with status 0 (and, for the
+  low insulin level and Auto-Off, TandemKit's `accepted`), and never counts an empty reply to any of the five as
+  saved: TandemKit fails it closed, so it ends refused or unconfirmed.
 - **Auto-Off in hours:** TandemKit and pumpX2 call the duration minutes; Tandem's Mobi app writes and reads hours
   (5-24), and faBolus follows the app.
 - **The reads:** the reminders come from the Reminders reply's nine blocks (op 89) as Tandem's Mobi app reads them.
