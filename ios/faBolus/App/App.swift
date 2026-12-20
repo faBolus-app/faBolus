@@ -17,23 +17,25 @@ struct FaBolusApp: App {
         WindowGroup {
             // Nothing until the phone's first unlock since it started (`FirstUnlock`): no screen shows before it
             // anyway, and a model built then would read the app's data as missing.
-            if let model = delegate.model {
-                RootView(model: model)
-                    .environment(\.watchSetup, delegate.watch)
-                    .onOpenURL { url in delegate.open(url) }
-                    .onChange(of: scenePhase, initial: true) { _, phase in
-                        Task {
-                            await model.sceneChanged(active: phase == .active)
-                            if phase == .active {
-                                await model.resumeBackupSourceAfterHold()
-                                await NightFocusFilter.resync()
+            Group {
+                if let model = delegate.model {
+                    RootView(model: model)
+                        .environment(\.watchSetup, delegate.watch)
+                        .onChange(of: scenePhase, initial: true) { _, phase in
+                            Task {
+                                await model.sceneChanged(active: phase == .active)
+                                if phase == .active {
+                                    await model.resumeBackupSourceAfterHold()
+                                    await NightFocusFilter.resync()
+                                }
                             }
                         }
-                    }
-            } else {
-                Text("faBolus starts once your iPhone has been unlocked.")
-                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+                } else {
+                    Text("faBolus starts once your iPhone has been unlocked.")
+                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+                }
             }
+            .onOpenURL { url in delegate.open(url) }
         }
     }
 }
@@ -84,8 +86,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         forSecurityApplicationGroupIdentifier: StatusSnapshotStore.appGroupID)
     private static let firstUnlock = FirstUnlock(directory: directory)
     private static let log = Logger(subsystem: "com.fabolus.app", category: "app")
-    private static let waitingNotice = "fabolus.waitingForFirstUnlock"
+    nonisolated private static let waitingNotice = "fabolus.waitingForFirstUnlock"
     @ObservationIgnored private var becameActive: (any NSObjectProtocol)?
+    @ObservationIgnored private var pendingURL: URL?
 
     /// The app's data can be read: the first unlock has happened, and the settings don't read as unset beside
     /// this app's install mark (which would build on defaults, the remote limits among them).
@@ -139,6 +142,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         center.removeDeliveredNotifications(withIdentifiers: [Self.waitingNotice])
         let model = AppModel(environment: environment())
         self.model = model
+        if let url = pendingURL {
+            pendingURL = nil
+            open(url)
+        }
         // Before the launch, so a Live Activity tap that launched the app waits for no one. The model
         // judges each tap from its own state, whatever that is when it arrives.
         LiveActivityActions.handler = { tap, unlocked in await model.liveActivityTapped(tap, unlocked: unlocked) }
@@ -151,6 +158,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let active = application.applicationState != .background
         Task {
             await model.launch(appActive: active)
+            // A Focus change iOS sent while the build waited was not saved (`NightFocusFilter.save`): the filter
+            // it has applied now is read again, so quiet mode doesn't follow the Focus from before a restart.
+            await NightFocusFilter.resync()
             // After the alert pipeline has started, so a first-launch prompt can't race its clean-up.
             _ = try? await center.requestAuthorization(options: Self.notificationOptions)
         }
@@ -190,6 +200,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func applicationWillTerminate(_ application: UIApplication) { model?.willTerminate() }
 
     func open(_ url: URL) {
+        // One that opens the app before the build waits for it, then goes as it would have.
+        guard model != nil else {
+            pendingURL = url
+            return
+        }
         if url.scheme == DeepLink.scheme {
             if url.host == "bolus" { model?.openBolusRequested = true }
         } else {
@@ -210,7 +225,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        // The waiting notice is for a held app: one in the foreground has been built, or is about to be.
+        notification.request.identifier == Self.waitingNotice ? [] : [.banner, .list, .sound]
     }
 
     /// Any response to an alert that repeats until acknowledged (a tap, a swipe-away, an action) acknowledges it.
