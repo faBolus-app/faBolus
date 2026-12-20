@@ -58,6 +58,18 @@ import Testing
         #expect(await rig.session.state.quickBolus?.value == expected)
     }
 
+    /// A change made elsewhere reaches the state on the pump's global settings notice, so an open screen sees it.
+    @Test func aGlobalSettingsNoticeReadsTheSettingsAgain() async {
+        let rig = await heldRig()
+        rig.pump.quickBolusEnabled = true
+        rig.pump.quickBolusUnitsStep = 2000
+        rig.transport.qualifyingEvents(.globalPumpSettings)
+        await rig.settle()
+        let expected = QuickBolusSettings(
+            enabled: true, increment: .units, unitsIncrementMilliunits: 2000, carbsIncrementMilligrams: 2000)
+        #expect(await rig.session.state.quickBolus?.value == expected)
+    }
+
     /// Turning on in units: the switch, the type, both steps (u16 LE) and the mask, then PumpGlobals read back, so
     /// the state holds what the pump reports. Nothing is asked of the profiles.
     @Test func turningOnInUnitsIsSentInTandemsBytesAndReadBack() async {

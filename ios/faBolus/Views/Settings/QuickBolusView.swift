@@ -5,24 +5,28 @@ import faBolusCore
 /// The pump button's quick bolus, for a pump with no screen of its own, following Tandem's Mobi app's Quick Bolus
 /// screen: the switch, and while it is on whether each press adds units or grams of carbs and how many (0.5, 1, 2 or
 /// 5 U; 2, 5, 10 or 15 g). Grams need a carb ratio in the segment of the active profile running now, so every profile
-/// is read while the screen is open. The settings are read as the screen opens and nothing is sent until Save; a
-/// value the user hasn't touched follows what the pump reports. Dose path: these settings let the pump's button give
-/// a bolus.
+/// is read while the screen is open. The settings are read as the screen opens and on the pump's global settings
+/// notice, and nothing is sent until Save; a value the user hasn't touched follows what the pump reports, and one they
+/// have is never overwritten. Dose path: these settings let the pump's button give a bolus.
 struct QuickBolusView: View {
     @Bindable var model: AppModel
     @State private var enabled = false
     @State private var increment = QuickBolusIncrement.units
     @State private var unitsStep = QuickBolus.unitsChoicesMilliunits[0]
     @State private var carbsStep = QuickBolus.carbsChoicesMilligrams[0]
-    @State private var edited = false
+    /// The values the user has changed since the screen last followed the pump: a new report leaves them be.
+    @State private var touched: QuickBolusChange.Fields = []
     @State private var readFailed = false
     @State private var note: String?
     @State private var working = false
+    /// Only a report from this time on is shown and edited: set as the screen opens and as a save starts.
+    @State private var readSince: Date?
 
-    /// The fields start at what the pump last reported.
-    init(model: AppModel) {
+    /// The fields start at the pump's report once one comes in after the screen opened (`readSince`).
+    init(model: AppModel, readSince: Date? = nil) {
         _model = Bindable(wrappedValue: model)
-        if let pump = model.quickBolusSettings {
+        _readSince = State(initialValue: readSince)
+        if let since = readSince, let pump = model.quickBolusSettings(readSince: since) {
             _enabled = State(initialValue: pump.enabled)
             _increment = State(initialValue: pump.increment)
             _unitsStep = State(initialValue: pump.unitsIncrementMilliunits)
@@ -30,36 +34,39 @@ struct QuickBolusView: View {
         }
     }
 
+    /// What the pump reported since `readSince`; nil before such a report.
+    private var pump: QuickBolusSettings? { readSince.flatMap { model.quickBolusSettings(readSince: $0) } }
+
     var body: some View {
         Form {
-            if model.quickBolusSettings == nil {
+            if pump == nil {
                 Section {
                     Text(readFailed ? QuickBolusCopy.readFailed : QuickBolusCopy.reading)
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             } else {
                 Section {
-                    Toggle(QuickBolusCopy.toggle, isOn: edit($enabled))
+                    Toggle(QuickBolusCopy.toggle, isOn: edit($enabled, .enabled))
                 } footer: {
                     Text(QuickBolusCopy.offHelp)
                 }
                 if enabled {
                     Section {
-                        Picker(QuickBolusCopy.stepType, selection: edit($increment)) {
+                        Picker(QuickBolusCopy.stepType, selection: edit($increment, .increment)) {
                             ForEach(QuickBolusIncrement.allCases, id: \.self) {
                                 Text(QuickBolusCopy.typeName($0)).tag($0)
                             }
                         }
                         switch increment {
                         case .units:
-                            Picker(QuickBolusCopy.step, selection: edit($unitsStep)) {
-                                ForEach(QuickBolus.choices(.units, holding: model.quickBolusSettings), id: \.self) {
+                            Picker(QuickBolusCopy.step, selection: edit($unitsStep, .unitsStep)) {
+                                ForEach(QuickBolus.choices(.units, holding: pump), id: \.self) {
                                     Text(QuickBolus.choiceText(.units, $0)).tag($0)
                                 }
                             }
                         case .grams:
-                            Picker(QuickBolusCopy.step, selection: edit($carbsStep)) {
-                                ForEach(QuickBolus.choices(.grams, holding: model.quickBolusSettings), id: \.self) {
+                            Picker(QuickBolusCopy.step, selection: edit($carbsStep, .carbsStep)) {
+                                ForEach(QuickBolus.choices(.grams, holding: pump), id: \.self) {
                                     Text(QuickBolus.choiceText(.grams, $0)).tag($0)
                                 }
                             }
@@ -85,19 +92,22 @@ struct QuickBolusView: View {
             }
         }
         .navigationTitle(QuickBolusCopy.title)
-        .task { readFailed = !(await model.refreshQuickBolusSettings()) }
-        .onChange(of: model.quickBolusSettings) { _, _ in if !edited { followPump() } }
+        .task {
+            if readSince == nil { readSince = model.now }
+            readFailed = !(await model.refreshQuickBolusSettings())
+        }
+        .onChange(of: pump) { _, _ in pumpReported() }
         .watchingProfiles(model)
     }
 
     // MARK: Fields
 
-    private func edit<Value>(_ value: Binding<Value>) -> Binding<Value> {
+    private func edit<Value>(_ value: Binding<Value>, _ field: QuickBolusChange.Fields) -> Binding<Value> {
         Binding(
             get: { value.wrappedValue },
             set: {
                 value.wrappedValue = $0
-                edited = true
+                touched.insert(field)
             })
     }
 
@@ -119,20 +129,30 @@ struct QuickBolusView: View {
 
     /// What a save would send, with the mask from what the pump last reported; nil before it is read.
     private var change: QuickBolusChange? {
-        guard let pump = model.quickBolusSettings else { return nil }
+        guard let pump else { return nil }
         return QuickBolusChange(
             enabled: enabled, increment: increment, unitsIncrementMilliunits: unitsStep,
             carbsIncrementMilligrams: carbsStep, pump: pump)
     }
 
-    /// The fields go back to the pump's settings: those read after a save where it brought them, which the app's
-    /// mirrored copy can lag, otherwise the last reported.
-    private func followPump(_ reported: QuickBolusSettings? = nil) {
-        guard let pump = reported ?? model.quickBolusSettings else { return }
-        enabled = pump.enabled
-        increment = pump.increment
-        unitsStep = pump.unitsIncrementMilliunits
-        carbsStep = pump.carbsIncrementMilligrams
+    /// A new report from the pump, read on its global settings notice or as this screen opened: the values the user
+    /// hasn't touched follow it, and those they have stay as they chose. A save names each value that differs from
+    /// this report, so an untouched one never sends back what the pump had before. While a save is out, the save's
+    /// own read decides what shows once it ends.
+    private func pumpReported() {
+        guard !working else { return }
+        if !touched.isEmpty { note = QuickBolusCopy.changedOnPump }
+        followPump(keeping: touched)
+    }
+
+    /// The fields go back to the pump's settings, apart from those in `keeping`: the settings read after a save where
+    /// it brought them, which the app's mirrored copy can lag, otherwise the last reported.
+    private func followPump(_ reported: QuickBolusSettings? = nil, keeping: QuickBolusChange.Fields = []) {
+        guard let pump = reported ?? pump else { return }
+        if !keeping.contains(.enabled) { enabled = pump.enabled }
+        if !keeping.contains(.increment) { increment = pump.increment }
+        if !keeping.contains(.unitsStep) { unitsStep = pump.unitsIncrementMilliunits }
+        if !keeping.contains(.carbsStep) { carbsStep = pump.carbsIncrementMilligrams }
     }
 
     // MARK: Saving
@@ -142,6 +162,7 @@ struct QuickBolusView: View {
         working = true
         note = nil
         Task {
+            let sentAt = model.now
             let result = await model.saveQuickBolus(change)
             note = result.message
             working = false
@@ -149,8 +170,11 @@ struct QuickBolusView: View {
             // read after the write, so a value it didn't take isn't left looking saved. A save stopped before
             // sending keeps the choice to correct.
             guard result.sent else { return }
-            edited = false
+            touched = []
+            // Only a report from the save on counts from here; with no read after it, one is asked for.
+            readSince = sentAt
             followPump(result.settings)
+            if result.settings == nil { readFailed = !(await model.refreshQuickBolusSettings()) }
         }
     }
 }

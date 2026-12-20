@@ -181,12 +181,14 @@ import Testing
         #expect(count(rig, HomeScreenMirrorRequest.self) - before == (model == .mobi ? 0 : 1))
     }
 
+    /// On a Mobi, the limits and the quick bolus settings (PumpGlobals).
     @Test func aGlobalSettingsNoticeReadsTheLimitsOnlyOnAMobi() async {
         await expectNotice(
             .tslim, .globalPumpSettings, reads: [],
-            notReads: [GlobalMaxBolusSettingsRequest.self, BasalLimitSettingsRequest.self])
+            notReads: [GlobalMaxBolusSettingsRequest.self, BasalLimitSettingsRequest.self, PumpGlobalsRequest.self])
         await expectNotice(
-            .mobi, .globalPumpSettings, reads: [GlobalMaxBolusSettingsRequest.self, BasalLimitSettingsRequest.self])
+            .mobi, .globalPumpSettings,
+            reads: [GlobalMaxBolusSettingsRequest.self, BasalLimitSettingsRequest.self, PumpGlobalsRequest.self])
     }
 
     @Test func aPumpingStatusNoticeReadsPumpStatusOnlyOnAMobi() async {

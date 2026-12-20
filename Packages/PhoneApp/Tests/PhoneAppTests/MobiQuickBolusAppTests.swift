@@ -50,6 +50,19 @@ import faBolusCore
         #expect(await phone.until(model) { model.quickBolusSettings == reported })
     }
 
+    /// The screen edits only a report from since it opened: one kept from before isn't offered, and a read made
+    /// from then on is.
+    @Test func onlyAReportSinceTheScreenOpenedIsEdited() async {
+        let (phone, model) = await connected(.mobi())
+        #expect(await open(phone, model))
+        #expect(model.quickBolusSettings != nil)
+        let opened = model.now.addingTimeInterval(1)
+        #expect(model.quickBolusSettings(readSince: opened) == nil)
+        await phone.run(model, for: 5)
+        #expect(await open(phone, model))
+        #expect(model.quickBolusSettings(readSince: opened) == model.quickBolusSettings)
+    }
+
     /// Grams over an active segment with no carb ratio are refused in words, and nothing is sent.
     @Test func gramsWithoutACarbRatioAreRefused() async {
         let (phone, model) = await connected(.mobi()) {

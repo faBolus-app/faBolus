@@ -1493,8 +1493,11 @@ more.
 - **PumpGlobals:** bytes 0 to 5 are read as Tandem's Mobi app and TandemKit read them (on, units step, carbs step,
   step type). No Mobi reply is on record; TandemKit's only evidence for the read is a t:slim answering it. A step
   type other than 0 or 1, or a short reply, shows nothing. faBolus reads it when the pump's settings screen opens,
-  so the quick bolus row shows a value at once, when the quick bolus screen opens, and after each save. Tandem's app
-  reads it on its dashboard refresh instead, and its pump settings row shows no value.
+  so the quick bolus row shows a value at once, when the quick bolus screen opens, after each save, and on the
+  global settings notice, as pumpX2 reads it on that bit. Tandem's app reads it on its dashboard refresh instead,
+  never on that notice, and its pump settings row shows no value. Whether a Mobi raises that notice for a quick
+  bolus change isn't on record. A report that comes while the screen is being edited leaves the values the user
+  changed as they are and moves only the others; a save names whatever differs from the latest report.
 - **Grams:** never sent unless the segment of the active profile running now, by the pump's clock, has a carb
   ratio, as Tandem's app checks. faBolus reads every profile again just before sending, and takes the minute from
   its last read of the pump's clock; a read that doesn't come back whole, or no clock read, sends nothing. Where

@@ -757,13 +757,13 @@ import faBolusCore
             await model.refreshQuickBolusSettings()
         }
         await mock.run(model, for: 10)
-        check("mobi-quick-bolus", NavigationStack { QuickBolusView(model: model) })
+        check("mobi-quick-bolus", NavigationStack { QuickBolusView(model: model, readSince: .distantPast) })
         let (off, offMock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { mock in
             mock.pump.wallClockAtStart = Self.mobiClock
         }
         Task { await off.refreshQuickBolusSettings() }
         await offMock.run(off, for: 10)
-        check("mobi-quick-bolus-off", NavigationStack { QuickBolusView(model: off) })
+        check("mobi-quick-bolus-off", NavigationStack { QuickBolusView(model: off, readSince: .distantPast) })
     }
 
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.

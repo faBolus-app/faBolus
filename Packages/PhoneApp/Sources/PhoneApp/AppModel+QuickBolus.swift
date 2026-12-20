@@ -31,6 +31,14 @@ extension AppModel {
     /// The quick bolus settings as the pump last reported them; nil before a whole PumpGlobals reply.
     public var quickBolusSettings: QuickBolusSettings? { pump.quickBolus?.value }
 
+    /// The quick bolus settings from a report received at `since` or later; nil otherwise. The quick bolus screen
+    /// edits only these, as the alerts screens edit only a reading taken since they opened: a copy kept from before
+    /// a drop may no longer be the pump's, and a save's mask worked out against it would leave out what changed.
+    public func quickBolusSettings(readSince since: Date) -> QuickBolusSettings? {
+        guard let read = pump.quickBolus, read.receivedAt >= since else { return nil }
+        return read.value
+    }
+
     /// The segment of the active profile running now has a carb ratio, by the pump's clock and the last read of
     /// every profile; nil before the profiles or the pump's clock are read. The screen's early word only: a save
     /// in grams checks again against profiles read fresh.
