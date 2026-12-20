@@ -1307,7 +1307,8 @@ more.
   when nothing has been read); the after-bolus one always marks 5; a meal-bolus reminder marks the start and the
   end together whenever either the start or the length changed. All as Tandem's Mobi app does; what the pump does
   with an unmarked field isn't known.
-- **Stricter than Tandem's app:** a meal-bolus reminder turned on with no day isn't sent. The reminders are read
+- **Stricter than Tandem's app:** a meal-bolus reminder turned on with no day isn't sent. Nothing is saved from a
+  reading older than the screen, or than its last save: each screen waits for its own read. The reminders are read
   again after every reminder write, including the low and high ones Tandem's app doesn't read back. None of these
   writes is sent while a bolus is being prepared or followed, nor beside another save of its kind (the low insulin
   level and Auto-Off as a pair, or a reminder), and Auto-Off is held again after the level goes.

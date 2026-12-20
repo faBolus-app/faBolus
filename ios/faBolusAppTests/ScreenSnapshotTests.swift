@@ -668,10 +668,14 @@ import faBolusCore
         }
         await model.refreshPumpAlerts()
         await mock.run(model, for: 3)
-        check("mobi-pump-alerts", NavigationStack { PumpAlertsView(model: model) })
-        check("mobi-glucose-reminder", NavigationStack { GlucoseReminderView(model: model, kind: .low) })
-        check("mobi-meal-reminder", NavigationStack { MealReminderView(model: model, index: 0) })
-        check("mobi-site-reminder", NavigationStack { SiteReminderView(model: model) })
+        // The read above stands for the one each screen asks for as it opens.
+        let since = Date.distantPast
+        check("mobi-pump-alerts", NavigationStack { PumpAlertsView(model: model, readSince: since) })
+        check(
+            "mobi-glucose-reminder",
+            NavigationStack { GlucoseReminderView(model: model, kind: .low, readSince: since) })
+        check("mobi-meal-reminder", NavigationStack { MealReminderView(model: model, index: 0, readSince: since) })
+        check("mobi-site-reminder", NavigationStack { SiteReminderView(model: model, readSince: since) })
     }
 
     /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.

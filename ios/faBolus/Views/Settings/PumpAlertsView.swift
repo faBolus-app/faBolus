@@ -4,9 +4,11 @@ import faBolusCore
 
 /// The pump's own alerts and reminders, for a pump with no screen of its own, following Tandem's Mobi app's Alerts
 /// & Sounds screens: the low-insulin alert and Auto-Off, saved together, and a screen per reminder. What shows is
-/// what the pump reports, read when the screen opens and again after each save.
+/// what the pump reports, read when the screen opens and again after each save. Each screen edits only what the
+/// pump reported since it opened or since its last save (`readSince`), never a reading kept from before.
 struct PumpAlertsView: View {
     @Bindable var model: AppModel
+    @State private var readSince: Date?
     @State private var lowInsulin: Int?
     @State private var autoOffOn: Bool?
     @State private var autoOffHours: Int?
@@ -14,6 +16,11 @@ struct PumpAlertsView: View {
     @State private var askingAutoOff: Bool?
     @State private var message: String?
     @State private var working = false
+
+    init(model: AppModel, readSince: Date? = nil) {
+        self.model = model
+        _readSince = State(initialValue: readSince)
+    }
 
     var body: some View {
         Form {
@@ -24,7 +31,8 @@ struct PumpAlertsView: View {
             }
         }
         .navigationTitle(PumpAlertsCopy.title)
-        .task { await model.refreshPumpAlerts() }
+        .task { await readFromNow($readSince, model) }
+        .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
         .confirmationDialog(
             PumpAlertsCopy.autoOffQuestion(turningOn: askingAutoOff ?? true),
             isPresented: Binding(get: { askingAutoOff != nil }, set: { if !$0 { askingAutoOff = nil } }),
@@ -37,7 +45,9 @@ struct PumpAlertsView: View {
         }
     }
 
-    private var settings: PumpUserSettings? { model.pump.pumpSettings?.value }
+    private var settings: PumpUserSettings? { readSince.flatMap { model.pumpAlertSettings(readSince: $0) } }
+    private var reminders: PumpReminders? { readSince.flatMap { model.pumpReminders(readSince: $0) } }
+
 
     // Before the read, Tandem's Mobi app's own defaults: 20 U and 12 hours.
     private var shownLow: Int {
@@ -57,18 +67,25 @@ struct PumpAlertsView: View {
 
     private var alarmsSection: some View {
         Section {
-            Stepper(value: Binding(get: { shownLow }, set: { lowInsulin = $0 }), in: PumpAlertRules.lowInsulinRange) {
-                LabeledContent(PumpAlertsCopy.lowInsulin, value: "\(shownLow) U")
-            }
-            // Either way, the user is asked first, as Tandem's Mobi app asks.
-            Toggle(PumpAlertsCopy.autoOff, isOn: Binding(get: { shownOn }, set: { askingAutoOff = $0 }))
-            if shownOn {
-                Picker(
-                    PumpAlertsCopy.autoOffAfter, selection: Binding(get: { shownHours }, set: { autoOffHours = $0 })
+            Group {
+                Stepper(
+                    value: Binding(get: { shownLow }, set: { lowInsulin = $0 }), in: PumpAlertRules.lowInsulinRange
                 ) {
-                    ForEach(Array(PumpAlertRules.autoOffHoursRange), id: \.self) { Text("\($0) h").tag($0) }
+                    LabeledContent(PumpAlertsCopy.lowInsulin, value: "\(shownLow) U")
+                }
+                // Either way, the user is asked first, as Tandem's Mobi app asks.
+                Toggle(PumpAlertsCopy.autoOff, isOn: Binding(get: { shownOn }, set: { askingAutoOff = $0 }))
+                if shownOn {
+                    Picker(
+                        PumpAlertsCopy.autoOffAfter,
+                        selection: Binding(get: { shownHours }, set: { autoOffHours = $0 })
+                    ) {
+                        ForEach(Array(PumpAlertRules.autoOffHoursRange), id: \.self) { Text("\($0) h").tag($0) }
+                    }
                 }
             }
+            // Nothing is edited until the pump's own values are in: a default shown as the pump's would be saved.
+            .disabled(settings == nil)
             Button(PumpAlertsCopy.save) { saveAlarms() }
                 .disabled(working || !changed || !model.canEditPumpAlerts)
         } header: {
@@ -101,7 +118,7 @@ struct PumpAlertsView: View {
     }
 
     private func glucoseSummary(_ kind: PumpGlucoseReminderKind) -> String {
-        guard let reminders = model.pumpReminders else { return PumpAlertsCopy.notRead }
+        guard let reminders else { return PumpAlertsCopy.notRead }
         let reminder = reminders.glucose(kind)
         return PumpAlertsCopy.glucoseSummary(
             enabled: reminder.enabled, minutes: reminder.frequency,
@@ -109,29 +126,31 @@ struct PumpAlertsView: View {
     }
 
     private var mealSummary: String {
-        guard let reminders = model.pumpReminders else { return PumpAlertsCopy.notRead }
+        guard let reminders else { return PumpAlertsCopy.notRead }
         let on = reminders.mealBolus.filter(\.enabled).count
         return on == 0 ? PumpAlertsCopy.off : "\(on) \(PumpAlertsCopy.on.lowercased())"
     }
 
     private var siteSummary: String {
-        guard let reminders = model.pumpReminders else { return PumpAlertsCopy.notRead }
+        guard let reminders else { return PumpAlertsCopy.notRead }
         return PumpAlertsCopy.siteSummary(
             enabled: reminders.siteChange.enabled, days: reminders.siteChangeDays,
             time: pumpClockText(reminders.siteChange.frequency))
     }
 
     private func saveAlarms() {
+        guard let since = readSince else { return }
         working = true
         message = nil
         Task {
             let result = await model.savePumpAlarms(
-                lowInsulinUnits: shownLow, autoOffEnabled: shownOn, autoOffHours: shownHours)
+                lowInsulinUnits: shownLow, autoOffEnabled: shownOn, autoOffHours: shownHours, readSince: since)
             message = result.message
-            // What shows next is the pump's own read, whatever it answered.
+            // What shows next is the pump's own read after the save, whatever it answered.
             lowInsulin = nil
             autoOffOn = nil
             autoOffHours = nil
+            await readAfterSave($readSince, model)
             working = false
         }
     }
@@ -141,11 +160,18 @@ struct PumpAlertsView: View {
 struct GlucoseReminderView: View {
     @Bindable var model: AppModel
     let kind: PumpGlucoseReminderKind
+    @State private var readSince: Date?
     @State private var enabled: Bool?
     @State private var threshold: Int?
     @State private var minutes: Int?
     @State private var message: String?
     @State private var working = false
+
+    init(model: AppModel, kind: PumpGlucoseReminderKind, readSince: Date? = nil) {
+        self.model = model
+        self.kind = kind
+        _readSince = State(initialValue: readSince)
+    }
 
     var body: some View {
         Form {
@@ -170,21 +196,24 @@ struct GlucoseReminderView: View {
                 Button(PumpAlertsCopy.save) { save() }
                     .disabled(working || !changed || !model.canEditPumpAlerts)
             } footer: {
-                Text(model.pumpReminders == nil ? PumpAlertsCopy.notRead : PumpAlertsCopy.glucoseFooter(kind))
+                Text(reminders == nil ? PumpAlertsCopy.notRead : PumpAlertsCopy.glucoseFooter(kind))
             }
+            .disabled(reminders == nil)
             if let message {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
         }
         .navigationTitle(PumpAlertsCopy.glucoseTitle(kind))
-        .task { await model.refreshPumpAlerts() }
+        .task { await readFromNow($readSince, model) }
+        .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
     }
 
-    private var read: PumpReminders.Reminder? { model.pumpReminders?.glucose(kind) }
+    private var reminders: PumpReminders? { readSince.flatMap { model.pumpReminders(readSince: $0) } }
+    private var read: PumpReminders.Reminder? { reminders?.glucose(kind) }
     private var shownEnabled: Bool { enabled ?? read?.enabled ?? false }
     private var shownThreshold: Int? {
         guard let range = kind.thresholdRange else { return nil }
-        return clamp(threshold ?? model.pumpReminders?.thresholdMgdl(kind) ?? range.lowerBound, range)
+        return clamp(threshold ?? reminders?.thresholdMgdl(kind) ?? range.lowerBound, range)
     }
     private var shownMinutes: Int {
         let range = kind.minutesRange
@@ -207,21 +236,24 @@ struct GlucoseReminderView: View {
     }
 
     private var changed: Bool {
-        PumpGlucoseReminderChange(
+        guard let reminders else { return false }
+        return PumpGlucoseReminderChange(
             kind: kind, enabled: shownEnabled, thresholdMgdl: shownThreshold, minutes: shownMinutes,
-            current: model.pumpReminders) != nil && model.pumpReminders != nil
+            current: reminders) != nil
     }
 
     private func save() {
+        guard let since = readSince else { return }
         working = true
         message = nil
         Task {
             let result = await model.saveGlucoseReminder(
-                kind, enabled: shownEnabled, thresholdMgdl: shownThreshold, minutes: shownMinutes)
+                kind, enabled: shownEnabled, thresholdMgdl: shownThreshold, minutes: shownMinutes, readSince: since)
             message = result.message
             enabled = nil
             threshold = nil
             minutes = nil
+            await readAfterSave($readSince, model)
             working = false
         }
     }
@@ -230,6 +262,12 @@ struct GlucoseReminderView: View {
 /// The pump's four meal-bolus reminders: the pump's own, kept apart in name from faBolus's missed meal alert.
 struct MealRemindersView: View {
     @Bindable var model: AppModel
+    @State private var readSince: Date?
+
+    init(model: AppModel, readSince: Date? = nil) {
+        self.model = model
+        _readSince = State(initialValue: readSince)
+    }
 
     var body: some View {
         Form {
@@ -246,11 +284,13 @@ struct MealRemindersView: View {
             }
         }
         .navigationTitle(PumpAlertsCopy.mealTitle)
-        .task { await model.refreshPumpAlerts() }
+        .task { await readFromNow($readSince, model) }
+        .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
     }
 
     private func summary(_ index: Int) -> String {
-        guard let reminder = model.pumpReminders?.mealBolus[safe: index] else { return PumpAlertsCopy.notRead }
+        guard let since = readSince, let reminder = model.pumpReminders(readSince: since)?.mealBolus[safe: index]
+        else { return PumpAlertsCopy.notRead }
         guard let window = reminder.mealWindow else { return PumpAlertsCopy.off }
         return PumpAlertsCopy.mealSummary(
             enabled: reminder.enabled, start: pumpClockText(window.startMinute),
@@ -262,12 +302,19 @@ struct MealRemindersView: View {
 struct MealReminderView: View {
     @Bindable var model: AppModel
     let index: Int
+    @State private var readSince: Date?
     @State private var enabled: Bool?
     @State private var start: Int?
     @State private var minutes: Int?
     @State private var days: Int?
     @State private var message: String?
     @State private var working = false
+
+    init(model: AppModel, index: Int, readSince: Date? = nil) {
+        self.model = model
+        self.index = index
+        _readSince = State(initialValue: readSince)
+    }
 
     var body: some View {
         Form {
@@ -282,16 +329,24 @@ struct MealReminderView: View {
                 Button(PumpAlertsCopy.save) { save() }
                     .disabled(working || !changed || !model.canEditPumpAlerts)
             } footer: {
-                if shownEnabled, shownDays == 0 { Text(PumpAlertsCopy.mealNeedsDay) }
+                if reminders == nil {
+                    Text(PumpAlertsCopy.notRead)
+                } else if shownEnabled, shownDays == 0 {
+                    Text(PumpAlertsCopy.mealNeedsDay)
+                }
             }
+            .disabled(reminders == nil)
             if let message {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
         }
         .navigationTitle(PumpAlertsCopy.mealSlot(index))
+        .task { await readFromNow($readSince, model) }
+        .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
     }
 
-    private var read: PumpReminders.Reminder? { model.pumpReminders?.mealBolus[safe: index] }
+    private var reminders: PumpReminders? { readSince.flatMap { model.pumpReminders(readSince: $0) } }
+    private var read: PumpReminders.Reminder? { reminders?.mealBolus[safe: index] }
     private var shownEnabled: Bool { enabled ?? read?.enabled ?? false }
     private var shownStart: Int { start ?? read?.mealWindow?.startMinute ?? PumpAlertRules.defaultMealStartMinute }
     private var shownMinutes: Int { minutes ?? read?.mealWindow?.minutes ?? PumpAlertRules.defaultMealWindowMinutes }
@@ -309,23 +364,26 @@ struct MealReminderView: View {
     }
 
     private var changed: Bool {
-        model.pumpReminders != nil
-            && PumpMealReminderChange(
-                index: index, enabled: shownEnabled, startMinute: shownStart, minutes: shownMinutes, days: shownDays,
-                current: model.pumpReminders) != nil
+        guard let reminders else { return false }
+        return PumpMealReminderChange(
+            index: index, enabled: shownEnabled, startMinute: shownStart, minutes: shownMinutes, days: shownDays,
+            current: reminders) != nil
     }
 
     private func save() {
+        guard let since = readSince else { return }
         working = true
         message = nil
         Task {
             let result = await model.saveMealReminder(
-                index: index, enabled: shownEnabled, startMinute: shownStart, minutes: shownMinutes, days: shownDays)
+                index: index, enabled: shownEnabled, startMinute: shownStart, minutes: shownMinutes, days: shownDays,
+                readSince: since)
             message = result.message
             enabled = nil
             start = nil
             minutes = nil
             days = nil
+            await readAfterSave($readSince, model)
             working = false
         }
     }
@@ -334,11 +392,17 @@ struct MealReminderView: View {
 /// The site change reminder: from the pump alerts screen, or at the end of a cartridge load.
 struct SiteReminderView: View {
     @Bindable var model: AppModel
+    @State private var readSince: Date?
     @State private var enabled: Bool?
     @State private var days: Int?
     @State private var minute: Int?
     @State private var message: String?
     @State private var working = false
+
+    init(model: AppModel, readSince: Date? = nil) {
+        self.model = model
+        _readSince = State(initialValue: readSince)
+    }
 
     var body: some View {
         Form {
@@ -353,36 +417,42 @@ struct SiteReminderView: View {
                     title: PumpAlertsCopy.siteTime, minute: Binding(get: { shownMinute }, set: { minute = $0 }))
                 // Every field is sent each time, as Tandem's Mobi app sends them, so Save needs only the read.
                 Button(PumpAlertsCopy.save) { save() }
-                    .disabled(working || model.pumpReminders == nil || !model.canEditPumpAlerts)
+                    .disabled(working || !model.canEditPumpAlerts)
             } footer: {
-                Text(model.pumpReminders == nil ? PumpAlertsCopy.notRead : PumpAlertsCopy.siteFooter)
+                Text(reminders == nil ? PumpAlertsCopy.notRead : PumpAlertsCopy.siteFooter)
             }
+            .disabled(reminders == nil)
             if let message {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
         }
         .navigationTitle(PumpAlertsCopy.siteTitle)
-        .task { await model.refreshPumpAlerts() }
+        .task { await readFromNow($readSince, model) }
+        .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
     }
 
-    private var shownEnabled: Bool { enabled ?? model.pumpReminders?.siteChange.enabled ?? false }
+    private var reminders: PumpReminders? { readSince.flatMap { model.pumpReminders(readSince: $0) } }
+    private var shownEnabled: Bool { enabled ?? reminders?.siteChange.enabled ?? false }
     /// A day count outside 1 to 3 shows as 3, as Tandem's Mobi app shows it.
     private var shownDays: Int {
         let range = PumpAlertRules.siteChangeDaysRange
-        let held = model.pumpReminders?.siteChangeDays ?? range.upperBound
+        let held = reminders?.siteChangeDays ?? range.upperBound
         return days ?? (range.contains(held) ? held : range.upperBound)
     }
     private var shownMinute: Int { minute ?? model.siteReminderStartMinute }
 
     private func save() {
+        guard let since = readSince else { return }
         working = true
         message = nil
         Task {
-            let result = await model.saveSiteReminder(enabled: shownEnabled, days: shownDays, minuteOfDay: shownMinute)
+            let result = await model.saveSiteReminder(
+                enabled: shownEnabled, days: shownDays, minuteOfDay: shownMinute, readSince: since)
             message = result.message
             enabled = nil
             days = nil
             minute = nil
+            await readAfterSave($readSince, model)
             working = false
         }
     }
@@ -423,6 +493,29 @@ private struct DayChips: View {
             }
         }
     }
+}
+
+/// Starts a screen's read: only what the pump reports from now on counts, unless the screen was given an earlier
+/// time to count from.
+@MainActor
+private func readFromNow(_ readSince: Binding<Date?>, _ model: AppModel) async {
+    if readSince.wrappedValue == nil { readSince.wrappedValue = model.now }
+    await model.refreshPumpAlerts()
+}
+
+/// After a save, only a read from then on counts, and one is asked for: the save's own read-back may already be
+/// in, or nothing may have been sent to bring one.
+@MainActor
+private func readAfterSave(_ readSince: Binding<Date?>, _ model: AppModel) async {
+    readSince.wrappedValue = model.now
+    await model.refreshPumpAlerts()
+}
+
+/// Reads again once the pump reconnects, so a screen whose read was lost to a drop fills in.
+@MainActor
+private func readAgain(on link: PumpLinkState, _ model: AppModel) {
+    guard link == .connected else { return }
+    Task { await model.refreshPumpAlerts() }
 }
 
 private let pumpClockZone = TimeZone(identifier: "UTC") ?? .gmt

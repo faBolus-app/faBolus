@@ -314,6 +314,8 @@ public enum PumpAlertsCopy {
         + "save is still going, or while the pump isn't connected. Try again once that's over."
     public static let notSentOutOfRange = "Nothing was sent: a value is outside what the pump takes."
     public static let notSentUnchanged = "Nothing was sent: it already matches what the pump has."
+    public static let notSentNotRead =
+        "Nothing was sent: faBolus is still reading what the pump has. Try again once it shows."
     public static let unconfirmed = "The pump didn't answer. faBolus is reading it again to see what it has."
 
     // The glucose reminders.
