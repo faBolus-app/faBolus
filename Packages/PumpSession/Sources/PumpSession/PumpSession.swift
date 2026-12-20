@@ -156,6 +156,8 @@ public actor PumpSession {
         case pumpAlarms
         /// The reminders: each save's mask is worked out from the reminders read before it.
         case pumpReminders
+        /// The CGM alerts, likewise: each save's mask is worked out from the alerts read before it.
+        case pumpCGMAlerts
     }
 
     // MARK: Dependencies

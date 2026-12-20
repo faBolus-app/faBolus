@@ -101,6 +101,37 @@ import faBolusCore
         #expect(model.pumpCGMGlucoseAlerts?.high.thresholdMgdl == 200)
     }
 
+    /// A save faBolus holds back itself is never worded as the pump saying no: a second save while one is out says
+    /// why nothing went.
+    @Test func aSaveNotSentIsSaidApartFromARefusal() async {
+        let (phone, model) = await connected(.mobi())
+        await read(phone, model)
+        var results: [PumpAlertsResult] = []
+        await phone.driving(model) {
+            async let first = model.saveCGMGlucoseAlert(.high, enabled: true, thresholdMgdl: 250, repeatMinutes: 0)
+            async let second = model.saveCGMRateAlert(.rise, enabled: true, mgdlPerMinute: 2)
+            results = await [first, second]
+        }
+        #expect(results.map(\.message).contains(PumpAlertsCopy.notSentHeld))
+        #expect(!results.map(\.message).contains(PumpCGMAlertsCopy.notSaved))
+        let sent =
+            phone.mock.pump.arrivals(of: CgmHighLowAlertRequest.self).count
+            + phone.mock.pump.arrivals(of: CgmRiseFallAlertRequest.self).count
+        #expect(sent == 1)
+    }
+
+    /// An alert that already matches what the pump has sends nothing, and says so.
+    @Test func anUnchangedAlertSendsNothing() async {
+        let (phone, model) = await connected(.mobi())
+        await read(phone, model)
+        var result = PumpAlertsResult(succeeded: true, message: "")
+        await phone.driving(model) {
+            result = await model.saveCGMGlucoseAlert(.high, enabled: true, thresholdMgdl: 200, repeatMinutes: 0)
+        }
+        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentUnchanged))
+        #expect(phone.mock.pump.arrivals(of: CgmHighLowAlertRequest.self).isEmpty)
+    }
+
     /// A value Tandem's Mobi app wouldn't offer is never sent: 90 minutes, a rate of 4, a wait under 20 minutes.
     @Test func valuesOffTandemsListsSendNothing() async {
         let (phone, model) = await connected(.mobi())
@@ -111,7 +142,8 @@ import faBolusCore
             results.append(await model.saveCGMRateAlert(.rise, enabled: true, mgdlPerMinute: 4))
             results.append(await model.saveCGMOutOfRangeAlert(enabled: true, minutes: 10, confirmedOff: false))
         }
-        #expect(results.allSatisfy { !$0.succeeded })
+        let outOfRange = PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentOutOfRange)
+        #expect(results.allSatisfy { $0 == outOfRange })
         #expect(phone.mock.pump.arrivals(of: CgmHighLowAlertRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: CgmRiseFallAlertRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: CgmOutOfRangeAlertRequest.self).isEmpty)

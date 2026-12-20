@@ -185,6 +185,67 @@ import Testing
         #expect(rig.pump.arrivals(of: CGMOORAlertSettingsRequest.self).count > before)
     }
 
+    /// An empty reply is never a save: TandemKit fails it closed, so it ends refused or unconfirmed.
+    @Test func anEmptyReplyIsRefused() async {
+        let rig = await heldRig { $0.answers[MessageKey(CgmHighLowAlertRequest.self)] = .cargo([]) }
+        guard
+            let change = PumpCGMGlucoseAlertChange(
+                kind: .high, enabled: true, thresholdMgdl: 250, repeatMinutes: 0, current: nil)
+        else { return }
+        let session = rig.session
+        let outcome = await rig.run(upTo: 30) { await session.saveCGMGlucoseAlert(change) }
+        #expect(outcome == .refused || outcome == .unconfirmed)
+    }
+
+    /// A second CGM alert save while one is out isn't sent: each one's mask is worked out from the alerts read
+    /// before it.
+    @Test func aSecondSaveWhileOneIsOutIsntSent() async {
+        let rig = await heldRig()
+        guard
+            let first = PumpCGMGlucoseAlertChange(
+                kind: .high, enabled: true, thresholdMgdl: 250, repeatMinutes: 0, current: nil),
+            let second = PumpCGMOutOfRangeChange(enabled: true, minutes: 45, current: nil)
+        else { return }
+        let session = rig.session
+        let saves = await rig.run(upTo: 30) {
+            async let one = session.saveCGMGlucoseAlert(first)
+            async let two = session.saveCGMOutOfRangeAlert(second)
+            return await [one, two]
+        }
+        #expect(saves?.filter { $0 == .notSent }.count == 1)
+        let sent =
+            rig.pump.arrivals(of: CgmHighLowAlertRequest.self).count
+            + rig.pump.arrivals(of: CgmOutOfRangeAlertRequest.self).count
+        #expect(sent == 1)
+    }
+
+    func extendedBolus() -> ComposedDose {
+        ComposedDose(
+            request: DoseRequest(
+                id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 2, duration: 1800)),
+            calculatorIOBUnits: nil, correctionGlucoseMgdl: nil, calculatorCarbUnits: nil,
+            usedIncludedStaleGlucose: false, notices: [])
+    }
+
+    /// While a bolus is followed, none of the three is sent.
+    @Test func nothingIsSentWhileABolusIsFollowed() async {
+        let rig = await heldRig()
+        guard case .started = await rig.session.deliver(extendedBolus()) else {
+            Issue.record("the extended bolus must start")
+            return
+        }
+        await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
+        let session = rig.session
+        if let change = PumpCGMOutOfRangeChange(enabled: false, minutes: 20, current: nil) {
+            #expect(await rig.run(upTo: 30) { await session.saveCGMOutOfRangeAlert(change) } == .notSent)
+        }
+        if let change = PumpCGMRateAlertChange(kind: .fall, enabled: true, mgdlPerMinute: 2, current: nil) {
+            #expect(await rig.run(upTo: 30) { await session.saveCGMRateAlert(change) } == .notSent)
+        }
+        #expect(rig.pump.arrivals(of: CgmOutOfRangeAlertRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: CgmRiseFallAlertRequest.self).isEmpty)
+    }
+
     /// No answer leaves it unconfirmed, never saved.
     @Test func noAnswerIsUnconfirmed() async {
         let rig = await heldRig { $0.answers[MessageKey(CgmRiseFallAlertRequest.self)] = .silent }

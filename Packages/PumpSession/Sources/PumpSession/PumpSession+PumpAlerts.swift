@@ -121,8 +121,9 @@ extension PumpSession {
     }
 
     /// A reply's status, failing closed: one with no cargo, or whose `accepted` says no, counts as refused.
-    /// TandemKit reads an empty or short reply to these five as refused too; this keeps it so whatever it reads.
-    private static func status(_ status: Int, accepted: Bool = true, cargo: [UInt8]) -> Int? {
+    /// TandemKit reads an empty or short reply to the alert, reminder and CGM alert writes as refused too; this
+    /// keeps it so whatever it reads.
+    static func status(_ status: Int, accepted: Bool = true, cargo: [UInt8]) -> Int? {
         cargo.isEmpty || !accepted ? nil : status
     }
 
