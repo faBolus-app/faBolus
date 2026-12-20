@@ -85,9 +85,10 @@ import Testing
         #expect(rig.pump.sensorTypesSet.isEmpty)
     }
 
-    /// Nothing is sent while a bolus is followed: the pump's CGM feeds Control-IQ.
+    /// Nothing is sent while a bolus is followed: the pump's CGM feeds Control-IQ. The G7 code read isn't sent
+    /// either: it once drew a dropped link, which mid-bolus would leave the bolus's outcome unknown.
     @Test func nothingIsSentWhileABolusIsFollowed() async {
-        let rig = await heldRig()
+        let rig = await heldRig { $0.storedG7PairingCode = "1234" }
         let dose = ComposedDose(
             request: DoseRequest(
                 id: "phone-1", origin: .phone, shape: .extended(nowUnits: 0.5, laterUnits: 2, duration: 1800)),
@@ -100,6 +101,10 @@ import Testing
         await rig.run(for: rig.pump.deliverySeconds(milliunits: 500) + 60, step: 1)
         #expect(await set(rig, .g7) == CGMSensorTypeChange(outcome: .notSent))
         #expect(rig.pump.arrivals(of: SetSensorTypeRequest.self).isEmpty)
+        let session = rig.session
+        let codeReads = rig.pump.arrivals(of: GetG6TransmitterHardwareInfoRequest.self).count
+        #expect(await rig.run(upTo: 30) { await session.readStoredG7PairingCode() } == .some(nil))
+        #expect(rig.pump.arrivals(of: GetG6TransmitterHardwareInfoRequest.self).count == codeReads)
     }
 
     /// A second write isn't sent while one is out with its read after.

@@ -50,6 +50,8 @@ extension AppModel {
         dexcomWriteUnderWay = true
         let change = await session.setCGMSensorType(choice)
         dexcomWriteUnderWay = false
+        // As after another Dexcom write whose outcome isn't known: the buttons stay off until the status is read.
+        if change.outcome == .unconfirmed { dexcomUnconfirmedAt = now }
         return Self.cgmSensorTypeResult(choice, change)
     }
 
@@ -88,10 +90,19 @@ extension AppModel {
         canStartPumpCGMSession && pumpCGMSensor == .g7 && pumpStoredG7PairingCode != nil
     }
 
+    /// The G7 pairing code may be read now: a G7 with no session running could be paired again with it, and no
+    /// bolus goes or is being made ready, beside which the untested read isn't sent. The screen reads again when
+    /// this changes.
+    public var storedG7CodeReadMayGo: Bool {
+        managesPumpCGM && pump.link == .connected && pumpCGMSensor == .g7 && pumpCGMSession == false
+            && !bolusGoingForManagement
+    }
+
     /// Reads the G7 pairing code the pump holds, only while a G7 with no session running could be paired again
-    /// with it: the read is untested on a Mobi, so it isn't sent when its answer couldn't be used. Never a t:slim.
+    /// with it: the read is untested on a Mobi, so it isn't sent when its answer couldn't be used, nor beside a
+    /// bolus. Never a t:slim.
     public func refreshStoredG7PairingCode() async {
-        guard managesPumpCGM, pump.link == .connected, pumpCGMSensor == .g7, pumpCGMSession == false else {
+        guard storedG7CodeReadMayGo else {
             pumpStoredG7PairingCode = nil
             return
         }

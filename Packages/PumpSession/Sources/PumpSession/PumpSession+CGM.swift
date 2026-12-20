@@ -141,9 +141,13 @@ extension PumpSession {
     /// t:slim with no sensor the read drew op-77 and a dropped link, so it goes only on a pump whose sensor is
     /// managed from the phone and only when asked for, as an untested read. Anything but a whole reply carrying a
     /// code Tandem's app would take counts as no code held.
+    /// Never beside a bolus or a dose being prepared, held back when its turn comes too: the read once drew a
+    /// dropped link, which mid-bolus would leave the bolus's outcome unknown.
     public func readStoredG7PairingCode() async -> String? {
-        guard managesCGMSession else { return nil }
-        guard case .reply(let reply) = await exchange(GetG6TransmitterHardwareInfoRequest(), priority: .user),
+        guard cgmWriteMayGo else { return nil }
+        guard
+            case .reply(let reply) = await exchange(
+                GetG6TransmitterHardwareInfoRequest(), priority: .user, notDuringBolus: true),
             let m = reply.message as? GetG6TransmitterHardwareInfoResponse,
             m.cargo.count >= GetG6TransmitterHardwareInfoResponse.props.size
         else { return nil }

@@ -14,7 +14,7 @@ struct PumpCGMSensorTypeSection: View {
     /// What decides whether the pump's stored G7 code is worth reading: it is read again whenever one changes.
     private var storedCodeReadKey: String {
         "\(String(describing: model.pumpCGMSensor))|\(String(describing: model.pumpCGMSession))|"
-            + "\(model.pump.link == .connected)"
+            + "\(model.pump.link == .connected)|\(model.storedG7CodeReadMayGo)"
     }
 
     var body: some View {
