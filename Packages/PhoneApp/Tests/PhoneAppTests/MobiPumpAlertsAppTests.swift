@@ -168,6 +168,20 @@ import faBolusCore
         #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.reminderNotSaved))
     }
 
+    /// An Auto-Off write the pump never answers is said as unanswered, not as saved or refused.
+    @Test func anUnansweredAutoOffIsSaid() async {
+        let (phone, model) = await connected(.mobi()) {
+            $0.answers[MessageKey(SetAutoOffAlertRequest.self)] = .silent
+        }
+        let since = await opened(phone, model)
+        var result = PumpAlertsResult(succeeded: true, message: "")
+        await phone.driving(model) {
+            result = await model.savePumpAlarms(
+                lowInsulinUnits: 25, autoOffEnabled: true, autoOffHours: 10, readSince: since)
+        }
+        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.unconfirmed))
+    }
+
     @Test func readOnlySaysNothingWasSent() async {
         let (phone, model) = await connected(.mobi())
         let since = await opened(phone, model)

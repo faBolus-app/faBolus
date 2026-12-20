@@ -197,6 +197,19 @@ import Testing
         #expect(rig.pump.arrivals(of: PumpSettingsRequest.self).count > before)
     }
 
+    /// An op-77 with the undefined code says nothing sure: the reminder is unconfirmed, not refused, and read again.
+    @Test func anUndefinedErrorIsUnconfirmed() async {
+        let rig = await heldRig {
+            $0.answers[MessageKey(SetSiteChangeReminderRequest.self)] = .error(code: 0, drops: false)
+        }
+        guard let change = PumpSiteReminderChange(enabled: true, days: 2, minuteOfDay: 600) else { return }
+        let before = rig.pump.arrivals(of: RemindersRequest.self).count
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.saveSiteReminder(change) } == .unconfirmed)
+        await rig.settle()
+        #expect(rig.pump.arrivals(of: RemindersRequest.self).count > before)
+    }
+
     /// A second save of the pair while one is out isn't sent: the pump never holds one save's level with the
     /// other's Auto-Off.
     @Test func aSecondAlarmsSaveWhileOneIsOutIsntSent() async {
