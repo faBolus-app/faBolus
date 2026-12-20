@@ -1216,12 +1216,11 @@ public actor PumpSession {
     /// connect and identify: a pump that is told to unpair (DisconnectPump) can only be told over that link before
     /// another pump is paired in its place. A pairing under way is abandoned first, as `endPairingScan` does.
     ///
-    /// Returns whether the pump may be told: its link is up and this connection read that it runs no bolus
-    /// (`pumpRunsNoBolus`). Until that read, the session knows of no bolus started on the pump or from Tandem's
-    /// app, so the unpair button's check, made on a link that has been reading, isn't enough here. A bolus the
-    /// read finds is now `bolusUnderway`, which refuses the unpair. Past `wait` the link is left trying.
-    public func reconnectToPairedPump(waitingUpTo wait: TimeInterval) async -> Bool {
-        guard record.pairing != nil, !stopped else { return false }
+    /// Says what this connection read (`bolusOnPump`): until that read, the session knows of no bolus started on
+    /// the pump or from Tandem's app, so the unpair button's check, made on a link that has been reading, isn't
+    /// enough here. Past `wait` the link is left trying.
+    public func reconnectToPairedPump(waitingUpTo wait: TimeInterval) async -> ReconnectReading {
+        guard record.pairing != nil, !stopped else { return .notRead }
         if !pairedPumpUp {
             if pendingPairing != nil {
                 pendingPairing = nil
@@ -1229,18 +1228,36 @@ public actor PumpSession {
                 await connection.stop()
             }
             // A link already reconnecting to the paired pump is left to it; a scan, or a link stopped or
-            // failed, is pointed back at the paired pump.
-            switch await connection.state.phase {
+            // failed, is pointed back at the paired pump. `stop()` may have run during the awaits: then nothing
+            // opens the link again.
+            let phase = await connection.state.phase
+            guard !stopped else { return .notRead }
+            switch phase {
             case .scanning(forPairing: true), .idle, .failed: await connectToStoredPairing()
             default: break
             }
         }
         let deadline = uptime().addingTimeInterval(wait)
-        if !pairedPumpUp, uptime() < deadline {
+        // Checked after the last await, so no wait starts that only a ticker `stop()` cancelled would end.
+        if !pairedPumpUp, !stopped, uptime() < deadline {
             await withCheckedContinuation { reconnectWaiters.append((deadline, $0)) }
         }
-        guard pairedPumpUp else { return false }
-        return await pumpRunsNoBolus()
+        guard pairedPumpUp else { return .notRead }
+        switch await bolusOnPump() {
+        case false?: return .runsNoBolus
+        case true?: return .runsBolus
+        case nil: return .notRead
+        }
+    }
+
+    /// What reconnecting the paired pump found (`reconnectToPairedPump`), before it is told to unpair.
+    public enum ReconnectReading: Sendable, Equatable {
+        /// Up, and this connection read that it runs no bolus: it may be told.
+        case runsNoBolus
+        /// This connection read a bolus running on it, an extended bolus's later part included: it isn't let go.
+        case runsBolus
+        /// Not back in time, stopped, or a read didn't come back: nothing is known of a bolus on it.
+        case notRead
     }
 
     /// Connected and identified on this connection, so a signed write can go.

@@ -14,8 +14,9 @@ struct PairingSheet: View {
     @State private var confirmReplacing = false
     @State private var replacingLeavesBolus = false
     /// The paired pump is being let go for the one picked: its link comes back so it can be told to unpair, and
-    /// that link coming up, or failing, isn't the new pump pairing. The sheet can't be left meanwhile: the pump may
-    /// already have been told, and leaving would abandon the new pump's pairing with neither pump paired.
+    /// that link coming up, or failing, isn't the new pump pairing. The sheet can't be left meanwhile, so leaving
+    /// can't race the let-go. Once the paired pump is let go, leaving abandons the new pump's pairing and no pump
+    /// is paired, as when the new pump fails to pair.
     @State private var lettingGo = false
     @State private var code = ""
     @State private var selected: AppModel.FoundPump?
@@ -147,7 +148,8 @@ struct PairingSheet: View {
             }
             .interactiveDismissDisabled(lettingGo)
             .task { await model.scanForPumps() }
-            // Leaving without pairing (Cancel, a swipe) brings the paired pump back.
+            // Leaving without pairing (Cancel, a swipe) brings the paired pump back, unless it was let go for the
+            // new one.
             .onDisappear { Task { await model.endPairingScan() } }
             .onChange(of: model.pumpsFound) { _, found in
                 if selected == nil, found.count == 1, found[0].model.capabilities.canConnect { selected = found[0] }

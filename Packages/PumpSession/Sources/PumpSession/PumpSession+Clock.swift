@@ -148,18 +148,24 @@ extension PumpSession {
 
     /// Reads, now, whether the pump runs a bolus: CurrentBolusStatus, and ExtendedBolusStatus on a pump that
     /// takes an extended bolus. True only when every read came back and none names one running.
-    func pumpRunsNoBolus() async -> Bool {
+    func pumpRunsNoBolus() async -> Bool { await bolusOnPump() == false }
+
+    /// The same reads, telling apart what `pumpRunsNoBolus` folds together: true when a read names a bolus running
+    /// (an extended bolus's later part, which only ExtendedBolusStatus names, included) or the session follows
+    /// one, false when every read came back naming none, and nil when a read didn't come back or can't be read.
+    func bolusOnPump() async -> Bool? {
         guard case .reply(let reply) = await exchange(CurrentBolusStatusRequest(), priority: .user),
-            let status = reply.message as? CurrentBolusStatusResponse, !status.isActive, !bolusUnderway
-        else { return false }
+            let status = reply.message as? CurrentBolusStatusResponse
+        else { return nil }
+        if status.isActive || bolusUnderway { return true }
         guard connectionCapabilities.map(GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability) == true else {
-            return true
+            return false
         }
         guard case .reply(let extended) = await exchange(ExtendedBolusStatusRequest(), priority: .user),
             let later = extended.message as? ExtendedBolusStatusResponse,
             later.cargo.count >= ExtendedBolusStatusResponse.props.size
-        else { return false }
-        return later.bolusStatus == 0
+        else { return nil }
+        return later.bolusStatus != 0
     }
 
     /// The logbook entries of faBolus's clock changes take ids from here up. A pump's history sequence number

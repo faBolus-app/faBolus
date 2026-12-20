@@ -889,7 +889,7 @@ more.
   has closed its link, so a Mobi heard from in the last 5 minutes is reconnected for up to 30 s (faBolus's own
   figure, not a pump fact) and told only once that connection has read CurrentBolusStatus (and, where it applies,
   ExtendedBolusStatus) naming no bolus: until then nothing tells faBolus of a bolus started on the pump or from
-  Tandem's app. A bolus the read finds refuses the replace. A Mobi out of reach, not back in time or not read is
+  Tandem's app. A bolus either read finds, an extended bolus's later part included, refuses the replace. A Mobi out of reach, not back in time or not read is
   forgotten with nothing sent, then the new pump is paired, so a new pump that then fails to pair leaves none.
 - **Where:** `unpair` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Management.swift`;
   `reconnectToPairedPump` in `Packages/PumpSession/Sources/PumpSession/PumpSession.swift`;

@@ -236,6 +236,23 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// An extended bolus's later part running on the Mobi, started from Tandem's app so faBolus's ledger doesn't have
+    /// it, is named only by ExtendedBolusStatus. The reconnected link's read finds it, and the replace is refused.
+    @Test func anExtendedLaterPartFoundOnceTheMobiIsBackRefusesTheReplace() async throws {
+        let (phone, model) = await connected(.mobi())
+        let paired = try #require(model.pairing)
+        let other = AppModel.FoundPump(peripheralID: UUID(), name: "Tandem Mobi 2", model: .mobi)
+        await model.scanForPumps()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        phone.mock.pump.startExtended(id: 4343, milliunits: 3000, seconds: 3600)
+
+        #expect(await replace(phone, model, with: other) == PumpWording.pairOtherRefusal)
+        #expect(phone.mock.pump.arrivals(of: DisconnectPumpRequest.self).isEmpty)
+        #expect(model.pairing?.peripheralID == paired.peripheralID)
+        #expect(connectIndex(phone, to: other) == nil)
+        await model.shutdown()
+    }
+
     /// A Mobi heard from moments ago that doesn't come back within the wait is forgotten with nothing sent, and the
     /// new pump is paired: the sheet isn't held for a pump that has gone.
     @Test func aMobiThatDoesNotComeBackInTimeIsForgottenUntold() async throws {
@@ -255,18 +272,33 @@ import faBolusCore
         await model.shutdown()
     }
 
-    /// A second pairing while the paired Mobi is being let go is refused with nothing sent, forgotten or connected.
+    /// A second pairing while a first lets the paired Mobi go (here, waiting for it to come back) is refused at once,
+    /// with nothing changed; the first goes on and lets it go once.
     @Test func aSecondPairingWaitsForTheLetGo() async throws {
         let (phone, model) = await connected(.mobi())
-        let paired = try #require(model.pairing)
         let other = AppModel.FoundPump(peripheralID: UUID(), name: "Tandem Mobi 2", model: .mobi)
-        model.lettingGoOfPump = true
-        #expect(await replace(phone, model, with: other) == PumpWording.unpairUnderWay)
-        #expect(model.lettingGoOfPump, "the let-go under way still holds")
-        #expect(phone.mock.pump.arrivals(of: DisconnectPumpRequest.self).isEmpty)
-        #expect(model.pairing?.peripheralID == paired.peripheralID)
-        #expect(connectIndex(phone, to: other) == nil)
-        model.lettingGoOfPump = false
+        await model.scanForPumps()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        phone.mock.transport.pumpWalksAway()
+        var first: String? = "not run"
+        var second: String? = "not run"
+        await phone.driving(model) {
+            let firstPairing = Task { @MainActor () -> String? in
+                do { return try await model.pair(other, code: ScriptedPump.mobiCode, chargingPadWarned: true) } catch {
+                    return "threw \(error)"
+                }
+            }
+            for _ in 0..<1000 where !model.lettingGoOfPump { await Task.yield() }
+            #expect(model.lettingGoOfPump, "the first pairing is letting the Mobi go")
+            second = try? await model.pair(other, code: ScriptedPump.mobiCode, chargingPadWarned: true)
+            #expect(model.pairing != nil, "the second changed nothing")
+            first = await firstPairing.value
+        }
+        #expect(second == PumpWording.unpairUnderWay)
+        #expect(first == nil)
+        #expect(!model.lettingGoOfPump)
+        #expect(phone.mock.pump.arrivals(of: DisconnectPumpRequest.self).isEmpty, "it never came back to be told")
+        #expect(connectIndex(phone, to: other) != nil)
         await model.shutdown()
     }
 

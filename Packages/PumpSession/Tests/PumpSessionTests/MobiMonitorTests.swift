@@ -590,26 +590,32 @@ import Testing
         #expect(tslimSteps.allSatisfy { $0 == nil })
     }
 
-    /// Reconnecting a Mobi after a pairing scan, so it can be told to unpair, answers whether it may be told: only
-    /// once this connection has read that it runs no bolus. One started on the pump while the scan had its link
-    /// closed says no, and is then known to the session. After `stop()` it says no at once, opening nothing.
+    /// Reconnecting a Mobi after a pairing scan, so it can be told to unpair, says what this connection read: no
+    /// bolus, a bolus running (an extended bolus's later part, which only ExtendedBolusStatus names, included), or
+    /// nothing read. After `stop()` it reads nothing and opens nothing.
     @Test func aMobiReconnectedToBeToldToUnpairIsReadForABolusFirst() async {
+        // Whatever `meanwhile` starts on the pump starts with the link closed, as during the pairing scan.
+        func reconnect(_ rig: Rig, meanwhile: () -> Void = {}) async -> PumpSession.ReconnectReading? {
+            let session = rig.session
+            await session.scanForPairing()
+            await rig.settle()
+            #expect(await session.state.link != .connected)
+            meanwhile()
+            return await rig.run(upTo: 40) { await session.reconnectToPairedPump(waitingUpTo: 30) }
+        }
         let rig = Rig(model: .mobi)
         await rig.startHeld()
-        let session = rig.session
-        await session.scanForPairing()
-        await rig.settle()
-        #expect(await session.state.link != .connected)
-        #expect(await rig.run(upTo: 40) { await session.reconnectToPairedPump(waitingUpTo: 30) } == true)
+        #expect(await reconnect(rig) == .runsNoBolus)
+        #expect(await reconnect(rig) { rig.pump.startBolus(id: 4242, milliunits: 20_000) } == .runsBolus)
+        #expect(await rig.session.bolusUnderway, "the read found the bolus")
+        await rig.session.stop()
+        #expect(await rig.run(upTo: 5) { await rig.session.reconnectToPairedPump(waitingUpTo: 30) } == .notRead)
 
-        await session.scanForPairing()
-        await rig.settle()
-        rig.pump.startBolus(id: 4242, milliunits: 20_000)
-        #expect(await rig.run(upTo: 40) { await session.reconnectToPairedPump(waitingUpTo: 30) } == false)
-        #expect(await session.bolusUnderway, "the read found the bolus")
-
-        await session.stop()
-        #expect(await rig.run(upTo: 5) { await session.reconnectToPairedPump(waitingUpTo: 30) } == false)
+        let later = Rig(model: .mobi)
+        await later.startHeld()
+        let found = await reconnect(later) { later.pump.startExtended(id: 4343, milliunits: 3000, seconds: 3600) }
+        #expect(found == .runsBolus, "only ExtendedBolusStatus names the later part")
+        #expect(await !later.session.bolusUnderway, "which the session's own bolus check doesn't see")
     }
 
     /// A wrong code: a Mobi drops the link at key confirmation, and the words for a pump with no screen say

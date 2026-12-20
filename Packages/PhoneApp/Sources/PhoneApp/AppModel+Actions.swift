@@ -366,7 +366,10 @@ extension AppModel {
 
     /// Whether pairing `found` first lets the paired pump go as the unpair button does (`leaveForAnotherPump`): it
     /// is another pump than the paired one, and the paired one is told to unpair (a Mobi). The pairing sheet uses
-    /// the same rule, so it knows when the paired pump's link coming back isn't the new pump pairing.
+    /// the same rule, so it knows when the paired pump's link coming back isn't the new pump pairing. The
+    /// charging-pad warning follows `UnpairAdvisory` instead; the two pick out the same pump (a Mobi) today, and a
+    /// pump one day in only one of them is safe either way: let go unwarned when it needs no pad, or warned and
+    /// replaced the old way when it isn't told.
     public func pairingLetsGoOfPairedPump(for found: FoundPump) -> Bool {
         guard let paired = pairing, found.peripheralID != paired.peripheralID else { return false }
         return paired.model.capabilities.managementActions.contains(.unpairOnPump)
@@ -376,8 +379,9 @@ extension AppModel {
     /// refusals, AccessPolicy deciding whether the pump is told, and forgotten whatever it answers). The pairing
     /// scan closed its link, so one that may be told and can be reached (`pumpRecentlyReachable`) is reconnected
     /// first, for up to `replaceReconnectWait`, and told only once that connection has read that it runs no bolus.
-    /// One that can't be reached, doesn't come back in time or can't be read is forgotten with nothing sent; one
-    /// the read finds a bolus on is refused. Returns why it wasn't let go, with nothing sent or forgotten.
+    /// One the read finds a bolus on, an extended bolus's later part included, is refused. One that can't be
+    /// reached, doesn't come back in time or can't be read is forgotten with nothing sent. Returns why it wasn't
+    /// let go, with nothing sent or forgotten.
     private func leaveForAnotherPump(leavingUnsettledBolus: Bool, chargingPadWarned: Bool) async -> String? {
         // Checked before the link is opened again, so a refusal leaves the pump as the scan left it.
         if let refusal = await forgetRefusal(
@@ -385,11 +389,14 @@ extension AppModel {
         {
             return refusal
         }
-        var tell = AccessPolicy.evaluate(.unpairOnPump, surface: .phoneUI, context: access).allowed
-        if tell, pumpRecentlyReachable {
-            tell = await session.reconnectToPairedPump(waitingUpTo: Self.replaceReconnectWait)
-        } else {
-            tell = false
+        var tell = false
+        if AccessPolicy.evaluate(.unpairOnPump, surface: .phoneUI, context: access).allowed, pumpRecentlyReachable {
+            switch await session.reconnectToPairedPump(waitingUpTo: Self.replaceReconnectWait) {
+            case .runsNoBolus: tell = true
+            // Refused here: a later part only ExtendedBolusStatus names is nothing the session's own check sees.
+            case .runsBolus: return PumpWording.pairOtherRefusal
+            case .notRead: tell = false
+            }
         }
         return await letGo(
             leavingUnsettledBolus: leavingUnsettledBolus, chargingPadWarned: chargingPadWarned, tellingThePump: tell,
