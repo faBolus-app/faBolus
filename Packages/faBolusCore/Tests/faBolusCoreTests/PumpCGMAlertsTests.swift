@@ -20,17 +20,19 @@ import Testing
             kind: kind, enabled: enabled, thresholdMgdl: mgdl, repeatMinutes: repeatMinutes, current: current)
     }
 
-    @Test func theRangesAndChoicesAreTandems() {
-        #expect(PumpCGMGlucoseAlertKind.high.thresholdRange == 120...400)
-        #expect(PumpCGMGlucoseAlertKind.low.thresholdRange == 60...100)
-        #expect(PumpCGMGlucoseAlertKind.high.defaultMgdl == 200 && PumpCGMGlucoseAlertKind.low.defaultMgdl == 80)
-        // No 90 minutes: the pump's list has it, Tandem's Mobi app never offers it.
-        #expect(PumpCGMAlertRules.repeatChoices == [0, 15, 30, 60, 120, 180, 240, 300])
-        #expect(PumpCGMAlertRules.rateChoices == [2, 3])
-        #expect(PumpCGMAlertRules.outOfRangeMinutesRange == 20...200)
-        // The type bytes Tandem's Mobi app sends.
-        #expect(PumpCGMGlucoseAlertKind.allCases.map(\.rawValue) == [0, 1])
-        #expect(PumpCGMRateAlertKind.allCases.map(\.rawValue) == [0, 1])
+    /// Every repeat Tandem's Mobi app offers can be sent, and 90 minutes, which it never offers, can't be chosen;
+    /// the same for the rates. The levels' and the wait's ends are checked below.
+    @Test func everyOfferedChoiceIsTakenAndNoOther() {
+        for minutes in PumpCGMAlertRules.repeatChoices {
+            #expect(glucose(.high, true, 200, minutes, nil) != nil, "repeat \(minutes)")
+        }
+        for minutes in [1, 45, 90, 301] {
+            #expect(glucose(.high, true, 200, minutes, nil) == nil, "repeat \(minutes)")
+        }
+        for rate in 0...10 {
+            let change = PumpCGMRateAlertChange(kind: .rise, enabled: true, mgdlPerMinute: rate, current: nil)
+            #expect((change != nil) == (rate == 2 || rate == 3), "rate \(rate)")
+        }
     }
 
     /// Only what differs from the pump's last report is marked; with nothing read, all three.

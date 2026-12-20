@@ -219,8 +219,9 @@ public enum PumpCGMAlertsCopy {
     private static let cgmSwitch = "\"\(NotificationBroker.Category.pumpCgmAlert.label)\""
     public static let footer =
         "The pump raises these alerts from your sensor's readings, and faBolus shows them on this phone as "
-        + "\(cgmSwitch) notifications. Apart from an urgent low from a backup CGM, faBolus has no glucose alert of "
-        + "its own: turn one off here and neither the pump nor this phone alerts you for it. Whether they reach this "
+        + "\(cgmSwitch) notifications. faBolus has no high, low, rate or no-readings alert of its own: turn one off "
+        + "here and neither the pump nor this phone alerts you for it. (A backup CGM's urgent low sounds only while "
+        + "the pump's own sensor readings aren't coming in.) Whether they reach this "
         + "phone is set in Settings > Notifications, where \(cgmSwitch) or \"faBolus alerts\" turned off keeps "
         + "them from it."
     public static let save = "Save"
