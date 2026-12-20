@@ -155,10 +155,49 @@ import Testing
         let results = await rig.run(upTo: 90) {
             async let a = session.setControlIQSettings(first)
             async let b = session.setControlIQSettings(second)
-            return await [a.outcome, b.outcome]
+            return await [a, b]
         }
-        #expect(results?.contains(.accepted) == true && results?.contains(.notSent) == true)
+        #expect(results?.map(\.outcome).contains(.accepted) == true)
+        #expect(results?.contains(.notSent(.busy)) == true)
         #expect(rig.pump.arrivals(of: ChangeControlIQSettingsRequest.self).count == 1)
+    }
+
+    /// No Control-IQ save goes while a profile write is out with its read after: turning on would be checked
+    /// against profiles that write may be changing.
+    @Test func noSaveWhileAProfileWriteIsOut() async {
+        let rig = await heldRig {
+            $0.profiles = [ScriptedProfile(), ScriptedProfile(id: 2, name: "Weekend")]
+            $0.answers[MessageKey(RenameIDPRequest.self)] = .silent
+        }
+        let session = rig.session
+        #expect(await rig.run(upTo: 60) { await session.readProfiles() } == true)
+        let rename = Task { await session.writeProfile(.rename(profileID: 2, slot: 1, name: "Away")) }
+        await rig.run(for: 3)
+        #expect(rig.pump.arrivals(of: RenameIDPRequest.self).count == 1)
+        #expect(await session.setControlIQSettings(change(true, .all)) == .notSent(.busy))
+        #expect(await session.setControlIQSettings(change(false, .enabled)) == .notSent(.busy))
+        await rig.run(for: 90, step: 1)
+        _ = await rig.value(of: rename)
+        #expect(rig.pump.arrivals(of: ChangeControlIQSettingsRequest.self).isEmpty)
+    }
+
+    /// The other way round: no profile write goes while a Control-IQ save is out with its read after.
+    @Test func noProfileWriteWhileASaveIsOut() async {
+        let rig = await heldRig {
+            $0.controlIQEnabled = true
+            $0.profiles = [ScriptedProfile(), ScriptedProfile(id: 2, name: "Weekend")]
+            $0.answers[MessageKey(ChangeControlIQSettingsRequest.self)] = .silent
+        }
+        let session = rig.session
+        #expect(await rig.run(upTo: 60) { await session.readProfiles() } == true)
+        let save = Task { await session.setControlIQSettings(change(true, .weight, weight: 160)) }
+        await rig.run(for: 3)
+        #expect(rig.pump.arrivals(of: ChangeControlIQSettingsRequest.self).count == 1)
+        let rename = await session.writeProfile(.rename(profileID: 2, slot: 1, name: "Away"))
+        #expect(rename.outcome == .notSent && rename.held == .busy)
+        await rig.run(for: 90, step: 1)
+        #expect(await rig.value(of: save)?.outcome == .unconfirmed)
+        #expect(rig.pump.arrivals(of: RenameIDPRequest.self).isEmpty)
     }
 
     /// An empty reply never counts as saved: TandemKit reads it as status 1, refused.

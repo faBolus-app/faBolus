@@ -65,6 +65,8 @@ public enum ControlIQ {
         case profilesNotRead
         /// Turning on needs an active profile with carbs on and every field of every segment set.
         case activeProfileIncomplete
+        /// Another Control-IQ save, or a profile write with its read after, is out.
+        case busy
     }
 
     /// Checks a change before it is sent, as Tandem's Mobi app checks it. `profiles` is every profile on the pump,
@@ -227,6 +229,9 @@ public enum ControlIQSettingsCopy {
         case .activeProfileIncomplete:
             return "Control-IQ can't go on yet: your active profile needs carbs on, and each of its time segments "
                 + "needs its basal rate, carb ratio, correction factor and target. Finish it under Personal profiles."
+        case .busy:
+            return "Another change to the pump's settings is still under way. Nothing was sent: try again once it's "
+                + "done."
         }
     }
 

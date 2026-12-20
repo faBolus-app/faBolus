@@ -16,11 +16,12 @@ extension PumpSession {
     /// rather than what was asked.
     public func setControlIQSettings(_ change: ControlIQSettingsChange) async -> ControlIQSettingsWrite {
         // Turning Control-IQ on or off changes delivery at once, so, as for a temp rate or a profile, nothing goes
-        // while a bolus is under way or being prepared, nor beside another Control-IQ save. Nor beside a profile
-        // write: turning on is checked against the profiles, which that write may be changing.
-        guard managesControlIQSettings, !controlIQSettingsWriteUnderway, !profileWriteUnderway, !bolusUnderway,
-            preparingDose == 0
-        else { return .notSent() }
+        // while a bolus is under way or being prepared.
+        guard managesControlIQSettings, !bolusUnderway, preparingDose == 0 else { return .notSent() }
+        // Nor beside another Control-IQ save, nor beside a profile write and the slot read after it: turning on is
+        // checked against the profiles, which that write may be changing. A profile write waits for this the same
+        // way (`profileWriteHold`).
+        if controlIQSettingsWriteUnderway || profileWriteUnderway { return .notSent(.busy) }
         controlIQSettingsWriteUnderway = true
         defer { controlIQSettingsWriteUnderway = false }
         var profiles: [PersonalProfile]?

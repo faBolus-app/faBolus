@@ -1264,9 +1264,9 @@ more.
   changes delivery at once. It is checked again after the clock read and when its turn comes. The other way
   round, no bolus starts and no temp rate is sent while a profile write is out, and a dose's inputs are read
   only once a queued write has ended, so no dose is composed from the profile of before a write and delivered
-  under the one after. Nor does one go while a pump limits save is out (section 80), whose basal limit was
-  checked against the profiles of before it. Tandem's app has no such checks on record; the pump may refuse such
-  a write itself.
+  under the one after. Nor does one go while a pump limits save (section 80) or a Control-IQ save (section 81) is
+  out, whose basal limit or turn-on was checked against the profiles of before it. Tandem's app has no such checks
+  on record; the pump may refuse such a write itself.
 - **Checked against a fresh read:** a write goes only against a whole read of every slot on this connection since
   the last profile write and notice (read first when there is none), with the profile it names in the slot it
   names. Tandem's app writes against the list its screens last read. When the read after a write the pump took
@@ -1457,8 +1457,10 @@ more.
   converted at 2.2046 lb/kg to one decimal, and never sent. A weight the pump reports with unit byte 2 is taken as
   kilograms and shown in pounds (Tandem's app reads every weight as pounds); no Mobi is on record reporting one.
 - **Stricter than Tandem's app:** nothing is sent while a bolus is followed or a dose is being prepared, beside
-  another Control-IQ save, or beside a profile write (turning on is checked against the profiles). Tandem's app
-  has no such check.
+  another Control-IQ save, or while a profile write or the slot read after it is out (turning on is checked
+  against the profiles); such a save is answered as busy, and the user is told nothing was sent. The other way
+  round, no profile write goes while a Control-IQ save is out. Tandem's app has no such check: it queues every
+  write in turn.
 - **After the write:** ControlIQInfo is read at once and waited for, as Tandem's app reads it, and the screen and
   its words show that read. The scripted pump ends Sleep or Exercise when Control-IQ goes off; what a real Mobi
   reports for the activity then isn't on record. faBolus asks before turning off a Control-IQ the pump reports

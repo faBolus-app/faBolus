@@ -124,5 +124,7 @@ import Testing
         #expect(ControlIQSettingsCopy.saved(pump) == "Saved. The pump reports Control-IQ off.")
         #expect(ControlIQSettingsCopy.saved(nil) == ControlIQSettingsCopy.savedNotRead)
         #expect(ControlIQSettingsCopy.refusal(.unchanged) == nil)
+        // A save held back for another change says that nothing went.
+        #expect(ControlIQSettingsCopy.refusal(.busy)?.contains("Nothing was sent") == true)
     }
 }
