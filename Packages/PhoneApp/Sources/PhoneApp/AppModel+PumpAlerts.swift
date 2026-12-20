@@ -36,18 +36,20 @@ extension AppModel {
     public func savePumpAlarms(lowInsulinUnits: Int, autoOffEnabled: Bool, autoOffHours: Int) async
         -> PumpAlertsResult
     {
+        guard mayEditPumpAlerts else { return Self.alertsNotSent(PumpAlertsCopy.notSent) }
         guard
             let change = PumpAlarmsChange(
-                lowInsulinUnits: lowInsulinUnits, autoOffEnabled: autoOffEnabled, autoOffHours: autoOffHours),
-            mayEditPumpAlerts
-        else { return PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.alarmsNotSaved) }
+                lowInsulinUnits: lowInsulinUnits, autoOffEnabled: autoOffEnabled, autoOffHours: autoOffHours)
+        else { return Self.alertsNotSent(PumpAlertsCopy.notSentOutOfRange) }
         let save = await session.savePumpAlarms(change)
         switch (save.lowInsulin, save.autoOff) {
         case (.accepted, .accepted): return PumpAlertsResult(succeeded: true, message: PumpAlertsCopy.alarmsSaved)
         case (.unconfirmed, _), (.accepted, .unconfirmed):
             return PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.unconfirmed)
-        case (.accepted, _): return PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.autoOffNotSaved)
-        default: return PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.alarmsNotSaved)
+        case (.accepted, .notSent): return Self.alertsNotSent(PumpAlertsCopy.autoOffNotSent)
+        case (.accepted, .refused): return PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.autoOffNotSaved)
+        case (.notSent, _): return Self.alertsNotSent(PumpAlertsCopy.notSentHeld)
+        case (.refused, _): return PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.alarmsNotSaved)
         }
     }
 
@@ -55,11 +57,16 @@ extension AppModel {
     public func saveGlucoseReminder(
         _ kind: PumpGlucoseReminderKind, enabled: Bool, thresholdMgdl: Int?, minutes: Int
     ) async -> PumpAlertsResult {
+        guard mayEditPumpAlerts else { return Self.alertsNotSent(PumpAlertsCopy.notSent) }
+        // Checked with nothing to compare against first: that is nil only for a value the pump doesn't take.
+        guard
+            PumpGlucoseReminderChange(
+                kind: kind, enabled: enabled, thresholdMgdl: thresholdMgdl, minutes: minutes, current: nil) != nil
+        else { return Self.alertsNotSent(PumpAlertsCopy.notSentOutOfRange) }
         guard
             let change = PumpGlucoseReminderChange(
-                kind: kind, enabled: enabled, thresholdMgdl: thresholdMgdl, minutes: minutes, current: pumpReminders),
-            mayEditPumpAlerts
-        else { return Self.reminderResult(.notSent) }
+                kind: kind, enabled: enabled, thresholdMgdl: thresholdMgdl, minutes: minutes, current: pumpReminders)
+        else { return Self.alertsNotSent(PumpAlertsCopy.notSentUnchanged) }
         return Self.reminderResult(await session.saveGlucoseReminder(change))
     }
 
@@ -67,20 +74,27 @@ extension AppModel {
     public func saveMealReminder(index: Int, enabled: Bool, startMinute: Int, minutes: Int, days: Int) async
         -> PumpAlertsResult
     {
+        guard mayEditPumpAlerts else { return Self.alertsNotSent(PumpAlertsCopy.notSent) }
+        if enabled, days == 0 { return Self.alertsNotSent(PumpAlertsCopy.mealNeedsDay) }
+        guard
+            PumpMealReminderChange(
+                index: index, enabled: enabled, startMinute: startMinute, minutes: minutes, days: days, current: nil)
+                != nil
+        else { return Self.alertsNotSent(PumpAlertsCopy.notSentOutOfRange) }
         guard
             let change = PumpMealReminderChange(
                 index: index, enabled: enabled, startMinute: startMinute, minutes: minutes, days: days,
-                current: pumpReminders),
-            mayEditPumpAlerts
-        else { return Self.reminderResult(.notSent) }
+                current: pumpReminders)
+        else { return Self.alertsNotSent(PumpAlertsCopy.notSentUnchanged) }
         return Self.reminderResult(await session.saveMealReminder(change))
     }
 
     /// Saves the site change reminder, from its screen or at the end of a cartridge load.
     public func saveSiteReminder(enabled: Bool, days: Int, minuteOfDay: Int) async -> PumpAlertsResult {
-        guard let change = PumpSiteReminderChange(enabled: enabled, days: days, minuteOfDay: minuteOfDay),
-            mayEditPumpAlerts
-        else { return Self.reminderResult(.notSent) }
+        guard mayEditPumpAlerts else { return Self.alertsNotSent(PumpAlertsCopy.notSent) }
+        guard let change = PumpSiteReminderChange(enabled: enabled, days: days, minuteOfDay: minuteOfDay) else {
+            return Self.alertsNotSent(PumpAlertsCopy.notSentOutOfRange)
+        }
         return Self.reminderResult(await session.saveSiteReminder(change))
     }
 
@@ -107,7 +121,12 @@ extension AppModel {
         switch outcome {
         case .accepted: return PumpAlertsResult(succeeded: true, message: PumpAlertsCopy.reminderSaved)
         case .unconfirmed: return PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.unconfirmed)
-        case .refused, .notSent: return PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.reminderNotSaved)
+        case .refused: return PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.reminderNotSaved)
+        case .notSent: return alertsNotSent(PumpAlertsCopy.notSentHeld)
         }
+    }
+
+    private static func alertsNotSent(_ why: String) -> PumpAlertsResult {
+        PumpAlertsResult(succeeded: false, message: why)
     }
 }

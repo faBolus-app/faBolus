@@ -62,8 +62,38 @@ import faBolusCore
         await phone.driving(model) {
             result = await model.savePumpAlarms(lowInsulinUnits: 14, autoOffEnabled: true, autoOffHours: 10)
         }
-        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.alarmsNotSaved))
+        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentOutOfRange))
         #expect(phone.mock.pump.arrivals(of: SetLowInsulinAlertRequest.self).isEmpty)
+    }
+
+    /// A save faBolus holds back itself is never worded as the pump saying no: a second save of the pair while
+    /// one is out says why nothing went.
+    @Test func aSaveNotSentIsSaidApartFromARefusal() async {
+        let (phone, model) = await connected(.mobi())
+        var results: [PumpAlertsResult] = []
+        await phone.driving(model) {
+            async let first = model.savePumpAlarms(lowInsulinUnits: 25, autoOffEnabled: true, autoOffHours: 10)
+            async let second = model.savePumpAlarms(lowInsulinUnits: 30, autoOffEnabled: true, autoOffHours: 10)
+            results = await [first, second]
+        }
+        #expect(results.map(\.message).contains(PumpAlertsCopy.notSentHeld))
+        #expect(!results.map(\.message).contains(PumpAlertsCopy.alarmsNotSaved))
+        #expect(phone.mock.pump.arrivals(of: SetLowInsulinAlertRequest.self).count == 1)
+    }
+
+    /// A reminder that already matches what the pump has sends nothing, and says so.
+    @Test func anUnchangedReminderSendsNothing() async {
+        let (phone, model) = await connected(.mobi()) {
+            $0.reminders[0] = (enabled: true, frequency: 15, start: 0, end: 0, days: 0)
+        }
+        await phone.driving(model) { await model.refreshPumpAlerts() }
+        _ = await phone.until(model) { model.pumpReminders != nil }
+        var result = PumpAlertsResult(succeeded: true, message: "")
+        await phone.driving(model) {
+            result = await model.saveGlucoseReminder(.low, enabled: true, thresholdMgdl: 80, minutes: 15)
+        }
+        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentUnchanged))
+        #expect(phone.mock.pump.arrivals(of: SetBgReminderRequest.self).isEmpty)
     }
 
     @Test func aMealReminderIsSavedAndReadBack() async {
@@ -96,6 +126,14 @@ import faBolusCore
         var result = PumpAlertsResult(succeeded: true, message: "")
         await phone.driving(model) { result = await model.saveSiteReminder(enabled: true, days: 2, minuteOfDay: 600) }
         #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.reminderNotSaved))
+    }
+
+    @Test func readOnlySaysNothingWasSent() async {
+        let (phone, model) = await connected(.mobi())
+        model.settings.phoneReadOnly = true
+        var result = PumpAlertsResult(succeeded: true, message: "")
+        await phone.driving(model) { result = await model.saveSiteReminder(enabled: true, days: 2, minuteOfDay: 600) }
+        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSent))
     }
 
     @Test func readOnlyStopsThem() async {
