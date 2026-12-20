@@ -20,7 +20,7 @@ extension PumpSession {
     /// screen shows what the pump is doing rather than what was asked.
     public func setTempBasal(percent: Int, minutes: Int) async -> TempBasalStart {
         guard mayWriteTempBasal, TempBasal.canStart(percent: percent, minutes: minutes),
-            let request = try? SetTempRateRequest(minutes: minutes, percent: percent)
+            let request = built(try? SetTempRateRequest(minutes: minutes, percent: percent), "SetTempRateRequest")
         else { return TempBasalStart(outcome: .notSent) }
         tempRateWriteUnderway = true
         defer { tempRateWriteUnderway = false }
