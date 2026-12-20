@@ -232,7 +232,8 @@ struct LAView {
         HStack(spacing: 6) {
             ageText.font(.caption2).foregroundStyle(stale ? .orange : .secondary)
             if let runningActivity {
-                ControlIQAutomationMark(activity: runningActivity, automated: activityAutomated).font(.caption2)
+                ControlIQAutomationMark(activity: runningActivity, automated: activityAutomated, speaksPlain: true)
+                    .font(.caption2)
             }
         }
     }

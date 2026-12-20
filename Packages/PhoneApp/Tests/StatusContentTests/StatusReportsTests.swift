@@ -292,9 +292,11 @@ import faBolusCore
         #expect(snapshot.controlIQActivityIfFresh(asOf: Self.now) == nil)
         snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .exercise), age: 3600)
         #expect(snapshot.controlIQActivityIfFresh(asOf: Self.now) == nil)
+        // One faBolus started gets the wand as well, while its report is current.
         snapshot.controlIQAutomated = .sleep
         snapshot.controlIQ = Self.observed(ControlIQStatus(isEnabled: true, activity: .sleep), age: 60)
         #expect(snapshot.controlIQActivityIfFresh(asOf: Self.now) == .sleep)
+        #expect(snapshot.controlIQAutomatedIfFresh(asOf: Self.now) == .sleep)
     }
 
     // MARK: Last bolus

@@ -12,7 +12,8 @@ experimental and demonstration use.
 
 - Shortcuts actions that start and stop Exercise and Sleep on a Mobi, with a guide to a workout automation, and a mark
   on a Mobi's dashboard card and in the Live Activity (a t:slim's too) for a running Exercise or Sleep, whoever started
-  it, with a wand, which VoiceOver reads, for one a Focus or a Shortcut started (built against the simulated Mobi).
+  it, with a wand for one a Focus or a Shortcut started. VoiceOver reads the wand's mark everywhere, and the plain
+  one in the Live Activity, which may not show the Control-IQ value (built against the simulated Mobi).
 - Exercise and Sleep can follow an iPhone Focus on a Mobi: the Focus's faBolus filter starts the activity, and its end
   stops what faBolus started. Off until turned on in faBolus ("Focus and Shortcuts"); every step goes in the logbook,
   and a failure is a notice too, a stop still waiting for the pump 15 minutes after the Focus ended among them, posted
