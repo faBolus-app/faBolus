@@ -95,7 +95,9 @@ struct ProfileSegmentView: View {
             Section {
                 Button(ProfilesCopy.save) { save() }
                     .disabled(working || unsure || gone || model.pump.link != .connected)
-                if let profile, let current, PersonalProfiles.segmentDeletion(index: current.index, in: profile) != nil {
+                if let profile, let current,
+                    PersonalProfiles.segmentDeletion(index: current.index, in: profile) != nil
+                {
                     Button(ProfilesCopy.deleteSegment, role: .destructive) { confirmingDelete = true }
                         .disabled(working || unsure || model.pump.link != .connected)
                 }
