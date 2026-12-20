@@ -106,7 +106,8 @@ struct DeliveryLimitsView: View {
         guard basal.ok else { return nil }
         return DeliveryLimitsChange(
             maxBolusUnits: maxBolus, basalLimitMilliunits: basal.milliunits,
-            pumpMaxBolusMilliunits: model.maxBolusLimitMilliunits, pumpBasalLimitMilliunits: model.basalLimitMilliunits)
+            pumpMaxBolusMilliunits: model.maxBolusLimitMilliunits,
+            pumpBasalLimitMilliunits: model.basalLimitMilliunits)
     }
 
     /// The pump's max bolus, when it is a whole number of units the picker offers; otherwise none is picked, and
