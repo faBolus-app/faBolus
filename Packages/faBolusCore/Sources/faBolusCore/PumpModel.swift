@@ -229,11 +229,6 @@ public struct PumpCapabilities: Sendable, Hashable {
     /// setting, so screens follow this rather than assuming the pump shows things itself.
     public var hasOwnScreen: Bool { controls == .ownScreen }
 
-    /// The pump reports its CGM's state (sensor errors, check BG) with its reading, which a correction from
-    /// its reading needs. It comes from the home-screen mirror, which a pump whose plan doesn't read it
-    /// never sends, so such a pump's reading never corrects a dose by itself.
-    public var reportsCGMState: Bool { readPlan.readsHomeScreenMirror }
-
     public init(
         canConnect: Bool, canDeliverBolus: Bool, bolusMinimumUnits: Double, bolusStepUnits: Double,
         bolusMaximumUnits: Double?, supportsExtendedBolus: Bool, lastBolusForm: LastBolusForm?,

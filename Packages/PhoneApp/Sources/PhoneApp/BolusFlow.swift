@@ -780,8 +780,6 @@ public final class BolusFlow {
         case .checkBG: return "The CGM says to check your BG: its reading may not be accurate."
         case .autoFillOff: return "The pump doesn't allow its CGM reading in the bolus calculator right now."
         case .cgmStateNotRead: return "The pump's CGM state couldn't be read for this dose."
-        case .cgmStateNotReported:
-            return "This pump doesn't report its CGM's state, so faBolus doesn't correct from its reading."
         case .sensorState(let state): return "The pump shows \(cgmStateName(state)) instead of a CGM reading."
         }
     }
@@ -797,7 +795,6 @@ public final class BolusFlow {
         case .autoFillOff: return "Pump won't use its CGM in the calculator: \(only)"
         case .sensorState(let state): return "Pump shows \(cgmStateName(state)): \(only)"
         case .cgmStateNotRead: return nil
-        case .cgmStateNotReported: return "Pump doesn't report its CGM's state: \(only). Type a BG to correct."
         }
     }
 

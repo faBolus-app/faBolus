@@ -108,17 +108,27 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
         ComposerPump.$under.withValue(pump) {
             var p = connected
             p.glucose = observed(PumpGlucose(mgdl: 142, trend: .rising), age: 80)
-            // A Mobi reports no CGM state, so its own reading is always cautioned, whatever was kept: carbs only,
-            // with the remote saying why.
+            // A Mobi sends no home-screen mirror: its reading is checked from the calculator snapshot instead,
+            // so a mirror state kept from anywhere decides nothing, and with no snapshot it isn't checked yet.
             let mobi = pump == .mobi
             p.cgmDisplay = observed(PumpCGMDisplay(state: .noError, checkBG: true), age: 5)
-            #expect(compose(p).glucose?.value.caution == (mobi ? .notReported : .checkBG))
+            #expect(compose(p).glucose?.value.caution == (mobi ? .notRead : .checkBG))
             p.cgmDisplay = observed(PumpCGMDisplay(state: .warmingUp, checkBG: false), age: 5)
-            #expect(compose(p).glucose?.value.caution == (mobi ? .notReported : .sensor))
+            #expect(compose(p).glucose?.value.caution == (mobi ? .notRead : .sensor))
             p.cgmDisplay = nil
-            #expect(compose(p).glucose?.value.caution == (mobi ? .notReported : .notRead))
+            #expect(compose(p).glucose?.value.caution == .notRead)
             p.cgmDisplay = observed(PumpCGMDisplay(state: .noError, checkBG: false), age: 5)
-            #expect(compose(p).glucose?.value.caution == (mobi ? .notReported : nil))
+            #expect(compose(p).glucose?.value.caution == (mobi ? .notRead : nil))
+            guard mobi else { return }
+            // The snapshot with the pump's auto-fill flag on clears it; with the flag off, carbs only.
+            p.bolusCalculator = observed(
+                BolusCalculatorSettings(
+                    carbRatio: 10, correctionFactor: 40, targetMgdl: 110, maxBolusUnits: 25,
+                    glucoseAutoFillAllowed: true),
+                age: 5)
+            #expect(compose(p).glucose?.value.caution == nil)
+            p.bolusCalculator?.value.glucoseAutoFillAllowed = false
+            #expect(compose(p).glucose?.value.caution == .autoFillOff)
         }
     }
 

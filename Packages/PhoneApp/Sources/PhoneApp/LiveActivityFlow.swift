@@ -961,7 +961,7 @@ final class LiveActivityFlow {
         case .outOfRange(.high): return "CGM above range: check BG"
         case .checkBG: return "Check BG: \(noCorrection)"
         case .sensorState: return "CGM not ready: \(noCorrection)"
-        case .autoFillOff, .cgmStateNotRead, .cgmStateNotReported: return "CGM unusable: \(noCorrection)"
+        case .autoFillOff, .cgmStateNotRead: return "CGM unusable: \(noCorrection)"
         }
     }
 

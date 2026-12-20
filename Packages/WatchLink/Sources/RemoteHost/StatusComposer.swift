@@ -66,8 +66,6 @@ public enum StatusComposer {
         case .checkBG: return .checkBG
         case .autoFillOff: return .autoFillOff
         case .cgmStateNotRead: return .notRead
-        // A pump that never reports its CGM's state: carbs only, every time, and the remote says why.
-        case .cgmStateNotReported: return .notReported
         }
     }
 
