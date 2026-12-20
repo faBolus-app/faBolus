@@ -8,18 +8,22 @@ public enum CGMCalibration {
     /// this entry aren't on record; the sensor's own range still applies, and the pump says no past it.
     public static func isValid(mgdl: Int) -> Bool { CalculatorGlucose.isValid(mgdl: mgdl) }
 
-    /// Calibrate is offered as Tandem's Mobi app enables it: the pump connected, a session running (active, or a
-    /// start pending, as that app counts it), and the sensor out of warm-up. A session state faBolus doesn't know
+    /// Calibrate is offered as Tandem's Mobi app enables it: the pump connected, a session running, and the sensor
+    /// out of warm-up. Running is the pump's `cgmSessionRunning`, as every Dexcom offer takes it: active, or a
+    /// start pending, as that app counts it on its Dexcom screen. A state faBolus doesn't know, or hasn't read,
     /// offers nothing.
     ///
     /// - Parameters:
-    ///   - session: the CGM session as last read, and when it was read.
+    ///   - sessionRunning: whether the pump reports a session running (`PumpState.cgmSessionRunning`); nil when
+    ///     not known.
+    ///   - session: the CGM session as last read, and when it was read, for its warm-up.
     ///   - sensorStarted: when the pump says the sensor started, if it said.
     ///   - lastReading: when the pump's latest CGM reading was measured, if it has one.
     public static func isOffered(
-        connected: Bool, session: Observed<PumpCGMSession>?, sensorStarted: Date?, lastReading: Date?, now: Date
+        connected: Bool, sessionRunning: Bool?, session: Observed<PumpCGMSession>?, sensorStarted: Date?,
+        lastReading: Date?, now: Date
     ) -> Bool {
-        guard connected, let session, session.value.state?.isRunning == true else { return false }
+        guard connected, sessionRunning == true else { return false }
         return outOfWarmUp(session: session, sensorStarted: sensorStarted, lastReading: lastReading, now: now)
     }
 
@@ -28,9 +32,9 @@ public enum CGMCalibration {
     /// since it started: a Dexcom gives none while it warms up. Anything else counts as still warming up, which
     /// offers no calibration.
     public static func outOfWarmUp(
-        session: Observed<PumpCGMSession>, sensorStarted: Date?, lastReading: Date?, now: Date
+        session: Observed<PumpCGMSession>?, sensorStarted: Date?, lastReading: Date?, now: Date
     ) -> Bool {
-        if let left = session.value.warmUpSecondsRemaining {
+        if let session, let left = session.value.warmUpSecondsRemaining {
             return left <= 0 || now >= session.agedFrom.addingTimeInterval(TimeInterval(left))
         }
         guard let sensorStarted, let lastReading else { return false }

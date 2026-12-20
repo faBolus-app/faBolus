@@ -38,14 +38,12 @@ public enum CGMInfoCopy {
         }
     }
 
-    public static func sessionState(_ state: PumpCGMSession.State) -> String {
-        switch state {
-        case .stopped: return "Stopped"
-        case .startPending: return "Starting"
-        case .active: return "Running"
-        case .stopPending: return "Stopping"
-        case .unknown(let id): return "State \(id)"
-        }
+    /// The session as the pump reports it: running as `PumpState.cgmSessionRunning` counts it (active, or its
+    /// start pending), told apart by whether it is active. A stop pending counts as stopped, as Tandem's Mobi app
+    /// counts it.
+    public static func sessionState(running: Bool, active: Bool?) -> String {
+        guard running else { return "Stopped" }
+        return active == false ? "Starting" : "Running"
     }
 
     /// The warm-up's time left, rounded up to the minute: "25 min left".

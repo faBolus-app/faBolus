@@ -1659,11 +1659,12 @@ more.
 - **The read after:** Tandem's app's read after a calibration isn't traced. faBolus reads the CGM status again and
   names its last calibration time. Whether the pump moves that time when it takes the entry, or only once the
   sensor takes it, isn't known, so a calibration counts as taken from its status alone and the time is only shown.
-- **When it is offered:** Tandem's states: connected, a session active or a start pending, out of warm-up. CGM
-  status C carries the warm-up's time left, counted down from its read. Status B carries none. There faBolus counts
-  the sensor as warmed up only once the pump has a CGM reading measured after the sensor started, so a pending
-  start, which has no reading, offers nothing from status B. That is stricter than Tandem's app, whose warm-up
-  source on such a pump isn't traced. A session state faBolus doesn't know offers nothing.
+- **When it is offered:** Tandem's states: connected, a session running, out of warm-up. Running is the one
+  decoded flag every Dexcom offer takes (`cgmSessionRunning`): active or a start pending, with a stop pending as
+  stopped. A state faBolus doesn't know, or a read too old, offers nothing. CGM status C carries the warm-up's time
+  left, counted down from its read. Status B carries none. There faBolus counts the sensor as warmed up only once
+  the pump has a CGM reading measured after the sensor started, so a pending start, which has no reading, offers
+  nothing from status B. That is stricter than Tandem's app, whose warm-up source on such a pump isn't traced.
 - **The range:** 20 to 600 mg/dL, the range a typed BG takes. Tandem's limits for this entry aren't traced. The
   sensor's own range still applies, and the pump says no past it.
 - **What follows:** Tandem's rules, as traced: under 70 mg/dL a low notice, unless the CGM is asking for its
@@ -1690,8 +1691,8 @@ more.
   `AppModel+CGMInfo.swift`; `PumpCGMToolsSection.swift`, under the pump's CGM in Settings.
 - **Risk:** a calibration shifts every later reading Control-IQ and the bolus calculator dose from. It goes only from
   the phone, through the read-only switch, never while a bolus is followed or a dose is being prepared, nor beside
-  another. A wrong source byte could leave the entry recorded as a plain BG, which calibrates nothing; the pump's
-  status and the sensor's readings would show it.
+  another Dexcom write. A wrong source byte could leave the entry recorded as a plain BG, which calibrates nothing;
+  the pump's status and the sensor's readings would show it.
 - **Verify:** Mobi bench (saline) with a G7 and a G6 session: a capture of Tandem's app calibrating (the source,
   type and bolus bytes); faBolus's calibration's reply and the CGM status's last calibration after it; a
   calibration during warm-up and with no session (expect a refusal); the history records written for each.

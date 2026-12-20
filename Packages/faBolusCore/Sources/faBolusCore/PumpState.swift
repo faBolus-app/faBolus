@@ -176,31 +176,6 @@ public struct PumpCGMSession: Sendable, Hashable, Codable {
         }
     }
 
-    /// The session's state (byte 0, pumpX2's ids).
-    public enum State: Sendable, Hashable, Codable {
-        case stopped, startPending, active, stopPending
-        case unknown(Int)
-        public init(id: Int) {
-            switch id {
-            case 0: self = .stopped
-            case 1: self = .startPending
-            case 2: self = .active
-            case 3: self = .stopPending
-            default: self = .unknown(id)
-            }
-        }
-
-        /// Running as Tandem's Mobi app counts it on its CGM screens: a session active or starting. A stop pending
-        /// counts as stopped there; a state faBolus doesn't know is neither, so nothing is offered from it.
-        public var isRunning: Bool? {
-            switch self {
-            case .startPending, .active: return true
-            case .stopped, .stopPending: return false
-            case .unknown: return nil
-            }
-        }
-    }
-
     public var sensor: Sensor
     /// The session's time left when read (bytes 14-17), seconds.
     public var secondsRemaining: Int
@@ -209,22 +184,19 @@ public struct PumpCGMSession: Sendable, Hashable, Codable {
     /// A G7's 12-hour grace period is running (byte 19).
     public var gracePeriod: Bool
     public var transmitterBattery: TransmitterBattery?
-    /// The session's state, or nil from a session saved before it was kept.
-    public var state: State?
     /// The sensor's warm-up time left when read, seconds: CGM status C's bytes 22-23. Nil from status B, which
     /// doesn't carry it.
     public var warmUpSecondsRemaining: Int?
 
     public init(
         sensor: Sensor, secondsRemaining: Int, durationSeconds: Int, gracePeriod: Bool,
-        transmitterBattery: TransmitterBattery?, state: State? = nil, warmUpSecondsRemaining: Int? = nil
+        transmitterBattery: TransmitterBattery?, warmUpSecondsRemaining: Int? = nil
     ) {
         self.sensor = sensor
         self.secondsRemaining = secondsRemaining
         self.durationSeconds = durationSeconds
         self.gracePeriod = gracePeriod
         self.transmitterBattery = transmitterBattery
-        self.state = state
         self.warmUpSecondsRemaining = warmUpSecondsRemaining
     }
 

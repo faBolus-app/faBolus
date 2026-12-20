@@ -19,12 +19,12 @@ public struct CGMCalibrationResult: Sendable, Hashable {
 
 extension AppModel {
     /// The pump's CGM may be calibrated from the phone, as Tandem's Mobi app enables Calibrate CGM: a pump whose
-    /// sensor is managed from the phone, connected, a session running (a pending start counts) and out of warm-up.
-    /// Never a t:slim, whose sensor is calibrated on the pump.
+    /// sensor is managed from the phone, connected, a session running in a recent read (`pumpCGMSession`, where a
+    /// pending start counts, as for Stop) and out of warm-up. Never a t:slim, whose sensor is calibrated on the pump.
     public var canCalibrateCGM: Bool {
         managesPumpCGM
             && CGMCalibration.isOffered(
-                connected: pump.link == .connected, session: pump.cgmSession,
+                connected: pump.link == .connected, sessionRunning: pumpCGMSession, session: pump.cgmSession,
                 sensorStarted: pump.cgmSessionTimes?.value.sensorStarted, lastReading: pump.glucose?.measuredAt,
                 now: now)
     }

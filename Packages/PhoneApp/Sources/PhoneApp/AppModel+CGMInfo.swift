@@ -17,9 +17,12 @@ extension AppModel {
             if let value { rows.append(CGMInfoRow(label: label, value: value)) }
         }
         add(CGMInfoCopy.sensor, session.map { CGMInfoCopy.sensorName($0.value.sensor) })
-        add(CGMInfoCopy.session, session?.value.state.map(CGMInfoCopy.sessionState))
+        let running = pump.cgmSessionRunning?.value
+        add(
+            CGMInfoCopy.session,
+            running.map { CGMInfoCopy.sessionState(running: $0, active: pump.cgmSessionActive?.value) })
         // Status C's warm-up, counted down from when it was read, while the session runs.
-        if let session, session.value.state?.isRunning == true, let left = session.value.warmUpSecondsRemaining {
+        if let session, running == true, let left = session.value.warmUpSecondsRemaining {
             let remaining = session.agedFrom.addingTimeInterval(TimeInterval(left)).timeIntervalSince(now)
             add(CGMInfoCopy.warmUp, remaining > 0 ? CGMInfoCopy.warmUpLeft(seconds: remaining) : nil)
         }

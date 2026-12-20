@@ -7,61 +7,58 @@ import Testing
 @Suite struct CGMCalibrationTests {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    func session(_ state: PumpCGMSession.State?, warmUp: Int? = nil, readAgo: TimeInterval = 60)
-        -> Observed<PumpCGMSession>
-    {
+    func session(warmUp: Int? = nil, readAgo: TimeInterval = 60) -> Observed<PumpCGMSession> {
         let read = now.addingTimeInterval(-readAgo)
         return Observed(
             PumpCGMSession(
                 sensor: .g7, secondsRemaining: 0, durationSeconds: 0, gracePeriod: false, transmitterBattery: nil,
-                state: state, warmUpSecondsRemaining: warmUp),
+                warmUpSecondsRemaining: warmUp),
             measuredAt: read, receivedAt: read)
     }
 
     let started = Date(timeIntervalSince1970: 1_800_000_000 - 86_400)
     var reading: Date { now.addingTimeInterval(-300) }
 
-    func offered(_ session: Observed<PumpCGMSession>?, connected: Bool = true) -> Bool {
+    func offered(_ running: Bool?, connected: Bool = true, session: Observed<PumpCGMSession>? = nil) -> Bool {
         CGMCalibration.isOffered(
-            connected: connected, session: session, sensorStarted: started, lastReading: reading, now: now)
+            connected: connected, sessionRunning: running, session: session ?? self.session(), sensorStarted: started,
+            lastReading: reading, now: now)
     }
 
-    func warmedUp(_ session: Observed<PumpCGMSession>, started: Date?, reading: Date?) -> Bool {
+    func warmedUp(_ session: Observed<PumpCGMSession>?, started: Date?, reading: Date?) -> Bool {
         CGMCalibration.outOfWarmUp(session: session, sensorStarted: started, lastReading: reading, now: now)
     }
 
-    /// Active or a pending start, connected, out of warm-up: offered. Stopped, a stop pending, a state not known or
-    /// not read, or not connected: not.
+    /// A session running as the pump's `cgmSessionRunning` counts it (active or a pending start), connected, out of
+    /// warm-up: offered. Not running (stopped or a stop pending), not known, or not connected: not.
     @Test func itIsOfferedInTandemsStates() {
-        for state in [PumpCGMSession.State.active, .startPending] {
-            #expect(offered(session(state)), "\(state)")
-            #expect(!offered(session(state), connected: false), "\(state)")
-        }
-        for state in [PumpCGMSession.State.stopped, .stopPending, .unknown(7)] {
-            #expect(!offered(session(state)), "\(state)")
-        }
-        #expect(!offered(session(nil)))
+        #expect(offered(true))
+        #expect(!offered(true, connected: false))
+        #expect(!offered(false))
         #expect(!offered(nil))
+        #expect(!offered(true, session: session(warmUp: 600)))
+    }
+
+    /// The details name a running session by whether it is active yet; a stop pending reads as stopped.
+    @Test func theSessionIsWordedFromRunningAndActive() {
+        #expect(CGMInfoCopy.sessionState(running: true, active: true) == "Running")
+        #expect(CGMInfoCopy.sessionState(running: true, active: false) == "Starting")
+        #expect(CGMInfoCopy.sessionState(running: true, active: nil) == "Running")
+        #expect(CGMInfoCopy.sessionState(running: false, active: false) == "Stopped")
     }
 
     /// Status C's warm-up counts down from its read; with status B a reading since the sensor started ends it, and
-    /// none, or no start time, keeps it.
+    /// none, or no start time, or no session read, keeps it.
     @Test func theWarmUpDecides() {
-        #expect(!warmedUp(session(.active, warmUp: 600), started: started, reading: reading))
-        #expect(warmedUp(session(.active, warmUp: 600, readAgo: 601), started: nil, reading: nil))
-        #expect(warmedUp(session(.active, warmUp: 0), started: nil, reading: nil))
-        #expect(warmedUp(session(.active), started: started, reading: reading))
-        #expect(!warmedUp(session(.active), started: reading, reading: started))
-        #expect(!warmedUp(session(.active), started: nil, reading: reading))
-        #expect(!warmedUp(session(.active), started: started, reading: nil))
-    }
-
-    @Test func aPendingStartIsRunningAndAStopPendingIsnt() {
-        #expect(PumpCGMSession.State(id: 1).isRunning == true)
-        #expect(PumpCGMSession.State(id: 2).isRunning == true)
-        #expect(PumpCGMSession.State(id: 0).isRunning == false)
-        #expect(PumpCGMSession.State(id: 3).isRunning == false)
-        #expect(PumpCGMSession.State(id: 4).isRunning == nil)
+        #expect(!warmedUp(session(warmUp: 600), started: started, reading: reading))
+        #expect(warmedUp(session(warmUp: 600, readAgo: 601), started: nil, reading: nil))
+        #expect(warmedUp(session(warmUp: 0), started: nil, reading: nil))
+        #expect(warmedUp(session(), started: started, reading: reading))
+        #expect(!warmedUp(session(), started: reading, reading: started))
+        #expect(!warmedUp(session(), started: nil, reading: reading))
+        #expect(!warmedUp(session(), started: started, reading: nil))
+        #expect(warmedUp(nil, started: started, reading: reading))
+        #expect(!warmedUp(nil, started: started, reading: nil))
     }
 
     /// Every input known and favourable: 200 mg/dL, target 110, factor 30, 1 U on board, a 2 U correction.

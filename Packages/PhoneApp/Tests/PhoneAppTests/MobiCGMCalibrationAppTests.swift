@@ -105,6 +105,23 @@ import faBolusCore
         #expect(phone.mock.pump.bgEntries.isEmpty)
     }
 
+    /// A pending start counts as running, as for Stop: offered once out of warm-up (status C here), and worded as
+    /// starting in the details. A stop pending counts as stopped: not offered.
+    @Test func aPendingStartIsOfferedAndAStopPendingIsnt() async {
+        let (phone, model) = await connected(.mobi()) {
+            $0.cgmSessionState = 1
+            $0.dynamicCGMWarmUp = true
+            $0.cgmWarmUpSecondsLeft = 0
+        }
+        #expect(model.pumpCGMSession == true)
+        #expect(model.canCalibrateCGM)
+        #expect(model.cgmInfoRows.contains(CGMInfoRow(label: CGMInfoCopy.session, value: "Starting")))
+        #expect(await calibrate(phone, model, 140)?.succeeded == true)
+        let (_, stopping) = await connected(.mobi()) { $0.cgmSessionState = 3 }
+        #expect(stopping.pumpCGMSession == false)
+        #expect(!stopping.canCalibrateCGM)
+    }
+
     @Test func aBGOutsideTheRangeIsRefusedFirst() async {
         let (phone, model) = await connected(.mobi())
         #expect(await calibrate(phone, model, 601)?.message == CGMCalibrationCopy.invalid(unit: .mgdl))

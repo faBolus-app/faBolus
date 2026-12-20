@@ -451,7 +451,6 @@ enum PumpReadings {
                     secondsRemaining: m.sessionTimeRemainingSeconds, durationSeconds: m.sessionDurationSeconds,
                     gracePeriod: m.gracePeriod,
                     transmitterBattery: PumpCGMSession.TransmitterBattery(id: m.transmitterBatteryStatusId),
-                    state: PumpCGMSession.State(id: m.sessionStateId),
                     warmUpSecondsRemaining: m.remainingWarmupDurationSeconds))
             let read: Set<PumpState.Reading> = [.cgmSessionActive, .cgmSessionRunning, .cgmSessionTimes, .cgmSession]
             return read.union(
@@ -581,8 +580,7 @@ enum PumpReadings {
                         sensor: PumpCGMSession.Sensor(id: m.cgmSensorTypeId),
                         secondsRemaining: m.sessionTimeRemainingSeconds,
                         durationSeconds: m.sessionDurationSeconds, gracePeriod: m.gracePeriod,
-                        transmitterBattery: PumpCGMSession.TransmitterBattery(id: m.transmitterBatteryStatusId),
-                        state: PumpCGMSession.State(id: m.sessionStateId)))
+                        transmitterBattery: PumpCGMSession.TransmitterBattery(id: m.transmitterBatteryStatusId)))
             }
             return read.union(
                 setGrace(

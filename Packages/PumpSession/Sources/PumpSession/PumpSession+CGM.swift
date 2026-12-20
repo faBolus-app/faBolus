@@ -209,12 +209,13 @@ extension PumpSession {
         // A calibration shifts every later reading Control-IQ and the bolus calculator dose from, so, as for the
         // writes that change how the pump doses, nothing goes while a bolus is under way or being prepared
         // (`cgmWriteMayGo`, checked again when its turn comes), nor beside another Dexcom write, whose read after
-        // it this one would race. Nor in a session Tandem's app offers no calibration in: none running, a state
-        // not known, or a sensor still warming up.
+        // it this one would race. Nor in a session Tandem's app offers no calibration in: none running (a pending
+        // start counts as running, as `sessionRuns` has it), a state not known, or a sensor still warming up.
         guard cgmWriteMayGo, CGMCalibration.isValid(mgdl: mgdl),
             CGMCalibration.isOffered(
-                connected: true, session: state.cgmSession, sensorStarted: state.cgmSessionTimes?.value.sensorStarted,
-                lastReading: state.glucose?.measuredAt, now: clock())
+                connected: true, sessionRunning: state.cgmSessionRunning?.value, session: state.cgmSession,
+                sensorStarted: state.cgmSessionTimes?.value.sensorStarted, lastReading: state.glucose?.measuredAt,
+                now: clock())
         else { return CGMCalibrationWrite(outcome: .notSent) }
         var after: PumpCGMSessionTimes?
         let outcome = await oneAtATime(.cgm) {
