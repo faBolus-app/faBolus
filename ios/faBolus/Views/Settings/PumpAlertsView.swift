@@ -26,7 +26,7 @@ struct PumpAlertsView: View {
         Form {
             alarmsSection
             remindersSection
-            // The pump's CGM alerts, apart from faBolus's own glucose alerts: their screen says which is which.
+            // The pump's CGM alerts. faBolus has none of its own for high, low or rate: their screen says so.
             Section {
                 NavigationLink(PumpCGMAlertsCopy.title) { PumpCGMAlertsView(model: model) }
             }

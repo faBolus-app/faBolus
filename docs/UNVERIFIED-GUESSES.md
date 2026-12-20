@@ -1375,7 +1375,10 @@ more.
   faBolusCore; `AppModel+CGMAlerts.swift`; `PumpCGMAlertsView`, reached from `PumpAlertsView`.
 - **Risk:** a refusal or op-77 shows as not saved, and the read shows what the pump holds. A pump that took a level
   or rate in other units would alert at the wrong glucose: the read after the save shows the number the pump keeps.
-  These alerts are the pump's; faBolus's own glucose alerts on the phone don't depend on them.
+  Apart from the backup CGM's urgent low, faBolus has no high, low, rise, fall or no-readings alert of its own:
+  the phone's notification for each is the pump's alert, mirrored under "CGM alerts & errors", and faBolus's CGM
+  data lost notice shows only in the app. So an alert turned off here is off on the phone too, and the screen says
+  so.
 - **Verify:** Mobi bench (saline, a sensor running or not): each write with status and the reread; a high alert at
   250 with a 2-hour repeat read back as 250 and 120; the out-of-range alert turned off and on; a held 90-minute
   repeat left as it is when only the switch changes; a held 90 written with 60 in the repeat field and bit 0x04

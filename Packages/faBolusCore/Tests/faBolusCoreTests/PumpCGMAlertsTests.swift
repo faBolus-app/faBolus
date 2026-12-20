@@ -110,6 +110,18 @@ import Testing
         #expect(PumpCGMOutOfRangeChange(enabled: false, minutes: 30, current: wasOff)?.turnsOff == false)
     }
 
+    /// The screen says the phone's notification for one of these is the pump's alert: a CGM alert the pump raises
+    /// reaches the phone under "CGM alerts & errors", and faBolus's own CGM data lost notice never becomes a
+    /// notification, so nothing on the phone stands in for an alert turned off here.
+    @Test func thePhonesNotificationForTheseIsThePumps() {
+        for id in 0..<32 {
+            let alert = PumpAlert(id: id, kind: .cgmAlert, title: "t")
+            #expect(NotificationRules.category(for: alert) == .pumpCgmAlert, "CGM alert \(id)")
+        }
+        #expect(!NotificationBroker.Category.cgmDataLoss.deliversAsNotification)
+        #expect(NotificationBroker.Category.pumpCgmAlert.deliversAsNotification)
+    }
+
     @Test func theWordsSayTheRepeatAndTheRate() {
         #expect(PumpCGMAlertsCopy.repeatText(0) == PumpCGMAlertsCopy.never)
         #expect(PumpCGMAlertsCopy.repeatText(120) == "2 h")

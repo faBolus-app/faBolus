@@ -4,8 +4,8 @@ import faBolusCore
 
 /// The pump's own CGM alerts, for a pump with no screen of its own, following Tandem's Mobi app's CGM Alerts
 /// screens: high and low glucose, rising and falling fast, and no sensor readings. The screen says first that these
-/// are the pump's, apart from faBolus's glucose alerts on the phone. What shows is what the pump reports, read when
-/// the screen opens and again after each save.
+/// are the pump's, and that the phone's notifications for them are the pump's too, so one turned off here is off on
+/// the phone. What shows is what the pump reports, read when the screen opens and again after each save.
 struct PumpCGMAlertsView: View {
     @Bindable var model: AppModel
 

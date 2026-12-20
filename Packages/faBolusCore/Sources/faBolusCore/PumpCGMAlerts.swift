@@ -2,8 +2,10 @@ import Foundation
 
 /// The pump's own CGM alerts, set from the phone on a pump with no screen of its own, following Tandem's Mobi app's
 /// CGM Alerts screens: high and low glucose, rise and fall, and out of range. The pump raises these from the
-/// readings it gets from the sensor; faBolus's own glucose alerts on the phone are separate and unchanged by them.
-/// The ranges and choices are the app's; the pump enforces its own as well. None of these changes delivery.
+/// readings it gets from the sensor, and the phone's notification for each is the pump's alert, mirrored under "CGM
+/// alerts & errors": apart from the backup CGM's urgent low, faBolus has no glucose alert of its own, so one turned
+/// off here is off on the phone too. The ranges and choices are the app's; the pump enforces its own as well. None
+/// of these changes delivery.
 public enum PumpCGMAlertRules {
     /// The repeat times Tandem's Mobi app offers, minutes, 0 for never. The pump's own list also has 90, which the
     /// app never offers, so faBolus doesn't either. A 90 the pump already holds is shown as 90 and kept, where
@@ -210,13 +212,17 @@ public struct PumpCGMOutOfRangeChange: Sendable, Hashable {
 }
 
 /// faBolus's words for the pump's CGM alerts. They are the pump's own, raised by the pump from the sensor's
-/// readings, and kept apart in name from faBolus's glucose alerts on the phone.
+/// readings; the phone shows them as the pump raises them.
 public enum PumpCGMAlertsCopy {
     public static let title = "Pump CGM alerts"
+    /// The notification switch these arrive under, by its own label, so the words follow it.
+    private static let cgmSwitch = "\"\(NotificationBroker.Category.pumpCgmAlert.label)\""
     public static let footer =
-        "These alerts are kept and raised by the pump from your sensor's readings. They are separate from faBolus's "
-        + "own glucose alerts on this phone, which you set in Settings > Notifications. Changing one doesn't change "
-        + "the other."
+        "The pump raises these alerts from your sensor's readings, and faBolus shows them on this phone as "
+        + "\(cgmSwitch) notifications. Apart from an urgent low from a backup CGM, faBolus has no glucose alert of "
+        + "its own: turn one off here and neither the pump nor this phone alerts you for it. Whether they reach this "
+        + "phone is set in Settings > Notifications, where \(cgmSwitch) or \"faBolus alerts\" turned off keeps "
+        + "them from it."
     public static let save = "Save"
     public static let notRead = "Not read yet"
     public static let off = "Off"
