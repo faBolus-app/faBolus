@@ -38,8 +38,6 @@ struct PumpAlertsView: View {
             }
         }
         .navigationTitle(PumpAlertsCopy.title)
-        // The title names alerts, reminders and sounds: too long for a large title on a phone.
-        .navigationBarTitleDisplayMode(.inline)
         .task { await readFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
         .confirmationDialog(

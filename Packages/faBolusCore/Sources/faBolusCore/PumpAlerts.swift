@@ -276,7 +276,7 @@ extension Array {
 /// name from faBolus's "Possible missed meal" alert, which works from glucose on the phone. The title names the
 /// sounds too, since the pump sounds screen opens from this one.
 public enum PumpAlertsCopy {
-    public static let title = "Pump alerts, reminders and sounds"
+    public static let title = "Alerts, reminders and sounds"
     public static let alertsHeader = "Pump alerts"
     public static let remindersHeader = "Pump reminders"
     public static let lowInsulin = "Low insulin level"
