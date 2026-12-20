@@ -1223,7 +1223,7 @@ more.
   answer, a failed one a notice too, and the user can stop it in the Actions tab. An automation that doesn't run
   leaves the activity as it was, and the logbook entry is missing rather than wrong.
 - **Verify:** Mobi bench: Start and Stop from the Shortcuts app; an Apple Watch workout automation with the iPhone
-  unlocked and locked; a Shortcut start while a Focus has Sleep on, and the Focus ending after; a run that launches
+  unlocked and locked, the locked one running as the workout starts rather than at the next unlock; a Shortcut start while a Focus has Sleep on, and the Focus ending after; a run that launches
   faBolus from not running.
 
 ## 78. A history page read while a bolus is followed, before the pump has answered one

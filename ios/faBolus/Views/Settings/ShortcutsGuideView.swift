@@ -13,13 +13,13 @@ struct ShortcutsGuideView: View {
                 Text("faBolus's actions")
             } footer: {
                 Text(
-                    "Each does what the switch in the Actions tab does, once, and only when that switch could be used: the pump connected, Control-IQ on, a CGM session running, and this phone not read-only. Nothing is kept to send later. Each run says what the pump reports and goes in the logbook; one that fails posts a notice too. They run on a locked iPhone too."
+                    "Each does what the switch in the Actions tab does, once, and only when that switch could be used: the pump connected, Control-IQ on, a CGM session running, no malfunction, and this phone not read-only. Nothing is kept to send later. Each run says what the pump reports and goes in the logbook; one that fails posts a notice too. They run on a locked iPhone too."
                 )
             }
             Section {
                 step(1, "Open the Shortcuts app and go to Automation.")
                 step(2, "Add a new personal automation and choose Apple Watch Workout.")
-                step(3, "Choose Starts, pick the workouts you want, and set it to run without asking.")
+                step(3, "Choose Starts, pick the workouts you want, and choose Run Immediately.")
                 step(4, "Add faBolus's Start Control-IQ Activity action and choose Exercise.")
                 step(5, "Make a second automation the same way for Ends, with Stop Control-IQ Activity and Exercise.")
                 if let url = URL(string: "shortcuts://") {

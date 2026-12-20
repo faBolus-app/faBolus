@@ -92,9 +92,11 @@ public enum ControlIQShortcut {
 
 /// faBolus's words for Exercise and Sleep from a Shortcut: the action's spoken answer, its notice and logbook entry.
 public enum ControlIQShortcutCopy {
-    /// No pump paired, or one with its own screen, where Exercise and Sleep are set on the pump.
+    /// A pump with its own screen, where Exercise and Sleep are set on the pump.
     public static let notOffered =
         "faBolus starts Exercise and Sleep only on a pump with no screen of its own. Nothing was sent."
+    /// No pump paired, or the pairing not loaded yet.
+    public static let noPump = "faBolus has no pump paired to start Exercise and Sleep on. Nothing was sent."
 
     public static func title(_ activity: ControlIQSwitch, on: Bool, outcome: ControlIQShortcut.Outcome) -> String {
         let name = ControlIQFocusCopy.filterSwitch(activity)

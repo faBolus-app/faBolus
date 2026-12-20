@@ -40,7 +40,8 @@ extension AppModel {
         sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) async -> ControlIQActivityResult {
         guard offersControlIQActivities else {
-            return ControlIQActivityResult(succeeded: false, message: ControlIQShortcutCopy.notOffered)
+            let message = pairing == nil ? ControlIQShortcutCopy.noPump : ControlIQShortcutCopy.notOffered
+            return ControlIQActivityResult(succeeded: false, message: message)
         }
         let startedAt = now
         var cancelled = false
