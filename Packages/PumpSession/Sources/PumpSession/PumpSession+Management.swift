@@ -103,9 +103,12 @@ extension PumpSession {
     /// - Parameter notDuringBolus: false only for a write meant to act on a running bolus (stopping insulin).
     func signedWrite(
         _ request: any TandemMessages.Message, deadline: TimeInterval? = nil, notDuringBolus: Bool = true,
-        status: (any TandemMessages.Message) -> Int?
+        status: (any TandemMessages.Message) -> Int?, stillWanted: (@Sendable () async -> Bool)? = nil
     ) async -> PumpWriteOutcome {
         _ = await exchange(TimeSinceResetRequest(), priority: .user, deadline: deadline)
+        // A write made with no tap may have waited its turn behind others: asked again whether it is still wanted
+        // just before it goes, so it never reaches the pump after what asked for it has ended.
+        if let stillWanted, !(await stillWanted()) { return .notSent }
         return Self.writeOutcome(
             await exchange(
                 request, allowing: request.operationRisk, priority: .user, deadline: deadline,

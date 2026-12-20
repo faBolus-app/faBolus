@@ -256,6 +256,19 @@ public actor AlertCoordinator {
     /// The escalation ceiling in force.
     public var escalationCeiling: AlertEscalation { engine.state.escalationCeiling }
 
+    /// What faBolus couldn't do with Exercise or Sleep for a Focus (`ControlIQFocusCopy`). The notice for one
+    /// activity replaces its last.
+    public func controlIQFocusNotice(identifier: String, title: String, body: String) async {
+        await run(.controlIQFocus(identifier: identifier, title: title, body: body))
+    }
+
+    /// The notices to hold for stops a Focus's end left waiting, each shown at its time, or at once with none;
+    /// one no longer in the set is withdrawn, shown or still to come, and one changed under its identifier
+    /// replaces it.
+    public func controlIQFocusScheduledChanged(_ notices: [ScheduledNotice]) async {
+        await run(.controlIQFocusScheduled(notices))
+    }
+
     /// A clear from a pump alert's notification didn't clear it; the user is told to clear it on the pump.
     public func pumpClearFailed(_ alert: PumpAlert) async {
         await run(.pumpClearFailed(alert))
@@ -409,7 +422,10 @@ public actor AlertCoordinator {
         case .quiet: "quiet"
         case .escalationCeiling: "escalationCeiling"
         case .alarmAvailability: "alarmAvailability"
-        case .launched, .unpaired, .pump, .remoteBolusRefused, .pumpClearFailed, .tick, .acknowledged: nil
+        case .controlIQFocusScheduled: "controlIQFocusScheduled"
+        case .launched, .unpaired, .pump, .remoteBolusRefused, .pumpClearFailed, .tick, .acknowledged,
+            .controlIQFocus:
+            nil
         }
     }
 

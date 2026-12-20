@@ -25,8 +25,11 @@ extension PumpSession {
     /// while the session's own recent reads say the switch is open (Control-IQ on, a CGM session running, no
     /// malfunction). Then Control-IQ is read again at once, and its answer comes back with the outcome: what the
     /// pump reports on is what the screen says, not what was asked (whether starting one ends the other is
-    /// unverified). Tandem's app reads nothing after it and waits for the pump's notice.
-    public func setControlIQActivity(_ activity: ControlIQSwitch, on: Bool) async -> ControlIQActivityChange {
+    /// unverified). Tandem's app reads nothing after it and waits for the pump's notice. `stillWanted`, for a
+    /// write made with no tap (a Focus's), is asked just before the write goes; false sends nothing.
+    public func setControlIQActivity(
+        _ activity: ControlIQSwitch, on: Bool, stillWanted: (@Sendable () async -> Bool)? = nil
+    ) async -> ControlIQActivityChange {
         let window = freshness.settingsStatusStaleAfter
         guard mayWriteControlIQ(.controlIQActivity),
             ControlIQActivities.closed(
@@ -44,7 +47,8 @@ extension PumpSession {
             case (.exercise, true): .exerciseModeOn
             case (.exercise, false): .exerciseModeOff
             }
-        let outcome = await signedWrite(SetModesRequest(mode: mode)) { ($0 as? SetModesResponse)?.status }
+        let outcome = await signedWrite(
+            SetModesRequest(mode: mode), status: { ($0 as? SetModesResponse)?.status }, stillWanted: stillWanted)
         guard outcome != .notSent else { return ControlIQActivityChange(outcome: .notSent) }
         let after = await readControlIQAfterWrite()
         if after == nil { readAgain(ControlIQInfoV2Request()) }
@@ -121,4 +125,36 @@ extension PumpSession {
                 enabled: $0.enabled, days: $0.activeDays, startMinutes: $0.startTime, endMinutes: $0.endTime)
         }
     }
+}
+
+// MARK: - Following a Focus
+
+extension PumpSession {
+    /// The logbook entries of what faBolus did for a Focus take ids from here up: below the clock changes'
+    /// (`clockChangeEventBase`), and like them far above any pump history sequence number.
+    static let focusEntryEventBase: UInt32 = 0xE000_0000
+
+    /// Puts what faBolus did with Exercise or Sleep for a Focus in the logbook, kept with the pump's own records.
+    /// The pump's history has its own record of the change; this one says it came from a Focus, and also records
+    /// what was waited for or refused.
+    public func logFocusActivity(title: String, detail: String, at date: Date) async {
+        record.focusEntries &+= 1
+        saveRecord()
+        let event = HistoryEvent(
+            id: Self.focusEntryEventBase &+ (record.focusEntries % Self.focusEntryIdSpan), date: date, category: .mode,
+            title: title, detail: detail)
+        var batch = PumpHistoryBatch()
+        batch.events = [event]
+        if let historySink {
+            do { try await historySink.record(batch) } catch {
+                sessionLog.error(
+                    "Focus entry not saved to the logbook: \(String(describing: error), privacy: .public)")
+            }
+        }
+        addEvents([event])
+    }
+
+    /// The ids stay below the clock changes' however many entries are made; the oldest would long have left the
+    /// logbook before one is reused.
+    static let focusEntryIdSpan: UInt32 = clockChangeEventBase - focusEntryEventBase
 }

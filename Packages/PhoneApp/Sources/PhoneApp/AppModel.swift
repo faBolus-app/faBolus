@@ -64,6 +64,22 @@ public final class AppModel {
     /// The bedtime notices and quiet mode, handed to the alerts in order.
     @ObservationIgnored let toAlerts = OrderedHandOff()
     @ObservationIgnored var bedtimeToldAlerts = false
+    /// Exercise and Sleep following a Focus: what faBolus started and what still waits, saved with the settings.
+    public internal(set) var controlIQFocusPlanner: ControlIQFocusPlanner
+    /// When iOS last told this process which Focus is on (`NightFocus.read`, or a change); nil until it has.
+    @ObservationIgnored var focusFilterReadAt: Date?
+    /// Reads the Focus filter iOS has applied now and saves it, true when iOS answered. Set by the app target,
+    /// where the filter lives.
+    @ObservationIgnored public var readFocusFilter: (@Sendable () async -> Bool)?
+    /// When the filter was last asked for, so a start waiting for it doesn't ask on every update.
+    @ObservationIgnored var focusFilterAskedAt: Date?
+    /// The user has been told iOS gave no answer, since it last did.
+    @ObservationIgnored var focusFilterUnansweredTold = false
+    /// The look again for when a waiting stop's overdue check falls due, and that time.
+    @ObservationIgnored var controlIQFocusOverdueCheck: Task<Void, Never>?
+    @ObservationIgnored var controlIQFocusOverdueCheckAt: Date?
+    /// The notices last handed to the alerts to hold for waiting stops; nil until this process has handed any.
+    @ObservationIgnored var controlIQFocusHeldNotices: [ScheduledNotice]?
     /// The pump battery readings recorded, for the bedtime check's drain.
     @ObservationIgnored var batteryLog: [BatterySample]
     /// The quiet mode the alerts were last told.
@@ -214,6 +230,7 @@ public final class AppModel {
         watchTransport = environment.makeWatchTransport()
         freshness = settings.freshness
         bedtimePlanner = Self.loadBedtimePlanner(environment.settingsDefaults)
+        controlIQFocusPlanner = Self.loadControlIQFocusPlanner(environment.settingsDefaults)
         batteryLog = Self.loadBatteryLog(environment.settingsDefaults)
         let clock = environment.clock
         let sessionClock = SessionClock(now: clock, uptime: environment.uptime)
@@ -343,6 +360,7 @@ public final class AppModel {
     public func shutdown() async {
         for t in tasks { t.cancel() }
         tasks = []
+        controlIQFocusOverdueCheck?.cancel()
         backupTask?.cancel()
         if let backupSource {
             await backupSource.stop()
@@ -471,6 +489,7 @@ public final class AppModel {
         await updatePrimaryHealth()
         recompute()
         publishSurfaces()
+        controlIQFocusChanged()
     }
 
     /// Tells the backup source whether the pump's glucose is current, so a polling source speeds up as
@@ -544,6 +563,7 @@ public final class AppModel {
             _ = settings.bedtimeCheck
             _ = settings.quietNow
             _ = settings.quietFollowsFocus
+            _ = settings.controlIQFollowsFocus
             _ = settings.missedMealPrefill
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -573,6 +593,9 @@ public final class AppModel {
 
     func settingsChanged() async {
         await shareAccessWithSession()
+        // The phone's read-only switch holds a Focus's Exercise or Sleep back, and lets it go; turning off
+        // following a Focus forgets what waits.
+        controlIQFocusChanged()
         await host?.settingsChanged(settings.remoteSettings(capabilities: display.capabilities, freshness: freshness))
         // The watch's missed-meal pre-fill follows the setting.
         if let snapshot = alertSnapshot {

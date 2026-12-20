@@ -55,6 +55,18 @@ import Testing
         #expect(rig.pump.modesSet == [command])
     }
 
+    /// A write no longer wanted by the time its turn comes (a Focus that ended while it waited) isn't sent, and
+    /// nothing is read back after it.
+    @Test func aWriteNoLongerWantedIsntSent() async {
+        let rig = await heldRig()
+        let session = rig.session
+        let result = await rig.run(upTo: 30) {
+            await session.setControlIQActivity(.sleep, on: true, stillWanted: { false })
+        }
+        #expect(result == ControlIQActivityChange(outcome: .notSent))
+        #expect(rig.pump.arrivals(of: SetModesRequest.self).isEmpty)
+    }
+
     @Test func aRefusedStatusIsRefusedAndStillReadBack() async {
         let rig = await heldRig { $0.setModesStatus = 1 }
         let result = await set(rig, .exercise, on: true)

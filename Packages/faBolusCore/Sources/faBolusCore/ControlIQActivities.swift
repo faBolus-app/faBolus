@@ -4,7 +4,7 @@ import Foundation
 /// following Tandem's Mobi app's Actions switches. The enable rule is the app's; the pump decides the rest.
 public enum ControlIQActivities {
     /// Why the switches can't be used.
-    public enum Closed: Sendable, Hashable {
+    public enum Closed: Sendable, Hashable, Codable {
         /// Control-IQ or the CGM session hasn't been read lately: not yet, or too long ago to count as current.
         case notRead
         case controlIQOff
@@ -219,6 +219,19 @@ public enum SleepSchedules {
     /// Whether the pump's slot is what was asked: a slot off is off whatever times it keeps.
     public static func same(_ read: ControlIQSleepSchedule, _ asked: ControlIQSleepSchedule) -> Bool {
         read.enabled == asked.enabled && (!asked.enabled || read == asked)
+    }
+
+    /// Whether one of `slots` that is on runs at `minute` of the week (from Monday's midnight, by the pump's own
+    /// clock): from its start up to its end, a night past midnight running into the next day and Sunday's into
+    /// Monday.
+    public static func runs(_ slots: [ControlIQSleepSchedule], atMinuteOfWeek minute: Int) -> Bool {
+        let week = 7 * 1440
+        return slots.contains { slot in
+            slot.enabled
+                && stretches(slot).contains { night in
+                    [minute, minute + week].contains { night.lowerBound <= $0 && $0 < night.upperBound }
+                }
+        }
     }
 
     /// Each night of a schedule as minutes of the week from Monday's midnight.

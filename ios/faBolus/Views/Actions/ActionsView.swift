@@ -17,7 +17,10 @@ struct ActionsView: View {
             TimelineView(.periodic(from: .now, by: 20)) { _ in
                 Form {
                     if model.managesInsulin { InsulinSection(model: model) }
-                    if model.offersControlIQActivities { activitiesSection }
+                    if model.offersControlIQActivities {
+                        activitiesSection
+                        focusSection
+                    }
                     if model.offersSleepSchedules {
                         Section {
                             NavigationLink {
@@ -58,11 +61,13 @@ struct ActionsView: View {
     private var activitiesSection: some View {
         Section {
             ForEach(ControlIQSwitch.allCases, id: \.self) { activity in
-                Toggle(
-                    model.oldControlIQActivity == nil
-                        ? ControlIQActivityCopy.name(activity) : ControlIQActivityCopy.old(activity),
-                    isOn: switchBinding(activity)
-                )
+                Toggle(isOn: switchBinding(activity)) {
+                    Text(
+                        model.oldControlIQActivity == nil
+                            ? ControlIQActivityCopy.name(activity) : ControlIQActivityCopy.old(activity))
+                    if let status = model.controlIQFocusStatus(activity) { Text(status) }
+                }
+                .disabled(switching || !model.canSwitchControlIQActivity)
                 .disabled(switching || !model.canSwitchControlIQActivity)
             }
         } footer: {
@@ -79,6 +84,40 @@ struct ActionsView: View {
         .onChange(of: model.controlIQActivitiesClosed) { _, closed in
             if closed != nil, model.controlIQWriteSettled { activityMessage = nil }
         }
+    }
+
+    /// Whether a Focus may start and stop Exercise and Sleep (off until the user turns it on), what the Focus asks
+    /// for now, and how to set one up. faBolus stops only what it started for the Focus.
+    private var focusSection: some View {
+        Section {
+            Toggle("Follow a Focus", isOn: followsFocus)
+            if model.settings.controlIQFollowsFocus {
+                LabeledContent("Your Focus asks for", value: focusAsks)
+            }
+        } footer: {
+            Text(model.settings.controlIQFollowsFocus ? Self.focusOnFooter : Self.focusOffFooter)
+        }
+    }
+
+    /// Both switches on in one Focus is refused, and shown so.
+    private var focusAsks: String {
+        if model.controlIQFocusAsksBoth { return "Both, so neither" }
+        return model.controlIQFocusAsksFor.map(ControlIQActivityCopy.name) ?? "Neither"
+    }
+
+    private static let focusOffFooter =
+        "Off: a Focus changes nothing on the pump. When on, a Focus with faBolus's filter and Control-IQ Sleep "
+        + "or Control-IQ Exercise turned on in it starts that activity as it begins, and faBolus stops it when "
+        + "the Focus ends if faBolus started it."
+    private static let focusOnFooter =
+        "Add faBolus's filter to a Focus in iOS Settings → Focus and turn on Control-IQ Sleep or Control-IQ "
+        + "Exercise. faBolus starts it once the pump is connected and the switch above could be used, never "
+        + "after the Focus ends, and stops it when the Focus ends if faBolus started it. A Focus with both turned "
+        + "on starts neither. Turning this off leaves whatever runs as it is."
+
+    private var followsFocus: Binding<Bool> {
+        Binding(
+            get: { model.settings.controlIQFollowsFocus }, set: { model.settings.controlIQFollowsFocus = $0 })
     }
 
     private func switchBinding(_ activity: ControlIQSwitch) -> Binding<Bool> {

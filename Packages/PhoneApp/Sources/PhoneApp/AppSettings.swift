@@ -148,6 +148,12 @@ public final class AppSettings {
     /// is quiet until such a filter is added.
     public var quietFollowsFocus: Bool { didSet { set(quietFollowsFocus, .quietFollowsFocus) } }
 
+    // MARK: Control-IQ automation
+
+    /// Exercise and Sleep follow a Focus whose faBolus filter asks for one, on a pump whose activities are
+    /// switched from the phone. Off by default: a Focus changes nothing on the pump until the user turns this on.
+    public var controlIQFollowsFocus: Bool { didSet { set(controlIQFollowsFocus, .controlIQFollowsFocus) } }
+
     // MARK: First run
 
     public var hasCompletedOnboarding: Bool { didSet { set(hasCompletedOnboarding, .hasCompletedOnboarding) } }
@@ -243,6 +249,7 @@ public final class AppSettings {
 
         quietNow = value(.quietNow) ?? false
         quietFollowsFocus = value(.quietFollowsFocus) ?? true
+        controlIQFollowsFocus = value(.controlIQFollowsFocus) ?? false
 
         hasCompletedOnboarding = value(.hasCompletedOnboarding) ?? false
         notificationDisclosureShown = value(.notificationDisclosureShown) ?? false
@@ -281,7 +288,7 @@ public final class AppSettings {
         case complicationSlots = "garminComplicationSlots"
         case complicationNames = "garminComplicationNames"
         case liveActivityEnabled, liveActivityLayout, liveActivityBolusEnabled
-        case bedtimeCheck, quietNow, quietFollowsFocus
+        case bedtimeCheck, quietNow, quietFollowsFocus, controlIQFollowsFocus
         case hasCompletedOnboarding, notificationDisclosureShown
         case missedMealPrefill
         case tiaMode, tiaModeRounding

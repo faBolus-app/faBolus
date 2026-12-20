@@ -189,6 +189,14 @@ public struct PumpDisplay: Sendable {
         return (seconds % 86_400) / 60
     }
 
+    /// Minutes after Monday's midnight by the pump's own wall clock now, for its sleep schedules; nil as
+    /// `pumpMinuteOfDay`. Its clock's start, 2008-01-01, was a Tuesday.
+    public var pumpMinuteOfWeek: Int? {
+        guard let minute = pumpMinuteOfDay, let read = pump.pumpTime, let age = read.age(now: now) else { return nil }
+        let days = Int(TimeInterval(read.value) + age) / 86_400
+        return ((days + 1) % 7) * 1440 + minute
+    }
+
     /// The pump's clock starts at 2008-01-01 00:00, in its own local time.
     static let tandemEpoch = Date(timeIntervalSince1970: 1_199_145_600)
 

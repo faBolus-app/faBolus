@@ -26,7 +26,7 @@ struct FaBolusApp: App {
                                 await model.sceneChanged(active: phase == .active)
                                 if phase == .active {
                                     await model.resumeBackupSourceAfterHold()
-                                    await NightFocusFilter.resync()
+                                    await model.rereadFocusFilter()
                                 }
                             }
                         }
@@ -149,6 +149,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // Before the launch, so a Live Activity tap that launched the app waits for no one. The model
         // judges each tap from its own state, whatever that is when it arrives.
         LiveActivityActions.handler = { tap, unlocked in await model.liveActivityTapped(tap, unlocked: unlocked) }
+        model.readFocusFilter = { await NightFocusFilter.resync() }
         IntentHost.model = model
         // Stop on one of faBolus's alarms acknowledges its alert, as a tap on its notification does.
         AlarmStopIntents.make = { AlarmStopIntent(alertIdentifier: $0) }
@@ -159,8 +160,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         Task {
             await model.launch(appActive: active)
             // A Focus change iOS sent while the build waited was not saved (`NightFocusFilter.save`): the filter
-            // it has applied now is read again, so quiet mode doesn't follow the Focus from before a restart.
-            await NightFocusFilter.resync()
+            // it has applied now is read again, so quiet mode doesn't follow the Focus from before a restart, and a
+            // Control-IQ start saved by an earlier process waits for it.
+            await model.rereadFocusFilter()
             // After the alert pipeline has started, so a first-launch prompt can't race its clean-up.
             _ = try? await center.requestAuthorization(options: Self.notificationOptions)
         }
