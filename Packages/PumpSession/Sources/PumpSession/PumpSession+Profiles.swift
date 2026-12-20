@@ -214,13 +214,14 @@ extension PumpSession {
 
     /// Why a profile write isn't sent now, if it isn't. Activating a profile, or changing the active one's basal,
     /// changes delivery at once, so, as for a temp rate, nothing goes while a bolus is under way or being
-    /// prepared, nor beside another profile write.
+    /// prepared, nor beside another profile write. Nor beside a limits save: its basal limit was checked against
+    /// the profiles as they were read before this write.
     ///
     /// - Parameter claimed: this write has already claimed `profileWriteUnderway`.
     func profileWriteHold(_ write: ProfileWrite, claimed: Bool = false) -> ProfileWriteHold? {
         guard managesProfiles else { return .notConnected }
         if bolusUnderway || preparingDose > 0 { return .bolus }
-        if (profileWriteUnderway && !claimed) || tempRateWriteUnderway { return .busy }
+        if (profileWriteUnderway && !claimed) || tempRateWriteUnderway || deliveryLimitsWriteUnderway { return .busy }
         guard Self.valuesAllowed(write) else { return .outOfRange }
         return nil
     }

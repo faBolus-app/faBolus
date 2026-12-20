@@ -71,5 +71,7 @@ import Testing
             DeliveryLimitsCopy.saved(maxBolusMilliunits: 12_000, basalLimitMilliunits: 2_750)
                 == "Saved. The pump reports a max bolus of 12 U and a basal limit of 2.75 U/hr.")
         #expect(DeliveryLimitsCopy.refusal(.unchanged) == nil)
+        // A save held back for another change says that nothing went.
+        #expect(DeliveryLimitsCopy.refusal(.busy)?.contains("Nothing was sent") == true)
     }
 }

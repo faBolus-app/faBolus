@@ -15,11 +15,12 @@ extension PumpSession {
     /// GlobalMaxBolusSettings), and waited for, so the screen shows what the pump has rather than what was asked.
     public func setDeliveryLimits(_ change: DeliveryLimitsChange) async -> DeliveryLimitsWrite {
         // The limits bound every later bolus and basal rate, so, as for a temp rate or a profile, nothing goes
-        // while a bolus is under way or being prepared, nor beside another limits save. Nor beside a profile write:
-        // the basal limit is checked against the profiles, which that write may be changing.
-        guard managesDeliveryLimits, !deliveryLimitsWriteUnderway, !profileWriteUnderway, !bolusUnderway,
-            preparingDose == 0
-        else { return .notSent() }
+        // while a bolus is under way or being prepared.
+        guard managesDeliveryLimits, !bolusUnderway, preparingDose == 0 else { return .notSent() }
+        // Nor beside another limits save, nor beside a profile write and the slot read after it: the basal limit is
+        // checked against the profiles, which that write may be changing. A profile write waits for this the same
+        // way (`profileWriteHold`).
+        if deliveryLimitsWriteUnderway || profileWriteUnderway { return .notSent(.busy) }
         deliveryLimitsWriteUnderway = true
         defer { deliveryLimitsWriteUnderway = false }
         var profiles: [PersonalProfile]?

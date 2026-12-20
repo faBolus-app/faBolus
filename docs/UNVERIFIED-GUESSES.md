@@ -1264,7 +1264,9 @@ more.
   changes delivery at once. It is checked again after the clock read and when its turn comes. The other way
   round, no bolus starts and no temp rate is sent while a profile write is out, and a dose's inputs are read
   only once a queued write has ended, so no dose is composed from the profile of before a write and delivered
-  under the one after. Tandem's app has no such checks on record; the pump may refuse such a write itself.
+  under the one after. Nor does one go while a pump limits save is out (section 80), whose basal limit was
+  checked against the profiles of before it. Tandem's app has no such checks on record; the pump may refuse such
+  a write itself.
 - **Checked against a fresh read:** a write goes only against a whole read of every slot on this connection since
   the last profile write and notice (read first when there is none), with the profile it names in the slot it
   names. Tandem's app writes against the list its screens last read. When the read after a write the pump took
@@ -1407,8 +1409,10 @@ more.
   251, where Tandem's app sends 250. A pump max bolus that isn't a whole number of units shows unpicked, and none
   is sent until the user picks one.
 - **Stricter than Tandem's app:** neither write is sent while a bolus is followed or a dose is being prepared,
-  beside another limits save, or beside a profile write (the floor is checked against the profiles). Tandem's app
-  has no such check.
+  beside another limits save, or while a profile write or the slot read after it is out (the floor is checked
+  against the profiles); such a save is answered as busy, and the user is told nothing was sent. The other way
+  round, no profile write goes while a limits save is out. Tandem's app has no such check: it queues every write
+  in turn.
 - **The calculator's max bolus:** faBolus reads the calculator's settings again after a max bolus write, taking
   them to carry the same max bolus (on the scripted pump they do). A dose reads them fresh in any case.
 - **A short reply:** BasalLimitSettings is now read only from a whole reply with a limit above 0; a short one read

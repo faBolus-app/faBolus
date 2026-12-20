@@ -34,6 +34,8 @@ public enum DeliveryLimits {
         case profilesNotRead
         /// The basal limit is below a profile's basal rate. Equal is allowed, as in Tandem's Mobi app.
         case basalLimitBelowProfiles(highestMilliunits: Int)
+        /// Another limits save, or a profile write with its read after, is out.
+        case busy
     }
 
     /// Checks a change before it is sent, as Tandem's Mobi app checks it. `profiles` is every profile on the pump,
@@ -135,6 +137,9 @@ public enum DeliveryLimitsCopy {
         case .basalLimitBelowProfiles(let highest):
             return "A profile runs \(PersonalProfiles.basalText(highest)) U/hr, so the basal limit can't be lower. "
                 + "Nothing was sent."
+        case .busy:
+            return "Another change to the pump's settings is still under way. Nothing was sent: try again once it's "
+                + "done."
         }
     }
 

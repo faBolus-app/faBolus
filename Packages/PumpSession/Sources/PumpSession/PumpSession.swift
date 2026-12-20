@@ -311,7 +311,8 @@ public actor PumpSession {
     var profileWriteQueued = false
     /// Dose preparations waiting for the profile write out to end before they read the dose's inputs.
     var profileWriteWaiters: [CheckedContinuation<Void, Never>] = []
-    /// A delivery limits save is out, with its reads after: a second one isn't sent until it ends.
+    /// A delivery limits save is out, with its reads after: a second one isn't sent until it ends, nor a profile
+    /// write.
     var deliveryLimitsWriteUnderway = false
     /// When the last temp rate write's read-back came in whole (the basal's flags, and the temp rate when they
     /// show one); nil when it didn't. What the app shows from then on is what the pump runs.

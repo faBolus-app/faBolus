@@ -133,10 +133,44 @@ import Testing
         let results = await rig.run(upTo: 90) {
             async let first = session.setDeliveryLimits(DeliveryLimitsChange(maxBolusUnits: 12))
             async let second = session.setDeliveryLimits(DeliveryLimitsChange(maxBolusUnits: 10))
-            return await [first.maxBolus, second.maxBolus]
+            return await [first, second]
         }
-        #expect(results?.contains(.accepted) == true && results?.contains(nil) == true)
+        #expect(results?.map(\.maxBolus).contains(.accepted) == true)
+        #expect(results?.contains(.notSent(.busy)) == true)
         #expect(rig.pump.arrivals(of: SetMaxBolusLimitRequest.self).count == 1)
+    }
+
+    /// No limits save goes while a profile write is out with its read after: the basal limit would be checked
+    /// against profiles that write may be changing.
+    @Test func noSaveWhileAProfileWriteIsOut() async {
+        let rig = await heldRig { $0.answers[MessageKey(RenameIDPRequest.self)] = .silent }
+        let session = rig.session
+        #expect(await rig.run(upTo: 60) { await session.readProfiles() } == true)
+        let rename = Task { await session.writeProfile(.rename(profileID: 2, slot: 1, name: "Away")) }
+        await rig.run(for: 3)
+        #expect(rig.pump.arrivals(of: RenameIDPRequest.self).count == 1)
+        #expect(await session.setDeliveryLimits(DeliveryLimitsChange(maxBolusUnits: 12)) == .notSent(.busy))
+        #expect(
+            await session.setDeliveryLimits(DeliveryLimitsChange(basalLimitMilliunits: 2_500)) == .notSent(.busy))
+        await rig.run(for: 90, step: 1)
+        _ = await rig.value(of: rename)
+        #expect(rig.pump.arrivals(of: SetMaxBolusLimitRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: SetMaxBasalLimitRequest.self).isEmpty)
+    }
+
+    /// The other way round: no profile write goes while a limits save is out with its reads after.
+    @Test func noProfileWriteWhileASaveIsOut() async {
+        let rig = await heldRig { $0.answers[MessageKey(SetMaxBolusLimitRequest.self)] = .silent }
+        let session = rig.session
+        #expect(await rig.run(upTo: 60) { await session.readProfiles() } == true)
+        let save = Task { await session.setDeliveryLimits(DeliveryLimitsChange(maxBolusUnits: 12)) }
+        await rig.run(for: 3)
+        #expect(rig.pump.arrivals(of: SetMaxBolusLimitRequest.self).count == 1)
+        let rename = await session.writeProfile(.rename(profileID: 2, slot: 1, name: "Away"))
+        #expect(rename.outcome == .notSent && rename.held == .busy)
+        await rig.run(for: 90, step: 1)
+        #expect(await rig.value(of: save)?.maxBolus == .unconfirmed)
+        #expect(rig.pump.arrivals(of: RenameIDPRequest.self).isEmpty)
     }
 
     /// A t:slim's limits are set on its own screen: faBolus sends it neither write.
