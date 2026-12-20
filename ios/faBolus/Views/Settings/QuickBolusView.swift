@@ -25,8 +25,8 @@ struct QuickBolusView: View {
         if let pump = model.quickBolusSettings {
             _enabled = State(initialValue: pump.enabled)
             _increment = State(initialValue: pump.increment)
-            _unitsStep = State(initialValue: Self.unitsStep(pump))
-            _carbsStep = State(initialValue: Self.carbsStep(pump))
+            _unitsStep = State(initialValue: pump.unitsIncrementMilliunits)
+            _carbsStep = State(initialValue: pump.carbsIncrementMilligrams)
         }
     }
 
@@ -53,14 +53,14 @@ struct QuickBolusView: View {
                         switch increment {
                         case .units:
                             Picker(QuickBolusCopy.step, selection: edit($unitsStep)) {
-                                ForEach(QuickBolus.unitsChoicesMilliunits, id: \.self) {
-                                    Text(QuickBolus.unitsText($0)).tag($0)
+                                ForEach(QuickBolus.choices(.units, holding: model.quickBolusSettings), id: \.self) {
+                                    Text(QuickBolus.choiceText(.units, $0)).tag($0)
                                 }
                             }
                         case .grams:
                             Picker(QuickBolusCopy.step, selection: edit($carbsStep)) {
-                                ForEach(QuickBolus.carbsChoicesMilligrams, id: \.self) {
-                                    Text(QuickBolus.gramsText($0)).tag($0)
+                                ForEach(QuickBolus.choices(.grams, holding: model.quickBolusSettings), id: \.self) {
+                                    Text(QuickBolus.choiceText(.grams, $0)).tag($0)
                                 }
                             }
                         }
@@ -74,8 +74,10 @@ struct QuickBolusView: View {
                 Section {
                     Button(QuickBolusCopy.save) { save() }
                         .disabled(
-                            working || change?.isEmpty != false || carbRatioProblem != nil
+                            working || change?.isEmpty != false || carbRatioProblem != nil || heldStepProblem != nil
                                 || model.pump.link != .connected)
+                } footer: {
+                    if let heldStepProblem { Text(heldStepProblem) }
                 }
             }
             if let note {
@@ -89,20 +91,6 @@ struct QuickBolusView: View {
     }
 
     // MARK: Fields
-
-    /// The pump's step when it is one of Tandem's choices; otherwise the smallest, which a save then sends as a
-    /// change (both steps go with every save, so one the pump holds outside the choices can't be sent back).
-    private static func offered(_ value: Int, _ choices: [Int]) -> Int {
-        choices.contains(value) ? value : choices[0]
-    }
-
-    private static func unitsStep(_ pump: QuickBolusSettings) -> Int {
-        offered(pump.unitsIncrementMilliunits, QuickBolus.unitsChoicesMilliunits)
-    }
-
-    private static func carbsStep(_ pump: QuickBolusSettings) -> Int {
-        offered(pump.carbsIncrementMilligrams, QuickBolus.carbsChoicesMilligrams)
-    }
 
     private func edit<Value>(_ value: Binding<Value>) -> Binding<Value> {
         Binding(
@@ -121,6 +109,14 @@ struct QuickBolusView: View {
         return QuickBolusCopy.refusal(.carbRatioMissing)
     }
 
+    /// A step the pump holds outside Tandem's choices, left as it is by the change: TandemKit won't send it back,
+    /// and both steps go with every save, so nothing can be saved until it is set to a listed one. The step shows as
+    /// the pump has it rather than swapped for a listed one, which a save would then send as the user's choice.
+    private var heldStepProblem: String? {
+        guard let change, !change.isEmpty, let held = QuickBolus.heldStep(change) else { return nil }
+        return QuickBolusCopy.refusal(.stepHeld(held))
+    }
+
     /// What a save would send, with the mask from what the pump last reported; nil before it is read.
     private var change: QuickBolusChange? {
         guard let pump = model.quickBolusSettings else { return nil }
@@ -135,8 +131,8 @@ struct QuickBolusView: View {
         guard let pump = reported ?? model.quickBolusSettings else { return }
         enabled = pump.enabled
         increment = pump.increment
-        unitsStep = Self.unitsStep(pump)
-        carbsStep = Self.carbsStep(pump)
+        unitsStep = pump.unitsIncrementMilliunits
+        carbsStep = pump.carbsIncrementMilligrams
     }
 
     // MARK: Saving

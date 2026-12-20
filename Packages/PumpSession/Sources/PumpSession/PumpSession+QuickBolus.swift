@@ -36,6 +36,8 @@ extension PumpSession {
         if let refusal = QuickBolus.check(change, profiles: profiles, pumpMinute: pumpMinute) {
             return .notSent(refusal)
         }
+        // The check above refuses every step TandemKit won't build, a held one included, so a nil here is one the
+        // two disagree on: nothing is sent, and the user is told so.
         guard let request = built(Self.quickBolusRequest(change), "SetQuickBolusSettings") else {
             return .notSent(.stepNotOffered)
         }
@@ -46,7 +48,8 @@ extension PumpSession {
         return QuickBolusWrite(outcome: outcome, reported: reported)
     }
 
-    /// The write, or nil when TandemKit won't build it: a step past a u16 or a mask past a byte.
+    /// The write, or nil when TandemKit won't build it: a step outside Tandem's choices, even one the pump holds,
+    /// or a mask past a byte.
     static func quickBolusRequest(_ change: QuickBolusChange) -> SetQuickBolusSettingsRequest? {
         SetQuickBolusSettingsRequest(
             enabled: change.enabled, increment: change.increment == .grams ? .carbGrams : .insulinUnits,

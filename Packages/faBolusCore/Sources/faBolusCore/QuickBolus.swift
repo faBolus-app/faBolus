@@ -31,17 +31,23 @@ public struct QuickBolusSettings: Sendable, Hashable, Codable {
 /// on the dose path even though the write delivers nothing: they decide whether that button gives a bolus and how
 /// big each press makes it.
 public enum QuickBolus {
-    /// The units steps Tandem's Mobi app offers, milliunits: 0.5, 1, 2 and 5 U.
+    /// The units steps Tandem's Mobi app offers, milliunits: 0.5, 1, 2 and 5 U. TandemKit builds the write with no
+    /// other.
     public static let unitsChoicesMilliunits = [500, 1000, 2000, 5000]
-    /// The carbs steps Tandem's Mobi app offers, milligrams: 2, 5, 10 and 15 g.
+    /// The carbs steps Tandem's Mobi app offers, milligrams: 2, 5, 10 and 15 g. TandemKit builds the write with no
+    /// other.
     public static let carbsChoicesMilligrams = [2000, 5000, 10_000, 15_000]
 
     /// Why a change can't be sent.
     public enum Refusal: Sendable, Hashable {
         /// Nothing differs from what the pump has.
         case unchanged
-        /// A step that isn't one of Tandem's choices. Both steps go out with every change, so both must be one.
+        /// A step changed to one that isn't Tandem's choice. Both steps go out with every change, so both must be one.
         case stepNotOffered
+        /// The pump holds a step that isn't one of Tandem's choices, and the change leaves it as it is. Both steps
+        /// go out with every change and TandemKit sends none outside the choices, so nothing can be sent until that
+        /// step is set to one of them; faBolus never swaps it for another behind the user's back.
+        case stepHeld(QuickBolusIncrement)
         /// Grams need the active profile and the pump's clock, to find the segment running now, and one of them
         /// couldn't be read.
         case activeSegmentNotRead
@@ -55,6 +61,7 @@ public enum QuickBolus {
     /// segment, this refuses: without a carb ratio found, a press in grams has nothing to turn into insulin.
     public static func check(_ change: QuickBolusChange, profiles: [PersonalProfile]?, pumpMinute: Int?) -> Refusal? {
         if change.isEmpty { return .unchanged }
+        if let held = heldStep(change) { return .stepHeld(held) }
         guard unitsChoicesMilliunits.contains(change.unitsIncrementMilliunits),
             carbsChoicesMilligrams.contains(change.carbsIncrementMilligrams)
         else { return .stepNotOffered }
@@ -64,6 +71,34 @@ public enum QuickBolus {
             segment.carbRatio != nil
         else { return .carbRatioMissing }
         return nil
+    }
+
+    /// The step the change leaves as the pump holds it though it isn't one of Tandem's choices, if one is: it can't
+    /// be sent back, so the change can't be sent at all.
+    public static func heldStep(_ change: QuickBolusChange) -> QuickBolusIncrement? {
+        if !change.changes.contains(.unitsStep), !unitsChoicesMilliunits.contains(change.unitsIncrementMilliunits) {
+            return .units
+        }
+        if !change.changes.contains(.carbsStep), !carbsChoicesMilligrams.contains(change.carbsIncrementMilligrams) {
+            return .grams
+        }
+        return nil
+    }
+
+    /// The steps a picker lists: Tandem's choices, and the pump's own step beside them when it holds one outside
+    /// them, so the screen shows what the pump has rather than a choice it doesn't.
+    public static func choices(_ increment: QuickBolusIncrement, holding pump: QuickBolusSettings?) -> [Int] {
+        let offered = increment == .units ? unitsChoicesMilliunits : carbsChoicesMilligrams
+        guard let pump else { return offered }
+        let held = increment == .units ? pump.unitsIncrementMilliunits : pump.carbsIncrementMilligrams
+        return offered.contains(held) ? offered : (offered + [held]).sorted()
+    }
+
+    /// A step's words in a picker, marking one the pump holds outside Tandem's choices.
+    public static func choiceText(_ increment: QuickBolusIncrement, _ value: Int) -> String {
+        let offered = increment == .units ? unitsChoicesMilliunits : carbsChoicesMilligrams
+        let text = increment == .units ? unitsText(value) : gramsText(value)
+        return offered.contains(value) ? text : QuickBolusCopy.heldChoice(text)
     }
 
     /// The segment of `profile` running at `minute` of the pump's day: the last to start at or before it. Nil when
@@ -185,6 +220,8 @@ public enum QuickBolusCopy {
     public static let units = "U"
     public static let grams = "g"
     public static let off = "Off"
+    /// A step the pump holds outside the listed ones, shown as the pump has it.
+    public static func heldChoice(_ step: String) -> String { "\(step) (the pump's own)" }
 
     /// The settings in a few words, for the row that opens the screen: "Off", or the step a press adds.
     public static func summary(_ settings: QuickBolusSettings) -> String {
@@ -212,7 +249,11 @@ public enum QuickBolusCopy {
     public static func refusal(_ refusal: QuickBolus.Refusal) -> String? {
         switch refusal {
         case .unchanged: return nil
-        case .stepNotOffered: return "Choose one of the steps listed."
+        case .stepNotOffered: return "Choose one of the steps listed. Nothing was sent."
+        case .stepHeld(let increment):
+            let kind = increment == .units ? "insulin" : "carbs"
+            return "The pump holds a \(kind) step faBolus can't send back, and each save sends both steps. Nothing "
+                + "was sent: set the \(kind) step to one listed first."
         case .activeSegmentNotRead:
             return "faBolus couldn't read your active profile or the pump's time to check its carb ratio. Nothing "
                 + "was sent."

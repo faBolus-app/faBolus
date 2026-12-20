@@ -128,6 +128,28 @@ import Testing
         #expect(rig.pump.arrivals(of: SetQuickBolusSettingsRequest.self).isEmpty)
     }
 
+    /// A step the pump holds outside Tandem's choices reads as the pump has it, and a save that leaves it alone sends
+    /// nothing: TandemKit won't send it back, and faBolus never sends another in its place.
+    @Test func aStepThePumpHoldsIsReadAsItIsAndNeverSentBack() async {
+        let rig = await heldRig { $0.quickBolusUnitsStep = 750 }
+        let session = rig.session
+        let read = await rig.run(upTo: 30) { await session.readQuickBolusSettings() } ?? nil
+        #expect(read?.unitsIncrementMilliunits == 750)
+        guard let read else { return }
+        let turnOn = QuickBolusChange(
+            enabled: true, increment: .units, unitsIncrementMilliunits: 750, carbsIncrementMilligrams: 2000, pump: read)
+        #expect(turnOn.changes == .enabled)
+        #expect(await save(rig, turnOn) == .notSent(.stepHeld(.units)))
+        #expect(rig.pump.arrivals(of: SetQuickBolusSettingsRequest.self).isEmpty)
+        // Set to a listed step, it goes, named as changed.
+        let listed = QuickBolusChange(
+            enabled: true, increment: .units, unitsIncrementMilliunits: 1000, carbsIncrementMilligrams: 2000,
+            pump: read)
+        #expect(await save(rig, listed)?.outcome == .accepted)
+        let sent = rig.pump.arrivals(of: SetQuickBolusSettingsRequest.self).map(\.cargo)
+        #expect(sent == [[1, 0, 0xE8, 0x03, 0xD0, 0x07, 1 | 4]])
+    }
+
     /// Nothing is sent while a bolus is followed: the settings let the pump's button give a bolus.
     @Test func nothingIsSentWhileABolusIsFollowed() async {
         let rig = await heldRig { $0.unsupportedReads = [] }

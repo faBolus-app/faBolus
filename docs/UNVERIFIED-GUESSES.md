@@ -1499,9 +1499,12 @@ more.
   its last read of the pump's clock; a read that doesn't come back whole, or no clock read, sends nothing. Where
   Tandem's app finds no active profile or segment and sends anyway, faBolus refuses. Whether the pump itself refuses
   grams without a carb ratio, or what its button does then, isn't known.
-- **Values:** 0.5, 1, 2 or 5 U and 2, 5, 10 or 15 g, as Tandem's app offers them. A step the pump reports outside
-  those shows as the smallest choice, and a save sends it, marked as changed; whether a Mobi ever reports one isn't
-  known. Tandem's app checks no max bolus here, and neither does faBolus.
+- **Values:** 0.5, 1, 2 or 5 U and 2, 5, 10 or 15 g, as Tandem's app offers them, and the only steps TandemKit
+  builds the write with. A step the pump reports outside those shows as the pump has it, marked as its own, and is
+  listed beside the choices only while the pump holds it. A save that leaves it alone isn't sent, since every save
+  sends both steps and TandemKit sends no other step back; the screen says to set it to a listed one first. faBolus
+  never swaps it for a listed step itself. Whether a Mobi ever reports one isn't known. Tandem's app checks no max
+  bolus here, and neither does faBolus.
 - **Stricter than Tandem's app:** nothing is sent while a bolus is followed or a dose is being prepared, beside
   another quick bolus save, or beside a profile write (grams are checked against the profiles). Tandem's app has
   no such check. A request TandemKit won't build is not sent.
