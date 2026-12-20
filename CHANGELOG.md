@@ -10,6 +10,8 @@ experimental and demonstration use.
 
 ### Added
 
+- Debug builds only: a developer menu for a Mobi like Tandem's (pump information, the link, logs, overrides, a request
+  delay, factory reset and shelf mode).
 - A Mobi's CGM sensor type and Rejoin G7 from the phone, as Tandem's Mobi app offers them (built against the simulated
   Mobi).
 - A Mobi's sounds and alert snooze from the phone, from the pump alerts screen (built against the simulated Mobi).
