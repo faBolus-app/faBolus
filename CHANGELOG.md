@@ -10,6 +10,8 @@ experimental and demonstration use.
 
 ### Added
 
+- A Mobi's quick bolus settings (the pump button's step, in units or grams) from the phone (built against the
+  simulated Mobi).
 - A Mobi's Control-IQ settings (on or off, weight and total daily insulin) from the phone (built against the simulated
   Mobi).
 - A Mobi's delivery limits (maximum bolus and basal limit) from the phone (built against the simulated Mobi).
