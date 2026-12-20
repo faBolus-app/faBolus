@@ -1739,12 +1739,16 @@ public final class ScriptedTransport: LinkTransport {
         case .wrongTxId: replyTxId = txId ^ 0x80
         default: break
         }
-        // TandemKit's delivery wall guards what the phone sends; some replies (the profile writes') carry the same
-        // flag as their request, and this is the pump answering, so it frames them.
+        // TandemKit's delivery wall guards what the phone sends; the profile writes' replies carry the same flag as
+        // their request, and this is the pump answering, so it frames those. Only those: any other reply framed
+        // past the wall would hide a phone path that mishandles the flag.
+        let profileReply =
+            message is CreateIDPResponse || message is DeleteIDPResponse || message is RenameIDPResponse
+            || message is SetActiveIDPResponse || message is SetIDPSegmentResponse || message is SetIDPSettingsResponse
         // swiftlint:disable:next force_try - the pump's replies are well-formed
         var packets = try! Packetize.packetize(
             message, authenticationKey: signingKey, txId: replyTxId, pumpTimeSinceReset: pump.wallClock,
-            actionsAffectingInsulinDeliveryEnabled: true, maxChunkSize: 18
+            actionsAffectingInsulinDeliveryEnabled: profileReply, maxChunkSize: 18
         ).map { $0.build() }
         if case .badCRC = fault, var last = packets.popLast(), !last.isEmpty {
             last[last.count - 1] ^= 0xFF
