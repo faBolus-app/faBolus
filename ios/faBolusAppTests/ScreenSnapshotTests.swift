@@ -676,7 +676,7 @@ import faBolusCore
         await mock.run(model, for: 3)
         // The read above stands for the one each screen asks for as it opens.
         let since = Date.distantPast
-        check("mobi-pump-alerts", NavigationStack { PumpAlertsView(model: model, readSince: since) })
+        check("mobi-pump-alerts", NavigationStack { PumpAlertsView(model: model, readSince: since) }, height: 1300)
         check(
             "mobi-glucose-reminder",
             NavigationStack { GlucoseReminderView(model: model, kind: .low, readSince: since) })
