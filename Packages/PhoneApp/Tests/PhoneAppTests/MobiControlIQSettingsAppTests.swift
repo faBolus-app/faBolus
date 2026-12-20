@@ -45,6 +45,18 @@ import faBolusCore
         #expect(model.controlIQOn)
     }
 
+    /// Settings read longer ago than the settings window are not read: the screen builds no change from them.
+    @Test func oldSettingsAreNotRead() async {
+        let (phone, model) = await connected(.mobi())
+        #expect(model.controlIQSettings != nil)
+        phone.mock.pump.answers[MessageKey(ControlIQInfoV2Request.self)] = .silent
+        await phone.run(model, for: model.freshness.settingsStatusStaleAfter + 60, step: 10)
+        #expect(model.controlIQSettings == nil)
+        phone.mock.pump.answers[MessageKey(ControlIQInfoV2Request.self)] = nil
+        await phone.run(model, for: 11 * 60, step: 10)
+        #expect(await phone.until(model) { model.controlIQSettings?.weightPounds == 150 })
+    }
+
     /// Turning on over an active profile with carbs off is refused in words, and nothing is sent.
     @Test func anIncompleteActiveProfileIsRefused() async {
         let (phone, model) = await connected(.mobi()) { $0.profiles = [ScriptedProfile(carbEntry: false)] }
@@ -57,9 +69,12 @@ import faBolusCore
         #expect(model.activeProfileCompleteForControlIQ == false)
     }
 
-    /// The pump's reasons are said.
+    /// The reasons a refusing reply gives are said.
     @Test func thePumpsReasonsAreSaid() async {
-        let (phone, model) = await connected(.mobi()) { $0.controlIQSettingsRefusal = 0x80 }
+        let (phone, model) = await connected(.mobi()) {
+            $0.controlIQSettingsWriteStatus = 1
+            $0.controlIQSettingsRefusal = 0x80
+        }
         let change = ControlIQSettingsChange(
             enabled: true, weightPounds: 150, totalDailyInsulinUnits: 40, pump: model.controlIQSettings)
         let result = await save(phone, model, change)

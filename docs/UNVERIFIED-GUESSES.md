@@ -1444,12 +1444,12 @@ more.
   settings have been read whole.
 - **The reply's reasons:** bytes 1 and 2 are read as Tandem's Mobi app names their bits (a profile's basal, carb
   ratio, target or correction factor missing, the bolus entry type, no weight, no total daily insulin, a temp
-  rate running, an extended bolus running), from its readable code; Tandem's app never reads them. No reply on
-  record has any bit set. faBolus counts a save done only on TandemKit's `accepted` (status 0 with no bit set; a
-  short or empty reply reads as refused), so a pump that sets a bit beside status 0 while taking the change (when
-  turning Control-IQ off with a temp rate running, say) shows as not saved; the read after it shows what the pump
-  has. The words for the bolus entry type bit are a guess at its meaning (most likely carbs off in the active
-  profile).
+  rate running, an extended bolus running), from its readable code; Tandem's app decodes them but never reads
+  them. Success follows the status byte alone, as Tandem's app judges it: status 0 is saved whatever bits come
+  beside it, and anything else (a short or empty reply included, which TandemKit fails closed) is not. The bits are shown only beside a
+  status that isn't 0. No reply on record has any bit set, and whether a real Mobi ever sends status 0 with bits
+  set is unrecorded. The read after the save shows what the pump has either way. The words for the bolus entry
+  type bit are a guess at its meaning (most likely carbs off in the active profile).
 - **Turning on:** never sent unless the active profile has carbs on and a basal rate, carb ratio, correction
   factor and target in every segment, as Tandem's app checks. faBolus reads every profile again just before
   sending, where Tandem's app uses the profile it last streamed; a read that doesn't come back whole sends

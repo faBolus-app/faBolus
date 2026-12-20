@@ -318,8 +318,8 @@ public final class ScriptedPump {
     public var basalLimitsSet: [Int] = []
     public var maxBolusLimitsSet: [Int] = []
     /// A Mobi's Control-IQ settings write: the status ChangeControlIQSettings answers, the reasons for refusing its
-    /// reply names (bytes 1 and 2), and the cargo of each one taken. A write is taken only with status 0 and no
-    /// reason; it applies only the settings its mask names, and turning Control-IQ off ends Sleep or Exercise.
+    /// reply names (bytes 1 and 2), and the cargo of each one taken. A write is taken with status 0, whatever bits
+    /// go beside it; it applies only the settings its mask names, and turning Control-IQ off ends Sleep or Exercise.
     public var controlIQSettingsWriteStatus: UInt8 = 0
     public var controlIQSettingsRefusal: UInt16 = 0
     public var controlIQSettingsTaken: [[UInt8]] = []
@@ -1833,7 +1833,7 @@ public final class ScriptedTransport: LinkTransport {
             return SetMaxBolusLimitResponse(cargo: [pump.maxBolusLimitWriteStatus])
         case (.control, ChangeControlIQSettingsRequest.props.opCode) where pump.isMobi:
             if pump.controlIQSettingsEmptyReply { return ChangeControlIQSettingsResponse(cargo: []) }
-            if pump.controlIQSettingsWriteStatus == 0, pump.controlIQSettingsRefusal == 0, cargo.count >= 6 {
+            if pump.controlIQSettingsWriteStatus == 0, cargo.count >= 6 {
                 let mask = cargo[5]
                 if mask & 1 != 0 {
                     pump.controlIQEnabled = cargo[0] == 1

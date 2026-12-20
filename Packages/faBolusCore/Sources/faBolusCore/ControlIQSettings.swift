@@ -178,7 +178,7 @@ public struct ControlIQSettingsWrite: Sendable, Hashable {
     public var outcome: PumpWriteOutcome
     /// The check that stopped the save before anything was sent, if one did.
     public var refusal: ControlIQ.Refusal?
-    /// The reasons the pump's reply gave; a reply with any counts as refused, whatever its status.
+    /// The reasons a refusing reply gave (status not 0); empty for a reply with status 0, whose bits aren't read.
     public var pumpRefusal: ControlIQPumpRefusal
     /// The settings as the read after the write reported them; nil with no write or when that read didn't come
     /// back whole.

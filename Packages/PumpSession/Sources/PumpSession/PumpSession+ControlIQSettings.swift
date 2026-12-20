@@ -10,8 +10,9 @@ extension PumpSession {
 
     /// Saves Control-IQ's settings as Tandem's Mobi app's Control-IQ screen does (ChangeControlIQSettings): every
     /// value sent, in pounds, with the mask naming only those that changed. Turning it on is never sent unless the
-    /// active profile is complete, checked against the profiles read again now. It counts as saved only when the
-    /// reply's status is 0 and it names no reason for refusing (bytes 1 and 2), which Tandem's app doesn't look at.
+    /// active profile is complete, checked against the profiles read again now. It counts as saved when the reply's
+    /// status is 0, as Tandem's app judges it, whatever bytes 1 and 2 say; those are read only to say why the pump
+    /// refused a save whose status isn't 0.
     /// Whatever the answer, ControlIQInfo is read again and waited for, so the screen shows what the pump has
     /// rather than what was asked.
     public func setControlIQSettings(_ change: ControlIQSettingsChange) async -> ControlIQSettingsWrite {
@@ -41,9 +42,10 @@ extension PumpSession {
         var pumpRefusal: ControlIQPumpRefusal = []
         let outcome = await signedWrite(request) { message in
             guard let reply = message as? ChangeControlIQSettingsResponse else { return nil }
-            pumpRefusal = ControlIQPumpRefusal(rawValue: reply.refusal.rawValue)
-            // TandemKit's `accepted` is status 0 with no reason named, and a short reply reads as refused.
-            return reply.accepted ? 0 : max(reply.status, 1)
+            // The status alone decides, as in Tandem's app, not TandemKit's `accepted` (which also needs bytes 1
+            // and 2 empty). A short or empty reply never counts as saved: TandemKit fails it closed.
+            if reply.status != 0 { pumpRefusal = ControlIQPumpRefusal(rawValue: reply.refusal.rawValue) }
+            return reply.status
         }
         let reported = await readControlIQSettings()
         return ControlIQSettingsWrite(outcome: outcome, pumpRefusal: pumpRefusal, reported: reported)

@@ -28,8 +28,13 @@ extension AppModel {
         pairing != nil && display.capabilities.managementActions.contains(.controlIQSettings)
     }
 
-    /// Control-IQ's settings as the pump last reported them; nil before a whole ControlIQInfo reply.
-    public var controlIQSettings: ControlIQSettings? { pump.controlIQSettings?.value }
+    /// Control-IQ's settings as the pump reported them in a whole ControlIQInfo reply within the settings window;
+    /// nil before one, or once it is older, as every other Control-IQ read here is: the screen then shows them
+    /// as not read and builds no change, so no save's mask or values come from a copy the pump may have moved on
+    /// from (a drop, short replies, a read-back that failed).
+    public var controlIQSettings: ControlIQSettings? {
+        pump.controlIQSettings?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
+    }
 
     /// The active profile is complete enough for Control-IQ, from the last read of every profile; nil before the
     /// profiles are read.

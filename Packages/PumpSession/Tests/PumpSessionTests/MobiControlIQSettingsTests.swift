@@ -8,8 +8,8 @@ import Testing
 
 /// Control-IQ's settings saved from the phone, on a pump with no screen, as Tandem's Mobi app's Control-IQ screen
 /// saves them: in Tandem's bytes with the mask naming what changed, never turned on over an incomplete active
-/// profile, counted as saved only on a reply that names no reason to refuse, and read back after each write. A
-/// t:slim is sent none.
+/// profile, counted as saved on a reply with status 0, as Tandem's app counts it, and read back after each write.
+/// A t:slim is sent none.
 @MainActor
 @Suite struct MobiControlIQSettingsTests {
     func heldRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in }) async
@@ -104,10 +104,23 @@ import Testing
         #expect(rig.pump.arrivals(of: ChangeControlIQSettingsRequest.self).isEmpty)
     }
 
-    /// A status-0 reply that names a reason is a refusal with its reasons, which Tandem's app would have called
-    /// saved; the read after it shows the pump unchanged.
-    @Test func aReasonInTheReplyRefusesIt() async {
+    /// Status 0 is saved whatever bits come beside it, as Tandem's app judges the reply: no reasons are shown,
+    /// and the read after it shows what the pump took.
+    @Test func statusZeroIsSavedWhateverTheBits() async {
         let rig = await heldRig { $0.controlIQSettingsRefusal = 0x80 | 0x20 }
+        let result = await save(rig, change(true, .all))
+        #expect(result?.outcome == .accepted && result?.pumpRefusal == [])
+        #expect(result?.reported?.enabled == true)
+        #expect(rig.pump.controlIQSettingsTaken.count == 1)
+    }
+
+    /// A refusing status with bits beside it is refused with those reasons; the read after it shows the pump
+    /// unchanged.
+    @Test func aRefusedStatusGivesItsReasons() async {
+        let rig = await heldRig {
+            $0.controlIQSettingsWriteStatus = 1
+            $0.controlIQSettingsRefusal = 0x80 | 0x20
+        }
         let result = await save(rig, change(true, .all))
         #expect(result?.outcome == .refused)
         #expect(result?.pumpRefusal == [.tempRateActive, .weightMissing])
