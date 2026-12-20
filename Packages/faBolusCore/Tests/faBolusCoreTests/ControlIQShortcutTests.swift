@@ -10,11 +10,18 @@ import Testing
     }
 
     @Test func theChecksAreTheSwitchsInItsOrder() {
-        #expect(ControlIQShortcut.notSent(connected: true, closed: nil, allowed: true) == nil)
-        #expect(ControlIQShortcut.notSent(connected: false, closed: .controlIQOff, allowed: false) == .notConnected)
+        #expect(ControlIQShortcut.notSent(enabled: true, connected: true, closed: nil, allowed: true) == nil)
+        // Off in faBolus comes first: nothing else matters until the user turns it on.
         #expect(
-            ControlIQShortcut.notSent(connected: true, closed: .noCGMSession, allowed: false) == .closed(.noCGMSession))
-        #expect(ControlIQShortcut.notSent(connected: true, closed: nil, allowed: false) == .notAllowed)
+            ControlIQShortcut.notSent(enabled: false, connected: false, closed: .controlIQOff, allowed: false)
+                == .automationOff)
+        #expect(
+            ControlIQShortcut.notSent(enabled: true, connected: false, closed: .controlIQOff, allowed: false)
+                == .notConnected)
+        #expect(
+            ControlIQShortcut.notSent(enabled: true, connected: true, closed: .noCGMSession, allowed: false)
+                == .closed(.noCGMSession))
+        #expect(ControlIQShortcut.notSent(enabled: true, connected: true, closed: nil, allowed: false) == .notAllowed)
     }
 
     @Test func anActivityAlreadyAsAskedIsNotSent() {

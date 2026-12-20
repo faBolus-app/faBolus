@@ -11,13 +11,14 @@ import faBolusCore
 /// none, words from the pump's next read, and a notice and a logbook entry for every run. A t:slim gets nothing.
 @MainActor
 @Suite struct MobiControlIQShortcutAppTests {
-    func connected(_ profile: ScriptedPump.Profile, configure: (ScriptedPump) -> Void = { _ in }) async
-        -> (Phone, AppModel)
-    {
+    func connected(
+        _ profile: ScriptedPump.Profile, automation: Bool = true, configure: (ScriptedPump) -> Void = { _ in }
+    ) async -> (Phone, AppModel) {
         let phone = Phone(profile: profile)
         phone.mock.pump.controlIQEnabled = true
         configure(phone.mock.pump)
         let model = await phone.launch()
+        model.settings.controlIQFollowsFocus = automation
         _ = await phone.until(model) { model.pump.link == .connected }
         await phone.run(model, for: 25)
         _ = await phone.until(model) { model.pump.controlIQ != nil && model.pump.cgmSessionActive != nil }
@@ -75,6 +76,18 @@ import faBolusCore
         phone.mock.clock.advance(by: model.freshness.pumpStatusStaleAfter + 60)
         _ = await run(.sleep, on: true, phone, model)
         #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).count == 1)
+        await model.shutdown()
+    }
+
+    /// Off until the user turns on Focus and Shortcuts in faBolus: nothing is sent, and the run says why at once.
+    @Test func nothingRunsUntilTurnedOnInFaBolus() async {
+        let (phone, model) = await connected(.mobi(), automation: false)
+        #expect(!model.controlIQShortcutWaits)
+        let result = await run(.exercise, on: true, phone, model)
+        let said = "Nothing was sent: Focus and Shortcuts is off in faBolus's Actions tab."
+        #expect(result == ControlIQActivityResult(succeeded: false, message: said))
+        await phone.run(model, for: 10)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
         await model.shutdown()
     }
 

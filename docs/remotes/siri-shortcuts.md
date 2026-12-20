@@ -50,6 +50,8 @@ On a pump with no screen of its own, **Start Control-IQ Activity** and **Stop Co
 and stop Exercise or Sleep, as the switches in the Actions tab do. Use them in a shortcut, or in a personal
 automation (a time of day, arriving somewhere, an Apple Watch workout starting and ending).
 
+- Nothing runs until you turn on **Focus and Shortcuts** in faBolus's Actions tab (it's off at first, and the
+  same switch lets a Focus start and stop them). While it is off, an action sends nothing and says so.
 - Each sends only when the Actions switch could be used: the pump connected, Control-IQ on, a CGM session
   running, no malfunction, and the phone not read-only. It sends once, or not at all, and keeps nothing to
   send later.

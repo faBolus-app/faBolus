@@ -1143,8 +1143,8 @@ more.
 ## 74. Exercise and Sleep following an iPhone Focus on a Mobi
 
 - **The guess:** the writes are section 73's SetModes, sent with no tap: the faBolus Focus filter's "Control-IQ Sleep"
-  or "Control-IQ Exercise" switch asks for one while its Focus is on, and only once the user has turned on Follow a
-  Focus in faBolus's Actions (off by default; turning it off forgets what waits and leaves whatever runs). Tandem's
+  or "Control-IQ Exercise" switch asks for one while its Focus is on, and only once the user has turned on Focus and
+  Shortcuts in faBolus's Actions (off by default; turning it off forgets what waits and leaves whatever runs). Tandem's
   Mobi app has nothing like it, so no record shows a Mobi taking SetModes this way, and none shows how the pump treats
   a Focus-started activity beside its own sleep schedule. faBolus sends only what the Actions switch would send, after
   the same checks (connected, Control-IQ on, a CGM session active, no malfunction, the phone not read-only).
@@ -1182,7 +1182,7 @@ more.
   PhoneApp; `NightFocusFilter` in the app target; `PumpSession.logFocusActivity`; the alerts' `controlIQFocus` notice.
 - **Risk:** a Sleep or Exercise the user didn't expect, from a Focus they set up: every start and stop is a logbook
   entry, anything that didn't go as asked is a notice too (on by default, and it can be turned off), the Actions tab
-  says what faBolus started or waits to send, and the user can stop it there or turn off Follow a Focus or the
+  says what faBolus started or waits to send, and the user can stop it there or turn off Focus and Shortcuts or the
   filter's switch. A stop that can't be sent leaves the activity running until the user stops it.
 - **Verify:** Mobi bench: a Focus starting Sleep and ending it; a Focus starting Sleep while a sleep schedule runs and
   past the schedule's end; a Focus ending inside a scheduled night, with ControlIQInfo read over the next minutes and again past the

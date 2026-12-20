@@ -86,11 +86,12 @@ struct ActionsView: View {
         }
     }
 
-    /// Whether a Focus may start and stop Exercise and Sleep (off until the user turns it on), what the Focus asks
-    /// for now, and how to set one up. faBolus stops only what it started for the Focus.
+    /// Whether a Focus and faBolus's Shortcuts actions may start and stop Exercise and Sleep (off until the user
+    /// turns it on), what the Focus asks for now, and how to set one up. faBolus stops only what it started for
+    /// the Focus.
     private var focusSection: some View {
         Section {
-            Toggle("Follow a Focus", isOn: followsFocus)
+            Toggle("Focus and Shortcuts", isOn: followsFocus)
             if model.settings.controlIQFollowsFocus {
                 LabeledContent("Your Focus asks for", value: focusAsks)
             }
@@ -106,14 +107,16 @@ struct ActionsView: View {
     }
 
     private static let focusOffFooter =
-        "Off: a Focus changes nothing on the pump. When on, a Focus with faBolus's filter and Control-IQ Sleep "
-        + "or Control-IQ Exercise turned on in it starts that activity as it begins, and faBolus stops it when "
-        + "the Focus ends if faBolus started it."
+        "Off: neither a Focus nor a Shortcut changes anything on the pump. When on, a Focus with faBolus's filter "
+        + "and Control-IQ Sleep or Control-IQ Exercise turned on in it starts that activity as it begins, and "
+        + "faBolus stops it when the Focus ends if faBolus started it. faBolus's Start and Stop Control-IQ "
+        + "Activity actions work in Shortcuts too: see Settings, Shortcuts & workouts."
     private static let focusOnFooter =
         "Add faBolus's filter to a Focus in iOS Settings → Focus and turn on Control-IQ Sleep or Control-IQ "
         + "Exercise. faBolus starts it once the pump is connected and the switch above could be used, never "
         + "after the Focus ends, and stops it when the Focus ends if faBolus started it. A Focus with both turned "
-        + "on starts neither. Turning this off leaves whatever runs as it is."
+        + "on starts neither. The Shortcuts actions run only while this is on. Turning it off leaves whatever "
+        + "runs as it is."
 
     private var followsFocus: Binding<Bool> {
         Binding(

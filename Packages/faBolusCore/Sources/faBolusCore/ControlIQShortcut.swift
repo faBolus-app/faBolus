@@ -7,6 +7,9 @@ import Foundation
 /// it did.
 ///
 /// The rules:
+/// - Nothing is sent until the user turns on the Focus and Shortcuts switch in faBolus's Actions tab, the same
+///   switch a Focus needs: off by default, so no automation the user made elsewhere changes the pump before they
+///   choose it in faBolus.
 /// - Nothing is sent unless the Actions switch could send it now: connected, open, and the phone not read-only.
 ///   A run doesn't wait for a check to pass or keep a wish for later, as a Focus does: a Shortcut is a single
 ///   ask, and an ask sent late (after a workout ended, say) would be wrong.
@@ -18,6 +21,8 @@ import Foundation
 public enum ControlIQShortcut {
     /// Why a run sends nothing.
     public enum NotSent: Sendable, Hashable {
+        /// The Focus and Shortcuts switch is off in faBolus.
+        case automationOff
         case notConnected
         /// The Actions switches are closed for this reason.
         case closed(ControlIQActivities.Closed)
@@ -45,7 +50,10 @@ public enum ControlIQShortcut {
     }
 
     /// Why a run can't send now, in the order the Actions switch checks; nil when it can.
-    public static func notSent(connected: Bool, closed: ControlIQActivities.Closed?, allowed: Bool) -> NotSent? {
+    public static func notSent(
+        enabled: Bool, connected: Bool, closed: ControlIQActivities.Closed?, allowed: Bool
+    ) -> NotSent? {
+        if !enabled { return .automationOff }
         if !connected { return .notConnected }
         if let closed { return .closed(closed) }
         if !allowed { return .notAllowed }
@@ -108,6 +116,7 @@ public enum ControlIQShortcutCopy {
 
     static func reason(_ why: ControlIQShortcut.NotSent) -> String {
         switch why {
+        case .automationOff: return "Focus and Shortcuts is off in faBolus's Actions tab"
         case .notConnected: return "faBolus isn't connected to the pump"
         case .closed(.notRead): return "the pump hasn't reported Control-IQ and the CGM session yet"
         case .closed(.controlIQOff): return "Control-IQ is off"

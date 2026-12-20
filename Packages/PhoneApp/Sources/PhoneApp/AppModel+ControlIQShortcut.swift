@@ -8,6 +8,8 @@ extension AppModel {
     /// may still be coming, or the link is on its way back. A pump out of reach is not waited for: the action
     /// gives up at once and says so. The action bounds the wait itself.
     public var controlIQShortcutWaits: Bool {
+        // Off in faBolus: the run says so at once, whatever the pump.
+        guard settings.controlIQFollowsFocus else { return false }
         let ready = offersControlIQActivities && pump.link == .connected && controlIQActivitiesClosed != .notRead
         if ready { return false }
         if isAwaitingFirstPumpRead { return true }
@@ -25,7 +27,7 @@ extension AppModel {
         let outcome: ControlIQShortcut.Outcome
         let allowed = AccessPolicy.evaluate(.setControlIQActivity, surface: .phoneUI, context: access).allowed
         if let why = ControlIQShortcut.notSent(
-            connected: pump.link == .connected, closed: controlIQActivitiesClosed, allowed: allowed)
+            enabled: settings.controlIQFollowsFocus, connected: pump.link == .connected, closed: controlIQActivitiesClosed, allowed: allowed)
         {
             outcome = .notSent(why)
         } else if ControlIQShortcut.already(
