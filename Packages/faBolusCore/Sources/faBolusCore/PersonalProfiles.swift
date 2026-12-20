@@ -186,6 +186,8 @@ public enum ProfileWriteHold: Sendable, Hashable {
     case bolus
     /// Another profile write is still out, with its read after, or a temp rate write.
     case busy
+    /// No whole read of the profiles since the last change, or the profile isn't where the screen showed it.
+    case notRead
     /// A value outside what faBolus or TandemKit lets through (a basal over 15 U/hr, say), so no request was made.
     case outOfRange
     /// The screens' own limits: six profiles at most, and never the active one deleted or made active again.
@@ -662,6 +664,9 @@ public enum ProfilesCopy {
         case .notConnected: return "Nothing was sent: the pump isn't connected."
         case .bolus: return "Nothing was sent while a bolus is under way or being set up. Try again once it's done."
         case .busy: return "Nothing was sent: another change to the pump is still going. Try again in a moment."
+        case .notRead:
+            return "Nothing was sent: faBolus couldn't confirm the pump's profiles are as shown. Check them and try "
+                + "again."
         case .outOfRange: return "Nothing was sent: a value is outside what the pump takes."
         case .limit: return "Nothing was sent: the pump keeps six profiles at most and always keeps the active one."
         }

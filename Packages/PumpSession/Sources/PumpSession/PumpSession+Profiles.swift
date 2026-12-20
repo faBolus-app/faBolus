@@ -15,6 +15,19 @@ struct ProfileSlotsReading: Sendable {
     var again = false
     /// Callers waiting for the read under way and the one after it.
     var waiters: [CheckedContinuation<Bool, Never>] = []
+    /// A whole read came in on this connection since the last profile write and the last profile notice: the
+    /// only list a write is checked against.
+    var current = false
+    /// Moves on with each profile write, profile notice and connection: a read that began before one of them
+    /// isn't current when it ends.
+    var generation = 0
+    /// A new connection: the slots are read again once it has held, if the screens are open.
+    var readOnConnect = false
+
+    mutating func invalidate() {
+        generation += 1
+        current = false
+    }
 }
 
 extension PumpSession {
@@ -29,9 +42,27 @@ extension PumpSession {
         if watched { await readProfiles() }
     }
 
-    /// A profile notice came: the slots are read again if the screens are open.
+    /// A profile notice came: the list read before it is no longer one to write against. A read under way reads
+    /// once more when it ends, and with the screens open the slots are read again.
     func profileNoticeForSlots() {
+        profileSlots.invalidate()
+        if profileSlots.reading { profileSlots.again = true }
         guard profileSlots.watched, managesProfiles else { return }
+        Task { await self.readProfiles() }
+    }
+
+    /// A new connection: notices raised while away are lost, so the list read before it isn't one to write
+    /// against, and the open screens read it again once the connection holds (`profileSlotsTick`).
+    func profileSlotsConnected() {
+        profileSlots.invalidate()
+        profileSlots.readOnConnect = true
+    }
+
+    func profileSlotsTick() {
+        guard profileSlots.readOnConnect, profileSlots.watched, !profileSlots.reading, managesProfiles,
+            onceThisConnection.contains(.settings), !bolusUnderway, preparingDose == 0
+        else { return }
+        profileSlots.readOnConnect = false
         Task { await self.readProfiles() }
     }
 
@@ -47,6 +78,7 @@ extension PumpSession {
             return await withCheckedContinuation { profileSlots.waiters.append($0) }
         }
         profileSlots.reading = true
+        profileSlots.readOnConnect = false
         var read = false
         repeat {
             profileSlots.again = false
@@ -62,6 +94,7 @@ extension PumpSession {
     /// One whole read. Any read that doesn't come back as asked ends it, and nothing is published from part of
     /// one: a list missing a profile would read as that profile deleted.
     private func readProfileSlotsOnce() async -> Bool {
+        let generation = profileSlots.generation
         guard let status = await readReply(to: ProfileStatusRequest(), as: ProfileStatusResponse.self),
             status.cargo.count >= ProfileStatusResponse.props.size
         else { return false }
@@ -74,6 +107,7 @@ extension PumpSession {
         let now = clock()
         state.personalProfiles = Observed(profiles, measuredAt: now, receivedAt: now)
         emitReadings([.personalProfiles])
+        if profileSlots.generation == generation { profileSlots.current = true }
         return true
     }
 
@@ -114,18 +148,29 @@ extension PumpSession {
     /// app checks too. Whatever the answer, the slots are read again at once, so the screens show what the pump
     /// has rather than what was asked, and the calculator side's active profile is read again once edits go
     /// quiet, as after a profile notice.
+    ///
+    /// It is checked against a whole read of every slot on this connection since the last profile write and
+    /// notice, read first if there is none: the profile it names must be in the slot it names, so a screen showing
+    /// an older list never deletes or activates the profile now in that slot.
     public func writeProfile(_ write: ProfileWrite) async -> ProfileWriteResult {
-        let profiles = state.personalProfiles?.value ?? []
-        if let hold = profileWriteHold(write, over: profiles) {
+        if let hold = profileWriteHold(write) { return ProfileWriteResult(outcome: .notSent, held: hold) }
+        profileWriteUnderway = true
+        defer { profileWriteEnded() }
+        if !profileSlots.current || profileSlots.reading { await readProfiles() }
+        // Asked again after the read: a bolus may have started meanwhile.
+        if let hold = profileWriteHold(write, claimed: true) {
             return ProfileWriteResult(outcome: .notSent, held: hold)
         }
+        guard profileSlots.current, !profileSlots.reading, let profiles = state.personalProfiles?.value,
+            Self.names(write, rightIn: profiles)
+        else { return ProfileWriteResult(outcome: .notSent, held: .notRead) }
+        guard Self.mayWrite(write, over: profiles) else { return ProfileWriteResult(outcome: .notSent, held: .limit) }
         // TandemKit builds a request only from values in its ranges; faBolus checked them first, so a nil here is
         // the two disagreeing, and nothing goes.
         guard let request = built(Self.request(for: write), Self.requestName(write)) else {
             return ProfileWriteResult(outcome: .notSent, held: .outOfRange)
         }
-        profileWriteUnderway = true
-        defer { profileWriteEnded() }
+        profileSlots.invalidate()
         var refusal: ProfileWriteRefusal?
         let outcome = await signedWrite(
             request,
@@ -144,6 +189,12 @@ extension PumpSession {
         }
         profileReading.askAfterEdit(now: uptime())
         let readWhole = await readProfiles()
+        // The pump took it, or may have, and no whole read since says what it has: the list shown is dropped, so
+        // the screens say it isn't read and offer nothing until it is.
+        if !readWhole, outcome != .refused, state.personalProfiles != nil {
+            state.personalProfiles = nil
+            emitReadings([.personalProfiles])
+        }
         tick()
         var created: PersonalProfile?
         switch write {
@@ -160,13 +211,37 @@ extension PumpSession {
     /// Why a profile write isn't sent now, if it isn't. Activating a profile, or changing the active one's basal,
     /// changes delivery at once, so, as for a temp rate, nothing goes while a bolus is under way or being
     /// prepared, nor beside another profile write.
-    func profileWriteHold(_ write: ProfileWrite, over profiles: [PersonalProfile]) -> ProfileWriteHold? {
+    ///
+    /// - Parameter claimed: this write has already claimed `profileWriteUnderway`.
+    func profileWriteHold(_ write: ProfileWrite, claimed: Bool = false) -> ProfileWriteHold? {
         guard managesProfiles else { return .notConnected }
         if bolusUnderway || preparingDose > 0 { return .bolus }
-        if profileWriteUnderway || tempRateWriteUnderway { return .busy }
+        if (profileWriteUnderway && !claimed) || tempRateWriteUnderway { return .busy }
         guard Self.valuesAllowed(write) else { return .outOfRange }
-        guard Self.mayWrite(write, over: profiles) else { return .limit }
         return nil
+    }
+
+    /// The profile a write names is where the read puts it: the ID in the slot named, a copy's source in the
+    /// list, and a segment changed or deleted at an index the profile has, a deletion's at the start it names.
+    static func names(_ write: ProfileWrite, rightIn profiles: [PersonalProfile]) -> Bool {
+        func profile(_ id: Int, _ slot: Int) -> PersonalProfile? {
+            profiles.first { $0.slot == slot && $0.profileID == id }
+        }
+        switch write {
+        case .create: return true
+        case .duplicate(let source, _): return profiles.contains { $0.profileID == source }
+        case .rename(let id, let slot, _), .delete(let id, let slot), .activate(let id, let slot),
+            .bolusSettings(let id, let slot, _, _, _):
+            return profile(id, slot) != nil
+        case .segment(let id, let slot, let index, let operation, let values, _):
+            guard let segments = profile(id, slot)?.segments else { return false }
+            switch operation {
+            case .add: return true
+            case .modify: return segments.indices.contains(index)
+            case .delete:
+                return segments.indices.contains(index) && segments[index].startMinute == values.startMinute
+            }
+        }
     }
 
     private func profileWriteEnded() {

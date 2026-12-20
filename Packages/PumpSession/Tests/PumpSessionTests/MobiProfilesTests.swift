@@ -220,6 +220,41 @@ import Testing
         #expect(rig.pump.arrivals(of: RenameIDPRequest.self).count == 1)
     }
 
+    /// After a write whose read after doesn't come back, the list shown is dropped, and nothing more goes until a
+    /// whole read says where each profile is: the profile made active is never deleted through the slot it had.
+    @Test func afterAnUnreadWriteNothingGoesUntilTheSlotsAreReadAgain() async {
+        let rig = await heldRig()
+        _ = await read(rig)
+        let session = rig.session
+        rig.pump.answers[MessageKey(ProfileStatusRequest.self)] = .silent
+        let activated = await rig.run(upTo: 400, step: 1) {
+            await session.writeProfile(.activate(profileID: 3, slot: 1))
+        }
+        #expect(activated?.outcome == .accepted && activated?.after == nil)
+        #expect(await rig.session.state.personalProfiles == nil)
+        let stale = await rig.run(upTo: 400, step: 1) { await session.writeProfile(.delete(profileID: 3, slot: 1)) }
+        #expect(stale?.outcome == .notSent && stale?.held == .notRead)
+        rig.pump.answers[MessageKey(ProfileStatusRequest.self)] = nil
+        #expect(await read(rig) == true)
+        #expect(await profiles(rig).map(\.profileID) == [3, 1])
+        // Read again, profile 3 is the active one, in slot 0: the old slot names another profile.
+        #expect(await write(rig, .delete(profileID: 3, slot: 1))?.held == .notRead)
+        #expect(rig.pump.arrivals(of: DeleteIDPRequest.self).isEmpty)
+        #expect(rig.pump.profiles.map(\.id) == [3, 1])
+    }
+
+    /// A write with no read of the slots behind it reads them first, and is checked against that read.
+    @Test func aWriteWithNoReadReadsTheSlotsFirst() async {
+        let rig = await heldRig {
+            $0.profiles = (1...6).map { ScriptedProfile(id: $0, name: "P\($0)") }
+        }
+        #expect(await rig.session.state.personalProfiles == nil)
+        let result = await write(rig, .duplicate(sourceID: 2, name: "P7"))
+        #expect(result?.outcome == .notSent && result?.held == .limit)
+        #expect(rig.pump.arrivals(of: CreateIDPRequest.self).isEmpty)
+        #expect(await profiles(rig).count == 6)
+    }
+
     /// The active profile is never deleted, and a seventh profile is never asked for.
     @Test func theScreensLimitsHoldHereToo() async {
         let rig = await heldRig {

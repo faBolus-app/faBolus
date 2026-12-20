@@ -1014,6 +1014,7 @@ public actor PumpSession {
         profileReading.quietUntil = nil
         // Each connection checks the active profile is still the one kept: notices raised while away are lost.
         profileReading.ask(.status, notBefore: started)
+        profileSlotsConnected()
         emptySyncRetries = 0
         reconcileAttempts = 0
         nextReconcileAt = started
