@@ -202,10 +202,11 @@ struct DebugOverridesSection: View {
         _overrides = State(initialValue: model.debugOverrides)
     }
 
-    /// The delays offered, seconds, as Tandem's developer menu offers them; nil is its other choice, the request's
-    /// own deadline and a second more, so the request always times out.
+    /// The delays offered, seconds: faBolus's own list. nil is the request's own deadline and a second more, so the
+    /// request always times out.
     private static let delays: [Double?] = [2, 5, 10, 30, 60, nil]
-    /// The delay a newly chosen request starts with.
+    /// The delay a newly chosen request starts with: one that doesn't time out, so a first pick doesn't time out
+    /// every request of that kind by accident. The sure time-out is one choice away.
     private static let firstDelay: Double? = 5
 
     var body: some View {
