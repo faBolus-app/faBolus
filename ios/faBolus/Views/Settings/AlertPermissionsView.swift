@@ -123,7 +123,7 @@ struct AlarmWarning {
                 "Only the app’s own sound can sound an alarm through silent mode, and only while iOS lets faBolus run. Allow Alarms (or Critical Alerts) so an alarm rings with the app closed."
         case nil:
             text =
-                "Nothing can sound an alarm through silent mode or a Focus: an alarm comes only as a notification, repeated until you acknowledge it. Allow Alarms, or turn a sound back on in Notifications."
+                "Nothing can sound an alarm through silent mode or a Focus: an alarm comes only as a notification, repeated until you acknowledge it. Allow Alarms, or turn a sound back on in Alarm sounds."
         }
     }
 }

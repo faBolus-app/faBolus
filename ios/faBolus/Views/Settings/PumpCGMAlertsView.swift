@@ -3,9 +3,9 @@ import SwiftUI
 import faBolusCore
 
 /// The pump's own CGM alerts, for a pump with no screen of its own, following Tandem's Mobi app's CGM Alerts
-/// screens: high and low glucose, rising and falling fast, and no sensor readings. The screen says first that these
-/// are the pump's, and that the phone's notifications for them are the pump's too, so one turned off here is off on
-/// the phone. What shows is what the pump reports, read when the screen opens and again after each save. Each
+/// screens: high and low glucose, rising and falling fast, and no sensor readings. Its footer says that these are the
+/// pump's, and that the phone's notifications for them are the pump's too, so one turned off here is off on the
+/// phone. What shows is what the pump reports, read when the screen opens and again after each save. Each
 /// screen edits only what the pump reported since it opened or since its last save (`readSince`), never a reading
 /// kept from before.
 struct PumpCGMAlertsView: View {
@@ -19,7 +19,6 @@ struct PumpCGMAlertsView: View {
 
     var body: some View {
         Form {
-            Section { Text(PumpCGMAlertsCopy.footer).font(.footnote).foregroundStyle(.secondary) }
             Section {
                 ForEach(PumpCGMGlucoseAlertKind.allCases, id: \.self) { kind in
                     NavigationLink {
@@ -40,9 +39,13 @@ struct PumpCGMAlertsView: View {
                 } label: {
                     LabeledContent(PumpCGMAlertsCopy.outOfRangeTitle, value: outOfRangeSummary)
                 }
+            } footer: {
+                Text(
+                    "faBolus has no high, low, rate or no-readings alert of its own: turn one off here and neither the pump nor this phone alerts you for it (a backup CGM’s urgent low sounds only while the pump’s sensor readings aren’t coming in). The phone shows these as “\(NotificationBroker.Category.pumpCgmAlert.label)” notifications, unless those or all faBolus alerts are off."
+                )
             }
         }
-        .navigationTitle(PumpCGMAlertsCopy.title)
+        .navigationTitle("CGM alerts")
         .task { await readCGMAlertsFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readCGMAlertsAgain(on: link, model) }
     }
