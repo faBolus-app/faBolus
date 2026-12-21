@@ -16,6 +16,7 @@ struct PumpCGMToolsSection: View {
         } footer: {
             if !model.canCalibrateCGM { Text(CGMCalibrationCopy.notOffered) }
         }
+        .listSectionSpacing(.compact)
     }
 }
 

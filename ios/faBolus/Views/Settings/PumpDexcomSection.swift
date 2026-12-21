@@ -41,8 +41,10 @@ struct PumpDexcomSection: View {
         } header: {
             Text("Pump CGM")
         } footer: {
-            Text("The Dexcom sensor the pump reads. Its type is changed under Sensor Type.")
+            Text("The Dexcom sensor the pump reads.")
         }
+        // The pump's sensor groups read as one, under this section's header.
+        .listSectionSpacing(.compact)
         .sheet(item: $sheet) { which in
             NavigationStack {
                 switch which {
