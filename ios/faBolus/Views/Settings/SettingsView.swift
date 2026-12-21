@@ -241,7 +241,8 @@ struct DisplaySettingsView: View {
                         title: "Details", allIDs: DetailsField.allIDs,
                         label: { DetailsField(rawValue: $0)?.label ?? $0 }, order: $settings.detailsOrder,
                         footer:
-                            "Rows on the dashboard's Details card. “Last auto-correction” shows once the pump's history has one."
+                            "Rows on the dashboard's Details card, below the chart. A row a shown pill already says is left out. "
+                            + "“Last auto-correction” shows once the pump's history has one."
                     )
                 } label: {
                     LabeledContent("Details rows", value: "\(settings.detailsOrder.count) shown")

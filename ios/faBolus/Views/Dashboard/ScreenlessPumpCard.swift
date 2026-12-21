@@ -4,8 +4,9 @@ import faBolusCore
 import faBolusDesign
 
 /// The pump's own state, for a pump with no screen of its own (`hasOwnScreen == false`): the phone is its
-/// display, so everything the pump would show is here, whatever the pills show. Each value is the same
-/// `PumpDisplay` value the rest of the app shows, so a value past its window reads "—".
+/// display, so everything the pump would show is on the dashboard, here or in a pill. A row a shown pill already
+/// says the same of is left out; with that pill removed, the row comes back. Each value is the same `PumpDisplay`
+/// value the rest of the app shows, so a value past its window reads "—".
 struct ScreenlessPumpCard: View {
     let display: PumpDisplay
     @Environment(\.timeZone) private var timeZone
@@ -13,24 +14,39 @@ struct ScreenlessPumpCard: View {
     let wording: PumpWording
     /// The app, for the settings screens that change the pump; nil shows them read-only.
     var model: AppModel?
+    /// The pills the dashboard shows, whose rows this card leaves out.
+    var pills: Set<StatusPill> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(pumpName).font(.headline).padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 6)
-            cartridge
-            Divider().padding(.leading, 14)
+            if !pills.contains(.reservoir) {
+                cartridge
+                Divider().padding(.leading, 14)
+            }
+            // Delivery says more than the basal pill: a temp rate's time left.
             row("Delivery", delivery, systemImage: display.isSuspended ? "pause.circle.fill" : "waveform.path.ecg")
             Divider().padding(.leading, 14)
-            controlIQRow
-            Divider().padding(.leading, 14)
-            row("Active insulin", activeInsulin, systemImage: "drop.fill")
-            Divider().padding(.leading, 14)
-            row("Pump battery", battery, systemImage: "battery.75percent")
-            Divider().padding(.leading, 14)
+            // The pill has no mark for a running Exercise or Sleep, so the row stays while one runs.
+            if !pills.contains(.controlIQ) || model?.controlIQRunning != nil {
+                controlIQRow
+                Divider().padding(.leading, 14)
+            }
+            if !pills.contains(.iob) {
+                row("Active insulin", activeInsulin, systemImage: "drop.fill")
+                Divider().padding(.leading, 14)
+            }
+            if !pills.contains(.battery) {
+                row("Pump battery", battery, systemImage: "battery.75percent")
+                Divider().padding(.leading, 14)
+            }
+            // The sensor session, where the CGM pill says how old the reading is.
             row("CGM", display.cgmSession ?? PumpDisplay.unknown, systemImage: "sensor.tag.radiowaves.forward")
             Divider().padding(.leading, 14)
-            row("Last bolus", display.lastBolus.text, systemImage: "drop.triangle")
-            Divider().padding(.leading, 14)
+            if !pills.contains(.lastBolus) {
+                row("Last bolus", display.lastBolus.text, systemImage: "drop.triangle")
+                Divider().padding(.leading, 14)
+            }
             row("Pump time", display.pumpClock(in: timeZone) ?? PumpDisplay.unknown, systemImage: "clock")
             Divider().padding(.leading, 14)
             NavigationLink {

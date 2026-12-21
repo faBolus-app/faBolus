@@ -3,69 +3,92 @@ import SwiftUI
 import faBolusCore
 import faBolusDesign
 
-/// The glucose ring: the reading, its trend and age, and the pump link around it. A stale reading is shown
-/// greyed with its age; past the hide window it isn't shown at all.
+/// The glucose header: the reading, large and in its range's color, with its trend, its age and the pump link
+/// beside it, in one row the width of the screen, so the chart fits on the first screen. The outline takes the
+/// link's color, as the ring did, and is dashed while the pump is disconnected. A stale reading is shown greyed
+/// with its age in red; past the hide window it isn't shown at all.
 struct StatusRingView: View {
     let display: PumpDisplay
     var failoverSource: String?
     var bolusInProgress = false
 
-    @ScaledMetric(relativeTo: .largeTitle) private var glucoseFontSize: CGFloat = 44
-    @ScaledMetric(relativeTo: .largeTitle) private var ringSize: CGFloat = 180
+    @ScaledMetric(relativeTo: .largeTitle) private var glucoseFontSize: CGFloat = 56
 
     private var link: PumpLinkState { display.pump.link }
 
     var body: some View {
-        ZStack {
-            Circle().stroke(ringColor.opacity(0.25), lineWidth: 10)
-            Circle()
-                .trim(from: 0, to: link == .disconnected ? 0.05 : 1)
-                .stroke(ringColor, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.easeInOut, value: link)
-            content
+        HStack(alignment: .center, spacing: 12) {
+            reading
+            Spacer(minLength: 8)
+            status
         }
-        .frame(width: ringSize, height: ringSize)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 16))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(
+                    ringColor,
+                    style: StrokeStyle(lineWidth: 3, dash: link == .disconnected ? [6, 5] : [])
+                )
+                .animation(.easeInOut, value: link)
+        }
+        .padding(.horizontal)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
     }
 
-    private var ringColor: Color { AppTheme.ringColor(link: link, bolusInProgress: bolusInProgress) }
-
-    @ViewBuilder private var content: some View {
-        VStack(spacing: 2) {
-            switch display.glucose {
-            case .current(let mgdl, let trend, let at), .stale(let mgdl, let trend, let at):
-                let stale = isStale
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(display.unit.format(mgdl: mgdl))
-                        .font(.system(size: glucoseFontSize, weight: .bold, design: .rounded))
-                        .lineLimit(1).minimumScaleFactor(0.5)
-                        .foregroundStyle(AppTheme.glucoseColor(mgdl, stale: stale))
-                    if let trend {
-                        Text(trend.rawValue).font(.title2).foregroundStyle(stale ? AppTheme.stale : .primary)
-                    }
+    /// The reading and its trend, as large as the row allows.
+    @ViewBuilder private var reading: some View {
+        switch display.glucose {
+        case .current(let mgdl, let trend, _), .stale(let mgdl, let trend, _):
+            let stale = isStale
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(display.unit.format(mgdl: mgdl))
+                    .font(.system(size: glucoseFontSize, weight: .bold, design: .rounded))
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .foregroundStyle(AppTheme.glucoseColor(mgdl, stale: stale))
+                if let trend {
+                    Text(trend.rawValue).font(.title).foregroundStyle(stale ? AppTheme.stale : .primary)
                 }
-                if display.showUnitLabels { Text(display.unitLabel).font(.caption2).foregroundStyle(.secondary) }
-                Text(display.age(at))
-                    .font(.caption2).fontWeight(stale ? .semibold : .regular)
-                    .foregroundStyle(stale ? AppTheme.low : .secondary)
-            case .hidden:
-                Text(PumpDisplay.unknown).font(.system(size: glucoseFontSize, weight: .bold, design: .rounded))
-                Text("no recent CGM").font(.caption2).foregroundStyle(.secondary)
-            case .none:
-                Text(PumpDisplay.unknown).font(.system(size: glucoseFontSize, weight: .bold, design: .rounded))
-                Text(display.showUnitLabels ? display.unitLabel : " ").font(.caption2).foregroundStyle(.secondary)
+                if display.showUnitLabels {
+                    Text(display.unitLabel).font(.caption).foregroundStyle(.secondary)
+                }
             }
-            Text(linkText).font(.caption).foregroundStyle(.secondary)
-            if let failoverSource {
-                Label("via \(failoverSource)", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.caption2).foregroundStyle(.orange)
-                    .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.75)
-                    .frame(maxWidth: 140)
-            }
+        case .hidden, .none:
+            Text(PumpDisplay.unknown).font(.system(size: glucoseFontSize, weight: .bold, design: .rounded))
         }
     }
+
+    /// The reading's age, then the pump link, then the backup source while one stands in.
+    private var status: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            switch display.glucose {
+            case .current(_, _, let at), .stale(_, _, let at):
+                let stale = isStale
+                Text(display.age(at))
+                    .font(.subheadline).fontWeight(stale ? .semibold : .regular)
+                    .foregroundStyle(stale ? AppTheme.low : .secondary)
+            case .hidden:
+                Text("no recent CGM").font(.subheadline).foregroundStyle(.secondary)
+            case .none:
+                EmptyView()
+            }
+            HStack(spacing: 5) {
+                Circle().fill(ringColor).frame(width: 8, height: 8)
+                Text(linkText)
+            }
+            .font(.subheadline).foregroundStyle(.secondary)
+            if let failoverSource {
+                Label("via \(failoverSource)", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.caption).foregroundStyle(.orange)
+                    .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.75)
+                    .frame(maxWidth: 160, alignment: .trailing)
+            }
+        }
+        .multilineTextAlignment(.trailing)
+    }
+
+    private var ringColor: Color { AppTheme.ringColor(link: link, bolusInProgress: bolusInProgress) }
 
     private var isStale: Bool {
         if case .stale = display.glucose { return true }

@@ -29,16 +29,19 @@ struct DashboardView: View {
                             display: display, failoverSource: model.failoverSourceName,
                             bolusInProgress: bolusInProgress)
                         DashboardBanners(model: model, cancelMessage: initialCancelMessage)
-                        // A pump with no screen of its own: the phone shows everything it would.
+                        // The chart right under the reading, as Tandem's app has it, so both fit on the first
+                        // screen; then the pills, the one summary. The cards below leave out what a shown pill
+                        // already says, so nothing shows twice.
+                        chart(now: now).padding(.horizontal)
+                        StatusPillsView(display: display, order: model.settings.pillsOrder).padding(.horizontal)
+                        // A pump with no screen of its own: the phone shows everything it would, here or in a pill.
                         if let pairing = model.pairing, model.showsPumpStateCard {
                             ScreenlessPumpCard(
                                 display: display, pumpName: pairing.advertisedName ?? pairing.model.displayName,
-                                wording: model.pumpWording, model: model
+                                wording: model.pumpWording, model: model, pills: shownPills
                             )
                             .padding(.horizontal)
                         }
-                        StatusPillsView(display: display, order: model.settings.pillsOrder).padding(.horizontal)
-                        chart(now: now).padding(.horizontal)
                         if model.settings.showStats {
                             StatsCardView(
                                 history: model.glucoseHistory, unit: model.settings.glucoseUnit,
@@ -46,7 +49,11 @@ struct DashboardView: View {
                             )
                             .padding(.horizontal)
                         }
-                        PumpDetailsCard(display: display, order: model.settings.detailsOrder).padding(.horizontal)
+                        if !PumpDetailsCard.rows(display, order: model.settings.detailsOrder, pills: shownPills).isEmpty
+                        {
+                            PumpDetailsCard(display: display, order: model.settings.detailsOrder, pills: shownPills)
+                                .padding(.horizontal)
+                        }
                     }
                     .padding(.vertical)
                 }
@@ -56,6 +63,9 @@ struct DashboardView: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility5)
     }
+
+    /// The pills the user has chosen to show.
+    private var shownPills: Set<StatusPill> { Set(model.settings.pillsOrder.compactMap(StatusPill.init(rawValue:))) }
 
     private var bolusInProgress: Bool {
         if case .inProgress = model.display.bolusState?.value { return true }

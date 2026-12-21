@@ -140,9 +140,23 @@ struct Pill: View {
 struct PumpDetailsCard: View {
     let display: PumpDisplay
     let order: [String]
+    /// The pills the dashboard shows: a row one of them already shows is left out, so nothing shows twice.
+    var pills: Set<StatusPill> = []
+
+    /// The pill that shows the same as a details row, if any.
+    static func pill(for field: DetailsField) -> StatusPill? {
+        field == .sensorTimeRemaining ? .sensor : StatusPill(rawValue: field.rawValue)
+    }
+
+    /// The rows to show, in order: chosen, with a value, and not already a shown pill.
+    static func rows(_ display: PumpDisplay, order: [String], pills: Set<StatusPill>) -> [(DetailsField, String)] {
+        order.compactMap(DetailsField.init(rawValue:))
+            .filter { field in pill(for: field).map { !pills.contains($0) } ?? true }
+            .compactMap { f in display.detail(f).map { (f, $0) } }
+    }
 
     var body: some View {
-        let rows = order.compactMap(DetailsField.init(rawValue:)).compactMap { f in display.detail(f).map { (f, $0) } }
+        let rows = Self.rows(display, order: order, pills: pills)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.0) { index, row in
                 HStack {
