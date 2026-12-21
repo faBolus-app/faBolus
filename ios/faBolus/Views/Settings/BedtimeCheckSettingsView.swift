@@ -26,7 +26,7 @@ struct BedtimeCheckSettingsView: View {
                 Text("Start the check when")
             } footer: {
                 Text(
-                    "For a Focus, add faBolus’s filter to it in iOS Settings → Focus → Sleep (or another) → Add Filter, and turn on Bedtime check. You’re told at most once a night, however many of these happen."
+                    "For a Focus, add faBolus’s filter in iOS Settings → Focus → Sleep (or another) → Add Filter and turn on Bedtime check. You’re told at most once a night."
                 )
             }
             Section {
@@ -38,7 +38,7 @@ struct BedtimeCheckSettingsView: View {
                 }
             } footer: {
                 Text(
-                    "The check looks ahead to this time. Following the Sleep schedule takes the end of tonight’s Control-IQ Sleep schedule when the pump has one on, and this time otherwise."
+                    "The check looks ahead to this time: the end of tonight’s Control-IQ Sleep schedule when following one the pump has on, otherwise the time set here."
                 )
             }
             Section("Look at") {
@@ -60,7 +60,7 @@ struct BedtimeCheckSettingsView: View {
                 Text("Tell me")
             } footer: {
                 Text(
-                    "The notification is time-sensitive and goes to the watch too. To have it come through Sleep, allow faBolus or time-sensitive notifications in that Focus. With it off the check still runs: the Hue lights can show it, and the Bedtime Check action in Shortcuts can pass it on, to text someone, say."
+                    "It’s time-sensitive and goes to the watch too; to get it during Sleep, allow faBolus or time-sensitive notifications in that Focus. With it off, the check still runs for the Hue lights and the Bedtime Check action in Shortcuts."
                 )
             }
             Section {
@@ -76,7 +76,7 @@ struct BedtimeCheckSettingsView: View {
                 Text("If it ran now")
             } footer: {
                 Text(
-                    "The overnight insulin is the higher of the pump’s rate now and what it delivered over the same hours last night, plus a quarter. The battery’s drain is the faster of what faBolus recorded over the same hours last night and over the last hours off the charger, plus a quarter; with too little recorded, 1.5% an hour."
+                    "Insulin and battery use are each the higher of recent use and the same hours last night, plus a quarter; the battery assumes 1.5% an hour until enough is recorded."
                 )
             }
         }
