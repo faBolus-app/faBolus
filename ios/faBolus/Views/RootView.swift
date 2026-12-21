@@ -57,7 +57,9 @@ struct RootView: View {
         }
         .onChange(of: model.offersActionsTab) { _, shows in
             if !shows, selection == .actions { selection = .dashboard }
-            if shows, selection == .logbook { selection = .dashboard }
+        }
+        .onChange(of: Self.showsLogbookTab(model)) { _, shows in
+            if !shows, selection == .logbook { selection = .dashboard }
         }
         .fullScreenCover(isPresented: .init(get: { showOnboarding }, set: { _ in })) {
             ConnectPumpOnboardingView(model: model)
@@ -86,8 +88,9 @@ struct RootView: View {
 
     private var showsBolus: Bool { model.showsBolusTab }
 
-    /// Logbook is a tab only when there's no Actions tab; otherwise it's History at the top of Settings.
-    static func showsLogbookTab(_ model: AppModel) -> Bool { !model.offersActionsTab }
+    /// Logbook is a tab while five tabs fit (iPhone moves a sixth into a "More" tab, whose own navigation bar
+    /// nests around the tab's); otherwise it's History at the top of Settings, where Tandem's app keeps it.
+    static func showsLogbookTab(_ model: AppModel) -> Bool { !(model.offersActionsTab && model.showsBolusTab) }
 }
 
 /// Shown once, after onboarding: what faBolus's notifications are and aren't.
