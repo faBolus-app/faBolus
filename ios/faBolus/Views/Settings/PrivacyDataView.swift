@@ -2,8 +2,9 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// Deleting what faBolus keeps on this phone. Refused while a bolus is in progress or its outcome is
-/// unknown; the bolus record itself is never deleted, because it's what keeps an unknown outcome blocking.
+/// Safety & privacy: read-only mode, then deleting what faBolus keeps on this phone. A delete is refused while a
+/// bolus is in progress or its outcome is unknown; the bolus record itself is never deleted, because it's what
+/// keeps an unknown outcome blocking.
 struct PrivacyDataView: View {
     @Bindable var model: AppModel
     @State private var confirmErase = false
@@ -12,24 +13,26 @@ struct PrivacyDataView: View {
 
     var body: some View {
         Form {
+            ReadOnlyModeSection(settings: model.settings)
             Section {
                 Button("Delete history on this phone", role: .destructive) { confirmErase = true }
+            } header: {
+                Text("Data on this phone")
             } footer: {
                 Text(
-                    "Deletes the glucose, bolus and carb history and the logbook. Your pump pairing and CGM account are kept, and the pump's own history is untouched."
-                )
+                    "Deletes the glucose, bolus and carb history and the logbook. The pump pairing, the CGM account "
+                        + "and the pump's own history are kept.")
             }
             Section {
                 Button("Full reset", role: .destructive) { confirmReset = true }
             } footer: {
                 Text(
-                    "Deletes the history, forgets the pump and removes the Dexcom Share account. Your settings are kept. "
-                        + model.pumpWording.pairingAgain
-                )
+                    "Deletes the history, forgets the pump and removes the Dexcom Share account; your settings are "
+                        + "kept. " + model.pumpWording.pairingAgain)
             }
             if let message { Section { Text(message).font(.footnote) } }
         }
-        .navigationTitle("Privacy & data")
+        .navigationTitle("Safety & privacy")
         .confirmationDialog("Delete history on this phone?", isPresented: $confirmErase, titleVisibility: .visible) {
             Button("Delete history", role: .destructive) {
                 Task { message = text(await model.eraseHistory(), "History deleted.") }

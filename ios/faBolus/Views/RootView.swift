@@ -3,9 +3,11 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The tabs: Dashboard, Bolus, Actions, Alerts, Logbook, Settings. The Bolus tab is there only when the phone may
-/// bolus this pump (not read-only, and a model that takes a dose or none paired yet); the Actions tab only for a
-/// pump with no screen of its own, whose actions have nowhere else to be.
+/// The tabs: Dashboard, Bolus, Actions, Alerts, Logbook, Settings, never more than five at once. The Bolus tab is
+/// there only when the phone may bolus this pump (not read-only, and a model that takes a dose or none paired yet);
+/// the Actions tab only for a pump with no screen of its own, whose actions have nowhere else to be. With Actions
+/// there's no room for Logbook, which Settings then opens as History: a sixth tab would make iOS add a "More" tab,
+/// whose navigation bar wraps Settings' own and shows two back buttons.
 struct RootView: View {
     @Bindable var model: AppModel
     @State private var selection = Tab.dashboard
@@ -33,8 +35,10 @@ struct RootView: View {
             AlertsScreenView(model: model)
                 .tabItem { Label("Alerts", systemImage: "bell.fill") }
                 .badge(model.display.alerts?.value.count ?? 0).tag(Tab.alerts)
-            LogbookView(model: model)
-                .tabItem { Label("Logbook", systemImage: "clock.arrow.circlepath") }.tag(Tab.logbook)
+            if Self.showsLogbookTab(model) {
+                LogbookView(model: model)
+                    .tabItem { Label("Logbook", systemImage: "clock.arrow.circlepath") }.tag(Tab.logbook)
+            }
             SettingsView(model: model)
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag(Tab.settings)
         }
@@ -53,6 +57,7 @@ struct RootView: View {
         }
         .onChange(of: model.offersActionsTab) { _, shows in
             if !shows, selection == .actions { selection = .dashboard }
+            if shows, selection == .logbook { selection = .dashboard }
         }
         .fullScreenCover(isPresented: .init(get: { showOnboarding }, set: { _ in })) {
             ConnectPumpOnboardingView(model: model)
@@ -80,6 +85,9 @@ struct RootView: View {
     }
 
     private var showsBolus: Bool { model.showsBolusTab }
+
+    /// Logbook is a tab only when there's no Actions tab; otherwise it's History at the top of Settings.
+    static func showsLogbookTab(_ model: AppModel) -> Bool { !model.offersActionsTab }
 }
 
 /// Shown once, after onboarding: what faBolus's notifications are and aren't.
@@ -96,7 +104,7 @@ struct NotificationDisclosureView: View {
             )
             .foregroundStyle(.secondary)
             Text(
-                "Bolus results, a pump that stays disconnected and the backup urgent low can break through Focus when iOS allows it. Turn each kind on or off in Settings → Notifications."
+                "Bolus results, a pump that stays disconnected and the backup urgent low can break through Focus when iOS allows it. Turn each kind on or off in Settings → Alerts & sounds."
             )
             .foregroundStyle(.secondary)
             Spacer()
