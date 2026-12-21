@@ -17,6 +17,18 @@ struct AboutSettingsView: View {
                 Link(destination: URL(string: "https://fabolus.org")!) {
                     Label("Help & documentation", systemImage: "questionmark.circle")
                 }
+                // A pump whose settings live only in the phone: its maker's own guide, linked and never copied.
+                if let guide = model.pumpUserGuideURL {
+                    Link(destination: guide) {
+                        Label(PumpUserGuide.linkTitle, systemImage: "book")
+                    }
+                }
+            } header: {
+                Text("Help")
+            } footer: {
+                if model.pumpUserGuideURL != nil { Text(PumpUserGuide.footer) }
+            }
+            Section {
                 LabeledContent("Version", value: version)
                 LabeledContent("Build", value: build)
                 NavigationLink {
@@ -24,16 +36,8 @@ struct AboutSettingsView: View {
                 } label: {
                     Label(SoftwareLicences.title, systemImage: "doc.text")
                 }
-            }
-            // A pump whose settings live only in the phone: its maker's own guide, linked and never copied.
-            if let guide = model.pumpUserGuideURL {
-                Section {
-                    Link(destination: guide) {
-                        Label(PumpUserGuide.linkTitle, systemImage: "book")
-                    }
-                } footer: {
-                    Text(PumpUserGuide.footer)
-                }
+            } header: {
+                Text("About")
             }
             Section {
                 Button {
@@ -41,10 +45,12 @@ struct AboutSettingsView: View {
                 } label: {
                     Label("Export diagnostics", systemImage: "square.and.arrow.up")
                 }
+            } header: {
+                Text("Diagnostics")
             } footer: {
                 Text(
-                    "A text file for debugging: the pump and watch connection history, the pump's identity, alerts and bolus outcomes. It has no pairing code, password or glucose readings. Share it only with people you trust."
-                )
+                    "A text file of the pump and watch connection history, the pump's identity, alerts and bolus outcomes, "
+                        + "with no pairing code, password or glucose readings. Share it only with people you trust.")
             }
             if let id = model.backupSourceID, [GlucoseSourceRegistry.g6ID, GlucoseSourceRegistry.g7ID].contains(id) {
                 Section {
@@ -58,8 +64,8 @@ struct AboutSettingsView: View {
                     }
                 } footer: {
                     Text(
-                        "Everything the Dexcom transmitter sent since faBolus started, for checking the direct G6 or G7 link. It includes glucose readings and the transmitter's identity."
-                    )
+                        "Everything the Dexcom transmitter sent since faBolus started, for checking the direct G6 or G7 "
+                            + "link. It includes glucose readings and the transmitter's identity.")
                 }
             }
             #if DEBUG

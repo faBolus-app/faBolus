@@ -222,7 +222,7 @@ public enum PumpCGMAlertsCopy {
         + "\(cgmSwitch) notifications. faBolus has no high, low, rate or no-readings alert of its own: turn one off "
         + "here and neither the pump nor this phone alerts you for it. (A backup CGM's urgent low sounds only while "
         + "the pump's own sensor readings aren't coming in.) Whether they reach this "
-        + "phone is set in Settings > Notifications, where \(cgmSwitch) or \"faBolus alerts\" turned off keeps "
+        + "phone is set in Settings > Alerts & sounds > Notifications, where \(cgmSwitch) or \"faBolus alerts\" turned off keeps "
         + "them from it."
     public static let save = "Save"
     public static let notRead = "Not read yet"

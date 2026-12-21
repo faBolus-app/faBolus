@@ -459,7 +459,9 @@ import faBolusCore
         model.settings.tiaMode = false
         check("cgm", NavigationStack { CgmSettingsView(model: model) })
         check("freshness", NavigationStack { FreshnessSettingsView(settings: model.settings) })
-        check("notifications", NavigationStack { NotificationSettingsView(model: model) }, height: 3000)
+        check("alertsSounds", NavigationStack { AlertsSoundsSettingsView(model: model) }, height: 1100)
+        check("notifications", NavigationStack { NotificationSettingsView(model: model) }, height: 1700)
+        check("quiet", NavigationStack { QuietModeSettingsView(model: model) }, height: 1300)
         check("bedtime", NavigationStack { BedtimeCheckSettingsView(model: model) }, height: 1700)
         // The missed-meal alert turned on: its pre-fill switch and what the check is doing.
         var missedMealOn = await model.alertPolicy()
@@ -467,14 +469,16 @@ import faBolusCore
         await model.setAlertPolicy(missedMealOn)
         check(
             "notifications-missedMeal",
-            NavigationStack { NotificationSettingsView(model: model, policy: missedMealOn) },
-            height: 3100)
-        check("display", NavigationStack { DisplaySettingsView(settings: model.settings) })
-        check("watch", NavigationStack { RemotesSettingsView(model: model) }, height: 1500)
+            NavigationStack { MissedMealSettingsView(model: model, policy: missedMealOn) },
+            height: 1100)
+        check("display", NavigationStack { DisplaySettingsView(settings: model.settings) }, height: 1900)
+        check("watch", NavigationStack { RemotesSettingsView(model: model) }, height: 1300)
+        check("watch-layout", NavigationStack { WatchLayoutSettingsView(settings: model.settings) }, height: 1100)
+        check("watch-complications", NavigationStack { WatchComplicationsSettingsView(settings: model.settings) })
         check("safety", NavigationStack { SafetySettingsView(settings: model.settings) })
         // A fixed version and build: the real ones change with every build. The licence list opens from here.
         check("about", NavigationStack { AboutSettingsView(model: model, version: "1.2.3 (45)", build: "0123456789+") })
-        check("privacy", NavigationStack { PrivacyDataView(model: model) })
+        check("privacy", NavigationStack { PrivacyDataView(model: model) }, height: 1100)
         check("hue", NavigationStack { HueLightsSettingsView(hue: model.hueLights) })
     }
 
@@ -483,28 +487,28 @@ import faBolusCore
     @Test func alarmSettings() async {
         let model = await SnapshotFixture.model()
         check(
-            "notifications-alarms", NavigationStack { NotificationSettingsView(model: model, ceiling: .critical) },
-            height: 2800)
+            "notifications-alarms", NavigationStack { AlertRepeatSettingsView(model: model, ceiling: .critical) },
+            height: 1900)
         var allOff = AlertPolicy()
         allOff.allAlertsOff = true
         check(
             "notifications-allOff", NavigationStack { NotificationSettingsView(model: model, policy: allOff) },
-            height: 3000)
+            height: 1700)
         // All alerts off for a pump without a screen: the bolus result still repeats, so its repeat and the
         // interval stay live, with a 2-minute interval chosen.
         var allOffTwoMinutes = allOff
         allOffTwoMinutes.repeatInterval = .twoMinutes
         check(
             "notifications-alarms-allOff",
-            NavigationStack { NotificationSettingsView(model: model, policy: allOffTwoMinutes, ceiling: .critical) },
-            height: 3000)
+            NavigationStack { AlertRepeatSettingsView(model: model, policy: allOffTwoMinutes, ceiling: .critical) },
+            height: 1900)
         // Don't repeat: the footer says what the user gives up.
         var once = AlertPolicy()
         once.repeatInterval = .never
         check(
             "notifications-alarms-dontRepeat",
-            NavigationStack { NotificationSettingsView(model: model, policy: once, ceiling: .critical) },
-            height: 3000)
+            NavigationStack { AlertRepeatSettingsView(model: model, policy: once, ceiling: .critical) },
+            height: 1900)
         let noEntitlement = NotificationPermission(
             authorization: .authorized, alerts: .enabled, timeSensitive: .enabled, criticalAlerts: .notSupported,
             alarms: .notDetermined, inAppSound: true)
@@ -531,6 +535,7 @@ import faBolusCore
         let model = await SnapshotFixture.model()
         model.settings.liveActivityEnabled = true
         check("liveActivity", NavigationStack { LiveActivitySettingsView(settings: model.settings) }, height: 1300)
+        check("liveActivity-chartLines", NavigationStack { LiveActivityChartLinesView(settings: model.settings) })
     }
 
     @Test func onboardingAndPairing() async {
@@ -554,6 +559,12 @@ import faBolusCore
             pump.raisesNotices = true
             pump.tempRatePercent = 130
             pump.basalMilliunitsPerHour = 1040
+            // Basal history, as a t:slim's: 0.8 U/h from before the window, then the 130% temp rate's 1.04 U/h.
+            func rate(_ u: Float) -> [UInt8] {
+                (0..<4).map { UInt8((u.bitPattern >> (8 * UInt32($0))) & 0xFF) } + [UInt8](repeating: 0, count: 12)
+            }
+            _ = pump.appendHistory(typeId: 3, at: Self.mobiClock - 4 * 3600, body: rate(0.8))
+            _ = pump.appendHistory(typeId: 3, at: Self.mobiClock - 31 * 60, body: rate(1.04))
             pump.cartridgeFillStatus = 2
             pump.reservoirUnits = 35
             pump.charging = true
@@ -575,7 +586,11 @@ import faBolusCore
             NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now), model: model) },
             height: 1150)
         // Find My Pump's beep button, and Unpair asked twice.
-        check("mobi-pump", NavigationStack { PumpSettingsView(model: model) })
+        check("mobi-pump", NavigationStack { PumpSettingsView(model: model) }, height: 1500)
+        // A Mobi has the Actions tab, so Logbook is History at the top of Settings, and five tabs fit.
+        check("mobi-settings-root", SettingsView(model: model), height: 1100)
+        check("mobi-history", NavigationStack { LogbookContent(model: model).navigationTitle("History") })
+        check("mobi-alerts-sounds", NavigationStack { AlertsSoundsSettingsView(model: model) }, height: 1200)
         // The pump's G7 managed from the phone, its calibration, details and history, and its sensor type (not
         // offered while the G7 runs), above the backup CGM.
         check("mobi-cgm", NavigationStack { CgmSettingsView(model: model) }, height: 1050)

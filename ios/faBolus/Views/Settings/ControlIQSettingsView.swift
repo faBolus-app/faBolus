@@ -73,7 +73,7 @@ struct ControlIQSettingsView: View {
                 Section { Text(note).font(.footnote).foregroundStyle(.secondary) }
             }
         }
-        .navigationTitle(ControlIQSettingsCopy.title)
+        .navigationTitle("Control-IQ")
         .alert(ControlIQSettingsCopy.turnOffTitle, isPresented: $confirmingOff) {
             Button(ControlIQSettingsCopy.turnOff, role: .destructive) {
                 enabled = false

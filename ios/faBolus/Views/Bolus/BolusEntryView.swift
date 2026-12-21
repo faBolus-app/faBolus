@@ -426,7 +426,7 @@ struct BolusEntryView: View {
             case .noQuestion, nil:
                 if flow.autoCorrection != nil {
                     Text(
-                        "\(q.above ? "Corrected" : "Reduced") is chosen for you (Settings → Bolus & entry). Each is "
+                        "\(q.above ? "Corrected" : "Reduced") is chosen for you (Settings → Bolus). Each is "
                             + "the whole dose; tap the other to use it."
                     )
                     .font(.footnote).foregroundStyle(.secondary)

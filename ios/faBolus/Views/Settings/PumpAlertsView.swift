@@ -3,10 +3,10 @@ import SwiftUI
 import faBolusCore
 
 /// The pump's own alerts and reminders, for a pump with no screen of its own, following Tandem's Mobi app's Alerts
-/// & Sounds screens: the low-insulin alert and Auto-Off, saved together, a screen per reminder, and the pump's sounds
-/// and CGM alerts on screens of their own. What shows is what the pump reports, read when the screen opens and again
-/// after each save. Each screen edits only what the pump reported since it opened or since its last save
-/// (`readSince`), never a reading kept from before.
+/// & Sounds screens: the low insulin alert and Auto-Off, saved together, and a screen per reminder. The pump's sounds
+/// and CGM alerts open from Alerts & sounds beside this screen. What shows is what the pump reports, read when the
+/// screen opens and again after each save. Each screen edits only what the pump reported since it opened or since its
+/// last save (`readSince`), never a reading kept from before.
 struct PumpAlertsView: View {
     @Bindable var model: AppModel
     @State private var readSince: Date?
@@ -27,17 +27,11 @@ struct PumpAlertsView: View {
         Form {
             alarmsSection
             remindersSection
-            // The pump's sounds and snooze, and its CGM alerts. faBolus has none of its own for high, low or rate:
-            // the CGM alerts screen says so.
-            Section {
-                NavigationLink(PumpSoundsCopy.title) { PumpSoundsView(model: model) }
-                NavigationLink(PumpCGMAlertsCopy.title) { PumpCGMAlertsView(model: model) }
-            }
             if let message {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
         }
-        .navigationTitle(PumpAlertsCopy.title)
+        .navigationTitle("Pump alerts & reminders")
         .task { await readFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
         .confirmationDialog(
@@ -77,7 +71,7 @@ struct PumpAlertsView: View {
                 Stepper(
                     value: Binding(get: { shownLow }, set: { lowInsulin = $0 }), in: PumpAlertRules.lowInsulinRange
                 ) {
-                    LabeledContent(PumpAlertsCopy.lowInsulin, value: "\(shownLow) U")
+                    LabeledContent("Low insulin alert", value: "\(shownLow) U")
                 }
                 // Either way, the user is asked first, as Tandem's Mobi app asks.
                 Toggle(PumpAlertsCopy.autoOff, isOn: Binding(get: { shownOn }, set: { askingAutoOff = $0 }))
@@ -118,7 +112,7 @@ struct PumpAlertsView: View {
             NavigationLink {
                 SiteReminderView(model: model)
             } label: {
-                LabeledContent(PumpAlertsCopy.siteTitle, value: siteSummary)
+                LabeledContent(siteReminderTitle, value: siteSummary)
             }
         }
     }
@@ -401,7 +395,7 @@ struct SiteReminderView: View {
     var body: some View {
         Form {
             Section {
-                Toggle(PumpAlertsCopy.siteTitle, isOn: Binding(get: { shownEnabled }, set: { enabled = $0 }))
+                Toggle(siteReminderTitle, isOn: Binding(get: { shownEnabled }, set: { enabled = $0 }))
                 Picker(PumpAlertsCopy.siteDays, selection: Binding(get: { shownDays }, set: { days = $0 })) {
                     ForEach(Array(PumpAlertRules.siteChangeDaysRange), id: \.self) {
                         Text(PumpAlertsCopy.siteDaysValue($0)).tag($0)
@@ -420,7 +414,7 @@ struct SiteReminderView: View {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
         }
-        .navigationTitle(PumpAlertsCopy.siteTitle)
+        .navigationTitle(siteReminderTitle)
         .task { await readFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
     }
@@ -529,3 +523,6 @@ private func clamp(_ value: Int, _ range: ClosedRange<Int>) -> Int {
 extension Array {
     fileprivate subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
+
+/// Tandem's name for the site change reminder, used by its screen and the row that opens it.
+private let siteReminderTitle = "Site reminder"

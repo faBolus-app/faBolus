@@ -42,7 +42,7 @@ struct TempBasalView: View {
                     Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
                 }
             }
-            .navigationTitle(TempBasalCopy.title)
+            .navigationTitle("Temp rate")
             .confirmationDialog(TempBasalCopy.stopQuestion, isPresented: $confirmingStop, titleVisibility: .visible) {
                 Button(TempBasalCopy.stop, role: .destructive) { stop() }
                 Button("Cancel", role: .cancel) {}

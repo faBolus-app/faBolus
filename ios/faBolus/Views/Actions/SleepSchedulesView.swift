@@ -27,7 +27,7 @@ struct SleepSchedulesView: View {
                 }
             }
         }
-        .navigationTitle(SleepScheduleCopy.title)
+        .navigationTitle("Sleep schedules")
     }
 
     private func summary(_ slot: Int) -> String {
