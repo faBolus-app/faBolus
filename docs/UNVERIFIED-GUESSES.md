@@ -667,13 +667,14 @@ more.
   basal status, the bolus status and the load state, which faBolus shows from their own reads. The snooze
   settings (op 116 on a Mobi) are read on bit 25 and once a connection; no real Mobi is on record answering
   them. faBolus adds reads the Mobi app's table doesn't have: the basal status on a suspend or resume notice,
-  and the last bolus (form C) with the status reads and on a bolus notice.
+  the last bolus (form C) with the status reads and on a bolus notice, and the home-screen mirror after the new
+  reading on a CGM notice.
   The home-screen mirror is read as Tandem's Mobi app reads it (its trend, CGM state and status icons), and
   the suspended state is its rule: the basal status's bit 0 first, then the mirror's basal icon (#34's ids),
   which alone shows Basal-IQ's suspension or a zero temp rate. After a suspend or resume the pump took, or its
   resume notice, faBolus drops the icon until the mirror is read again, so an icon left from before doesn't
-  hold a suspension the bit says has ended; that is faBolus's own rule. A new CGM reading shows no arrow
-  until the mirror is read again.
+  hold a suspension the bit says has ended; that is faBolus's own rule. A new CGM reading keeps no arrow
+  from an older one, and the CGM notice reads the mirror after it, so the new reading gets its own arrow at once.
   A gap, not a guess: only the bit and the icon show delivery stopped. An occlusion, a malfunction or the cartridge mode shows as delivering at its rate (its
   alarm or malfunction shows on its own). Tandem's Mobi app's readable code uses PumpStatus only to refuse a
   resume (cartridge installed, ready for therapy), not to show delivery stopped, so faBolus doesn't read

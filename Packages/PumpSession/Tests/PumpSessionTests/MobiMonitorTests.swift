@@ -133,23 +133,23 @@ import Testing
         #expect(await rig.session.state.basalDeliveryState?.value == .active(unitsPerHour: 0.8))
     }
 
-    /// A Mobi's CGM notice reads no mirror, so a new reading shows no arrow until the mirror is read again: the
-    /// last arrow was the earlier reading's. A t:slim's CGM notice reads the mirror, so its arrow is current.
+    /// A CGM notice reads the mirror after the new reading on every pump, so a new reading has its own arrow at
+    /// once, even with no home-screen bit raised: the last arrow was the earlier reading's.
     @Test(arguments: TestPump.allCases) func aNewReadingKeepsNoOlderArrow(_ model: TestPump) async {
         let rig = await heldRig(model)
         rig.pump.trendIcon = 2
         rig.transport.qualifyingEvents([.cgmChange, .homeScreenChange])
         await rig.settle()
         #expect(await rig.session.state.glucose?.value.trend != nil)
+        let first = await rig.session.state.glucose?.value.trend
         rig.pump.glucose = (150, 10)
+        rig.pump.trendIcon = 3
         rig.transport.qualifyingEvents(.cgmChange)
         await rig.settle()
         let reading = await rig.session.state.glucose?.value
         #expect(reading?.mgdl == 150)
-        #expect((reading?.trend == nil) == (model == .mobi))
-        rig.transport.qualifyingEvents(.homeScreenChange)
-        await rig.settle()
-        #expect(await rig.session.state.glucose?.value.trend != nil)
+        #expect(reading?.trend != nil)
+        #expect(reading?.trend != first, "the new reading's own arrow, not the earlier one's")
         // A notice raising both reads the new reading before the mirror, so the mirror's arrow stays with it.
         rig.pump.glucose = (160, 5)
         rig.transport.qualifyingEvents([.cgmChange, .homeScreenChange])

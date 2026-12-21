@@ -173,9 +173,12 @@ enum NoticeReads {
         (.reminder, [ReminderStatusRequest()]),
         (.cgmAlert, [CGMAlertStatusRequest()]),
         (.malfunction, [MalfunctionStatusRequest()]),
-        // Before the mirror: a notice raising both reads the new reading first, so the mirror's arrow is that
-        // reading's (a new reading keeps no arrow from an older one).
-        (.cgmChange, [CurrentEGVGuiDataRequest(), CGMStatusRequest()]),
+        // The new reading, then the mirror, which alone carries its arrow: a new reading keeps no arrow from an
+        // older one, and without the mirror here a reading whose notice raises no home-screen bit would show no
+        // arrow, on the phone, the watch and the Live Activity, until the next one that does. Tandem's Mobi app
+        // reads the mirror on the home-screen bit only; this one more read is faBolus's. The read queue sends a
+        // mirror once when a notice raises both bits.
+        (.cgmChange, [CurrentEGVGuiDataRequest(), CGMStatusRequest(), HomeScreenMirrorRequest()]),
         // The mirror alone, as Tandem's Mobi app reads it on this bit.
         (.homeScreenChange, [HomeScreenMirrorRequest()]),
         // The basal status too, which Tandem's Mobi app leaves to the basal bit: on a pump with no screen the
