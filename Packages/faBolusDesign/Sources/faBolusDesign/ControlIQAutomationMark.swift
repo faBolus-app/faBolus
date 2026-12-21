@@ -13,7 +13,9 @@ public struct ControlIQAutomationMark: View {
     let automated: Bool
     let speaksPlain: Bool
 
-    public init(activity: ControlIQActivity, automated: Bool, speaksPlain: Bool = false) {
+    // Nonisolated: the Live Activity builds it from `LAView`, which isn't on the main actor, and Xcode 26's
+    // SwiftUI puts a view's initializer there. It only stores values.
+    nonisolated public init(activity: ControlIQActivity, automated: Bool, speaksPlain: Bool = false) {
         self.activity = activity
         self.automated = automated
         self.speaksPlain = speaksPlain
