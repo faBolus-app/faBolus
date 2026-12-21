@@ -4,8 +4,9 @@ import SwiftUI
 import faBolusCore
 import faBolusDesign
 
-/// The backup CGM: which source, its account or transmitter, a test, and its status. One source runs at a
-/// time; it supplies the glucose shown only while the pump's own is stale or missing.
+/// The CGM screen: on a pump whose Dexcom sensor is managed from the phone, the pump's own sensor first, then the
+/// backup CGM (which source, its status, its account or transmitter, and a test). One backup source runs at a time;
+/// it supplies the glucose shown only while the pump's own is stale or missing.
 struct CgmSettingsView: View {
     @Bindable var model: AppModel
     /// Times in the phone's time zone, or one set for the view (the snapshot tests').
@@ -29,7 +30,7 @@ struct CgmSettingsView: View {
                 PumpCGMSensorTypeSection(model: model)
             }
             Section {
-                Picker("Backup CGM", selection: $selection) {
+                Picker("Source", selection: $selection) {
                     Text("None (pump only)").tag("")
                     ForEach(registry.descriptors) { Text($0.name).tag($0.id) }
                 }
@@ -48,20 +49,29 @@ struct CgmSettingsView: View {
                 } else if model.chosenBackupSourceID != nil {
                     LabeledContent("Status") { Text("Not running").foregroundStyle(.orange) }
                 }
+            } header: {
+                Text("Backup CGM")
             } footer: {
-                Text(
-                    "An independent glucose feed used when the pump's reading is stale or missing. Old readings are shown marked, never as current."
-                )
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(
+                        "An independent glucose feed used when the pump's reading is stale or missing. Old readings are shown marked, never as current."
+                    )
+                    // A G7 has nothing to enter, so its one requirement sits here rather than in a section of its own.
+                    if selection == GlucoseSourceRegistry.g7ID {
+                        Text(
+                            "Dexcom G7: nothing to enter. Keep the Dexcom app paired and running; faBolus reads alongside it."
+                        )
+                    }
+                }
             }
             switch selection {
             case GlucoseSourceRegistry.shareID: shareSection
             case GlucoseSourceRegistry.g6ID: g6Section
-            case GlucoseSourceRegistry.g7ID: g7Section
             default: EmptyView()
             }
             if !selection.isEmpty { testSection }
         }
-        .navigationTitle("CGM & backup")
+        .navigationTitle("CGM")
         .onAppear {
             selection = model.chosenBackupSourceID ?? ""
             username = registry.account.username ?? ""
@@ -144,18 +154,7 @@ struct CgmSettingsView: View {
             Text("Dexcom G6")
         } footer: {
             Text(
-                "Keep the Dexcom app installed, paired with the transmitter and running: faBolus reads alongside it and never pairs or calibrates. The transmitter ID is printed on the transmitter and shown in the Dexcom app; with none typed, faBolus uses the one the pump reports. Change it when the transmitter changes. No Bluetooth pairing prompt should appear; if one does, please report it."
-            )
-        }
-    }
-
-    private var g7Section: some View {
-        Section {
-        } header: {
-            Text("Dexcom G7")
-        } footer: {
-            Text(
-                "Keep the Dexcom app installed, paired with the sensor and running: faBolus reads alongside it and never pairs or calibrates. There's nothing to enter. After a sensor change, faBolus finds the new sensor by itself once the Dexcom app has paired it. No Bluetooth pairing prompt should appear; if one does, please report it."
+                "Keep the Dexcom app paired and running: faBolus reads alongside it and never pairs or calibrates. Leave the ID blank to use the pump's, and change it when the transmitter changes."
             )
         }
     }

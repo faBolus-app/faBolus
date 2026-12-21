@@ -3,7 +3,7 @@ import SwiftUI
 import faBolusCore
 
 /// The pump's sensor type and Rejoin G7, on a pump whose Dexcom sensor is managed from the phone, following
-/// Tandem's Mobi app: Change Sensor Type opens a screen with a card per sensor while no session runs, and with no
+/// Tandem's Mobi app: Change sensor type opens a screen with a card per sensor while no session runs, and with no
 /// session running a G7 whose pairing code the pump still holds can be paired again with that code. A t:slim never
 /// shows it.
 struct PumpCGMSensorTypeSection: View {
@@ -19,7 +19,7 @@ struct PumpCGMSensorTypeSection: View {
 
     var body: some View {
         Section {
-            NavigationLink(CGMSensorTypeCopy.change) { SelectCGMSensorView(model: model) }
+            NavigationLink("Change sensor type") { SelectCGMSensorView(model: model) }
                 .disabled(!model.canChangeCGMSensorType)
             if model.canRejoinG7 {
                 Button(CGMSensorTypeCopy.rejoinG7) { rejoining = true }
@@ -31,8 +31,6 @@ struct PumpCGMSensorTypeSection: View {
                 }
                 .foregroundStyle(result.succeeded ? Color.secondary : Color.orange)
             }
-        } header: {
-            Text(CGMSensorTypeCopy.title)
         } footer: {
             Text(model.canRejoinG7 ? CGMSensorTypeCopy.rejoinG7Footer : CGMSensorTypeCopy.footer)
         }
@@ -119,7 +117,7 @@ struct SelectCGMSensorView: View {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
         }
-        .navigationTitle(CGMSensorTypeCopy.title)
+        .navigationTitle("Sensor type")
         .task {
             reading = true
             await model.refreshPumpSensorOptions()
