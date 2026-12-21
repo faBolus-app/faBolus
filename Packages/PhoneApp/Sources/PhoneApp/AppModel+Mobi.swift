@@ -424,6 +424,8 @@ extension AppModel {
         Task { [weak self] in
             await wait(Self.findMyPumpLock)
             self?.findMyPumpLocked = false
+            // The pump has stopped by now: "beeping" mustn't outlast it. An error stays until the next press.
+            if self?.findMyPumpResult == .accepted { self?.findMyPumpResult = nil }
         }
     }
 }

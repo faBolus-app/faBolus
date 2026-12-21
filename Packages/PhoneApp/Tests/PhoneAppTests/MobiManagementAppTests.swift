@@ -20,7 +20,7 @@ import faBolusCore
     }
 
     /// A press the pump takes makes it beep, says so and locks the button for 10 s; a press
-    /// while locked sends nothing.
+    /// while locked sends nothing. Once the lock ends, it no longer says the pump is beeping.
     @Test func findMyPumpLocksForTenSeconds() async {
         let (phone, model) = await connected(.mobi())
         #expect(model.offersFindMyPump)
@@ -31,6 +31,7 @@ import faBolusCore
         await model.findMyPump()
         #expect(phone.mock.pump.arrivals(of: FindMyPumpRequest.self).count == 1, "locked")
         #expect(await phone.until(model) { !model.findMyPumpLocked })
+        #expect(FindMyPumpCopy.message(model.findMyPumpResult) == nil)
         await phone.driving(model) { await model.findMyPump() }
         #expect(phone.mock.pump.soundsPlayed == 2)
     }
