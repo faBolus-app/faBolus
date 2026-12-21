@@ -18,7 +18,7 @@ struct HueLightsSettingsView: View {
                 statusRow
             } footer: {
                 Text(
-                    "Colors your Philips Hue lights from glucose and alerts. Informational only: it never replaces the app's or the pump's own alerts, and a light that can't be reached changes nothing else."
+                    "Colors your Philips Hue lights from glucose and alerts. Informational only: it never replaces the app's or the pump's alerts, and a light that can't be reached changes nothing else."
                 )
             }
             bridgeSection
@@ -84,7 +84,7 @@ struct HueLightsSettingsView: View {
                 Text("Pair a bridge")
             } footer: {
                 Text(
-                    "Press the round link button on the bridge, then tap a bridge or Pair within 30 seconds. faBolus asks for Local Network access the first time."
+                    "Press the bridge's round link button, then tap a bridge or Pair within 30 seconds. faBolus asks for Local Network access the first time."
                 )
             }
         }
@@ -121,7 +121,7 @@ struct HueLightsSettingsView: View {
             Text("Lights")
         } footer: {
             Text(
-                "Rooms and zones are set in one command. Each light goes back to what it was when faBolus lets go of it. Switch one off while faBolus is lighting it and it stays off until something more urgent, or, for the glucose color, until you switch it on."
+                "Each light goes back to how it was when faBolus lets go of it. Switch one off while faBolus lights it and it stays off until something more urgent, or, for glucose, until you switch it on."
             )
         }
     }
@@ -176,7 +176,7 @@ struct HueLightsSettingsView: View {
             Text("Night")
         } footer: {
             Text(
-                "At night faBolus leaves lights that are on alone, and lights it lets go of go off. Faintest, the default, is the lowest brightness each bulb holds. For a Focus, add the faBolus filter to it in iOS Settings > Focus and turn on Hue night lights."
+                "At night, lights that are on are left alone, and lights faBolus lets go of go off. Faintest is each bulb's lowest brightness. For a Focus, add the faBolus filter in iOS Settings > Focus and turn on Hue night lights."
             )
         }
     }
@@ -205,7 +205,7 @@ struct HueLightsSettingsView: View {
             Text("Alert colors")
         } footer: {
             Text(
-                "Highest first: when several are showing, the first one that's on colors the lights. These follow the pump and the app's own checks, not your notification settings: a notification turned off still lights its color here."
+                "Highest first: the first one showing that's on colors the lights. These follow the pump and the app's checks, so a notification turned off still lights its color."
             )
         }
     }

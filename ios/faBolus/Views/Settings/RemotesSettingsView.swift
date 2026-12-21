@@ -39,21 +39,29 @@ struct RemotesSettingsView: View {
             }
             Section {
                 Text(summary).font(.subheadline).foregroundStyle(.secondary)
-                Toggle("Read-only (view only)", isOn: $settings.remotesReadOnly)
                 Toggle("Allow bolusing from the watch", isOn: bolusBinding)
                 if settings.garminBolusEnabled {
-                    Toggle("Say when the phone can't hear the watch", isOn: oneWayNotice)
                     Toggle("Limit remote bolus size", isOn: limitOn)
                     if let limit = settings.remoteBolusLimitUnits {
                         Picker("Max per remote bolus", selection: limitValue(limit)) {
                             ForEach(AppSettings.remoteBolusLimitOptions, id: \.self) { Text(unitsText($0)).tag($0) }
                         }
                     }
+                    Toggle("Say when the phone can't hear the watch", isOn: oneWayNotice)
                 }
             } header: {
                 Text("Bolusing")
             } footer: {
-                Text("Every watch bolus needs the 1 → 2 → 3 confirm on the watch. The pump's own limits always apply.")
+                Text(
+                    "Off until you allow it, and every watch bolus needs the 1 → 2 → 3 confirm on the watch. The size limit applies to the Live Activity too, and the pump's own limits always apply."
+                )
+            }
+            Section {
+                Toggle("Watch and Live Activity view only", isOn: $settings.remotesReadOnly)
+            } footer: {
+                Text(
+                    "Stops the watch and the Live Activity from bolusing or changing the pump; cancelling a bolus and clearing alerts still work. The phone's own Read-only mode, under Safety & privacy, is a separate switch."
+                )
             }
             Section {
                 Picker("Default mode", selection: $settings.watchDefaultBolusMode) {
@@ -65,69 +73,23 @@ struct RemotesSettingsView: View {
             } header: {
                 Text("Watch bolus screen")
             } footer: {
-                Text("The increments are the phone's (Bolus & entry).")
+                Text("The increments are the phone's, set under Settings › Bolus.")
             }
             Section {
                 NavigationLink {
-                    CustomizeListView(
-                        title: "Watch screens", allIDs: WatchScreen.allIDs,
-                        label: { WatchScreen(rawValue: $0)?.label ?? $0 },
-                        order: $settings.watchScreenOrder, footer: "Screens of the watch app, in swipe order.")
+                    WatchLayoutSettingsView(settings: settings)
                 } label: {
-                    LabeledContent("Screens", value: "\(settings.watchScreenOrder.count) shown")
-                }
-                Picker("Opens on", selection: $settings.watchDefaultScreen) {
-                    ForEach(settings.watchScreenOrder, id: \.self) {
-                        Text(WatchScreen(rawValue: $0)?.label ?? $0).tag($0)
-                    }
+                    LabeledContent("Screens and chart", value: "\(settings.watchScreenOrder.count) screens")
                 }
                 NavigationLink {
-                    CustomizeListView(
-                        title: "Watch details", allIDs: DetailsField.watchIDs,
-                        label: { DetailsField(rawValue: $0)?.label ?? $0 },
-                        order: $settings.watchDetailsOrder, footer: "Rows of the watch's Details screen.")
-                } label: {
-                    LabeledContent("Details rows", value: "\(settings.watchDetailsOrder.count) shown")
-                }
-                NavigationLink {
-                    WatchChartRangesView(settings: settings)
+                    WatchComplicationsSettingsView(settings: settings)
                 } label: {
                     LabeledContent(
-                        "Chart ranges", value: settings.watchChartRanges.map { "\($0)h" }.joined(separator: " "))
-                }
-                Toggle("Own chart bounds", isOn: ownBounds)
-                if let floor = settings.watchPlotFloor, let ceiling = settings.watchPlotCeiling {
-                    Picker("Plot ceiling", selection: bound(\.watchPlotCeiling, ceiling)) {
-                        ForEach(GlucosePlotScale.ceilingOptions, id: \.self) {
-                            Text(GlucosePlotScale.boundLabel($0, unit: settings.glucoseUnit)).tag($0)
-                        }
-                    }
-                    Picker("Plot floor", selection: bound(\.watchPlotFloor, floor)) {
-                        ForEach(GlucosePlotScale.floorOptions, id: \.self) {
-                            Text(GlucosePlotScale.boundLabel($0, unit: settings.glucoseUnit)).tag($0)
-                        }
-                    }
+                        "Complications",
+                        value: settings.complicationSlots.map(Self.complicationLabel).joined(separator: ", "))
                 }
             } header: {
                 Text("Watch layout")
-            } footer: {
-                Text("Without its own bounds, the watch's chart uses the phone's.")
-            }
-            Section {
-                NavigationLink {
-                    CustomizeListView(
-                        title: "Complications", allIDs: AppSettings.complicationFields, label: Self.complicationLabel,
-                        order: complicationSlots, footer: "Up to three, besides glucose.")
-                } label: {
-                    LabeledContent(
-                        "Complication slots",
-                        value: settings.complicationSlots.map(Self.complicationLabel).joined(separator: ", "))
-                }
-                Toggle("Show names (“IOB 1.25”)", isOn: $settings.complicationNames)
-            } header: {
-                Text("Complications")
-            } footer: {
-                Text("Off, a slot shows its value alone. Each watch face decides what it draws.")
             }
         }
         .navigationTitle("Watch")
@@ -180,6 +142,67 @@ struct RemotesSettingsView: View {
     private func limitValue(_ current: Double) -> Binding<Double> {
         Binding(get: { settings.remoteBolusLimitUnits ?? current }, set: { settings.remoteBolusLimitUnits = $0 })
     }
+}
+
+/// The watch app's screens, Details rows and chart: set once, so kept off the main Watch screen.
+struct WatchLayoutSettingsView: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                NavigationLink {
+                    CustomizeListView(
+                        title: "Watch screens", allIDs: WatchScreen.allIDs,
+                        label: { WatchScreen(rawValue: $0)?.label ?? $0 },
+                        order: $settings.watchScreenOrder, footer: "Screens of the watch app, in swipe order.")
+                } label: {
+                    LabeledContent("Screens", value: "\(settings.watchScreenOrder.count) shown")
+                }
+                Picker("Opens on", selection: $settings.watchDefaultScreen) {
+                    ForEach(settings.watchScreenOrder, id: \.self) {
+                        Text(WatchScreen(rawValue: $0)?.label ?? $0).tag($0)
+                    }
+                }
+                NavigationLink {
+                    CustomizeListView(
+                        title: "Watch details", allIDs: DetailsField.watchIDs,
+                        label: { DetailsField(rawValue: $0)?.label ?? $0 },
+                        order: $settings.watchDetailsOrder, footer: "Rows of the watch's Details screen.")
+                } label: {
+                    LabeledContent("Details rows", value: "\(settings.watchDetailsOrder.count) shown")
+                }
+            } header: {
+                Text("Screens")
+            }
+            Section {
+                NavigationLink {
+                    WatchChartRangesView(settings: settings)
+                } label: {
+                    LabeledContent(
+                        "Chart ranges", value: settings.watchChartRanges.map { "\($0)h" }.joined(separator: " "))
+                }
+                Toggle("Own chart bounds", isOn: ownBounds)
+                if let floor = settings.watchPlotFloor, let ceiling = settings.watchPlotCeiling {
+                    Picker("Plot ceiling", selection: bound(\.watchPlotCeiling, ceiling)) {
+                        ForEach(GlucosePlotScale.ceilingOptions, id: \.self) {
+                            Text(GlucosePlotScale.boundLabel($0, unit: settings.glucoseUnit)).tag($0)
+                        }
+                    }
+                    Picker("Plot floor", selection: bound(\.watchPlotFloor, floor)) {
+                        ForEach(GlucosePlotScale.floorOptions, id: \.self) {
+                            Text(GlucosePlotScale.boundLabel($0, unit: settings.glucoseUnit)).tag($0)
+                        }
+                    }
+                }
+            } header: {
+                Text("Chart")
+            } footer: {
+                Text("Without its own bounds, the watch's chart uses the phone's.")
+            }
+        }
+        .navigationTitle("Screens and chart")
+    }
 
     private var ownBounds: Binding<Bool> {
         Binding(
@@ -192,6 +215,33 @@ struct RemotesSettingsView: View {
 
     private func bound(_ key: ReferenceWritableKeyPath<AppSettings, Int?>, _ current: Int) -> Binding<Int> {
         Binding(get: { settings[keyPath: key] ?? current }, set: { settings[keyPath: key] = $0 })
+    }
+}
+
+/// What the watch face complications show.
+struct WatchComplicationsSettingsView: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                NavigationLink {
+                    CustomizeListView(
+                        title: "Complications", allIDs: AppSettings.complicationFields,
+                        label: RemotesSettingsView.complicationLabel,
+                        order: complicationSlots, footer: "Up to three, besides glucose.")
+                } label: {
+                    LabeledContent(
+                        "Complication slots",
+                        value: settings.complicationSlots.map(RemotesSettingsView.complicationLabel)
+                            .joined(separator: ", "))
+                }
+                Toggle("Show names (“IOB 1.25”)", isOn: $settings.complicationNames)
+            } footer: {
+                Text("Off, a slot shows its value alone. Each watch face decides what it draws.")
+            }
+        }
+        .navigationTitle("Complications")
     }
 
     private var complicationSlots: Binding<[String]> {

@@ -13,15 +13,15 @@ struct ShortcutsGuideView: View {
                 Text("faBolus's actions")
             } footer: {
                 Text(
-                    "Each does what the switch in the Actions tab does, once, and only when that switch could be used: the pump connected, Control-IQ on, a CGM session running, no malfunction, and this phone not read-only. Nothing is kept to send later. Each run says what the pump reports and goes in the logbook; one that fails posts a notice too. They run on a locked iPhone too."
+                    "Each does what the Actions tab's switch does, once, and only when that switch could be used: the pump connected, Control-IQ on, a CGM session running, no malfunction, and this phone not read-only. Nothing is kept to send later; each run goes in the logbook, one that fails posts a notice, and they work on a locked iPhone."
                 )
             }
             Section {
-                step(1, "Open the Shortcuts app and go to Automation.")
-                step(2, "Add a new personal automation and choose Apple Watch Workout.")
-                step(3, "Choose Starts, pick the workouts you want, and choose Run Immediately.")
-                step(4, "Add faBolus's Start Control-IQ Activity action and choose Exercise.")
-                step(5, "Make a second automation the same way for Ends, with Stop Control-IQ Activity and Exercise.")
+                step(1, "In the Shortcuts app, open Automation.")
+                step(2, "Add a personal automation and choose Apple Watch Workout.")
+                step(3, "Choose Starts, pick your workouts, and choose Run Immediately.")
+                step(4, "Add Start Control-IQ Activity and choose Exercise.")
+                step(5, "Repeat for Ends, with Stop Control-IQ Activity and Exercise.")
                 if let url = URL(string: "shortcuts://") {
                     Link("Open Shortcuts", destination: url)
                 }
@@ -29,12 +29,12 @@ struct ShortcutsGuideView: View {
                 Text("Exercise during a workout")
             } footer: {
                 Text(
-                    "The automation runs on your iPhone when a workout starts or ends on your Apple Watch; faBolus needs nothing on the watch. It runs with your iPhone locked. Stopping Exercise at the end also stops one you started by hand during the workout."
+                    "It runs on your iPhone, locked or not, when a workout starts or ends on your Apple Watch; nothing is needed on the watch. Stopping Exercise at the end also stops one you started by hand."
                 )
             }
             Section {
                 Text(
-                    "A Focus can start and stop Exercise or Sleep too: see the Actions tab. Whichever acts last, a Focus, a Shortcut, a sleep schedule or the switch, is what the pump runs, and each says what it did."
+                    "A Focus can start and stop Exercise or Sleep too (see the Actions tab). Whichever acts last, a Focus, a Shortcut, a sleep schedule or the switch, is what the pump runs."
                 )
             }
         }
