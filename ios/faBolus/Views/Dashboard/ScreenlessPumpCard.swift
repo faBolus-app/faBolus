@@ -34,7 +34,11 @@ struct ScreenlessPumpCard: View {
             row("Pump time", display.pumpClock(in: timeZone) ?? PumpDisplay.unknown, systemImage: "clock")
             Divider().padding(.leading, 14)
             NavigationLink {
-                PumpSettingsReadOnlyView(display: display, model: model)
+                if let model {
+                    PumpSettingsView(model: model)
+                } else {
+                    PumpSettingsReadOnlyView(display: display)
+                }
             } label: {
                 Label("Pump settings", systemImage: "slider.horizontal.3").font(.subheadline)
                     .padding(.horizontal, 14).padding(.vertical, 12)

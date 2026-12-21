@@ -2,6 +2,8 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
+/// The Pump hub, as Tandem's Mobi app's Settings › Pump with its paired pump: the pump paired and its link, Beep
+/// the pump, the pump's own settings, and the history sync.
 struct PumpSettingsView: View {
     @Bindable var model: AppModel
     @State private var showPairing = false
@@ -14,13 +16,14 @@ struct PumpSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Pump") {
+            Section {
                 if let pairing = model.pairing {
                     LabeledContent("Model", value: pairing.model.displayName)
                     if let name = pairing.advertisedName { LabeledContent("Name", value: name) }
                     LabeledContent("Status", value: status)
-                    if let api = model.pump.apiVersion?.value {
-                        LabeledContent("API", value: "\(api.major).\(api.minor)")
+                    // A pump with Pump info shows its API version there; any other keeps it here.
+                    if !model.offersPumpInfo, let api = model.pump.apiVersion?.value {
+                        LabeledContent("API version", value: "\(api.major).\(api.minor)")
                     }
                     if let failure = model.linkFailure {
                         Text(PumpMessages.text(failure, wording: model.pumpWording)).font(.footnote)
@@ -44,6 +47,8 @@ struct PumpSettingsView: View {
                     Text("No pump paired.").foregroundStyle(.secondary)
                     Button("Connect a pump") { showPairing = true }
                 }
+            } header: {
+                Text("Paired pump")
             }
             if model.offersFindMyPump {
                 Section {
@@ -59,15 +64,26 @@ struct PumpSettingsView: View {
                     Text(FindMyPumpCopy.description)
                 }
             }
+            // The pump's own settings show where the Dashboard's pump card shows: a pump with no screen of its own.
+            if model.showsPumpStateCard {
+                PumpSettingsSection(display: model.pumpDisplay(now: model.now), model: model)
+            }
             Section {
-                LabeledContent("History", value: historyText)
+                LabeledContent("Sync status", value: historyText)
                 Button("Sync history now") { Task { await model.syncHistory() } }.disabled(
                     model.pump.link != .connected)
+            } header: {
+                Text("Pump history")
             } footer: {
                 Text("faBolus reads the pump's history every 15 minutes and keeps it on this phone.")
             }
         }
         .navigationTitle("Pump")
+        // One small read, so the quick bolus row says what the pump has at once rather than nothing until its own
+        // screen has been opened.
+        .task {
+            if model.showsPumpStateCard, model.offersQuickBolus { await model.refreshQuickBolusSettings() }
+        }
         .sheet(isPresented: $showPairing) { PairingSheet(model: model) { showPairing = false } }
         .confirmationDialog(
             model.pumpWording.forgetTitle(name: model.pairing?.advertisedName), isPresented: $confirmForget,

@@ -2,7 +2,8 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// Stop and resume insulin, as Tandem's Mobi app's Actions card does it, for a pump with no screen of its own.
+/// Stop and resume insulin, as the first row of Tandem's Mobi app's Actions tab, for a pump with no screen of its
+/// own.
 struct InsulinSection: View {
     @Bindable var model: AppModel
     /// What the dialog asks, fixed when it opens: true to restart, false to stop. A read that lands while it
@@ -15,16 +16,12 @@ struct InsulinSection: View {
             // Not read recently: Stop is still offered, the safe direction, never a restart on an old reading.
             // A stop is never held back by another write under way; a restart is.
             let state = model.insulinState
-            Button(state == true ? PumpTherapyCopy.resumeInsulin : PumpTherapyCopy.stopInsulin) {
+            Button(state == true ? InsulinCopy.resume : InsulinCopy.stop) {
                 asking = state ?? false
             }
             .foregroundStyle(state == true ? Color.green : Color.red)
             .disabled(model.pump.link != .connected || (state == true && model.therapyWriteUnderWay))
             if state == nil { Text(PumpTherapyCopy.insulinNotRead).font(.footnote).foregroundStyle(.secondary) }
-            if model.managesCartridge {
-                NavigationLink(PumpTherapyCopy.loadCartridge) { LoadCartridgeView(model: model) }
-                    .disabled(model.pump.link != .connected)
-            }
             if let message {
                 VStack(alignment: .leading, spacing: 2) {
                     if let title = message.title { Text(title).font(.footnote).fontWeight(.semibold) }
@@ -32,11 +29,9 @@ struct InsulinSection: View {
                 }
                 .foregroundStyle(.secondary)
             }
-        } header: {
-            Text("Insulin")
         }
         .confirmationDialog(
-            asking == true ? PumpTherapyCopy.resumeInsulin : PumpTherapyCopy.stopInsulin,
+            asking == true ? InsulinCopy.resume : InsulinCopy.stop,
             isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
             titleVisibility: .visible, presenting: asking
         ) { resume in
@@ -59,6 +54,12 @@ struct InsulinSection: View {
     }
 }
 
+/// The Actions tab's names for stopping and resuming insulin, as Tandem's Mobi app words them.
+enum InsulinCopy {
+    static let stop = "Stop insulin"
+    static let resume = "Resume insulin"
+}
+
 /// The cartridge menu and its steps, as Tandem's Mobi app runs them: change the cartridge, fill the tubing, fill the cannula,
 /// each only with insulin stopped, then the offer to resume.
 struct LoadCartridgeView: View {
@@ -74,7 +75,16 @@ struct LoadCartridgeView: View {
     enum Flow: String, Identifiable {
         case change, tubing, cannula
         var id: String { rawValue }
+        /// Tandem's Mobi app's name for the step.
         var title: String {
+            switch self {
+            case .change: return "Change cartridge"
+            case .tubing: return "Fill tubing"
+            case .cannula: return "Fill cannula"
+            }
+        }
+        /// The step as `PumpTherapyCopy.stopToContinue` knows it.
+        var step: String {
             switch self {
             case .change: return PumpTherapyCopy.changeCartridge
             case .tubing: return PumpTherapyCopy.fillTubing
@@ -82,6 +92,8 @@ struct LoadCartridgeView: View {
             }
         }
     }
+
+    static let title = "Load cartridge"
 
     var body: some View {
         Form {
@@ -96,12 +108,12 @@ struct LoadCartridgeView: View {
                 // After the fills, as Tandem's Mobi app lists it: the site change reminder is set where a site
                 // change happens. The same setting as on the pump alerts screen.
                 if model.offersPumpAlerts {
-                    NavigationLink(PumpAlertsCopy.siteTitle) { SiteReminderView(model: model) }
+                    NavigationLink("Site reminder") { SiteReminderView(model: model) }
                 }
             }
             if let message { Section { Text(message).font(.footnote).foregroundStyle(.secondary) } }
         }
-        .navigationTitle(PumpTherapyCopy.loadCartridge)
+        .navigationTitle(LoadCartridgeView.title)
         // Behind an open procedure, the procedure's own sheet shows the modal.
         .modifier(FillAlertModal(model: model, active: flow == nil))
         .toolbar {
@@ -142,9 +154,9 @@ struct LoadCartridgeView: View {
             }
             Button("No", role: .cancel) {}
         } message: { which in
-            Text(PumpTherapyCopy.stopToContinue(which.title))
+            Text(PumpTherapyCopy.stopToContinue(which.step))
         }
-        .confirmationDialog(PumpTherapyCopy.resumeInsulin, isPresented: $offerResume, titleVisibility: .visible) {
+        .confirmationDialog(InsulinCopy.resume, isPresented: $offerResume, titleVisibility: .visible) {
             Button("Yes") {
                 Task {
                     let result = await model.resumeInsulin(afterCartridge: true)
@@ -372,11 +384,11 @@ private struct CartridgeStepsView: View {
         case .detecting: return PumpTherapyCopy.detecting
         case .changed: return PumpTherapyCopy.cartridgeChanged
         case .connectTubing: return PumpTherapyCopy.connectTubingTitle
-        case .pressAndHold: return PumpTherapyCopy.fillTubing
+        case .pressAndHold: return LoadCartridgeView.Flow.tubing.title
         case .filling, .cannulaFilling: return PumpTherapyCopy.filling
         case .fillingStopped: return PumpTherapyCopy.fillingStopped
         case .insertSet: return PumpTherapyCopy.insertSetTitle
-        case .cannulaAmount: return PumpTherapyCopy.fillCannula
+        case .cannulaAmount: return LoadCartridgeView.Flow.cannula.title
         case .cannulaFilled: return PumpTherapyCopy.cannulaFilled
         }
     }

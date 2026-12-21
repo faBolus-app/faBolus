@@ -2,9 +2,9 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The Actions tab, for a pump with no screen of its own, as Tandem's Mobi app has one: stopping and resuming
-/// insulin, loading a cartridge, Control-IQ's Exercise and Sleep and its sleep schedules, and a temp rate. A
-/// t:slim does these on its own screen and gets no tab.
+/// The Actions tab, for a pump with no screen of its own, in the order of Tandem's Mobi app's: Stop insulin (or
+/// Resume insulin), Exercise and Sleep, Sleep schedules, Temp rate and Load cartridge, then whether a Focus and
+/// Shortcuts may start Exercise and Sleep. A t:slim does these on its own screen and gets no tab.
 struct ActionsView: View {
     @Bindable var model: AppModel
     @State private var activityMessage: String?
@@ -17,16 +17,13 @@ struct ActionsView: View {
             TimelineView(.periodic(from: .now, by: 20)) { _ in
                 Form {
                     if model.managesInsulin { InsulinSection(model: model) }
-                    if model.offersControlIQActivities {
-                        activitiesSection
-                        focusSection
-                    }
+                    if model.offersControlIQActivities { activitiesSection }
                     if model.offersSleepSchedules {
                         Section {
                             NavigationLink {
                                 SleepSchedulesView(model: model)
                             } label: {
-                                LabeledContent(SleepScheduleCopy.title, value: model.sleepSchedulesSummary)
+                                LabeledContent("Sleep schedules", value: model.sleepSchedulesSummary)
                             }
                             .disabled(!model.canOpenSleepSchedules)
                         } footer: {
@@ -40,7 +37,7 @@ struct ActionsView: View {
                             NavigationLink {
                                 TempBasalView(model: model)
                             } label: {
-                                LabeledContent(TempBasalCopy.title, value: tempRateValue)
+                                LabeledContent("Temp rate", value: tempRateValue)
                             }
                             .disabled(!model.canOpenTempBasal)
                         } footer: {
@@ -49,6 +46,14 @@ struct ActionsView: View {
                             }
                         }
                     }
+                    // The cartridge steps stop and resume insulin, so the row needs that row too.
+                    if model.managesInsulin, model.managesCartridge {
+                        Section {
+                            NavigationLink(LoadCartridgeView.title) { LoadCartridgeView(model: model) }
+                                .disabled(model.pump.link != .connected)
+                        }
+                    }
+                    if model.offersControlIQActivities { focusSection }
                 }
                 .navigationTitle("Actions")
             }
@@ -108,15 +113,12 @@ struct ActionsView: View {
 
     private static let focusOffFooter =
         "Off: neither a Focus nor a Shortcut changes anything on the pump. When on, a Focus with faBolus's filter "
-        + "and Control-IQ Sleep or Control-IQ Exercise turned on in it starts that activity as it begins, and "
-        + "faBolus stops it when the Focus ends if faBolus started it. faBolus's Start and Stop Control-IQ "
-        + "Activity actions work in Shortcuts too: see Settings, Shortcuts & workouts."
+        + "starts Exercise or Sleep, and faBolus's Shortcuts actions work: see Settings › Shortcuts & workouts."
     private static let focusOnFooter =
-        "Add faBolus's filter to a Focus in iOS Settings → Focus and turn on Control-IQ Sleep or Control-IQ "
-        + "Exercise. faBolus starts it once the pump is connected and the switch above could be used, never "
-        + "after the Focus ends, and stops it when the Focus ends if faBolus started it. A Focus with both turned "
-        + "on starts neither. The Shortcuts actions run only while this is on. Turning it off leaves whatever "
-        + "runs as it is."
+        "In iOS Settings › Focus, add faBolus's filter and turn on Control-IQ Sleep or Exercise. faBolus starts "
+        + "it once the switch above could be used, never after the Focus ends, and stops it when the Focus ends "
+        + "only if faBolus started it. A Focus with both on starts neither; turning this off leaves whatever runs "
+        + "as it is."
 
     private var followsFocus: Binding<Bool> {
         Binding(
