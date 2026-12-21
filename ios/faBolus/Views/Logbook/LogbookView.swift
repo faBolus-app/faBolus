@@ -2,9 +2,19 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The pump's history as a logbook, newest first, by day. It's saved on the phone, so it's there at launch
-/// before the pump is reached.
+/// The Logbook tab: the history in a navigation stack of its own.
 struct LogbookView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        NavigationStack { LogbookContent(model: model).navigationTitle("Logbook") }
+    }
+}
+
+/// The pump's history as a logbook, newest first, by day, with its filter. It's saved on the phone, so it's there
+/// at launch before the pump is reached. It has no navigation stack of its own, so Settings can push it as History
+/// when there's no room for a Logbook tab.
+struct LogbookContent: View {
     @Bindable var model: AppModel
     @State private var filter: HistoryEvent.Category?
     /// Days and times in the phone's time zone, or one set for the view (the snapshot tests').
@@ -25,49 +35,46 @@ struct LogbookView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if shown.isEmpty {
-                    ContentUnavailableView(
-                        "No history yet", systemImage: "clock.arrow.circlepath",
-                        description: Text(
-                            "Pump history loads after connecting. Boluses, carbs, basal changes, alerts and cartridge events appear here."
-                        ))
-                } else {
-                    List {
-                        ForEach(sections, id: \.day) { section in
-                            Section(
-                                section.day.formatted(
-                                    Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: timeZone))
-                            ) {
-                                ForEach(section.events) { LogbookRow(event: $0) }
-                            }
+        Group {
+            if shown.isEmpty {
+                ContentUnavailableView(
+                    "No history yet", systemImage: "clock.arrow.circlepath",
+                    description: Text(
+                        "Pump history loads after connecting. Boluses, carbs, basal changes, alerts and cartridge events appear here."
+                    ))
+            } else {
+                List {
+                    ForEach(sections, id: \.day) { section in
+                        Section(
+                            section.day.formatted(
+                                Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: timeZone))
+                        ) {
+                            ForEach(section.events) { LogbookRow(event: $0) }
                         }
                     }
                 }
             }
-            .navigationTitle("Logbook")
-            .refreshable { await model.syncHistory() }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("All events") { filter = nil }
-                        Divider()
-                        ForEach(HistoryEvent.Category.logbookCases, id: \.self) { category in
-                            Button {
-                                filter = category
-                            } label: {
-                                Label(category.rawValue.capitalized, systemImage: category.symbol)
-                            }
+        }
+        .refreshable { await model.syncHistory() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("All events") { filter = nil }
+                    Divider()
+                    ForEach(HistoryEvent.Category.logbookCases, id: \.self) { category in
+                        Button {
+                            filter = category
+                        } label: {
+                            Label(category.rawValue.capitalized, systemImage: category.symbol)
                         }
-                    } label: {
-                        Image(
-                            systemName: filter == nil
-                                ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                     }
-                    .accessibilityLabel("Filter events")
-                    .accessibilityValue(filter.map { $0.rawValue.capitalized } ?? "All events")
+                } label: {
+                    Image(
+                        systemName: filter == nil
+                            ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                 }
+                .accessibilityLabel("Filter events")
+                .accessibilityValue(filter.map { $0.rawValue.capitalized } ?? "All events")
             }
         }
     }

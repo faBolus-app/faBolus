@@ -2,37 +2,43 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// Settings, by category.
+/// Settings, grouped as Tandem's app groups them: the devices, then the app, then safety and help.
 struct SettingsView: View {
     @Bindable var model: AppModel
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    link("Pump", "cross.case.fill") { PumpSettingsView(model: model) }
-                    link("Bolus & entry", "syringe.fill") { BolusSettingsView(settings: model.settings) }
-                    link("CGM & backup", "sensor.tag.radiowaves.forward.fill") { CgmSettingsView(model: model) }
-                    link("Freshness", "clock.badge.exclamationmark") { FreshnessSettingsView(settings: model.settings) }
-                    link("Notifications", "bell.and.waves.left.and.right") { NotificationSettingsView(model: model) }
-                    link("Bedtime check", "moon.zzz") { BedtimeCheckSettingsView(model: model) }
+                if !RootView.showsLogbookTab(model) {
+                    Section {
+                        link("History", "clock.arrow.circlepath") {
+                            LogbookContent(model: model).navigationTitle("History")
+                        }
+                    }
                 }
                 Section {
-                    link("Display & chart", "chart.xyaxis.line") {
+                    link("Pump", "cross.case.fill") { PumpSettingsView(model: model) }
+                    link("CGM", "sensor.tag.radiowaves.forward.fill") { CgmSettingsView(model: model) }
+                    link("Alerts & sounds", "bell.and.waves.left.and.right") {
+                        AlertsSoundsSettingsView(model: model)
+                    }
+                    link("Bolus", "syringe.fill") { BolusSettingsView(settings: model.settings) }
+                }
+                Section {
+                    link("Display", "chart.xyaxis.line") {
                         DisplaySettingsView(settings: model.settings, offersAlertLevels: model.offersChartAlertLevels)
                     }
                     link("Live Activity", "platter.filled.bottom.iphone") {
                         LiveActivitySettingsView(settings: model.settings)
                     }
+                    link("Watch", "applewatch.radiowaves.left.and.right") { RemotesSettingsView(model: model) }
+                    link("Hue lights", "lightbulb.led") { HueLightsSettingsView(hue: model.hueLights) }
                     if model.offersControlIQActivities {
                         link("Shortcuts & workouts", "figure.run") { ShortcutsGuideView() }
                     }
-                    link("Watch", "applewatch.radiowaves.left.and.right") { RemotesSettingsView(model: model) }
-                    link("Hue lights", "lightbulb.led") { HueLightsSettingsView(hue: model.hueLights) }
                 }
                 Section {
-                    link("Safety", "lock.shield") { SafetySettingsView(settings: model.settings) }
-                    link("Privacy & data", "hand.raised") { PrivacyDataView(model: model) }
+                    link("Safety & privacy", "lock.shield") { PrivacyDataView(model: model) }
                     link("About & help", "info.circle") { AboutSettingsView(model: model) }
                 }
             }
@@ -47,20 +53,27 @@ struct SettingsView: View {
 
 func unitsText(_ u: Double) -> String { u < 0.1 ? String(format: "%.2f U", u) : String(format: "%g U", u) }
 
+/// Read-only mode on a screen of its own. The app opens it within Safety & privacy (`PrivacyDataView`).
 struct SafetySettingsView: View {
     @Bindable var settings: AppSettings
 
     var body: some View {
-        Form {
-            Section {
-                Toggle("Read-only mode", isOn: $settings.phoneReadOnly)
-            } footer: {
-                Text(
-                    "This phone shows the pump and CGM but can't bolus: the Bolus tab is hidden. Cancelling a bolus and clearing pump alerts still work. The watch has its own switch under Watch."
-                )
-            }
+        Form { ReadOnlyModeSection(settings: settings) }
+            .navigationTitle("Read-only mode")
+    }
+}
+
+struct ReadOnlyModeSection: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Section {
+            Toggle("Read-only mode", isOn: $settings.phoneReadOnly)
+        } footer: {
+            Text(
+                "This phone can't bolus, and the Bolus tab is hidden. Cancelling a bolus and clearing pump alerts "
+                    + "still work. The watch has its own switch under Watch.")
         }
-        .navigationTitle("Safety")
     }
 }
 
@@ -74,10 +87,6 @@ struct BolusSettingsView: View {
                     Text("Carbs").tag(BolusEntryMode.carbs)
                     Text("Units").tag(BolusEntryMode.units)
                 }
-            } header: {
-                Text("Bolus entry")
-            }
-            Section {
                 Picker("Unit increment", selection: $settings.bolusIncrement) {
                     ForEach(AppSettings.bolusIncrements, id: \.self) { Text(unitsText($0)).tag($0) }
                 }
@@ -85,9 +94,9 @@ struct BolusSettingsView: View {
                     ForEach(AppSettings.carbIncrements, id: \.self) { Text("\($0) g").tag($0) }
                 }
             } header: {
-                Text("Increments")
+                Text("Entry")
             } footer: {
-                Text("The steps of the bolus screen, on the phone and the watch.")
+                Text("The increments are the bolus screen's steps, on the phone and the watch.")
             }
             Section {
                 Toggle("Tia mode", isOn: $settings.tiaMode)
@@ -102,20 +111,21 @@ struct BolusSettingsView: View {
             }
             Section {
                 Toggle("Show the calculation", isOn: $settings.showBolusReasoning)
+            } header: {
+                Text("Calculator")
             } footer: {
-                Text("A breakdown under the suggested dose: carbs, correction and active insulin.")
+                Text("Carbs, correction and active insulin, under the suggested dose.")
             }
             Section {
                 Toggle("Auto-accept corrections", isOn: $settings.autoAcceptCorrection)
             } footer: {
                 Text(
-                    "Answers the calculator's “Add a correction?” and “Reduce the bolus?” with yes. The phone "
-                        + "chooses the corrected dose (tap the other to change it); the watch and the Live Activity "
-                        + "don't ask. A stale or flagged CGM reading still adds no correction, and every other check "
-                        + "is still asked.")
+                    "Answers “Add a correction?” and “Reduce the bolus?” with yes: the phone picks the corrected dose "
+                        + "(tap the other to change it), and the watch and the Live Activity don't ask. A stale or "
+                        + "flagged CGM reading still adds no correction, and every other check is still asked.")
             }
         }
-        .navigationTitle("Bolus & entry")
+        .navigationTitle("Bolus")
     }
 
     // Built apart from `body`: inline, the string sum with its two conditionals is too slow for Xcode 26's
@@ -124,51 +134,60 @@ struct BolusSettingsView: View {
         let down = settings.tiaModeRounding == .down
         let direction = down ? "down" : "up"
         let example = down ? "5, 9, 15, 19 g" : "5, 11, 15, 21 g"
-        return "Carbs are odd numbers of grams on the phone, the Live Activity and the watch. Where a step or "
-            + "an entry lands on an even amount, it goes a gram \(direction): with a 5 g step, \(example). "
-            + "A dose with an even amount is refused. Carbs entered on the pump aren't changed."
+        return "Carbs are odd numbers of grams on the phone, the Live Activity and the watch: an even amount goes a "
+            + "gram \(direction) (with a 5 g step, \(example)). A dose with an even amount is refused. Carbs "
+            + "entered on the pump aren't changed."
     }
 }
 
-/// The one set of freshness windows: the phone, the watch, the widgets and the Live Activity all use it.
+/// The one set of freshness windows: the phone, the watch, the widgets and the Live Activity all use it. The app
+/// shows it within Display.
 struct FreshnessSettingsView: View {
     @Bindable var settings: AppSettings
 
     var body: some View {
-        Form {
-            Section {
-                Picker("Mark stale after", selection: $settings.glucoseStaleMinutes) {
-                    ForEach(AppSettings.glucoseStaleOptions, id: \.self) { Text("\($0) min").tag($0) }
-                }
-                Picker("Then hide after", selection: $settings.glucoseHideDelayMinutes) {
-                    ForEach(AppSettings.glucoseHideDelayOptions, id: \.self) { Text(hideLabel($0)).tag($0) }
-                }
-            } header: {
-                Text("Glucose")
-            } footer: {
-                Text(
-                    "A reading older than this is shown greyed and never fills a correction. After the hide delay it shows as “—”. Staleness counts from when the reading was measured."
-                )
+        Form { FreshnessSections(settings: settings) }
+            .navigationTitle("Freshness")
+    }
+}
+
+struct FreshnessSections: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Section {
+            Picker("Mark stale after", selection: $settings.glucoseStaleMinutes) {
+                ForEach(AppSettings.glucoseStaleOptions, id: \.self) { Text("\($0) min").tag($0) }
             }
-            Section {
-                Picker("Mark stale after", selection: $settings.pumpStatusStaleMinutes) {
-                    ForEach(AppSettings.pumpStatusStaleOptions, id: \.self) { Text("\($0) min").tag($0) }
-                }
-            } header: {
-                Text("Reservoir, battery, basal, Control-IQ")
-            } footer: {
-                Text("Older than this, they show as “—”.")
+            Picker("Then hide after", selection: $settings.glucoseHideDelayMinutes) {
+                ForEach(AppSettings.glucoseHideDelayOptions, id: \.self) { Text(hideLabel($0)).tag($0) }
             }
-            Section {
-                LabeledContent("Active insulin", value: "5 min")
-                LabeledContent("Bolus calculator settings", value: "15 min")
-            } footer: {
-                Text(
-                    "These guard doses and can't be changed. These windows apply on the phone, the watch, the widgets and the Live Activity alike."
-                )
-            }
+        } header: {
+            Text("Glucose freshness")
+        } footer: {
+            Text(
+                "An older reading is shown greyed and never fills a correction, then as “—” after the hide delay. "
+                    + "Age counts from when the reading was measured.")
         }
-        .navigationTitle("Freshness")
+        Section {
+            Picker("Mark stale after", selection: $settings.pumpStatusStaleMinutes) {
+                ForEach(AppSettings.pumpStatusStaleOptions, id: \.self) { Text("\($0) min").tag($0) }
+            }
+        } header: {
+            Text("Pump status freshness")
+        } footer: {
+            Text("Older reservoir, battery, basal and Control-IQ values show as “—”.")
+        }
+        Section {
+            LabeledContent("Active insulin", value: "5 min")
+            LabeledContent("Bolus calculator settings", value: "15 min")
+        } header: {
+            Text("Fixed freshness")
+        } footer: {
+            Text(
+                "These guard doses and can't be changed. Every window here applies on the phone, the watch, the "
+                    + "widgets and the Live Activity alike.")
+        }
     }
 
     private func hideLabel(_ minutes: Int?) -> String {
@@ -180,6 +199,7 @@ struct FreshnessSettingsView: View {
     }
 }
 
+/// The chart, the dashboard's cards and the freshness windows.
 struct DisplaySettingsView: View {
     @Bindable var settings: AppSettings
     /// The paired pump's CGM alerts are set from the phone, so the chart can draw their levels.
@@ -206,28 +226,16 @@ struct DisplaySettingsView: View {
                     ForEach(GlucosePlotStyle.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Toggle("Show unit labels", isOn: $settings.showGlucoseUnitLabels)
+                if offersAlertLevels {
+                    Toggle("Show the pump's CGM alert levels", isOn: $settings.showPumpCGMAlertLimits)
+                }
             } header: {
                 Text("Chart")
             } footer: {
-                Text(
-                    "The plot style applies to every plot: this chart, the widgets, the Live Activity and the watch. A "
-                        + "reading past the plot's range is drawn at its edge as a hollow ring or a dotted line.")
-            }
-            if offersAlertLevels {
-                Section {
-                    Toggle("Show the pump's CGM alert levels", isOn: $settings.showPumpCGMAlertLimits)
-                } footer: {
-                    Text(
-                        "Dashed lines on the dashboard chart at the pump's high and low CGM alerts, when they're on. "
-                            + "The shaded band stays the standard time-in-range band.")
-                }
+                Text(chartFooter)
             }
             Section {
                 Toggle("Show statistics card", isOn: $settings.showStats)
-            } footer: {
-                Text("Time in range, average, GMI and variability over the last day. Off by default.")
-            }
-            Section {
                 NavigationLink {
                     CustomizeListView(
                         title: "Details", allIDs: DetailsField.allIDs,
@@ -246,10 +254,21 @@ struct DisplaySettingsView: View {
                     LabeledContent("Dashboard pills", value: "\(settings.pillsOrder.count) shown")
                 }
             } header: {
-                Text("Customize")
+                Text("Dashboard")
+            } footer: {
+                Text("The statistics card shows time in range, average, GMI and variability over the last day.")
             }
+            FreshnessSections(settings: settings)
         }
-        .navigationTitle("Display & chart")
+        .navigationTitle("Display")
+    }
+
+    private var chartFooter: String {
+        let style =
+            "The plot style applies to every plot: this chart, the widgets, the Live Activity and the watch. A "
+            + "reading past the plot's range is drawn at its edge as a hollow ring or a dotted line."
+        guard offersAlertLevels else { return style }
+        return style + " The pump's CGM alert levels are dashed lines, shown when those alerts are on."
     }
 }
 
