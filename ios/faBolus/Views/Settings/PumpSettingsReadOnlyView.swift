@@ -2,63 +2,127 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The pump's own settings, read from it and shown as they are: for a pump with no screen, the phone is the
-/// only place to see them. Nothing here changes the pump, apart from the screens a pump that offers them opens
-/// from their rows: the personal profiles, Control-IQ, quick bolus, the limits, the alerts, reminders and sounds and
-/// the sleep schedules, and the pump information read from it.
+/// The pump's own settings on a screen of their own: the same rows the Pump screen shows in its "Pump settings"
+/// group, for a caller with no app model, where every row is read-only.
 struct PumpSettingsReadOnlyView: View {
     let display: PumpDisplay
     /// The app, for the screens a row opens; nil shows every row read-only.
     var model: AppModel?
-    @Environment(\.timeZone) private var timeZone
 
     var body: some View {
         Form {
-            if let model, model.offersProfiles {
-                // A pump whose profiles are edited from the phone keeps them here, as Tandem's Mobi app keeps them
-                // with the pump's settings; the profiles screens show the active one, so it isn't shown twice.
-                Section {
-                    NavigationLink {
-                        ProfilesView(model: model)
-                    } label: {
-                        LabeledContent(ProfilesCopy.title, value: activeProfileName)
-                    }
-                }
-            } else {
-                activeProfileSection
-            }
-            if let model, model.offersControlIQSettings {
-                // A pump whose Control-IQ is set from the phone keeps it here with its other settings, after the
-                // profiles it needs, as Tandem's Mobi app lists it.
-                Section {
-                    NavigationLink {
-                        ControlIQSettingsView(model: model)
-                    } label: {
-                        LabeledContent(ControlIQSettingsCopy.title, value: controlIQState(model))
-                    }
-                }
-            }
-            if let model, model.offersQuickBolus {
-                // The pump button's quick bolus, after Control-IQ and before the limits, as Tandem's Mobi app lists
-                // it. The settings are read as this screen opens, and again as their own screen opens.
-                Section {
-                    NavigationLink {
-                        QuickBolusView(model: model)
-                    } label: {
-                        LabeledContent(
-                            QuickBolusCopy.title,
-                            value: model.quickBolusSettings.map(QuickBolusCopy.summary) ?? PumpDisplay.unknown)
-                    }
-                }
-            }
-            sections
+            PumpSettingsSection(display: display, model: model)
         }
         .navigationTitle("Pump settings")
-        // One small read, so the quick bolus row says what the pump has at once rather than nothing until its own
-        // screen has been opened.
         .task {
             if let model, model.offersQuickBolus { await model.refreshQuickBolusSettings() }
         }
+    }
+}
+
+/// The pump's own settings, read from it and shown as they are, in the order Tandem's Mobi app lists them under
+/// Settings › Pump. For a pump with no screen, the phone is the only place to see them. A row opens an editor only
+/// when the pump offers one; otherwise it shows the value read-only. Nothing here changes the pump by itself.
+/// The quick bolus row's value needs `AppModel.refreshQuickBolusSettings()` as the containing screen opens.
+struct PumpSettingsSection: View {
+    let display: PumpDisplay
+    var model: AppModel?
+    @Environment(\.timeZone) private var timeZone
+
+    var body: some View {
+        Section {
+            profilesRow
+            if let model, model.offersControlIQSettings {
+                NavigationLink {
+                    ControlIQSettingsView(model: model)
+                } label: {
+                    LabeledContent("Control-IQ", value: controlIQState(model))
+                }
+            }
+            if let model, model.offersQuickBolus {
+                NavigationLink {
+                    QuickBolusView(model: model)
+                } label: {
+                    LabeledContent(
+                        "Quick bolus",
+                        value: model.quickBolusSettings.map(QuickBolusCopy.summary) ?? PumpDisplay.unknown)
+                }
+            }
+            if let model, model.offersDeliveryLimits {
+                NavigationLink {
+                    DeliveryLimitsView(model: model)
+                } label: {
+                    limitsLabel
+                }
+            } else {
+                limitsLabel
+            }
+            if let model, model.offersSleepSchedules {
+                NavigationLink {
+                    SleepSchedulesView(model: model)
+                } label: {
+                    LabeledContent("Sleep schedules", value: model.sleepSchedulesSummary)
+                }
+            } else {
+                LabeledContent("Sleep schedules", value: display.sleepSchedule ?? PumpDisplay.unknown)
+            }
+            LabeledContent("Pump time & date", value: display.pumpClock(in: timeZone) ?? PumpDisplay.unknown)
+            if let model, model.offersPumpInfo {
+                NavigationLink("Pump info") { PumpInfoView(model: model) }
+            }
+        } header: {
+            Text("Pump settings")
+        } footer: {
+            Text(footer)
+        }
+    }
+
+    /// The personal profiles' editor where the pump offers one, which shows the active profile itself; otherwise
+    /// the active profile, read-only, on a screen of its own.
+    @ViewBuilder private var profilesRow: some View {
+        if let model, model.offersProfiles {
+            NavigationLink {
+                ProfilesView(model: model)
+            } label: {
+                LabeledContent("Personal profiles", value: activeProfileName)
+            }
+        } else {
+            NavigationLink {
+                ActiveProfileView(display: display)
+            } label: {
+                LabeledContent("Personal profiles", value: activeProfileName)
+            }
+        }
+    }
+
+    private var limitsLabel: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Delivery limits")
+            Text(
+                "Max bolus \(display.maxBolusSetting ?? PumpDisplay.unknown) · Basal limit "
+                    + (display.maxBasal ?? PumpDisplay.unknown)
+            )
+            .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    /// Names exactly the settings that change from the phone, as the pump offers their editors.
+    private var footer: String {
+        let editable: [String] =
+            model.map { model in
+                [
+                    (model.offersProfiles, "personal profiles"),
+                    (model.offersControlIQSettings, "Control-IQ"),
+                    (model.offersQuickBolus, "quick bolus"),
+                    (model.offersDeliveryLimits, "delivery limits"),
+                    (model.offersSleepSchedules, "sleep schedules")
+                ]
+                .filter(\.0).map(\.1)
+            } ?? []
+        guard let last = editable.last else { return "As the pump last reported them. faBolus doesn't change them." }
+        let names = editable.count == 1 ? last : editable.dropLast().joined(separator: ", ") + " and " + last
+        let sentence = (editable.count < 5 ? "only " : "") + names + " can be changed here."
+        return "As the pump last reported them. " + sentence.prefix(1).uppercased() + sentence.dropFirst()
     }
 
     /// On or off as the pump last reported Control-IQ's settings.
@@ -68,117 +132,34 @@ struct PumpSettingsReadOnlyView: View {
     }
 
     private var activeProfileName: String {
-        guard let profile else { return PumpDisplay.unknown }
+        guard let profile = display.pump.profile?.value else { return PumpDisplay.unknown }
         return profile.name.isEmpty ? "—" : profile.name
     }
+}
 
-    private var activeProfileSection: some View {
-        Section {
-            ForEach(profileRows, id: \.0) { row in LabeledContent(row.0, value: row.1) }
-            if let profile {
-                ForEach(Array(profile.segments.enumerated()), id: \.offset) { _, segment in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(time(segment.startMinute)).font(.subheadline.weight(.semibold))
-                        Text(segmentText(segment, carbEntry: profile.carbEntryEnabled)).font(.caption)
-                            .foregroundStyle(.secondary)
+/// The active profile as the pump last reported it, read-only, for a pump whose profiles aren't edited from the
+/// phone.
+private struct ActiveProfileView: View {
+    let display: PumpDisplay
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(profileRows, id: \.0) { row in LabeledContent(row.0, value: row.1) }
+                if let profile {
+                    ForEach(Array(profile.segments.enumerated()), id: \.offset) { _, segment in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(time(segment.startMinute)).font(.subheadline.weight(.semibold))
+                            Text(segmentText(segment, carbEntry: profile.carbEntryEnabled)).font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
-            }
-        } header: {
-            Text("Active profile")
-        } footer: {
-            if profile == nil { Text("Read from the pump once it connects.") }
-        }
-    }
-
-    @ViewBuilder private var sections: some View {
-        Section("Limits") {
-            if let model, model.offersDeliveryLimits {
-                // A pump whose limits are set from the phone opens their screen from the rows that show them.
-                NavigationLink {
-                    DeliveryLimitsView(model: model)
-                } label: {
-                    VStack(spacing: 6) { limitRows }
-                }
-            } else {
-                limitRows
+            } footer: {
+                if profile == nil { Text("Read from the pump once it connects.") }
             }
         }
-        Section("Alerts and reminders") {
-            if let model, model.offersPumpAlerts {
-                // A pump whose alerts are set from the phone keeps them here with its other settings; their screens
-                // show the low insulin alert, Auto-Off and the snooze, so they aren't shown twice.
-                NavigationLink {
-                    PumpAlertsView(model: model)
-                } label: {
-                    Text(PumpAlertsCopy.title)
-                }
-            } else {
-                LabeledContent("Low insulin alert", value: display.lowInsulinAlert ?? PumpDisplay.unknown)
-                LabeledContent("Auto-Off", value: display.autoOff ?? PumpDisplay.unknown)
-                if let snooze = display.alertSnooze { LabeledContent("Alert snooze", value: snooze) }
-            }
-            if let model, model.offersSleepSchedules {
-                NavigationLink {
-                    SleepSchedulesView(model: model)
-                } label: {
-                    LabeledContent(SleepScheduleCopy.title, value: model.sleepSchedulesSummary)
-                }
-            } else {
-                LabeledContent("Sleep schedule", value: display.sleepSchedule ?? PumpDisplay.unknown)
-            }
-        }
-        Section {
-            LabeledContent("Pump time", value: display.pumpClock(in: timeZone) ?? PumpDisplay.unknown)
-            if let model, model.offersPumpInfo {
-                // A pump with no screen shows its serial and software nowhere else; after its clock, as Tandem's
-                // Mobi app lists them.
-                NavigationLink {
-                    PumpInfoView(model: model)
-                } label: {
-                    Text(PumpInfoCopy.title)
-                }
-            }
-        } footer: {
-            if model?.offersPumpAlerts == true, model?.offersDeliveryLimits == true,
-                model?.offersControlIQSettings == true, model?.offersQuickBolus == true
-            {
-                Text(
-                    "These are the pump's own settings, as it last reported them. The personal profiles, "
-                        + "Control-IQ, quick bolus, the limits, the alerts, reminders and sounds and the sleep "
-                        + "schedules change here.")
-            } else if model?.offersPumpAlerts == true, model?.offersDeliveryLimits == true,
-                model?.offersControlIQSettings == true
-            {
-                Text(
-                    "These are the pump's own settings, as it last reported them. The personal profiles, "
-                        + "Control-IQ, the limits, the alerts, reminders and sounds and the sleep schedules change "
-                        + "here.")
-            } else if model?.offersPumpAlerts == true, model?.offersDeliveryLimits == true {
-                Text(
-                    "These are the pump's own settings, as it last reported them. The personal profiles, the "
-                        + "limits, the alerts, reminders and sounds and the sleep schedules change here.")
-            } else if model?.offersPumpAlerts == true {
-                Text(
-                    "These are the pump's own settings, as it last reported them. The personal profiles, the "
-                        + "alerts, reminders and sounds and the sleep schedules change here; the limits don't.")
-            } else if model?.offersProfiles == true {
-                Text(
-                    "These are the pump's own settings, as it last reported them. Only the personal profiles "
-                        + "and the sleep schedules change here.")
-            } else if model?.offersSleepSchedules == true {
-                Text(
-                    "These are the pump's own settings, as it last reported them. Only the sleep schedules "
-                        + "change here.")
-            } else {
-                Text("These are the pump's own settings, as it last reported them. faBolus doesn't change them.")
-            }
-        }
-    }
-
-    @ViewBuilder private var limitRows: some View {
-        LabeledContent("Max bolus", value: display.maxBolusSetting ?? PumpDisplay.unknown)
-        LabeledContent("Max basal", value: display.maxBasal ?? PumpDisplay.unknown)
+        .navigationTitle("Active profile")
     }
 
     private var profile: InsulinDeliveryProfile? { display.pump.profile?.value }

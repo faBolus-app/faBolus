@@ -3,8 +3,8 @@ import SwiftUI
 import faBolusCore
 
 /// The pump's serial, part number, model number and software, read from it as the screen opens, and each processor's
-/// software, read once a connection, for a pump with no screen of its own to show them on. Nothing here changes the
-/// pump.
+/// software, read once a connection, and the API version it reported, for a pump with no screen of its own to show
+/// them on. Nothing here changes the pump.
 struct PumpInfoView: View {
     @Bindable var model: AppModel
 
@@ -36,8 +36,13 @@ struct PumpInfoView: View {
                     Text(PumpInfoCopy.processorFooter)
                 }
             }
+            if let api = model.pump.apiVersion?.value {
+                Section {
+                    LabeledContent("API version", value: "\(api.major).\(api.minor)")
+                }
+            }
         }
-        .navigationTitle(PumpInfoCopy.title)
+        .navigationTitle("Pump info")
         .task { await model.refreshPumpInfo() }
     }
 }
