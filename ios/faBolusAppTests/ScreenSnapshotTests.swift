@@ -559,6 +559,12 @@ import faBolusCore
             pump.raisesNotices = true
             pump.tempRatePercent = 130
             pump.basalMilliunitsPerHour = 1040
+            // Basal history, as a t:slim's: 0.8 U/h from before the window, then the 130% temp rate's 1.04 U/h.
+            func rate(_ u: Float) -> [UInt8] {
+                (0..<4).map { UInt8((u.bitPattern >> (8 * UInt32($0))) & 0xFF) } + [UInt8](repeating: 0, count: 12)
+            }
+            _ = pump.appendHistory(typeId: 3, at: Self.mobiClock - 4 * 3600, body: rate(0.8))
+            _ = pump.appendHistory(typeId: 3, at: Self.mobiClock - 31 * 60, body: rate(1.04))
             pump.cartridgeFillStatus = 2
             pump.reservoirUnits = 35
             pump.charging = true

@@ -34,11 +34,16 @@ struct DashboardView: View {
                         // already says, so nothing shows twice.
                         chart(now: now).padding(.horizontal)
                         StatusPillsView(display: display, order: model.settings.pillsOrder).padding(.horizontal)
-                        // A pump with no screen of its own: the phone shows everything it would, here or in a pill.
-                        if let pairing = model.pairing, model.showsPumpStateCard {
-                            ScreenlessPumpCard(
-                                display: display, pumpName: pairing.advertisedName ?? pairing.model.displayName,
-                                wording: model.pumpWording, model: model, pills: shownPills
+                        // One Details card: a pump with no screen of its own shows its own rows first, then the
+                        // chosen details.
+                        let screenless = model.pairing != nil && model.showsPumpStateCard ? model : nil
+                        if screenless != nil
+                            || !PumpDetailsCard.rows(display, order: model.settings.detailsOrder, pills: shownPills)
+                                .isEmpty
+                        {
+                            PumpDetailsCard(
+                                display: display, order: model.settings.detailsOrder, pills: shownPills,
+                                screenlessPump: screenless
                             )
                             .padding(.horizontal)
                         }
@@ -48,11 +53,6 @@ struct DashboardView: View {
                                 showUnitLabels: model.settings.showGlucoseUnitLabels
                             )
                             .padding(.horizontal)
-                        }
-                        if !PumpDetailsCard.rows(display, order: model.settings.detailsOrder, pills: shownPills).isEmpty
-                        {
-                            PumpDetailsCard(display: display, order: model.settings.detailsOrder, pills: shownPills)
-                                .padding(.horizontal)
                         }
                     }
                     .padding(.vertical)

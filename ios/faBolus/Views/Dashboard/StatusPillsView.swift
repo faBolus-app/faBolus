@@ -142,6 +142,9 @@ struct PumpDetailsCard: View {
     let order: [String]
     /// The pills the dashboard shows: a row one of them already shows is left out, so nothing shows twice.
     var pills: Set<StatusPill> = []
+    /// For a pump with no screen of its own: the app, whose pump rows come first. Nil for any other pump. Its
+    /// settings are under Settings › Pump, with the rest of the settings.
+    var screenlessPump: AppModel?
 
     /// The pill that shows the same as a details row, if any.
     static func pill(for field: DetailsField) -> StatusPill? {
@@ -158,6 +161,10 @@ struct PumpDetailsCard: View {
     var body: some View {
         let rows = Self.rows(display, order: order, pills: pills)
         VStack(alignment: .leading, spacing: 0) {
+            if let model = screenlessPump {
+                ScreenlessPumpCard(display: display, model: model, pills: pills)
+                if !rows.isEmpty { Divider().padding(.leading, 14) }
+            }
             ForEach(Array(rows.enumerated()), id: \.element.0) { index, row in
                 HStack {
                     Text(row.0.label).foregroundStyle(.secondary)
