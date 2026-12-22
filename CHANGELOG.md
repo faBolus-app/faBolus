@@ -202,9 +202,10 @@ experimental and demonstration use.
   asks iOS for time to finish sending the alert, instead of waiting for whatever wakes it next.
 - The diagnostics export times each alert's way to the watch: raised, given to the link (and what it waited on), sent
   and delivered, with no title or value.
-- TandemKit 0.23.0: canceling a bolus, and on a Mobi suspending insulin, is always sent. Before, two refusals of one
-  could leave later ones unsent for the rest of the connection. A G6 or G7 sensor start is also not sent when its
-  code doesn't fit the message.
+- TandemKit 0.23.0: an earlier refusal no longer holds back canceling a bolus or, on a Mobi, stopping insulin. Before,
+  two refusals of one could leave later ones unsent for the rest of the connection, and on a Mobi one that dropped
+  the link could keep Stop Insulin from going during a bolus. A G6 or G7 sensor start is also not sent when its code
+  doesn't fit the message.
 - TandemKit 0.22.0, which adds a Mobi's settings writes (each sent only to a Mobi) and builds a write only from
   values in its own ranges: a write it won't build is not sent. A short or empty reply to a write never counts
   as taken; it ends unconfirmed or refused.

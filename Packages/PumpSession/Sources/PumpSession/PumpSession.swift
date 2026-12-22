@@ -802,9 +802,11 @@ public actor PumpSession {
     /// connection never starts with a burst (P1 drops 2 s after pairing, cause unknown), and an untested
     /// command waits for it here rather than in the link, where it would hold up everything behind it, a
     /// cancel included. While a bolus is being followed no untested read goes out either: a probe's op-77
-    /// can drop the link. A delivery's own steps are left to the link: holding one back here would let a
-    /// cancel overtake the InitiateBolus it is meant to stop. While a cancel is under way no routine read
-    /// goes, so none can take the wire between its requests. A tick sends what has come due.
+    /// can drop the link. Stop Insulin goes whatever is recorded against it, as the link sends it: held, it would
+    /// be answered as not sent while the bolus it is meant to stop goes on. A delivery's own steps are left to
+    /// the link: holding one back here would let a cancel overtake the InitiateBolus it is meant to stop. While a
+    /// cancel is under way no routine read goes, so none can take the wire between its requests. A tick sends
+    /// what has come due.
     func nextJobIndex() -> Int? {
         let held = connectedAt.map { uptime().timeIntervalSince($0) >= holdWindow } ?? true
         let eligible = queue.indices.filter { i in
@@ -812,7 +814,7 @@ public actor PumpSession {
             if job.owner == nil {
                 if !held, job.priority > .essential { return false }
                 // A cancel and a bolus's own status reads are never held back.
-                if job.priority > .delivery, isUntested(job.message),
+                if job.priority > .delivery, !Self.stopsInsulin(job.message), isUntested(job.message),
                     !held || (followingBolus && !Self.isSettlingSearchPage(job))
                 {
                     return false
@@ -824,6 +826,11 @@ public actor PumpSession {
             return queue[i].owner == owner || queue[i].priority == .cancel
         }
         return eligible.min { (queue[$0].priority, queue[$0].id) < (queue[$1].priority, queue[$1].id) }
+    }
+
+    /// A request that stops insulin: a bolus cancel or a suspend.
+    static func stopsInsulin(_ message: any TandemMessages.Message) -> Bool {
+        message is CancelBolusRequest || message is SuspendPumpingRequest
     }
 
     /// A history page asked for by a search settling a bolus (`searchHistory`, at `.reconcile`), which goes while
