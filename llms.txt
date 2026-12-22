@@ -24,7 +24,9 @@ write grant (`send(_:allowing:)`) → a signed message, byte-verified against th
 - `Packages/Alerts/`: the notification pipeline.
 - `Packages/GlucoseSources/`, `Packages/DexcomBLE/`, `Packages/ShareClient/`: backup CGM.
 - `Packages/RemoteProtocol/`: protocol v2; `contract/` holds the schema, golden fixtures and calculator rows.
-- `Packages/WatchLink/`: `WatchLink` (state machine), `RemoteHost`, `GarminTransport`.
+- `Packages/WatchLink/`: `WatchLink` (state machine), `RemoteHost` (one per `RemotePeer`), `GarminTransport`.
+- `Packages/PeerLink/`: pairing and the encrypted Bluetooth link between the phone and the Mac app.
+- `Packages/RemoteClient/`: the Mac app's side of the protocol: ageing, polling, the bolus request, alerts.
 - `Packages/PhoneApp/`: `AppModel`, `AppSettings`, `BolusFlow`, `StatusContent`.
 - `Packages/HueLights/`: Hue lights from the glucose band or alert conditions (informational only).
 - `Packages/GlucoseEffects/`: LoopAlgorithm's effect math (insulin, carbs, counteraction), no dose recommendations.

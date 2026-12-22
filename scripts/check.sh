@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 # shellcheck source=scripts/select-xcode.sh
 . ./scripts/select-xcode.sh
 
-PACKAGES=(faBolusCore faBolusDesign HistoryStore ShareClient DexcomBLE GlucoseSources GlucoseEffects MealDetection PumpSession Alerts RemoteProtocol WatchLink HueLights PhoneApp)
+PACKAGES=(faBolusCore faBolusDesign HistoryStore ShareClient DexcomBLE GlucoseSources GlucoseEffects MealDetection PumpSession Alerts RemoteProtocol WatchLink PeerLink HueLights PhoneApp RemoteClient)
 
 swift_files() {
   git ls-files -z '*.swift' ':!:Packages/ShareClient/*'

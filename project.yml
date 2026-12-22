@@ -24,6 +24,8 @@ packages:
     path: Packages/GlucoseSources
   PumpSession:
     path: Packages/PumpSession
+  PeerLink:
+    path: Packages/PeerLink
   RemoteProtocol:
     path: Packages/RemoteProtocol
   WatchLink:
@@ -72,6 +74,10 @@ targets:
         product: WatchLink
       - package: WatchLink
         product: RemoteHost
+      - package: PeerLink
+        product: PeerLink
+      - package: PeerLink
+        product: MacCentral
       - package: HueLights
       - package: MealDetection
       # >>> GARMIN
@@ -106,8 +112,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         GarminBetaAppID: $(GARMIN_BETA_APP_ID)
         NSBluetoothAlwaysUsageDescription: >-
-          faBolus connects to your pump over Bluetooth to read status and deliver boluses, and can read a
-          Dexcom sensor alongside the Dexcom app.
+          faBolus connects to your pump over Bluetooth to read status and deliver boluses, can read a Dexcom
+          sensor alongside the Dexcom app, and can show its status on a Mac you pair.
         # Asked only for a pump without its own screen, whose alarms the phone sounds (iOS 26 and later).
         NSAlarmKitUsageDescription: >-
           faBolus sounds your pump's alarms and urgent lows as alarms, so they ring through silent mode and

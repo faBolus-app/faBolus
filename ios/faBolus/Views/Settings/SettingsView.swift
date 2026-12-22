@@ -32,6 +32,7 @@ struct SettingsView: View {
                         LiveActivitySettingsView(settings: model.settings)
                     }
                     link("Watch", "applewatch.radiowaves.left.and.right") { RemotesSettingsView(model: model) }
+                    link("Mac", "menubar.dock.rectangle") { MacSettingsView(model: model) }
                     link("Hue lights", "lightbulb.led") { HueLightsSettingsView(hue: model.hueLights) }
                     if model.offersControlIQActivities {
                         link("Shortcuts & workouts", "figure.run") { ShortcutsGuideView() }
@@ -72,7 +73,7 @@ struct ReadOnlyModeSection: View {
         } footer: {
             Text(
                 "This phone can't bolus, and the Bolus tab is hidden. Cancelling a bolus and clearing pump alerts "
-                    + "still work. The watch has its own switch under Watch.")
+                    + "still work. The watch and the Mac have their own switch, under Watch and Mac.")
         }
     }
 }

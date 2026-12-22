@@ -1,4 +1,5 @@
 import Alerts
+import MacCentral
 import PhoneApp
 import SwiftUI
 import UserNotifications
@@ -21,6 +22,7 @@ struct FaBolusApp: App {
                 if let model = delegate.model {
                     RootView(model: model)
                         .environment(\.watchSetup, delegate.watch)
+                        .environment(\.macCentral, delegate.mac)
                         .onChange(of: scenePhase, initial: true) { _, phase in
                             Task {
                                 await model.sceneChanged(active: phase == .active)
@@ -50,6 +52,8 @@ struct FaBolusApp: App {
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     /// Made by the model, when it builds the watch link.
     private(set) var watch: WatchSetup?
+    /// The link to the paired Mac, made with the watch's.
+    private(set) var mac: MacCentral?
     let liveActivity = LiveActivityHost()
     /// The app's state, once the phone has been unlocked since it started.
     private(set) var model: AppModel?
@@ -183,6 +187,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             watch = WatchSetup.make()
             return watch?.transport
         }
+        let makeMac: () -> (any WatchTransport)? = { [weak self] in
+            guard let self else { return nil }
+            let central = MacCentral()
+            // Bolusing is allowed to one Mac, never handed on to the next.
+            central.onPeerChanged = { [weak self] in self?.model?.settings.macBolusEnabled = false }
+            mac = central
+            return central
+        }
         #if DEBUG
         if DebugMock.isOn {
             let mock = DebugMock.pump
@@ -194,10 +206,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 reloadWidgets: reload,
                 liveActivity: liveActivity, runsTimers: true)
             env.makeWatchTransport = makeWatch
+            env.makeMacTransport = makeMac
             return env
         }
         #endif
-        return .device(makeWatchTransport: makeWatch, reloadWidgets: reload, liveActivity: liveActivity)
+        var env = AppEnvironment.device(
+            makeWatchTransport: makeWatch, reloadWidgets: reload, liveActivity: liveActivity)
+        env.makeMacTransport = makeMac
+        return env
     }
 
     func applicationWillTerminate(_ application: UIApplication) { model?.willTerminate() }

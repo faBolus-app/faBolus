@@ -474,6 +474,12 @@ import faBolusCore
             height: 1100)
         check("display", NavigationStack { DisplaySettingsView(settings: model.settings) }, height: 1900)
         check("watch", NavigationStack { RemotesSettingsView(model: model) }, height: 1300)
+        check("mac", NavigationStack { MacSettingsView(model: model) })
+        check(
+            "mac-pairing",
+            MacPairingSteps(
+                progress: .compare(code: "042917", peerName: "Studio"), problem: nil, accept: {}, again: {}),
+            height: 500)
         check("watch-layout", NavigationStack { WatchLayoutSettingsView(settings: model.settings) }, height: 1100)
         model.settings.watchClock.places = WatchClockChoices.suggested
         check("watch-clock", NavigationStack { WatchClockSettingsView(settings: model.settings) }, height: 1300)
