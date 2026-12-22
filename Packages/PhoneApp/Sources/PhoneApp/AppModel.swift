@@ -84,6 +84,10 @@ public final class AppModel {
     @ObservationIgnored var controlIQShortcutRunning = false
     /// The Exercise or Sleep a Shortcut started, until a later report shows it ended; saved with the settings.
     public internal(set) var controlIQShortcutStarted: ControlIQShortcutStart? = nil
+    /// The pump's sounds following a Focus: what they were before it and what still waits, saved with the settings.
+    public internal(set) var pumpSoundsFocusPlanner: PumpSoundsFocusPlanner
+    /// A Shortcuts action for the pump's sounds is deciding or sending: the next waits for it.
+    @ObservationIgnored var pumpSoundsShortcutRunning = false
     /// The pump battery readings recorded, for the bedtime check's drain.
     @ObservationIgnored var batteryLog: [BatterySample]
     /// The quiet mode the alerts were last told.
@@ -249,6 +253,7 @@ public final class AppModel {
         freshness = settings.freshness
         bedtimePlanner = Self.loadBedtimePlanner(environment.settingsDefaults)
         controlIQFocusPlanner = Self.loadControlIQFocusPlanner(environment.settingsDefaults)
+        pumpSoundsFocusPlanner = Self.loadPumpSoundsFocusPlanner(environment.settingsDefaults)
         controlIQShortcutStarted = Self.loadControlIQShortcutStart(environment.settingsDefaults)
         batteryLog = Self.loadBatteryLog(environment.settingsDefaults)
         let clock = environment.clock
@@ -518,6 +523,7 @@ public final class AppModel {
         recompute()
         publishSurfaces()
         controlIQFocusChanged()
+        pumpSoundsFocusChanged()
     }
 
     /// Tells the backup source whether the pump's glucose is current, so a polling source speeds up as
@@ -592,6 +598,7 @@ public final class AppModel {
             _ = settings.quietNow
             _ = settings.quietFollowsFocus
             _ = settings.controlIQFollowsFocus
+            _ = settings.pumpSoundsFollowFocus
             _ = settings.missedMealPrefill
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -622,8 +629,9 @@ public final class AppModel {
     func settingsChanged() async {
         await shareAccessWithSession()
         // The phone's read-only switch holds a Focus's Exercise or Sleep back, and lets it go; turning off
-        // following a Focus forgets what waits.
+        // following a Focus forgets what waits. Turning it off for the pump's sounds puts back what one changed.
         controlIQFocusChanged()
+        pumpSoundsFocusChanged()
         await host?.settingsChanged(settings.remoteSettings(capabilities: display.capabilities, freshness: freshness))
         // The watch's missed-meal pre-fill follows the setting.
         if let snapshot = alertSnapshot {

@@ -171,7 +171,7 @@ extension AppModel {
     }
 
     /// Asks iOS again which Focus is on, at most once a minute, for a start that waits only for that.
-    private func askForTheFocus() {
+    func askForTheFocus() {
         guard readFocusFilter != nil else { return }
         if let last = focusFilterAskedAt, now.timeIntervalSince(last) < 60 { return }
         focusFilterAskedAt = now
@@ -226,8 +226,9 @@ extension AppModel {
         }
     }
 
-    /// The alert switches settings shows: the Control-IQ Focus notice only for a pump whose activities follow one.
+    /// The alert switches settings shows: the Focus and Shortcuts notice only for a pump whose
+    /// activities or sounds they may change.
     public var alertSwitches: [NotificationBroker.Category] {
-        switchableAlertCategories.filter { $0 != .controlIQFocus || offersControlIQActivities }
+        switchableAlertCategories.filter { $0 != .controlIQFocus || offersControlIQActivities || offersPumpSounds }
     }
 }

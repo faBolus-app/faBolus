@@ -1,0 +1,171 @@
+import Foundation
+import faBolusCore
+
+/// What a Shortcuts action that sets the pump's sounds answers.
+public struct PumpSoundsShortcutResult: Sendable, Hashable {
+    public let succeeded: Bool
+    public let message: String
+}
+
+// MARK: - The pump's sounds from a Focus or a Shortcut
+
+extension AppModel {
+    static let pumpSoundsFocusPlannerKey = "pumpSounds.focusPlanner"
+
+    static func loadPumpSoundsFocusPlanner(_ defaults: UserDefaults) -> PumpSoundsFocusPlanner {
+        let saved = defaults.data(forKey: pumpSoundsFocusPlannerKey).flatMap {
+            try? JSONDecoder().decode(PumpSoundsFocusPlanner.self, from: $0)
+        }
+        return (saved ?? PumpSoundsFocusPlanner()).relaunched()
+    }
+
+    /// Keeps the planner and saves it at once: what the pump's sounds were before a Focus must be saved before a
+    /// write can change them.
+    private func setPumpSoundsFocusPlanner(_ planner: PumpSoundsFocusPlanner) {
+        guard planner != pumpSoundsFocusPlanner else { return }
+        pumpSoundsFocusPlanner = planner
+        if let data = try? JSONEncoder().encode(planner) {
+            environment.settingsDefaults.set(data, forKey: Self.pumpSoundsFocusPlannerKey)
+        }
+    }
+
+    private var mayWritePumpSounds: Bool {
+        pump.link == .connected && !bolusHoldsTempBasal
+            && AccessPolicy.evaluate(.editPumpAlerts, surface: .phoneUI, context: access).allowed
+    }
+
+    /// The sounds screen's line on what a Focus has changed or still has to, or nil.
+    public var pumpSoundsFocusStatus: String? {
+        PumpSoundsAutomationCopy.status(
+            pending: pumpSoundsFocusPlanner.isPending, holdsChanges: pumpSoundsFocusPlanner.holdsChanges)
+    }
+
+    /// The Focus filter, the pump or the settings changed: the pump's sounds follow the Focus. Called after every
+    /// pump event, so a change waiting for the pump goes as soon as it can.
+    func pumpSoundsFocusChanged() {
+        // A Shortcut decides from the pump's sounds as they are: a Focus's write waits for it, and is asked for
+        // again when it ends.
+        guard launched, !pumpSoundsShortcutRunning else { return }
+        var planner = pumpSoundsFocusPlanner
+        let step = planner.update(
+            asks: NightFocus.saved(environment.settingsDefaults).pumpSounds,
+            conditions: PumpSoundsFocusPlanner.Conditions(
+                offered: offersPumpSounds, enabled: settings.pumpSoundsFollowFocus, ready: mayWritePumpSounds,
+                focusReadAt: focusFilterReadAt), now: now)
+        setPumpSoundsFocusPlanner(planner)
+        switch step {
+        case .nothing: break
+        case .readFocus: askForTheFocus()
+        case .send(let send): Task { [weak self] in await self?.sendPumpSounds(send) }
+        }
+    }
+
+    private func sendPumpSounds(_ send: PumpSoundsFocusPlanner.Send) async {
+        let willSend: @Sendable (PumpSoundsSetting) async -> Bool = { @MainActor [weak self] read in
+            guard let self, self.mayWritePumpSounds else { return false }
+            var planner = self.pumpSoundsFocusPlanner
+            let wanted = planner.willSend(send, over: read)
+            self.setPumpSoundsFocusPlanner(planner)
+            return wanted
+        }
+        let result = await session.setPumpSounds(choose: { send.target(from: $0) }, stillWanted: willSend)
+        var planner = pumpSoundsFocusPlanner
+        let report = planner.sent(send, result: result, now: now)
+        setPumpSoundsFocusPlanner(planner)
+        if let report {
+            tellPumpSounds(
+                title: PumpSoundsAutomationCopy.title(report), body: PumpSoundsAutomationCopy.body(report),
+                notice: report.isFailure)
+        }
+        // The Focus may have changed while it was out.
+        pumpSoundsFocusChanged()
+    }
+
+    /// One identifier for a Focus's and a Shortcut's, so the notice showing is the last failure.
+    private func tellPumpSounds(title: String, body: String, notice: Bool) {
+        tellControlIQActivity(identifier: "pumpSoundsFocus", title: title, body: body, notice: notice)
+    }
+
+    /// The user set these kinds on the sounds screen or with a Shortcut.
+    func pumpSoundsChangedByUser(_ changed: PumpSoundsAsk) {
+        var planner = pumpSoundsFocusPlanner
+        planner.userChanged(changed)
+        setPumpSoundsFocusPlanner(planner)
+    }
+
+    /// Another pump, or none.
+    func forgetPumpSoundsFocusPump() { setPumpSoundsFocusPlanner(pumpSoundsFocusPlanner.forgettingThePump()) }
+
+    // MARK: A Shortcut
+
+    /// A run should wait a little before judging, as an Exercise or Sleep run does (`controlIQShortcutWaits`).
+    private var pumpSoundsShortcutWaits: Bool {
+        guard settings.pumpSoundsFollowFocus else { return false }
+        if pumpSoundsShortcutRunning || pumpSoundsFocusPlanner.isSending { return true }
+        if offersPumpSounds, pump.link == .connected { return false }
+        if isAwaitingFirstPumpRead { return true }
+        return offersPumpSounds && [.connecting, .authenticating].contains(pump.link)
+    }
+
+    /// Sets the kinds of sound `ask` names for a Shortcuts action, once or not at all, and leaves the rest. Nothing is
+    /// kept to send later, and a run cancelled or a minute old by the time its write would go sends nothing. Each
+    /// run on a pump that offers it is a logbook entry, a failed one a notice too: an automation runs unseen.
+    /// `sleep` waits between looks at the pump; tests pass one that moves their clock.
+    public func runPumpSoundsShortcut(
+        _ ask: PumpSoundsAsk, sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) async -> PumpSoundsShortcutResult {
+        guard !ask.isEmpty else {
+            return PumpSoundsShortcutResult(succeeded: false, message: PumpSoundsAutomationCopy.nothingAsked)
+        }
+        let startedAt = now
+        do {
+            while pumpSoundsShortcutWaits, now.timeIntervalSince(startedAt) < Self.controlIQShortcutWait {
+                try await sleep(.seconds(1))
+            }
+        } catch {
+            // Cancelled: `Task.isCancelled` says so below.
+        }
+        guard offersPumpSounds else {
+            return PumpSoundsShortcutResult(
+                succeeded: false,
+                message: pairing == nil ? PumpSoundsAutomationCopy.noPump : PumpSoundsAutomationCopy.notOffered)
+        }
+        let result = await sendPumpSoundsShortcut(ask, startedAt: startedAt)
+        tellPumpSounds(
+            title: PumpSoundsAutomationCopy.shortcutTitle(succeeded: result.succeeded),
+            body: "From a Shortcut. " + result.message, notice: !result.succeeded)
+        return result
+    }
+
+    private func sendPumpSoundsShortcut(_ ask: PumpSoundsAsk, startedAt: Date) async -> PumpSoundsShortcutResult {
+        func refused(_ message: String) -> PumpSoundsShortcutResult {
+            PumpSoundsShortcutResult(succeeded: false, message: message)
+        }
+        if Task.isCancelled { return refused(PumpSoundsAutomationCopy.cancelled) }
+        guard settings.pumpSoundsFollowFocus else { return refused(PumpSoundsAutomationCopy.off) }
+        guard pump.link == .connected else { return refused(PumpSoundsAutomationCopy.notConnected) }
+        guard AccessPolicy.evaluate(.editPumpAlerts, surface: .phoneUI, context: access).allowed else {
+            return refused(PumpSoundsAutomationCopy.notAllowed)
+        }
+        guard mayWritePumpSounds, !pumpSoundsShortcutRunning, !pumpSoundsFocusPlanner.isSending else {
+            return refused(PumpSoundsAutomationCopy.answer(.notSent, ask: ask))
+        }
+        pumpSoundsShortcutRunning = true
+        defer {
+            pumpSoundsShortcutRunning = false
+            pumpSoundsFocusChanged()
+        }
+        let sendBy = startedAt.addingTimeInterval(Self.controlIQShortcutSendBy)
+        let stillWanted: @Sendable (PumpSoundsSetting) async -> Bool = { @MainActor [weak self] _ in
+            guard let self, !Task.isCancelled else { return false }
+            return self.now <= sendBy && self.mayWritePumpSounds
+        }
+        let outcome = await session.setPumpSounds(choose: { ask.applied(to: $0) }, stillWanted: stillWanted).outcome
+        // The user's own from here, whatever a Focus set: also when the pump already had it so.
+        if [.done, .unchanged, .unconfirmed].contains(outcome) { pumpSoundsChangedByUser(ask) }
+        if outcome == .notSent, Task.isCancelled { return refused(PumpSoundsAutomationCopy.cancelled) }
+        return PumpSoundsShortcutResult(
+            succeeded: outcome == .done || outcome == .unchanged,
+            message: PumpSoundsAutomationCopy.answer(outcome, ask: ask))
+    }
+}

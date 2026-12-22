@@ -83,16 +83,15 @@ import faBolusCore
         #expect(phone.mock.pump.arrivals(of: SetPumpSoundsRequest.self).isEmpty)
     }
 
-    /// A choice Tandem's Mobi app wouldn't offer sends nothing at all, not even the part that could go.
-    @Test func aChoiceOffTandemsListsSendsNothing() async {
+    /// A choice faBolus doesn't offer sends nothing at all, not even the part that could go.
+    @Test func aChoiceOffTheListsSendsNothing() async {
         let (phone, model) = await connected(.mobi())
         await read(phone, model)
         guard var sounds = model.pumpSounds, let cgm = model.pumpCGMSound else { return }
         var results: [PumpSoundsResult] = []
         await phone.driving(model) {
             results.append(await model.savePumpSounds(snoozeMinutes: 15, sounds: sounds, cgm: cgm))
-            results.append(await model.savePumpSounds(snoozeMinutes: 20, sounds: sounds, cgm: .soft))
-            sounds.bolus = PumpSoundOption.mediumBeep.rawValue
+            sounds.alarms = 4
             results.append(await model.savePumpSounds(snoozeMinutes: 20, sounds: sounds, cgm: cgm))
         }
         #expect(results.allSatisfy { !$0.succeeded && $0.message == PumpSoundsCopy.notSentChoice })

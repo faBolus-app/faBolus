@@ -3,9 +3,10 @@ import SwiftUI
 import faBolusCore
 
 /// The pump's own sounds and its snooze, for a pump with no screen of its own, following Tandem's Mobi app's Pump
-/// Sounds screen: a beep or vibrate for each kind of sound, the CGM alerts' sound, and the snooze, saved together.
-/// The screen says that these are the pump's alone, apart from faBolus's alerts on the phone. What shows is what the
-/// pump reports, read when the screen opens and again after each save.
+/// Sounds screen: a beep, at the pump's own volumes, or vibrate for each kind of sound, the CGM alerts' sound, and the
+/// snooze, saved together, and whether a Focus or a Shortcut may change the sounds. The screen says that these are the
+/// pump's alone, apart from faBolus's alerts on the phone. What shows is what the pump reports, read when the screen
+/// opens and again after each save.
 struct PumpSoundsView: View {
     @Bindable var model: AppModel
     @State private var chosen: [PumpSoundCategory: Int] = [:]
@@ -33,7 +34,7 @@ struct PumpSoundsView: View {
             } footer: {
                 if !read { Text(PumpSoundsCopy.notRead) }
             }
-            Section(PumpSoundsCopy.alertsHeader) {
+            Section {
                 Picker(
                     PumpSoundsCopy.snoozeTitle, selection: Binding(get: { shownSnooze }, set: { snoozeMinutes = $0 })
                 ) {
@@ -45,6 +46,10 @@ struct PumpSoundsView: View {
                     ForEach(cgmChoices, id: \.self) { Text(PumpSoundsCopy.cgmText($0)).tag($0) }
                 }
                 soundPicker(.reminders)
+            } header: {
+                Text(PumpSoundsCopy.alertsHeader)
+            } footer: {
+                Text(PumpSoundsCopy.volumeFooter)
             }
             Section {
                 Button(PumpSoundsCopy.save) { save() }
@@ -55,16 +60,39 @@ struct PumpSoundsView: View {
             if let message {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
+            Section {
+                Toggle(PumpSoundsAutomationCopy.toggle, isOn: followsFocus)
+                if let status = model.pumpSoundsFocusStatus {
+                    Text(status).font(.footnote).foregroundStyle(.secondary)
+                }
+            } footer: {
+                Text(
+                    model.settings.pumpSoundsFollowFocus
+                        ? PumpSoundsAutomationCopy.onFooter : PumpSoundsAutomationCopy.offFooter)
+            }
         }
         .navigationTitle(PumpSoundsCopy.title)
         .task {
             if readSince == nil { readSince = model.now }
             await model.refreshPumpSounds()
         }
+        // A Focus or a Shortcut may change the sounds with the screen open: it shows what the pump has then, never
+        // an older choice that Save would send back.
+        .onChange(of: model.pumpSounds) { old, _ in
+            if old != nil, !working { chosen = [:] }
+        }
+        .onChange(of: model.pumpCGMSound) { old, _ in
+            if old != nil, !working { cgm = nil }
+        }
         // A screen whose reads were lost to a drop fills in once the pump is back.
         .onChange(of: model.pump.link) { _, link in
             if link == .connected { Task { await model.refreshPumpSounds() } }
         }
+    }
+
+    private var followsFocus: Binding<Bool> {
+        Binding(
+            get: { model.settings.pumpSoundsFollowFocus }, set: { model.settings.pumpSoundsFollowFocus = $0 })
     }
 
     /// All three reads are in, from since the screen opened or last saved: Save needs them, as every sound is sent
@@ -95,7 +123,7 @@ struct PumpSoundsView: View {
     private var shownCGM: PumpCGMSound { cgm ?? readCGM ?? .normal }
     private var shownSnooze: Int { snoozeMinutes ?? readSnooze?.shownMinutes ?? 0 }
 
-    /// Tandem's CGM sounds, and the pump's own if it is one the app doesn't offer, so it shows as it is.
+    /// The CGM sounds offered, and the pump's own if it isn't one of them, so it shows as it is.
     private var cgmChoices: [PumpCGMSound] {
         let held = [readCGM, shownCGM].compactMap { $0 }.filter { !PumpSoundRules.cgmChoices.contains($0) }
         return PumpSoundRules.cgmChoices + Array(Set(held)).sorted { $0.rawValue < $1.rawValue }

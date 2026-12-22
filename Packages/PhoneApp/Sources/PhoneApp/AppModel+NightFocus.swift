@@ -5,9 +5,9 @@ import faBolusCore
 // MARK: - The Focus filter and quiet mode
 
 extension AppModel {
-    /// Follows the faBolus Focus filter (`NightFocus`) while the app runs: the bedtime check's Focus trigger,
-    /// quiet mode, and Control-IQ's Exercise and Sleep. The Hue lights follow it themselves. Called once, at the
-    /// end of the launch.
+    /// Follows the faBolus Focus filter (`NightFocus`) while the app runs: the bedtime check's Focus trigger, quiet
+    /// mode, Control-IQ's Exercise and Sleep, and the pump's sounds. The Hue lights follow it themselves. Called once,
+    /// at the end of the launch.
     func followNightFocus() {
         nightFocusChanged()
         tasks.append(
@@ -25,6 +25,7 @@ extension AppModel {
                     guard let self else { return }
                     self.focusFilterReadAt = self.now
                     self.controlIQFocusChanged()
+                    self.pumpSoundsFocusChanged()
                 }
             })
     }
@@ -35,6 +36,7 @@ extension AppModel {
         applyQuiet()
         bedtimeEvent(.focus(NightFocus.saved(environment.settingsDefaults).bedtimeCheck))
         controlIQFocusChanged()
+        pumpSoundsFocusChanged()
     }
 
     /// Whether faBolus's quiet mode is on: turned on by hand, or by a Focus asking for it when quiet mode

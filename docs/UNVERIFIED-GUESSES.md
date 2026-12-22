@@ -1544,21 +1544,27 @@ more.
   and both taken only from a Mobi and only from a whole reply. A CGM sound past 3 is ignored, so the screen can't
   save until a read names one. The snooze comes from its op 116 read, as before. No Mobi reply to any of the three
   is on record.
+- **The volumes:** faBolus offers the pump's medium and low beeps (1 and 2) for every kind of sound, and its soft CGM
+  profile (1), beyond Tandem's Mobi app, which offers only the loudest beep (0) or vibrate (3) and the other three
+  profiles (an owner decision). pumpX2 names the values (`AnnunciationEnum`) and has a PumpGlobals reply holding low,
+  but no capture sends any of the three to a Mobi. Whether a Mobi takes them, and whether it then beeps more quietly,
+  at full volume or not at all, isn't known; the read after a save shows only what it stored. The screen says they are
+  untested.
 - **The order and the masks:** the snooze goes first, only when it changed, and the sounds only once the snooze is
   taken, only when they changed, marking only the kinds that differ from the pump's last report, as Tandem's app
-  does. A sound the pump holds off Tandem's list (a medium or low beep, or the soft CGM sound) is sent back as it
-  is, unmarked. What the pump does with an unmarked byte isn't known.
+  does. A sound the pump holds past its named ones is sent back as it is, unmarked. What the pump does with an unmarked byte isn't known.
 - **Stricter than Tandem's app:** the sounds aren't sent until both the sounds and the CGM sound have been read,
   since every byte goes each time. All three are read again after every save; Tandem's app reads none back.
   Nothing is sent while a bolus is followed or beside another sounds save, and a request TandemKit won't build is
   not sent: both are built before the first is sent. If any part of a save can't be sent, none of it is.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+PumpSounds.swift`; `PumpSounds.swift` in
-  faBolusCore; `AppModel+PumpSounds.swift`; `PumpSoundsView`, reached from `PumpAlertsView`, which opens from
-  `PumpSettingsReadOnlyView`. That screen shows the snooze read-only only on a pump whose sounds aren't set here.
+  faBolusCore; `AppModel+PumpSounds.swift`; `PumpSoundsView`, reached from
+  `AlertsSoundsSettingsView`. That screen shows the snooze read-only only on a pump whose sounds aren't set here.
 - **Risk:** a refusal or op-77 shows as not saved, and the reads show what the pump holds. Alarms set to vibrate
-  are quieter on the pump; faBolus's own alerts on the phone keep their sounds, and the screen says so.
+  or a quieter beep are easier to miss on the pump; faBolus's own alerts on the phone keep their sounds, and the screen says so.
 - **Verify:** Mobi bench (saline): the snooze off and at 10, 20 and 30 minutes, read back; the alarms to vibrate
-  and back; the CGM sound to each of its three choices, read back from CGMHardwareInfo; whether bytes 0 and 6 at
+  and back; the CGM sound to each of its four choices, read back from CGMHardwareInfo; an alert
+  heard at each of the three beeps and the soft CGM sound; whether bytes 0 and 6 at
   4 are taken; an empty reply.
 
 ## 84. A Mobi's sensor type set from the phone, and Rejoin G7
@@ -1750,3 +1756,28 @@ more.
   for types 0, 1 and 2 (each reply's type byte and version, against Tandem's Pump Info); the guide's address from
   Tandem's site; an occlusion alarm with the app in front (the full screen, its Acknowledge, the alarm-type
   DismissNotification's reply, the notification left or cleared, the pump's own alarm after it).
+
+## 88. A Mobi's sounds from a Focus or a Shortcut
+
+- **The guess:** the write is section 83's SetPumpSounds, sent with no tap: by the faBolus Focus filter while its Focus
+  is on, or by the Set Pump Sounds action, each only once the user has turned on Focus and Shortcuts in Pump sounds &
+  volume (off by default). Tandem's Mobi app has nothing like it, so no record shows a Mobi taking the write this way
+  or as often. Each kind of sound is chosen on its own or left alone, alarms and CGM alerts included (an owner decision).
+- **Putting back:** faBolus reads the sounds just before it writes, saves what each kind was before the write goes,
+  and when the Focus ends puts each back unless it no longer holds a sound faBolus sent for it. A change made on the
+  sounds screen or by a Shortcut meanwhile is kept. One made in Tandem's app to the same sound the Focus set can't be
+  told apart, and is undone.
+- **Which Focus is on:** as section 74: a set goes only within 5 minutes of iOS saying so. Putting back needs no such
+  word and waits for the pump as long as it takes. If iOS doesn't tell faBolus that a Focus ended, the sounds stay as
+  the Focus set them until faBolus next opens and reads the filter.
+- **Waiting unseen:** a change still waiting for the pump shows on the sounds screen only. A write refused, or not
+  confirmed twice a minute apart (faBolus's own figures), is a logbook entry and a notice. Unlike a Control-IQ stop,
+  no notice says that putting back is overdue while the pump is out of reach.
+- **Where:** `PumpSoundsAutomation.swift` in faBolusCore; `PumpSession.setPumpSounds`; `AppModel+PumpSoundsAutomation.swift`
+  and `NightFocus.swift` in PhoneApp; `PumpSoundsIntents.swift` and `NightFocusFilter` in the app target; the alerts'
+  `controlIQFocus` notice and `PumpSession.logFocusActivity`, shared with sections 74 and 75.
+- **Risk:** a pump quieter than the user expects, after a Focus or an automation they set up. faBolus's own alerts on the
+  phone don't change with it.
+- **Verify:** Mobi bench: a Focus setting each kind and its end putting each back; the pump out of range as the Focus
+  ends, then back; the app closed by iOS across a Focus's end. iPhone: that a filter's pump sounds come back as No
+  Change when the Focus ends.

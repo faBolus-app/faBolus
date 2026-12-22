@@ -158,6 +158,13 @@ public final class AppSettings {
     /// nor a Shortcut changes anything on the pump until the user turns this on. The key predates Shortcuts.
     public var controlIQFollowsFocus: Bool { didSet { set(controlIQFollowsFocus, .controlIQFollowsFocus) } }
 
+    // MARK: Pump sounds automation
+
+    /// The pump's sounds follow a Focus whose faBolus filter sets them, and faBolus's Shortcuts action may set them,
+    /// on a pump whose sounds are set from the phone. Off by default, as for Exercise and Sleep, and apart from
+    /// that switch: a user may want one and not the other.
+    public var pumpSoundsFollowFocus: Bool { didSet { set(pumpSoundsFollowFocus, .pumpSoundsFollowFocus) } }
+
     // MARK: First run
 
     public var hasCompletedOnboarding: Bool { didSet { set(hasCompletedOnboarding, .hasCompletedOnboarding) } }
@@ -255,6 +262,7 @@ public final class AppSettings {
         quietNow = value(.quietNow) ?? false
         quietFollowsFocus = value(.quietFollowsFocus) ?? true
         controlIQFollowsFocus = value(.controlIQFollowsFocus) ?? false
+        pumpSoundsFollowFocus = value(.pumpSoundsFollowFocus) ?? false
 
         hasCompletedOnboarding = value(.hasCompletedOnboarding) ?? false
         notificationDisclosureShown = value(.notificationDisclosureShown) ?? false
@@ -297,7 +305,7 @@ public final class AppSettings {
         case complicationSlots = "garminComplicationSlots"
         case complicationNames = "garminComplicationNames"
         case liveActivityEnabled, liveActivityLayout, liveActivityBolusEnabled
-        case bedtimeCheck, quietNow, quietFollowsFocus, controlIQFollowsFocus
+        case bedtimeCheck, quietNow, quietFollowsFocus, controlIQFollowsFocus, pumpSoundsFollowFocus
         case hasCompletedOnboarding, notificationDisclosureShown
         case missedMealPrefill
         case tiaMode, tiaModeRounding

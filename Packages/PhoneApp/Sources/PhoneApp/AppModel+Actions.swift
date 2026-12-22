@@ -398,6 +398,7 @@ extension AppModel {
             leavingUnsettledBolus: leavingUnsettledBolus)
         pairing = await session.pairing
         forgetControlIQFocusPump()
+        forgetPumpSoundsFocusPump()
         return nil
     }
 
@@ -560,6 +561,7 @@ extension AppModel {
         if let host { await host.forgetDismissResults() } else { try? dismissResultStore?.save([]) }
         pairing = nil
         forgetControlIQFocusPump()
+        forgetPumpSoundsFocusPump()
         malfunctionAcknowledgements = [:]
         alertClearOutcomes = [:]
         dexcomUnconfirmedAt = nil

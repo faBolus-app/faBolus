@@ -61,7 +61,7 @@ extension AppModel {
         }
         let snooze = PumpSnoozeChange(minutes: snoozeMinutes, current: readSnooze)
         let soundsChange = PumpSoundsChange(sounds: sounds, cgm: cgm, current: readSounds, currentCGM: readCGM)
-        // A change that can't be sent (a choice off Tandem's lists, or sounds not read yet) sends nothing at all,
+        // A change that can't be sent (a choice off the lists, or sounds not read yet) sends nothing at all,
         // rather than half of what the user asked for.
         let snoozeAsked = snoozeMinutes != readSnooze?.shownMinutes
         let soundsAsked = sounds != readSounds || cgm != readCGM
@@ -71,7 +71,14 @@ extension AppModel {
         guard AccessPolicy.evaluate(.editPumpAlerts, surface: .phoneUI, context: access).allowed else {
             return PumpSoundsResult(succeeded: false, message: PumpSoundsCopy.notSent)
         }
-        return Self.pumpSoundsResult(await session.savePumpSounds(snooze: snooze, sounds: soundsChange))
+        let save = await session.savePumpSounds(snooze: snooze, sounds: soundsChange)
+        if let readSounds, let readCGM, save.sounds == .accepted || save.sounds == .unconfirmed {
+            pumpSoundsChangedByUser(
+                PumpSoundsAsk(
+                    from: PumpSoundsSetting(sounds: readSounds, cgm: readCGM),
+                    to: PumpSoundsSetting(sounds: sounds, cgm: cgm)))
+        }
+        return Self.pumpSoundsResult(save)
     }
 
     /// The words for each way the save can end. Saved only with what it changed read back after it.

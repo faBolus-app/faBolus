@@ -68,6 +68,27 @@ often (every 2, 5, 10 or 30 minutes, 5 by default, or not at all) and what sound
 [Alerts that repeat until acknowledged](../operate/alerts.md#alerts-that-repeat-until-acknowledged)). See
 [Alerts and notifications](../operate/alerts.md#notifications).
 
+## Pump sounds & volume {#pump-sounds}
+
+On a pump without its own screen (a Mobi), **Alerts & sounds → Pump sounds & volume** sets the sounds the pump itself
+makes, and its snooze. A t:slim's are set on the pump.
+
+| Kind | Choices |
+| --- | --- |
+| Pump alarms, pump alerts, pump reminders, bolus, quick bolus | Loud, medium or low beep, or vibrate, each on its own |
+| CGM alerts (all of them, urgent low included) | Beep, beep repeating lows, soft beep, or vibrate |
+
+The pump keeps one sound for each kind, not one for each alert. The medium, low and soft beeps aren't in Tandem's app
+and haven't been tested on a real Mobi: after choosing one, make sure you hear it. faBolus's own alerts on the phone
+keep their sounds whatever the pump is set to.
+
+**Focus and Shortcuts** (off by default) lets a Focus or a Shortcut change them:
+
+- **A Focus:** in iOS Settings, **Focus → your Focus → Add Filter → faBolus**, choose a sound for each kind you want
+  changed and leave the rest at **No Change**. When the Focus ends, faBolus puts back what was there before, except
+  what you changed meanwhile. If the pump is out of reach, it waits for it.
+- **A Shortcut:** the **Set Pump Sounds** action (see [Siri and Shortcuts](../remotes/siri-shortcuts.md#pump-sounds)).
+
 ## Display & chart {#display-chart}
 
 - **Chart:** show glucose, the active insulin (IOB) line and bolus bars; the plot's ceiling and floor; and

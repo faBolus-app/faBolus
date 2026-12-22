@@ -31,6 +31,50 @@ extension PumpSession {
         guard offersPumpSounds, !bolusUnderway, preparingDose == 0, !pumpSoundsWriteUnderway else {
             return .notSent(snooze: snooze, sounds: sounds)
         }
+        pumpSoundsWriteUnderway = true
+        defer { pumpSoundsWriteUnderway = false }
+        return await sendPumpSounds(snooze: snooze, sounds: sounds)
+    }
+
+    /// Sets the sounds with no tap (a Focus's or a Shortcut's), by the same write: reads them first, as every sound
+    /// goes with each write, asks `choose` what they should be, and sends only what differs. `stillWanted` is asked
+    /// with that read just before the write goes; false sends nothing.
+    public func setPumpSounds(
+        choose: @Sendable (PumpSoundsSetting) -> PumpSoundsSetting,
+        stillWanted: @escaping @Sendable (PumpSoundsSetting) async -> Bool
+    ) async -> PumpSoundsAutomationResult {
+        guard offersPumpSounds, !bolusUnderway, preparingDose == 0, !pumpSoundsWriteUnderway else {
+            return PumpSoundsAutomationResult(.notSent)
+        }
+        pumpSoundsWriteUnderway = true
+        defer { pumpSoundsWriteUnderway = false }
+        let first = await readPumpSoundsNow()
+        guard let sounds = first.sounds, let cgm = first.cgm else { return PumpSoundsAutomationResult(.notRead) }
+        let read = PumpSoundsSetting(sounds: sounds, cgm: cgm)
+        let chosen = choose(read)
+        guard chosen != read else { return PumpSoundsAutomationResult(.unchanged, read: read) }
+        guard
+            let change = PumpSoundsChange(sounds: chosen.sounds, cgm: chosen.cgm, current: sounds, currentCGM: cgm)
+        else { return PumpSoundsAutomationResult(.refused, read: read) }
+        // The reads took their turns: a bolus may have begun since.
+        guard !bolusUnderway, preparingDose == 0 else { return PumpSoundsAutomationResult(.notSent, read: read) }
+        let save = await sendPumpSounds(snooze: nil, sounds: change) { await stillWanted(read) }
+        let outcome: PumpSoundsAutomationOutcome
+        switch save.sounds {
+        case .accepted?:
+            // Taken but kept otherwise (a level this pump doesn't have, say): not what was asked.
+            outcome = save.after?.sounds == chosen.sounds && save.after?.cgm == chosen.cgm ? .done : .refused
+        case .refused?: outcome = .refused
+        case .unconfirmed?: outcome = .unconfirmed
+        case .notSent?, nil: outcome = save.notBuilt ? .refused : .notSent
+        }
+        return PumpSoundsAutomationResult(outcome, read: read)
+    }
+
+    /// The writes and the reads after them, with `pumpSoundsWriteUnderway` held by the caller.
+    private func sendPumpSounds(
+        snooze: PumpSnoozeChange?, sounds: PumpSoundsChange?, stillWanted: (@Sendable () async -> Bool)? = nil
+    ) async -> PumpSoundsSave {
         guard snooze != nil || sounds != nil else { return .notSent(snooze: nil, sounds: nil) }
         // Both are built before anything is sent, so a change TandemKit won't build sends neither.
         var snoozeRequest: SetPumpAlertSnoozeRequest?
@@ -43,8 +87,6 @@ extension PumpSession {
             soundsRequest = built(Self.soundsRequest(sounds), "SetPumpSounds")
             if soundsRequest == nil { return .notSent(snooze: snooze, sounds: sounds, notBuilt: true) }
         }
-        pumpSoundsWriteUnderway = true
-        defer { pumpSoundsWriteUnderway = false }
         var snoozeOutcome: PumpWriteOutcome?
         if let request = snoozeRequest {
             // The reply has only its status; a short or empty one never counts as saved (TandemKit fails it closed).
@@ -57,11 +99,13 @@ extension PumpSession {
         if let request = soundsRequest {
             soundsOutcome = .notSent
             if snoozeOutcome == nil || snoozeOutcome == .accepted, !bolusUnderway, preparingDose == 0 {
-                soundsOutcome = await signedWrite(request) { message in
-                    guard let reply = message as? SetPumpSoundsResponse else { return nil }
-                    // A short or empty reply never counts as saved, and `accepted` only on 0.
-                    return reply.accepted ? 0 : max(reply.status, 1)
-                }
+                soundsOutcome = await signedWrite(
+                    request,
+                    status: { message in
+                        guard let reply = message as? SetPumpSoundsResponse else { return nil }
+                        // A short or empty reply never counts as saved, and `accepted` only on 0.
+                        return reply.accepted ? 0 : max(reply.status, 1)
+                    }, stillWanted: stillWanted)
             }
         }
         if snoozeOutcome == nil, soundsOutcome == .notSent { return .notSent(snooze: snooze, sounds: sounds) }

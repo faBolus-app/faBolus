@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import faBolusCore
 
-/// The pump sounds screen's rules: the choices Tandem's Mobi app offers, and the mask it marks for what changed.
+/// The pump sounds screen's rules: the choices offered for each kind, and the mask it marks for what changed.
 @Suite struct PumpSoundsTests {
     private static let read = PumpSounds(quickBolus: 0, bolus: 0, reminders: 3, alerts: 0, alarms: 0)
 
@@ -15,10 +15,10 @@ import Testing
         return PumpSoundsChange(sounds: chosen, cgm: cgm, current: current, currentCGM: currentCGM)
     }
 
-    @Test func theChoicesAreTandems() {
-        // The loudest beep or vibrate; the medium and low beeps aren't offered.
-        #expect(PumpSoundRules.soundChoices == [0, 3])
-        #expect(PumpSoundRules.cgmChoices == [.normal, .vibrate, .repeatingLows])
+    /// The pump's three beep volumes and vibrate for every kind, and every CGM profile the pump has.
+    @Test func everyLevelIsOffered() {
+        #expect(PumpSoundRules.soundChoices == [0, 1, 2, 3])
+        #expect(PumpSoundRules.cgmChoices == [.normal, .vibrate, .repeatingLows, .soft])
         #expect(PumpSoundRules.snoozeChoices == [0, 10, 20, 30])
         // The pump's values for the CGM sound.
         #expect(PumpCGMSound.allCases.map(\.rawValue) == [0, 1, 2, 3])
@@ -47,13 +47,23 @@ import Testing
         #expect(sounds({ $0.bolus = 3 }, currentCGM: nil) == nil)
     }
 
-    /// A choice Tandem's Mobi app doesn't offer isn't sent; one the pump already holds goes back as it is, unmarked.
-    @Test func onlyTandemsChoicesAreSent() {
-        #expect(sounds { $0.bolus = 1 } == nil)
-        #expect(sounds(cgm: .soft) == nil)
-        let held = PumpSounds(quickBolus: 2, bolus: 0, reminders: 3, alerts: 4, alarms: 0)
+    /// A quieter beep marks its kind as any other change does.
+    @Test func aQuieterBeepIsSent() {
+        #expect(sounds { $0.alerts = 1 }?.changes == 0x10)
+        let low = sounds { $0.reminders = 2 }
+        #expect(low?.changes == 0x08 && low?.sounds.reminders == 2)
+        #expect(sounds { $0.alarms = 2 }?.changes == 0x20)
+        #expect(sounds(cgm: .soft)?.changes == 0x80)
+    }
+
+    /// A value past the pump's own isn't sent; one the pump already holds goes back as it is, unmarked.
+    @Test func onlyOfferedChoicesAreSent() {
+        #expect(sounds { $0.alarms = 4 } == nil)
+        #expect(sounds { $0.alerts = 7 } == nil)
+        let held = PumpSounds(quickBolus: 2, bolus: 0, reminders: 3, alerts: 4, alarms: 1)
         let change = sounds({ $0.bolus = 3 }, current: held)
         #expect(change?.changes == 0x04 && change?.sounds.quickBolus == 2 && change?.sounds.alerts == 4)
+        #expect(change?.sounds.alarms == 1)
         #expect(sounds({ $0.bolus = 3 }, cgm: .soft, currentCGM: .soft)?.changes == 0x04)
     }
 
@@ -75,7 +85,7 @@ import Testing
     }
 
     @Test func theWordsNameEachSound() {
-        #expect(PumpSoundsCopy.soundText(0) == "Beep")
+        #expect((0...2).map(PumpSoundsCopy.soundText) == ["Loud beep", "Medium beep", "Low beep"])
         #expect(PumpSoundsCopy.soundText(3) == "Vibrate")
         #expect(PumpSoundsCopy.soundText(4) == "Not known")
         #expect(PumpSoundsCopy.snoozeText(0) == "Off")

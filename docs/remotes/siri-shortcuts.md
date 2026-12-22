@@ -2,8 +2,9 @@
 
 faBolus's status is in Siri and the Shortcuts app, so you can ask for it out loud or build it into your own
 shortcuts and automations. The status actions only read. On a pump with no screen of its own, two more
-start and stop Control-IQ's Exercise and Sleep ([below](#exercise-and-sleep)). None of them can bolus, cancel
-a bolus, change a setting or delete anything.
+start and stop Control-IQ's Exercise and Sleep ([below](#exercise-and-sleep)), and one sets the pump's own
+sounds ([below](#pump-sounds)). None of them can bolus, cancel a bolus, change any other setting or delete
+anything.
 
 The status actions read what faBolus last saved for its widgets, so they answer whether or not faBolus is running,
 and they work on a locked iPhone (once it has been unlocked after a restart), as the Lock Screen widgets
@@ -57,7 +58,7 @@ automation (a time of day, arriving somewhere, an Apple Watch workout starting a
   send later.
 - It gives True when the pump then reports the activity as asked, says what happened, and puts it in the
   logbook. Only a run that didn't do what it asked posts a notice; turn that off under Notifications,
-  **Control-IQ Focus and Shortcut problems**.
+  **Focus and Shortcut problems**.
 - Both run on a locked iPhone, so a workout automation works with the phone in a pocket. Neither has a Siri
   phrase: only a shortcut or automation you made runs them.
 - While an activity a Shortcut or a Focus started runs, the dashboard's pump card and the Live Activity mark it
@@ -67,6 +68,19 @@ automation (a time of day, arriving somewhere, an Apple Watch workout starting a
 
 To run Exercise during a workout, see **Settings → Shortcuts & workouts** in faBolus: it walks through an
 Apple Watch Workout automation in the Shortcuts app. faBolus can't make the automation for you.
+
+## Pump sounds {#pump-sounds}
+
+On a pump with no screen of its own, **Set Pump Sounds** sets how the pump sounds for each kind of alert: pump
+alarms, pump alerts, CGM alerts, reminders, bolus and quick bolus. Choose a loud, medium or low beep, or vibrate
+(CGM alerts have their own choices), and leave a kind at **No Change** to keep the pump's.
+
+- It works once you turn on **Focus and Shortcuts** in **Settings → Alerts & sounds → Pump sounds & volume**. That
+  switch is apart from the one for Exercise and Sleep.
+- It sends once, or not at all: the pump connected, no bolus going, and the phone not read-only. It gives True when
+  the pump then reports the sounds, and puts each run in the logbook. A run that didn't set them posts a notice.
+- The sounds stay until something changes them. To have them only for a while, use a Focus with faBolus's filter
+  instead (see [Pump sounds & volume](../customize/settings.md#pump-sounds)).
 
 ## Old values are never given as current
 
