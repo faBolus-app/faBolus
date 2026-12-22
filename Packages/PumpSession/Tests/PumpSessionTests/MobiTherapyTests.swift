@@ -116,6 +116,21 @@ import Testing
         #expect(rig.pump.arrivals(of: EnterChangeCartridgeModeRequest.self).isEmpty)
     }
 
+    /// Stop Insulin reaches the pump at once while a bolus of the phone's is being delivered: held until the bolus
+    /// ended, as other management writes are, it would stop nothing.
+    @Test func stoppingInsulinIsNeverHeldWhileABolusIsDelivered() async {
+        let rig = await heldRig()
+        let session = rig.session
+        _ = await session.deliver(composed(5.0))
+        await rig.run(for: rig.pump.pendingSeconds + 3)
+        #expect(rig.pump.activeBolus != nil)
+        let stop = Task { await session.suspendInsulin() }
+        await rig.run(for: 3)
+        #expect(rig.pump.arrivals(of: SuspendPumpingRequest.self).count == 1)
+        #expect(rig.pump.suspended)
+        #expect(await rig.value(of: stop) == .accepted)
+    }
+
     /// During an extended bolus's later part, which blocks no bolus all now, no cartridge step goes (therapy
     /// still delivers), and Stop Insulin goes, as Tandem's Mobi app sends it with no check for a bolus. The pump
     /// ends the later part (the scripted pump's guess of a suspend), and the ledger settles it with what it

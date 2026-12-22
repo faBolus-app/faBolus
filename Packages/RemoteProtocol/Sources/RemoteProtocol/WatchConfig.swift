@@ -121,7 +121,13 @@ public struct WatchConfig: Sendable, Hashable {
         screens.set("order", strings: screenOrder.map(\.rawValue))
         screens.set("default", defaultScreen.rawValue)
         w.set("screens", screens.value)
-        w.set("details", strings: detailsOrder.map(\.rawValue))
+        // `details` keeps the rows every remote reads. The whole list goes beside it, which an earlier remote ignores,
+        // and only when it isn't what that remote shows anyway, so such a config reads, and digests, as before.
+        let details = detailsOrder.filter { !DetailToken.alwaysShownBefore.contains($0) }
+        w.set("details", strings: details.map(\.rawValue))
+        if detailsOrder != details + DetailToken.alwaysShownBefore {
+            w.set("detailRows", strings: detailsOrder.map(\.rawValue))
+        }
         w.set("chartHours", ints: chartHours)
         var complication = FieldWriter()
         complication.set("slots", strings: complicationSlots.map(\.rawValue))
@@ -167,7 +173,17 @@ public struct WatchConfig: Sendable, Hashable {
         screenOrder = try Self.tokens(screens, "order", as: ScreenToken.self)
         defaultScreen = try screens.token("default", as: ScreenToken.self)
         guard screenOrder.contains(defaultScreen) else { throw .outOfRange(field: "payload.screens.default") }
-        detailsOrder = try Self.tokens(r, "details", as: DetailToken.self)
+        let details = try Self.tokens(r, "details", as: DetailToken.self)
+        if let late = details.first(where: DetailToken.alwaysShownBefore.contains) {
+            throw .unknownToken(field: "payload.details", token: late.rawValue)
+        }
+        detailsOrder =
+            r.has("detailRows")
+            ? try Self.tokens(r, "detailRows", as: DetailToken.self) : details + DetailToken.alwaysShownBefore
+        // The revision is worked out from `detailRows` alone, so it wouldn't show the two lists disagreeing.
+        guard details == detailsOrder.filter({ !DetailToken.alwaysShownBefore.contains($0) }) else {
+            throw .outOfRange(field: "payload.detailRows")
+        }
         chartHours = try r.intArray("chartHours", maxCount: Self.allowedChartHours.count, in: 1...24)
         guard !chartHours.isEmpty, chartHours.allSatisfy(Self.allowedChartHours.contains),
             Set(chartHours).count == chartHours.count

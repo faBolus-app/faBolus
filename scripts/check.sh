@@ -4,11 +4,13 @@
 #   scripts/check.sh                 # every gate
 #   scripts/check.sh build format    # just these
 #
-# Gates: traits, build, test, app, format, swiftlint, shell, actions, markdown, contract.
+# Gates: traits, build, test, app, release, format, swiftlint, shell, actions, markdown, contract.
 # The vendored ShareClient is compiled under the same rules but is not reformatted or linted, so drift
 # against upstream stays visible.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# shellcheck source=scripts/select-xcode.sh
+. ./scripts/select-xcode.sh
 
 PACKAGES=(faBolusCore faBolusDesign HistoryStore ShareClient DexcomBLE GlucoseSources GlucoseEffects MealDetection PumpSession Alerts RemoteProtocol WatchLink HueLights PhoneApp)
 
@@ -42,18 +44,30 @@ gate_test() {
 # -Werror alike (a nonisolated test calling a SwiftUI view's static method, whose main-actor isolation
 # comes from the View conformance). Only diagnostics count, with a location or the compiler's or linker's
 # prefix, not a test's runtime log. CI builds from clean, so every file's warnings are in its log.
+#
+# Xcode 26's build system also warns that a package target "is missing a dependency on" another that its manifest
+# does declare (TandemLink on TandemMessages, for one). It's no compiler warning and Xcode 27 doesn't give it, so
+# it's left out on Xcode 26 only.
 gate_app() {
-  local log status=0 warnings
+  local log status=0 warnings ignored='^$'
+  case "$(xcodebuild -version)" in "Xcode 26."*) ignored="^warning: '[^']*' is missing a dependency on '[^']*' because dependency scan of Swift module " ;; esac
   log="$(mktemp)"
   ./scripts/test-ios.sh -quiet 2>&1 | tee "$log" || status=$?
   # awk, not grep: it exits 0 with no match, so any failure to read the log fails the gate.
-  warnings="$(awk '/^([^ ].*:[0-9]+:[0-9]+: |macro expansion .*: |ld: |<unknown>:0: )?warning: /' "$log")" || status=$?
+  warnings="$(awk -v ignored="$ignored" '$0 ~ ignored { next } /^([^ ].*:[0-9]+:[0-9]+: |macro expansion .*: |ld: |<unknown>:0: )?warning: /' "$log")" || status=$?
   rm -f "$log"
   [ "$status" -eq 0 ] || return "$status"
   if [ -n "$warnings" ]; then
     printf 'app gate: the build has warnings:\n%s\n' "$warnings" >&2
     return 1
   fi
+}
+# The app built for a device in the release configuration, where DEBUG is off: nothing else compiles it so, and a
+# debug-only type used outside `#if DEBUG` breaks only there. No tests, and no signing.
+gate_release() {
+  ./scripts/generate-project.sh >/dev/null
+  xcodebuild -project faBolus.xcodeproj -scheme faBolus -configuration Release -destination 'generic/platform=iOS' \
+    CODE_SIGNING_ALLOWED=NO -quiet build
 }
 gate_format() { swift_files | xargs -0 xcrun swift-format lint --strict; }
 gate_swiftlint() { swiftlint lint --strict --quiet; }
@@ -68,7 +82,7 @@ gate_contract() {
 }
 
 gates=("$@")
-[ "${#gates[@]}" -gt 0 ] || gates=(traits build test app format swiftlint shell actions markdown contract)
+[ "${#gates[@]}" -gt 0 ] || gates=(traits build test app release format swiftlint shell actions markdown contract)
 for g in "${gates[@]}"; do
   echo "== $g"
   "gate_$g"

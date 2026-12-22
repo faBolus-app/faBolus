@@ -19,7 +19,11 @@ struct ProfileSegmentView: View {
     @State private var target: Int?
     @State private var loaded = false
     @State private var note: String?
+    /// What the user has still to answer before the segment is saved, the first one asked now.
     @State private var questions: [PersonalProfiles.SegmentQuestion] = []
+    @State private var asking = false
+    /// The dialog closing was answered with Save, rather than left.
+    @State private var savesAnyway = false
     @State private var pendingValues: ProfileSegmentValues?
     @State private var confirmingDelete = false
     @State private var working = false
@@ -106,14 +110,12 @@ struct ProfileSegmentView: View {
         .navigationTitle(editing ? ProfilesCopy.segment : ProfilesCopy.newSegment)
         .onAppear(perform: load)
         .confirmationDialog(
-            questions.first.map(ProfilesCopy.question) ?? "", isPresented: asking, titleVisibility: .visible
+            questions.first.map(ProfilesCopy.question) ?? "", isPresented: $asking, titleVisibility: .visible
         ) {
-            Button(ProfilesCopy.saveAnyway) { answered() }
-            Button(ProfilesCopy.goBack, role: .cancel) {
-                questions = []
-                pendingValues = nil
-            }
+            Button(ProfilesCopy.saveAnyway) { savesAnyway = true }
+            Button(ProfilesCopy.goBack, role: .cancel) {}
         }
+        .onChange(of: asking) { _, isAsking in if !isAsking { questionClosed() } }
         .confirmationDialog(
             ProfilesCopy.deleteSegmentQuestion(profileClock(opened?.startMinute ?? 0)),
             isPresented: $confirmingDelete, titleVisibility: .visible
@@ -218,17 +220,24 @@ struct ProfileSegmentView: View {
         case .ask(let asked):
             pendingValues = values
             questions = asked
+            asking = true
         }
     }
 
-    private var asking: Binding<Bool> {
-        Binding(get: { !questions.isEmpty }, set: { if !$0 { questions = [] } })
-    }
-
-    /// One question answered with Save: the next is asked, or the segment is saved.
-    private func answered() {
+    /// A question's dialog closed. Answered with Save, the next question is asked, or with none left the segment is
+    /// saved; left any other way, nothing is. Only once it has closed: SwiftUI closes a dialog after its button's
+    /// action, so a next question asked from the button closed with the first, and nothing was saved.
+    private func questionClosed() {
+        guard savesAnyway, !questions.isEmpty else {
+            questions = []
+            pendingValues = nil
+            return
+        }
+        savesAnyway = false
         questions.removeFirst()
-        if questions.isEmpty, let values = pendingValues {
+        if !questions.isEmpty {
+            asking = true
+        } else if let values = pendingValues {
             pendingValues = nil
             send(values)
         }

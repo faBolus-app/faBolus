@@ -44,4 +44,24 @@ import faBolusCore
         engine.handle(.glucose(urgentLow: false, cgmLost: true), now: t0)
         #expect(engine.conditions == [.cgmDataLoss, .bolusRecordUnreadable])
     }
+
+    /// When each notification began showing: a later snapshot keeps it, one that clears and comes back is new,
+    /// and one showing before the app started has none.
+    @Test func theSnapshotSaysWhenEachAlertWasRaised() async {
+        let h = await Harness.launch()
+        let raised = h.clock.now
+        await h.send(.alertsChanged([lowInsulin]))
+        #expect(await h.coordinator.snapshot.raisedAt.values.map { $0 } == [raised])
+        h.clock.advance(60)
+        await h.send(.alertsChanged([lowInsulin, PumpAlert(id: 3, kind: .alarm, title: "Occlusion")]))
+        #expect(await h.coordinator.snapshot.raisedAt.values.sorted() == [raised, h.clock.now])
+        await h.send(.alertsChanged([]))
+        #expect(await h.coordinator.snapshot.raisedAt.isEmpty)
+        h.clock.advance(60)
+        await h.send(.alertsChanged([lowInsulin]))
+        #expect(await h.coordinator.snapshot.raisedAt.values.map { $0 } == [h.clock.now])
+        let next = await h.relaunch()
+        #expect(await next.coordinator.snapshot.active.count == 1)
+        #expect(await next.coordinator.snapshot.raisedAt.isEmpty)
+    }
 }

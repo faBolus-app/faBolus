@@ -15,6 +15,14 @@ public enum OutboxItem: Sendable, Hashable {
     case config
     case status
     case history
+
+    /// An answer to one of the watch's requests, a bolus outcome above all.
+    var isResult: Bool {
+        switch self {
+        case .outcome, .dismissResult, .unknownOutcomeAnswer: true
+        case .legacyReply, .incompatible, .config, .status, .history: false
+        }
+    }
 }
 
 /// The link's whole state. `WatchLinkReducer` is the only thing that changes it.
@@ -26,6 +34,10 @@ public struct WatchLinkState: Sendable {
         public var version: Int
         public var startedAt: LinkSeconds
         public var lastProgressAt: LinkSeconds
+        /// The new alerts a status is for.
+        var alerts = NewAlerts()
+        /// It went past a backoff or a hold for a new alert.
+        var pastWait = false
     }
 
     /// A send the watchdog gave up on, kept for its late completion.
@@ -35,6 +47,24 @@ public struct WatchLinkState: Sendable {
         public var version: Int
         /// Until when it may still be with the SDK.
         public var holdUntil: LinkSeconds
+        var alerts = NewAlerts()
+        var pastWait = false
+    }
+
+    /// The new alerts one status goes for. One that leaves the list later is taken out, so a late answer says
+    /// nothing about the same alert raised again.
+    struct NewAlerts: Sendable, Hashable {
+        /// Those it lists.
+        var brings: Set<String> = []
+        /// Those it leaves out, for the watch to see them gone before they come back (`leftAtSend`).
+        var omits: Set<String> = []
+
+        var all: Set<String> { brings.union(omits) }
+
+        mutating func keep(_ listed: Set<String>) {
+            brings.formIntersection(listed)
+            omits.formIntersection(listed)
+        }
     }
 
     struct Pending: Sendable {
@@ -42,6 +72,8 @@ public struct WatchLinkState: Sendable {
         var legacy: WireValue?
         var version: Int
         var attempts = 0
+        /// This result already went past a wait once, ahead of a new alert.
+        var wentPastWait = false
     }
 
     public private(set) var phase: WatchLinkPhase = .notPaired
@@ -81,6 +113,20 @@ public struct WatchLinkState: Sendable {
     public internal(set) var stalled: [Stalled] = []
     /// The next send waits until then, for the newest stalled one's completion.
     public internal(set) var stalledHoldUntil: LinkSeconds?
+    /// A status that went past a wait for a new alert stalled or failed. Until then everything but a result waits for
+    /// it: a bolus outcome never waits longer because an alert went ahead.
+    public internal(set) var alertHoldUntil: LinkSeconds?
+
+    /// The alerts the current status asks the watch to announce that a delivered status has carried.
+    var deliveredAlerts: Set<String> = []
+    /// Statuses handed to the transport with each alert not yet delivered.
+    var alertTries: [String: Int] = [:]
+    /// Alerts the watch may hold that have left the list since, with the first send that could show it so. The
+    /// watch announces an alert once until it sees it leave, so one that comes back before a status from then on
+    /// is delivered is left out of the next status, and goes in the one after it.
+    var leftAtSend: [String: Int] = [:]
+    /// When the phone raised each alert showing, for the timing log.
+    var alertsRaisedAt: [String: LinkSeconds] = [:]
 
     var probe = 0
     var probeOutstanding = false
@@ -98,8 +144,27 @@ public struct WatchLinkState: Sendable {
     /// The watch can take a message now.
     public var isReady: Bool { paired && device == .connected && shownReady && appInstalled != false }
 
+    /// The alerts the current status asks the watch to announce that it hasn't been given. The phone's intent
+    /// decides: a quiet one is only listed, so it travels as any status does.
+    var newAlerts: Set<String> {
+        guard !peerIsLegacy, let status else { return [] }
+        return Self.toAnnounce(status).subtracting(deliveredAlerts)
+    }
+
+    static func toAnnounce(_ status: StatusPayload) -> Set<String> {
+        Set(status.alerts.filter { $0.intent == .alert }.map(\.id))
+    }
+
+    /// New alerts still on their way ahead of routine traffic, by wire ID; one tried `maxAlertAttempts` times
+    /// goes as any status does. While the watch is connected the app asks iOS for background time for these,
+    /// or the link's timers stop with the app and a retry waits for whatever wakes it next.
+    public func alertsOnTheirWay(_ configuration: WatchLinkConfiguration = .init()) -> Set<String> {
+        guard due[.status] != nil else { return [] }
+        return newAlerts.filter { alertTries[$0, default: 0] < configuration.maxAlertAttempts }
+    }
+
     /// What is waiting to be sent, for diagnostics.
-    public var queued: [OutboxItem] { WatchLinkReducer.order(self) }
+    public var queued: [OutboxItem] { WatchLinkReducer.order(self, configuration: .init()) }
 
     mutating func derivePhase(now: LinkSeconds, reason: String, limit: Int) {
         let next: WatchLinkPhase
@@ -111,7 +176,7 @@ public struct WatchLinkState: Sendable {
             next = .unreachable
         } else if inFlight != nil {
             next = .awaitingReply
-        } else if backoffUntil != nil || stalledHoldUntil != nil {
+        } else if backoffUntil != nil || stalledHoldUntil != nil || alertHoldUntil != nil {
             next = .backingOff
         } else {
             next = .reachable

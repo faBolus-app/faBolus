@@ -17,7 +17,9 @@ public enum GoldenFixtures {
     public static let config = WatchConfig(
         bolusEnabled: true, readOnly: false, defaultBolusMode: .carbs, unitsStepMilliunits: 50, carbStepGrams: 5,
         screenOrder: [.glance, .alerts, .history, .details], defaultScreen: .glance,
-        detailsOrder: [.iob, .reservoir, .battery, .cgm, .lastBolus, .carbRatio, .isf, .target, .maxBolus],
+        detailsOrder: [
+            .iob, .reservoir, .battery, .cgm, .lastBolus, .carbRatio, .isf, .target, .maxBolus, .alerts, .version
+        ],
         chartHours: [3, 6, 12, 24], complicationSlots: [.iob, .reservoir, .battery], complicationLabels: false,
         glucoseUnit: .mgdl, glucoseStaleMinutes: 6, iobStaleMinutes: 5, therapyStaleMinutes: 15,
         pumpStatusStaleMinutes: 15, glucoseHideDelayMinutes: nil,
@@ -42,6 +44,13 @@ public enum GoldenFixtures {
     public static let configMuteOneWay: WatchConfig = {
         var c = config
         c.muteOneWayNotice = true
+        return c
+    }()
+
+    /// The same config with its Details rows the user's own: the alert count moved up, the app's version removed.
+    public static let configDetailRows: WatchConfig = {
+        var c = config
+        c.detailsOrder = [.iob, .alerts, .maxBasal]
         return c
     }()
 
@@ -199,6 +208,7 @@ public enum GoldenFixtures {
         v2("status-basal-iq", .status(statusBasalIQ)),
         v2("config", .config(config)),
         v2("config-line", .config(configLine)),
+        v2("config-detail-rows", .config(configDetailRows)),
         v2("config-auto-correction", .config(configAutoCorrection)),
         v2("config-mute-one-way", .config(configMuteOneWay)),
         v2("config-odd-carbs", .config(configOddCarbs)),

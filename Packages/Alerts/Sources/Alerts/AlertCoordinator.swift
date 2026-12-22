@@ -19,6 +19,9 @@ public struct AlertSnapshot: Sendable, Hashable {
     public var missedMeal: MissedMealNotice? = nil
     /// The pump alarm to show full screen while the app is in front, until the user acknowledges it.
     public var fullScreenAlarm: FullScreenAlarm? = nil
+    /// When each active notification began showing, by its identifier: for the watch link's alert times in the
+    /// diagnostics export. One already showing when the app started has none.
+    public var raisedAt: [String: Date] = [:]
 }
 
 /// The phone's alert pipeline, the authority for alerts (R12).
@@ -70,6 +73,7 @@ public actor AlertCoordinator {
     private var readingSeen = false
     private let tickInterval: TimeInterval?
     private var lastPublished: AlertSnapshot?
+    private var raisedAt: [String: Date] = [:]
     private var draining = false
     private var permission = NotificationPermission.notDetermined
 
@@ -329,7 +333,7 @@ public actor AlertCoordinator {
             cgmLost: engine.state.cgmLost, permission: permission,
             missedMeal: engine.active(now: clock()).contains { $0.category == .missedMeal }
                 ? engine.state.missedMeal : nil,
-            fullScreenAlarm: engine.fullScreenAlarm)
+            fullScreenAlarm: engine.fullScreenAlarm, raisedAt: raisedAt)
     }
 
     /// Every later snapshot. Each call returns its own stream.
@@ -383,6 +387,7 @@ public actor AlertCoordinator {
     private func followPhoneClock() {
         guard let sessionClock, let step = clockSteps.step(sessionClock) else { return }
         engine.phoneClockSet(by: step)
+        raisedAt = raisedAt.mapValues { $0.addingTimeInterval(step) }
         for i in deferredInputs.indices { deferredInputs[i].at.addTimeInterval(step) }
         save()
     }
@@ -515,7 +520,16 @@ public actor AlertCoordinator {
     /// Publish the snapshot when it differs from the last one, including when only time changed it (a
     /// scheduled notice came due).
     private func publish() {
-        let current = snapshot
+        var current = snapshot
+        // Which of those showing at the first publish are new isn't known.
+        if let lastPublished {
+            let before = Set(lastPublished.active.map(\.identifier))
+            let now = clock()
+            raisedAt = current.active.reduce(into: [:]) {
+                $0[$1.identifier] = before.contains($1.identifier) ? raisedAt[$1.identifier] : now
+            }
+            current.raisedAt = raisedAt
+        }
         guard current != lastPublished else { return }
         lastPublished = current
         for continuation in subscribers.values { continuation.yield(current) }

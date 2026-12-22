@@ -17,7 +17,7 @@ Swipe up and down to move between them. Choose which appear, their order and the
 | **Bolus button only** | Just the bolus button |
 | **Alerts** | The pump's open alerts |
 | **History plot** | Recent glucose; tap to step through the chart ranges you chose |
-| **Details** | Rows you choose, such as active insulin, reservoir, battery and last bolus |
+| **Details** | Rows you choose, such as active insulin, reservoir, battery, open alerts and the app version |
 
 The watch also has a glance in Garmin's glance list, and complications for watch faces that show them:
 glucose, and up to three values you choose on the phone. A complication can't show a value's age, so an

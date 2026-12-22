@@ -93,12 +93,13 @@ public enum InAppBanner: Sendable, Hashable, CaseIterable {
         }
     }
 
-    public var body: String {
+    /// In the paired pump's words: a pump with no screen of its own can't be checked on the pump.
+    public func body(_ wording: PumpWording = .ownScreen) -> String {
         switch self {
         case .unknownBolusOutcome:
-            return BolusBlock.unknownOutcome(since: .distantPast).userMessage
+            return BolusBlock.unknownOutcome(since: .distantPast).userMessage(wording)
         case .bolusRecordUnreadable:
-            return BolusBlock.ledgerUnreadable.userMessage
+            return BolusBlock.ledgerUnreadable.userMessage(wording)
         case .notificationsOff:
             // Owner-approved copy, 2026-11-01.
             return "faBolus can't alert you to bolus results, pump disconnects or urgent lows. Turn on "

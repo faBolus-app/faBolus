@@ -32,7 +32,7 @@ and in [`docs/`](docs/index.md):
 
 ## Build (quick reference)
 
-You need a Mac with Xcode 27.2, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and an Apple account
+You need a Mac with Xcode 27.2 or 26.6, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and an Apple account
 (free works; paid lasts a year). The [build guide](docs/build/build-app.md) has every step.
 
 ```sh

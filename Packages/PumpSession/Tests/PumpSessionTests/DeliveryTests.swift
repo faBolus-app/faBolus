@@ -328,6 +328,25 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
         #expect(requested == 2.0)
     }
 
+    /// A pump that answers each cancel with an error: every try says the cancel wasn't confirmed, with the pump
+    /// connected, and never that the pump isn't connected.
+    @Test(arguments: [0, 6] as [UInt8]) func aRefusedCancelNeverSaysThePumpIsntConnected(_ code: UInt8) async {
+        let rig = Rig(configure: {
+            $0.unsupportedReads = []
+            $0.answers[MessageKey(CancelBolusRequest.self)] = .error(code: code, drops: false)
+        })
+        await rig.startHeld()
+        _ = await rig.session.deliver(composed(2.0))
+        await rig.run(for: rig.pump.pendingSeconds + 2)
+        for _ in 0..<4 {
+            let session = rig.session
+            let cancel = Task { await session.cancelBolus() }
+            await rig.run(for: 2)
+            #expect(await rig.value(of: cancel) == .unconfirmed)
+        }
+        #expect(await rig.session.state.link.isConnected)
+    }
+
     /// A cancel before InitiateBolus is sent stops the delivery: no InitiateBolus, the permission released.
     @Test(arguments: TestPump.allCases) func cancelBeforeInitiateStopsTheDelivery(_ model: TestPump) async {
         let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })

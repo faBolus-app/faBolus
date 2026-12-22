@@ -30,20 +30,13 @@ struct DashboardView: View {
                             bolusInProgress: bolusInProgress)
                         DashboardBanners(model: model, cancelMessage: initialCancelMessage)
                         // The chart right under the reading, as Tandem's app has it, so both fit on the first
-                        // screen; then the pills, the one summary. The cards below leave out what a shown pill
-                        // already says, so nothing shows twice.
+                        // screen; then the pills, the one summary.
                         chart(now: now).padding(.horizontal)
                         StatusPillsView(display: display, order: model.settings.pillsOrder).padding(.horizontal)
-                        // One Details card: a pump with no screen of its own shows its own rows first, then the
-                        // chosen details.
-                        let screenless = model.pairing != nil && model.showsPumpStateCard ? model : nil
-                        if screenless != nil
-                            || !PumpDetailsCard.rows(display, order: model.settings.detailsOrder, pills: shownPills)
-                                .isEmpty
-                        {
+                        if !model.settings.detailsOrder.isEmpty {
                             PumpDetailsCard(
-                                display: display, order: model.settings.detailsOrder, pills: shownPills,
-                                screenlessPump: screenless
+                                display: display, order: model.settings.detailsOrder,
+                                screenlessPump: model.showsPumpStateCard ? model : nil
                             )
                             .padding(.horizontal)
                         }
@@ -63,9 +56,6 @@ struct DashboardView: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility5)
     }
-
-    /// The pills the user has chosen to show.
-    private var shownPills: Set<StatusPill> { Set(model.settings.pillsOrder.compactMap(StatusPill.init(rawValue:))) }
 
     private var bolusInProgress: Bool {
         if case .inProgress = model.display.bolusState?.value { return true }
@@ -186,7 +176,7 @@ struct DashboardBanners: View {
             }
             ForEach(model.alertSnapshot?.banners ?? [], id: \.self) { banner in
                 Card(icon: "exclamationmark.circle.fill", tint: .orange, title: banner.title) {
-                    Text(banner.body).font(.subheadline)
+                    Text(banner.body(model.pumpWording)).font(.subheadline)
                     if banner.opensSettings {
                         Button("Open Settings") {
                             if let url = URL(string: UIApplication.openNotificationSettingsURLString) {

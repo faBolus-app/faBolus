@@ -201,7 +201,7 @@ public final class AppSettings {
         showPumpCGMAlertLimits = value(.showPumpCGMAlertLimits) ?? false
         missedMealPrefill = value(.missedMealPrefill) ?? false
         detailsOrder = Self.restoreOrder(
-            value(.detailsOrder), allowed: DetailsField.allIDs, fallback: DetailsField.defaultIDs)
+            value(.detailsOrder), allowed: DetailsField.allIDs, fallback: DetailsField.defaultIDs, mayBeEmpty: true)
         pillsOrder = Self.restoreOrder(value(.pillsOrder), allowed: StatusPill.allIDs, fallback: StatusPill.defaultIDs)
 
         glucoseStaleMinutes =
@@ -226,7 +226,7 @@ public final class AppSettings {
         let screen: String? = value(.watchDefaultScreen)
         watchDefaultScreen = screen.flatMap { screens.contains($0) ? $0 : nil } ?? screens[0]
         watchDetailsOrder = Self.restoreOrder(
-            value(.watchDetailsOrder), allowed: DetailsField.watchIDs, fallback: watch.detailsOrder)
+            value(.watchDetailsOrder), allowed: DetailsField.watchIDs, fallback: watch.detailsOrder, mayBeEmpty: true)
         let ranges = (value(.watchChartRanges) as [Int]?)?.filter { Self.watchChartRangeOptions.contains($0) }
         watchChartRanges = (ranges?.isEmpty ?? true) ? watch.watchChartRanges : Array(Set(ranges!)).sorted()
         complicationSlots = Array(
@@ -263,9 +263,13 @@ public final class AppSettings {
     public static let watchChartRangeOptions = [3, 6, 12, 24]
     public static let complicationFields = ["iob", "reservoir", "battery", "basal"]
 
-    /// Stored ids that are known and unique, in stored order; the fallback when none is.
-    nonisolated static func restoreOrder(_ stored: [String]?, allowed: [String], fallback: [String]) -> [String] {
+    /// Stored ids that are known and unique, in stored order; the fallback when none is. `mayBeEmpty`: a list the user
+    /// emptied stays empty.
+    nonisolated static func restoreOrder(
+        _ stored: [String]?, allowed: [String], fallback: [String], mayBeEmpty: Bool = false
+    ) -> [String] {
         guard let stored else { return fallback }
+        if mayBeEmpty, stored.isEmpty { return [] }
         var out: [String] = []
         for id in stored where allowed.contains(id) && !out.contains(id) { out.append(id) }
         return out.isEmpty ? fallback : out
@@ -305,7 +309,7 @@ public final class AppSettings {
     }
 }
 
-/// A row on the Details card (the phone's and the watch's).
+/// A row of the Details card or of the watch's Details screen. Each shows exactly the rows chosen for it.
 public enum DetailsField: String, CaseIterable, Sendable {
     case iob, reservoir, battery, cgm, lastBolus, carbRatio, isf, target, maxBolus
     /// When Control-IQ last auto-corrected. Off by default, and hidden while none is known.
@@ -316,17 +320,26 @@ public enum DetailsField: String, CaseIterable, Sendable {
     case sensorTimeRemaining, transmitterBattery
     /// The pump's low-insulin alert level, its Auto-Off and tonight's Control-IQ Sleep schedule.
     case lowInsulinAlert, autoOff, sleepSchedule
+    /// The basal going in; the watch's row, named for it on the wire, adds its share of the pump's maximum.
+    case basal = "maxBasal"
+    case controlIQ, pumpTime
+    /// The watch's count of open alerts and its app's version, which the phone shows elsewhere.
+    case alerts, version
 
-    public static var allIDs: [String] { allCases.map(\.rawValue) }
+    /// The rows the phone's card can show.
+    public static var allIDs: [String] {
+        allCases.filter { ![.alerts, .version].contains($0) }.map(\.rawValue)
+    }
+    /// Without the values the default pills already show.
     public static let defaultIDs = [
-        "iob", "reservoir", "battery", "cgm", "sensorStarted", "lastCalibration", "lastBolus", "carbRatio", "isf",
-        "target", "maxBolus"
+        "sensorStarted", "lastCalibration", "lastBolus", "carbRatio", "isf", "target", "maxBolus"
     ]
     /// The rows the watch can draw: the ones its contract names. The rest are the phone's.
     public static var watchIDs: [String] {
-        allIDs.filter {
-            !["sensorTimeRemaining", "transmitterBattery", "lowInsulinAlert", "autoOff", "sleepSchedule"].contains($0)
-        }
+        let phoneOnly: [DetailsField] = [
+            .sensorTimeRemaining, .transmitterBattery, .lowInsulinAlert, .autoOff, .sleepSchedule, .controlIQ, .pumpTime
+        ]
+        return allCases.filter { !phoneOnly.contains($0) }.map(\.rawValue)
     }
 
     public var label: String {
@@ -348,6 +361,11 @@ public enum DetailsField: String, CaseIterable, Sendable {
         case .lowInsulinAlert: return "Low insulin alert"
         case .autoOff: return "Auto-Off"
         case .sleepSchedule: return "Sleep schedule"
+        case .basal: return "Basal rate"
+        case .controlIQ: return "Control-IQ"
+        case .pumpTime: return "Pump time"
+        case .alerts: return "Alerts"
+        case .version: return "App version"
         }
     }
 }

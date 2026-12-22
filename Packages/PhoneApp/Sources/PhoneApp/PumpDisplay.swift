@@ -399,14 +399,26 @@ public struct PumpDisplay: Sendable {
     /// `nil` while none is known, so the row is hidden.
     public var autoCorrection: String? { lastAutoCorrection.map { age($0) } }
 
-    /// A Details row's value, or `nil` to leave the row out.
-    public func detail(_ field: DetailsField) -> String? {
+    /// The Details card's rows: every one chosen, in order. One with no value yet says so rather than going missing,
+    /// which would look as if the choice hadn't been taken.
+    public func details(_ order: [String], in timeZone: TimeZone = .current) -> [(field: DetailsField, value: String)] {
+        order.filter(DetailsField.allIDs.contains).compactMap(DetailsField.init(rawValue:))
+            .map { ($0, detail($0, in: timeZone) ?? Self.unknown) }
+    }
+
+    /// The phone shows what a pump with no screen of its own can't: more of the cartridge and the CGM session.
+    private var phoneIsDisplay: Bool { pump.capabilities.controls == .phoneIsDisplay }
+
+    /// A Details row's value, or `nil` while none is known.
+    public func detail(_ field: DetailsField, in timeZone: TimeZone = .current) -> String? {
         switch field {
         case .iob: return insulinOnBoard.text + (insulinActionLeft.map { " · \($0)" } ?? "")
-        case .reservoir: return reservoir.text
+        case .reservoir:
+            return [reservoir.text, phoneIsDisplay ? cartridgeStatus : nil].compactMap { $0 }.joined(separator: " · ")
         case .battery:
             guard let battery else { return Self.unknown }
             return "\(battery.percent)%" + (battery.isCharging == true ? " · charging" : "")
+        case .cgm where phoneIsDisplay: return cgmSession
         case .cgm: return cgmSessionActive.map { $0 ? "Active" : "Inactive" } ?? Self.unknown
         case .lastBolus: return lastBolus.isKnown ? lastBolus.text : nil
         case .carbRatio: return carbRatio.text
@@ -421,6 +433,10 @@ public struct PumpDisplay: Sendable {
         case .lowInsulinAlert: return lowInsulinAlert
         case .autoOff: return autoOff
         case .sleepSchedule: return sleepSchedule
+        case .basal: return [basal.text, tempRate, tempRateTimeLeft].compactMap { $0 }.joined(separator: " · ")
+        case .controlIQ: return controlIQText.text
+        case .pumpTime: return pumpClock(in: timeZone)
+        case .alerts, .version: return nil
         }
     }
 }

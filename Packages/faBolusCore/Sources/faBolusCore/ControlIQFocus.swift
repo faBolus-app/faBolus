@@ -261,7 +261,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
     /// When the app should look again for a stop still waiting untold, with nothing else to wake it while the pump
     /// is out of reach: `overdueToldAhead` before its OS-held notice's time. Nil when none waits untold, and while
     /// its write is out (its answer brings the next update). An update at or after this time tells the stop or
-    /// clears its time, so it never comes back for a time that has passed.
+    /// gives it a later time, so it never comes back for a time that has passed.
     public var overdueCheckAt: Date? {
         ControlIQSwitch.allCases.compactMap { activity -> Date? in
             let t = track(activity)
@@ -476,7 +476,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
     /// A stop still not sent, or sent before its check and still unsettled, `overdueToldAhead` before its OS-held
     /// notice's time: told once. Before that time by faBolus's own notice, which replaces the OS's still unshown;
     /// after it in the logbook alone, as the OS's has told the user. One whose write is out waits for its answer;
-    /// one sent since the check is told by its answer if it fails, and its time is cleared.
+    /// one sent since the check has as long again to settle, as its answer may never come (the pump out of reach).
     private mutating func tellOverdueStops(waiting: Waiting?, now: Date, into reports: inout [Report]) {
         for activity in ControlIQSwitch.allCases {
             let t = track(activity)
@@ -484,7 +484,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             let check = due.addingTimeInterval(-Self.overdueToldAhead)
             guard now >= check else { continue }
             if let sentAt = t.sentAt, sentAt >= check {
-                modify(activity) { $0.stopOverdueAt = nil }
+                modify(activity) { $0.stopOverdueAt = sentAt.addingTimeInterval(Self.stopNoticeAfter) }
                 continue
             }
             modify(activity) { $0.overdueTold = now < due ? .byApp(waiting) : .byOS }

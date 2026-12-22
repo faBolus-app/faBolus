@@ -84,10 +84,20 @@ struct Harness {
 enum Fixture {
     static let config = GoldenFixtures.config
 
-    static func status(_ sentAt: Int = GoldenFixtures.now) -> StatusPayload {
+    /// A routine status: no alerts, so nothing in it is ahead of the link's ordinary order.
+    static func status(_ sentAt: Int = GoldenFixtures.now) -> StatusPayload { status(sentAt, alerts: []) }
+
+    static func status(_ sentAt: Int = GoldenFixtures.now, alerts: [AlertItem]) -> StatusPayload {
         var s = GoldenFixtures.status
         s.sentAt = sentAt
+        s.alerts = alerts
         return s
+    }
+
+    static func alert(
+        _ id: String, _ intent: WatchIntentToken = .alert, severity: SeverityToken = .critical
+    ) -> AlertItem {
+        AlertItem(id: id, title: id, body: "", severity: severity, intent: intent, dismissable: false)
     }
 
     static func outcome(_ id: String, _ outcome: OutcomeToken) -> RemoteMessage {

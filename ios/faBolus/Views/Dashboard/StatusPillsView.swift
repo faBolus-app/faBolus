@@ -135,41 +135,36 @@ struct Pill: View {
     }
 }
 
-/// Everything from the pump, one row each, in the order chosen in settings. A row with nothing known (the
-/// last auto-correction before history shows one) is left out.
+/// The rows chosen in settings (Display › Details rows), all of them and nothing else, in that order. A value past its
+/// window, or not known yet, reads "—".
 struct PumpDetailsCard: View {
     let display: PumpDisplay
     let order: [String]
-    /// The pills the dashboard shows: a row one of them already shows is left out, so nothing shows twice.
-    var pills: Set<StatusPill> = []
-    /// For a pump with no screen of its own: the app, whose pump rows come first. Nil for any other pump. Its
-    /// settings are under Settings › Pump, with the rest of the settings.
+    /// For a pump with no screen of its own, the app: the cartridge gets its gauge and Control-IQ the mark for a
+    /// running Exercise or Sleep. Nil for any other pump.
     var screenlessPump: AppModel?
-
-    /// The pill that shows the same as a details row, if any.
-    static func pill(for field: DetailsField) -> StatusPill? {
-        field == .sensorTimeRemaining ? .sensor : StatusPill(rawValue: field.rawValue)
-    }
-
-    /// The rows to show, in order: chosen, with a value, and not already a shown pill.
-    static func rows(_ display: PumpDisplay, order: [String], pills: Set<StatusPill>) -> [(DetailsField, String)] {
-        order.compactMap(DetailsField.init(rawValue:))
-            .filter { field in pill(for: field).map { !pills.contains($0) } ?? true }
-            .compactMap { f in display.detail(f).map { (f, $0) } }
-    }
+    @Environment(\.timeZone) private var timeZone
 
     var body: some View {
-        let rows = Self.rows(display, order: order, pills: pills)
+        let rows = display.details(order, in: timeZone)
+        let low = display.reservoirIsLow
         VStack(alignment: .leading, spacing: 0) {
-            if let model = screenlessPump {
-                ScreenlessPumpCard(display: display, model: model, pills: pills)
-                if !rows.isEmpty { Divider().padding(.leading, 14) }
-            }
-            ForEach(Array(rows.enumerated()), id: \.element.0) { index, row in
-                HStack {
-                    Text(row.0.label).foregroundStyle(.secondary)
-                    Spacer()
-                    Text(row.1).fontWeight(.medium)
+            ForEach(Array(rows.enumerated()), id: \.element.field) { index, row in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(row.field.label).foregroundStyle(.secondary)
+                        Spacer()
+                        if row.field == .controlIQ, let model = screenlessPump, let running = model.controlIQRunning {
+                            ControlIQAutomationMark(activity: running, automated: model.controlIQAutomated == running)
+                        }
+                        Text(row.value).fontWeight(.medium).multilineTextAlignment(.trailing)
+                            .foregroundStyle(row.field == .reservoir && low ? AppTheme.low : .primary)
+                    }
+                    // Drawn on the model's full scale; low and empty come from the pump.
+                    if row.field == .reservoir, screenlessPump != nil, let fill = display.cartridgeFill {
+                        ProgressView(value: fill).tint(low ? AppTheme.low : .teal)
+                            .accessibilityLabel("Cartridge level")
+                    }
                 }
                 .font(.subheadline).padding(.horizontal, 14).padding(.vertical, 10)
                 .accessibilityElement(children: .combine)

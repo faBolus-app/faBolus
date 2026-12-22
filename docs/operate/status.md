@@ -18,7 +18,7 @@ is hidden in [read-only mode](../customize/settings.md#safety).
 | **Status pills** | By default active insulin, reservoir, pump battery, CGM, basal and Control-IQ. You choose which, and their order. |
 | **Chart** | Glucose over 3, 6, 12 or 24 hours, with a 70–180 mg/dL band, optional active insulin (IOB) line and bolus bars. The **Glucose**, **IOB** and **Bolus** buttons under it turn each on or off. |
 | **Statistics** | Optional: time in range, average, GMI and variability over the last day. Off by default. |
-| **Details** | Active insulin, reservoir, battery, CGM, last bolus, carb ratio, correction factor, target and max bolus, from the pump. Optionally, when Control-IQ last auto-corrected. |
+| **Details** | The rows you choose, in your order. By default the sensor's start and last calibration, last bolus, carb ratio, correction factor, target and max bolus. |
 
 Choose pills, details rows and chart options in
 [Settings → Display & chart](../customize/settings.md#display-chart).

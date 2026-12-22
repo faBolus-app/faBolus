@@ -168,7 +168,8 @@ struct WatchLayoutSettingsView: View {
                     CustomizeListView(
                         title: "Watch details", allIDs: DetailsField.watchIDs,
                         label: { DetailsField(rawValue: $0)?.label ?? $0 },
-                        order: $settings.watchDetailsOrder, footer: "Rows of the watch's Details screen.")
+                        order: $settings.watchDetailsOrder, footer: "Rows of the watch's Details screen.",
+                        mayBeEmpty: true)
                 } label: {
                     LabeledContent("Details rows", value: "\(settings.watchDetailsOrder.count) shown")
                 }

@@ -12,9 +12,9 @@ You'll install three things: **Xcode**, a small tool called **XcodeGen**, and **
 <li>When it asks which <strong>platforms</strong> to download, make sure <strong>iOS</strong> is included, and let it finish.</li>
 </ol>
 
-faBolus is built and tested with **Xcode 27.2**; an older Xcode doesn't work. A newer one usually does,
-but the project treats every compiler warning as an error, so a newer Xcode's new warnings can stop the
-build. If that happens, install 27.2 from [Apple's downloads page](https://developer.apple.com/download/all/).
+faBolus is built and tested with **Xcode 27.2** and **26.6**; one older than 26.6 isn't tested. A newer one
+usually works, but the project treats every compiler warning as an error, so a newer Xcode's new warnings
+can stop the build. If that happens, install 27.2 from [Apple's downloads page](https://developer.apple.com/download/all/).
 To see your version, choose **Xcode → About Xcode** in the menu bar.
 
 !!! note "If the App Store won't install it"

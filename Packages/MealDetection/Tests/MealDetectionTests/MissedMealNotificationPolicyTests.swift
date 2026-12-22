@@ -22,7 +22,7 @@ struct MissedMealNotificationPolicyTests {
     }
 
     @Test func immediateRequestHasNoDelay() throws {
-        let request = try #require(request(bolusTimeRemaining: nil))
+        let request = try #require(self.request(bolusTimeRemaining: nil))
         #expect(request.delay == nil)
         #expect(request.deliveryTime == now)
         #expect(request.mealStart == now.addingTimeInterval(-3600))
@@ -30,7 +30,7 @@ struct MissedMealNotificationPolicyTests {
     }
 
     @Test func shortBolusDelaysTheRequest() throws {
-        let request = try #require(request(bolusTimeRemaining: 90))
+        let request = try #require(self.request(bolusTimeRemaining: 90))
         #expect(request.delay == 90)
         #expect(request.deliveryTime == now.addingTimeInterval(90))
         #expect(request.record == MissedMealNotification(deliveryTime: now.addingTimeInterval(90), carbAmount: 40))
@@ -40,7 +40,7 @@ struct MissedMealNotificationPolicyTests {
         let remaining = MissedMealNotificationPolicy.bolusTimeRemaining(
             bolusEndDate: now.addingTimeInterval(-5), at: now)
         #expect(remaining == 0)
-        let request = try #require(request(bolusTimeRemaining: remaining))
+        let request = try #require(self.request(bolusTimeRemaining: remaining))
         #expect(request.delay == nil)
         #expect(MissedMealNotificationPolicy.bolusTimeRemaining(bolusEndDate: nil, at: now) == nil)
     }
@@ -63,7 +63,7 @@ struct MissedMealNotificationPolicyTests {
     }
 
     @Test func expiresFiveHoursAfterTheMealStarts() throws {
-        let request = try #require(request(bolusTimeRemaining: nil))
+        let request = try #require(self.request(bolusTimeRemaining: nil))
         let expiry = now.addingTimeInterval(-3600 + 5 * 3600)
         #expect(request.expirationDate == expiry)
         #expect(!MissedMealNotificationPolicy.isExpired(expirationDate: expiry, at: expiry))

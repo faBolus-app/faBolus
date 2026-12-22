@@ -44,7 +44,7 @@ import faBolusCore
                 .padding(10)
                 .background(Color(white: dark ? 0.1 : 0.75))
                 .environment(\.colorScheme, dark ? .dark : .light)
-            assertSnapshot(
+            checkSnapshot(
                 of: card,
                 as: .image(
                     precision: 0.99, perceptualPrecision: 0.98, layout: .fixed(width: width + 20, height: height + 20),

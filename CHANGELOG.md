@@ -194,6 +194,14 @@ experimental and demonstration use.
 
 ### Changed
 
+- A new alert reaches the watch sooner. It goes ahead of routine traffic: before the settings a reconnected watch is
+  sent, at once rather than after a wait that earlier failed sends set (up to 45 s), and past a send that has stalled
+  (up to 40 s) unless that send already carries it, with at most three sends out at a time. A bolus outcome still goes
+  first, and never waits longer because an alert went ahead. A watch that is busy no longer loses the alert after
+  three tries in a few seconds: it's tried eight times over two to three minutes. With faBolus in the background, it
+  asks iOS for time to finish sending the alert, instead of waiting for whatever wakes it next.
+- The diagnostics export times each alert's way to the watch: raised, given to the link (and what it waited on), sent
+  and delivered, with no title or value.
 - TandemKit 0.22.0, which adds a Mobi's settings writes (each sent only to a Mobi) and builds a write only from
   values in its own ranges: a write it won't build is not sent. A short or empty reply to a write never counts
   as taken; it ends unconfirmed or refused.
@@ -232,6 +240,23 @@ experimental and demonstration use.
 
 ### Fixed
 
+- An alert that cleared and came back while the watch was out of reach is announced on the watch again: the watch is
+  first shown it gone. It used to stay silent, because the watch announces an alert once until it sees it leave.
+- The dashboard's Details card shows every row chosen in Settings › Display, in order, and nothing else. A row a
+  status pill also showed was left out, as was one with no value yet (it now reads "—"), and a Mobi's own rows
+  (delivery, Control-IQ, CGM, pump time) couldn't be removed; Basal rate, Control-IQ and Pump time are now rows
+  like any other. The watch's Details screen likewise: Alerts and App version can be moved or removed, and Basal
+  rate added. Either list can be emptied.
+- A profile segment that needs two "Save anyway" answers (no target or correction factor, and a basal of 0) asks both
+  and is saved; answering the first closed the dialog and saved nothing.
+- A Control-IQ stop for a Focus that ended, sent just as its overdue notice was due and never confirmed because the
+  pump went out of reach, is told after another 15 minutes. It was never told.
+- A cancel held back with the pump connected says it wasn't confirmed, never that the pump isn't connected.
+- Running an Exercise or Sleep Shortcut no longer crashes a build made with Xcode 26.6.
+- The release configuration compiles again.
+- A Mobi's "Bolus outcome unknown" banner on the dashboard says to review it in faBolus, not to check the pump.
+- A Dexcom Share reading whose time doesn't read is refused rather than crashing the app.
+- A 0.1 U cannula fill reached by stepping down is sent rather than refused.
 - On a pump with no screen whose history the phone hadn't read yet, a bolus all now cancelled during an extended
   bolus's later part stayed "delivering" until the later part ended, up to hours: it blocked the next bolus and
   its Live Activity card couldn't be closed. The search that settles it now reads the pump's history at once,

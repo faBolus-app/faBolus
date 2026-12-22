@@ -97,4 +97,19 @@ import Testing
         await rig.receive(fixture: "poll-user-acted")
         await rig.wait { await rig.services.userInteractions == 1 }
     }
+
+    /// A new alert goes to the link at once, with when the phone raised it, for the diagnostics export.
+    @Test func aNewAlertsAgeReachesTheLink() async {
+        let rig = HostRig()
+        await rig.start()
+        let id = "pumpalert-2-3"
+        await rig.host.alertsChanged(
+            [Self.repeating(id, pump: Self.occlusion)], raisedAt: [id: HostRig.now.addingTimeInterval(-2)])
+        await rig.settle()
+        let timing = rig.link.state.telemetry.alertTimings.last
+        #expect(timing?.raisedAt == rig.link.now - 2)
+        #expect(timing?.handedAt == rig.link.now)
+        #expect(timing?.deliveredAt != nil)
+        #expect(rig.transport.statuses.last?.alerts.map(\.id) == [id])
+    }
 }
