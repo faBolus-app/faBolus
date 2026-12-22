@@ -77,7 +77,7 @@ extension AppModel {
 
     /// A function, not a closure as `sleep`'s default argument: built with Xcode 26.6 (Swift 6.3.3), a run that waited
     /// with that default aborted the app ("freed pointer was not the last allocation").
-    private static func controlIQShortcutPause(_ duration: Duration) async throws {
+    static func controlIQShortcutPause(_ duration: Duration) async throws {
         try await Task.sleep(for: duration)
     }
 

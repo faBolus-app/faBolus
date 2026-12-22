@@ -110,9 +110,14 @@ extension AppModel {
     /// Sets the kinds of sound `ask` names for a Shortcuts action, once or not at all, and leaves the rest. Nothing is
     /// kept to send later, and a run cancelled or a minute old by the time its write would go sends nothing. Each
     /// run on a pump that offers it is a logbook entry, a failed one a notice too: an automation runs unseen.
-    /// `sleep` waits between looks at the pump; tests pass one that moves their clock.
-    public func runPumpSoundsShortcut(
-        _ ask: PumpSoundsAsk, sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    public func runPumpSoundsShortcut(_ ask: PumpSoundsAsk) async -> PumpSoundsShortcutResult {
+        await runPumpSoundsShortcut(ask, sleep: Self.controlIQShortcutPause)
+    }
+
+    /// `runPumpSoundsShortcut(_:)`, with `sleep` waiting between looks at the pump; tests pass one that moves their
+    /// clock.
+    func runPumpSoundsShortcut(
+        _ ask: PumpSoundsAsk, sleep: (Duration) async throws -> Void
     ) async -> PumpSoundsShortcutResult {
         guard !ask.isEmpty else {
             return PumpSoundsShortcutResult(succeeded: false, message: PumpSoundsAutomationCopy.nothingAsked)
