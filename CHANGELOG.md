@@ -10,6 +10,12 @@ experimental and demonstration use.
 
 ### Added
 
+- The watch's clock screen shows what you choose around the time and glucose, in up to eight places, or nothing:
+  reservoir, pump battery (with charging), active insulin, basal, Control-IQ, the last bolus, sensor time, alerts and
+  the link from the phone, and the watch's own battery, heart rate, steps, date and more, each as an icon, a value or
+  both, with a circle that fills with what's left. Settings › Watch › Screens and chart › Clock screen, with a preview.
+  The date alone, as before, until you choose. An old value shows as "--" and never as a level. The config carries it
+  as `clock`, which an earlier watch app ignores, and the status a cartridge's size and low, and when the sensor ends.
 - A Mobi's pump information screen, with each processor's software (ARM, BLE, MSP) as read on the current
   connection, the licences, a link to Tandem's Mobi user guide, the pump's CGM alert levels on the glucose chart (off
   by default) and the full-screen alarm, whose Acknowledge also asks the pump, once, to clear an alarm it still

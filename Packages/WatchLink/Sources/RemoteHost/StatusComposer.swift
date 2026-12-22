@@ -175,11 +175,15 @@ public enum StatusComposer {
             at(o).flatMap { t in milliunits(o.value).map { Timed($0, at: t) } }
         }
         // The session's times only while the pump says a session runs, as the phone's Details card shows them.
-        // Its end is a read of its own: the two go with the older one's time, so neither looks newer than it is.
+        // Its end is a read of its own, left out once it isn't current, so an old one never ages the times. The two go
+        // with the older one's time, so neither looks newer than it is.
         var cgmSession: Timed<CGMSessionTimes>?
         if pump.cgmSessionActive?.value == true {
             let times = pump.cgmSessionTimes.flatMap { o in at(o).map { (o.value, $0) } }
-            let end = pump.cgmSessionEnd.flatMap(epoch).flatMap { end in at(pump.cgmSession).map { (end, $0) } }
+            let current = pump.cgmSession?.valueIfFresh(within: inputs.freshness.settingsStatusStaleAfter, now: now)
+            let end =
+                current == nil
+                ? nil : pump.cgmSessionEnd.flatMap(epoch).flatMap { end in at(pump.cgmSession).map { (end, $0) } }
             if let read = [times?.1, end?.1].compactMap({ $0 }).min() {
                 cgmSession = Timed(
                     CGMSessionTimes(

@@ -231,6 +231,10 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
             p.cgmSessionTimes = observed(PumpCGMSessionTimes(sensorStarted: started, lastCalibration: nil), age: 40)
             #expect(compose(p).cgmSession?.value.startedAt == GoldenFixtures.now - 86400)
             #expect(compose(p).cgmSession?.at == GoldenFixtures.now - 100)
+            // An end read too long ago is left out, and doesn't age the times.
+            p.cgmSession = p.cgmSession.map { observed($0.value, age: 3600) }
+            #expect(compose(p).cgmSession?.value.endsAt == nil)
+            #expect(compose(p).cgmSession?.at == GoldenFixtures.now - 40)
         }
     }
 

@@ -2,6 +2,7 @@ import Alerts
 import Foundation
 import GlucoseSources
 import RemoteHost
+import RemoteProtocol
 import Testing
 import StatusContent
 import faBolusCore
@@ -234,6 +235,55 @@ import faBolusCore
         let r = AppSettings(defaults: defaults)
         #expect(r.detailsOrder.isEmpty && r.watchDetailsOrder.isEmpty)
         #expect(r.watchPreferences.detailsOrder.isEmpty)
+    }
+
+    /// The clock screen's places survive a relaunch, an emptied screen stays empty, and what another version saved
+    /// for one field doesn't reset the others.
+    @Test func theWatchsClockScreenSurvivesARelaunch() throws {
+        let suite = "settings-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let s = AppSettings(defaults: defaults)
+        #expect(s.watchClock == WatchClockPreferences())
+        #expect(s.watchClock.item(at: .top) == .date && s.watchClock.shownCount == 1)
+        s.watchClock.show(.reservoir, at: .left)
+        s.watchClock.setStyle(.icon, at: .left)
+        s.watchClock.show(.battery, at: .left)
+        s.watchClock.show(nil, at: .top)
+        s.watchClock.reservoirFullUnits = 250
+        var r = AppSettings(defaults: defaults)
+        #expect(r.watchClock.places == ["left": .init(item: "battery", style: "icon")])
+        #expect(r.watchClock.reservoirFullUnits == 250)
+        #expect(r.watchPreferences.clock == r.watchClock)
+        r.watchClock.show(nil, at: .left)
+        r = AppSettings(defaults: defaults)
+        #expect(r.watchClock.places.isEmpty)
+        defaults.set(Data(#"{"places":7,"plainColors":true}"#.utf8), forKey: AppSettings.Key.watchClock.rawValue)
+        r = AppSettings(defaults: defaults)
+        #expect(r.watchClock.plainColors && r.watchClock.places == WatchClockPreferences().places)
+    }
+
+    /// An icon is offered without its circle only where its picture says something, and a value that takes no such
+    /// style falls back to icon and value.
+    @Test func anIconStandsAloneOnlyWhereItSaysSomething() {
+        #expect(ClockPlaceToken.left.styles(for: .battery).contains(.bareIcon))
+        #expect(!ClockPlaceToken.left.styles(for: .steps).contains(.bareIcon))
+        #expect(!ClockPlaceToken.left.styles(for: .iob).contains(.icon))
+        #expect(!ClockPlaceToken.bottom.styles(for: .battery).contains(.bareIcon))
+        var clock = WatchClockPreferences()
+        clock.show(.battery, at: .left)
+        clock.setStyle(.bareIcon, at: .left)
+        clock.show(.reservoir, at: .left)
+        #expect(clock.style(at: .left) == .bareIcon)
+        clock.show(.steps, at: .left)
+        #expect(clock.style(at: .left) == .both)
+    }
+
+    /// Every value the watch can show is offered, once.
+    @Test func everyClockItemIsOfferedOnce() {
+        let offered = WatchClockChoices.groups.flatMap(\.items)
+        #expect(offered.count == Set(offered).count)
+        #expect(Set(offered) == Set(ClockItemToken.allCases))
     }
 
     /// The defaults a new install starts with: remotes can't bolus, no remote limit, complication names
