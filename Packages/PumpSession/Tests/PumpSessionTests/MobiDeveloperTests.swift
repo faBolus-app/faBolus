@@ -228,7 +228,7 @@ private let mobiWithWrites: PumpSupport = {
     }
 
     /// A delay holds only the chosen request; Tandem's other choice holds it a second past its own deadline.
-    @Test func aDelayAppliesToItsRequestOnly() {
+    @Test func aDelayAppliesToItsRequestOnly() throws {
         // By the name the session lists it under: TandemKit's `PumpStatusRequest` is an alias of another type.
         let name = String(describing: type(of: PumpStatusRequest()))
         let delay = RequestDelay(request: name, seconds: 5)
@@ -243,7 +243,8 @@ private let mobiWithWrites: PumpSupport = {
         let cancel = String(describing: CancelBolusRequest.self)
         #expect(!PumpSession.delayableRequests.contains(cancel))
         let savedOnACancel = RequestDelay(request: cancel, seconds: nil)
-        #expect(savedOnACancel.wait(before: CancelBolusRequest(bolusId: 1), deadline: 60) == nil)
+        let cancelRequest = try #require(CancelBolusRequest(bolusId: 1))
+        #expect(savedOnACancel.wait(before: cancelRequest, deadline: 60) == nil)
     }
 
     /// The delay counts against the request's own deadline: one past it ends the request as timed out with

@@ -28,7 +28,7 @@ experimental and demonstration use.
 - A Mobi's delivery limits (maximum bolus and basal limit) from the phone (built against the simulated Mobi).
 - A Mobi's CGM alerts (high, low, rise, fall and no sensor readings) from the phone (built against the simulated
   Mobi).
-- A write TandemKit 0.22.0 won't build from its values (a temp rate, a cannula fill, a sleep schedule, an alert or a
+- A write TandemKit won't build from its values (a temp rate, a cannula fill, a sleep schedule, an alert or a
   reminder) sends nothing, and every value faBolus offers is tested to build.
 - A Mobi's low insulin alert, Auto-Off and reminders (glucose after a bolus, missed meal boluses, site change) from
   the phone, as Tandem's Mobi app sets them (built against the simulated Mobi).
@@ -202,6 +202,9 @@ experimental and demonstration use.
   asks iOS for time to finish sending the alert, instead of waiting for whatever wakes it next.
 - The diagnostics export times each alert's way to the watch: raised, given to the link (and what it waited on), sent
   and delivered, with no title or value.
+- TandemKit 0.23.0: canceling a bolus, and on a Mobi suspending insulin, is always sent. Before, two refusals of one
+  could leave later ones unsent for the rest of the connection. A G6 or G7 sensor start is also not sent when its
+  code doesn't fit the message.
 - TandemKit 0.22.0, which adds a Mobi's settings writes (each sent only to a Mobi) and builds a write only from
   values in its own ranges: a write it won't build is not sent. A short or empty reply to a write never counts
   as taken; it ends unconfirmed or refused.
