@@ -2,16 +2,21 @@
 import TandemBLE
 import UIKit
 
-/// Background time for the pump link (`beginBackgroundTask`): a reconnect cooldown that starts in the
-/// background is waited out instead of the app being suspended with no pending connect. iOS gives about
-/// 30 s, the longest cooldown; if it ends sooner the link connects at once.
+/// Background time for a link (`beginBackgroundTask`); iOS gives about 30 s. For the pump's, a reconnect
+/// cooldown that starts in the background is waited out instead of the app being suspended with no pending
+/// connect: 30 s is the longest cooldown, and if the time ends sooner the link connects at once. For the
+/// watch's, see `WatchAlertBackgroundTime`.
 @MainActor
 final class PumpBackgroundTime: LinkBackgroundTime {
+    private let name: String
+
+    init(name: String = "pump reconnect cooldown") { self.name = name }
+
     func begin(ending: @escaping @MainActor () -> Void) -> (any LinkClockToken)? {
         let hold = Hold()
         // Held strongly: the link lets go of its token inside `ending`, and an expired task that isn't
         // ended gets the app terminated.
-        hold.id = UIApplication.shared.beginBackgroundTask(withName: "pump reconnect cooldown") {
+        hold.id = UIApplication.shared.beginBackgroundTask(withName: name) {
             ending()
             hold.cancel()
         }
