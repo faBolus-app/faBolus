@@ -958,6 +958,31 @@
           "maxItems": 32,
           "uniqueItems": true
         },
+        "detailRows": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "iob",
+              "reservoir",
+              "battery",
+              "cgm",
+              "lastBolus",
+              "carbRatio",
+              "isf",
+              "target",
+              "maxBolus",
+              "maxBasal",
+              "autoCorrection",
+              "sensorStarted",
+              "lastCalibration",
+              "alerts",
+              "version"
+            ]
+          },
+          "maxItems": 32,
+          "uniqueItems": true
+        },
         "chartHours": {
           "type": "array",
           "items": {

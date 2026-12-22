@@ -260,7 +260,20 @@ import faBolusCore
 
     /// The watch's contract names its rows: the phone's new ones aren't offered for the watch.
     @Test func theWatchIsOfferedOnlyTheRowsItCanDraw() {
-        #expect(DetailsField.watchIDs == DetailsField.allIDs.filter { DetailToken(rawValue: $0) != nil })
+        let all = DetailsField.allCases.map(\.rawValue)
+        #expect(DetailsField.watchIDs == all.filter { DetailToken(rawValue: $0) != nil })
+        #expect(DetailsField.watchIDs.contains("alerts") && DetailsField.watchIDs.contains("version"))
+        #expect(!DetailsField.allIDs.contains("alerts") && !DetailsField.allIDs.contains("version"))
+    }
+
+    /// The card shows every row chosen, in order: one a pill also shows, and one with nothing known yet, which says so.
+    @Test func everyChosenDetailShows() {
+        let d = display { $0.reservoirUnits = at(120, age: 60) }
+        let rows = d.details(["autoCorrection", "reservoir", "pumpTime", "maxBasal", "nonsense", "alerts"])
+        #expect(rows.map(\.field) == [.autoCorrection, .reservoir, .pumpTime, .basal])
+        #expect(rows.map(\.value) == [PumpDisplay.unknown, "120 U", PumpDisplay.unknown, PumpDisplay.unknown])
+        #expect(d.details(DetailsField.allIDs).count == DetailsField.allIDs.count)
+        #expect(d.details([]).isEmpty)
     }
 
     @Test func eachValueAgesOnItsOwnWindow() {

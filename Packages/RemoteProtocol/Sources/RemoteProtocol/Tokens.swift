@@ -115,6 +115,11 @@ public enum DetailToken: String, Sendable, Hashable, CaseIterable {
     case autoCorrection
     /// When the CGM sensor started and was last calibrated; each row is left out while its time is unknown.
     case sensorStarted, lastCalibration
+    /// The count of open alerts, and the remote app's version. A remote from before `detailRows` always shows them,
+    /// last, and refuses a config whose `details` names them.
+    case alerts, version
+
+    static let alwaysShownBefore: [DetailToken] = [.alerts, .version]
 }
 
 /// What the watch can put in its three assignable complications.

@@ -78,8 +78,8 @@ often (every 2, 5, 10 or 30 minutes, 5 by default, or not at all) and what sound
   minutes apart. The readout says each reading's own value.
 - **Statistics card:** time in range, average, GMI and variability over the last day. Off by default.
 - **Details rows** and **Dashboard pills:** choose which appear and in what order. Drag to reorder, swipe
-  to hide, tap a hidden one to add it back. The **Last auto-correction** row appears once the pump's
-  history has one.
+  to hide, tap a hidden one to add it back. The Details card shows exactly the rows you choose; one your
+  pump hasn't reported shows "—".
 
 Glucose is shown in mg/dL.
 

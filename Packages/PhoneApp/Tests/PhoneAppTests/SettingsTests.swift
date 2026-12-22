@@ -222,6 +222,20 @@ import faBolusCore
         #expect(AppSettings(defaults: defaults).liveActivityLayout.fields == [.glucose, .iob, .lastBolus])
     }
 
+    /// A Details list with every row hidden stays empty; it doesn't come back full at the next launch.
+    @Test func anEmptiedDetailsListStaysEmpty() throws {
+        let suite = "settings-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let s = AppSettings(defaults: defaults)
+        #expect(s.watchDetailsOrder.suffix(2) == ["alerts", "version"], "what the watch always showed")
+        s.detailsOrder = []
+        s.watchDetailsOrder = []
+        let r = AppSettings(defaults: defaults)
+        #expect(r.detailsOrder.isEmpty && r.watchDetailsOrder.isEmpty)
+        #expect(r.watchPreferences.detailsOrder.isEmpty)
+    }
+
     /// The defaults a new install starts with: remotes can't bolus, no remote limit, complication names
     /// off, no auto-correction row, no Live Activity and no bolus from it.
     @Test func aNewInstallStartsWithTheSafeDefaults() throws {

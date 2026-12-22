@@ -576,6 +576,8 @@ import faBolusCore
             pump.cgmSessionSecondsLeft = 400_000
             pump.alertBitmap = 0
         }
+        // Every Details row, the cartridge's gauge among them.
+        model.settings.detailsOrder = DetailsField.allIDs
         check("mobi", DashboardView(model: model), height: 1950)
         check(
             "mobi-settings", NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now)) },

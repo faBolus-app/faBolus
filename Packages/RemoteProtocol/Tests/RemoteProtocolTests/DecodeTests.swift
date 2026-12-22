@@ -256,6 +256,38 @@ import Testing
         #expect(refused(message("config", p)))
     }
 
+    /// The whole Details list goes in `detailRows`, beside a `details` every remote reads: an earlier watch app
+    /// refuses a config whose `details` names a row it doesn't know, and with it the bolus settings.
+    @Test func theDetailRowsNeverReachAnEarlierRemotesList() {
+        guard case .message(.config(let usual)) = RemoteMessage.receive(message("config", payload(of: "config"))),
+            case .message(.config(let own)) = RemoteMessage.receive(
+                message("config", payload(of: "config-detail-rows")))
+        else {
+            Issue.record("a golden config didn't read")
+            return
+        }
+        #expect(payload(of: "config")["detailRows"] == nil)
+        #expect(usual.detailsOrder.suffix(2) == [.alerts, .version])
+        #expect(own.detailsOrder == [.iob, .alerts, .maxBasal])
+        #expect(payload(of: "config-detail-rows")["details"] == .array([.string("iob"), .string("maxBasal")]))
+        var p = payload(of: "config")
+        p["details"] = .array([.string("iob"), .string("version")])
+        #expect(refused(message("config", p)))
+        // The two lists must agree.
+        p = payload(of: "config-detail-rows")
+        p["details"] = .array([.string("iob")])
+        #expect(refused(message("config", p)))
+        var none = GoldenFixtures.config
+        none.detailsOrder = []
+        guard case .object(let wire) = none.wire,
+            case .message(.config(let read)) = RemoteMessage.receive(message("config", wire))
+        else {
+            Issue.record("a config with no rows didn't read")
+            return
+        }
+        #expect(read == none)
+    }
+
     /// Auto-accept corrections is written only when on, so a config without it (every config before the
     /// field) reads as off, and the watch asks.
     @Test func autoAcceptCorrectionIsOffUnlessTheConfigSaysSo() {

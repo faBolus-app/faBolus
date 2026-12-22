@@ -232,6 +232,11 @@ experimental and demonstration use.
 
 ### Fixed
 
+- The dashboard's Details card shows every row chosen in Settings › Display, in order, and nothing else. A row a
+  status pill also showed was left out, as was one with no value yet (it now reads "—"), and a Mobi's own rows
+  (delivery, Control-IQ, CGM, pump time) couldn't be removed; Basal rate, Control-IQ and Pump time are now rows
+  like any other. The watch's Details screen likewise: Alerts and App version can be moved or removed, and Basal
+  rate added. Either list can be emptied.
 - A cancel held back with the pump connected says it wasn't confirmed, never that the pump isn't connected.
 - Running an Exercise or Sleep Shortcut no longer crashes a build made with Xcode 26.6.
 - The release configuration compiles again.

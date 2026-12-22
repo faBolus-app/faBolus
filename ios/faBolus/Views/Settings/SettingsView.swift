@@ -241,8 +241,8 @@ struct DisplaySettingsView: View {
                         title: "Details", allIDs: DetailsField.allIDs,
                         label: { DetailsField(rawValue: $0)?.label ?? $0 }, order: $settings.detailsOrder,
                         footer:
-                            "Rows on the dashboard's Details card, below the chart. A row a shown pill already says is left out. "
-                            + "“Last auto-correction” shows once the pump's history has one."
+                            "Rows on the dashboard's Details card, below the chart. One your pump hasn't reported shows “—”.",
+                        mayBeEmpty: true
                     )
                 } label: {
                     LabeledContent("Details rows", value: "\(settings.detailsOrder.count) shown")
@@ -280,8 +280,10 @@ struct CustomizeListView: View {
     let label: (String) -> String
     @Binding var order: [String]
     let footer: String
+    /// Every row can be hidden, for a list that needn't show anything.
+    var mayBeEmpty = false
 
-    /// A delete that would leave no item is refused: every customizable list keeps at least one.
+    /// A delete that would leave no item is refused, except where the list may be empty.
     static func canDelete(currentCount: Int, removingCount: Int) -> Bool { currentCount > removingCount }
 
     /// Each id once, in order: a list saved with a repeat shows and keeps it once.
@@ -310,7 +312,8 @@ struct CustomizeListView: View {
                         order = next
                     }
                     .onDelete { offsets in
-                        guard Self.canDelete(currentCount: shown.count, removingCount: offsets.count) else { return }
+                        guard mayBeEmpty || Self.canDelete(currentCount: shown.count, removingCount: offsets.count)
+                        else { return }
                         var next = shown
                         next.remove(atOffsets: offsets)
                         order = next

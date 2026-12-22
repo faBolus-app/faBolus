@@ -12,7 +12,7 @@ public struct WatchPreferences: Sendable, Hashable {
     public var screenOrder = ["glance", "alerts", "history", "details"]
     public var defaultScreen = "glance"
     public var detailsOrder = [
-        "iob", "reservoir", "battery", "cgm", "lastBolus", "carbRatio", "isf", "target", "maxBolus"
+        "iob", "reservoir", "battery", "cgm", "lastBolus", "carbRatio", "isf", "target", "maxBolus", "alerts", "version"
     ]
     public var watchChartRanges = [3, 6, 12, 24]
     public var complicationSlots = ["iob", "reservoir", "battery"]
