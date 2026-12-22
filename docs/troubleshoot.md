@@ -108,6 +108,23 @@ Common problems, by where you hit them. If yours isn't here, see the [FAQ](faq.m
     it as in [Garmin watch (build)](build/garmin-build.md). If you used a private beta, make sure the phone
     app was built after `beta-build.sh` set your ID.
 
+??? question "Alerts reach the watch late"
+    With the watch app open, an alert should follow the phone's by a few seconds. With it closed, the phone's
+    message wakes the watch app's background part, which posts a notification; if that wake doesn't happen, the
+    watch asks the phone itself every five minutes, the shortest Garmin allows.
+
+    To see where the time went, open **Settings → About & help → Export diagnostics** soon after a late alert and
+    look under **Watch link** for **Alerts for the watch**. Each line gives when the phone raised it, and how long
+    after that it was sent and delivered.
+
+    - **Delivered at once, seen late:** the wake didn't happen. Open the watch app once, which sets the wake up
+      again.
+    - **Not delivered, with "stalls" counting up:** Garmin's iPhone software can stop answering after Bluetooth
+      drops during a send, until the app starts again. Close faBolus from the app switcher and open it again.
+
+    Garmin Connect can also show the phone's own notifications on the watch, by a separate route: turn on Smart
+    Notifications there and allow faBolus. You may then feel an alert twice.
+
 ??? question "The watch offers no bolus"
     Turn on **Allow bolusing from the watch** in **Settings → Watch** on the phone, and check that
     **Read-only** is off there. The watch's bolus screen says what's stopping it.

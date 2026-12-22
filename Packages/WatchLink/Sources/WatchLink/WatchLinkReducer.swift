@@ -9,6 +9,10 @@ import RemoteProtocol
 /// dropped; whatever the watch still needs it asks for again, because its poll names its config revision and
 /// the bolus request it's waiting on. So nothing is retried forever and nothing waits behind a message that
 /// can't be delivered.
+///
+/// A new alert travels in the status, ahead of routine traffic: before the config, past a backoff once, and past
+/// a stalled send's hold while no send with it may still be with the SDK and few sends may be. A bolus outcome or
+/// another result waiting then goes first, and none waits longer because the alert went.
 public enum WatchLinkReducer {
     public static func reduce(
         _ state: inout WatchLinkState, _ input: WatchLinkInput, now: LinkSeconds, jitter: Double = 0,
@@ -47,17 +51,23 @@ public enum WatchLinkReducer {
         }
         if let until = state.backoffUntil { deadlines.append(until) }
         if let until = state.stalledHoldUntil { deadlines.append(until) }
+        if let until = state.alertHoldUntil { deadlines.append(until) }
         if let at = probeTime(state, configuration: configuration) { deadlines.append(at) }
         return deadlines.min()
     }
 
     /// The items waiting, in the order they'll be sent: results first (a bolus outcome mustn't wait behind a
-    /// status), then replies to other versions, then config before the status that names its revision.
-    static func order(_ state: WatchLinkState) -> [OutboxItem] {
+    /// status), then replies to other versions, then config before the status that names its revision, unless the
+    /// status brings a new alert: the watch asks for a config it lacks, but can't ask for an alert.
+    static func order(_ state: WatchLinkState, configuration: WatchLinkConfiguration) -> [OutboxItem] {
         var items = state.resultOrder
         items += state.legacyOrder.map { .legacyReply($0) }
         items.append(.incompatible)
-        if !state.peerIsLegacy { items += [.config, .status, .history] }
+        if !state.peerIsLegacy {
+            items +=
+                state.alertsOnTheirWay(configuration).isEmpty
+                ? [.config, .status, .history] : [.status, .config, .history]
+        }
         return items.filter { state.due[$0] != nil }
     }
 
@@ -87,6 +97,7 @@ public enum WatchLinkReducer {
         case .appActive(let a): return a ? "app active" : "app inactive"
         case .setConfig: return "config set"
         case .setStatus: return "status set"
+        case .alertsRaised: return "alerts raised"
         case .setHistory: return "history set"
         case .sendResult: return "result queued"
         case .tick: return "tick"
@@ -124,6 +135,7 @@ private struct Step {
         }
         if let until = state.backoffUntil, now >= until { state.backoffUntil = nil }
         if let until = state.stalledHoldUntil, now >= until { state.stalledHoldUntil = nil }
+        if let until = state.alertHoldUntil, now >= until { state.alertHoldUntil = nil }
         if state.probeOutstanding, let at = state.nextProbeAt, now >= at {
             // The transport never answered the probe. Count it; the next one is due now.
             state.probeOutstanding = false
@@ -184,6 +196,12 @@ private struct Step {
         case .setStatus(let status):
             state.status = status
             setDue(.status, &state)
+            followAlerts(&state)
+        case .alertsRaised(let ages):
+            // The first time told stands.
+            state.alertsRaisedAt = ages.reduce(into: [:]) {
+                $0[$1.key] = state.alertsRaisedAt[$1.key] ?? now - $1.value
+            }
         case .setHistory(let history):
             state.history = history
             setDue(.history, &state)
@@ -208,12 +226,26 @@ private struct Step {
             state.telemetry.delivered += 1
             state.telemetry.lastDeliveredAt = now
             state.backoffLevel = 0
+            // Handed over after any stalled one and answered: the transport is past those, so nothing waits on.
+            endWaits(&state)
             if state.due[f.item]?.version == f.version { remove(f.item, &state) }
+            if f.item == .status { statusDelivered(f.alerts, send: send, &state) }
         case .transientFailure(let why):
             state.telemetry.transientFailures += 1
             state.telemetry.lastFailure = why
             countAttempt(f, &state)
+            let waited = state.backoffUntil
             backOff(&state)
+            if f.pastWait, let next = state.backoffUntil {
+                // What an alert went past still ends when it would have, so a result waits no longer for it: only
+                // the alert's own next try is spaced.
+                if let waited, waited > now {
+                    state.backoffUntil = min(waited, next)
+                } else {
+                    state.backoffUntil = nil
+                    state.alertHoldUntil = next
+                }
+            }
         case .appNotFound:
             state.telemetry.appNotFound += 1
             state.telemetry.lastFailure = "app not found"
@@ -308,18 +340,19 @@ private struct Step {
     private mutating func lateCompletion(send: Int, _ result: WatchSendResult, _ state: inout WatchLinkState) {
         guard let i = state.stalled.firstIndex(where: { $0.send == send }) else { return }
         let s = state.stalled.remove(at: i)
-        // Only a hold still running moves to the newest stalled send left. One already ended, by a new
-        // connection or by running out, stays ended: a send stalled on the last connection mustn't hold up
+        // Only a hold still running moves to the newest stalled send left of its kind. One already ended, by a
+        // new connection or by running out, stays ended: a send stalled on the last connection mustn't hold up
         // this one's.
-        if state.stalledHoldUntil != nil, let until = state.stalled.last?.holdUntil, until > now {
-            state.stalledHoldUntil = until
-        } else {
-            state.stalledHoldUntil = nil
+        func left(pastWait: Bool) -> LinkSeconds? {
+            state.stalled.last { $0.pastWait == pastWait }.map(\.holdUntil).flatMap { $0 > now ? $0 : nil }
         }
+        if state.stalledHoldUntil != nil { state.stalledHoldUntil = left(pastWait: false) }
+        if state.alertHoldUntil != nil { state.alertHoldUntil = left(pastWait: true) }
         guard result == .delivered else { return }
         state.telemetry.lateDeliveries += 1
         state.telemetry.lastDeliveredAt = now
         if state.due[s.item]?.version == s.version, state.inFlight?.item != s.item { remove(s.item, &state) }
+        if s.item == .status { statusDelivered(s.alerts, send: send, &state) }
     }
 
     // MARK: Readiness
@@ -335,15 +368,21 @@ private struct Step {
     /// The watch just became able to take messages: it gets the config in full and a status.
     mutating func becameReady(_ state: inout WatchLinkState) {
         reason = "ready"
-        state.backoffUntil = nil
         state.backoffLevel = 0
         // A new connection or registration: a send stalled on the last one doesn't hold this one up, now or
         // when a later send's late answer moves the hold to the newest stalled one. It's still kept, so a late
         // answer that it got there settles it.
-        state.stalledHoldUntil = nil
-        for i in state.stalled.indices { state.stalled[i].holdUntil = min(state.stalled[i].holdUntil, now) }
+        endWaits(&state)
         if state.config != nil { setDue(.config, &state) }
         if state.status != nil { setDue(.status, &state) }
+    }
+
+    /// Nothing waits for a backoff or a stalled send any more. The stalled ones are kept for a late answer.
+    private mutating func endWaits(_ state: inout WatchLinkState) {
+        state.backoffUntil = nil
+        state.stalledHoldUntil = nil
+        state.alertHoldUntil = nil
+        for i in state.stalled.indices { state.stalled[i].holdUntil = min(state.stalled[i].holdUntil, now) }
     }
 
     private mutating func probeSoon(_ state: inout WatchLinkState) {
@@ -376,21 +415,120 @@ private struct Step {
     // MARK: Sending
 
     mutating func pump(_ state: inout WatchLinkState) {
-        guard state.isReady, state.inFlight == nil, state.backoffUntil == nil, state.stalledHoldUntil == nil else {
-            return
-        }
-        for item in WatchLinkReducer.order(state) {
-            guard let pending = state.due[item] else { continue }
+        guard state.isReady, state.inFlight == nil else { return }
+        let waiting = state.backoffUntil != nil || state.stalledHoldUntil != nil
+        let held = state.stalledHoldUntil != nil || state.alertHoldUntil != nil
+        let alertGoes = (waiting || held) && newAlertMayGo(state, held: held)
+        for item in WatchLinkReducer.order(state, configuration: configuration) {
+            guard var pending = state.due[item] else { continue }
+            if item.isResult {
+                // One waiting goes ahead of the alert that ends the wait, once, so it's never behind it.
+                guard !waiting || (alertGoes && !pending.wentPastWait) else { continue }
+                if waiting {
+                    pending.wentPastWait = true
+                    state.due[item] = pending
+                }
+            } else {
+                guard !(waiting || held) || (alertGoes && item == .status) else { continue }
+            }
             guard let wire = wire(for: item, pending, state) else {
                 remove(item, &state)
                 continue
             }
             state.inFlight = .init(
                 send: state.nextSend, item: item, version: pending.version, startedAt: now, lastProgressAt: now)
+            if item == .status { alertsSent(pastWait: waiting || held, &state) }
             state.nextSend += 1
             state.telemetry.transmits += 1
             effects.append(.transmit(send: state.nextSend - 1, wire))
             return
+        }
+    }
+
+    /// Whether a status with a new alert may go although the link is waiting. Past a backoff or an alert's hold only
+    /// while the alert hasn't been handed over yet (after that its own failures space its tries), and past a hold
+    /// only while no send with it, and few sends at all, may still be with the transport: one that's there needs no
+    /// second.
+    private func newAlertMayGo(_ state: WatchLinkState, held: Bool) -> Bool {
+        var alerts = state.alertsOnTheirWay(configuration)
+        if state.backoffUntil != nil || state.alertHoldUntil != nil {
+            alerts = alerts.filter { state.alertTries[$0, default: 0] == 0 }
+        }
+        if held {
+            let withTransport = state.stalled.filter { $0.holdUntil > now }
+            guard withTransport.count < configuration.maxSendsWithTransport else { return false }
+            for send in withTransport { alerts.subtract(send.alerts.all) }
+        }
+        return !alerts.isEmpty
+    }
+
+    // MARK: Alerts on their way
+
+    /// A new status: alerts it no longer lists are forgotten, so one that comes back is new again.
+    private mutating func followAlerts(_ state: inout WatchLinkState) {
+        guard let status = state.status else { return }
+        let listed = WatchLinkState.toAnnounce(status)
+        // Handed over is enough: the watch may have it though no completion said so.
+        let mayHold = state.deliveredAlerts.union(state.alertTries.keys)
+        for id in mayHold.subtracting(status.alerts.map(\.id)) { state.leftAtSend[id] = state.nextSend }
+        state.inFlight?.alerts.keep(listed)
+        for i in state.stalled.indices { state.stalled[i].alerts.keep(listed) }
+        state.deliveredAlerts.formIntersection(listed)
+        state.alertTries = state.alertTries.filter { listed.contains($0.key) }
+        for i in state.telemetry.alertTimings.indices
+        where state.telemetry.alertTimings[i].isOpen && !listed.contains(state.telemetry.alertTimings[i].id) {
+            state.telemetry.alertTimings[i].clearedAt = now
+        }
+        let followed = Set(state.telemetry.alertTimings.filter(\.isOpen).map(\.id))
+        let new = listed.subtracting(state.deliveredAlerts).subtracting(followed)
+        for alert in status.alerts where new.contains(alert.id) && alert.intent == .alert {
+            state.telemetry.alertTimings.append(
+                AlertTiming(
+                    severity: alert.severity, raisedAt: state.alertsRaisedAt[alert.id], handedAt: now,
+                    waitedOn: waitingOn(state), id: alert.id))
+        }
+        let over = state.telemetry.alertTimings.count - configuration.alertTimingLimit
+        if over > 0 { state.telemetry.alertTimings.removeFirst(over) }
+    }
+
+    private func waitingOn(_ state: WatchLinkState) -> String? {
+        if !state.isReady { return "the watch (\(state.paired ? state.device.rawValue : "not paired"))" }
+        if let f = state.inFlight { return "a send in flight for \(Int(now - f.startedAt)) s" }
+        if state.stalledHoldUntil != nil || state.alertHoldUntil != nil { return "a stalled send" }
+        if state.backoffUntil != nil { return "a backoff" }
+        return nil
+    }
+
+    /// The status just put in flight carries these alerts.
+    private mutating func alertsSent(pastWait: Bool, _ state: inout WatchLinkState) {
+        let new = state.newAlerts
+        let omits = new.filter { state.leftAtSend[$0] != nil }
+        state.inFlight?.alerts = .init(brings: new.subtracting(omits), omits: omits)
+        state.inFlight?.pastWait = pastWait
+        // The first try starts its own run of backoffs: the failures before it weren't its.
+        if new.contains(where: { state.alertTries[$0, default: 0] == 0 }) { state.backoffLevel = 0 }
+        for id in new { state.alertTries[id, default: 0] += 1 }
+        for i in state.telemetry.alertTimings.indices
+        where state.telemetry.alertTimings[i].isOpen && new.contains(state.telemetry.alertTimings[i].id) {
+            state.telemetry.alertTimings[i].tries += 1
+            guard !omits.contains(state.telemetry.alertTimings[i].id) else { continue }
+            state.telemetry.alertTimings[i].sentAt = state.telemetry.alertTimings[i].sentAt ?? now
+        }
+    }
+
+    /// A status that went for these alerts got to the watch.
+    private mutating func statusDelivered(
+        _ alerts: WatchLinkState.NewAlerts, send: Int, _ state: inout WatchLinkState
+    ) {
+        let delivered = alerts.brings
+        state.deliveredAlerts.formUnion(delivered)
+        // It showed every alert that left before it went as gone; those that came back go now.
+        state.leftAtSend = state.leftAtSend.filter { send < $0.value }
+        if !alerts.omits.isEmpty { setDue(.status, &state) }
+        for id in delivered { state.alertTries[id] = nil }
+        for i in state.telemetry.alertTimings.indices
+        where state.telemetry.alertTimings[i].isOpen && delivered.contains(state.telemetry.alertTimings[i].id) {
+            state.telemetry.alertTimings[i].deliveredAt = now
         }
     }
 
@@ -405,6 +543,8 @@ private struct Step {
         case .status:
             return state.status.map {
                 var status = $0
+                // Left out once, for the watch to see them gone (`leftAtSend`).
+                status.alerts.removeAll { $0.intent == .alert && state.leftAtSend[$0.id] != nil }
                 if let epoch { status.sentAt = max(status.sentAt, epoch) }
                 return RemoteMessage.status(status).wire
             }
@@ -423,11 +563,18 @@ private struct Step {
         state.telemetry.stalls += 1
         state.telemetry.lastFailure = "no completion"
         let holdUntil = f.lastProgressAt + configuration.stalledSendHold
-        state.stalled.append(.init(send: f.send, item: f.item, version: f.version, holdUntil: holdUntil))
+        state.stalled.append(
+            .init(
+                send: f.send, item: f.item, version: f.version, holdUntil: holdUntil, alerts: f.alerts,
+                pastWait: f.pastWait))
         if state.stalled.count > configuration.maxStalledKept {
             state.stalled.removeFirst(state.stalled.count - configuration.maxStalledKept)
         }
-        state.stalledHoldUntil = holdUntil > now ? holdUntil : nil
+        if f.pastWait {
+            state.alertHoldUntil = holdUntil > now ? holdUntil : nil
+        } else {
+            state.stalledHoldUntil = holdUntil > now ? holdUntil : nil
+        }
         countAttempt(f, &state)
         state.stallStreak += 1
         reason = "send stalled"
@@ -443,7 +590,8 @@ private struct Step {
             state.shownReady = false
             probeSoon(&state)
         }
-        backOff(&state)
+        // One that went past a wait is spaced by its own hold: a backoff would hold results up too.
+        if !f.pastWait { backOff(&state) }
     }
 
     private mutating func backOff(_ state: inout WatchLinkState) {
@@ -456,7 +604,8 @@ private struct Step {
     private mutating func countAttempt(_ f: WatchLinkState.InFlight, _ state: inout WatchLinkState) {
         guard var pending = state.due[f.item], pending.version == f.version else { return }
         pending.attempts += 1
-        if pending.attempts >= configuration.maxAttempts {
+        let bringsAlert = f.item == .status && !state.alertsOnTheirWay(configuration).isEmpty
+        if pending.attempts >= (bringsAlert ? configuration.maxAlertAttempts : configuration.maxAttempts) {
             remove(f.item, &state)
             state.telemetry.dropped += 1
         } else {
@@ -537,6 +686,10 @@ private struct Step {
         state.stallStreak = 0
         state.stalled = []
         state.stalledHoldUntil = nil
+        state.alertHoldUntil = nil
+        state.deliveredAlerts = []
+        state.alertTries = [:]
+        state.leftAtSend = [:]
         state.probeOutstanding = false
         state.nextProbeAt = nil
         state.probeRequested = false

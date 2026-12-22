@@ -84,6 +84,11 @@ windows.
 - `bolus_oracle_fixtures.jsonl`, the rows both calculators are tested against;
 - `shared_constants.json`, the glucose bands and plausible range a remote keeps its own copy of.
 
+An alert has no message of its own: it travels in the status, which always lists every alert showing, so a
+later one makes up for any that was lost. `WatchLinkReducer` sends a status that brings the watch a new alert
+ahead of routine traffic, with bounds that keep a slow Connect IQ from being handed a pile of sends, and never
+at a bolus outcome's cost.
+
 A message is `{ "version": 2, "kind": …, "payload": … }`, with no floating-point numbers. The phone sends
 status, config (the watch's preferences, sent in full on connect and on change), history on request,
 and bolus outcomes; the remote sends polls, bolus requests, cancels and alert clears. Authentication

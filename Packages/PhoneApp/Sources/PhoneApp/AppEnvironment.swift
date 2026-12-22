@@ -33,6 +33,8 @@ public struct AppEnvironment {
     /// because the transport reads the user's settings.
     public var makeWatchTransport: () -> (any WatchTransport)?
     public var watchClock: (any WatchLinkClock)?
+    /// Background time to finish sending the watch a new alert; `nil` where there is none to ask for.
+    public var watchBackgroundTime: (any LinkBackgroundTime)?
     public var statusStore: StatusSnapshotStore
     /// Asks WidgetKit to re-read the snapshot.
     public var reloadWidgets: () -> Void
@@ -84,8 +86,10 @@ public struct AppEnvironment {
         let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
         #if canImport(UIKit)
         let backgroundTime: (any LinkBackgroundTime)? = PumpBackgroundTime()
+        let watchBackgroundTime: (any LinkBackgroundTime)? = PumpBackgroundTime(name: "watch alert")
         #else
         let backgroundTime: (any LinkBackgroundTime)? = nil
+        let watchBackgroundTime: (any LinkBackgroundTime)? = nil
         #endif
         return AppEnvironment(
             appGroupID: group, dataDirectory: directory, settingsDefaults: .standard,
@@ -98,7 +102,10 @@ public struct AppEnvironment {
             pairingSecrets: PairingSecrets(), notifications: Self.deviceNotifications(),
             glucoseSources: GlucoseSourceRegistry(), watchTransport: nil, statusStore: StatusSnapshotStore(),
             reloadWidgets: reloadWidgets, liveActivity: liveActivity
-        ).with { $0.makeWatchTransport = makeWatchTransport }
+        ).with {
+            $0.makeWatchTransport = makeWatchTransport
+            $0.watchBackgroundTime = watchBackgroundTime
+        }
     }
 
     /// The notification center with the alarms that sound past it on a phone (an iOS alarm, the app's own
