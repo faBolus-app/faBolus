@@ -193,9 +193,9 @@ final class Zone: @unchecked Sendable {
         await rig.run(for: 1)
         for _ in 0..<30 where rig.pump.arrivals(of: ChangeTimeDateRequest.self).isEmpty { await rig.run(for: 1) }
         #expect(rig.pump.arrivals(of: ChangeTimeDateRequest.self).count == 1)
+        let request = try #require(DismissNotificationRequest(kind: .alert, notificationId: 7))
         let dismiss = Task {
-            await session.exchange(
-                DismissNotificationRequest(kind: .alert, notificationId: 7), allowing: .benign, priority: .user)
+            await session.exchange(request, allowing: .benign, priority: .user)
         }
         await rig.run(for: 90, step: 2)
         _ = await rig.value(of: dismiss)
@@ -259,14 +259,14 @@ final class Zone: @unchecked Sendable {
 
     /// While the clock is unsure, the next signed request is preceded by a read of the clock: without it, its
     /// signed reply could read as stale against the clock the link expects.
-    @Test func anUnsureClockIsReadBeforeAnythingSigned() async {
+    @Test func anUnsureClockIsReadBeforeAnythingSigned() async throws {
+        let request = try #require(DismissNotificationRequest(kind: .alert, notificationId: 7))
         let rig = await rig(behind: 0)
         await rig.session.markClockUnsure()
         let before = rig.pump.arrivals.count
         let session = rig.session
         _ = await rig.run(upTo: 60) {
-            await session.exchange(
-                DismissNotificationRequest(kind: .alert, notificationId: 7), allowing: .benign, priority: .user)
+            await session.exchange(request, allowing: .benign, priority: .user)
         }
         let after = Array(rig.pump.arrivals.dropFirst(before))
         let clockRead = after.firstIndex { $0.opCode == TimeSinceResetRequest.props.opCode }
@@ -278,14 +278,14 @@ final class Zone: @unchecked Sendable {
 
     /// A clock read that doesn't come back lets the next signed request go: a cancel mustn't wait behind read
     /// after read.
-    @Test func aMissedClockReadLetsTheSignedRequestGo() async {
+    @Test func aMissedClockReadLetsTheSignedRequestGo() async throws {
+        let request = try #require(DismissNotificationRequest(kind: .alert, notificationId: 7))
         let rig = await rig(behind: 0)
         await rig.session.markClockUnsure()
         rig.pump.nextAnswers[MessageKey(TimeSinceResetRequest.self)] = [.silent]
         let session = rig.session
         let result = await rig.run(upTo: 150, step: 2) {
-            await session.exchange(
-                DismissNotificationRequest(kind: .alert, notificationId: 7), allowing: .benign, priority: .user)
+            await session.exchange(request, allowing: .benign, priority: .user)
         }
         if case .reply = result {
         } else {
