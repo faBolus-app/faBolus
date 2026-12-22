@@ -1770,14 +1770,16 @@ more.
 - **Which Focus is on:** as section 74: a set goes only within 5 minutes of iOS saying so. Putting back needs no such
   word and waits for the pump as long as it takes. If iOS doesn't tell faBolus that a Focus ended, the sounds stay as
   the Focus set them until faBolus next opens and reads the filter.
-- **Waiting unseen:** a change still waiting for the pump shows on the sounds screen only. A write refused, or not
-  confirmed twice a minute apart (faBolus's own figures), is a logbook entry and a notice. Unlike a Control-IQ stop,
-  no notice says that putting back is overdue while the pump is out of reach.
+- **Waiting unseen:** a set still waiting for the pump shows on the sounds screen only. Putting back that still waits
+  15 minutes after the Focus ended, or the setting was turned off, is told as a late Control-IQ stop is (section 74):
+  by a notice the OS holds, or faBolus's own a minute before it, withdrawn once the sounds are back. What iOS does with
+  the held one is as unproven on a device as there. A write refused, or not confirmed twice a minute apart (faBolus's
+  own figures), is a logbook entry and a notice; putting back given up so is no longer called overdue.
 - **Where:** `PumpSoundsAutomation.swift` in faBolusCore; `PumpSession.setPumpSounds`; `AppModel+PumpSoundsAutomation.swift`
   and `NightFocus.swift` in PhoneApp; `PumpSoundsIntents.swift` and `NightFocusFilter` in the app target; the alerts'
   `controlIQFocus` notice and `PumpSession.logFocusActivity`, shared with sections 74 and 75.
 - **Risk:** a pump quieter than the user expects, after a Focus or an automation they set up. faBolus's own alerts on the
   phone don't change with it.
 - **Verify:** Mobi bench: a Focus setting each kind and its end putting each back; the pump out of range as the Focus
-  ends, then back; the app closed by iOS across a Focus's end. iPhone: that a filter's pump sounds come back as No
+  ends, for under and over 15 minutes, then back; the app closed by iOS across a Focus's end. iPhone: that a filter's pump sounds come back as No
   Change when the Focus ends.

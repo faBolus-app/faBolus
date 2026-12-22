@@ -101,7 +101,7 @@ extension AppModel {
         for report in step.reports { tell(report) }
         // After the reports, in the same order to the alerts: a stop given up has its notice posted before the
         // overdue one is withdrawn.
-        holdOverdueStopNotices()
+        holdOverdueNotices()
         scheduleOverdueStopCheck()
         if step.needsFocusRead { askForTheFocus() }
         guard let send = step.send else { return }
@@ -140,11 +140,20 @@ extension AppModel {
         }
     }
 
-    /// Has the alerts hold a notice for each stop still waiting after its Focus ended, withdrawn once it no longer
-    /// waits: first one the OS shows at its time, as iOS may have faBolus suspended then, and the check above
-    /// with it; then faBolus's own, once told, which replaces it before that time.
-    private func holdOverdueStopNotices() {
-        let notices = ControlIQSwitch.allCases.compactMap { activity -> ScheduledNotice? in
+    /// Has the alerts hold a notice for each Control-IQ stop still waiting after its Focus ended, and for the pump's
+    /// sounds still waiting to go back. The alerts withdraw whatever a new list leaves out, so both go in one list.
+    func holdOverdueNotices() {
+        let notices = overdueStopNotices + [overduePumpSoundsNotice].compactMap { $0 }
+        guard notices != focusHeldNotices else { return }
+        focusHeldNotices = notices
+        toAlerts.send { [alerts] in await alerts.controlIQFocusScheduledChanged(notices) }
+    }
+
+    /// A notice for each stop still waiting after its Focus ended, withdrawn once it no longer waits: first one the
+    /// OS shows at its time, as iOS may have faBolus suspended then, and the check above with it; then faBolus's
+    /// own, once told, which replaces it before that time.
+    private var overdueStopNotices: [ScheduledNotice] {
+        ControlIQSwitch.allCases.compactMap { activity -> ScheduledNotice? in
             let identifier = Self.overdueStopIdentifier(activity)
             switch controlIQFocusPlanner.overdueNotice(activity) {
             case nil:
@@ -160,9 +169,6 @@ extension AppModel {
                     body: ControlIQFocusCopy.body(report), fireDate: nil)
             }
         }
-        guard notices != controlIQFocusHeldNotices else { return }
-        controlIQFocusHeldNotices = notices
-        toAlerts.send { [alerts] in await alerts.controlIQFocusScheduledChanged(notices) }
     }
 
     /// The overdue notice's identifier, the OS-held one's and the app's own alike, so the app's replaces it.
@@ -198,7 +204,7 @@ extension AppModel {
 
     /// A logbook entry, and for a failure a notice too, replacing the last one for the same activity. What went
     /// as asked posts nothing: the Actions tab and the logbook show it. An overdue stop's notice is held with the
-    /// stop instead (`holdOverdueStopNotices`), so it goes once the stop no longer waits.
+    /// stop instead (`holdOverdueNotices`), so it goes once the stop no longer waits.
     private func tell(_ report: ControlIQFocusPlanner.Report) {
         let identifier =
             report.kind == .bothAsked ? "controlIQFocus-both" : "controlIQFocus-\(report.activity.rawValue)"

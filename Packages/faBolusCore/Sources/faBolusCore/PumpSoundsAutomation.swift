@@ -26,14 +26,19 @@ public enum PumpSoundsAutomationOutcome: Sendable, Hashable {
     case done
 }
 
-/// A write of the sounds made with no tap: how it went, and what the pump held before it, nil when not read.
+/// A write of the sounds made with no tap: how it went, and what the pump held before and after it, each nil when
+/// not read.
 public struct PumpSoundsAutomationResult: Sendable, Hashable {
     public let outcome: PumpSoundsAutomationOutcome
     public let read: PumpSoundsSetting?
+    public let after: PumpSoundsSetting?
 
-    public init(_ outcome: PumpSoundsAutomationOutcome, read: PumpSoundsSetting? = nil) {
+    public init(
+        _ outcome: PumpSoundsAutomationOutcome, read: PumpSoundsSetting? = nil, after: PumpSoundsSetting? = nil
+    ) {
         self.outcome = outcome
         self.read = read
+        self.after = after
     }
 }
 
@@ -89,6 +94,9 @@ public struct PumpSoundsAsk: Sendable, Hashable, Codable {
 ///   a pump left quiet is the failure that matters.
 /// - A write the pump doesn't confirm is tried once more, then given up and the user told.
 /// - Turning the setting off puts back what a Focus changed, for the same reason.
+/// - Putting back that still waits `ControlIQFocusPlanner.stopNoticeAfter` later is told once, as a Control-IQ stop
+///   is (`overdueNotice`): by a notice the OS holds for then, in case iOS has the app suspended, which the app's own
+///   replaces while it runs, shortly before that time. A set that waits never is: the pump is then no quieter.
 public struct PumpSoundsFocusPlanner: Sendable, Hashable, Codable {
     /// One kind's sound before a Focus, and every sound faBolus has sent for it since: a write the pump never
     /// confirmed leaves it unsure which of them it holds.
@@ -112,6 +120,30 @@ public struct PumpSoundsFocusPlanner: Sendable, Hashable, Codable {
             if let hold = new.cgm { next.cgm = Hold(before: hold.before, sent: hold.sent.union(cgm?.sent ?? [])) }
             return next
         }
+
+        /// The kinds in which the pump, holding `setting`, still has a sound faBolus sent.
+        func kept(in setting: PumpSoundsSetting) -> Holds {
+            var next = self
+            next.sounds = sounds.filter { category, hold in
+                PumpSoundOption(rawValue: setting.sounds[category]).map(hold.sent.contains) ?? false
+            }
+            if let cgm, !cgm.sent.contains(setting.cgm) { next.cgm = nil }
+            return next
+        }
+
+        /// A kind here that `ask` doesn't name: it is to go back.
+        func owes(beyond ask: PumpSoundsAsk) -> Bool {
+            sounds.keys.contains { ask.sounds[$0] == nil } || (cgm != nil && ask.cgm == nil)
+        }
+    }
+
+    /// Why a write can't go now.
+    public enum Waiting: Sendable, Hashable, Codable {
+        case notConnected
+        /// The phone is read-only.
+        case notAllowed
+        /// A bolus is going, which the write would wait behind.
+        case bolus
     }
 
     public struct Conditions: Sendable, Hashable {
@@ -119,15 +151,15 @@ public struct PumpSoundsFocusPlanner: Sendable, Hashable, Codable {
         public var offered: Bool
         /// The user turned on Focus and Shortcuts for the sounds.
         public var enabled: Bool
-        /// A write could go now: connected, the phone not read-only, no bolus.
-        public var ready: Bool
+        /// Why a write couldn't go now, or nil when it could.
+        public var waiting: Waiting?
         /// When iOS last said which Focus is on.
         public var focusReadAt: Date?
 
-        public init(offered: Bool, enabled: Bool, ready: Bool, focusReadAt: Date?) {
+        public init(offered: Bool, enabled: Bool, waiting: Waiting?, focusReadAt: Date?) {
             self.offered = offered
             self.enabled = enabled
-            self.ready = ready
+            self.waiting = waiting
             self.focusReadAt = focusReadAt
         }
     }
@@ -180,13 +212,33 @@ public struct PumpSoundsFocusPlanner: Sendable, Hashable, Codable {
         case putBack
         case notSet(PumpSoundsAsk)
         case notPutBack
+        /// Putting back still waits long after the Focus, for this reason when one is known.
+        case putBackOverdue(Waiting?)
 
+        /// Whether to post a notice. Overdue has its own already, held while it waits (`overdueNotice`).
         public var isFailure: Bool {
             switch self {
-            case .set, .putBack: return false
+            case .set, .putBack, .putBackOverdue: return false
             case .notSet, .notPutBack: return true
             }
         }
+    }
+
+    /// The notice to hold while putting back waits, withdrawn once it no longer does.
+    public enum OverdueNotice: Sendable, Hashable {
+        /// The OS holds it for this time. Kept past that time, as what the user was told, when faBolus looks only
+        /// after it.
+        case scheduled(Date)
+        /// faBolus told it itself before that time, for this reason when one is known; it replaced the OS's.
+        case told(Waiting?)
+    }
+
+    /// How an overdue one was told.
+    private enum OverdueTold: Sendable, Hashable, Codable {
+        /// By faBolus's own notice, before the OS-held one's time.
+        case byApp(Waiting?)
+        /// By the OS-held notice, whose time had passed when faBolus looked: in the logbook alone.
+        case byOS
     }
 
     public static let maxTries = 2
@@ -206,6 +258,10 @@ public struct PumpSoundsFocusPlanner: Sendable, Hashable, Codable {
     private var retryAt: Date?
     /// Counts changes of what is wanted, so an answer to an older write isn't taken for the current one's.
     private var turn = 0
+    /// When putting back falls overdue, the OS-held notice's time; nil while nothing waits to go back.
+    private var overdueAt: Date?
+    /// How that was told; nil while it hasn't been.
+    private var overdueTold: OverdueTold?
 
     public init() {}
 
@@ -213,6 +269,41 @@ public struct PumpSoundsFocusPlanner: Sendable, Hashable, Codable {
 
     /// A Focus's sounds are on the pump, or may be.
     public var holdsChanges: Bool { !holds.isEmpty }
+
+    /// Something a Focus set, that none asks for now, waits to go back. Not once that was given up: the user was
+    /// told so then, and it isn't about to happen.
+    private var putBackWaits: Bool { isPending && holds.owes(beyond: ask) }
+
+    /// When the app should look again to tell an overdue one, with nothing else to wake it while the pump is out of
+    /// reach: a little before the OS-held notice's time, which the app's own must beat. Nil when none waits untold,
+    /// and while a write is out, whose answer brings the next look.
+    public var overdueCheckAt: Date? {
+        guard putBackWaits, !isSending, overdueTold == nil else { return nil }
+        return overdueAt?.addingTimeInterval(-ControlIQFocusPlanner.overdueToldAhead)
+    }
+
+    /// The notice to hold while putting back waits; nil with nothing waiting.
+    public var overdueNotice: OverdueNotice? {
+        guard putBackWaits, let overdueAt else { return nil }
+        if case .byApp(let why)? = overdueTold { return .told(why) }
+        return .scheduled(overdueAt)
+    }
+
+    /// Tells putting back that is still waiting at its check, once: by faBolus's own notice before the OS-held one's
+    /// time, and after it in the logbook alone, as the OS's has told the user. Call after `update`, so a write that
+    /// can go goes first and is told by its answer.
+    public mutating func tellOverdue(waiting: Waiting?, now: Date) -> Report? {
+        guard let check = overdueCheckAt, let overdueAt, now >= check else { return nil }
+        overdueTold = now < overdueAt ? .byApp(waiting) : .byOS
+        return .putBackOverdue(waiting)
+    }
+
+    /// Settled, given up, or wanted again: nothing is overdue, and its notice goes.
+    private mutating func dropOverdueIfSettled() {
+        guard !putBackWaits else { return }
+        overdueAt = nil
+        overdueTold = nil
+    }
 
     /// After a relaunch no write is out; one that was is settled by the read before the next.
     public func relaunched() -> PumpSoundsFocusPlanner {
@@ -242,8 +333,14 @@ public struct PumpSoundsFocusPlanner: Sendable, Hashable, Codable {
             // Whatever the pump: a launch hears of the Focus before it knows what the pump offers, and an end
             // dropped then would leave the pump quiet.
             isPending = !(ask.isEmpty && holds.isEmpty)
+            dropOverdueIfSettled()
+            // Only a change of Focus gives it a time, and one Focus after another keeps the first's: what waits to
+            // go back has been wrong on the pump since then.
+            if putBackWaits, overdueAt == nil {
+                overdueAt = now.addingTimeInterval(ControlIQFocusPlanner.stopNoticeAfter)
+            }
         }
-        guard isPending, !isSending, conditions.offered, conditions.ready else { return .nothing }
+        guard isPending, !isSending, conditions.offered, conditions.waiting == nil else { return .nothing }
         if let retryAt, now < retryAt { return .nothing }
         if !ask.isEmpty {
             let recent = conditions.focusReadAt.map {
@@ -268,8 +365,17 @@ public struct PumpSoundsFocusPlanner: Sendable, Hashable, Codable {
         // Another pump since: nothing of this one's is held.
         guard sendingTurn == send.turn else { return nil }
         sendingTurn = nil
+        defer { dropOverdueIfSettled() }
         let settled = result.outcome == .done || result.outcome == .unchanged
         if settled, let read = result.read { holds = send.resolve(read).holds }
+        // Never reached the pump: what `willSend` held for it is undone, unless the user has changed it since.
+        if result.outcome == .notSent, let read = result.read,
+            holds == send.holds.adding(send.resolve(read).holds)
+        {
+            holds = send.holds
+        }
+        // Refused: only what the pump took all the same is left to put back.
+        if result.outcome == .refused, let after = result.after { holds = holds.kept(in: after) }
         guard send.turn == turn else {
             // The Focus changed while it was out: what it set may be all there is left to undo.
             isPending = !(ask.isEmpty && holds.isEmpty)
@@ -310,6 +416,7 @@ public struct PumpSoundsFocusPlanner: Sendable, Hashable, Codable {
         }
         turn += 1
         if ask.isEmpty, holds.isEmpty { isPending = false }
+        dropOverdueIfSettled()
     }
 }
 
@@ -336,6 +443,7 @@ public enum PumpSoundsAutomationCopy {
         case .putBack: return "Pump sounds put back"
         case .notSet: return "Pump sounds not set"
         case .notPutBack: return "Pump sounds not put back"
+        case .putBackOverdue: return "Pump sounds not put back yet"
         }
     }
 
@@ -349,7 +457,34 @@ public enum PumpSoundsAutomationCopy {
         case .notPutBack:
             return "Your Focus no longer asks for them, but the pump didn't confirm its own sounds. It may still be "
                 + "quieter than you expect: check Pump sounds & volume."
+        case .putBackOverdue(let why):
+            let late = overdue + "faBolus hasn't put the pump's own back yet. It may be quieter than you expect."
+            guard let why else { return late + " faBolus keeps trying. Check Pump sounds & volume." }
+            return late + " faBolus puts them back once \(condition(why))."
         }
+    }
+
+    /// Turning the setting off counts too, so it doesn't say that the Focus ended.
+    private static var overdue: String {
+        "It's been \(Int(ControlIQFocusPlanner.stopNoticeAfter / 60)) minutes since the pump should have stopped using "
+            + "your Focus's sounds, and "
+    }
+
+    /// What has to change before the sounds can go back.
+    private static func condition(_ waiting: PumpSoundsFocusPlanner.Waiting) -> String {
+        switch waiting {
+        case .notConnected: return "the pump connects"
+        case .notAllowed: return "the phone is no longer read-only"
+        case .bolus: return "the bolus is done"
+        }
+    }
+
+    /// The notice the OS holds, shown when putting back falls overdue unless faBolus withdraws it first. faBolus may
+    /// have been closed since it last looked, so it claims only what was last known.
+    public static let scheduledOverdueTitle = "The pump may still be quieter"
+    public static var scheduledOverdueBody: String {
+        overdue + "faBolus hadn't put the pump's own back when it last checked. This may not be up to date, as "
+            + "faBolus may have been closed. Open faBolus to check the pump's sounds."
     }
 
     // MARK: A Shortcut's answer

@@ -19,7 +19,7 @@ import Testing
         func conditions(
             offered: Bool = true, enabled: Bool = true, ready: Bool = true, readAt: Date? = PumpSoundsAutomationTests.t0
         ) -> PumpSoundsFocusPlanner.Conditions {
-            .init(offered: offered, enabled: enabled, ready: ready, focusReadAt: readAt)
+            .init(offered: offered, enabled: enabled, waiting: ready ? nil : .notConnected, focusReadAt: readAt)
         }
 
         /// The Focus asks for `ask`; any write goes and ends as `outcome` says, reaching the pump when `reaches`.
@@ -229,6 +229,155 @@ import Testing
         bench.pump.sounds.alerts = 4
         bench.focus(Self.quiet)
         #expect(bench.pump.sounds.alerts == 4 && bench.pump.sounds.alarms == 2)
+    }
+
+    // MARK: Putting back that is overdue
+
+    private static let late = t0 + ControlIQFocusPlanner.stopNoticeAfter
+    private static let check = late - ControlIQFocusPlanner.overdueToldAhead
+
+    /// A Focus's sounds on the pump, then its end with the pump out of reach.
+    private func leftWaiting() -> Bench {
+        var bench = Bench()
+        bench.focus(Self.quiet)
+        bench.focus(PumpSoundsAsk(), ready: false)
+        return bench
+    }
+
+    /// The OS holds a notice from the end of the Focus; faBolus tells it once, just before, and it goes once the
+    /// sounds are back.
+    @Test func puttingBackThatWaitsIsToldOnce() {
+        var bench = leftWaiting()
+        #expect(bench.planner.overdueNotice == .scheduled(Self.late) && bench.planner.overdueCheckAt == Self.check)
+        let early = bench.planner.tellOverdue(waiting: .notConnected, now: Self.check - 1)
+        #expect(early == nil)
+        let told = bench.planner.tellOverdue(waiting: .notConnected, now: Self.check)
+        #expect(told == .putBackOverdue(.notConnected) && told?.isFailure == false)
+        #expect(bench.planner.overdueNotice == .told(.notConnected) && bench.planner.overdueCheckAt == nil)
+        let again = bench.planner.tellOverdue(waiting: .notConnected, now: Self.late + 600)
+        #expect(again == nil)
+        let back = bench.focus(PumpSoundsAsk(), at: Self.late + 900)
+        #expect(back == .putBack && bench.planner.overdueNotice == nil)
+    }
+
+    /// Looked at only after the OS's notice showed: told in the logbook, that notice kept, across relaunches too.
+    @Test func aRelaunchNeitherLosesNorRepeatsIt() throws {
+        func relaunched(_ planner: PumpSoundsFocusPlanner) throws -> PumpSoundsFocusPlanner {
+            try JSONDecoder().decode(PumpSoundsFocusPlanner.self, from: JSONEncoder().encode(planner)).relaunched()
+        }
+        var bench = leftWaiting()
+        bench.planner = try relaunched(bench.planner)
+        #expect(bench.planner.overdueNotice == .scheduled(Self.late))
+        let told = bench.planner.tellOverdue(waiting: nil, now: Self.late + 1)
+        #expect(told == .putBackOverdue(nil))
+        #expect(bench.planner.overdueNotice == .scheduled(Self.late))
+        bench.planner = try relaunched(bench.planner)
+        let again = bench.planner.tellOverdue(waiting: nil, now: Self.late + 2)
+        #expect(again == nil && bench.planner.overdueNotice == .scheduled(Self.late))
+    }
+
+    /// A set that waits is never overdue, nor the end of a Focus whose sounds never reached the pump.
+    @Test func onlyPuttingBackIsOverdue() {
+        var bench = Bench()
+        bench.focus(Self.quiet, ready: false)
+        #expect(bench.planner.isPending && bench.planner.overdueNotice == nil && bench.planner.overdueCheckAt == nil)
+        bench.focus(PumpSoundsAsk(), ready: false)
+        #expect(bench.planner.overdueNotice == nil)
+    }
+
+    /// Refused, or held back after faBolus was about to send it: the pump kept its own, so the end owes nothing.
+    @Test(arguments: [PumpSoundsAutomationOutcome.refused, .notSent])
+    func aSetThatNeverTookOwesNothing(_ outcome: PumpSoundsAutomationOutcome) {
+        var bench = Bench()
+        guard
+            case .send(let send) = bench.planner.update(asks: Self.quiet, conditions: bench.conditions(), now: Self.t0)
+        else {
+            Issue.record("no write")
+            return
+        }
+        let wanted = bench.planner.willSend(send, over: Self.own)
+        #expect(wanted)
+        let result = PumpSoundsAutomationResult(outcome, read: Self.own, after: outcome == .refused ? Self.own : nil)
+        _ = bench.planner.sent(send, result: result, now: Self.t0)
+        #expect(!bench.planner.holdsChanges)
+        bench.focus(PumpSoundsAsk(), ready: false)
+        #expect(bench.planner.overdueNotice == nil && !bench.planner.isPending)
+    }
+
+    /// Refused as a whole, but the pump kept one of the sounds: that one is still owed.
+    @Test func whatThePumpKeptInPartIsOwed() {
+        var bench = Bench()
+        guard
+            case .send(let send) = bench.planner.update(asks: Self.quiet, conditions: bench.conditions(), now: Self.t0)
+        else {
+            Issue.record("no write")
+            return
+        }
+        _ = bench.planner.willSend(send, over: Self.own)
+        bench.pump.sounds.alerts = 3
+        let result = PumpSoundsAutomationResult(.refused, read: Self.own, after: bench.pump)
+        let report = bench.planner.sent(send, result: result, now: Self.t0)
+        #expect(report == .notSet(Self.quiet))
+        bench.focus(PumpSoundsAsk(), ready: false)
+        #expect(bench.planner.overdueNotice == .scheduled(Self.late))
+        bench.focus(PumpSoundsAsk())
+        #expect(bench.pump == Self.own)
+    }
+
+    /// Wanted again, made the user's own, or on a pump since changed: no longer overdue.
+    @Test func whatNoLongerWaitsIsDropped() {
+        var wanted = leftWaiting()
+        wanted.focus(Self.quiet, ready: false)
+        #expect(wanted.planner.overdueNotice == nil)
+        wanted.focus(PumpSoundsAsk(), ready: false, at: Self.t0 + 60)
+        #expect(wanted.planner.overdueNotice == .scheduled(Self.late + 60), "a new end has its own time")
+
+        var users = leftWaiting()
+        users.planner.userChanged(PumpSoundsAsk(sounds: [.alerts: .beep]))
+        #expect(users.planner.overdueNotice != nil, "the others still wait")
+        users.planner.userChanged(PumpSoundsAsk(sounds: [.alarms: .beep], cgm: .normal))
+        #expect(users.planner.overdueNotice == nil)
+
+        #expect(leftWaiting().planner.forgettingThePump().overdueNotice == nil)
+    }
+
+    /// Another Focus that leaves alone what the first set: that still waits, from the first's end.
+    @Test func anotherFocusDoesntHideWhatWaits() {
+        var bench = leftWaiting()
+        let other = PumpSoundsAsk(sounds: [.reminders: .vibrate])
+        bench.focus(other, ready: false, at: Self.t0 + 300)
+        #expect(bench.planner.overdueNotice == .scheduled(Self.late))
+        bench.focus(other)
+        #expect(bench.pump.sounds.alerts == 0 && bench.planner.overdueNotice == nil)
+    }
+
+    /// Given up, before or after the notice: that is told on its own, with nothing overdue left beside it.
+    @Test(arguments: [false, true]) func givenUpIsntOverdue(_ toldFirst: Bool) {
+        var bench = leftWaiting()
+        if toldFirst { _ = bench.planner.tellOverdue(waiting: .notConnected, now: Self.check) }
+        let report = bench.focus(PumpSoundsAsk(), outcome: .refused, reaches: false)
+        #expect(report == .notPutBack)
+        #expect(bench.planner.overdueNotice == nil && bench.planner.overdueCheckAt == nil)
+        let told = bench.planner.tellOverdue(waiting: nil, now: Self.late)
+        #expect(told == nil)
+    }
+
+    /// A write out at the check is told by its answer; one that settled nothing is told then, not lost.
+    @Test func aWriteOutAtTheCheckIsToldAfterIt() {
+        var bench = leftWaiting()
+        guard
+            case .send(let send) = bench.planner.update(
+                asks: PumpSoundsAsk(), conditions: bench.conditions(), now: Self.check)
+        else {
+            Issue.record("no write")
+            return
+        }
+        #expect(bench.planner.overdueCheckAt == nil && bench.planner.overdueNotice == .scheduled(Self.late))
+        let during = bench.planner.tellOverdue(waiting: nil, now: Self.check)
+        #expect(during == nil)
+        _ = bench.planner.sent(send, result: PumpSoundsAutomationResult(.notRead), now: Self.check + 10)
+        let after = bench.planner.tellOverdue(waiting: .notConnected, now: Self.check + 10)
+        #expect(after == .putBackOverdue(.notConnected))
     }
 
     @Test func theSummaryNamesEachKind() {

@@ -86,7 +86,8 @@ keep their sounds whatever the pump is set to.
 
 - **A Focus:** in iOS Settings, **Focus → your Focus → Add Filter → faBolus**, choose a sound for each kind you want
   changed and leave the rest at **No Change**. When the Focus ends, faBolus puts back what was there before, except
-  what you changed meanwhile. If the pump is out of reach, it waits for it.
+  what you changed meanwhile. If the pump is out of reach, it waits for it, and a notice tells you if they still
+  aren't back after 15 minutes, as the pump may then be quieter than you expect.
 - **A Shortcut:** the **Set Pump Sounds** action (see [Siri and Shortcuts](../remotes/siri-shortcuts.md#pump-sounds)).
 
 ## Display & chart {#display-chart}

@@ -1,3 +1,4 @@
+import Alerts
 import Foundation
 import faBolusCore
 
@@ -29,9 +30,11 @@ extension AppModel {
         }
     }
 
-    private var mayWritePumpSounds: Bool {
-        pump.link == .connected && !bolusHoldsTempBasal
-            && AccessPolicy.evaluate(.editPumpAlerts, surface: .phoneUI, context: access).allowed
+    /// Why a write of the sounds couldn't go now, or nil when it could.
+    private var pumpSoundsWaiting: PumpSoundsFocusPlanner.Waiting? {
+        if pump.link != .connected { return .notConnected }
+        if !AccessPolicy.evaluate(.editPumpAlerts, surface: .phoneUI, context: access).allowed { return .notAllowed }
+        return bolusHoldsTempBasal ? .bolus : nil
     }
 
     /// The sounds screen's line on what a Focus has changed or still has to, or nil.
@@ -47,12 +50,16 @@ extension AppModel {
         // again when it ends.
         guard launched, !pumpSoundsShortcutRunning else { return }
         var planner = pumpSoundsFocusPlanner
+        let waiting = pumpSoundsWaiting
         let step = planner.update(
             asks: NightFocus.saved(environment.settingsDefaults).pumpSounds,
             conditions: PumpSoundsFocusPlanner.Conditions(
-                offered: offersPumpSounds, enabled: settings.pumpSoundsFollowFocus, ready: mayWritePumpSounds,
+                offered: offersPumpSounds, enabled: settings.pumpSoundsFollowFocus, waiting: waiting,
                 focusReadAt: focusFilterReadAt), now: now)
+        let overdue = planner.tellOverdue(waiting: waiting, now: now)
         setPumpSoundsFocusPlanner(planner)
+        if let overdue { tell(overdue) }
+        followOverduePumpSounds()
         switch step {
         case .nothing: break
         case .readFocus: askForTheFocus()
@@ -62,7 +69,7 @@ extension AppModel {
 
     private func sendPumpSounds(_ send: PumpSoundsFocusPlanner.Send) async {
         let willSend: @Sendable (PumpSoundsSetting) async -> Bool = { @MainActor [weak self] read in
-            guard let self, self.mayWritePumpSounds else { return false }
+            guard let self, self.pumpSoundsWaiting == nil else { return false }
             var planner = self.pumpSoundsFocusPlanner
             let wanted = planner.willSend(send, over: read)
             self.setPumpSoundsFocusPlanner(planner)
@@ -72,13 +79,61 @@ extension AppModel {
         var planner = pumpSoundsFocusPlanner
         let report = planner.sent(send, result: result, now: now)
         setPumpSoundsFocusPlanner(planner)
-        if let report {
-            tellPumpSounds(
-                title: PumpSoundsAutomationCopy.title(report), body: PumpSoundsAutomationCopy.body(report),
-                notice: report.isFailure)
-        }
-        // The Focus may have changed while it was out.
+        if let report { tell(report) }
+        // The Focus may have changed while it was out. After the report: putting back given up has its notice posted
+        // before the overdue one is withdrawn.
         pumpSoundsFocusChanged()
+    }
+
+    private func tell(_ report: PumpSoundsFocusPlanner.Report) {
+        tellPumpSounds(
+            title: PumpSoundsAutomationCopy.title(report), body: PumpSoundsAutomationCopy.body(report),
+            notice: report.isFailure)
+    }
+
+    // MARK: Putting back that is overdue
+
+    /// Its own, apart from a failure's: it is withdrawn once the sounds no longer wait.
+    static let overduePumpSoundsIdentifier = "pumpSoundsFocus-overdue"
+
+    /// The notice held while the pump's sounds wait to go back: the OS's for its time, then faBolus's own once told,
+    /// under one identifier so it replaces the other.
+    var overduePumpSoundsNotice: ScheduledNotice? {
+        switch pumpSoundsFocusPlanner.overdueNotice {
+        case nil:
+            return nil
+        case .scheduled(let due)?:
+            return ScheduledNotice(
+                identifier: Self.overduePumpSoundsIdentifier, title: PumpSoundsAutomationCopy.scheduledOverdueTitle,
+                body: PumpSoundsAutomationCopy.scheduledOverdueBody, fireDate: due)
+        case .told(let why)?:
+            let report = PumpSoundsFocusPlanner.Report.putBackOverdue(why)
+            return ScheduledNotice(
+                identifier: Self.overduePumpSoundsIdentifier, title: PumpSoundsAutomationCopy.title(report),
+                body: PumpSoundsAutomationCopy.body(report), fireDate: nil)
+        }
+    }
+
+    /// Holds or withdraws that notice, and looks again when it is due to be told: with the pump out of reach, no
+    /// pump event may come to tell the user.
+    private func followOverduePumpSounds() {
+        holdOverdueNotices()
+        let due = pumpSoundsFocusPlanner.overdueCheckAt
+        guard due != pumpSoundsOverdueCheckAt else { return }
+        pumpSoundsOverdueCheck?.cancel()
+        pumpSoundsOverdueCheck = nil
+        pumpSoundsOverdueCheckAt = due
+        guard let due else { return }
+        let wait = environment.wait
+        let seconds = max(0, due.timeIntervalSince(now))
+        pumpSoundsOverdueCheck = Task { [weak self] in
+            await wait(seconds)
+            guard !Task.isCancelled, let self else { return }
+            // Cleared only for a check that ran a moment early, so it is scheduled again; never for a time that has
+            // passed, which could wake over and over.
+            if self.now < due { self.pumpSoundsOverdueCheckAt = nil }
+            self.pumpSoundsFocusChanged()
+        }
     }
 
     /// One identifier for a Focus's and a Shortcut's, so the notice showing is the last failure.
@@ -91,10 +146,14 @@ extension AppModel {
         var planner = pumpSoundsFocusPlanner
         planner.userChanged(changed)
         setPumpSoundsFocusPlanner(planner)
+        followOverduePumpSounds()
     }
 
     /// Another pump, or none.
-    func forgetPumpSoundsFocusPump() { setPumpSoundsFocusPlanner(pumpSoundsFocusPlanner.forgettingThePump()) }
+    func forgetPumpSoundsFocusPump() {
+        setPumpSoundsFocusPlanner(pumpSoundsFocusPlanner.forgettingThePump())
+        followOverduePumpSounds()
+    }
 
     // MARK: A Shortcut
 
@@ -152,7 +211,7 @@ extension AppModel {
         guard AccessPolicy.evaluate(.editPumpAlerts, surface: .phoneUI, context: access).allowed else {
             return refused(PumpSoundsAutomationCopy.notAllowed)
         }
-        guard mayWritePumpSounds, !pumpSoundsShortcutRunning, !pumpSoundsFocusPlanner.isSending else {
+        guard pumpSoundsWaiting == nil, !pumpSoundsShortcutRunning, !pumpSoundsFocusPlanner.isSending else {
             return refused(PumpSoundsAutomationCopy.answer(.notSent, ask: ask))
         }
         pumpSoundsShortcutRunning = true
@@ -163,7 +222,7 @@ extension AppModel {
         let sendBy = startedAt.addingTimeInterval(Self.controlIQShortcutSendBy)
         let stillWanted: @Sendable (PumpSoundsSetting) async -> Bool = { @MainActor [weak self] _ in
             guard let self, !Task.isCancelled else { return false }
-            return self.now <= sendBy && self.mayWritePumpSounds
+            return self.now <= sendBy && self.pumpSoundsWaiting == nil
         }
         let outcome = await session.setPumpSounds(choose: { ask.applied(to: $0) }, stillWanted: stillWanted).outcome
         // The user's own from here, whatever a Focus set: also when the pump already had it so.

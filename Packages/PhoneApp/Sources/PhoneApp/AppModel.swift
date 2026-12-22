@@ -78,8 +78,9 @@ public final class AppModel {
     /// The look again for when a waiting stop's overdue check falls due, and that time.
     @ObservationIgnored var controlIQFocusOverdueCheck: Task<Void, Never>?
     @ObservationIgnored var controlIQFocusOverdueCheckAt: Date?
-    /// The notices last handed to the alerts to hold for waiting stops; nil until this process has handed any.
-    @ObservationIgnored var controlIQFocusHeldNotices: [ScheduledNotice]?
+    /// The notices last handed to the alerts to hold for waiting stops and for the pump's sounds waiting to go back;
+    /// nil until this process has handed any.
+    @ObservationIgnored var focusHeldNotices: [ScheduledNotice]?
     /// A Shortcuts action for Exercise or Sleep is deciding or sending: the next waits for it.
     @ObservationIgnored var controlIQShortcutRunning = false
     /// The Exercise or Sleep a Shortcut started, until a later report shows it ended; saved with the settings.
@@ -88,6 +89,9 @@ public final class AppModel {
     public internal(set) var pumpSoundsFocusPlanner: PumpSoundsFocusPlanner
     /// A Shortcuts action for the pump's sounds is deciding or sending: the next waits for it.
     @ObservationIgnored var pumpSoundsShortcutRunning = false
+    /// The look again for when putting the sounds back falls overdue, and that time.
+    @ObservationIgnored var pumpSoundsOverdueCheck: Task<Void, Never>?
+    @ObservationIgnored var pumpSoundsOverdueCheckAt: Date?
     /// The pump battery readings recorded, for the bedtime check's drain.
     @ObservationIgnored var batteryLog: [BatterySample]
     /// The quiet mode the alerts were last told.
@@ -391,6 +395,7 @@ public final class AppModel {
         for t in tasks { t.cancel() }
         tasks = []
         controlIQFocusOverdueCheck?.cancel()
+        pumpSoundsOverdueCheck?.cancel()
         backupTask?.cancel()
         if let backupSource {
             await backupSource.stop()

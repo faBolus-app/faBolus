@@ -59,16 +59,20 @@ extension PumpSession {
         // The reads took their turns: a bolus may have begun since.
         guard !bolusUnderway, preparingDose == 0 else { return PumpSoundsAutomationResult(.notSent, read: read) }
         let save = await sendPumpSounds(snooze: nil, sounds: change) { await stillWanted(read) }
+        var after: PumpSoundsSetting?
+        if let sounds = save.after?.sounds, let cgm = save.after?.cgm {
+            after = PumpSoundsSetting(sounds: sounds, cgm: cgm)
+        }
         let outcome: PumpSoundsAutomationOutcome
         switch save.sounds {
         case .accepted?:
             // Taken but kept otherwise (a level this pump doesn't have, say): not what was asked.
-            outcome = save.after?.sounds == chosen.sounds && save.after?.cgm == chosen.cgm ? .done : .refused
+            outcome = after == chosen ? .done : .refused
         case .refused?: outcome = .refused
         case .unconfirmed?: outcome = .unconfirmed
         case .notSent?, nil: outcome = save.notBuilt ? .refused : .notSent
         }
-        return PumpSoundsAutomationResult(outcome, read: read)
+        return PumpSoundsAutomationResult(outcome, read: read, after: after)
     }
 
     /// The writes and the reads after them, with `pumpSoundsWriteUnderway` held by the caller.
