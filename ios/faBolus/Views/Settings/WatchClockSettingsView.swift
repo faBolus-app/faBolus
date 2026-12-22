@@ -421,6 +421,8 @@ private struct WatchHandsPreview: View {
     }
 
     var body: some View {
+        // Read here: the canvas draws off the main actor.
+        let outline = outline
         Canvas { context, size in
             let c = size.width / 2
             func hand(_ angle: Double, _ length: Double, _ half: Double) {
