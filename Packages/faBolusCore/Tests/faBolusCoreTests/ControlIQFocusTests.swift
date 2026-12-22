@@ -404,9 +404,9 @@ import Testing
         #expect(p.overdueNotice(.sleep) == .told(.notConnected))
     }
 
-    /// A stop whose write is out at its check, then answered with nothing sure as the pump drops, is told only by
-    /// its answer: nothing is left to look again for, then or later, and the OS-held notice goes.
-    @Test func aStopOutAtItsCheckLeavesNothingToLookAgainFor() {
+    /// A stop whose write is out at its check, then answered with nothing sure as the pump drops, has as long again
+    /// to settle: its notice moves to then, never to a time that has passed, and it is told once if it never does.
+    @Test func aStopOutAtItsCheckHasAsLongAgainToSettle() {
         var p = stopWaiting()
         let goes = p.update(asks: none, conditions: ready(.sleep, readAt: check - 3), now: at(check - 2))
         #expect(goes.send == P.Send(.sleep, on: false))
@@ -416,9 +416,14 @@ import Testing
             .init(.sleep, on: false), change: change(.unconfirmed, nil), conditions: away, now: at(check + 3))
         #expect(answered == P.Step())
         #expect(p.pending(.sleep) == false)
-        #expect(p.overdueCheckAt == nil && p.overdueNotice(.sleep) == nil)
-        #expect(p.update(asks: none, conditions: away, now: at(check + 3600)) == P.Step())
+        let due = check + 3 + P.stopNoticeAfter
+        #expect(p.overdueNotice(.sleep) == .scheduled(at(due)))
+        #expect(p.overdueCheckAt == at(due - P.overdueToldAhead))
+        #expect(p.update(asks: none, conditions: away, now: at(check + 60)) == P.Step())
+        let told = p.update(asks: none, conditions: away, now: at(due - P.overdueToldAhead))
+        #expect(kinds(told) == [.stopOverdue(.notConnected)])
         #expect(p.overdueCheckAt == nil)
+        #expect(p.update(asks: none, conditions: away, now: at(check + 3600)) == P.Step())
     }
 
     /// The notice held for each activity's stop: its own, only while that stop waits.

@@ -249,9 +249,9 @@ import faBolusCore
         await again.shutdown()
     }
 
-    /// A stop whose write is out at its check, then left with nothing sure as the pump drops, is told only by its
-    /// answer: the app sets no further look again for it, then or later, rather than waking over and over.
-    @Test func aStopOutAtItsCheckSetsNoFurtherLooks() async {
+    /// A stop whose write is out at its check, then left with nothing sure as the pump drops, has as long again to
+    /// settle: the app sets one later look for it, rather than waking over and over.
+    @Test func aStopOutAtItsCheckSetsOneLaterLook() async {
         let waits = Waits()
         let counting: (inout AppEnvironment) -> Void = { env in
             let wait = env.wait
@@ -282,10 +282,10 @@ import faBolusCore
         phone.mock.transport.pumpWalksAway()
         #expect(await phone.until(model) { !model.controlIQFocusPlanner.isSending })
         await phone.run(model, for: 120, step: 10)
-        #expect(await waits.seconds.count == looks)
+        // One later look, and nothing told yet: the stop has as long again to settle.
+        #expect(await waits.seconds.count == looks + 1)
         #expect(model.controlIQFocusPlanner.pending(.sleep) == false)
-        #expect(model.controlIQFocusPlanner.overdueCheckAt == nil)
-        #expect(model.controlIQFocusPlanner.overdueNotice(.sleep) == nil)
+        #expect(model.controlIQFocusPlanner.overdueCheckAt.map { $0 > model.now } == true)
         #expect(await notices(phone).isEmpty)
         await model.shutdown()
     }

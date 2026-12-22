@@ -237,6 +237,10 @@ experimental and demonstration use.
   (delivery, Control-IQ, CGM, pump time) couldn't be removed; Basal rate, Control-IQ and Pump time are now rows
   like any other. The watch's Details screen likewise: Alerts and App version can be moved or removed, and Basal
   rate added. Either list can be emptied.
+- A profile segment that needs two "Save anyway" answers (no target or correction factor, and a basal of 0) asks both
+  and is saved; answering the first closed the dialog and saved nothing.
+- A Control-IQ stop for a Focus that ended, sent just as its overdue notice was due and never confirmed because the
+  pump went out of reach, is told after another 15 minutes. It was never told.
 - A cancel held back with the pump connected says it wasn't confirmed, never that the pump isn't connected.
 - Running an Exercise or Sleep Shortcut no longer crashes a build made with Xcode 26.6.
 - The release configuration compiles again.
