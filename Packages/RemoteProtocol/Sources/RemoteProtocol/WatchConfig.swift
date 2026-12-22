@@ -55,6 +55,8 @@ public struct WatchConfig: Sendable, Hashable {
     public var plotCeilingMgdl: Int
     /// Dots or a line. Absent on the wire means dots.
     public var plotStyle: PlotStyleToken
+    /// What the clock screen shows around the time and glucose. `nil` (absent on the wire) is the date alone.
+    public var clock: ClockScreen?
 
     public static let allowedChartHours = [3, 6, 12, 24]
     public static let maxComplicationSlots = 3
@@ -67,7 +69,8 @@ public struct WatchConfig: Sendable, Hashable {
         iobStaleMinutes: Int, therapyStaleMinutes: Int, pumpStatusStaleMinutes: Int,
         glucoseHideDelayMinutes: Int?, glucoseIncludableMinutes: Int,
         plotFloorMgdl: Int, plotCeilingMgdl: Int, plotStyle: PlotStyleToken = .dots,
-        autoAcceptCorrection: Bool = false, muteOneWayNotice: Bool = false, oddCarbs: OddCarbsToken? = nil
+        autoAcceptCorrection: Bool = false, muteOneWayNotice: Bool = false, oddCarbs: OddCarbsToken? = nil,
+        clock: ClockScreen? = nil
     ) {
         self.bolusEnabled = bolusEnabled
         self.readOnly = readOnly
@@ -93,6 +96,7 @@ public struct WatchConfig: Sendable, Hashable {
         self.autoAcceptCorrection = autoAcceptCorrection
         self.muteOneWayNotice = muteOneWayNotice
         self.oddCarbs = oddCarbs
+        self.clock = clock
     }
 
     /// Sixteen hex digits of the SHA-256 of the content's canonical JSON.
@@ -149,6 +153,8 @@ public struct WatchConfig: Sendable, Hashable {
         freshness.set("therapyMinutes", therapyStaleMinutes)
         freshness.set("pumpStatusMinutes", pumpStatusStaleMinutes)
         w.set("freshness", freshness.value)
+        // Absent while the screen is as it was before the field, which an earlier remote ignores.
+        w.set("clock", clock?.wire)
         return w.value
     }
 
@@ -207,6 +213,7 @@ public struct WatchConfig: Sendable, Hashable {
         iobStaleMinutes = try freshness.int("iobMinutes", in: 0...60)
         therapyStaleMinutes = try freshness.int("therapyMinutes", in: 0...240)
         pumpStatusStaleMinutes = try freshness.int("pumpStatusMinutes", in: 0...240)
+        clock = try r.optionalObject("clock").map { c throws(DecodeError) in try ClockScreen(c) }
         // A revision that doesn't match the content is a corrupt message, not a config to adopt.
         let sent = try r.id("revision")
         guard sent == revision else { throw .outOfRange(field: "payload.revision") }

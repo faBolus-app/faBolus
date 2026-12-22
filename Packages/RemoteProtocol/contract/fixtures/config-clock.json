@@ -1,0 +1,87 @@
+{
+  "kind": "config",
+  "payload": {
+    "bolus": {
+      "carbStepG": 5,
+      "defaultMode": "carbs",
+      "enabled": true,
+      "readOnly": false,
+      "unitsStepMU": 50
+    },
+    "chartHours": [
+      3,
+      6,
+      12,
+      24
+    ],
+    "clock": {
+      "places": {
+        "bottom": {
+          "show": "lastBolusTime",
+          "style": "plain"
+        },
+        "bottomRight": {
+          "show": "controlIQ",
+          "style": "bareIcon"
+        },
+        "left": {
+          "show": "reservoir",
+          "style": "icon"
+        },
+        "right": {
+          "show": "battery",
+          "style": "both"
+        },
+        "topLeft": {
+          "show": "watchBattery",
+          "style": "value"
+        }
+      },
+      "plainColors": true,
+      "reservoirFullMU": 300000,
+      "settingsMinutes": 15
+    },
+    "complication": {
+      "labels": false,
+      "slots": [
+        "iob",
+        "reservoir",
+        "battery"
+      ]
+    },
+    "details": [
+      "iob",
+      "reservoir",
+      "battery",
+      "cgm",
+      "lastBolus",
+      "carbRatio",
+      "isf",
+      "target",
+      "maxBolus"
+    ],
+    "freshness": {
+      "iobMinutes": 5,
+      "pumpStatusMinutes": 15,
+      "therapyMinutes": 15
+    },
+    "glucose": {
+      "includableMinutes": 15,
+      "plotCeiling": 300,
+      "plotFloor": 40,
+      "staleMinutes": 6,
+      "unit": "mgdl"
+    },
+    "revision": "27fd72353c196642",
+    "screens": {
+      "default": "glance",
+      "order": [
+        "glance",
+        "alerts",
+        "history",
+        "details"
+      ]
+    }
+  },
+  "version": 2
+}

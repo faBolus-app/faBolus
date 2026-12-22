@@ -127,6 +127,8 @@ public enum StatusComposer {
                 }
             }
         }
+        // Drawing only, and low by the phone's own rule, so the watch works out neither from the units.
+        let cartridgeLow = pump.cartridgeShown(within: inputs.freshness.pumpStatusStaleAfter, now: now).isLow
         let battery = pump.battery.flatMap { o -> Timed<BatteryReading>? in
             guard (0...100).contains(o.value.percent) else { return nil }
             return at(o).map { Timed(BatteryReading(percent: o.value.percent, charging: o.value.isCharging), at: $0) }
@@ -173,12 +175,17 @@ public enum StatusComposer {
             at(o).flatMap { t in milliunits(o.value).map { Timed($0, at: t) } }
         }
         // The session's times only while the pump says a session runs, as the phone's Details card shows them.
-        let cgmSession = pump.cgmSessionTimes.flatMap { o -> Timed<CGMSessionTimes>? in
-            guard pump.cgmSessionActive?.value == true, let t = at(o) else { return nil }
-            return Timed(
-                CGMSessionTimes(
-                    startedAt: o.value.sensorStarted.flatMap(epoch),
-                    lastCalibrationAt: o.value.lastCalibration.flatMap(epoch)), at: t)
+        // Its end is a read of its own: the two go with the older one's time, so neither looks newer than it is.
+        var cgmSession: Timed<CGMSessionTimes>?
+        if pump.cgmSessionActive?.value == true {
+            let times = pump.cgmSessionTimes.flatMap { o in at(o).map { (o.value, $0) } }
+            let end = pump.cgmSessionEnd.flatMap(epoch).flatMap { end in at(pump.cgmSession).map { (end, $0) } }
+            if let read = [times?.1, end?.1].compactMap({ $0 }).min() {
+                cgmSession = Timed(
+                    CGMSessionTimes(
+                        startedAt: times?.0.sensorStarted.flatMap(epoch),
+                        lastCalibrationAt: times?.0.lastCalibration.flatMap(epoch), endsAt: end?.0), at: read)
+            }
         }
         var active: ActiveBolus?
         if case .inProgress(let entry)? = pump.bolusState?.value, let requested = milliunits(entry.programmedUnits),
@@ -221,7 +228,10 @@ public enum StatusComposer {
             remoteLimitMilliunits: inputs.remoteSizeLimitUnits.flatMap(milliunits),
             extendedOffer: extendedOffer(pump: pump, access: inputs.access, running: inputs.extendedInFlight != nil),
             unknownReviewable: unknownReviewable(refusal, pump: pump),
-            noPumpScreen: pump.capabilities.controls == .phoneIsDisplay, laterPart: laterPart)
+            noPumpScreen: pump.capabilities.controls == .phoneIsDisplay, laterPart: laterPart,
+            reservoirFullMilliunits: reservoir == nil
+                ? nil : pump.capabilities.cartridgeFullScaleUnits.flatMap(milliunits).flatMap { $0 > 0 ? $0 : nil },
+            reservoirLow: reservoir != nil && cartridgeLow)
     }
 
     /// The extended bolus in flight as the status shows it: every unit asked for, and its later part. While

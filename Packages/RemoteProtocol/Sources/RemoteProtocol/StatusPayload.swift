@@ -53,10 +53,13 @@ public enum BasalReading: Sendable, Hashable {
 public struct CGMSessionTimes: Sendable, Hashable {
     public var startedAt: Int?
     public var lastCalibrationAt: Int?
+    /// When the session ends, where the phone shows its time left; absent on the wire elsewhere.
+    public var endsAt: Int?
 
-    public init(startedAt: Int?, lastCalibrationAt: Int?) {
+    public init(startedAt: Int?, lastCalibrationAt: Int?, endsAt: Int? = nil) {
         self.startedAt = startedAt
         self.lastCalibrationAt = lastCalibrationAt
+        self.endsAt = endsAt
     }
 }
 
@@ -192,6 +195,10 @@ public struct StatusPayload: Sendable, Hashable {
     public var glucose: Timed<GlucoseReading>?
     public var insulinOnBoardMilliunits: Timed<Int>?
     public var reservoirMilliunits: Timed<Int>?
+    /// The cartridge's size, for drawing a level: only where the pump model's is known (`fullMU`), never guessed.
+    public var reservoirFullMilliunits: Int?
+    /// The pump says the cartridge is low. Absent on the wire when it doesn't.
+    public var reservoirLow: Bool
     public var battery: Timed<BatteryReading>?
     public var basal: Timed<BasalReading>?
     /// The last bolus the pump reports, measured at when it was given.
@@ -233,7 +240,8 @@ public struct StatusPayload: Sendable, Hashable {
         activeBolus: ActiveBolus? = nil,
         alerts: [AlertItem] = [],
         remoteLimitMilliunits: Int? = nil, extendedOffer: ExtendedBolusOffer? = nil, unknownReviewable: Bool = false,
-        noPumpScreen: Bool = false, laterPart: LaterPart? = nil
+        noPumpScreen: Bool = false, laterPart: LaterPart? = nil, reservoirFullMilliunits: Int? = nil,
+        reservoirLow: Bool = false
     ) {
         self.sentAt = sentAt
         self.configRevision = configRevision
@@ -241,6 +249,8 @@ public struct StatusPayload: Sendable, Hashable {
         self.glucose = glucose
         self.insulinOnBoardMilliunits = insulinOnBoardMilliunits
         self.reservoirMilliunits = reservoirMilliunits
+        self.reservoirFullMilliunits = reservoirFullMilliunits
+        self.reservoirLow = reservoirLow
         self.battery = battery
         self.basal = basal
         self.lastBolusMilliunits = lastBolusMilliunits
@@ -277,7 +287,15 @@ extension StatusPayload {
                 }
             })
         w.set("iob", insulinOnBoardMilliunits.map { timed($0) { v, w in w.set("mU", v) } })
-        w.set("reservoir", reservoirMilliunits.map { timed($0) { v, w in w.set("mU", v) } })
+        w.set(
+            "reservoir",
+            reservoirMilliunits.map {
+                timed($0) { v, w in
+                    w.set("mU", v)
+                    w.set("fullMU", reservoirFullMilliunits)
+                    w.set("low", reservoirLow ? true : nil)
+                }
+            })
         w.set(
             "battery",
             battery.map {
@@ -335,6 +353,7 @@ extension StatusPayload {
                 timed($0) { c, w in
                     w.set("startedAt", c.startedAt)
                     w.set("lastCalibrationAt", c.lastCalibrationAt)
+                    w.set("endsAt", c.endsAt)
                 }
             })
         w.set(
@@ -401,6 +420,9 @@ extension StatusPayload {
         reservoirMilliunits = try r.optionalObject("reservoir").map { o throws(DecodeError) in
             Timed(try o.int("mU", in: milliunitRange), at: try o.int("at", in: epochRange))
         }
+        let cartridge = try r.optionalObject("reservoir")
+        reservoirFullMilliunits = try cartridge?.optionalInt("fullMU", in: 1...WireLimits.maxMilliunits)
+        reservoirLow = try cartridge?.optionalBool("low") ?? false
         battery = try r.optionalObject("battery").map { o throws(DecodeError) in
             Timed(
                 BatteryReading(percent: try o.int("percent", in: 0...100), charging: try o.optionalBool("charging")),
@@ -449,7 +471,8 @@ extension StatusPayload {
             Timed(
                 CGMSessionTimes(
                     startedAt: try o.optionalInt("startedAt", in: epochRange),
-                    lastCalibrationAt: try o.optionalInt("lastCalibrationAt", in: epochRange)),
+                    lastCalibrationAt: try o.optionalInt("lastCalibrationAt", in: epochRange),
+                    endsAt: try o.optionalInt("endsAt", in: epochRange)),
                 at: try o.int("at", in: epochRange))
         }
         lastAutoCorrectionAt = try r.optionalObject("lastAutoCorrection").map { o throws(DecodeError) in
