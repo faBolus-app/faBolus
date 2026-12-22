@@ -1574,6 +1574,42 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 240
+            },
+            "analog": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "dial",
+                "hands"
+              ],
+              "properties": {
+                "hands": {
+                  "type": "string",
+                  "enum": [
+                    "sword",
+                    "baton",
+                    "dauphine",
+                    "leaf",
+                    "slim"
+                  ]
+                },
+                "dial": {
+                  "type": "string",
+                  "enum": [
+                    "marks",
+                    "numbers",
+                    "track",
+                    "diver",
+                    "minimal"
+                  ]
+                },
+                "secondHand": {
+                  "type": "boolean"
+                },
+                "glucoseDial": {
+                  "type": "boolean"
+                }
+              }
             }
           }
         }

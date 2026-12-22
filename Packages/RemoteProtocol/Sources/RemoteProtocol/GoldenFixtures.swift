@@ -65,6 +65,15 @@ public enum GoldenFixtures {
         return c
     }()
 
+    /// The same config with an analog clock screen, a second hand and the glucose as its own dial, the places as usual.
+    public static let configClockAnalog: WatchConfig = {
+        var c = config
+        c.clock = ClockScreen(
+            places: ClockScreen.usualPlaces, settingsStaleMinutes: 15,
+            analog: .init(hands: .dauphine, dial: .numbers, secondHand: true, glucoseDial: true))
+        return c
+    }()
+
     /// The same config in Tia mode, rounding even carb amounts up: odd carbs only.
     public static let configOddCarbs: WatchConfig = {
         var c = config
@@ -232,6 +241,7 @@ public enum GoldenFixtures {
         v2("status-levels", .status(statusLevels)),
         v2("config", .config(config)),
         v2("config-clock", .config(configClock)),
+        v2("config-clock-analog", .config(configClockAnalog)),
         v2("config-line", .config(configLine)),
         v2("config-detail-rows", .config(configDetailRows)),
         v2("config-auto-correction", .config(configAutoCorrection)),

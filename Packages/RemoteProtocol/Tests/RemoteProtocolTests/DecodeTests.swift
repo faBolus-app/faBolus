@@ -311,6 +311,15 @@ import Testing
             ])
             #expect(refused(message("config", p)))
         }
+        guard
+            case .message(.config(let analog)) = RemoteMessage.receive(
+                message("config", payload(of: "config-clock-analog")))
+        else {
+            Issue.record("the golden analog config didn't read")
+            return
+        }
+        #expect(analog.clock?.analog == .init(hands: .dauphine, dial: .numbers, secondHand: true, glucoseDial: true))
+        #expect(own.clock?.analog == nil)
         // An emptied screen isn't the usual one.
         var none = GoldenFixtures.config
         none.clock = ClockScreen(places: [:], settingsStaleMinutes: 15)

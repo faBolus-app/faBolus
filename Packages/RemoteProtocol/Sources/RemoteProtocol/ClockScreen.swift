@@ -12,6 +12,23 @@ public struct ClockScreen: Sendable, Hashable {
         }
     }
 
+    /// The analog face: its hands and dial, whether it has a second hand, and whether the glucose is a dial of its own
+    /// rather than a number.
+    public struct Analog: Sendable, Hashable {
+        public var hands: ClockHandsToken
+        public var dial: ClockDialToken
+        public var secondHand: Bool
+        public var glucoseDial: Bool
+        public init(hands: ClockHandsToken, dial: ClockDialToken, secondHand: Bool = false, glucoseDial: Bool = false) {
+            self.hands = hands
+            self.dial = dial
+            self.secondHand = secondHand
+            self.glucoseDial = glucoseDial
+        }
+    }
+
+    /// Hands and a dial in place of the digital time. `nil` (absent on the wire) is digital.
+    public var analog: Analog?
     /// What each place shows; a place not named shows nothing.
     public var places: [ClockPlaceToken: Shown]
     /// The amount the reservoir's circle is full at, when the user gave one; else the status's `fullMU`, and with
@@ -28,8 +45,9 @@ public struct ClockScreen: Sendable, Hashable {
 
     public init(
         places: [ClockPlaceToken: Shown], reservoirFullMilliunits: Int? = nil, plainColors: Bool = false,
-        settingsStaleMinutes: Int
+        settingsStaleMinutes: Int, analog: Analog? = nil
     ) {
+        self.analog = analog
         self.places = places
         self.reservoirFullMilliunits = reservoirFullMilliunits
         self.plainColors = plainColors
@@ -49,6 +67,14 @@ public struct ClockScreen: Sendable, Hashable {
         w.set("reservoirFullMU", reservoirFullMilliunits)
         w.set("plainColors", plainColors ? true : nil)
         w.set("settingsMinutes", settingsStaleMinutes)
+        if let analog {
+            var a = FieldWriter()
+            a.set("hands", analog.hands.rawValue)
+            a.set("dial", analog.dial.rawValue)
+            a.set("secondHand", analog.secondHand ? true : nil)
+            a.set("glucoseDial", analog.glucoseDial ? true : nil)
+            w.set("analog", a.value)
+        }
         return w.value
     }
 
@@ -67,6 +93,13 @@ public struct ClockScreen: Sendable, Hashable {
         reservoirFullMilliunits = try r.optionalInt("reservoirFullMU", in: 1...WireLimits.maxMilliunits)
         plainColors = try r.optionalBool("plainColors") ?? false
         settingsStaleMinutes = try r.int("settingsMinutes", in: 0...240)
+        analog = try r.optionalObject("analog").map { a throws(DecodeError) in
+            Analog(
+                hands: try a.token("hands", as: ClockHandsToken.self),
+                dial: try a.token("dial", as: ClockDialToken.self),
+                secondHand: try a.optionalBool("secondHand") ?? false,
+                glucoseDial: try a.optionalBool("glucoseDial") ?? false)
+        }
     }
 }
 
@@ -75,7 +108,7 @@ public struct ClockScreen: Sendable, Hashable {
 public enum ClockPlaceToken: String, Sendable, Hashable, CaseIterable {
     case top, topLeft, topRight, left, right, bottomLeft, bottomRight, bottom
 
-    /// A line of text rather than a circle.
+    /// A line of text rather than a circle, with the digital time; an analog face has circles only.
     public var isLine: Bool { self == .top || self == .bottom }
 }
 
@@ -104,4 +137,14 @@ public enum ClockStyleToken: String, Sendable, Hashable, CaseIterable {
     case plain
     /// The icon alone, larger, with no circle: for one whose picture shows its level or state.
     case bareIcon
+}
+
+/// The analog face's hands.
+public enum ClockHandsToken: String, Sendable, Hashable, CaseIterable {
+    case sword, baton, dauphine, leaf, slim
+}
+
+/// The analog face's hour and minute marks.
+public enum ClockDialToken: String, Sendable, Hashable, CaseIterable {
+    case marks, numbers, track, diver, minimal
 }
