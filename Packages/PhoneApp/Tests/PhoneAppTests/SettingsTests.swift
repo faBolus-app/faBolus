@@ -251,7 +251,14 @@ import faBolusCore
         s.watchClock.show(.battery, at: .left)
         s.watchClock.show(nil, at: .top)
         s.watchClock.reservoirFullUnits = 250
+        #expect(!s.watchClock.analog)
+        s.watchClock.analog = true
+        s.watchClock.hands = "leaf"
+        s.watchClock.dial = "diver"
+        s.watchClock.secondHand = true
+        s.watchClock.glucoseDial = true
         var r = AppSettings(defaults: defaults)
+        #expect(r.watchClock == s.watchClock)
         #expect(r.watchClock.places == ["left": .init(item: "battery", style: "icon")])
         #expect(r.watchClock.reservoirFullUnits == 250)
         #expect(r.watchPreferences.clock == r.watchClock)
@@ -266,10 +273,10 @@ import faBolusCore
     /// An icon is offered without its circle only where its picture says something, and a value that takes no such
     /// style falls back to icon and value.
     @Test func anIconStandsAloneOnlyWhereItSaysSomething() {
-        #expect(ClockPlaceToken.left.styles(for: .battery).contains(.bareIcon))
-        #expect(!ClockPlaceToken.left.styles(for: .steps).contains(.bareIcon))
-        #expect(!ClockPlaceToken.left.styles(for: .iob).contains(.icon))
-        #expect(!ClockPlaceToken.bottom.styles(for: .battery).contains(.bareIcon))
+        #expect(ClockPlaceToken.left.styles(for: .battery, analog: false).contains(.bareIcon))
+        #expect(!ClockPlaceToken.left.styles(for: .steps, analog: false).contains(.bareIcon))
+        #expect(!ClockPlaceToken.left.styles(for: .iob, analog: false).contains(.icon))
+        #expect(!ClockPlaceToken.bottom.styles(for: .battery, analog: false).contains(.bareIcon))
         var clock = WatchClockPreferences()
         clock.show(.battery, at: .left)
         clock.setStyle(.bareIcon, at: .left)
@@ -277,6 +284,14 @@ import faBolusCore
         #expect(clock.style(at: .left) == .bareIcon)
         clock.show(.steps, at: .left)
         #expect(clock.style(at: .left) == .both)
+        // The bottom is a circle on the analog face and a line with the digital time: a style only one of them has
+        // is kept for it, and the other draws what it can.
+        clock.analog = true
+        clock.show(.battery, at: .bottom)
+        clock.setStyle(.bareIcon, at: .bottom)
+        #expect(clock.style(at: .bottom) == .bareIcon && clock.style(at: .top) == .both)
+        clock.analog = false
+        #expect(clock.style(at: .bottom) == .both && clock.style(at: .top) == .value)
     }
 
     /// Every value the watch can show is offered, once.

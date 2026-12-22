@@ -26,6 +26,11 @@ circle on each side of the glucose, and four smaller circles in the corners. Cho
 **Settings → Watch → Screens and chart → Clock screen** on the phone. Only the date shows until you choose. The time
 and glucose keep their size whatever you add.
 
+The time can be **digital** or **analog**. The analog face has five styles of hands (Sword, Baton, Dauphine, Leaf,
+Slim), five dials (Marks, Numbers, Track, Diver, Minimal), a second hand or none, and the glucose as a number or as its
+own small dial, with a marker on the chart's scale. Every place is a circle on it. The hands pass over the glucose and
+fade to an outline there, so you can always read every digit.
+
 - **From the phone:** reservoir, pump battery, active insulin, basal, Control-IQ, the last bolus or the time since it,
   the time since an auto-correction, sensor age and time left, last calibration, carb ratio, correction factor,
   target, open alerts, and the phone and pump link.

@@ -27,12 +27,36 @@ struct WatchClockSettingsView: View {
                     Text("The watch doesn't show its clock screen now. This adds it after your other screens.")
                 }
             }
+            Section {
+                Picker("Time", selection: $settings.watchClock.analog) {
+                    Text("Digital").tag(false)
+                    Text("Analog").tag(true)
+                }
+                if settings.watchClock.analog {
+                    Picker("Hands", selection: $settings.watchClock.hands) {
+                        ForEach(ClockHandsToken.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
+                    }
+                    Picker("Dial", selection: $settings.watchClock.dial) {
+                        ForEach(ClockDialToken.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
+                    }
+                    Toggle("Second hand", isOn: $settings.watchClock.secondHand)
+                    Toggle("Glucose as its own dial", isOn: $settings.watchClock.glucoseDial)
+                }
+            } header: {
+                Text("Face")
+            } footer: {
+                if settings.watchClock.analog {
+                    Text("Hands pass over the glucose, and fade there so every digit can be read.")
+                }
+            }
             Section("Places") {
                 ForEach(ClockPlaceToken.allCases, id: \.self) { place in
                     NavigationLink {
                         WatchClockPlaceView(settings: settings, place: place)
                     } label: {
-                        LabeledContent(place.label, value: settings.watchClock.item(at: place)?.label ?? "Nothing")
+                        LabeledContent(
+                            place.label(analog: settings.watchClock.analog),
+                            value: settings.watchClock.item(at: place)?.label ?? "Nothing")
                     }
                 }
             }
@@ -67,16 +91,20 @@ struct WatchClockPlaceView: View {
     let place: ClockPlaceToken
 
     private var item: ClockItemToken? { settings.watchClock.item(at: place) }
+    private var analog: Bool { settings.watchClock.analog }
+    private var isLine: Bool { place.isLine(analog: analog) }
 
     var body: some View {
         Form {
             if let item {
                 Section {
                     Picker("Style", selection: style) {
-                        ForEach(place.styles(for: item), id: \.self) { Text($0.label(line: place.isLine)).tag($0) }
+                        ForEach(place.styles(for: item, analog: analog), id: \.self) {
+                            Text($0.label(line: isLine)).tag($0)
+                        }
                     }
                 } footer: {
-                    if let level = item.level, !place.isLine {
+                    if let level = item.level, !isLine {
                         switch settings.watchClock.style(at: place) {
                         case .plain, .bareIcon:
                             if item.pictureSaysIt { Text("The picture fills with \(level).") }
@@ -90,7 +118,7 @@ struct WatchClockPlaceView: View {
                 Section(group.title) { ForEach(group.items, id: \.self) { choice($0) } }
             }
         }
-        .navigationTitle(place.label)
+        .navigationTitle(place.label(analog: analog))
     }
 
     private var style: Binding<ClockStyleToken> {
@@ -130,6 +158,18 @@ struct WatchClockPreview: View {
 
     /// As fractions of the screen. With every corner empty, their outlines keep clear of the time.
     private func spot(_ place: ClockPlaceToken) -> Spot {
+        if clock.analog {
+            switch place {
+            case .top: return Spot(x: 0.5, y: 0.155, radius: 0.066)
+            case .topLeft: return Spot(x: 0.25, y: 0.25, radius: 0.064)
+            case .topRight: return Spot(x: 0.75, y: 0.25, radius: 0.064)
+            case .left: return Spot(x: 0.157, y: 0.5, radius: 0.076)
+            case .right: return Spot(x: 0.843, y: 0.5, radius: 0.076)
+            case .bottomLeft: return Spot(x: 0.21, y: 0.74, radius: 0.06)
+            case .bottomRight: return Spot(x: 0.79, y: 0.74, radius: 0.06)
+            case .bottom: return Spot(x: 0.5, y: 0.887, radius: 0.046)
+            }
+        }
         switch place {
         case .top: return Spot(x: 0.5, y: corners ? 0.11 : 0.18, radius: 0)
         case .topLeft: return Spot(x: corners ? 0.21 : 0.25, y: corners ? 0.213 : 0.16, radius: 0.066)
@@ -147,14 +187,26 @@ struct WatchClockPreview: View {
             let w = g.size.width
             ZStack {
                 Circle().fill(.black)
-                Text(verbatim: "10:08").font(.system(size: w * 0.235)).foregroundStyle(.white)
-                    .position(x: w / 2, y: w * (corners ? 0.405 : 0.35))
-                Text(verbatim: "124").font(.system(size: w * 0.13)).foregroundStyle(.green)
-                    .position(x: w / 2, y: w * (corners ? 0.625 : 0.62))
-                Text(verbatim: "2 min ago").font(.system(size: w * 0.062)).foregroundStyle(.white.opacity(0.7))
-                    .padding(.horizontal, w * 0.04).padding(.vertical, w * 0.008)
-                    .background(Capsule().fill(.white.opacity(0.15)))
-                    .position(x: w / 2, y: w * (corners ? 0.77 : 0.79))
+                if clock.analog {
+                    WatchDialPreview(style: ClockDialToken(rawValue: clock.dial) ?? .marks)
+                } else {
+                    Text(verbatim: "10:08").font(.system(size: w * 0.235)).foregroundStyle(.white)
+                        .position(x: w / 2, y: w * (corners ? 0.405 : 0.35))
+                }
+                if clock.analog, clock.glucoseDial {
+                    glucoseDial(w).position(x: w / 2, y: w * 0.712)
+                } else {
+                    Text(verbatim: "124").font(.system(size: w * 0.13)).foregroundStyle(.green)
+                        .position(x: w / 2, y: w * (clock.analog ? 0.655 : corners ? 0.625 : 0.62))
+                    Text(verbatim: "2 min ago").font(.system(size: w * 0.062)).foregroundStyle(.white.opacity(0.7))
+                        .padding(.horizontal, w * 0.04).padding(.vertical, w * 0.008)
+                        .background(Capsule().fill(.white.opacity(0.15)))
+                        .position(x: w / 2, y: w * (clock.analog ? 0.783 : corners ? 0.77 : 0.79))
+                }
+                if clock.analog {
+                    WatchHandsPreview(
+                        style: ClockHandsToken(rawValue: clock.hands) ?? .sword, second: clock.secondHand)
+                }
                 ForEach(ClockPlaceToken.allCases, id: \.self) { place in
                     let s = spot(place)
                     Button {
@@ -163,7 +215,7 @@ struct WatchClockPreview: View {
                         content(place, radius: s.radius * w, width: w)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(place.label)
+                    .accessibilityLabel(place.label(analog: clock.analog))
                     .accessibilityValue(clock.item(at: place)?.label ?? "Nothing")
                     .position(x: s.x * w, y: s.y * w)
                 }
@@ -175,14 +227,41 @@ struct WatchClockPreview: View {
 
     @ViewBuilder private func content(_ place: ClockPlaceToken, radius: CGFloat, width w: CGFloat) -> some View {
         if let item = clock.item(at: place) {
-            if place.isLine { line(item, place, w) } else { circle(item, clock.style(at: place), radius) }
-        } else if place.isLine {
+            if place.isLine(analog: clock.analog) {
+                line(item, place, w)
+            } else {
+                circle(item, clock.style(at: place), radius)
+            }
+        } else if place.isLine(analog: clock.analog) {
             RoundedRectangle(cornerRadius: w * 0.03).strokeBorder(Self.empty, style: Self.dashes)
                 .frame(width: w * 0.3, height: w * 0.075).contentShape(Rectangle())
         } else {
             Circle().strokeBorder(Self.empty, style: Self.dashes).frame(width: radius * 2, height: radius * 2)
                 .contentShape(Circle())
         }
+    }
+
+    /// The glucose's own dial: its scale in the ranges' colors, a marker at the reading, the number and its age.
+    private func glucoseDial(_ w: CGFloat) -> some View {
+        let r = w * 0.142
+        let bands: [(Double, Double, Color)] = [
+            (0, 0.115, .red), (0.115, 0.542, .green), (0.542, 0.808, .yellow), (0.808, 1, .orange)
+        ]
+        return ZStack {
+            ForEach(bands.indices, id: \.self) { i in
+                Circle().trim(from: bands[i].0 * 0.75, to: bands[i].1 * 0.75)
+                    .stroke(bands[i].2.opacity(0.55), lineWidth: w * 0.011).rotationEffect(.degrees(135))
+            }
+            Circle().fill(.white).frame(width: w * 0.03, height: w * 0.03).offset(x: r)
+                .rotationEffect(.degrees(135 + 270 * 84 / 260))
+            VStack(spacing: 0) {
+                Text(verbatim: "2m").font(.system(size: r * 0.34)).foregroundStyle(.white.opacity(0.7))
+                Text(verbatim: "124").font(.system(size: r * 0.72)).foregroundStyle(.green)
+                Image(systemName: "arrow.right").font(.system(size: r * 0.32, weight: .semibold)).foregroundStyle(
+                    .green)
+            }
+        }
+        .frame(width: r * 2, height: r * 2)
     }
 
     private func line(_ item: ClockItemToken, _ place: ClockPlaceToken, _ w: CGFloat) -> some View {
@@ -251,4 +330,135 @@ struct WatchClockPreview: View {
 
     private static let empty = Color.white.opacity(0.35)
     private static let dashes = StrokeStyle(lineWidth: 1, dash: [3, 3])
+}
+
+/// The analog dial's marks, drawn as the watch draws them (faBolusGarmin's `ClockFace`).
+private struct WatchDialPreview: View {
+    let style: ClockDialToken
+
+    var body: some View {
+        Canvas { context, size in
+            let c = size.width / 2
+            func point(_ angle: Double, _ out: Double) -> CGPoint {
+                CGPoint(x: c + c * out * sin(angle), y: c - c * out * cos(angle))
+            }
+            func dot(_ angle: Double, _ out: Double, _ radius: Double, _ color: Color) {
+                let p = point(angle, out)
+                let r = c * radius
+                context.fill(
+                    Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)), with: .color(color))
+            }
+            func bar(_ angle: Double, _ from: Double, _ to: Double, _ half: Double, _ color: Color) {
+                var path = Path()
+                path.move(to: point(angle, from))
+                path.addLine(to: point(angle, to))
+                context.stroke(path, with: .color(color), lineWidth: c * half * 2)
+            }
+            let mark = Color(white: 0.9)
+            let minor = Color(white: 0.4)
+            if style == .track {
+                for out in [0.925, 0.98] {
+                    let r = c * out
+                    context.stroke(
+                        Path(ellipseIn: CGRect(x: c - r, y: c - r, width: r * 2, height: r * 2)),
+                        with: .color(Color(white: 0.6)), lineWidth: 0.7)
+                }
+            }
+            for i in 0..<60 {
+                let angle = Double(i) * .pi / 30
+                let hour = i % 5 == 0
+                let quarter = i % 15 == 0
+                switch style {
+                case .track:
+                    bar(angle, hour ? 0.90 : 0.925, 0.98, hour ? 0.013 : 0.004, hour ? mark : Color(white: 0.6))
+                case .minimal:
+                    if quarter { bar(angle, 0.93, 0.985, 0.012, mark) } else if hour { dot(angle, 0.965, 0.013, mark) }
+                case .marks, .numbers, .diver:
+                    guard hour else {
+                        dot(angle, 0.965, 0.008, minor)
+                        continue
+                    }
+                    if style == .numbers {
+                        context.draw(
+                            Text(verbatim: "\(i == 0 ? 12 : i / 5)").font(.system(size: c * 0.115))
+                                .foregroundStyle(quarter ? .white : Color(white: 0.7)), at: point(angle, 0.93))
+                    } else if style == .marks {
+                        bar(angle, 0.94, 0.985, quarter ? 0.017 : 0.010, mark)
+                    } else if i == 0 {
+                        var path = Path()
+                        path.addLines([
+                            CGPoint(x: c * 0.95, y: c * 0.012), CGPoint(x: c * 1.05, y: c * 0.012),
+                            CGPoint(x: c, y: c * 0.095)
+                        ])
+                        context.fill(path, with: .color(mark))
+                    } else if quarter {
+                        bar(angle, 0.905, 0.985, 0.022, mark)
+                    } else {
+                        dot(angle, 0.945, 0.032, mark)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The analog hands at 10:08, drawn as the watch draws them.
+private struct WatchHandsPreview: View {
+    let style: ClockHandsToken
+    let second: Bool
+
+    /// How far out each point of a hand's right side is, of its length, and how wide there, of its half width.
+    private var outline: [(Double, Double)] {
+        switch style {
+        case .sword: return [(0, 0.62), (0.88, 1), (1, 0)]
+        case .baton: return [(0, 0.62), (1, 0.62)]
+        case .slim: return [(0, 0.30), (1, 0.30)]
+        case .dauphine: return [(0, 0.45), (0.24, 1.15), (1, 0)]
+        case .leaf: return [(0, 0.30), (0.25, 0.62), (0.48, 1), (0.62, 1.02), (0.78, 0.75), (0.92, 0.32), (1, 0)]
+        }
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let c = size.width / 2
+            func hand(_ angle: Double, _ length: Double, _ half: Double) {
+                func at(_ p: (Double, Double), _ side: Double) -> CGPoint {
+                    let out = c * length * p.0
+                    let wide = c * half * p.1 * side
+                    return CGPoint(
+                        x: c + out * sin(angle) + wide * cos(angle), y: c - out * cos(angle) + wide * sin(angle))
+                }
+                var path = Path()
+                path.addLines(outline.map { at($0, 1) } + outline.reversed().map { at($0, -1) })
+                path.closeSubpath()
+                context.stroke(path, with: .color(.black), lineWidth: c * 0.03)
+                context.fill(path, with: .color(style == .sword ? Color(white: 0.31) : .white))
+                if style == .sword { context.stroke(path, with: .color(.white), lineWidth: c * 0.014) }
+                if style == .dauphine {
+                    var shade = Path()
+                    shade.addLines(outline.map { at($0, 1) } + [CGPoint(x: c, y: c)])
+                    context.fill(shade, with: .color(Color(white: 0.61)))
+                }
+            }
+            hand((10 + 8.0 / 60) * .pi / 6, 0.56, 0.050)
+            hand(8 * .pi / 30, 0.87, 0.034)
+            let accent = Color(red: 1, green: 0.42, blue: 0.24)
+            if second {
+                let angle = 36 * Double.pi / 30
+                var path = Path()
+                path.move(to: CGPoint(x: c - c * 0.16 * sin(angle), y: c + c * 0.16 * cos(angle)))
+                path.addLine(to: CGPoint(x: c + c * 0.985 * sin(angle), y: c - c * 0.985 * cos(angle)))
+                context.stroke(path, with: .color(accent), lineWidth: c * 0.014)
+            }
+            for (radius, color) in [(0.055, second ? accent : .white), (0.02, .black)] {
+                let r = c * radius
+                context.fill(
+                    Path(ellipseIn: CGRect(x: c - r, y: c - r, width: r * 2, height: r * 2)), with: .color(color))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
 }

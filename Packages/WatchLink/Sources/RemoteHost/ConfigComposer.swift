@@ -55,6 +55,13 @@ public struct WatchClockPreferences: Codable, Sendable, Hashable {
     /// The units the reservoir's circle is full at; `nil` takes the pump model's cartridge size, where it's known.
     public var reservoirFullUnits: Int?
     public var plainColors = false
+    /// Hands and a dial in place of the digital time, by their names on the wire (`ClockHandsToken`, `ClockDialToken`).
+    public var analog = false
+    public var hands = "sword"
+    public var dial = "marks"
+    public var secondHand = false
+    /// The glucose as a dial of its own on the analog face.
+    public var glucoseDial = false
 
     public init() {}
 
@@ -64,6 +71,11 @@ public struct WatchClockPreferences: Codable, Sendable, Hashable {
         places = (try? c.decode([String: Shown].self, forKey: .places)) ?? places
         reservoirFullUnits = try? c.decode(Int.self, forKey: .reservoirFullUnits)
         plainColors = (try? c.decode(Bool.self, forKey: .plainColors)) ?? false
+        analog = (try? c.decode(Bool.self, forKey: .analog)) ?? false
+        hands = (try? c.decode(String.self, forKey: .hands)) ?? hands
+        dial = (try? c.decode(String.self, forKey: .dial)) ?? dial
+        secondHand = (try? c.decode(Bool.self, forKey: .secondHand)) ?? false
+        glucoseDial = (try? c.decode(Bool.self, forKey: .glucoseDial)) ?? false
     }
 }
 
@@ -107,7 +119,7 @@ public enum ConfigComposer {
             clock: clock(p.clock, freshness: freshness))
     }
 
-    /// `nil` while the places are the usual ones, so such a config reads, and digests, as before the field.
+    /// `nil` while the time is digital and the places are the usual ones, so such a config reads, and digests, as before the field.
     static func clock(_ p: WatchClockPreferences, freshness: FreshnessThresholds) -> ClockScreen? {
         var places: [ClockPlaceToken: ClockScreen.Shown] = [:]
         for (place, shown) in p.places {
@@ -116,11 +128,15 @@ public enum ConfigComposer {
             }
             places[place] = .init(item, ClockStyleToken(rawValue: shown.style) ?? .both)
         }
-        guard places != ClockScreen.usualPlaces else { return nil }
+        guard p.analog || places != ClockScreen.usualPlaces else { return nil }
+        let analog = ClockScreen.Analog(
+            hands: ClockHandsToken(rawValue: p.hands) ?? .sword, dial: ClockDialToken(rawValue: p.dial) ?? .marks,
+            secondHand: p.secondHand, glucoseDial: p.glucoseDial)
         return ClockScreen(
             places: places,
             reservoirFullMilliunits: p.reservoirFullUnits.flatMap { $0 > 0 ? milliunits(Double($0)) : nil },
-            plainColors: p.plainColors, settingsStaleMinutes: minutes(freshness.settingsStatusStaleAfter, max: 240))
+            plainColors: p.plainColors, settingsStaleMinutes: minutes(freshness.settingsStatusStaleAfter, max: 240),
+            analog: p.analog ? analog : nil)
     }
 
     private static func unique<T: Hashable>(_ values: [T]) -> [T] {

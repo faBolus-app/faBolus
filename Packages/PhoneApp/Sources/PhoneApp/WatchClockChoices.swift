@@ -38,8 +38,12 @@ extension WatchClockPreferences {
         places[place.rawValue].flatMap { ClockItemToken(rawValue: $0.item) }
     }
 
+    /// The style a place draws in: the one stored while it is offered there, since what a place offers changes between
+    /// the digital time and the analog face.
     public func style(at place: ClockPlaceToken) -> ClockStyleToken {
-        places[place.rawValue].flatMap { ClockStyleToken(rawValue: $0.style) } ?? .both
+        guard let item = item(at: place), let stored = places[place.rawValue] else { return .both }
+        let offered = place.styles(for: item, analog: analog)
+        return ClockStyleToken(rawValue: stored.style).flatMap { offered.contains($0) ? $0 : nil } ?? offered[0]
     }
 
     /// Puts `item` at a place in the style it has, or empties it with `nil`.
@@ -48,7 +52,7 @@ extension WatchClockPreferences {
             places[place.rawValue] = nil
             return
         }
-        let styles = place.styles(for: item)
+        let styles = place.styles(for: item, analog: analog)
         let kept = self.item(at: place).map { _ in self.style(at: place) }
         let style = kept.flatMap { styles.contains($0) ? $0 : nil } ?? styles[0]
         places[place.rawValue] = Shown(item: item.rawValue, style: style.rawValue)
@@ -63,26 +67,38 @@ extension WatchClockPreferences {
 }
 
 extension ClockPlaceToken {
-    public var label: String {
+    public func label(analog: Bool) -> String {
         switch self {
-        case .top: return "Above the time"
+        case .top: return analog ? "Top" : "Above the time"
         case .topLeft: return "Upper left"
         case .topRight: return "Upper right"
-        case .left: return "Left of glucose"
-        case .right: return "Right of glucose"
+        case .left: return analog ? "Left" : "Left of glucose"
+        case .right: return analog ? "Right" : "Right of glucose"
         case .bottomLeft: return "Lower left"
         case .bottomRight: return "Lower right"
         case .bottom: return "Bottom"
         }
     }
 
-    /// The styles that differ here for `item`: a line has no circle to leave out, and an icon stands alone only where
-    /// it or its circle says something without the value.
-    public func styles(for item: ClockItemToken) -> [ClockStyleToken] {
-        if isLine { return item == .date ? [.value] : [.both, .value] }
+    /// The place is a line of text: above and below the digital time. An analog face has circles only.
+    public func isLine(analog: Bool) -> Bool { isLine && !analog }
+
+    /// The styles that differ here for `item`: a line has no circle to leave out, an icon stands alone only where it or
+    /// its circle says something without the value, and a day's number needs its name.
+    public func styles(for item: ClockItemToken, analog: Bool) -> [ClockStyleToken] {
+        if isLine(analog: analog) { return item == .date ? [.value] : [.both, .value] }
+        if item == .date { return [.both, .plain] }
         guard item.iconSaysSomething else { return [.both, .value, .plain] }
         return item.pictureSaysIt ? [.both, .icon, .value, .plain, .bareIcon] : [.both, .icon, .value, .plain]
     }
+}
+
+extension ClockHandsToken {
+    public var label: String { rawValue.capitalized }
+}
+
+extension ClockDialToken {
+    public var label: String { rawValue.capitalized }
 }
 
 extension ClockStyleToken {

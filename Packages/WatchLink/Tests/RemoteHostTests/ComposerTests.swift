@@ -279,6 +279,16 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
                     ], reservoirFullMilliunits: 300_000, settingsStaleMinutes: 15))
         p.clock.places = [:]
         #expect(clock()?.places.isEmpty == true)
+        #expect(clock()?.analog == nil)
+        // An analog face goes with the usual places too, and names this app doesn't know become the first of each.
+        p.clock = WatchClockPreferences()
+        p.clock.hands = "leaf"
+        #expect(clock() == nil, "digital, whatever hands were chosen")
+        p.clock.analog = true
+        p.clock.dial = "sundial"
+        p.clock.secondHand = true
+        #expect(clock()?.places == ClockScreen.usualPlaces)
+        #expect(clock()?.analog == .init(hands: .leaf, dial: .marks, secondHand: true, glucoseDial: false))
     }
 
     /// The pump's max basal goes as milliunits per hour with the time it was read: the golden status's
