@@ -100,6 +100,9 @@ jobs:
       - name: Release build (no debug code)
         if: ${{ !cancelled() }}
         run: ./scripts/check.sh release
+      - name: Mac app
+        if: ${{ !cancelled() }}
+        run: ./scripts/check.sh mac
 
   swift-lint:
     name: swift-format and SwiftLint

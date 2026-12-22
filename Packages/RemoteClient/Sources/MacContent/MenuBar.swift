@@ -68,13 +68,16 @@ public struct MenuBarContent: Sendable, Equatable {
             .compactMap { $0 }.joined(separator: ", ")
     }
 
+    /// `ageBeside`: the age is written beside this already, so an old glucose doesn't carry it too.
     public init(
         _ values: [MenuBarValue], snapshot: StatusSnapshot?, alerts: Int, phoneConnected: Bool, delivering: Bool,
-        now: Date
+        now: Date, ageBeside: Bool = false
     ) {
         phoneMissing = !phoneConnected
         self.delivering = delivering
-        pieces = values.compactMap { Self.piece($0, snapshot, alerts: alerts, ageShown: values.contains(.age), now) }
+        pieces = values.compactMap {
+            Self.piece($0, snapshot, alerts: alerts, ageShown: ageBeside || values.contains(.age), now)
+        }
         // Alerts alone with none open, or an arrow alone with none reported, would leave nothing to click.
         if pieces.isEmpty { pieces = [Piece(text: "faBolus", tone: .plain, spoken: "faBolus")] }
     }

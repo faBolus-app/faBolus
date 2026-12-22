@@ -1,4 +1,5 @@
 import Foundation
+import MacContent
 import PumpScript
 import RemoteProtocol
 import TandemMessages
@@ -218,6 +219,18 @@ final class Loop {
         #expect(loop.mock.pump.activeBolus != nil)
         #expect(loop.mac.sent?.requestedMilliunits == shown)
         #expect(await loop.until { loop.mac.status?.payload.activeBolus?.requestedMilliunits == shown })
+        await loop.model.shutdown()
+    }
+
+    /// How this Mac's bolus ended is said for a minute, and never over one that is going.
+    @Test func aResultIsSaidForAMinute() async {
+        let loop = await Loop()
+        loop.deliver(units: 500)
+        #expect(await loop.until(60) { loop.mac.sent?.stage == .phone(.delivered) })
+        #expect(await loop.until { loop.mac.status?.payload.activeBolus == nil })
+        #expect(BolusWords.line(loop.mac)?.text == "Delivered 0.50 U")
+        await loop.run(61)
+        #expect(BolusWords.line(loop.mac) == nil)
         await loop.model.shutdown()
     }
 

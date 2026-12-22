@@ -19,6 +19,8 @@ Tandem t:slim X2. Companion map: [`llms.txt`](llms.txt). Branches: [`BRANCHES.md
   `faBolusDesign`.
 - `ios/` is the app target, the widget extension (widgets and the Live Activity) and the app's snapshot
   tests. The project is generated: `./scripts/generate-project.sh`.
+- `mac/` is the Mac app (a menu bar item and its panel; views and wiring only) and its tests, which draw every screen
+  and compare none. Set `TEST_RUNNER_MAC_SCREENS` to a folder to keep the images.
 - `scripts/check-garmin-transport.sh` compiles the Connect IQ adapter against Garmin's iOS SDK, which
   isn't in the repository.
 

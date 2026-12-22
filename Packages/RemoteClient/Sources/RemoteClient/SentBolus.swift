@@ -87,7 +87,7 @@ public struct SentBolus: Sendable, Hashable {
     /// Whether this request's extended bolus is in its later part, beside which the phone may allow another.
     var isExtendedDelivering: Bool { payload.extended != nil && stage == .phone(.delivering) }
 
-    func changedRecently(_ now: ClientTime) -> Bool {
+    public func changedRecently(_ now: ClientTime) -> Bool {
         changedAt.map { now.seconds(since: $0) < Self.resultSeconds } ?? false
     }
 

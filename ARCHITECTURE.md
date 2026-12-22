@@ -2,7 +2,7 @@
 
 faBolus is an iPhone app that owns a Tandem pump's Bluetooth link, and a phone host for remotes that
 ask it to act. Everything that compiles is a Swift package under `Packages/`; the app target in `ios/`
-is views and wiring.
+is views and wiring, and so is the Mac app in `mac/`, a remote built on `RemoteClient`.
 
 ```text
 ios/faBolus (SwiftUI views)          ios/faBolusWidgets (widgets, Live Activity)

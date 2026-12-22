@@ -48,7 +48,7 @@ let package = Package(
         .testTarget(
             name: "RemoteClientTests",
             dependencies: [
-                "RemoteClient", "RemoteProtocol", "faBolusCore",
+                "RemoteClient", "MacContent", "RemoteProtocol", "faBolusCore",
                 .product(name: "PhoneApp", package: "PhoneApp"),
                 .product(name: "WatchLink", package: "WatchLink"),
                 .product(name: "PumpScript", package: "PumpSession")

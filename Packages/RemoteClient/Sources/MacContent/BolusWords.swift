@@ -15,13 +15,18 @@ public enum BolusWords {
         milliunits.map { " " + formatUnits(Double($0) / 1000) } ?? ""
     }
 
-    /// The line over the bolus button: what this Mac's request is doing, or how it ended, or the bolus going from
-    /// anywhere else. `nil` with neither.
+    /// The line over the bolus button: what this Mac's request is doing, or the bolus going from anywhere else, or
+    /// how this Mac's ended. A result is said for a minute; one the user has to read or answer stays until another
+    /// bolus goes. `nil` with nothing to say.
     @MainActor public static func line(_ client: RemoteClient) -> Line? {
-        if let sent = client.sent, let line = line(sent, client.facts, noPumpScreen: noPumpScreen(client)) {
+        let active = client.status?.payload.activeBolus
+        if let sent = client.sent,
+            sent.isGoing || (active == nil && (sent.needsUser || sent.changedRecently(client.now))),
+            let line = line(sent, client.facts, noPumpScreen: noPumpScreen(client))
+        {
             return line
         }
-        guard let active = client.status?.payload.activeBolus else { return nil }
+        guard let active else { return nil }
         let live = client.contact.isLive(now: client.now)
         let what =
             active.extended == nil
@@ -95,8 +100,11 @@ public enum BolusWords {
         case nil: break
         }
         guard client.contact.connected else { return "iPhone not connected" }
+        if client.configUnreadable { return StartBlock.remoteTooOld.text(noPumpScreen: false) }
+        // The Bluetooth link alone says nothing about the pump: only what faBolus said just now does.
+        guard client.contact.isLive(now: client.now) else { return "Waiting for faBolus on the iPhone" }
         switch client.status?.payload.pumpLink {
-        case nil: return "Waiting for the iPhone"
+        case nil: return "Waiting for faBolus on the iPhone"
         case .connected: return "Pump connected"
         case .scanning, .connecting, .authenticating: return "Connecting to the pump"
         case .disconnected: return "Pump not connected"

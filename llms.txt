@@ -33,6 +33,7 @@ write grant (`send(_:allowing:)`) → a signed message, byte-verified against th
 - `Packages/MealDetection/`: Loop's missed meal detector and its rules; `MissedMealCheck` maps faBolus's inputs.
 - `Packages/HistoryStore/`, `Packages/faBolusDesign/`.
 - `ios/`: SwiftUI views, the widget extension, snapshot tests.
+- `mac/`: the Mac menu bar app and its tests.
 
 ## Commands
 - All gates: `./scripts/check.sh` (or name gates: `traits build test app format swiftlint shell actions markdown contract`)

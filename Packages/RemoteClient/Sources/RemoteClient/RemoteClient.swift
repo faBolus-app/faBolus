@@ -44,7 +44,7 @@ public final class RemoteClient {
     /// The settings' revision last asked for because this side held another.
     @ObservationIgnored private var askedForConfig: String?
     /// The phone's settings came and this app couldn't read them.
-    private var configUnreadable = false
+    public private(set) var configUnreadable = false
     /// The dose last sent, for confirming it again when the phone asks something.
     @ObservationIgnored private var lastArmed: ArmedDose?
 
@@ -157,7 +157,11 @@ public final class RemoteClient {
         switch event {
         case .connected(let connected):
             contact.connectionChanged(connected)
-            if connected { tick() }
+            // The readings missed while apart, and at first the ones a change is worked out from.
+            if connected {
+                wantsHistory = true
+                tick()
+            }
         case .received(let wire): received(RemoteMessage.receive(wire), wire)
         }
     }

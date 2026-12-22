@@ -37,6 +37,7 @@ rules:
     paths:
       include:
         - "/ios/**/*.swift"
+        - "/mac/**/*.swift"
         - "/Packages/**/*.swift"
         - "/Sources/**/*.swift"
         - "/Tests/**/*.swift"
@@ -74,6 +75,7 @@ rules:
     paths:
       include:
         - "/ios/**/*.swift"
+        - "/mac/**/*.swift"
         - "/Packages/**/*.swift"
         - "/Sources/**/*.swift"
         - "/Tests/**/*.swift"
@@ -105,6 +107,7 @@ rules:
     paths:
       include:
         - "/ios/**/*.swift"
+        - "/mac/**/*.swift"
         - "/Packages/**/*.swift"
         - "/Sources/**/*.swift"
         - "/Tests/**/*.swift"
