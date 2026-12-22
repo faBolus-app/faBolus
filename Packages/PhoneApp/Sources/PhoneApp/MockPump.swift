@@ -132,7 +132,6 @@ public actor MemoryNotificationScheduler: NotificationScheduling {
     public func removeAll() async { removedAll += 1 }
     public func permission() async -> NotificationPermission { current }
 }
-#endif
 
 /// Secrets in memory, for the debug mock and the tests.
 public final class MemorySecretStore: SecretStore, @unchecked Sendable {
@@ -144,7 +143,6 @@ public final class MemorySecretStore: SecretStore, @unchecked Sendable {
     public func setSecret(_ value: String?, for account: String) throws { lock.withLock { values[account] = value } }
 }
 
-#if DEBUG
 extension MockPump {
     /// Moves the scripted pump's clock on in steps, ticking the session as its timer would: for tests and
     /// snapshot fixtures that run without timers.

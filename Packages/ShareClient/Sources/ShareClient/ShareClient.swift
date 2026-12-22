@@ -295,8 +295,12 @@ public final class ShareClient: @unchecked Sendable {
             #else
                 let matchRange = match.rangeAt(1)
             #endif
-            let epoch = Double((wt as NSString).substring(with: matchRange))! / 1000
-            return Date(timeIntervalSince1970: epoch)
+            // faBolus change: a time that isn't a plain number (one with a zone, "1462404576000-0700") is a bad
+            // reply, never a crash.
+            guard let milliseconds = Double((wt as NSString).substring(with: matchRange)), milliseconds.isFinite else {
+                throw ShareError.dateError
+            }
+            return Date(timeIntervalSince1970: milliseconds / 1000)
         } else {
             throw ShareError.dateError
         }

@@ -42,10 +42,12 @@ public enum CannulaFill {
     public static let range: ClosedRange<Double> = 0.1...1.0
     public static let defaultUnits = 0.3
 
-    /// The fill to send, milliunits, or nil outside the range.
+    /// The fill to send, milliunits, or nil outside the range. The range is checked on the rounded amount: stepping
+    /// by 0.1 from 0.3 lands a hair under 0.1, which is still the smallest fill the screen offers.
     public static func milliunits(_ units: Double) -> Int? {
-        guard range.contains(units) else { return nil }
-        return Int((units * 1000).rounded())
+        guard units.isFinite, abs(units) < 1000 else { return nil }
+        let milliunits = Int((units * 1000).rounded())
+        return (100...1000).contains(milliunits) ? milliunits : nil
     }
 }
 

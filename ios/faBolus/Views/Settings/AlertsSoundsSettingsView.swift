@@ -117,7 +117,7 @@ struct NotificationsOffSection: View {
 
     var body: some View {
         Section {
-            Text(banner.body)
+            Text(banner.body())
             Button("Open Settings") {
                 if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                     UIApplication.shared.open(url)

@@ -8,7 +8,7 @@ experimental and demonstration use.
 
 ## Setup
 
-- Xcode 27.2 (CI uses the same).
+- Xcode 27.2 or 26.6 (CI runs both). Recording a snapshot needs 27.2.
 - `brew install xcodegen swiftlint shellcheck actionlint` and `npm install --global markdownlint-cli2@0.24.0`.
   CI checks XcodeGen 2.46.0.
 - `cp LocalConfig.xcconfig.example LocalConfig.xcconfig` and `./scripts/generate-project.sh` for the app
@@ -26,7 +26,8 @@ only those (`./scripts/check.sh build test`).
 | `traits` | Any TandemKit package trait an app build would enable: one a package manifest names on its TandemKit dependency (conditional ones too), a trait a faBolus package declares of its own (through which a conditional trait could turn one on), one SwiftPM's resolved graph enables on TandemKit, a default trait TandemKit declares, or a traits key in `project.yml`, the generated project or a `Package.resolved`. `BenchWrites` adds two signed writes for TandemKit's bench only. The gate first runs each check on small packages that enable the trait, and fails if one passes. |
 | `build` | A compiler warning in any package (Swift 6 language mode, warnings as errors). |
 | `test` | A failing package test. |
-| `app` | The app or widgets failing to build for the simulator, any compiler warning in that build (even one warnings as errors leaves a warning), or an app test failing, the light and dark snapshot of every screen among them. It runs on an "iPhone 17" simulator with iOS 27.2: another device or OS renders differently. |
+| `app` | The app or widgets failing to build for the simulator, any compiler warning in that build (even one warnings as errors leaves a warning), or an app test failing, the light and dark snapshot of every screen among them. It runs on an "iPhone 17" simulator with iOS 27.2: another device or OS renders differently. With Xcode 26.6 it runs at iOS 26.5, where each screen must draw but isn't compared. |
+| `release` | The app failing to build for a device in the release configuration, where the debug-only code is left out. |
 | `format` | `xcrun swift-format lint --strict`. `./scripts/format.sh` fixes it. |
 | `swiftlint` | A rule in `.swiftlint.yml`. |
 | `shell`, `actions`, `markdown` | ShellCheck, actionlint, markdownlint. |
@@ -43,6 +44,11 @@ which isn't in the repository, so CI builds the app with Garmin off and no gate 
 
 Tests check behavior, never source text. A ported test keeps its expectations unless its commit names
 the change. A new test for a fix should fail without the fix.
+
+A changed screen needs its snapshots recorded again at iOS 27.2: with Xcode 27.2,
+`TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all ./scripts/test-ios.sh`. Without it, open the pull request and take the
+failed run's `snapshots-ios-27.2` artifact, whose folders go into `ios/faBolusAppTests/__Snapshots__/`. Look at
+every image before you commit it.
 
 ## Copy before writing
 
@@ -74,10 +80,11 @@ can ignore.
 ## Building against a local TandemKit
 
 `Packages/PumpSession` and `Packages/PhoneApp` each pin the same TandemKit release, `exact:` its version
-(SwiftPM refuses two different pins). To build against a TandemKit checkout that isn't on GitHub yet,
-point SwiftPM at it with a mirror, for each package you build; the pins in `Package.swift` stay as they
-are, so the checkout needs the release's tag (for commits after it, pin both packages by `revision:`
-while you work):
+(SwiftPM refuses two different pins), and `docs/SBOM.md` records the release's commit, which the `traits`
+gate checks against what SwiftPM resolved, so a moved tag fails. Change all three together. To build
+against a TandemKit checkout that isn't on GitHub yet, point SwiftPM at it with a mirror, for each package
+you build; the pins in `Package.swift` stay as they are, so the checkout needs the release's tag (for
+commits after it, pin both packages by `revision:` while you work):
 
 ```sh
 for p in PumpSession PhoneApp; do

@@ -16,6 +16,9 @@ a trait can't arrive by a route the SwiftPM checks don't see. The project and th
 gitignored, so each is checked where it exists: CI's run has the packages' resolved files, which the
 graph check writes, and project.yml, the generated project's only source.
 
+It also checks that the packages resolved TandemKit to the commit docs/SBOM.md records for the pinned
+release. The manifests pin a version, which is a tag, and a tag can be moved.
+
 Before checking the tree it runs the same checks on small packages that enable the trait each way, and
 fails if any of them passes, so a check that stopped biting can't go unnoticed.
 """
@@ -136,6 +139,27 @@ def resolved_problems(path, data):
     return problems
 
 
+def recorded_commit(sbom):
+    """The commit docs/SBOM.md records for the TandemKit release the manifests pin, or None."""
+    found = re.search(r"^\| TandemKit \| (\S+) @ `([0-9a-f]{40})`", sbom, re.MULTILINE)
+    return found.groups() if found else None
+
+
+def commit_problems(path, data, recorded):
+    """The TandemKit pin in a Package.resolved, against the recorded (version, commit)."""
+    if recorded is None:
+        return ["docs/SBOM.md: no TandemKit row with its release and full commit"]
+    problems = []
+    for pin in data.get("pins") or []:
+        if not is_kit(pin.get("identity"), pin.get("location")):
+            continue
+        state = pin.get("state") or {}
+        if (state.get("version"), state.get("revision")) != recorded:
+            problems.append(f"{path}: TandemKit is {state.get('version')} @ {state.get('revision')}, but "
+                            f"docs/SBOM.md records {recorded[0]} @ {recorded[1]}")
+    return problems
+
+
 def check_packages(packages):
     """Returns (problems, whether any package's graph reached TandemKit)."""
     problems, kit_paths, found_any = [], set(), False
@@ -244,6 +268,17 @@ def self_test():
         (resolved_problems("Package.resolved", {"pins": [{"identity": KIT, "traits": ["BenchWrites"]}]}), False),
         (resolved_problems("Package.resolved", {"pins": [{"identity": KIT, "state": {"version": "0.4.0"}}]}), True),
     ]
+    row = "| TandemKit | 0.4.0 @ `" + "a" * 40 + "`, `exact:` (x) | MIT |\n"
+
+    def pinned(version, commit):
+        return {"pins": [{"identity": KIT, "state": {"version": version, "revision": commit * 40}}]}
+
+    text_cases += [
+        (commit_problems("Package.resolved", pinned("0.4.0", "a"), recorded_commit(row)), True),
+        (commit_problems("Package.resolved", pinned("0.4.0", "b"), recorded_commit(row)), False),
+        (commit_problems("Package.resolved", pinned("0.5.0", "a"), recorded_commit(row)), False),
+        (commit_problems("Package.resolved", pinned("0.4.0", "a"), recorded_commit("| TandemKit | 0.4.0 |")), False),
+    ]
     for index, (problems, should_pass) in enumerate(text_cases):
         if bool(problems) == should_pass:
             failures.append(f"self-test text case {index}: expected {'a pass' if should_pass else 'a failure'}, "
@@ -270,11 +305,18 @@ def main():
         with open(pbxproj, encoding="utf-8") as f:
             # pbxproj comments are /* ... */ on the same line; a traits key would sit outside them.
             problems += text_problems("faBolus.xcodeproj/project.pbxproj", re.sub(r"/\*.*?\*/", "", f.read()), None)
+    with open(os.path.join(ROOT, "docs", "SBOM.md"), encoding="utf-8") as f:
+        recorded = recorded_commit(f.read())
     resolved = glob.glob(os.path.join(ROOT, "Packages", "*", "Package.resolved"))
     resolved += glob.glob(os.path.join(ROOT, "faBolus.xcodeproj", "**", "Package.resolved"), recursive=True)
     for path in sorted(resolved):
         with open(path, encoding="utf-8") as f:
-            problems += resolved_problems(os.path.relpath(path, ROOT), json.load(f))
+            data = json.load(f)
+        problems += resolved_problems(os.path.relpath(path, ROOT), data)
+        # The packages' own files only: the graph check has just written them, while the project's is whatever
+        # Xcode last resolved.
+        if os.sep + "Packages" + os.sep in path:
+            problems += commit_problems(os.path.relpath(path, ROOT), data, recorded)
 
     if problems:
         print("\n".join(problems), file=sys.stderr)

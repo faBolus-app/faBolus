@@ -201,7 +201,7 @@ import faBolusCore
         #expect(notice.level == .timeSensitive)
         let banners = await h.coordinator.snapshot.banners
         #expect(banners == [.bolusRecordUnreadable])
-        #expect(banners.first?.body == BolusBlock.ledgerUnreadable.userMessage, "history can't fix this one")
+        #expect(banners.first?.body() == BolusBlock.ledgerUnreadable.userMessage, "history can't fix this one")
         // Readable again on the next launch: the notice goes.
         ledgerStore.corrupt = false
         let next = await h.relaunch()

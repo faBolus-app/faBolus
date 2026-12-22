@@ -61,6 +61,20 @@ import faBolusCore
         #expect(!InAppBanner.unknownBolusOutcome.opensSettings)
     }
 
+    /// A Mobi has no screen to check, so its banners point to faBolus, as the block itself does.
+    @Test func aBannerUsesThePairedPumpsWords() {
+        let mobi = PumpWording(.mobi)
+        for (banner, block) in [
+            (InAppBanner.unknownBolusOutcome, BolusBlock.unknownOutcome(since: .distantPast)),
+            (.bolusRecordUnreadable, .ledgerUnreadable)
+        ] {
+            #expect(banner.body(mobi) == block.userMessage(mobi))
+            #expect(banner.body() == block.userMessage(.ownScreen))
+            #expect(banner.body(mobi) != banner.body())
+        }
+        #expect(!InAppBanner.unknownBolusOutcome.body(mobi).contains("check the pump"))
+    }
+
     /// A notice the OS refused while notifications were off is posted once they're allowed again, if its
     /// condition still holds; one whose condition ended meanwhile isn't.
     @Test func whatTheOSRefusedIsPostedOnceNotificationsAreAllowed() async {

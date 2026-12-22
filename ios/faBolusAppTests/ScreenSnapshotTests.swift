@@ -9,7 +9,8 @@ import faBolusCore
 @testable import faBolus
 
 /// Every screen, light and dark, recorded on iPhone 17 at iOS 27.2 (scripts/test-ios.sh). A failure here is a
-/// screen that changed: re-record deliberately (`SNAPSHOT_TESTING_RECORD=all`) and look at the new images.
+/// screen that changed: re-record deliberately (`SNAPSHOT_TESTING_RECORD=all`) and look at the new images. On an
+/// earlier iOS the screens are drawn and not compared (`checkSnapshot`).
 @MainActor
 @Suite(.serialized) struct ScreenSnapshotTests {
     static let precision: Float = 0.99
@@ -22,7 +23,7 @@ import faBolusCore
         for dark in [false, true] {
             var config = ViewImageConfig.iPhone13Pro(.portrait)
             if let height { config.size = CGSize(width: config.size!.width, height: height) }
-            assertSnapshot(
+            checkSnapshot(
                 of: view.hosted(dark: dark),
                 as: .image(on: config, precision: Self.precision, perceptualPrecision: Self.perceptual),
                 named: "\(name)-\(dark ? "dark" : "light")", fileID: fileID, file: file, testName: testName, line: line,

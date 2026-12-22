@@ -71,10 +71,20 @@ extension AppModel {
     /// A run that is cancelled (the user stops the shortcut, or iOS ends it at its time limit) sends nothing from
     /// then on: Shortcuts has already said it failed, so a change reaching the pump afterwards would be unseen.
     /// Either posts the notice: both reach the run as the same task cancellation, and a run iOS ended went unseen.
-    /// `sleep` waits between looks at the pump; tests pass one that moves their clock.
-    public func runControlIQShortcut(
-        _ activity: ControlIQSwitch, on: Bool,
-        sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    public func runControlIQShortcut(_ activity: ControlIQSwitch, on: Bool) async -> ControlIQActivityResult {
+        await runControlIQShortcut(activity, on: on, sleep: Self.controlIQShortcutPause)
+    }
+
+    /// A function, not a closure as `sleep`'s default argument: built with Xcode 26.6 (Swift 6.3.3), a run that waited
+    /// with that default aborted the app ("freed pointer was not the last allocation").
+    private static func controlIQShortcutPause(_ duration: Duration) async throws {
+        try await Task.sleep(for: duration)
+    }
+
+    /// `runControlIQShortcut(_:on:)`, with `sleep` waiting between looks at the pump; tests pass one that moves
+    /// their clock.
+    func runControlIQShortcut(
+        _ activity: ControlIQSwitch, on: Bool, sleep: (Duration) async throws -> Void
     ) async -> ControlIQActivityResult {
         let startedAt = now
         var cancelled = false

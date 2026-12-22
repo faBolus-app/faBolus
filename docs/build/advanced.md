@@ -4,7 +4,7 @@ The same build as the step-by-step guide, for people comfortable in a terminal.
 
 ## Prerequisites
 
-- Xcode 27.2 and an Apple team.
+- Xcode 27.2 or 26.6, and an Apple team.
 - XcodeGen (`brew install xcodegen`).
 - Optional, for the watch: Garmin's iOS companion SDK 1.8.0, unzipped at
   `../../vendor/connectiq-companion-app-sdk-ios-1.8.0` relative to the faBolus checkout, the Connect IQ

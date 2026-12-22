@@ -21,5 +21,7 @@ ignores:
   - "**/node_modules/**"
   - "site/**"
   - "vendor/**"
+  # Local build output, package checkouts among it (docs/build is not this folder).
+  - "build/**"
   # Agent tooling, and a symlink to the Connect IQ SDK outside the repo.
   - ".claude/**"

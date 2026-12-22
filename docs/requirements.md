@@ -25,8 +25,8 @@ it comes up.
 
     ---
 
-    One that runs **Xcode 27.2**, Apple's free app-building tool. The App Store's Xcode page shows the
-    macOS version it needs.
+    One that runs **Xcode 27.2** or **26.6**, Apple's free app-building tool. The App Store's Xcode page
+    shows the macOS version it needs.
 
 - :material-watch:{ .lg .middle } **Optional: a Garmin Venu 3S**
 
@@ -59,7 +59,7 @@ See [Backup CGM](setup/cgm.md). faBolus shows glucose in mg/dL only.
 
 | Tool | What it's for | Where |
 | --- | --- | --- |
-| **Xcode 27.2** | Builds the app and puts it on your iPhone | [Xcode and tools](build/xcode.md) |
+| **Xcode 27.2** or **26.6** | Builds the app and puts it on your iPhone | [Xcode and tools](build/xcode.md) |
 | **Homebrew** and **XcodeGen** | XcodeGen makes the Xcode project from the repository's `project.yml` | [Xcode and tools](build/xcode.md) |
 | **GitHub Desktop** | Downloads the code with buttons instead of commands | [Xcode and tools](build/xcode.md) |
 | **Garmin's iOS companion SDK** *(optional)* | Lets the phone app talk to the watch. Without it the app builds with no watch support. | [Put it on your iPhone](build/build-app.md#garmin-sdk) |

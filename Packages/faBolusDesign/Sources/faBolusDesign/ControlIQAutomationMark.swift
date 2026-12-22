@@ -32,15 +32,19 @@ public struct ControlIQAutomationMark: View {
         .accessibilityHidden(!automated && !speaksPlain)
     }
 
-    public static func activitySymbol(_ activity: ControlIQActivity) -> String {
+    // Nonisolated, as the initializer is: Xcode 26's SwiftUI puts a view's static methods on the main actor too, and
+    // these only choose a word or a symbol.
+    nonisolated public static func activitySymbol(_ activity: ControlIQActivity) -> String {
         activity == .sleep ? "moon.zzz.fill" : "figure.run"
     }
 
     /// What VoiceOver says for the plain mark, where it speaks.
-    public static func plainLabel(_ activity: ControlIQActivity) -> String { activity == .sleep ? "Sleep" : "Exercise" }
+    nonisolated public static func plainLabel(_ activity: ControlIQActivity) -> String {
+        activity == .sleep ? "Sleep" : "Exercise"
+    }
 
     /// What VoiceOver says for the wand's mark.
-    public static func label(_ activity: ControlIQActivity) -> String {
+    nonisolated public static func label(_ activity: ControlIQActivity) -> String {
         "\(activity == .sleep ? "Sleep" : "Exercise") started by a Focus or Shortcut"
     }
 }

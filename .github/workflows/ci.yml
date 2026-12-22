@@ -10,12 +10,18 @@ on:
 # always agree.
 jobs:
   swift:
-    name: Build and test (Xcode 27.2)
-    runs-on: xcode-27
+    name: Build and test (Xcode ${{ matrix.xcode }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {xcode: "27.2", runner: xcode-27}
+          - {xcode: "26.6", runner: macos-26}
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode 27.2
-        run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
+      - name: Select Xcode ${{ matrix.xcode }}
+        run: sudo xcode-select -s /Applications/Xcode_${{ matrix.xcode }}.app && xcodebuild -version
       # Resolves the packages the build then reuses.
       - name: No TandemKit trait in the app
         run: ./scripts/check.sh traits
@@ -25,12 +31,18 @@ jobs:
         run: ./scripts/check.sh test
 
   app:
-    name: App build and snapshot tests (Xcode 27.2)
-    runs-on: xcode-27
+    name: App build and snapshot tests (Xcode ${{ matrix.xcode }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {xcode: "27.2", runner: xcode-27, ios: "27.2"}
+          - {xcode: "26.6", runner: macos-26, ios: "26.5"}
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode 27.2
-        run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
+      - name: Select Xcode ${{ matrix.xcode }}
+        run: sudo xcode-select -s /Applications/Xcode_${{ matrix.xcode }}.app && xcodebuild -version
       # The generated project follows XcodeGen's version, so a different one fails here rather than
       # changing the build or the snapshots unseen. Bump it together with the snapshots. The release zip,
       # checked against its published SHA-256, not Homebrew: Homebrew offers only its newest version.
@@ -44,18 +56,50 @@ jobs:
           # The binary finds its setting presets in ../share, so the folder stays whole.
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" --version | grep -qx 'Version: 2.46.0'
-      # The snapshots are recorded on an iPhone 17 at iOS 27.2. The runner image can lack that runtime
-      # or that device, so add whichever is missing.
-      - name: iPhone 17 simulator at iOS 27.2
+      # The snapshots are recorded on an iPhone 17 at iOS 27.2; Xcode 26.6 runs the tests at its own iOS, 26.5,
+      # where the screens are drawn and not compared. The runner image can lack the runtime or the device, so
+      # add whichever is missing.
+      - name: iPhone 17 simulator at iOS ${{ matrix.ios }}
+        env:
+          IOS: ${{ matrix.ios }}
         run: |
-          xcrun simctl list runtimes | grep -q 'SimRuntime.iOS-27-2$' || xcodebuild -downloadPlatform iOS
-          runtime=$(xcrun simctl list runtimes | awk '$NF ~ /SimRuntime\.iOS-27-2$/ {print $NF; exit}')
-          xcrun simctl list devices 'iOS 27.2' | grep -q 'iPhone 17 (' || xcrun simctl create 'iPhone 17' 'iPhone 17' "$runtime"
+          id="SimRuntime.iOS-${IOS/./-}"
+          xcrun simctl list runtimes | grep -q "$id\$" || xcodebuild -downloadPlatform iOS
+          runtime=$(xcrun simctl list runtimes | awk -v id="$id" 'index($NF, id) && substr($NF, length($NF) - length(id) + 1) == id {print $NF; exit}')
+          xcrun simctl list devices "iOS $IOS" | grep -q 'iPhone 17 (' || xcrun simctl create 'iPhone 17' 'iPhone 17' "$runtime"
       # Checked again as the PATH finds it, in case the image has another XcodeGen ahead of the pinned one.
       - name: App (no Connect IQ SDK here, so Garmin is off)
         run: |
           xcodegen --version | grep -qx 'Version: 2.46.0'
           ./scripts/check.sh app
+        env:
+          # Where a snapshot that differs is written; xcodebuild passes TEST_RUNNER_ variables on to the tests.
+          TEST_RUNNER_SNAPSHOT_ARTIFACTS: ${{ runner.temp }}/snapshots
+      # The images as drawn here, so a screen changed on purpose can be recorded without an iOS 27.2 simulator
+      # of your own (CONTRIBUTING.md). One with no reference is written into the tree instead.
+      - name: Collect the snapshots that failed
+        id: snapshots
+        if: failure()
+        run: |
+          out="$RUNNER_TEMP/snapshots"
+          mkdir -p "$out"
+          git ls-files --others --exclude-standard -- ios/faBolusAppTests/__Snapshots__ | while read -r image; do
+            suite="$(basename "$(dirname "$image")")"
+            mkdir -p "$out/$suite"
+            cp "$image" "$out/$suite/"
+          done
+          find "$out" -name '*.png' | wc -l
+      - name: Keep them
+        if: failure() && steps.snapshots.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshots-ios-${{ matrix.ios }}
+          path: ${{ runner.temp }}/snapshots
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Release build (no debug code)
+        if: ${{ !cancelled() }}
+        run: ./scripts/check.sh release
 
   swift-lint:
     name: swift-format and SwiftLint

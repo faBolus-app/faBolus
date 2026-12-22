@@ -801,9 +801,10 @@ extension PumpSession {
             // The pump didn't take the request, which says nothing about the bolus: it may still be
             // delivering, so the user is told to check the pump and cancel there.
             return .unconfirmed
-        case .notSent:
+        case .notSent(.notReady), .notSent(.connectionLost):
             return .notConnected
-        case .unknown:
+        case .notSent, .unknown:
+            // Held back with the pump connected: never "not connected", as the bolus may be going on.
             return .unconfirmed
         }
     }

@@ -73,7 +73,6 @@ struct ActionsView: View {
                     if let status = model.controlIQFocusStatus(activity) { Text(status) }
                 }
                 .disabled(switching || !model.canSwitchControlIQActivity)
-                .disabled(switching || !model.canSwitchControlIQActivity)
             }
         } footer: {
             if model.pump.link == .connected, let closed = model.controlIQActivitiesClosed {

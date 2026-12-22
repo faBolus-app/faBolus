@@ -232,6 +232,12 @@ experimental and demonstration use.
 
 ### Fixed
 
+- A cancel held back with the pump connected says it wasn't confirmed, never that the pump isn't connected.
+- Running an Exercise or Sleep Shortcut no longer crashes a build made with Xcode 26.6.
+- The release configuration compiles again.
+- A Mobi's "Bolus outcome unknown" banner on the dashboard says to review it in faBolus, not to check the pump.
+- A Dexcom Share reading whose time doesn't read is refused rather than crashing the app.
+- A 0.1 U cannula fill reached by stepping down is sent rather than refused.
 - On a pump with no screen whose history the phone hadn't read yet, a bolus all now cancelled during an extended
   bolus's later part stayed "delivering" until the later part ended, up to hours: it blocked the next bolus and
   its Live Activity card couldn't be closed. The search that settles it now reads the pump's history at once,

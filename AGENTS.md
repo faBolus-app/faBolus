@@ -41,7 +41,7 @@ Tandem t:slim X2. Companion map: [`llms.txt`](llms.txt). Branches: [`BRANCHES.md
 
 ## Quality gates
 
-- `./scripts/check.sh` runs every gate; CI runs the same script, one gate per step, on Xcode 27.2.
+- `./scripts/check.sh` runs every gate; CI runs the same script, one gate per step, on Xcode 27.2 and 26.6.
   Each gate fails the build: any TandemKit package trait the app would enable, compiler warnings
   (Swift 6 language mode), the package tests, the app target's build and snapshot tests,
   `xcrun swift-format lint --strict`, SwiftLint, ShellCheck, actionlint, markdownlint, and the contract
@@ -100,4 +100,5 @@ Follow the user's branching. Don't push or commit unless asked.
 - The bundle ID stays the earlier app's (`APP_BUNDLE_ID`, `com.fabolus.app` unless a self-builder sets
   their own in `LocalConfig.xcconfig`): the App Group and the Connect IQ companion link derive from it.
   The first launch removes everything the earlier app stored (`FirstLaunchWipe`).
-- The `app` gate's snapshots are recorded on an "iPhone 17" simulator at iOS 27.2.
+- The `app` gate's snapshots are recorded on an "iPhone 17" simulator at iOS 27.2. On Xcode 26.6 (iOS 26.5) the
+  screens are drawn and not compared, so record and check images on 27.2.

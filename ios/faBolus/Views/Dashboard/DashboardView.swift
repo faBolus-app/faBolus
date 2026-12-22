@@ -186,7 +186,7 @@ struct DashboardBanners: View {
             }
             ForEach(model.alertSnapshot?.banners ?? [], id: \.self) { banner in
                 Card(icon: "exclamationmark.circle.fill", tint: .orange, title: banner.title) {
-                    Text(banner.body).font(.subheadline)
+                    Text(banner.body(model.pumpWording)).font(.subheadline)
                     if banner.opensSettings {
                         Button("Open Settings") {
                             if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
