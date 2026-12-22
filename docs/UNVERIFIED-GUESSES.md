@@ -1783,3 +1783,22 @@ more.
 - **Verify:** Mobi bench: a Focus setting each kind and its end putting each back; the pump out of range as the Focus
   ends, for under and over 15 minutes, then back; the app closed by iOS across a Focus's end. iPhone: that a filter's pump sounds come back as No
   Change when the Focus ends.
+
+## 89. How fast an alert gets from the phone to the Garmin watch
+
+- **The guess:** Garmin documents that a phone message wakes a closed watch app's background service
+  (`Background.registerForPhoneAppMessageEvent`), and that a message for an app that isn't running waits in its
+  mailbox, but not how soon the wake comes or whether it can be missed. Two reports on Garmin's forum, one on a
+  Venu 3, say it never came; neither has an answer. faBolus relies on it, with the service's five-minute poll (the
+  shortest interval Garmin allows) behind it.
+- **The iPhone SDK:** `sendMessage` (1.8.0) isn't documented to take messages in order or to call every completion.
+  A report Garmin has acknowledged (CIQQA-4834) says that after a Bluetooth drop during a send no later send may
+  complete until the app is relaunched; faBolus has no way to reset the SDK. That a later send's "delivered" means
+  an earlier stalled one is no longer with the SDK is a guess: if it's wrong, one more send joins it.
+- **Where:** `WatchLinkReducer.swift` (`newAlertMayGo`, `endWaits`), `WatchAlertBackgroundTime.swift`,
+  `GarminTransport.swift`; `BgService.mc` in faBolusGarmin.
+- **Risk:** an alert shows late on the watch, up to five minutes with its app closed. The phone's own notification
+  doesn't depend on any of this.
+- **Verify:** on the Venu 3S, raise a pump alert with the watch app open, closed and on its glance, with the phone
+  app in front and with the phone locked; compare the export's "delivered" time with when the watch buzzed. Then
+  walk out of range during a send and back, and see whether later sends are delivered.

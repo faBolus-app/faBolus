@@ -229,10 +229,20 @@ public actor RemoteHost {
     public func glucoseChanged() async { await refreshStatus() }
 
     /// `AlertSnapshot.active`, on every snapshot.
-    public func alertsChanged(_ active: [ActiveAlert], missedMealPrefill: BolusPrefill? = nil) async {
+    /// - Parameter raisedAt: `AlertSnapshot.raisedAt`, for the alert times in the diagnostics export.
+    public func alertsChanged(
+        _ active: [ActiveAlert], missedMealPrefill: BolusPrefill? = nil, raisedAt: [String: Date] = [:]
+    ) async {
         guard active != alerts || missedMealPrefill != self.missedMealPrefill else { return }
         alerts = active
         self.missedMealPrefill = missedMealPrefill
+        let now = now
+        let ages = active.compactMap { alert in
+            raisedAt[alert.identifier].map {
+                (StatusComposer.wireId(alert.identifier), max(0, now.timeIntervalSince($0)))
+            }
+        }
+        await submit(.alertsRaised(Dictionary(ages) { first, _ in first }))
         await refreshStatus()
     }
 

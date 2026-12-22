@@ -541,7 +541,9 @@ public final class AppModel {
 
     func handle(_ snapshot: AlertSnapshot) async {
         alertSnapshot = snapshot
-        await host?.alertsChanged(snapshot.active, missedMealPrefill: missedMealPrefill(for: snapshot.missedMeal))
+        await host?.alertsChanged(
+            snapshot.active, missedMealPrefill: missedMealPrefill(for: snapshot.missedMeal),
+            raisedAt: snapshot.raisedAt)
         publishSurfaces()
     }
 
@@ -640,7 +642,9 @@ public final class AppModel {
         await host?.settingsChanged(settings.remoteSettings(capabilities: display.capabilities, freshness: freshness))
         // The watch's missed-meal pre-fill follows the setting.
         if let snapshot = alertSnapshot {
-            await host?.alertsChanged(snapshot.active, missedMealPrefill: missedMealPrefill(for: snapshot.missedMeal))
+            await host?.alertsChanged(
+                snapshot.active, missedMealPrefill: missedMealPrefill(for: snapshot.missedMeal),
+                raisedAt: snapshot.raisedAt)
         }
         publishSurfaces()
     }

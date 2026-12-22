@@ -16,6 +16,8 @@ struct DiagnosticsBundle {
     let link: LinkState
     let linkNow: LinkTime
     let watch: WatchLinkState?
+    /// Now on the watch link's clock, which its times are on.
+    var watchNow: LinkSeconds = 0
     let alerts: AlertSnapshot?
     let ledger: RemoteBolusLedger
     let glucoseProvenance: GlucoseProvenance
@@ -87,6 +89,8 @@ struct DiagnosticsBundle {
                 "Re-registrations \(w.reregistrations), probes \(w.probes), late completions \(w.lateCompletions) "
                     + "(delivered \(w.lateDeliveries)), stalled sends awaiting completion \(watch.stalled.count)")
             if let f = w.lastFailure { out.append("Last failure: \(f)") }
+            out.append("Alerts for the watch, newest last (seconds are after the phone raised it):")
+            for a in w.alertTimings { out.append("  " + alertTiming(a, iso)) }
             out.append("Transitions, newest last:")
             for tr in w.transitions {
                 out.append("  \(Int(tr.at))s: \(tr.from.rawValue) → \(tr.to.rawValue) (\(tr.reason))")
@@ -123,5 +127,25 @@ struct DiagnosticsBundle {
         out.append("Backup CGM: \(backupSourceID ?? "none") \(backup.map { "\($0.status)" } ?? "")")
         out.append("History sync: \(historySync), logbook events: \(logbookCount)")
         return out.joined(separator: "\n")
+    }
+
+    /// One alert's way to the watch. No title or identifier: only how severe it is and when each step happened.
+    private func alertTiming(_ a: AlertTiming, _ iso: ISO8601DateFormatter) -> String {
+        let from = a.raisedAt ?? a.handedAt
+        func after(_ t: LinkSeconds) -> String { String(format: "+%.1fs", t - from) }
+        var steps = ["given to the link \(after(a.handedAt))"]
+        if let waited = a.waitedOn { steps.append("waited on \(waited)") }
+        steps.append(a.sentAt.map { "sent \(after($0))" } ?? "not sent")
+        steps.append("tries \(a.tries)")
+        if let at = a.deliveredAt {
+            steps.append("delivered \(after(at))")
+        } else if let at = a.clearedAt {
+            steps.append("cleared \(after(at)), before it was delivered")
+        } else {
+            steps.append("not delivered yet")
+        }
+        let when = iso.string(from: generatedAt.addingTimeInterval(from - watchNow))
+        return "\(when) \(a.severity.rawValue)\(a.raisedAt == nil ? " (raised before the app started)" : ""): "
+            + steps.joined(separator: ", ")
     }
 }

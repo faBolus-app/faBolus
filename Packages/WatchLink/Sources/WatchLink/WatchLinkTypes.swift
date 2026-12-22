@@ -61,6 +61,9 @@ public enum WatchLinkInput: Sendable {
     // What the host wants the watch to have.
     case setConfig(WatchConfig)
     case setStatus(StatusPayload)
+    /// How long ago (seconds) the phone raised each alert now showing, by its ID on the wire: for the alert
+    /// times in the diagnostics export only. The alerts themselves travel in the status.
+    case alertsRaised([String: LinkSeconds])
     case setHistory(HistoryPayload)
     /// A bolus outcome, a dismiss result or an unknown-outcome answer for one request. A newer one for the same
     /// request replaces one not yet sent.
@@ -120,6 +123,14 @@ public struct WatchLinkConfiguration: Sendable {
     /// behind it, so each stall would add to the pile. One stranded by a suspension is past this when the
     /// app resumes, and holds nothing.
     public var stalledSendHold: LinkSeconds = 40
+    /// Tries per status while it carries an alert the watch hasn't been given: with `backoff`, two to three
+    /// minutes, so a watch that is busy for a moment doesn't lose the alert until its next poll.
+    public var maxAlertAttempts = 8
+    /// A new alert goes past a stalled send's hold only while fewer sends than this may still be with the SDK,
+    /// so a run of new alerts can't rebuild the pile the hold prevents.
+    public var maxSendsWithTransport = 3
+    /// Alerts kept in the timing log.
+    public var alertTimingLimit = 20
     /// Stalled sends kept for their late completion, newest last.
     public var maxStalledKept = 8
     /// Waits between probes while the watch is connected but not shown ready; the last repeats.
@@ -128,6 +139,31 @@ public struct WatchLinkConfiguration: Sendable {
     public var maxQueuedLegacyReplies = 4
     public var transitionLogLimit = 50
     public init() {}
+}
+
+/// When one alert for the watch to announce passed each step on its way, for the diagnostics export. Times
+/// are the link's clock. It holds no identifier, title or value.
+public struct AlertTiming: Sendable, Hashable {
+    public var severity: SeverityToken
+    /// When the phone raised it; `nil` for one already showing when the app started.
+    public var raisedAt: LinkSeconds?
+    /// When the link was given a status with it.
+    public var handedAt: LinkSeconds
+    /// What the link was waiting on then; `nil` when the status could go at once.
+    public var waitedOn: String?
+    /// When a status with it first went to the transport.
+    public var sentAt: LinkSeconds?
+    /// Statuses with it handed to the transport until it was delivered.
+    public var tries = 0
+    /// When the transport said a status with it was delivered to the watch. When the watch then showed it
+    /// isn't known here.
+    public var deliveredAt: LinkSeconds?
+    /// It cleared before the watch was given it.
+    public var clearedAt: LinkSeconds?
+    /// Its wire ID, to follow it while it's on its way.
+    var id: String
+
+    var isOpen: Bool { deliveredAt == nil && clearedAt == nil }
 }
 
 /// Counts and recent transitions, for the diagnostics export.
@@ -162,5 +198,7 @@ public struct WatchLinkTelemetry: Sendable, Hashable {
     public var lastReceivedAt: LinkSeconds?
     public var lastDeliveredAt: LinkSeconds?
     public var transitions: [Transition] = []
+    /// The last alerts for the watch to announce, oldest first.
+    public var alertTimings: [AlertTiming] = []
     public init() {}
 }

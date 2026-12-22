@@ -90,6 +90,9 @@ public final class WatchLink {
         (hostRequests, hostContinuation) = AsyncStream.makeStream(of: HostRequest.self)
     }
 
+    /// Now, on the clock the link's times are on.
+    public var now: LinkSeconds { clock.now }
+
     public func start() {
         guard !started else { return }
         started = true

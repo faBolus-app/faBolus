@@ -779,7 +779,13 @@ extension AppModel {
     func startWatch(appActive: Bool) {
         guard let transport = watchTransport else { return }
         let link = WatchLink(transport: transport, clock: environment.watchClock ?? SystemWatchLinkClock())
-        link.onChange = { [weak self] state in self?.watch = state }
+        let alertTime = environment.watchBackgroundTime.map(WatchAlertBackgroundTime.init)
+        link.onChange = { [weak self] state in
+            self?.watch = state
+            alertTime?.follow(
+                state.alertsOnTheirWay(),
+                connected: state.paired && state.device == .connected && state.appInstalled != false)
+        }
         let services = SessionRemoteServices(
             session: session, ledger: ledger, alerts: alerts,
             backupGlucose: { [weak self] in await MainActor.run { self?.backup } },
@@ -926,7 +932,8 @@ extension AppModel {
         let link = await session.linkState()
         return await DiagnosticsBundle(
             generatedAt: now, appVersion: Self.appVersion, pairing: pairing, pump: pump, link: link,
-            linkNow: connection.now, watch: watch, alerts: alertSnapshot, ledger: ledger.ledger,
+            linkNow: connection.now, watch: watch, watchNow: watchLink?.now ?? 0, alerts: alertSnapshot,
+            ledger: ledger.ledger,
             glucoseProvenance: glucoseProvenance, backupSourceID: backupSourceID, backup: backup,
             historySync: historySync, logbookCount: logbook.count
         ).text
