@@ -169,6 +169,7 @@ import faBolusCore
         s.remoteBolusLimitUnits = 5
         s.garminBolusEnabled = true
         s.liveActivityBolusEnabled = true
+        s.macBolusEnabled = true
         s.detailsOrder = ["autoCorrection", "iob"]
         s.complicationNames = true
         s.watchPlotFloor = 50
@@ -201,6 +202,8 @@ import faBolusCore
         #expect(r.remoteBolusLimitUnits == 5)
         #expect(r.garminBolusEnabled)
         #expect(r.liveActivityBolusEnabled)
+        #expect(r.macBolusEnabled)
+        #expect(r.access(capabilities: .tslimX2).macBolusEnabled)
         #expect(r.access(capabilities: .tslimX2).liveActivityBolusEnabled)
         #expect(r.detailsOrder == ["autoCorrection", "iob"])
         #expect(r.complicationNames)
@@ -312,6 +315,7 @@ import faBolusCore
         defer { defaults.removePersistentDomain(forName: suite) }
         let s = AppSettings(defaults: defaults)
         #expect(!s.garminBolusEnabled)
+        #expect(!s.macBolusEnabled)
         #expect(!s.remotesReadOnly && !s.phoneReadOnly)
         #expect(s.remoteBolusLimitUnits == nil)
         #expect(!s.complicationNames)

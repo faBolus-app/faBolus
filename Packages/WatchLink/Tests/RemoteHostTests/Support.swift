@@ -266,12 +266,13 @@ struct HostRig {
 
     init(
         settings: RemoteSettings = HostRig.settings(), services: FakeServices = FakeServices(),
+        peer: RemotePeer = .watch,
         dismissResults: (any DismissResultPersisting)? = nil, handledCancels: (any HandledCancelPersisting)? = nil
     ) {
         self.services = services
         link = WatchLink(transport: transport, clock: TestClock(), jitter: { 0 })
         host = RemoteHost(
-            link: link, services: services, settings: settings, dismissResults: dismissResults,
+            link: link, services: services, settings: settings, peer: peer, dismissResults: dismissResults,
             handledCancels: handledCancels, clock: { HostRig.now })
     }
 

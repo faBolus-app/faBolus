@@ -94,7 +94,8 @@ public struct RemoteSettings: Sendable {
 ///   (`HandledCancelPersisting`), because a copy acted on again could stop another bolus.
 /// A status is built from the session's state each time.
 public actor RemoteHost {
-    public let peerId: String
+    public let peer: RemotePeer
+    private var peerId: String { peer.id }
     private let link: WatchLink
     private let services: any RemoteHostServices
     private let dismissStore: (any DismissResultPersisting)?
@@ -172,14 +173,14 @@ public actor RemoteHost {
     ///   - handledCancels: where the last cancels' request IDs are kept across launches; `nil` keeps them in
     ///     memory only.
     public init(
-        link: WatchLink, services: any RemoteHostServices, settings: RemoteSettings, peerId: String = "garmin",
+        link: WatchLink, services: any RemoteHostServices, settings: RemoteSettings, peer: RemotePeer = .watch,
         dismissResults: (any DismissResultPersisting)? = nil, handledCancels: (any HandledCancelPersisting)? = nil,
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.link = link
         self.services = services
         self.settings = settings
-        self.peerId = peerId
+        self.peer = peer
         self.clock = clock
         dismissStore = dismissResults
         cancelStore = handledCancels
@@ -187,7 +188,12 @@ public actor RemoteHost {
         self.dismissResults = (dismissResults?.load() ?? []).suffix(Self.maxDismissResults).map {
             (requestId: $0.requestId, payload: $0)
         }
-        config = ConfigComposer.compose(settings.preferences, access: settings.access, freshness: settings.freshness)
+        config = Self.config(settings, for: peer)
+    }
+
+    private static func config(_ settings: RemoteSettings, for peer: RemotePeer) -> WatchConfig {
+        ConfigComposer.compose(
+            settings.preferences, access: settings.access, freshness: settings.freshness, surface: peer.surface)
     }
 
     /// Start answering the watch. Call once, after the link is started.
@@ -210,7 +216,7 @@ public actor RemoteHost {
 
     public func settingsChanged(_ settings: RemoteSettings) async {
         self.settings = settings
-        let next = ConfigComposer.compose(settings.preferences, access: settings.access, freshness: settings.freshness)
+        let next = Self.config(settings, for: peer)
         if next != config {
             config = next
             await submit(.setConfig(next))
@@ -490,7 +496,7 @@ public actor RemoteHost {
     }
 
     private func answer(_ p: BolusRequestPayload) async {
-        let request = RemoteDoseRequest(v2: p, peerId: peerId, surface: .garmin)
+        let request = RemoteDoseRequest(v2: p, peerId: peerId, surface: peer.surface)
         let wording = await wording()
         // A resend of a request the ledger has an entry for gets the entry's outcome at once, with no
         // "received" and no pump reads first: after a relaunch a delivered or unknown dose must not show as
@@ -656,7 +662,7 @@ public actor RemoteHost {
         } else if ledgerUnreadable {
             await answerUnknown(id, wording.ledgerUnreadableOnRemote)
         } else {
-            await refused(id, "The phone couldn't read this request. Nothing was delivered — update the watch app.")
+            await refused(id, "The phone couldn't read this request. Nothing was delivered — update \(peer.appName).")
         }
     }
 
@@ -807,7 +813,7 @@ public actor RemoteHost {
         defer { clearing.remove(p.requestId) }
         let (pump, _) = await services.pump()
         let allowed =
-            AccessPolicy.evaluate(.deliverBolus, surface: .garmin, context: settings.access).allowed
+            AccessPolicy.evaluate(.deliverBolus, surface: peer.surface, context: settings.access).allowed
             && pump.capabilities.offersRemoteBolus && pump.capabilities.unknownOutcome == .pumpRecordsThenClearInApp
         let result: ClearUnknownResultToken
         if !allowed {
@@ -883,7 +889,7 @@ public actor RemoteHost {
                 lastAutoCorrection: autoCorrection, historyBolus: historyBolus, configRevision: config.revision,
                 remoteSizeLimitUnits: settings.remoteSizeLimitUnits, now: now, missedMealPrefill: missedMealPrefill,
                 extendedInFlight: extended, watchHandlesNoScreenPump: watchHandlesNoScreenPump,
-                freshness: settings.freshness))
+                freshness: settings.freshness, surface: peer.surface))
         // Nothing the watch would see changed: leave the one already queued or delivered.
         var unchanged = status
         unchanged.sentAt = lastStatus?.sentAt ?? status.sentAt

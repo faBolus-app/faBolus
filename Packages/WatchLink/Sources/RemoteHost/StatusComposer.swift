@@ -32,14 +32,17 @@ public struct StatusInputs: Sendable {
     /// The phone's freshness windows (`PumpSession.freshness`), so what the status says a dose may use is what
     /// the phone's composer would take.
     public var freshness: FreshnessThresholds
+    /// The remote the status is for: whether it may bolus is judged by its own switch.
+    public var surface: AccessPolicy.Surface
 
     public init(
         pump: PumpState, glucoseProvenance: GlucoseProvenance, access: AccessPolicy.AccessContext,
         bolusBlock: BolusBlock?, alerts: [ActiveAlert], lastAutoCorrection: Date?, historyBolus: RecordedBolus? = nil,
         configRevision: String, remoteSizeLimitUnits: Double?, now: Date, missedMealPrefill: BolusPrefill? = nil,
         extendedInFlight: RemoteBolusLedger.Entry? = nil, watchHandlesNoScreenPump: Bool = false,
-        freshness: FreshnessThresholds = .standard
+        freshness: FreshnessThresholds = .standard, surface: AccessPolicy.Surface = .garmin
     ) {
+        self.surface = surface
         self.freshness = freshness
         self.watchHandlesNoScreenPump = watchHandlesNoScreenPump
         self.extendedInFlight = extendedInFlight
@@ -220,7 +223,7 @@ public enum StatusComposer {
             $0 <= now.addingTimeInterval(CalcInputFreshness.futureSkewTolerance) ? epoch($0) : nil
         }
         let refusal = DoseComposer.availability(
-            surface: .garmin, pump: pump, access: inputs.access, bolusBlock: inputs.bolusBlock,
+            surface: inputs.surface, pump: pump, access: inputs.access, bolusBlock: inputs.bolusBlock,
             watchHandlesNoScreenPump: inputs.watchHandlesNoScreenPump)
         return StatusPayload(
             sentAt: wireEpoch(now), configRevision: inputs.configRevision, pumpLink: linkToken(pump.link),
@@ -230,7 +233,8 @@ public enum StatusComposer {
             bolusBlock: refusal.map(blockToken), activeBolus: active,
             alerts: alertItems(inputs.alerts, missedMealPrefill: inputs.missedMealPrefill),
             remoteLimitMilliunits: inputs.remoteSizeLimitUnits.flatMap(milliunits),
-            extendedOffer: extendedOffer(pump: pump, access: inputs.access, running: inputs.extendedInFlight != nil),
+            extendedOffer: extendedOffer(
+                pump: pump, access: inputs.access, surface: inputs.surface, running: inputs.extendedInFlight != nil),
             unknownReviewable: unknownReviewable(refusal, pump: pump),
             noPumpScreen: pump.capabilities.controls == .phoneIsDisplay, laterPart: laterPart,
             reservoirFullMilliunits: reservoir == nil
@@ -261,11 +265,12 @@ public enum StatusComposer {
     /// What the watch may offer of an extended bolus: offered only where the phone would deliver one from it, so
     /// not while one is being delivered (`running`); a bolus all now may still go beside its later part.
     static func extendedOffer(
-        pump: PumpState, access: AccessPolicy.AccessContext, running: Bool = false
+        pump: PumpState, access: AccessPolicy.AccessContext, surface: AccessPolicy.Surface = .garmin,
+        running: Bool = false
     ) -> ExtendedBolusOffer? {
         guard
             let offer = DoseComposer.remoteExtendedOffer(
-                surface: .garmin, pump: pump, access: access, extendedBolusRunning: running),
+                surface: surface, pump: pump, access: access, extendedBolusRunning: running),
             offer.longest.isFinite, WireLimits.extendedSeconds.contains(Int(offer.longest)),
             let step = milliunits(offer.step), step > 0
         else { return nil }

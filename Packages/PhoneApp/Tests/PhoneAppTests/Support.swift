@@ -20,6 +20,7 @@ final class Phone {
     let notifications = MemoryNotificationScheduler()
     let cgmSecrets = MemorySecretStore()
     let watch = WatchTransportStub()
+    let mac = WatchTransportStub()
     var reloads = 0
 
     init(profile: ScriptedPump.Profile = .tslimX2()) {
@@ -51,6 +52,7 @@ final class Phone {
             directory: directory, settings: settings, paired: paired, historyStoreURL: historyURL, wipe: wipe,
             notifications: notifications, glucoseSources: registry, watchTransport: watch, watchClock: StoppedClock(),
             reloadWidgets: { [weak self] in self?.reloads += 1 }, liveActivity: liveActivity)
+        env.makeMacTransport = { [mac] in mac }
         adjust(&env)
         let model = AppModel(environment: env)
         whileLaunching?(model)

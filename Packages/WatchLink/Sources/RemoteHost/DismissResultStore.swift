@@ -15,7 +15,9 @@ public struct FileDismissResultStore: DismissResultPersisting {
 
     public init(url: URL) { self.url = url }
 
-    public static func url(in directory: URL) -> URL { directory.appendingPathComponent("watch-dismiss-results.json") }
+    public static func url(in directory: URL, for peer: RemotePeer = .watch) -> URL {
+        directory.appendingPathComponent("\(peer.filePrefix)-dismiss-results.json")
+    }
 
     private struct Stored: Codable {
         let requestId: String

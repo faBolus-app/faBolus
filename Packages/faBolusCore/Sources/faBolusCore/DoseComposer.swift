@@ -491,8 +491,9 @@ extension DoseComposer {
 
     /// Whether `surface` may start a bolus now, before any amount: the same checks a dose meets first, so a
     /// remote's button and the composer agree. `nil` when one may be attempted.
-    /// - Parameter watchHandlesNoScreenPump: the watch app says it handles a pump with no screen of its own
-    ///   (`noScreenPump` on the wire). Only the watch is asked: the Live Activity is this app's own.
+    /// - Parameter watchHandlesNoScreenPump: the remote's app says it handles a pump with no screen of its own
+    ///   (`noScreenPump` on the wire). Only a paired device (the watch, the Mac) is asked: the Live Activity is
+    ///   this app's own.
     public static func availability(
         surface: AccessPolicy.Surface, pump: PumpState, access context: AccessPolicy.AccessContext,
         bolusBlock: BolusBlock?, watchHandlesNoScreenPump: Bool = false
@@ -508,7 +509,7 @@ extension DoseComposer {
         // A watch app from before such a pump could be bolused from one can't follow a pump with no screen: its
         // words send the user to the pump, and it can't review or clear an unknown outcome, so a prompt would go
         // unanswerable on the watch. Such a pump takes a bolus only from a watch app that says it handles one.
-        if access.allowed && surface == .garmin && pump.capabilities.controls == .phoneIsDisplay
+        if access.allowed && surface.isPairedDevice && pump.capabilities.controls == .phoneIsDisplay
             && !watchHandlesNoScreenPump
         {
             access = .deny(.remoteBolusNotOffered)

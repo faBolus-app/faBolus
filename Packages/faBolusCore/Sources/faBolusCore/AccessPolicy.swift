@@ -19,11 +19,21 @@ public enum AccessPolicy {
         /// prompts, so they are a remote: read-only with the remotes, behind their own opt-in, under the
         /// remote size limit.
         case liveActivity
+        /// The paired Mac's menu bar app: a remote like the watch, with its own opt-in.
+        case mac
 
         /// Local surfaces are subject to `phoneReadOnly`.
         public var isLocal: Bool { self == .phoneUI }
         /// Any non-local surface is a remote and is subject to `remotesReadOnly`.
         public var isRemote: Bool { !isLocal }
+        /// Another device running its own app, which speaks the phone↔remote protocol (`RemoteHost`). The Live
+        /// Activity is this app's own.
+        public var isPairedDevice: Bool {
+            switch self {
+            case .garmin, .mac: return true
+            case .phoneUI, .liveActivity: return false
+            }
+        }
     }
 
     /// Everything the evaluator needs, snapshotted by the app from `AppSettings` / the backend. Pure
@@ -41,6 +51,8 @@ public enum AccessPolicy {
         /// Bolusing from the Live Activity, off by default like the watch's. Only consulted for a delivery
         /// from `.liveActivity`.
         public var liveActivityBolusEnabled: Bool
+        /// Bolusing from the Mac, off by default like the watch's. Only consulted for a delivery from `.mac`.
+        public var macBolusEnabled: Bool
 
         public init(
             phoneReadOnly: Bool, remotesReadOnly: Bool,
@@ -51,13 +63,27 @@ public enum AccessPolicy {
             // second call site.
             garminBolusEnabled: Bool = false,
             // The same for the Live Activity.
-            liveActivityBolusEnabled: Bool = false
+            liveActivityBolusEnabled: Bool = false,
+            // And for the Mac.
+            macBolusEnabled: Bool = false
         ) {
             self.phoneReadOnly = phoneReadOnly
             self.remotesReadOnly = remotesReadOnly
             self.capabilities = capabilities
             self.garminBolusEnabled = garminBolusEnabled
             self.liveActivityBolusEnabled = liveActivityBolusEnabled
+            self.macBolusEnabled = macBolusEnabled
+        }
+
+        /// Whether bolusing from `surface` is turned on: each remote has its own switch, and one never opens
+        /// another. The phone's own screen has none.
+        public func bolusEnabled(from surface: Surface) -> Bool {
+            switch surface {
+            case .phoneUI: return true
+            case .garmin: return garminBolusEnabled
+            case .liveActivity: return liveActivityBolusEnabled
+            case .mac: return macBolusEnabled
+            }
         }
     }
 
@@ -117,8 +143,8 @@ public enum AccessPolicy {
             if surface == .liveActivity && context.phoneReadOnly { return .deny(.phoneReadOnly) }
         }
 
-        // Per-surface remote bolus authorization. Bolusing from Garmin is an explicit, default-OFF
-        // opt-in on the phone, INDEPENDENT of `remotesReadOnly` (which already denied above if set).
+        // Per-surface remote bolus authorization. Bolusing from a remote is an explicit, default-OFF
+        // opt-in on the phone for each one, INDEPENDENT of `remotesReadOnly` (which already denied above if set).
         // Only the actual deliver from that paired remote is gated — every other surface/action is
         // unaffected. Fail-closed: a phone that never enabled the surface denies here regardless of
         // what the remote UI showed.
@@ -127,8 +153,7 @@ public enum AccessPolicy {
         // latent today (extended bolus isn't Garmin-reachable) but exactly the drift this single
         // evaluator exists to prevent.
         if action == .deliverBolus || action == .deliverExtendedBolus {
-            if surface == .garmin && !context.garminBolusEnabled { return .deny(.remoteBolusDisabled) }
-            if surface == .liveActivity && !context.liveActivityBolusEnabled { return .deny(.remoteBolusDisabled) }
+            if !context.bolusEnabled(from: surface) { return .deny(.remoteBolusDisabled) }
         }
 
         // Pump capability, enforced at the funnel and not only in the UI: only a model that can take a

@@ -82,9 +82,10 @@ public struct WatchClockPreferences: Codable, Sendable, Hashable {
 public enum ConfigComposer {
     /// Whether the watch may bolus comes from the access context the phone enforces, and its staleness from
     /// the windows the phone itself uses (`PumpSession.freshness`), so neither can drift apart: one setting,
-    /// both surfaces.
+    /// both surfaces. `surface` is the remote the config is for, whose own bolus switch it carries.
     public static func compose(
-        _ p: WatchPreferences, access: AccessPolicy.AccessContext, freshness: FreshnessThresholds
+        _ p: WatchPreferences, access: AccessPolicy.AccessContext, freshness: FreshnessThresholds,
+        surface: AccessPolicy.Surface = .garmin
     ) -> WatchConfig {
         let defaults = WatchPreferences()
         var order = unique(p.screenOrder.compactMap(ScreenToken.init(rawValue:)))
@@ -97,7 +98,7 @@ public enum ConfigComposer {
             storedCeiling: p.glucosePlotCeilingSmall ?? p.glucosePlotCeiling)
         let step = milliunits(p.bolusIncrementUnits).map { min(10_000, max(10, $0)) } ?? 50
         return WatchConfig(
-            bolusEnabled: access.garminBolusEnabled, readOnly: access.remotesReadOnly,
+            bolusEnabled: access.bolusEnabled(from: surface), readOnly: access.remotesReadOnly,
             defaultBolusMode: BolusModeToken(rawValue: p.bolusMode) ?? .carbs, unitsStepMilliunits: step,
             carbStepGrams: min(50, max(1, p.carbIncrementGrams)), screenOrder: order, defaultScreen: defaultScreen,
             detailsOrder: unique(p.detailsOrder.compactMap(DetailToken.init(rawValue:))), chartHours: hours,

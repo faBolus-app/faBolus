@@ -32,6 +32,8 @@ public struct AppEnvironment {
     /// Makes the watch's transport, `nil` when this build has none. Called once, after the first-launch wipe,
     /// because the transport reads the user's settings.
     public var makeWatchTransport: () -> (any WatchTransport)?
+    /// Makes the paired Mac's transport, as `makeWatchTransport` does the watch's.
+    public var makeMacTransport: () -> (any WatchTransport)? = { nil }
     public var watchClock: (any WatchLinkClock)?
     /// Background time to finish sending the watch a new alert; `nil` where there is none to ask for.
     public var watchBackgroundTime: (any LinkBackgroundTime)?
