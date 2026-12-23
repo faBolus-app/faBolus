@@ -36,7 +36,7 @@ public enum CalcInputGate {
     ///     staleness flag, so the unconfirmed-but-in-window case (`iobStale == therapyStale == false` yet
     ///     `!inputsVerified`, i.e. the compose-time read timed out but the cache is still in-window) is
     ///     still caught and routed to `.both`.
-    ///   • ONLY if the owner has NOT already accepted an override for this attempt (`overrideAccepted`),
+    ///   • ONLY if the user has NOT already accepted an override for this attempt (`overrideAccepted`),
     ///     so the re-entry after accepting the prompt proceeds to actually deliver.
     ///
     /// `therapyAvailable == false` means the pump has NEVER reported its bolus settings this session — the

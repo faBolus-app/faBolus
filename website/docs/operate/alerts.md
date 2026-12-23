@@ -225,4 +225,4 @@ Attention**, **Summary** and **Items**), so an automation can pass it on: for ex
 on → Bedtime Check → If Needs Attention → Send Message**.
 
 The thresholds and rates are faBolus's assumptions, not the pump's own; see
-[UNVERIFIED-GUESSES](https://github.com/faBolus-app/faBolus/blob/main/docs/UNVERIFIED-GUESSES.md) #46.
+[assumptions](https://github.com/faBolus-app/faBolus/blob/main/docs/ASSUMPTIONS.md) #46.

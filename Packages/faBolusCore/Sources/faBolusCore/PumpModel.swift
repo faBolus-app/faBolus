@@ -91,8 +91,8 @@ public struct PumpSupport: Sendable, Hashable, Codable {
         }
     }
 
-    /// This build: a t:slim X2 and a Mobi, each connected to and delivered to (the owner's decision, 2026-12-16,
-    /// taken before the Mobi's saline bench), from the phone and from the remotes: a Mobi's watch flow (its
+    /// This build: a t:slim X2 and a Mobi, each connected to and delivered to (the Mobi not yet
+    /// tested on a real pump), from the phone and from the remotes: a Mobi's watch flow (its
     /// words, its CGM caution, the extended bolus, clearing an unknown outcome from the watch) is built.
     public static let thisBuild = PumpSupport(
         connects: [.tslimX2, .mobi], delivers: [.tslimX2, .mobi], remoteDelivers: [.tslimX2, .mobi])
@@ -362,7 +362,7 @@ public struct PumpCapabilities: Sendable, Hashable {
         return PumpCapabilities(
             canConnect: connects, canDeliverBolus: connects && support.delivers.contains(.mobi) && inWindow == true,
             // The 25 U maximum and the extended bolus's limits (`ExtendedBolus`) are Tandem's Mobi app's, kept as
-            // named exceptions to "the app adds no limit of its own" (owner decision).
+            // named exceptions to "the app adds no limit of its own".
             bolusMinimumUnits: 0.05, bolusStepUnits: 0.05, bolusMaximumUnits: 25,
             // As Tandem's Mobi app offers it, behind the same checks as any bolus.
             supportsExtendedBolus: true, lastBolusForm: api.map { _ in .c }, cgmStatusForm: cgm,
@@ -384,7 +384,7 @@ public struct PumpCapabilities: Sendable, Hashable {
             // Control-IQ settings and its quick bolus.
             controls: .phoneIsDisplay, maxAlertEscalation: .critical, managementActions: managementActions,
             readPlan: .mobi,
-            // A Mobi cartridge holds 200 U (the owner's figure; no Tandem document we have states it).
+            // A Mobi cartridge holds 200 U (an assumption: no Tandem document we have states it).
             cartridgeFullScaleUnits: 200, checksRecallList: true, unknownOutcome: .pumpRecordsThenClearInApp,
             offersRemoteBolus: connects && support.remoteDelivers.contains(.mobi))
     }

@@ -81,7 +81,7 @@ public enum PumpInfoCopy {
 /// its content.
 public enum PumpUserGuide {
     /// Tandem's page for the Mobi's user guide: the address Tandem's Mobi app's Help screen opens for it, on Tandem's
-    /// support site. Whether it stays there isn't known (docs/UNVERIFIED-GUESSES.md).
+    /// support site. Whether it stays there isn't known (docs/ASSUMPTIONS.md).
     public static let mobiAddress = "https://support.tandemdiabetes.com/hc/en-us/articles/1500011388262-User-Guides"
 
     public static let linkTitle = "Mobi user guide (Tandem)"

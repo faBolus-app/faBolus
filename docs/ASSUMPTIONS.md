@@ -1,4 +1,4 @@
-# Unverified guesses
+# Assumptions
 
 Values and behavior faBolus takes from pumpx2, captures or other references that haven't been confirmed
 on a real pump or device. If something misbehaves, start here. Each entry gives the guess, where it lives,
@@ -259,7 +259,7 @@ that worked.
 
 - **The guess:** the bit needs no action from the phone. pumpx2 names it `PUMP_COMMUNICATIONS_SUSPENDED`
   (524288) and gives it no handler, and t:connect only logs it. faBolus pauses nothing on it, as t:connect
-  does. controlX2 pauses every send for 5 s per notice; faBolus did too until the owner chose t:connect's
+  does. controlX2 pauses every send for 5 s per notice; faBolus did too until it took up t:connect's
   handling.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession.swift` (`qualifyingEvents`).
 - **Risk:** if the pump really stops answering while the bit is set, a request sent meanwhile waits for its
@@ -388,7 +388,7 @@ until the pump confirms them. No t:slim has been seen restarting its log.
   pumpX2's fixtures (a temp rate's 1600 beside a profile rate of 1000), not a capture of ours. Whether a
   type 279's time is the start or end of its five minutes isn't known, so a change may be drawn up to five
   minutes off.
-- **Why:** with Control-IQ on, the owner's pump drew no basal line at all over three hours after a
+- **Why:** with Control-IQ on, a t:slim drew no basal line at all over three hours after a
   re-pairing: it writes few Basal Rate Change records for Control-IQ's changes.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift` (`batch`, `deliveryRate`),
   `Packages/faBolusCore/Sources/faBolusCore/DeliveredBasal.swift`.
@@ -747,7 +747,7 @@ more.
   trusts. The FDA's list may grow.
 - **Where:** `Packages/faBolusCore/Sources/faBolusCore/Resources/fda_recalled_devices.tsv`, `RecalledPumps.swift`.
 - **Risk:** a pump recalled after the copy isn't warned about; one on the list is warned about and the user may
-  go on (owner decision).
+  go on, by design.
 - **Verify:** compare the list with the FDA's page before each Mobi release.
 
 ## 58. Settling a Mobi's unknown bolus from its status records
@@ -887,9 +887,9 @@ more.
   place then either (the same pump with a new code is). A Mobi that can't be reached, dead or lost, may be
   unpaired or replaced after a warning: it can't stop or settle the bolus either, and the ledger keeps the bolus
   blocking new ones.
-- **Pairing another pump in its place** (owner's decision) unpairs the Mobi the same way first. The pairing scan
+- **Pairing another pump in its place** unpairs the Mobi the same way first. The pairing scan
   has closed its link, so a Mobi heard from in the last 5 minutes is reconnected for up to 35 s (Tandem's Mobi
-  app's budget for a connection and its authentication, the owner's choice; Tandem's app itself sends its unpair on
+  app's budget for a connection and its authentication; Tandem's app itself sends its unpair on
   whatever link there is) and told only once that connection has read CurrentBolusStatus (and, where it applies,
   ExtendedBolusStatus) naming no bolus: until then nothing tells faBolus of a bolus started on the pump or from
   Tandem's app. A bolus either read finds, an extended bolus's later part included, refuses the replace. A Mobi
@@ -962,7 +962,7 @@ more.
   plus the phone's zone offset, as Tandem's Mobi app's "Set to Now" builds it) sets a Mobi's clock, and its
   one-byte reply is 0 when it does (a capture of Tandem's app: status 0, the reply's trailer time the new
   clock). faBolus does it on its own whenever the pump's clock is a minute or more off the phone's local time,
-  time zone and daylight-saving changes included (the owner's decision; Tandem's app sets it only when the user
+  time zone and daylight-saving changes included (by design; Tandem's app sets it only when the user
   saves it, and a Mobi observes no daylight saving). It waits while a bolus goes or is being prepared, an
   extended bolus's later part included (Tandem's app doesn't check for a bolus), and while the ledger blocks a
   bolus (one in flight, or an unknown outcome not cleared in the app); it syncs the
@@ -1033,7 +1033,7 @@ more.
   app does, a change reads LoadStatus first and, with a tubing fill under way (byte 1 = 2), sends
   PrimeTubingSuspend (op 238, empty cargo) unless the fill is already paused (byte 2 = 4), then SuspendPumping,
   then the change. No capture shows a Mobi answering op 238: TandemKit allows it as an untested write because
-  Tandem's app sends it (the owner's rule), so it waits for the link to hold. The fill's two pump alerts get
+  Tandem's app sends it, so it waits for the link to hold. The fill's two pump alerts get
   modals with the meaning of Tandem's: one for alert 49 (the prime-limit pause) and one for alert 14 (an
   incomplete tubing fill), each acknowledged by its OK as an ordinary alert dismissal (kind 1, the alert's id), as
   Tandem's app sends it; Tandem's own 180 s incomplete timers aren't built. Nothing records these writes beyond
@@ -1075,7 +1075,7 @@ more.
   pump's refusal if it comes (most likely as result 2).
 - **The screen's limits:** 0–250 % in steps of 1, 15 minutes to 72 hours, never 100 %, and every covered stretch
   of the active profile kept between 0.1 U/hr and the basal limit (Tandem's app checks only the first stretch).
-  The 0.1 U/hr floor and the 100 % refusal are Tandem's app's rules, kept as owner decisions; whether the pump
+  The 0.1 U/hr floor and the 100 % refusal are Tandem's app's rules, kept by design; whether the pump
   itself takes less than 0.1 U/hr isn't known.
 - **Over the basal limit:** what a Mobi does with a temp rate that would pass its basal limit (refuse it, most
   likely as result 1, or deliver it capped) isn't known. faBolus never sends one: Start stays closed until a
@@ -1114,8 +1114,8 @@ more.
   when turning a slot off, as Tandem's app checks it), a day picked when on, and no overlap with the other slot
   while both are on. The overlap test is Tandem's app's (one night's stretch containing the other's start, ends
   included), and faBolus also carries a Sunday night into Monday, which Tandem's app doesn't: a Sunday night
-  running past midnight is refused beside a Monday schedule it would meet. That carry is the owner's choice and
-  is listed with the Mobi exceptions in AGENTS.md's Safety section; whether the pump itself runs a Sunday night
+  running past midnight is refused beside a Monday schedule it would meet. That carry is by design and
+  is listed with the Mobi's limits in ARCHITECTURE.md; whether the pump itself runs a Sunday night
   into Monday this way isn't known. A slot the pump reports at midnight to midnight is taken as never set:
   faBolus shows those times, offers none of its own, and keeps Save closed until the user has picked a start and
   an end.
@@ -1252,8 +1252,8 @@ more.
 - **Bolus settings' duration:** SetIDPSettings' u16 is read as minutes, as IDPSettings reports the duration (the
   conversion in Tandem's app is in native code). With Control-IQ on, faBolus, like Tandem's app, saves no bolus
   settings and shows a fixed target of 110 mg/dL. Tandem's app never sends 110: it only shows it. faBolus sends a
-  new segment (a new profile's first included) 110 marked as set; that is faBolus's choice, the owner's decision
-  (2026-12-17, confirmed 2026-12-19), not Tandem's behaviour. A change to an existing segment whose target is unset
+  new segment (a new profile's first included) 110 marked as set; that is faBolus's choice, by
+  design, not Tandem's behaviour. A change to an existing segment whose target is unset
   leaves it unset and unmarked, so a save never writes a target the user didn't touch.
 - **Activating:** with Control-IQ on, only a profile with carbs on and every segment's four values set, as Tandem's
   app checks (it lets a profile with no segments through; faBolus doesn't). Neither checks a running bolus or temp
@@ -1550,7 +1550,7 @@ more.
   is on record.
 - **The volumes:** faBolus offers the pump's medium and low beeps (1 and 2) for every kind of sound, and its soft CGM
   profile (1), beyond Tandem's Mobi app, which offers only the loudest beep (0) or vibrate (3) and the other three
-  profiles (an owner decision). pumpX2 names the values (`AnnunciationEnum`) and has a PumpGlobals reply holding low,
+  profiles, by design. pumpX2 names the values (`AnnunciationEnum`) and has a PumpGlobals reply holding low,
   but no capture sends any of the three to a Mobi. Whether a Mobi takes them, and whether it then beeps more quietly,
   at full volume or not at all, isn't known; the read after a save shows only what it stored. The screen says they are
   untested.
@@ -1733,7 +1733,7 @@ more.
   `ui_help_user_guide_uri`, on Tandem's support site; `PumpUserGuide.mobiAddress`), shown on a paired Mobi only.
   Whether that page stays at the same address isn't known. faBolus copies nothing from the guide.
 - **Graph display:** Tandem's graph display sets high, low and target thresholds and can show the CGM alert levels;
-  its ranges and defaults aren't traced. faBolus keeps its fixed time-in-range band (an owner decision) and adds
+  its ranges and defaults aren't traced. faBolus keeps its fixed time-in-range band, by design, and adds
   only the alert levels, off by default: dashed lines at the pump's high and low CGM alerts while each is on, as the
   pump last reported them. They are read once when the setting is on and none has been read, and again by the CGM
   alert screens and after each save.
@@ -1766,7 +1766,7 @@ more.
 - **The guess:** the write is section 83's SetPumpSounds, sent with no tap: by the faBolus Focus filter while its Focus
   is on, or by the Set Pump Sounds action, each only once the user has turned on Focus and Shortcuts in Pump sounds &
   volume (off by default). Tandem's Mobi app has nothing like it, so no record shows a Mobi taking the write this way
-  or as often. Each kind of sound is chosen on its own or left alone, alarms and CGM alerts included (an owner decision).
+  or as often. Each kind of sound is chosen on its own or left alone, alarms and CGM alerts included, by design.
 - **Putting back:** faBolus reads the sounds just before it writes, saves what each kind was before the write goes,
   and when the Focus ends puts each back unless it no longer holds a sound faBolus sent for it. A change made on the
   sounds screen or by a Shortcut meanwhile is kept. One made in Tandem's app to the same sound the Focus set can't be

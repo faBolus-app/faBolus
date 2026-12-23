@@ -46,7 +46,7 @@ struct StartControlIQActivityIntent: AppIntent {
             """)
     }
 
-    // Runs on a locked iPhone (the owner's choice): a workout automation fires with the phone in a pocket, and one
+    // Runs on a locked iPhone, by design: a workout automation fires with the phone in a pocket, and one
     // held for an unlock would start Exercise after the workout. Neither action has a Siri phrase, so only a
     // shortcut or automation the user made runs them, and only once Focus and Shortcuts is on in faBolus.
     static var authenticationPolicy: IntentAuthenticationPolicy { .alwaysAllowed }

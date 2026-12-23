@@ -4,7 +4,7 @@ import Foundation
 /// INPUTS are stale or could not be confirmed fresh at compose time: the active-insulin (IOB) term and the
 /// therapy parameters (carb ratio / ISF / target). It is the calc-input analogue of `StaleBolusPrompt` (the
 /// stale-CGM three-way): one decision every surface routes through so the behavior — and the safety framing —
-/// is identical everywhere the OWNER composes.
+/// is identical everywhere the USER composes.
 ///
 /// **Two inputs, two independent WARNED TWO-WAY choices — never a three-way, and never a "drop / zero" case.**
 /// That §13 no-zero-IOB-override shape is machine-checked on `CalcInputGate.Kind` (the surface the deliver
@@ -14,7 +14,7 @@ import Foundation
 /// op-115↔op-109 IOB cross-check diverged) the only warned override is to keep SUBTRACTING the last-known
 /// IOB, or to cancel. There is deliberately NO "ignore / zero the IOB" option: zeroing a term that is
 /// subtracted is the MAXIMUM-dose direction — the opposite of the conservative include-stale-glucose
-/// choice — so it is prohibited by the frozen owner decision.
+/// choice — so it is prohibited by design.
 ///
 /// **Therapy (`StaleTherapyPrompt`).** CR/ISF/target either come from the pump or they don't; there is no
 /// partial / reduced-dose analogue. The warned override is to compute off the last-known settings, or to

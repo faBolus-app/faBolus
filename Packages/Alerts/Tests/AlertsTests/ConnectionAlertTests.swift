@@ -8,7 +8,7 @@ import faBolusCore
 @Suite struct ConnectionAlertTests {
     let m: TimeInterval = 60
 
-    /// The owner's default: nothing for 15 minutes, then the first notice, then the 30-minute follow-up,
+    /// The default: nothing for 15 minutes, then the first notice, then the 30-minute follow-up,
     /// all scheduled with the OS at the drop so they fire while the app is suspended.
     @Test func aDropSchedulesTheNoticesAtTheUsersDelay() async {
         let h = await Harness.launch()

@@ -19,9 +19,9 @@ globs:
 ignores:
   - "**/.build/**"
   - "**/node_modules/**"
-  - "site/**"
+  - "website/site/**"
   - "vendor/**"
-  # Local build output, package checkouts among it (docs/build is not this folder).
+  # Local build output, package checkouts among it (website/docs/build is not this folder).
   - "build/**"
-  # Agent tooling, and a symlink to the Connect IQ SDK outside the repo.
+  # Local tooling, and a symlink to the Connect IQ SDK outside the repo.
   - ".claude/**"

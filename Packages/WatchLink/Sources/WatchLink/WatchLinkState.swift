@@ -153,7 +153,7 @@ public struct WatchLinkState: Sendable {
 
     /// The transport takes sends and never completes them, while the watch's own messages arrive: Garmin's iOS
     /// SDK can get here when Bluetooth drops during a send, and only a new app process is known to clear it
-    /// (docs/UNVERIFIED-GUESSES.md, 89). A watch out of reach isn't this: it isn't heard from. Any completion,
+    /// (docs/ASSUMPTIONS.md, 89). A watch out of reach isn't this: it isn't heard from. Any completion,
     /// however late or whatever it says, ends it.
     public var sendsStuck: Bool { silentWhileHeard >= Self.stuckAfter }
     static let stuckAfter = 3

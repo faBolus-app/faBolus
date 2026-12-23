@@ -287,7 +287,7 @@ extension PumpSession {
 
     /// The pump's log holds a notification raised, cleared, acknowledged or dismissed on this connection: its
     /// alert lists are read again now. Whether the pump raises a notice when a notification clears is
-    /// unconfirmed (`docs/UNVERIFIED-GUESSES.md`), and alerts are on no timer, so without this a clear on the
+    /// unconfirmed (`docs/ASSUMPTIONS.md`), and alerts are on no timer, so without this a clear on the
     /// pump could stay on the phone, the watch and the Live Activity until the next notice. The log is synced
     /// every minute anyway, so this costs no exchange unless such a record came. One from before this
     /// connection is already in the lists read on connecting; the allowance covers the pump's clock and the
@@ -694,7 +694,7 @@ extension PumpSession {
     /// The earliest pump time a record of `entry`'s bolus can carry: its acceptance on the pump's clock, less
     /// `reconcileMargin`. With no pump clock at acceptance, by the clock anchor: from when its outcome became
     /// unknown less the longest a bolus is followed, or from its last move, each less the margin. `nil` when
-    /// neither can be worked out: then no record settles it, and only the user can (UNVERIFIED-GUESSES #42).
+    /// neither can be worked out: then no record settles it, and only the user can (ASSUMPTIONS #42).
     func earliestRecordTime(for entry: RemoteBolusLedger.Entry) -> UInt32? {
         if let accepted = entry.pumpClockAtAcceptance {
             return accepted > config.reconcileMargin ? accepted - config.reconcileMargin : 0

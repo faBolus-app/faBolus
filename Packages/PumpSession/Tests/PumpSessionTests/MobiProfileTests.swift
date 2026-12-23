@@ -23,7 +23,7 @@ private func isRefused(_ outcome: BolusOutcome) -> Bool {
 /// delivers to it, and the same pump in the app's build, which takes it too.
 @MainActor
 @Suite struct MobiProfileTests {
-    /// The app's build takes a Mobi (the owner's decision of 2026-12-16): one found by the pairing scan pairs
+    /// The app's build takes a Mobi: one found by the pairing scan pairs
     /// with its 6-digit code, identifies as a Mobi at API 3.8, is trusted and may take a bolus.
     @Test func theAppsBuildPairsAMobi() async throws {
         let rig = Rig(model: .mobi, asShipped: true, paired: false, configure: { $0.unsupportedReads = [] })

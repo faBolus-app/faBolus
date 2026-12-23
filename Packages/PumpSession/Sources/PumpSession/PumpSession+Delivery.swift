@@ -239,7 +239,7 @@ extension PumpSession {
             // Close the permission the pump granted, as Tandem's app does when no bolus follows. A release that
             // can't be built for the ID (TandemKit refuses one past 16 bits; the pump's own never is) is skipped, and
             // the bolus settles failed either way. Whether the pump then lets the permission lapse by itself is
-            // unverified (`docs/UNVERIFIED-GUESSES.md` §37).
+            // unverified (`docs/ASSUMPTIONS.md` §37).
             let release: BolusPermissionReleaseRequest? = BolusPermissionReleaseRequest(bolusID: bolusId)
             if let release { _ = await send(release) }
             return await settle(key, .failed(reason))
@@ -527,7 +527,7 @@ extension PumpSession {
 
     /// Whether an ExtendedBolusStatus reply says `bolusId`'s later part still runs: a status other than 0
     /// naming it. Which non-zero statuses a Mobi sends isn't on record, so any counts as running, and the
-    /// bolus is followed on (UNVERIFIED-GUESSES).
+    /// bolus is followed on (ASSUMPTIONS).
     static func extendedRunning(_ status: ExtendedBolusStatusResponse, bolusId: Int) -> Bool {
         status.cargo.count >= ExtendedBolusStatusResponse.props.size && status.bolusStatus != 0
             && status.bolusId == bolusId

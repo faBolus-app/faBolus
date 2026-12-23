@@ -1,13 +1,12 @@
 import Foundation
 
-/// Pure WCAG 2.x contrast math — no SwiftUI, no platform color types. Used by the accessibility
-/// contrast audit (P16 F4 / N12) to compute the ratio of a foreground color against its background so
-/// the documented figures in `docs/accessibility-contrast-audit.md` can be pinned by a test and can't
-/// silently drift.
+/// Pure WCAG 2.x contrast math — no SwiftUI, no platform color types. Computes the ratio
+/// of a foreground color against its background, so `WCAGContrastTests` can pin the band colors' ratios and
+/// they can't silently drift.
 ///
-/// This is an **audit / measurement** utility. It does NOT recolor anything: the §13-locked glucose
+/// This is an **audit / measurement** utility. It does NOT recolor anything: the locked glucose
 /// band tokens (`AppTheme` and the system-color surfaces) are unchanged. Any recolor or redundancy
-/// channel is an owner/designer decision — this only measures.
+/// channel is a design decision — this only measures.
 ///
 /// Formulas follow WCAG 2.1 §1.4.3 (relative luminance and the (L1+0.05)/(L2+0.05) contrast ratio).
 /// Components are sRGB in 0...1 (the same numbers `SwiftUI.Color(red:green:blue:)` takes).

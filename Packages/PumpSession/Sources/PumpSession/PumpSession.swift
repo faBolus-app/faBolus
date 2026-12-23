@@ -847,7 +847,7 @@ public actor PumpSession {
     /// followed ends, blocking the next bolus. A sync's pages, and every other untested request, are still held,
     /// and so is a search's page this pump's class is suspected of rejecting, which goes as a probe. One that goes
     /// has a short deadline (`searchPageDeadlineWhileFollowing`). What it risks on a pump that can't page its log
-    /// is in docs/UNVERIFIED-GUESSES.md.
+    /// is in docs/ASSUMPTIONS.md.
     static func isSettlingSearchPage(_ job: Job) -> Bool {
         job.priority == .reconcile && job.message is HistoryLogRequest
     }
@@ -1207,7 +1207,7 @@ public actor PumpSession {
 
     private func qualifyingEvents(_ events: QualifyingEvent) {
         let now = uptime()
-        // The comms-suspended bit (19) pauses nothing: t:connect only logs it (UNVERIFIED-GUESSES #22).
+        // The comms-suspended bit (19) pauses nothing: t:connect only logs it (ASSUMPTIONS #22).
         // Bit 31 says the pump revoked the bolus permission: a delivery it granted that hasn't queued
         // InitiateBolus stops there, sending nothing more.
         if events.contains(.bolusPermissionRevoked), var d = delivery, d.bolusId != nil, !d.initiateQueued {

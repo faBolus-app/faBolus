@@ -444,7 +444,7 @@ extension AppModel {
     }
 
     /// How long pairing another pump waits for the paired one to come back so it can be told to unpair: Tandem's
-    /// Mobi app's budget for a connection and its authentication (owner's decision), so a pump in range has one
+    /// Mobi app's budget for a connection and its authentication, so a pump in range has one
     /// whole attempt, and no longer, so the pairing sheet isn't held for a pump that has gone.
     static let replaceReconnectWait: TimeInterval = 35
 
@@ -752,7 +752,7 @@ extension AppModel {
             entered: environment.glucoseSources.settings.g6TransmitterID, fromPump: pump.cgmHardwareInfo?.value)
     }
 
-    /// The running Bluetooth CGM's session recording, for the owner's checks; `nil` for any other source.
+    /// The running Bluetooth CGM's session recording, for checks on a real sensor; `nil` for any other source.
     public func bluetoothCGMRecording() async -> String? {
         guard let recorder = backupSource as? any RecordsBluetoothSession else { return nil }
         return await recorder.sessionRecording()

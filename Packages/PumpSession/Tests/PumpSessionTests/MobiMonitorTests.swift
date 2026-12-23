@@ -735,7 +735,7 @@ import Testing
         #expect(
             PumpSession.linkConfiguration(for: model.support).supportedModels == model.linkConfiguration.supportedModels
         )
-        // The app's build connects to both (the owner's decision of 2026-12-16).
+        // The app's build connects to both.
         #expect(PumpSession.linkConfiguration(for: .thisBuild).supportedModels == [.tslim, .mobi])
     }
 }

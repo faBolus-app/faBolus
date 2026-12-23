@@ -6,7 +6,7 @@ import Foundation
 /// sounds whatever the pump is set to. None of these changes delivery.
 public enum PumpSoundRules {
     /// The sounds offered for every kind, loudest first. Tandem's Mobi app offers only the loudest beep or vibrate; the
-    /// medium and low beeps are the pump's own volumes, offered here by the owner's decision though no Mobi is on
+    /// medium and low beeps are the pump's own volumes, offered here by design though no Mobi is on
     /// record taking them, so the screen says they are untested.
     public static let soundChoices = PumpSoundOption.allCases.map(\.rawValue)
     /// The CGM alerts' sounds Tandem's Mobi app offers, in its order, then the pump's soft profile, its only quieter

@@ -7,7 +7,7 @@ import Foundation
 /// display coloring, `GlucoseStatistics` TIR breakdown) now reference it instead of bare literals.
 ///
 /// These pin two things: (1) the constants ARE the consensus values, and (2) both classifiers use the
-/// same **closed clinical convention** (owner decision 2026-08-06): display coloring and the TIR
+/// same **closed clinical convention**: display coloring and the TIR
 /// breakdown agree at every integer, including the exact boundaries 180 (in-range) and 250 (high).
 struct GlucoseThresholdsTests {
 

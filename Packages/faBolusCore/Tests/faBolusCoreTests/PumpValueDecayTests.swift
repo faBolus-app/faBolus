@@ -2,8 +2,7 @@ import Testing
 import Foundation
 @testable import faBolusCore
 
-/// Decay-to-unknown for pump-derived DISPLAY values, per the owner decision recorded in debug session
-/// `pump-value-decay-to-unknown`: a value the pump reported once but whose read has since gone quiet
+/// Decay-to-unknown for pump-derived DISPLAY values: a value the pump reported once but whose read has since gone quiet
 /// stops being presented as current and renders unknown.
 ///
 /// Two invariants every test here exists to hold apart:
@@ -166,11 +165,11 @@ struct PumpValueDecayWindowTests {
 
     /// **This test is a DECISION PIN. Do not delete it to "simplify to one staleness window".**
     ///
-    /// Owner decision, debug session `pump-value-decay-to-unknown`: the display-only pump values
+    /// By design, the display-only pump values
     /// (reservoir, battery) decay on the glucose window, while the two DOSE INPUTS decay on their OWN
     /// windows (`insulinOnBoardStaleAfter` / `therapyStaleAfter`) — the same predicates the bolus
-    /// calculator already gates on, so display and dose gate cannot disagree for any user setting. The owner explicitly accepted three windows
-    /// app-wide as the price of that guarantee, and explicitly REJECTED moving `therapyStaleAfter` onto
+    /// calculator already gates on, so display and dose gate cannot disagree for any user setting. Three windows
+    /// app-wide are the price of that guarantee. Don't move `therapyStaleAfter` onto
     /// the CGM window (that would be a dose-path change requiring clinical review).
     ///
     /// This test is the reason the decision cannot be quietly undone: the glucose window may be set on
@@ -203,8 +202,7 @@ struct PumpValueDecayWindowTests {
     }
 }
 
-/// Decay for the two DOSE INPUTS — active insulin and the therapy parameters. Owner decision, recorded
-/// in debug session `pump-value-decay-to-unknown`: each is bound to its OWN pre-existing
+/// Decay for the two DOSE INPUTS — active insulin and the therapy parameters. By design, each is bound to its OWN pre-existing
 /// window (`insulinOnBoardStaleAfter` 300 s / `therapyStaleAfter` 900 s), NOT to the CGM window
 /// the display-only fields use.
 ///

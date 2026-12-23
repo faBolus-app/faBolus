@@ -90,9 +90,9 @@ compiler warning, and runs the unit suite in the simulator; its key defaults to 
 
 ## The docs site
 
-The site is MkDocs Material, published from `main` by `.github/workflows/docs.yml`. To preview it:
+The site is MkDocs Material, in `website/`, published from `main` by `.github/workflows/docs.yml`. To preview it:
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install -r requirements-docs.txt
-.venv/bin/mkdocs serve
+python3 -m venv .venv && .venv/bin/pip install -r website/requirements.txt
+.venv/bin/mkdocs serve -f website/mkdocs.yml
 ```

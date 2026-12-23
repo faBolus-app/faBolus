@@ -21,7 +21,7 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
 /// A bolus all now during an extended bolus's later part, on the scripted Mobi under the real session and link,
 /// as Tandem's Mobi app allows it: both followed at once, each settled on its own (after a drop and a relaunch
 /// too), either cancelled by its own bolus ID, a second extended bolus refused, and a t:slim unchanged. How a Mobi
-/// runs the two together is the scripted pump's guess (docs/UNVERIFIED-GUESSES.md).
+/// runs the two together is the scripted pump's guess (docs/ASSUMPTIONS.md).
 @MainActor
 @Suite struct StandardDuringExtendedTests {
     private func outcome(_ rig: Rig, _ key: RemoteBolusLedger.Key) async -> BolusOutcome? {

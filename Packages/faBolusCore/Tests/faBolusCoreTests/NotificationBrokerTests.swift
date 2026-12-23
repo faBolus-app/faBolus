@@ -30,8 +30,8 @@ import Foundation
             ])
     }
 
-    /// Changed: pump-mirrored notifications are two categories now, the two switches Tandem's app has
-    /// (owner decision 2026-11-01), not one.
+    /// Changed: pump-mirrored notifications are two categories now, the two switches Tandem's app has,
+    /// not one.
     @Test func pumpAndCgmAlertsAreThePumpMirrorCategories() {
         let mirror = Set(C.allCases.filter { $0.notificationSource == .pumpMirror }.map(\.rawValue))
         #expect(mirror == ["pumpAlert", "pumpCgmAlert"])
@@ -147,10 +147,10 @@ import Foundation
         #expect(B.decide(msg(.pumpDisconnect), policy: aimed).deliver)
     }
 
-    /// "Pump disconnected" is off exactly when its delay is "never" (owner decision 2026-11-01).
+    /// "Pump disconnected" is off exactly when its delay is "never".
     @Test func pumpDisconnectIsOffWhenItsDelayIsNever() {
         var policy = AlertPolicy()
-        #expect(policy.pumpDisconnectDelay == .fifteenMinutes, "the owner's default")
+        #expect(policy.pumpDisconnectDelay == .fifteenMinutes, "the default")
         #expect(B.decide(msg(.pumpDisconnect), policy: policy).level == .timeSensitive)
         policy.pumpDisconnectDelay = .never
         #expect(!policy.isOn(.pumpDisconnect))
@@ -173,8 +173,8 @@ import Foundation
         }
     }
 
-    /// Changed (the old daily budget, rate limit, episode dedupe and snooze are gone; owner decision
-    /// 2026-11-01): deciding the same message any number of times gives the same answer, because no
+    /// Changed (the old daily budget, rate limit, episode dedupe and snooze are
+    /// gone): deciding the same message any number of times gives the same answer, because no
     /// count or timer is involved.
     @Test func noCountOrSnoozeEverSuppresses() {
         let policy = AlertPolicy()
