@@ -110,6 +110,8 @@ public enum NotificationBroker {
         /// phone. The name predates Shortcuts and is kept: it is stored with the
         /// alert settings.
         case controlIQFocus
+        /// The phone can't send to the Garmin watch until the app is opened again (`WatchLinkState.sendsStuck`).
+        case watchStuck
 
         /// The fixed interruption level. The app's own safety alerts are time-sensitive: the pump knows
         /// nothing about the phone's link, the backup CGM or the app's dose ledger, so the app is their
@@ -124,7 +126,7 @@ public enum NotificationBroker {
                 return .timeSensitive
             // A missed meal is posted at Loop's level: a standard notification with sound, not past Focus.
             case .pumpAlert, .pumpCgmAlert, .bolusDeliveryFailed, .remoteBolusRejected, .missedMeal, .pumpClock,
-                .controlIQFocus:
+                .controlIQFocus, .watchStuck:
                 return .active
             }
         }
@@ -153,7 +155,7 @@ public enum NotificationBroker {
             case .bolusReconciliation:
                 return .repeat
             case .pumpDisconnect, .pumpConnectionUnstable, .cgmDataLoss, .bolusDeliveryFailed, .remoteBolusRejected,
-                .bedtimeCheck, .missedMeal, .pumpClock, .controlIQFocus:
+                .bedtimeCheck, .missedMeal, .pumpClock, .controlIQFocus, .watchStuck:
                 return .none
             }
         }
@@ -195,6 +197,7 @@ public enum NotificationBroker {
             case .missedMeal: return "Possible missed meal"
             case .pumpClock: return "Pump clock set"
             case .controlIQFocus: return "Focus and Shortcut problems"
+            case .watchStuck: return "Watch updates stopped"
             }
         }
     }

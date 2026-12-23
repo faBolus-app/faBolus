@@ -69,6 +69,8 @@ public enum AlertInput: Sendable {
     /// withdrawn, shown or still to come. One changed in place under its identifier replaces it: before its time
     /// with no second alert, as the OS hasn't shown the first; after it, the OS alerts again.
     case controlIQFocusScheduled([ScheduledNotice])
+    /// The phone's messages to the Garmin watch stopped going until the app is opened again, or go again.
+    case watchStuck(Bool)
 }
 
 /// The alert state machine. Pure: it holds the conditions that matter for alerts, works out from them
@@ -153,6 +155,8 @@ public struct AlertEngine: Sendable {
         public internal(set) var escalationCeiling: AlertEscalation = .none
         /// The notices held for stops a Focus's end left waiting (`controlIQFocusScheduled`).
         public internal(set) var controlIQFocusScheduled: [ScheduledNotice] = []
+        /// The phone's messages to the Garmin watch have stopped going (`AlertInput.watchStuck`).
+        public internal(set) var watchStuck = false
         var nextSequence: UInt64 = 1
 
         public init() {}
@@ -164,7 +168,7 @@ public struct AlertEngine: Sendable {
             case boluses, ledgerUnreadable, linkDownSince, linkDownGrace, closedAfterFailure, connectionUnstable
             case urgentLow, cgmLost, pumpAlerts, clearFailed, posted, outbox, refused, recentlyAnnounced, nextSequence
             case bedtime, quiet, missedMeal, connectionUnstableRaisedAt, acknowledged, escalationCeiling
-            case controlIQFocusScheduled
+            case controlIQFocusScheduled, watchStuck
         }
 
         public init(from decoder: Decoder) throws {
@@ -193,6 +197,7 @@ public struct AlertEngine: Sendable {
             acknowledged = field(.acknowledged, [])
             escalationCeiling = field(.escalationCeiling, .none)
             controlIQFocusScheduled = field(.controlIQFocusScheduled, [])
+            watchStuck = field(.watchStuck, false)
             // Never reuse a sequence number still in the outbox.
             nextSequence = max(field(.nextSequence, 1), (outbox.map(\.sequence).max() ?? 0) + 1)
         }
@@ -245,6 +250,8 @@ public struct AlertEngine: Sendable {
             // The link's instability is per process: a new process's link starts stable and would never
             // report it restored. If the link is still bad, the new one says so again.
             state.connectionUnstable = false
+            // A new process is what clears it.
+            state.watchStuck = false
             // A new process reports no drop for a pump it never reached (a pending connect never fails), so
             // a paired pump is down from launch until it connects.
             if pumpPaired, state.linkDownSince == nil { linkWentDown(now, grace: Self.expectedRecoveryGrace) }
@@ -282,6 +289,8 @@ public struct AlertEngine: Sendable {
             announcements += announce(.controlIQFocus, .info, id: identifier, title: title, body: body)
         case .controlIQFocusScheduled(let notices):
             state.controlIQFocusScheduled = notices
+        case .watchStuck(let stuck):
+            state.watchStuck = stuck
         case .pumpClearFailed(let alert):
             // The alert's own notification comes back saying so (the one the user acted on is gone), at its
             // own level, and goes when the alert does.
@@ -557,6 +566,11 @@ public struct AlertEngine: Sendable {
     public static let missedMealId = "advice.missedMeal"
     public static let missedMealTitle = "Possible missed meal"
     public static let missedMealBody = "Your glucose is rising as if you ate without a bolus."
+    public static let watchStuckId = "watch.stuck"
+    public static let watchStuckTitle = "Your watch isn’t getting updates"
+    public static let watchStuckBody =
+        "Garmin’s software on this iPhone stopped sending to the watch. When no bolus is running, close faBolus from "
+        + "the app switcher and open it again."
     public static let cgmDataLossId = "safety.cgmDataLoss"
     /// One a night: a later night's notice replaces the last.
     public static let bedtimeId = "bedtime.check"
@@ -669,6 +683,10 @@ public struct AlertEngine: Sendable {
             add(
                 .missedMeal, .info, id: Self.missedMealId, title: Self.missedMealTitle, body: Self.missedMealBody,
                 fireDate: meal.fireDate)
+        }
+        if state.watchStuck {
+            add(
+                .watchStuck, .warning, id: Self.watchStuckId, title: Self.watchStuckTitle, body: Self.watchStuckBody)
         }
         for notice in state.controlIQFocusScheduled {
             add(

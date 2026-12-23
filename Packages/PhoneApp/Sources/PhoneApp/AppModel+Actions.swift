@@ -793,6 +793,15 @@ extension AppModel {
         }
     }
 
+    /// Tells the alerts how the watch's link stands as the task runs, not as it was started: two in a row can run
+    /// in either order.
+    private func tellWatchStuck() {
+        Task { [weak self] in
+            guard let self else { return }
+            await alerts.watchStuckChanged(watch?.sendsStuck ?? false)
+        }
+    }
+
     func startRemotes(appActive: Bool) {
         for (peer, transport) in remoteTransports { start(peer, transport, appActive: appActive) }
     }
@@ -801,7 +810,9 @@ extension AppModel {
         let link = WatchLink(transport: transport, clock: environment.watchClock ?? SystemWatchLinkClock())
         let alertTime = environment.watchBackgroundTime.map(WatchAlertBackgroundTime.init)
         link.onChange = { [weak self] state in
+            let wasStuck = self?.remoteLinks[peer]?.sendsStuck ?? false
             self?.remoteLinks[peer] = state
+            if peer == .watch, state.sendsStuck != wasStuck { self?.tellWatchStuck() }
             alertTime?.follow(
                 state.alertsOnTheirWay(),
                 connected: state.paired && state.device == .connected && state.appInstalled != false)

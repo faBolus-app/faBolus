@@ -275,6 +275,12 @@ public actor AlertCoordinator {
         await run(.controlIQFocusScheduled(notices))
     }
 
+    /// The phone's messages to the Garmin watch stopped going, or go again (`WatchLinkState.sendsStuck`).
+    public func watchStuckChanged(_ stuck: Bool) async {
+        guard stuck != engine.state.watchStuck else { return }
+        await run(.watchStuck(stuck))
+    }
+
     /// A clear from a pump alert's notification didn't clear it; the user is told to clear it on the pump.
     public func pumpClearFailed(_ alert: PumpAlert) async {
         await run(.pumpClearFailed(alert))
@@ -431,6 +437,7 @@ public actor AlertCoordinator {
         case .escalationCeiling: "escalationCeiling"
         case .alarmAvailability: "alarmAvailability"
         case .controlIQFocusScheduled: "controlIQFocusScheduled"
+        case .watchStuck: "watchStuck"
         case .launched, .unpaired, .pump, .remoteBolusRefused, .pumpClearFailed, .tick, .acknowledged,
             .controlIQFocus:
             nil
