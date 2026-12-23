@@ -67,8 +67,10 @@ struct RemotesSettingsView: View {
 
     private var garminText: String {
         guard let garmin else { return "Not in this build" }
-        if garmin.deviceName != nil, settings.garminPaused { return "Off" }
-        return garmin.deviceName == nil ? "Not chosen" : model.watch?.settingsText ?? "—"
+        // Read first: the name isn't observed, but choosing a watch changes the link, which redraws the page.
+        let link = model.watch?.settingsText ?? "—"
+        if garmin.deviceName == nil { return "Not chosen" }
+        return settings.garminPaused ? "Off" : link
     }
 
     private var pebbleText: String {
