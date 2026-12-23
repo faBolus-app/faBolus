@@ -243,6 +243,8 @@ public final class ScriptedPump {
     /// Times a Mobi was asked to play its sound (Find My Pump), and the status it answers. Not on record from a
     /// Mobi.
     public var soundsPlayed = 0
+    /// The alarms', alerts' and CGM alerts' sounds each time it was.
+    public var soundsWhenPlayed: [(alarms: Int, alerts: Int, cgm: Int)] = []
     public var playSoundStatus: UInt8 = 0
     /// A Mobi was told to forget the phone (DisconnectPump). Only a status-0 reply is on record.
     public var toldToUnpair = false
@@ -1686,7 +1688,10 @@ public final class ScriptedTransport: LinkTransport {
             pump.settleBolus()
             return CancelBolusResponse(cargo: [0] + le16(id) + [0, 0])
         case (.control, FindMyPumpRequest.props.opCode) where pump.isMobi:
-            if pump.playSoundStatus == 0 { pump.soundsPlayed += 1 }
+            if pump.playSoundStatus == 0 {
+                pump.soundsPlayed += 1
+                pump.soundsWhenPlayed.append((pump.sounds.alarms, pump.sounds.alerts, pump.cgmSound))
+            }
             return FindMyPumpResponse(cargo: [pump.playSoundStatus])
         case (.control, ChangeTimeDateRequest.props.opCode) where pump.isMobi:
             let status = pump.changeTimeDateStatus

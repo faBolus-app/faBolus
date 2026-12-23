@@ -52,10 +52,10 @@ extension AppModel {
         var planner = pumpSoundsFocusPlanner
         let waiting = pumpSoundsWaiting
         let step = planner.update(
-            asks: NightFocus.saved(environment.settingsDefaults).pumpSounds,
+            asks: pumpSoundTestAsk ?? NightFocus.saved(environment.settingsDefaults).pumpSounds,
             conditions: PumpSoundsFocusPlanner.Conditions(
-                offered: offersPumpSounds, enabled: settings.pumpSoundsFollowFocus, waiting: waiting,
-                focusReadAt: focusFilterReadAt), now: now)
+                offered: offersPumpSounds, enabled: pumpSoundTestAsk != nil || settings.pumpSoundsFollowFocus,
+                waiting: waiting, focusReadAt: pumpSoundTestAsk != nil ? now : focusFilterReadAt), now: now)
         let overdue = planner.tellOverdue(waiting: waiting, now: now)
         setPumpSoundsFocusPlanner(planner)
         if let overdue { tell(overdue) }
@@ -76,19 +76,47 @@ extension AppModel {
             return wanted
         }
         let result = await session.setPumpSounds(choose: { send.target(from: $0) }, stillWanted: willSend)
+        if pumpSoundTestAsk != nil { pumpSoundTestOutcome = result.outcome }
         var planner = pumpSoundsFocusPlanner
         let report = planner.sent(send, result: result, now: now)
         setPumpSoundsFocusPlanner(planner)
         if let report { tell(report) }
+        forgetSettledSoundTest()
         // The Focus may have changed while it was out. After the report: putting back given up has its notice posted
         // before the overdue one is withdrawn.
         pumpSoundsFocusChanged()
     }
 
     func tell(_ report: PumpSoundsFocusPlanner.Report) {
+        let source = pumpSoundsSource
+        // A test says on its own screen how its set went; only sounds it leaves on the pump are told.
+        if source == .test {
+            switch report {
+            case .set, .putBack, .notSet: return
+            case .notPutBack, .putBackOverdue, .leftOnPump, .focusUnanswered: break
+            }
+        }
         tellPumpSounds(
-            title: PumpSoundsAutomationCopy.title(report), body: PumpSoundsAutomationCopy.body(report),
-            notice: report.isFailure)
+            title: PumpSoundsAutomationCopy.title(report, for: source),
+            body: PumpSoundsAutomationCopy.body(report, for: source), notice: report.isFailure)
+    }
+
+    static let pumpSoundsTestedKey = "pumpSounds.tested"
+
+    /// Once nothing a test set is left on the pump, what comes next is a Focus's.
+    func forgetSettledSoundTest() {
+        guard pumpSoundTestAsk == nil, !pumpSoundsFocusPlanner.holdsChanges, !pumpSoundsFocusPlanner.isPending else {
+            return
+        }
+        environment.settingsDefaults.removeObject(forKey: Self.pumpSoundsTestedKey)
+    }
+
+    /// What set the sounds the pump may still hold: saved, as a test's are put back after a relaunch too.
+    var pumpSoundsSource: PumpSoundsAutomationCopy.Source {
+        guard environment.settingsDefaults.bool(forKey: Self.pumpSoundsTestedKey) else { return .focus }
+        let focusAsks =
+            settings.pumpSoundsFollowFocus && !NightFocus.saved(environment.settingsDefaults).pumpSounds.isEmpty
+        return pumpSoundTestAsk != nil || !focusAsks ? .test : .focus
     }
 
     // MARK: Putting back that is overdue
@@ -105,12 +133,13 @@ extension AppModel {
         case .scheduled(let due)?:
             return ScheduledNotice(
                 identifier: Self.overduePumpSoundsIdentifier, title: PumpSoundsAutomationCopy.scheduledOverdueTitle,
-                body: PumpSoundsAutomationCopy.scheduledOverdueBody, fireDate: due)
+                body: PumpSoundsAutomationCopy.scheduledOverdueBody(for: pumpSoundsSource), fireDate: due)
         case .told(let why)?:
             let report = PumpSoundsFocusPlanner.Report.putBackOverdue(why)
             return ScheduledNotice(
-                identifier: Self.overduePumpSoundsIdentifier, title: PumpSoundsAutomationCopy.title(report),
-                body: PumpSoundsAutomationCopy.body(report), fireDate: nil)
+                identifier: Self.overduePumpSoundsIdentifier,
+                title: PumpSoundsAutomationCopy.title(report, for: pumpSoundsSource),
+                body: PumpSoundsAutomationCopy.body(report, for: pumpSoundsSource), fireDate: nil)
         }
     }
 

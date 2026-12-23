@@ -29,6 +29,8 @@ experimental and demonstration use.
   reports, the alarm's Alerts row saying when the pump hasn't (built against the simulated Mobi).
 - Calibrating a Mobi's Dexcom from the phone, then the offer to bolus from that fingerstick, and the CGM history and
   details (built against the simulated Mobi).
+- Debug builds only: a pump sound test, which sets a kind of the pump's sounds to a level, beeps the pump and puts its
+  own sounds back (built against the simulated Mobi).
 - Debug builds only: a developer menu for a Mobi like Tandem's (pump information, the link, logs, overrides, a request
   delay, factory reset and shelf mode).
 - A Mobi's CGM sensor type and Rejoin G7 from the phone, as Tandem's Mobi app offers them (built against the simulated

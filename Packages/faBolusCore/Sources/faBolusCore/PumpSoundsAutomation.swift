@@ -430,6 +430,17 @@ public struct PumpSoundsFocusPlanner: Sendable, Hashable, Codable {
 
 /// faBolus's words for the pump's sounds set by a Focus or a Shortcut.
 public enum PumpSoundsAutomationCopy {
+    /// What set the sounds for a while.
+    public enum Source: Sendable, Hashable {
+        case focus
+        /// The Debug menu's sound test.
+        case test
+
+        var name: String { self == .focus ? "your Focus" : "the sound test" }
+        var capitalized: String { self == .focus ? "Your Focus" : "The sound test" }
+        var end: String { self == .focus ? "the Focus ends" : "the test ends" }
+    }
+
     public static let toggle = "Focus and Shortcuts"
     public static let offFooter =
         "Off: neither a Focus nor a Shortcut changes the pump's sounds. When on, a Focus with faBolus's filter can set "
@@ -445,30 +456,32 @@ public enum PumpSoundsAutomationCopy {
         return holdsChanges ? "Your Focus has changed some of these sounds" : nil
     }
 
-    public static func title(_ report: PumpSoundsFocusPlanner.Report) -> String {
+    public static func title(_ report: PumpSoundsFocusPlanner.Report, for source: Source = .focus) -> String {
         switch report {
-        case .set: return "Pump sounds set for your Focus"
+        case .set: return "Pump sounds set for \(source.name)"
         case .putBack: return "Pump sounds put back"
         case .notSet: return "Pump sounds not set"
         case .notPutBack: return "Pump sounds not put back"
         case .putBackOverdue: return "Pump sounds not put back yet"
-        case .leftOnPump: return "Pump sounds left as your Focus set them"
+        case .leftOnPump: return "Pump sounds left as \(source.name) set them"
         case .focusUnanswered: return "Pump sounds: Focus unknown"
         }
     }
 
-    public static func body(_ report: PumpSoundsFocusPlanner.Report) -> String {
+    public static func body(_ report: PumpSoundsFocusPlanner.Report, for source: Source = .focus) -> String {
         switch report {
-        case .set(let ask): return "\(ask.summary). faBolus puts back what was there when the Focus ends."
-        case .putBack: return "Your Focus no longer asks for them, so the pump has its own sounds again."
+        case .set(let ask): return "\(ask.summary). faBolus puts back what was there when \(source.end)."
+        case .putBack: return "\(source.capitalized) no longer asks for them, so the pump has its own sounds again."
         case .notSet(let ask):
             return
-                "The pump didn't confirm the sounds your Focus asks for (\(ask.summary)). Check Pump sounds & volume."
+                "The pump didn't confirm the sounds \(source.name) asks for (\(ask.summary)). Check Pump sounds & volume."
         case .notPutBack:
-            return "Your Focus no longer asks for them, but the pump didn't confirm its own sounds. It may still be "
+            return
+                "\(source.capitalized) no longer asks for them, but the pump didn't confirm its own sounds. It may still be "
                 + "quieter than you expect: check Pump sounds & volume."
         case .putBackOverdue(let why):
-            let late = overdue + "faBolus hasn't put the pump's own back yet. It may be quieter than you expect."
+            let late =
+                overdue(source) + "faBolus hasn't put the pump's own back yet. It may be quieter than you expect."
             guard let why else { return late + " faBolus keeps trying. Check Pump sounds & volume." }
             return late + " faBolus puts them back once \(condition(why))."
         case .leftOnPump:
@@ -481,9 +494,9 @@ public enum PumpSoundsAutomationCopy {
     }
 
     /// Turning the setting off counts too, so it doesn't say that the Focus ended.
-    private static var overdue: String {
+    private static func overdue(_ source: Source) -> String {
         "It's been \(Int(ControlIQFocusPlanner.stopNoticeAfter / 60)) minutes since the pump should have stopped using "
-            + "your Focus's sounds, and "
+            + "\(source.name)'s sounds, and "
     }
 
     /// What has to change before the sounds can go back.
@@ -498,8 +511,8 @@ public enum PumpSoundsAutomationCopy {
     /// The notice the OS holds, shown when putting back falls overdue unless faBolus withdraws it first. faBolus may
     /// have been closed since it last looked, so it claims only what was last known.
     public static let scheduledOverdueTitle = "The pump may still be quieter"
-    public static var scheduledOverdueBody: String {
-        overdue + "faBolus hadn't put the pump's own back when it last checked. This may not be up to date, as "
+    public static func scheduledOverdueBody(for source: Source = .focus) -> String {
+        overdue(source) + "faBolus hadn't put the pump's own back when it last checked. This may not be up to date, as "
             + "faBolus may have been closed. Open faBolus to check the pump's sounds."
     }
 
