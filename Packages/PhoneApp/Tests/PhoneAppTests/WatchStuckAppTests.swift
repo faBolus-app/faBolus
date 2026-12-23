@@ -33,6 +33,11 @@ import WatchLink
         #expect(model.watch?.sendsStuck == true)
         #expect(model.watch?.settingsText == "Stuck. Close faBolus and open it again.")
         #expect(await phone.notifications.added.filter { $0.identifier == AlertEngine.watchStuckId }.count == 1)
+        // The watch isn't told: it could only hear it once that's over.
+        let titles = phone.watch.sent.flatMap {
+            if case .status(let s) = $0 { s.alerts.map(\.title) } else { [String]() }
+        }
+        #expect(!titles.contains(AlertEngine.watchStuckTitle))
         #expect(await model.diagnostics().contains("Sends stuck: true"))
         await model.shutdown()
 

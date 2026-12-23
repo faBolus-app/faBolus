@@ -286,9 +286,10 @@ public enum StatusComposer {
     }
 
     /// The alerts the watch mirrors, most severe first, as many as a message carries. One the user turned
-    /// off on the phone isn't in the list at all.
+    /// off on the phone isn't in the list at all, nor is the one saying the watch gets nothing: it could only arrive
+    /// once that's over.
     static func alertItems(_ alerts: [ActiveAlert], missedMealPrefill: BolusPrefill? = nil) -> [AlertItem] {
-        let items = alerts.compactMap { alert -> AlertItem? in
+        let items = alerts.filter { $0.category != .watchStuck }.compactMap { alert -> AlertItem? in
             let intent: WatchIntentToken
             switch alert.watchIntent {
             case .off: return nil
