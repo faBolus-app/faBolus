@@ -2,29 +2,41 @@ import RemoteHost
 import faBolusCore
 
 extension AppSettings {
-    /// The watch's preferences, built from the same stored settings the phone's own screens read: the
-    /// glucose unit, the bolus and carb steps, the chart bounds, the plot style and the correction answer are one
-    /// setting each, on both.
-    public var watchPreferences: WatchPreferences {
+    /// What every remote takes from the stored settings the phone's own screens read: the glucose unit, the bolus
+    /// and carb steps, the chart bounds, the plot style and the correction answer are one setting each, on all.
+    private var sharedPreferences: WatchPreferences {
         var p = WatchPreferences()
-        p.bolusMode = watchDefaultBolusMode.rawValue
         p.bolusIncrementUnits = bolusIncrement
         p.carbIncrementGrams = carbIncrement
+        p.glucoseDisplayUnit = glucoseUnit.wireToken
+        p.glucosePlotFloor = glucosePlotFloor
+        p.glucosePlotCeiling = glucosePlotCeiling
+        p.glucosePlotStyle = glucosePlotStyle.rawValue
+        p.autoAcceptCorrection = autoAcceptCorrection
+        p.oddCarbs = oddCarbs
+        return p
+    }
+
+    /// The Mac's preferences: the phone's own, with no layout, which the Mac app keeps itself.
+    public var macPreferences: WatchPreferences {
+        var p = sharedPreferences
+        p.bolusMode = defaultBolusMode.rawValue
+        return p
+    }
+
+    /// The watch's preferences: the shared ones, and its own layout.
+    public var watchPreferences: WatchPreferences {
+        var p = sharedPreferences
+        p.bolusMode = watchDefaultBolusMode.rawValue
         p.screenOrder = watchScreenOrder
         p.defaultScreen = watchDefaultScreen
         p.detailsOrder = watchDetailsOrder
         p.watchChartRanges = watchChartRanges
         p.complicationSlots = complicationSlots
         p.complicationLabels = complicationNames
-        p.glucoseDisplayUnit = glucoseUnit.wireToken
-        p.glucosePlotFloor = glucosePlotFloor
-        p.glucosePlotCeiling = glucosePlotCeiling
         p.glucosePlotFloorSmall = watchPlotFloor
         p.glucosePlotCeilingSmall = watchPlotCeiling
-        p.glucosePlotStyle = glucosePlotStyle.rawValue
-        p.autoAcceptCorrection = autoAcceptCorrection
         p.muteOneWayNotice = muteWatchOneWayNotice
-        p.oddCarbs = oddCarbs
         p.clock = watchClock
         return p
     }
@@ -33,13 +45,16 @@ extension AppSettings {
     public func access(capabilities: PumpCapabilities) -> AccessPolicy.AccessContext {
         AccessPolicy.AccessContext(
             phoneReadOnly: phoneReadOnly, remotesReadOnly: remotesReadOnly, capabilities: capabilities,
-            garminBolusEnabled: garminBolusEnabled, liveActivityBolusEnabled: liveActivityBolusEnabled)
+            garminBolusEnabled: garminBolusEnabled, liveActivityBolusEnabled: liveActivityBolusEnabled,
+            macBolusEnabled: macBolusEnabled)
     }
 
-    /// What the watch host needs from the settings.
-    public func remoteSettings(capabilities: PumpCapabilities, freshness: FreshnessThresholds) -> RemoteSettings {
+    /// What a remote's host needs from the settings.
+    public func remoteSettings(
+        for peer: RemotePeer, capabilities: PumpCapabilities, freshness: FreshnessThresholds
+    ) -> RemoteSettings {
         RemoteSettings(
             access: access(capabilities: capabilities), remoteSizeLimitUnits: remoteBolusLimitUnits,
-            preferences: watchPreferences, freshness: freshness)
+            preferences: peer == .mac ? macPreferences : watchPreferences, freshness: freshness)
     }
 }

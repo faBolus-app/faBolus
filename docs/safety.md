@@ -53,10 +53,22 @@ If the link drops after a bolus starts, faBolus may not know how much was delive
   most once, even if it's sent again. For a carb bolus the phone works the dose out again from the pump's
   latest values and refuses it if it differs from what the watch showed by more than 0.10 U.
 
+## From a Mac
+
+- **Off by default.** Bolusing from the Mac stays off until you turn it on in the app for the Mac you
+  paired, and the app asks you to confirm each time you do. Pairing another Mac turns it off.
+- **Anyone at your unlocked Mac could bolus** once you allow it, while your iPhone is near. Every Mac bolus
+  needs 1 → 2 → 3 clicked in order, but no password or Touch ID. Lock your Mac when you leave it.
+- **The phone checks every request**, as it does the watch's.
+- **You pair it by hand.** Both devices must show the same six digits, and everything between them is
+  encrypted.
+- **It needs the iPhone in range with faBolus running.** Otherwise a cancel from the Mac may not arrive,
+  and the Mac says so. Use the pump, or faBolus on the iPhone for a Mobi.
+
 ## Always available
 
-- **Cancel** is never refused: from the dashboard while a bolus delivers, or from the watch. It goes ahead
-  of everything waiting to be sent, after the one request already on its way to the pump.
+- **Cancel** is never refused: from the dashboard while a bolus delivers, from the watch or
+  from a Mac. It goes ahead of everything waiting to be sent, after the one request already on its way to the pump.
 - **Read-only mode** hides the Bolus tab on the phone. Cancelling and clearing alerts still work.
 
 ## One controller at a time

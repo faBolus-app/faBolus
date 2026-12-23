@@ -1,0 +1,122 @@
+import AppKit
+import MacContent
+import Observation
+import PhonePeripheral
+import RemoteClient
+import RemoteProtocol
+import SwiftUI
+
+/// The app's parts, joined: the link to the iPhone, the client that speaks over it, the settings and the clock that
+/// ages what is shown.
+@Observable @MainActor
+final class MacModel {
+    enum Tab: String, CaseIterable { case now = "Now", alerts = "Alerts", chart = "Chart", details = "Details" }
+
+    let settings: MacSettings
+    let link: PhonePeripheral
+    let client: RemoteClient
+    var tab = Tab.now
+    @ObservationIgnored var openPanel: (Tab?) -> Void = { _ in }
+    let notifier = AlertNotifier()
+    @ObservationIgnored private var ticker: Timer?
+    @ObservationIgnored private var awake: (any NSObjectProtocol)?
+    @ObservationIgnored private var settingsWindow: SettingsWindow?
+
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+
+    /// `transport` and `store` are the link's own and the app's defaults, except in a test.
+    init(
+        settings: MacSettings = MacSettings(), link: PhonePeripheral = PhonePeripheral(),
+        transport: (any ClientTransport)? = nil, store: any ClientStore = RequestStore()
+    ) {
+        self.settings = settings
+        self.link = link
+        client = RemoteClient(transport: transport ?? link, store: store, appVersion: Self.version)
+    }
+
+    func start() {
+        link.onPeerChanged = { [weak self] in
+            self?.client.forgetPhone()
+            self?.notifier.withdrawAll()
+            self?.askToNotify()
+        }
+        client.onAlerts = { [weak self] alerts in
+            guard let self, self.settings.notifiesAlerts else { return }
+            self.notifier.post(alerts)
+        }
+        notifier.opened = { [weak self] in self?.openPanel(.alerts) }
+        notifier.start()
+        client.start()
+        askToNotify()
+        // Out of App Nap, which holds back the timers of an app with no window: a reading has to turn old on time in
+        // the menu bar. The Mac still sleeps when it would.
+        awake = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiatedAllowingIdleSystemSleep, reason: "Marks old glucose in the menu bar on time")
+        tick()
+        // What was current when the Mac slept is as old as the sleep: judged again before anyone reads it.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+    }
+
+    /// Asked with an iPhone paired, not with the first alert, which would then wait for the answer.
+    func askToNotify() {
+        guard link.peer != nil, settings.notifiesAlerts else { return }
+        notifier.ask()
+    }
+
+    /// Moves the clock on, and sets when it moves next: in a second while a second matters, otherwise in half a
+    /// minute, which ages the menu bar's values.
+    private func tick() {
+        client.tick()
+        notifier.keepOnly(Set(client.alerts.items.map(\.id)))
+        ticker?.invalidate()
+        let wait: TimeInterval = client.needsTicks ? 1 : 30
+        let timer = Timer(timeInterval: wait, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        timer.tolerance = wait / 5
+        // In the common modes, so it goes on while a menu is open.
+        RunLoop.main.add(timer, forMode: .common)
+        ticker = timer
+    }
+
+    func panelChanged(open: Bool) {
+        client.panel(open: open)
+        tick()
+    }
+
+    var menuBar: MenuBarContent {
+        MenuBarContent(
+            settings.menuBar, snapshot: client.facts.snapshot(readings: client.readings),
+            alerts: client.alerts.items.count, phoneConnected: client.contact.connected,
+            // From an earlier connection it may have ended long ago.
+            delivering: client.contact.connected && client.status?.payload.activeBolus != nil, now: client.now.date)
+    }
+
+    var linkText: String {
+        BolusWords.link(client, paired: link.peer != nil, bluetoothProblem: link.bluetoothProblem)
+    }
+
+    // MARK: The settings window
+
+    func showSettings(_ page: SettingsPage = .menuBar) {
+        let shown = settingsWindow ?? SettingsWindow(model: self)
+        settingsWindow = shown
+        shown.show(page)
+    }
+}
+
+/// The open bolus request, in the app's own defaults: small, and there after a crash.
+@MainActor
+final class RequestStore: ClientStore {
+    private static let key = "openBolusRequest"
+    func loadRequest() -> Data? { UserDefaults.standard.data(forKey: Self.key) }
+    func saveRequest(_ data: Data?) {
+        if let data {
+            UserDefaults.standard.set(data, forKey: Self.key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.key)
+        }
+    }
+}

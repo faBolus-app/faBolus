@@ -35,8 +35,8 @@ public struct RemoteDoseRequest: Sendable, Equatable {
     public var declineCorrection: Bool
     /// An extended bolus, with the split the user confirmed on the remote; `nil`: all of it now.
     public var extended: Extended?
-    /// The watch app handles a pump with no screen of its own; without it a watch's request is refused on one
-    /// (`availability`). Read only for the watch.
+    /// The remote's app handles a pump with no screen of its own; without it its request is refused on one
+    /// (`availability`). Read only for a paired device (the watch, the Mac).
     public var handlesNoScreenPump: Bool
 
     /// An extended bolus a remote asks for: the user's choice and the split the remote showed for it, which

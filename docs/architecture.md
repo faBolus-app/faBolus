@@ -19,6 +19,8 @@ flowchart LR
 - **The watch is a remote.** It shows what the phone sends it and asks the phone to bolus, cancel or
   clear an alert. The phone checks every request before anything reaches the pump. Garmin's own
   Garmin Connect app carries the messages between the watch and the phone.
+- **A Mac you pair is a remote too.** Its menu bar app talks to the iPhone over Bluetooth, encrypted, and
+  asks it to bolus, when you allow that, cancel or answer an alert. See [Mac](remotes/mac.md).
 - **Widgets only show.** They display what the app last published, with its age, and open the app when
   tapped. **The Live Activity is a remote** too, when allowed: its buttons ask the phone to bolus, cancel
   or clear an alert, and the phone checks every request as it checks the watch's.
@@ -47,7 +49,8 @@ See [Safety](safety.md#when-an-outcome-is-unknown).
 
 ## The three projects
 
-- **faBolus**: the iPhone app, its widgets and Live Activity, and the message format the watch speaks.
+- **faBolus**: the iPhone app, its widgets and Live Activity, the Mac app, and the message format the
+  remotes speak.
 - **TandemKit**: the library that speaks the pump's protocol. Every message it builds is checked byte for
   byte against pumpX2, the reverse-engineering it's ported from. The app build downloads it for you.
 - **faBolusGarmin**: the watch app. It speaks the same message format and is built separately.

@@ -42,9 +42,9 @@ public final class AppModel {
     /// The backup-source switch under way, so switches run one at a time.
     @ObservationIgnored var backupSwitch: Task<Void, Never>?
     @ObservationIgnored var tasks: [Task<Void, Never>] = []
-    @ObservationIgnored let watchTransport: (any WatchTransport)?
-    @ObservationIgnored var watchLink: WatchLink?
-    @ObservationIgnored var host: RemoteHost?
+    /// The remotes this build can answer, made at launch (`startRemotes`).
+    @ObservationIgnored let remoteTransports: [(peer: RemotePeer, transport: any WatchTransport)]
+    @ObservationIgnored var remotes: [ConnectedRemote] = []
     @ObservationIgnored var lastAppliedFreshness: FreshnessThresholds?
     @ObservationIgnored var lastWidgetReload: (snapshot: StatusSnapshot, at: Date)?
     /// The snapshot the last process published, kept until this one first reads the pump (`carrying`).
@@ -148,7 +148,9 @@ public final class AppModel {
     public internal(set) var pumpsFound: [FoundPump] = []
     /// Each found pump's last reported signal, which orders `pumpsFound`.
     var pumpSignal: [UUID: Int] = [:]
-    public internal(set) var watch: WatchLinkState?
+    /// Each remote's link, for its settings page and the diagnostics export.
+    public internal(set) var remoteLinks: [RemotePeer: WatchLinkState] = [:]
+    public var watch: WatchLinkState? { remoteLinks[.watch] }
     public internal(set) var freshness: FreshnessThresholds
     public internal(set) var started = false
     /// The launch has loaded what was saved (the pairing, the logbook): screens may judge from it.
@@ -253,7 +255,9 @@ public final class AppModel {
             store: HueStore(defaults: environment.settingsDefaults, secrets: environment.hueSecrets),
             focusDefaults: environment.settingsDefaults,
             disabled: environment.isMock, clock: environment.clock)
-        watchTransport = environment.makeWatchTransport()
+        remoteTransports = [
+            (RemotePeer.watch, environment.makeWatchTransport()), (.mac, environment.makeMacTransport())
+        ].compactMap { peer, transport in transport.map { (peer, $0) } }
         freshness = settings.freshness
         bedtimePlanner = Self.loadBedtimePlanner(environment.settingsDefaults)
         controlIQFocusPlanner = Self.loadControlIQFocusPlanner(environment.settingsDefaults)
@@ -320,7 +324,9 @@ public final class AppModel {
         // Every consumer subscribes before the session starts, so none misses an event.
         let alertEvents = await session.events()
         let appEvents = await session.events()
-        let hostEvents = await session.events()
+        // One stream each, so a remote whose host is busy doesn't hold up another's.
+        var remoteEvents: [RemotePeer: AsyncStream<PumpEvent>] = [:]
+        for (peer, _) in remoteTransports { remoteEvents[peer] = await session.events() }
         await alerts.start(events: alertEvents, pumpPaired: await session.pairing != nil)
         await startBackupSource()
         if backupSource == nil { await alerts.backupGlucoseChanged(nil) }
@@ -344,11 +350,15 @@ public final class AppModel {
         reloadHistory()
         recompute()
         launched = true
-        startWatch(appActive: sceneActive ?? appActive)
+        startRemotes(appActive: sceneActive ?? appActive)
         let snapshots = await alerts.snapshots()
         tasks.append(Task { [weak self] in for await e in appEvents { await self?.handle(e) } })
         tasks.append(Task { [weak self] in for await s in snapshots { await self?.handle(s) } })
-        tasks.append(Task { [weak self] in for await e in hostEvents { await self?.host?.pumpEvent(e) } })
+        for remote in remotes {
+            guard let events = remoteEvents[remote.peer] else { continue }
+            let host = remote.host
+            tasks.append(Task { for await e in events { await host.pumpEvent(e) } })
+        }
         if environment.runsTimers {
             // Ages what the screens, widgets and Live Activity show even when nothing new arrives.
             tasks.append(
@@ -381,7 +391,7 @@ public final class AppModel {
     public func sceneChanged(active: Bool) async {
         sceneActive = active
         await session.setAppActive(active)
-        watchLink?.submit(.appActive(active))
+        for remote in remotes { remote.link.submit(.appActive(active)) }
         if active {
             await alerts.tick()
             await updatePrimaryHealth()
@@ -541,9 +551,7 @@ public final class AppModel {
 
     func handle(_ snapshot: AlertSnapshot) async {
         alertSnapshot = snapshot
-        await host?.alertsChanged(
-            snapshot.active, missedMealPrefill: missedMealPrefill(for: snapshot.missedMeal),
-            raisedAt: snapshot.raisedAt)
+        await tellRemotes(snapshot)
         publishSurfaces()
     }
 
@@ -594,6 +602,7 @@ public final class AppModel {
         withObservationTracking {
             _ = settings.freshness
             _ = settings.watchPreferences
+            _ = settings.macPreferences
             _ = settings.access(capabilities: .unknown)
             _ = settings.remoteBolusLimitUnits
             _ = settings.liveActivityEnabled
@@ -639,18 +648,24 @@ public final class AppModel {
         // following a Focus forgets what waits. Turning it off for the pump's sounds puts back what one changed.
         controlIQFocusChanged()
         pumpSoundsFocusChanged()
-        await host?.settingsChanged(settings.remoteSettings(capabilities: display.capabilities, freshness: freshness))
-        // The watch's missed-meal pre-fill follows the setting.
+        for remote in remotes { await remote.host.settingsChanged(remoteSettings(for: remote.peer)) }
+        // The remotes' missed-meal pre-fill follows the setting.
         if let snapshot = alertSnapshot {
-            await host?.alertsChanged(
-                snapshot.active, missedMealPrefill: missedMealPrefill(for: snapshot.missedMeal),
-                raisedAt: snapshot.raisedAt)
+            await tellRemotes(snapshot)
         }
         publishSurfaces()
     }
 
-    /// Settings the watch host reads, now.
-    var remoteSettings: RemoteSettings {
-        settings.remoteSettings(capabilities: display.capabilities, freshness: freshness)
+    func tellRemotes(_ snapshot: AlertSnapshot) async {
+        for remote in remotes {
+            await remote.host.alertsChanged(
+                snapshot.active, missedMealPrefill: missedMealPrefill(for: snapshot.missedMeal),
+                raisedAt: snapshot.raisedAt)
+        }
+    }
+
+    /// Settings a remote's host reads, now.
+    func remoteSettings(for peer: RemotePeer) -> RemoteSettings {
+        settings.remoteSettings(for: peer, capabilities: display.capabilities, freshness: freshness)
     }
 }

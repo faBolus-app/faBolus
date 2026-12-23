@@ -32,6 +32,7 @@ struct SettingsView: View {
                         LiveActivitySettingsView(settings: model.settings)
                     }
                     link("Watch", "applewatch.radiowaves.left.and.right") { RemotesSettingsView(model: model) }
+                    link("Mac", "menubar.dock.rectangle") { MacSettingsView(model: model) }
                     link("Hue lights", "lightbulb.led") { HueLightsSettingsView(hue: model.hueLights) }
                     if model.offersControlIQActivities {
                         link("Shortcuts & workouts", "figure.run") { ShortcutsGuideView() }
@@ -72,7 +73,7 @@ struct ReadOnlyModeSection: View {
         } footer: {
             Text(
                 "This phone can't bolus, and the Bolus tab is hidden. Cancelling a bolus and clearing pump alerts "
-                    + "still work. The watch has its own switch under Watch.")
+                    + "still work. The watch and the Mac have their own switch, under Watch and Mac.")
         }
     }
 }
@@ -96,7 +97,7 @@ struct BolusSettingsView: View {
             } header: {
                 Text("Entry")
             } footer: {
-                Text("The increments are the bolus screen's steps, on the phone and the watch.")
+                Text("The increments are the bolus screen's steps, on the phone, the watch and the Mac.")
             }
             Section {
                 Toggle("Tia mode", isOn: $settings.tiaMode)
@@ -121,8 +122,9 @@ struct BolusSettingsView: View {
             } footer: {
                 Text(
                     "Answers “Add a correction?” and “Reduce the bolus?” with yes: the phone picks the corrected dose "
-                        + "(tap the other to change it), and the watch and the Live Activity don't ask. A stale or "
-                        + "flagged CGM reading still adds no correction, and every other check is still asked.")
+                        + "(tap the other to change it), and the watch, the Mac and the Live Activity don't ask. A "
+                        + "stale or flagged CGM reading still adds no correction, and every other check is still asked."
+                )
             }
         }
         .navigationTitle("Bolus")
@@ -134,8 +136,9 @@ struct BolusSettingsView: View {
         let down = settings.tiaModeRounding == .down
         let direction = down ? "down" : "up"
         let example = down ? "5, 9, 15, 19 g" : "5, 11, 15, 21 g"
-        return "Carbs are odd numbers of grams on the phone, the Live Activity and the watch: an even amount goes a "
-            + "gram \(direction) (with a 5 g step, \(example)). A dose with an even amount is refused. Carbs "
+        return
+            "Carbs are odd numbers of grams on the phone, the Live Activity, the watch and the Mac: an even amount goes "
+            + "a gram \(direction) (with a 5 g step, \(example)). A dose with an even amount is refused. Carbs "
             + "entered on the pump aren't changed."
     }
 }
@@ -186,7 +189,7 @@ struct FreshnessSections: View {
         } footer: {
             Text(
                 "These guard doses and can't be changed. Every window here applies on the phone, the watch, the "
-                    + "widgets and the Live Activity alike.")
+                    + "Mac, the widgets and the Live Activity alike.")
         }
     }
 

@@ -24,6 +24,10 @@ packages:
     path: Packages/GlucoseSources
   PumpSession:
     path: Packages/PumpSession
+  PeerLink:
+    path: Packages/PeerLink
+  RemoteClient:
+    path: Packages/RemoteClient
   RemoteProtocol:
     path: Packages/RemoteProtocol
   WatchLink:
@@ -72,6 +76,10 @@ targets:
         product: WatchLink
       - package: WatchLink
         product: RemoteHost
+      - package: PeerLink
+        product: PeerLink
+      - package: PeerLink
+        product: MacCentral
       - package: HueLights
       - package: MealDetection
       # >>> GARMIN
@@ -106,8 +114,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         GarminBetaAppID: $(GARMIN_BETA_APP_ID)
         NSBluetoothAlwaysUsageDescription: >-
-          faBolus connects to your pump over Bluetooth to read status and deliver boluses, and can read a
-          Dexcom sensor alongside the Dexcom app.
+          faBolus connects to your pump over Bluetooth to read status and deliver boluses, can read a Dexcom
+          sensor alongside the Dexcom app, and can show its status on a Mac you pair.
         # Asked only for a pump without its own screen, whose alarms the phone sounds (iOS 26 and later).
         NSAlarmKitUsageDescription: >-
           faBolus sounds your pump's alarms and urgent lows as alarms, so they ring through silent mode and
@@ -218,6 +226,89 @@ targets:
         CODE_SIGNING_ALLOWED: NO
         TARGETED_DEVICE_FAMILY: "1"
 
+  # The Mac app: a menu bar item that shows what the iPhone app sends it over Bluetooth. A remote, so it links the
+  # protocol and the client only; the `mac` gate checks that no pump code is in it.
+  faBolusMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: mac/faBolusMac
+    dependencies:
+      - package: RemoteClient
+        product: RemoteClient
+      - package: RemoteClient
+        product: PhonePeripheral
+      - package: RemoteClient
+        product: MacContent
+      - package: PeerLink
+        product: PeerLink
+      - package: RemoteProtocol
+      - package: PhoneApp
+        product: StatusContent
+      - package: faBolusCore
+      - package: faBolusDesign
+    entitlements:
+      path: mac/faBolusMac/faBolusMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.device.bluetooth: true
+    info:
+      path: mac/faBolusMac/Info.plist
+      properties:
+        CFBundleDisplayName: faBolus
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.medical
+        # In the menu bar only: no Dock icon.
+        LSUIElement: true
+        NSBluetoothAlwaysUsageDescription: >-
+          faBolus shows your glucose and pump status from faBolus on the iPhone you pair, over Bluetooth.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).mac
+        # The app's name in Finder and Launchpad; the module keeps its own, since the iPhone app's is faBolus.
+        PRODUCT_NAME: faBolus
+        PRODUCT_MODULE_NAME: faBolusMac
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: "6.0"
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_HARDENED_RUNTIME: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  # The Mac app's screens, drawn in every state. They compile the app's sources rather than run inside it, so a test
+  # never opens Bluetooth or puts an item in the menu bar.
+  faBolusMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: mac/faBolusMacTests
+      - path: mac/faBolusMac
+        excludes: [App/AppDelegate.swift, Info.plist, "*.entitlements", Assets.xcassets]
+    dependencies:
+      - package: RemoteClient
+        product: RemoteClient
+      - package: RemoteClient
+        product: PhonePeripheral
+      - package: RemoteClient
+        product: MacContent
+      - package: PeerLink
+        product: PeerLink
+      - package: RemoteProtocol
+      - package: PhoneApp
+        product: StatusContent
+      - package: faBolusCore
+      - package: faBolusDesign
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).macTests
+        SWIFT_VERSION: "6.0"
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        CODE_SIGNING_ALLOWED: NO
+
 schemes:
   faBolus:
     build:
@@ -234,5 +325,18 @@ schemes:
       config: Release
     analyze:
       config: Debug
+    archive:
+      config: Release
+  faBolusMac:
+    build:
+      targets:
+        faBolusMac: all
+        faBolusMacTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - faBolusMacTests
     archive:
       config: Release

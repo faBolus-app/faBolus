@@ -560,7 +560,7 @@ extension AppModel {
         case .alreadyUnderWay: return PumpWording.unpairUnderWay
         }
         await alerts.pairingForgotten()
-        if let host { await host.forgetDismissResults() } else { try? dismissResultStore?.save([]) }
+        await forgetDismissResults()
         pairing = nil
         forgetControlIQFocusPump()
         forgetPumpSoundsFocusPump()
@@ -656,7 +656,7 @@ extension AppModel {
             historyStore.ingest([latest], priority: backupSource?.priority ?? DexcomShareSource.priority)
         }
         await alerts.backupGlucoseChanged(state)
-        await host?.glucoseChanged()
+        for remote in remotes { await remote.host.glucoseChanged() }
         mergeChart()
         recompute()
         publishSurfaces()
@@ -725,7 +725,7 @@ extension AppModel {
             await run(source)
         } else {
             await alerts.backupGlucoseChanged(nil)
-            await host?.glucoseChanged()
+            for remote in remotes { await remote.host.glucoseChanged() }
         }
         mergeChart()
         recompute()
@@ -765,31 +765,49 @@ extension AppModel {
     }
 }
 
-// MARK: - Watch
+// MARK: - Remotes
+
+/// A remote the phone answers: the watch or the Mac, each with a link and a host of its own.
+struct ConnectedRemote {
+    let peer: RemotePeer
+    let link: WatchLink
+    let host: RemoteHost
+}
 
 extension AppModel {
-    /// The watch's dismiss results, kept beside the ledger; none without a data directory.
-    var dismissResultStore: FileDismissResultStore? {
-        environment.dataDirectory.map { FileDismissResultStore(url: FileDismissResultStore.url(in: $0)) }
+    /// A remote's dismiss results, kept beside the ledger; none without a data directory.
+    func dismissResultStore(for peer: RemotePeer) -> FileDismissResultStore? {
+        environment.dataDirectory.map { FileDismissResultStore(url: FileDismissResultStore.url(in: $0, for: peer)) }
     }
 
-    /// The watch's last cancels' request IDs, kept beside the ledger; none without a data directory.
-    var handledCancelStore: FileHandledCancelStore? {
-        environment.dataDirectory.map { FileHandledCancelStore(url: FileHandledCancelStore.url(in: $0)) }
+    /// A remote's last cancels' request IDs, kept beside the ledger; none without a data directory.
+    func handledCancelStore(for peer: RemotePeer) -> FileHandledCancelStore? {
+        environment.dataDirectory.map { FileHandledCancelStore(url: FileHandledCancelStore.url(in: $0, for: peer)) }
     }
 
-    func startWatch(appActive: Bool) {
-        guard let transport = watchTransport else { return }
+    /// The dismiss results named the forgotten pump's alerts. A remote with no host running has its file emptied.
+    func forgetDismissResults() async {
+        for remote in remotes { await remote.host.forgetDismissResults() }
+        for peer in [RemotePeer.watch, .mac] where !remotes.contains(where: { $0.peer == peer }) {
+            try? dismissResultStore(for: peer)?.save([])
+        }
+    }
+
+    func startRemotes(appActive: Bool) {
+        for (peer, transport) in remoteTransports { start(peer, transport, appActive: appActive) }
+    }
+
+    private func start(_ peer: RemotePeer, _ transport: any WatchTransport, appActive: Bool) {
         let link = WatchLink(transport: transport, clock: environment.watchClock ?? SystemWatchLinkClock())
         let alertTime = environment.watchBackgroundTime.map(WatchAlertBackgroundTime.init)
         link.onChange = { [weak self] state in
-            self?.watch = state
+            self?.remoteLinks[peer] = state
             alertTime?.follow(
                 state.alertsOnTheirWay(),
                 connected: state.paired && state.device == .connected && state.appInstalled != false)
         }
         let services = SessionRemoteServices(
-            session: session, ledger: ledger, alerts: alerts,
+            session: session, ledger: ledger, alerts: alerts, peer: peer,
             backupGlucose: { [weak self] in await MainActor.run { self?.backup } },
             history: { [weak self] since in
                 await MainActor.run { self?.glucoseHistory.filter { $0.date >= since } ?? [] }
@@ -801,13 +819,13 @@ extension AppModel {
             clearUnknown: { [weak self] review in await self?.clearUnknownOutcomesInApp(review) ?? false },
             clock: environment.clock)
         let host = RemoteHost(
-            link: link, services: services, settings: remoteSettings, dismissResults: dismissResultStore,
-            handledCancels: handledCancelStore, clock: environment.clock)
-        watchLink = link
-        self.host = host
+            link: link, services: services, settings: remoteSettings(for: peer), peer: peer,
+            dismissResults: dismissResultStore(for: peer), handledCancels: handledCancelStore(for: peer),
+            clock: environment.clock)
+        remotes.append(ConnectedRemote(peer: peer, link: link, host: host))
         link.start()
         link.submit(.appActive(appActive))
-        watch = link.state
+        remoteLinks[peer] = link.state
         Task { await host.start() }
     }
 }
@@ -934,8 +952,8 @@ extension AppModel {
         let link = await session.linkState()
         return await DiagnosticsBundle(
             generatedAt: now, appVersion: Self.appVersion, pairing: pairing, pump: pump, link: link,
-            linkNow: connection.now, watch: watch, watchNow: watchLink?.now ?? 0, alerts: alertSnapshot,
-            ledger: ledger.ledger,
+            linkNow: connection.now, watch: watch, watchNow: remotes.first { $0.peer == .watch }?.link.now ?? 0,
+            alerts: alertSnapshot, ledger: ledger.ledger,
             glucoseProvenance: glucoseProvenance, backupSourceID: backupSourceID, backup: backup,
             historySync: historySync, logbookCount: logbook.count
         ).text

@@ -27,7 +27,7 @@ public struct SessionRemoteServices: RemoteHostServices {
     let session: PumpSession
     let ledger: DurableBolusLedger
     let alerts: AlertCoordinator
-    let peerId: String
+    let peer: RemotePeer
     let backupGlucose: @Sendable () async -> GlucoseSourceState?
     let history: @Sendable (Date) async -> [faBolusCore.GlucoseReading]
     let historyBolus: @Sendable () async -> RecordedBolus?
@@ -43,7 +43,7 @@ public struct SessionRemoteServices: RemoteHostServices {
     ///     its clear (`AppModel.reviewUnknownOutcomes`, `clearUnknownOutcomesInApp`), so the watch reviews and
     ///     clears by the same rules as the phone's banner. Without them the watch can't clear.
     public init(
-        session: PumpSession, ledger: DurableBolusLedger, alerts: AlertCoordinator, peerId: String = "garmin",
+        session: PumpSession, ledger: DurableBolusLedger, alerts: AlertCoordinator, peer: RemotePeer = .watch,
         backupGlucose: @escaping @Sendable () async -> GlucoseSourceState?,
         history: @escaping @Sendable (Date) async -> [faBolusCore.GlucoseReading],
         historyBolus: @escaping @Sendable () async -> RecordedBolus? = { nil },
@@ -56,7 +56,7 @@ public struct SessionRemoteServices: RemoteHostServices {
         self.session = session
         self.ledger = ledger
         self.alerts = alerts
-        self.peerId = peerId
+        self.peer = peer
         self.backupGlucose = backupGlucose
         self.history = history
         self.historyBolus = historyBolus
@@ -135,7 +135,7 @@ public struct SessionRemoteServices: RemoteHostServices {
     }
 
     public func remoteBolusRefused(requestId: String, reason: String) async {
-        await alerts.remoteBolusRefused(peerId: peerId, requestId: requestId, reason: reason)
+        await alerts.remoteBolusRefused(peerId: peer.id, requestId: requestId, reason: reason)
     }
 
     private func merge(_ state: PumpState, freshness: FreshnessThresholds) async -> (PumpState, GlucoseProvenance) {

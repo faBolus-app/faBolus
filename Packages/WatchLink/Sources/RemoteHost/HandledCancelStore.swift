@@ -14,7 +14,9 @@ public struct FileHandledCancelStore: HandledCancelPersisting {
 
     public init(url: URL) { self.url = url }
 
-    public static func url(in directory: URL) -> URL { directory.appendingPathComponent("watch-handled-cancels.json") }
+    public static func url(in directory: URL, for peer: RemotePeer = .watch) -> URL {
+        directory.appendingPathComponent("\(peer.filePrefix)-handled-cancels.json")
+    }
 
     /// A missing or unreadable file is none: the worst a lost one costs is a late copy acted on, as before.
     public func load() -> [String] {

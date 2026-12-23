@@ -133,6 +133,13 @@ doesn't answer what it always answers, holds its bolus button with "Restart watc
 says the same on the Cancel button of a bolus on its way. **Say when the phone can't hear the watch** off
 turns that notice and the hold off. A watch app older than this setting always shows it.
 
+## Mac
+
+**Pair a Mac**, the paired Mac and the link's state, and **Forget this Mac**. Once a Mac is paired:
+**Allow bolusing from the Mac** (off by default; it asks you to confirm each time you turn it on, and
+pairing another Mac turns it off), **Limit remote bolus size** and the view-only switch. Those last two are
+the same settings as on the Watch page and cover every remote. See [Mac](../remotes/mac.md).
+
 ## Hue lights
 
 Pairing with a Philips Hue bridge, the lights faBolus may color, and what they show by day and night. See

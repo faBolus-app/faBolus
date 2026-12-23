@@ -10,13 +10,17 @@ Tandem t:slim X2. Companion map: [`llms.txt`](llms.txt). Branches: [`BRANCHES.md
   and `CONTRIBUTING.md` says how to build against a local checkout), `HistoryStore`, `Alerts` (the phone's
   alert pipeline), the CGM sources (`GlucoseSources`, `DexcomBLE`, the vendored `ShareClient`),
   `RemoteProtocol` (the phone↔remote protocol, version 2, with its contract files in `contract/`),
-  `WatchLink` (the link to the watch, the host that answers it, and the Connect IQ adapter), `PhoneApp`
-  (the app's model and wiring, and `StatusContent`), `HueLights` (Hue lights from glucose and alerts,
-  informational only), `GlucoseEffects` (LoopAlgorithm's glucose, insulin and carb effect math, without
-  its dose recommendations), `MealDetection` (Loop's missed meal detection on faBolus's inputs; advice
-  only) and `faBolusDesign`.
+  `WatchLink` (the link to a remote, the host that answers it, and the Connect IQ adapter), `PeerLink`
+  (pairing and the encrypted Bluetooth link with the Mac app), `RemoteClient` (the Mac app's side of the
+  protocol; it reaches no pump code), `PhoneApp` (the app's model and wiring,
+  and `StatusContent`), `HueLights` (Hue lights from glucose and alerts, informational only),
+  `GlucoseEffects` (LoopAlgorithm's glucose, insulin and carb effect math, without its dose
+  recommendations), `MealDetection` (Loop's missed meal detection on faBolus's inputs; advice only) and
+  `faBolusDesign`.
 - `ios/` is the app target, the widget extension (widgets and the Live Activity) and the app's snapshot
   tests. The project is generated: `./scripts/generate-project.sh`.
+- `mac/` is the Mac app (a menu bar item and its panel; views and wiring only) and its tests, which draw every screen
+  and compare none. Set `TEST_RUNNER_MAC_SCREENS` to a folder to keep the images.
 - `scripts/check-garmin-transport.sh` compiles the Connect IQ adapter against Garmin's iOS SDK, which
   isn't in the repository.
 

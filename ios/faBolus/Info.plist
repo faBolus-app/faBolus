@@ -55,7 +55,7 @@
 		<true/>
 	</dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>faBolus connects to your pump over Bluetooth to read status and deliver boluses, and can read a Dexcom sensor alongside the Dexcom app.</string>
+	<string>faBolus connects to your pump over Bluetooth to read status and deliver boluses, can read a Dexcom sensor alongside the Dexcom app, and can show its status on a Mac you pair.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_hue._tcp</string>

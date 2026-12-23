@@ -119,6 +119,7 @@ nav:
       - Settings: customize/settings.md
       - Delete data and reset: operate/erase.md
   - Garmin watch: remotes/garmin.md
+  - Mac: remotes/mac.md
   - Help:
       - Troubleshooting: troubleshoot.md
       - FAQ: faq.md

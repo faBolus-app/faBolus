@@ -21,7 +21,8 @@ publishing for about 10 minutes, they show that no pump is connected.
 ## Live Activity
 
 Glucose on the Lock Screen and in the Dynamic Island while faBolus runs, and wherever iOS shows your
-iPhone's Live Activities: the Mac's menu bar, CarPlay and the Apple Watch Smart Stack.
+iPhone's Live Activities: the Mac's menu bar, CarPlay and the Apple Watch Smart Stack. If you use
+[faBolus for Mac](mac.md), you can [turn off the one on the Mac](mac.md#two-fabolus-items-in-the-menu-bar).
 
 <figure class="cx2-shot phone" markdown="span">
   ![Live Activity settings](../assets/screenshots/live-activity-settings.png)

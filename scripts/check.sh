@@ -4,7 +4,7 @@
 #   scripts/check.sh                 # every gate
 #   scripts/check.sh build format    # just these
 #
-# Gates: traits, build, test, app, release, format, swiftlint, shell, actions, markdown, contract.
+# Gates: traits, build, test, app, release, mac, format, swiftlint, shell, actions, markdown, contract.
 # The vendored ShareClient is compiled under the same rules but is not reformatted or linted, so drift
 # against upstream stays visible.
 set -euo pipefail
@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 # shellcheck source=scripts/select-xcode.sh
 . ./scripts/select-xcode.sh
 
-PACKAGES=(faBolusCore faBolusDesign HistoryStore ShareClient DexcomBLE GlucoseSources GlucoseEffects MealDetection PumpSession Alerts RemoteProtocol WatchLink HueLights PhoneApp)
+PACKAGES=(faBolusCore faBolusDesign HistoryStore ShareClient DexcomBLE GlucoseSources GlucoseEffects MealDetection PumpSession Alerts RemoteProtocol WatchLink PeerLink HueLights PhoneApp RemoteClient)
 
 swift_files() {
   git ls-files -z '*.swift' ':!:Packages/ShareClient/*'
@@ -69,6 +69,25 @@ gate_release() {
   xcodebuild -project faBolus.xcodeproj -scheme faBolus -configuration Release -destination 'generic/platform=iOS' \
     CODE_SIGNING_ALLOWED=NO -quiet build
 }
+# The Mac app: its screens drawn and its tests run in Debug, then built in Release, where the link is checked. It is a
+# remote, so nothing of the pump's may be in it: not TandemKit, not the pump session, not the phone's own model.
+gate_mac() {
+  local out="$PWD/.build/mac" binary symbols
+  ./scripts/generate-project.sh >/dev/null
+  xcodebuild -project faBolus.xcodeproj -scheme faBolusMac -destination 'platform=macOS' -configuration Debug \
+    -derivedDataPath "$out" CODE_SIGNING_ALLOWED=NO -quiet test
+  xcodebuild -project faBolus.xcodeproj -scheme faBolusMac -destination 'platform=macOS' -configuration Release \
+    -derivedDataPath "$out" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO -quiet build
+  binary="$out/Build/Products/Release/faBolus.app/Contents/MacOS/faBolus"
+  # Every symbol, of the packages linked into it and of the frameworks it loads.
+  symbols="$(nm "$binary"; otool -L "$binary")"
+  # The client's own symbols first, so a stripped or missing binary can't pass for a clean one.
+  grep -q RemoteClient <<<"$symbols" || { echo "mac gate: no symbols to check in $binary" >&2; return 1; }
+  if grep -E 'Tandem(Messages|Auth|Link|BLE|Kit)|PumpSession|8PhoneApp|10RemoteHost' <<<"$symbols" | head -5 | grep .; then
+    echo "mac gate: the Mac app links pump code" >&2
+    return 1
+  fi
+}
 gate_format() { swift_files | xargs -0 xcrun swift-format lint --strict; }
 gate_swiftlint() { swiftlint lint --strict --quiet; }
 gate_shell() { git ls-files -z '*.sh' | xargs -0 shellcheck; }
@@ -82,7 +101,7 @@ gate_contract() {
 }
 
 gates=("$@")
-[ "${#gates[@]}" -gt 0 ] || gates=(traits build test app release format swiftlint shell actions markdown contract)
+[ "${#gates[@]}" -gt 0 ] || gates=(traits build test app release mac format swiftlint shell actions markdown contract)
 for g in "${gates[@]}"; do
   echo "== $g"
   "gate_$g"
