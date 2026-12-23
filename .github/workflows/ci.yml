@@ -55,7 +55,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           # The binary finds its setting presets in ../share, so the folder stays whole.
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/xcodegen/bin/xcodegen" --version | grep -qx 'Version: 2.46.0'
+          grep -qx 'Version: 2.46.0' < <("$RUNNER_TEMP/xcodegen/bin/xcodegen" --version)
       # The snapshots are recorded on an iPhone 17 at iOS 27.2; Xcode 26.6 runs the tests at its own iOS, 26.5,
       # where the screens are drawn and not compared. The runner image can lack the runtime or the device, so
       # add whichever is missing.
@@ -64,13 +64,13 @@ jobs:
           IOS: ${{ matrix.ios }}
         run: |
           id="SimRuntime.iOS-${IOS/./-}"
-          xcrun simctl list runtimes | grep -q "$id\$" || xcodebuild -downloadPlatform iOS
+          grep -q "$id\$" < <(xcrun simctl list runtimes) || xcodebuild -downloadPlatform iOS
           runtime=$(xcrun simctl list runtimes | awk -v id="$id" 'index($NF, id) && substr($NF, length($NF) - length(id) + 1) == id {print $NF; exit}')
-          xcrun simctl list devices "iOS $IOS" | grep -q 'iPhone 17 (' || xcrun simctl create 'iPhone 17' 'iPhone 17' "$runtime"
+          grep -q 'iPhone 17 (' < <(xcrun simctl list devices "iOS $IOS") || xcrun simctl create 'iPhone 17' 'iPhone 17' "$runtime"
       # Checked again as the PATH finds it, in case the image has another XcodeGen ahead of the pinned one.
       - name: App (no Connect IQ SDK here, so Garmin is off)
         run: |
-          xcodegen --version | grep -qx 'Version: 2.46.0'
+          grep -qx 'Version: 2.46.0' < <(xcodegen --version)
           ./scripts/check.sh app
         env:
           # Where a snapshot that differs is written; xcodebuild passes TEST_RUNNER_ variables on to the tests.
