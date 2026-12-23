@@ -155,6 +155,7 @@ struct DebugMenuView: View {
             }
             DebugPumpInfoSection(model: model)
             DebugLinkSection(model: model)
+            PumpSoundTestSection(model: model)
             DebugLogsSection(model: model)
             DebugHistorySection(model: model)
             DebugOverridesSection(model: model)

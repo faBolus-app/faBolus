@@ -1809,3 +1809,15 @@ more.
 - **Verify:** on the Venu 3S, raise a pump alert with the watch app open, closed and on its glance, with the phone
   app in front and with the phone locked; compare the export's "delivered" time with when the watch buzzed. Then
   walk out of range during a send and back, and see whether later sends are delivered.
+
+## 90. The Debug menu's pump sound test (DEBUG builds only)
+
+- **The guess:** PlaySound (section 64) carries no kind and no volume, and no message found in pumpX2 plays a chosen
+  one, so whether its beep follows any of the pump's sound settings isn't known. The test sets one kind, or all, to a
+  level (section 83's write), sends PlaySound, waits 10 s and puts the pump's own sounds back.
+- **Putting back:** by section 88's rules, whatever the Focus and Shortcuts switch says: what was there is saved before
+  the write goes, and goes back after a drop or a relaunch too, with the overdue and failure notices.
+- **Where:** `AppModel+PumpSoundTest.swift`, `PumpSoundTestSection` in `DebugMenuSections.swift`.
+- **Risk:** for the seconds it takes, a real alarm uses the test's sound; longer when faBolus is closed in the middle.
+- **Verify:** Mobi bench: every kind loud, then low, then vibrate. If the beep changes, one kind at a time finds which it
+  follows. Then a real alert at each level (section 83).

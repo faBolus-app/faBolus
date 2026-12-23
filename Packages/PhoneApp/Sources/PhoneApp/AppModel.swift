@@ -89,6 +89,14 @@ public final class AppModel {
     public internal(set) var pumpSoundsFocusPlanner: PumpSoundsFocusPlanner
     /// A Shortcuts action for the pump's sounds is deciding or sending: the next waits for it.
     @ObservationIgnored var pumpSoundsShortcutRunning = false
+    /// What the Debug menu's sound test asks of the pump's sounds while it runs, ahead of a Focus.
+    @ObservationIgnored var pumpSoundTestAsk: PumpSoundsAsk?
+    /// When that test began.
+    @ObservationIgnored var pumpSoundTestStartedAt: Date?
+    /// How the last write of the sounds went while a test ran.
+    @ObservationIgnored var pumpSoundTestOutcome: PumpSoundsAutomationOutcome?
+    /// Where the Debug menu's sound test is.
+    public internal(set) var pumpSoundTestStep = PumpSoundTestStep.idle
     /// The look again for when putting the sounds back falls overdue, and that time.
     @ObservationIgnored var pumpSoundsOverdueCheck: Task<Void, Never>?
     @ObservationIgnored var pumpSoundsOverdueCheckAt: Date?

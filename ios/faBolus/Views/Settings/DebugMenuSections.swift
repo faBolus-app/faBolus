@@ -107,6 +107,43 @@ struct DebugLinkSection: View {
     }
 }
 
+/// Sets one kind of the pump's sounds, or all, to a level, beeps the pump and puts its own sounds back.
+struct PumpSoundTestSection: View {
+    @Bindable var model: AppModel
+    @State private var kind = PumpSoundTestKind.all
+    @State private var chosen = PumpSoundTestKind.all.choices[0]
+    @State private var message: String?
+
+    var body: some View {
+        Section {
+            Picker("Kind", selection: $kind) {
+                ForEach(PumpSoundTestKind.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            Picker("Sound", selection: $chosen) {
+                ForEach(kind.choices) { Text($0.title).tag($0) }
+            }
+            Button(PumpSoundTestCopy.button) {
+                message = nil
+                Task { message = await model.testPumpSound(chosen.ask) }
+            }
+            if let said = PumpSoundTestCopy.step(model.pumpSoundTestStep) ?? message {
+                Text(said).font(.footnote).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text(PumpSoundTestCopy.title)
+        } footer: {
+            Text(available ? PumpSoundTestCopy.footer : PumpSoundTestCopy.unavailable)
+        }
+        .disabled(!available || model.pumpSoundTestStep.isRunning)
+        // The same sound for the next kind when it has it.
+        .onChange(of: kind) { _, next in
+            chosen = next.choices.first { $0.title == chosen.title } ?? next.choices[0]
+        }
+    }
+
+    private var available: Bool { model.offersPumpSounds && model.pump.link == .connected }
+}
+
 /// The control messages sent, the diagnostics export and clearing the log.
 struct DebugLogsSection: View {
     @Bindable var model: AppModel
