@@ -20,7 +20,7 @@ flowchart LR
   clear an alert. The phone checks every request before anything reaches the pump. Garmin's own
   Garmin Connect app carries the messages between the watch and the phone.
 - **A Mac you pair is a remote too.** Its menu bar app talks to the iPhone over Bluetooth, encrypted, and
-  asks it to cancel or answer an alert. See [Mac](remotes/mac.md).
+  asks it to bolus, when you allow that, cancel or answer an alert. See [Mac](remotes/mac.md).
 - **Widgets only show.** They display what the app last published, with its age, and open the app when
   tapped. **The Live Activity is a remote** too, when allowed: its buttons ask the phone to bolus, cancel
   or clear an alert, and the phone checks every request as it checks the watch's.

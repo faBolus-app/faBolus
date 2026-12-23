@@ -32,15 +32,22 @@ struct PanelView: View {
             Divider()
             Group {
                 switch model.tab {
-                case .now: NowView(model: model)
-                case .alerts: AlertsView(client: model.client)
+                case .now:
+                    if let review = model.client.review {
+                        ReviewView(client: model.client, review: review)
+                    } else if model.client.draft != nil || model.client.armed != nil {
+                        BolusView(client: model.client)
+                    } else {
+                        NowView(model: model)
+                    }
+                case .alerts: AlertsView(model: model)
                 case .chart: ChartView(client: model.client, settings: model.settings)
                 case .details: DetailsView(model: model)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .frame(width: 340, height: 420)
+        .frame(width: 340, height: 460)
         .onChange(of: model.tab) { model.client.acted() }
     }
 }
@@ -103,39 +110,41 @@ struct NowView: View {
     }
 
     @ViewBuilder private var bolus: some View {
-        VStack(spacing: 8) {
-            if let line = BolusWords.line(client) {
-                Text(line.text).font(.callout.weight(.medium)).foregroundStyle(color(line.tone))
-                    .multilineTextAlignment(.center)
+        BolusUnderWay(client: client)
+        // The phone asked about the dose just sent: going on fixes the same one for another 1, 2, 3.
+        if client.sent?.isConfirmable(client.now) == true {
+            Button {
+                client.goOn()
+            } label: {
+                Text("Go on").frame(maxWidth: .infinity)
             }
-            // Never gated, and never asked about.
-            if client.canCancel {
-                Button(role: .destructive) {
-                    client.cancelBolus()
-                } label: {
-                    Text("Cancel bolus").frame(maxWidth: .infinity)
-                }
-                .controlSize(.large).tint(.red).buttonStyle(.borderedProminent)
-            }
-            if let note = BolusWords.cancelNote(client) {
-                Text(note).font(.callout).foregroundStyle(.orange).multilineTextAlignment(.center)
-            }
+            .controlSize(.large).buttonStyle(.bordered)
         }
-    }
-
-    private func color(_ tone: BolusWords.Tone) -> Color {
-        switch tone {
-        case .going: return AppTheme.insulin
-        case .done: return AppTheme.inRange
-        case .warning: return .orange
-        case .bad: return .red
+        let block = client.startBlock
+        // One going already says so above, with its Cancel.
+        if model.link.peer != nil, block != .requestGoing, block != .phone(.bolusInProgress) {
+            VStack(spacing: 6) {
+                Button {
+                    if client.reviewOffered { client.beginReview() } else { client.beginBolus() }
+                } label: {
+                    Text(client.reviewOffered ? "Review the last bolus" : "Bolus").frame(maxWidth: .infinity)
+                }
+                .controlSize(.large).buttonStyle(.borderedProminent).disabled(block != nil && !client.reviewOffered)
+                if !client.reviewOffered, let why = block?.text(noPumpScreen: BolusWords.noPumpScreen(client)),
+                    why != model.linkText
+                {
+                    Text(why).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 }
 
 /// The phone's alerts, most severe first, with what the phone offers on each.
 struct AlertsView: View {
-    let client: RemoteClient
+    let model: MacModel
+    private var client: RemoteClient { model.client }
 
     var body: some View {
         if client.alerts.items.isEmpty {
@@ -159,6 +168,10 @@ struct AlertsView: View {
             Label(alert.title, systemImage: symbol(alert.severity)).font(.headline).foregroundStyle(
                 color(alert.severity))
             Text(alert.body).font(.callout).fixedSize(horizontal: false, vertical: true)
+            if alert.actions.contains(.bolus), let block = client.startBlock {
+                Text(block.text(noPumpScreen: BolusWords.noPumpScreen(client))).font(.caption)
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 if let note = client.alerts.notes[alert.id] {
                     Text(BolusWords.note(note, noPumpScreen: BolusWords.noPumpScreen(client)))
@@ -166,6 +179,14 @@ struct AlertsView: View {
                 }
                 Spacer()
                 if alert.actions.contains(.dismiss) { Button("Dismiss") { client.answer(alert, .dismiss) } }
+                if alert.actions.contains(.bolus) {
+                    // The entry, started from the phone's suggestion; it is confirmed like any other.
+                    Button("Bolus") {
+                        client.answer(alert, .bolus)
+                        model.tab = .now
+                    }
+                    .buttonStyle(.borderedProminent).disabled(client.startBlock != nil)
+                }
                 // A clear acknowledges too, so an alert that offers both needs one button.
                 if alert.dismissable {
                     Button(BolusWords.noPumpScreen(client) ? "Dismiss" : "Clear on pump") { client.clear(alert) }

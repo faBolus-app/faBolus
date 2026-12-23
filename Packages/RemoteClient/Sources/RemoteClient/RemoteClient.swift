@@ -111,11 +111,14 @@ public final class RemoteClient {
         ask(.bolus(request.payload)) { _ in }
     }
 
-    /// The panel opened or closed. Closing it drops a dose not yet sent.
+    /// The panel opened or closed. Closing it drops a dose not yet sent, and a review with nothing left to wait for.
     public func panel(open: Bool) {
         watched = open
         now = clock()
-        guard open else { return endBolus() }
+        guard open else {
+            if review?.asking == nil { endReview() }
+            return endBolus()
+        }
         acted()
         wantsHistory = true
         contact.pollSoon()
@@ -274,6 +277,7 @@ public final class RemoteClient {
         guard startBlock == nil else { return }
         acted()
         forgetSettled()
+        endReview()
         var next = DoseDraft(config: config)
         if let alert { next.prefill(alert, facts) }
         draft = next
@@ -314,7 +318,8 @@ public final class RemoteClient {
     @discardableResult public func deliver() -> Bool {
         now = clock()
         guard let dose = armed, armBlock == nil, let status else { return false }
-        armed = nil
+        // The entry goes with it: the next bolus is entered again, and this one shows as sent.
+        endBolus()
         lastArmed = dose
         cancel = nil
         let request = SentBolus(

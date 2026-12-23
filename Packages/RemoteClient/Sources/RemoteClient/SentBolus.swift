@@ -84,6 +84,9 @@ public struct SentBolus: Sendable, Hashable {
         }
     }
 
+    /// It may have been delivered, and nobody has said: worth knowing before the next one.
+    public var isUnresolved: Bool { stage == .noAnswer || stage == .phone(.unknown) }
+
     /// Whether this request's extended bolus is in its later part, beside which the phone may allow another.
     var isExtendedDelivering: Bool { payload.extended != nil && stage == .phone(.delivering) }
 

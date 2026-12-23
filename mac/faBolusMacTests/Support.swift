@@ -1,12 +1,13 @@
 import AppKit
 import MacContent
-import PeerLink
 import PhonePeripheral
 import RemoteClient
 import RemoteProtocol
 import SwiftUI
 import Testing
 import faBolusCore
+
+@testable import PeerLink
 
 /// Stands in for the link to the iPhone: takes what the app sends, and says what the phone would.
 @MainActor
@@ -47,10 +48,16 @@ struct Rig {
     let model: MacModel
     let link = FakeLink()
 
-    init(defaults: UserDefaults = Rig.defaults()) {
+    init(defaults: UserDefaults = Rig.defaults(), paired: Bool = false) {
+        let peers = PairedPeerStore(secrets: MemorySecrets())
+        if paired {
+            try? peers.save(
+                PairedPeer(
+                    role: .mac, privateKey: Data(), peerPublicKey: Data(), sharedSecret: Data([1]),
+                    peerName: "My iPhone", pairedAt: Date()))
+        }
         model = MacModel(
-            settings: MacSettings(defaults: defaults),
-            link: PhonePeripheral(store: PairedPeerStore(secrets: MemorySecrets())), transport: link,
+            settings: MacSettings(defaults: defaults), link: PhonePeripheral(store: peers), transport: link,
             store: NoRequests())
         model.client.start()
     }
@@ -66,15 +73,17 @@ struct Rig {
 
     func hear(
         mgdl: Int? = 142, trend: TrendToken = .rising, age: Int = 60, alerts: [AlertItem] = [],
-        active: ActiveBolus? = nil, noPumpScreen: Bool = false
+        active: ActiveBolus? = nil, noPumpScreen: Bool = false, bolus: Bool = false, block: BolusBlockToken? = nil,
+        offer: ExtendedBolusOffer? = nil, reviewable: Bool = false
     ) {
+        let config = bolus ? Self.bolusConfig : Self.config
         link.connect(true)
-        link.say(.config(Self.config))
+        link.say(.config(config))
         let now = Self.now
         link.say(
             .status(
                 StatusPayload(
-                    sentAt: now, configRevision: Self.config.revision, pumpLink: .connected,
+                    sentAt: now, configRevision: config.revision, pumpLink: .connected,
                     glucose: mgdl.map {
                         Timed(GlucoseReading(mgdl: $0, trend: trend, backup: false), at: now - age)
                     },
@@ -87,7 +96,20 @@ struct Rig {
                         CalculatorSettings(
                             carbRatioMilligramsPerUnit: 7500, correctionFactor: 40, targetMgdl: 110,
                             maxBolusMilliunits: 25_000), at: now - age),
-                    bolusBlock: .watchBolusOff, activeBolus: active, alerts: alerts, noPumpScreen: noPumpScreen)))
+                    bolusBlock: bolus ? block : .watchBolusOff, activeBolus: active, alerts: alerts,
+                    extendedOffer: offer,
+                    unknownReviewable: reviewable, noPumpScreen: noPumpScreen)))
+    }
+
+    /// The phone holds back the bolus just sent, asking about it.
+    func refuse(asking: [ConfirmationToken]) {
+        guard let sent = model.client.sent else { return }
+        link.say(
+            .bolusOutcome(
+                BolusOutcomePayload(
+                    requestId: sent.id, outcome: .failed, requestedMilliunits: sent.requestedMilliunits,
+                    deliveredMilliunits: nil, message: "The pump is low on insulin. Bolus anyway?", confirm: asking,
+                    sentAt: Self.now)))
     }
 
     func history(hours: Int) {
@@ -98,12 +120,17 @@ struct Rig {
         link.say(.history(HistoryPayload(sentAt: now, points: points)))
     }
 
-    static let config = WatchConfig(
-        bolusEnabled: false, readOnly: false, defaultBolusMode: .carbs, unitsStepMilliunits: 50, carbStepGrams: 5,
-        screenOrder: [.glance], defaultScreen: .glance, detailsOrder: [], chartHours: [3], complicationSlots: [],
-        complicationLabels: false, glucoseUnit: .mgdl, glucoseStaleMinutes: 6, iobStaleMinutes: 5,
-        therapyStaleMinutes: 15, pumpStatusStaleMinutes: 15, glucoseHideDelayMinutes: nil,
-        glucoseIncludableMinutes: 15, plotFloorMgdl: 40, plotCeilingMgdl: 400)
+    static let config = config(bolus: false)
+    static let bolusConfig = config(bolus: true)
+
+    private static func config(bolus: Bool) -> WatchConfig {
+        WatchConfig(
+            bolusEnabled: bolus, readOnly: false, defaultBolusMode: .carbs, unitsStepMilliunits: 50, carbStepGrams: 5,
+            screenOrder: [.glance], defaultScreen: .glance, detailsOrder: [], chartHours: [3], complicationSlots: [],
+            complicationLabels: false, glucoseUnit: .mgdl, glucoseStaleMinutes: 6, iobStaleMinutes: 5,
+            therapyStaleMinutes: 15, pumpStatusStaleMinutes: 15, glucoseHideDelayMinutes: nil,
+            glucoseIncludableMinutes: 15, plotFloorMgdl: 40, plotCeilingMgdl: 400)
+    }
 }
 
 /// Draws a view as its window would, light and dark. The images aren't compared: fonts and controls differ with the

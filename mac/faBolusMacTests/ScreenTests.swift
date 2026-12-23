@@ -8,7 +8,7 @@ import Testing
 
 /// Every screen of the Mac app, drawn in the states that change what it says.
 @Suite @MainActor struct ScreenTests {
-    private static let panel = CGSize(width: 340, height: 420)
+    private static let panel = CGSize(width: 340, height: 460)
     private static let settings = CGSize(width: 520, height: 520)
 
     private func alert(_ id: String, _ title: String, _ severity: SeverityToken, _ actions: [AlertActionToken] = [])
@@ -53,6 +53,180 @@ import Testing
         #expect(
             BolusWords.cancelNote(rig.model.client) == "The cancel may not have arrived. Stop it on the pump."
                 || rig.model.client.contact.isLive(now: rig.model.client.now))
+    }
+
+    private func shows(_ rig: Rig, _ name: String) { draw(PanelView(model: rig.model), name, size: Self.panel) }
+
+    /// The whole way to a carb bolus: entry, question, 1-2-3, and what was sent is what was shown.
+    @Test func aBolus() throws {
+        let rig = Rig(paired: true)
+        rig.hear(mgdl: 190, bolus: true)
+        let client = rig.model.client
+        #expect(client.startBlock == nil)
+        shows(rig, "bolus-ready")
+        client.beginBolus()
+        shows(rig, "bolus-entry")
+        client.edit { $0.take("45", $1) }
+        let question = try #require(client.draft?.question(client.facts))
+        shows(rig, "bolus-question")
+        client.edit { _ = $0.answer(question, yes: true, $1) }
+        shows(rig, "bolus-answered")
+        #expect(client.arm())
+        let dose = try #require(client.armed)
+        shows(rig, "bolus-confirm")
+        #expect(client.deliver())
+        #expect(client.draft == nil, "the panel goes back to what the bolus is doing")
+        shows(rig, "bolus-sending")
+        let sent = try #require(
+            rig.link.sent.compactMap { if case .bolus(let request) = $0 { request } else { nil } }.first)
+        #expect(sent.amount == .calculator(carbsGrams: 45, estimateMilliunits: dose.milliunits))
+
+        // The phone asks before it goes: Go on brings the same dose back for another 1, 2, 3.
+        rig.refuse(asking: [.lowInsulin])
+        shows(rig, "bolus-asked")
+        #expect(client.goOn())
+        shows(rig, "bolus-confirm-again")
+        #expect(client.armed?.milliunits == dose.milliunits)
+    }
+
+    /// Closing the panel drops a dose that wasn't sent.
+    @Test func closingThePanelDropsTheDose() {
+        let rig = Rig(paired: true)
+        rig.hear(bolus: true)
+        let client = rig.model.client
+        client.panel(open: true)
+        client.beginBolus()
+        client.edit { draft, facts in
+            draft.setMode(.units)
+            draft.take("1.5", facts)
+        }
+        #expect(client.arm())
+        client.panel(open: false)
+        #expect(client.armed == nil && client.draft == nil)
+        #expect(!client.deliver())
+    }
+
+    @Test func aBolusThatCantStart() {
+        let rig = Rig(paired: true)
+        rig.hear()
+        #expect(rig.model.client.startBlock == .off)
+        shows(rig, "bolus-off")
+        rig.hear(bolus: true)
+        rig.model.client.beginBolus()
+        // Another bolus starts from the phone meanwhile: this one is held, and that one can be cancelled here.
+        rig.hear(
+            active: ActiveBolus(requestedMilliunits: 3500, deliveredMilliunits: nil, startedAt: Rig.now - 5),
+            bolus: true, block: .bolusInProgress)
+        #expect(!rig.model.client.arm())
+        shows(rig, "bolus-entry-held")
+    }
+
+    /// The most the confirm screen ever says: an extended bolus with a correction, gone on from every question.
+    @Test func anExtendedBolus() throws {
+        let rig = Rig(paired: true)
+        rig.hear(
+            mgdl: 190, noPumpScreen: true, bolus: true,
+            offer: ExtendedBolusOffer(longestSeconds: 8 * 3600, stepMilliunits: 50))
+        let client = rig.model.client
+        client.beginBolus()
+        client.edit { $0.take("60", $1) }
+        let question = try #require(client.draft?.question(client.facts))
+        client.edit { _ = $0.answer(question, yes: true, $1) }
+        #expect(client.arm())
+        let choices = try #require(client.armed).extendChoices(client.facts)
+        let first = try #require(ExtendView.first(choices))
+        #expect(first.nowPercent == 50 && first.duration == 7200)
+        #expect(client.extend(first))
+        shows(rig, "bolus-extended")
+        #expect(client.deliver())
+        rig.refuse(asking: [.lowInsulin, .maxHourlyBolus, .tooManyBoluses])
+        #expect(client.goOn())
+        #expect(client.armed?.extended != nil)
+        shows(rig, "bolus-extended-again")
+    }
+
+    /// The last bolus may have gone in: said on the way to another, wherever that is started from.
+    @Test func anUnresolvedBolusIsSaidBeforeTheNext() throws {
+        let rig = Rig(paired: true)
+        rig.hear(bolus: true)
+        let client = rig.model.client
+        client.beginBolus()
+        client.edit { draft, facts in
+            draft.setMode(.units)
+            draft.take("4", facts)
+        }
+        #expect(client.arm() && client.deliver())
+        rig.link.say(
+            .bolusOutcome(
+                BolusOutcomePayload(
+                    requestId: try #require(client.sent?.id), outcome: .unknown, requestedMilliunits: 4000,
+                    deliveredMilliunits: nil, message: "The outcome isn't known. Check the pump.", sentAt: Rig.now)))
+        #expect(client.sent?.isUnresolved == true)
+        client.beginBolus()
+        #expect(client.draft != nil)
+        shows(rig, "bolus-entry-unresolved")
+    }
+
+    /// A suggestion from an alert opens the entry, filled in and not confirmed.
+    @Test func aBolusFromAMissedMeal() {
+        let rig = Rig(paired: true)
+        let meal = AlertItem(
+            id: "m", title: "Possible missed meal", body: "Glucose is rising as after a meal.", severity: .warning,
+            intent: .alert, dismissable: false, actions: [.bolus, .dismiss], prefillCarbs: 40)
+        rig.model.tab = .alerts
+        rig.hear(alerts: [meal])
+        shows(rig, "alerts-meal-off")
+        rig.hear(alerts: [meal], bolus: true)
+        shows(rig, "alerts-meal")
+        rig.model.client.answer(meal, .bolus)
+        #expect(rig.model.client.draft?.carbsGrams == 40)
+        #expect(rig.model.client.armed == nil)
+    }
+
+    @Test func anUnknownOutcome() throws {
+        let rig = Rig(paired: true)
+        rig.hear(noPumpScreen: true, bolus: true, block: .outcomeUnknown, reviewable: true)
+        let client = rig.model.client
+        #expect(client.reviewOffered)
+        shows(rig, "review-offered")
+        client.beginReview()
+        shows(rig, "review-reading")
+        let id = try #require(
+            rig.link.sent.compactMap { if case .reviewUnknown(let ask) = $0 { ask.requestId } else { nil } }.first)
+        rig.link.say(
+            .unknownReview(
+                UnknownReviewPayload(
+                    requestId: id,
+                    answer: .review(
+                        .init(
+                            readAt: Rig.now, outcomes: [.init(requestedMilliunits: 2500, at: Rig.now - 600)],
+                            lastBolus: .init(
+                                requestedMilliunits: 2500, deliveredMilliunits: 1200, at: Rig.now - 620),
+                            insulinOnBoardMilliunits: 1900)),
+                    sentAt: Rig.now)))
+        shows(rig, "review")
+        // Closed and opened again, the panel is back at the glucose.
+        client.panel(open: false)
+        #expect(client.review == nil)
+        // The most the phone lists, two of them alike.
+        client.beginReview()
+        let next = try #require(
+            rig.link.sent.compactMap { if case .reviewUnknown(let ask) = $0 { ask.requestId } else { nil } }.last)
+        rig.link.say(
+            .unknownReview(
+                UnknownReviewPayload(
+                    requestId: next,
+                    answer: .review(
+                        .init(
+                            readAt: Rig.now,
+                            outcomes: (0..<WireLimits.maxReviewOutcomes).map {
+                                .init(requestedMilliunits: 1000, at: Rig.now - 7200 - $0)
+                            }, lastBolus: nil, insulinOnBoardMilliunits: 1900)), sentAt: Rig.now)))
+        shows(rig, "review-many")
+        client.endReview()
+        // On a pump with its own screen it is checked there, not here.
+        rig.hear(bolus: true, block: .outcomeUnknown)
+        #expect(!client.reviewOffered)
     }
 
     /// With the iPhone gone, nothing it said last is shown as going on now.

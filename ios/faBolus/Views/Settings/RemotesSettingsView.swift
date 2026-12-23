@@ -41,19 +41,14 @@ struct RemotesSettingsView: View {
                 Text(summary).font(.subheadline).foregroundStyle(.secondary)
                 Toggle("Allow bolusing from the watch", isOn: bolusBinding)
                 if settings.garminBolusEnabled {
-                    Toggle("Limit remote bolus size", isOn: limitOn)
-                    if let limit = settings.remoteBolusLimitUnits {
-                        Picker("Max per remote bolus", selection: limitValue(limit)) {
-                            ForEach(AppSettings.remoteBolusLimitOptions, id: \.self) { Text(unitsText($0)).tag($0) }
-                        }
-                    }
+                    RemoteBolusLimitRows(settings: settings)
                     Toggle("Say when the phone can't hear the watch", isOn: oneWayNotice)
                 }
             } header: {
                 Text("Bolusing")
             } footer: {
                 Text(
-                    "Off until you allow it, and every watch bolus needs the 1 → 2 → 3 confirm on the watch. The size limit applies to the Live Activity too, and the pump's own limits always apply."
+                    "Off until you allow it, and every watch bolus needs the 1 → 2 → 3 confirm on the watch. The size limit applies to the Mac and the Live Activity too, and the pump's own limits always apply."
                 )
             }
             RemotesViewOnlySection(settings: settings)
@@ -127,6 +122,20 @@ struct RemotesSettingsView: View {
     /// On is the notice shown; the setting stores the mute.
     private var oneWayNotice: Binding<Bool> {
         Binding(get: { !settings.muteWatchOneWayNotice }, set: { settings.muteWatchOneWayNotice = !$0 })
+    }
+}
+
+/// The one size limit for every remote's boluses, on the page of each that may bolus.
+struct RemoteBolusLimitRows: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Toggle("Limit remote bolus size", isOn: limitOn)
+        if let limit = settings.remoteBolusLimitUnits {
+            Picker("Max per remote bolus", selection: limitValue(limit)) {
+                ForEach(AppSettings.remoteBolusLimitOptions, id: \.self) { Text(unitsText($0)).tag($0) }
+            }
+        }
     }
 
     private var limitOn: Binding<Bool> {

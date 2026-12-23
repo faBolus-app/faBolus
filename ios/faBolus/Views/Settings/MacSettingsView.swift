@@ -10,6 +10,9 @@ struct MacSettingsView: View {
     @Environment(\.macCentral) private var mac
     @State private var pairing = false
     @State private var confirmForget = false
+    @State private var confirmBolus = false
+
+    private var settings: AppSettings { model.settings }
 
     var body: some View {
         Form {
@@ -29,7 +32,10 @@ struct MacSettingsView: View {
                     "The faBolus app in your Mac's menu bar shows what your iPhone knows. It talks to this iPhone over Bluetooth, encrypted, within about a room. It never talks to the pump."
                 )
             }
-            if mac?.peer != nil { RemotesViewOnlySection(settings: model.settings) }
+            if mac?.peer != nil {
+                MacBolusSection(settings: settings) { confirmBolus = true }
+                RemotesViewOnlySection(settings: settings)
+            }
         }
         .navigationTitle("Mac")
         .sheet(isPresented: $pairing) { if let mac { MacPairingSheet(mac: mac) } }
@@ -39,6 +45,46 @@ struct MacSettingsView: View {
         } message: {
             Text("It stops getting anything from this iPhone until you pair it again.")
         }
+        .confirmationDialog("Allow bolusing from the Mac?", isPresented: $confirmBolus, titleVisibility: .visible) {
+            Button("Allow bolusing") { settings.macBolusEnabled = true }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(
+                "This lets you deliver real insulin from your Mac. Anyone at your Mac while it's unlocked and your iPhone is near could bolus: it asks for 1 → 2 → 3, not a password or Touch ID. Lock your Mac when you leave it. You can turn this off any time."
+            )
+        }
+    }
+}
+
+/// Whether the paired Mac may bolus: off until the user allows it, for this Mac alone.
+struct MacBolusSection: View {
+    @Bindable var settings: AppSettings
+    /// Turning it on is asked about first.
+    let ask: () -> Void
+
+    var body: some View {
+        Section {
+            Text(summary).font(.subheadline).foregroundStyle(.secondary)
+            Toggle(
+                "Allow bolusing from the Mac",
+                isOn: Binding(
+                    get: { settings.macBolusEnabled },
+                    set: { on in if on { ask() } else { settings.macBolusEnabled = false } }))
+            if settings.macBolusEnabled { RemoteBolusLimitRows(settings: settings) }
+        } header: {
+            Text("Bolusing")
+        } footer: {
+            Text(
+                "Off until you allow it, and every Mac bolus needs the 1 → 2 → 3 confirm on the Mac. Pairing another Mac turns it off. The size limit applies to the watch and the Live Activity too, and the pump's own limits always apply."
+            )
+        }
+    }
+
+    private var summary: String {
+        if settings.remotesReadOnly { return "The Mac can view, not bolus." }
+        if !settings.macBolusEnabled { return "Bolusing from the Mac is off." }
+        if let limit = settings.remoteBolusLimitUnits { return "The Mac can bolus, up to \(unitsText(limit)) a dose." }
+        return "The Mac can bolus."
     }
 }
 

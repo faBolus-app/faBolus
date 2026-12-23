@@ -1,7 +1,7 @@
 # Mac
 
-faBolus for Mac is a menu bar app. It shows what the iPhone sends it, stops a bolus and answers alerts.
-Bolusing from it isn't built yet. It never talks to the pump: like the watch, it asks the phone.
+faBolus for Mac is a menu bar app. It shows what the iPhone sends it, boluses if you allow it, stops a
+bolus and answers alerts. It never talks to the pump: like the watch, it asks the phone.
 
 ## Install it
 
@@ -39,10 +39,36 @@ aging by themselves.
 
 | Tab | Shows |
 | --- | --- |
-| **Now** | Glucose with its trend and age, the connection, and a bolus under way with **Cancel** |
-| **Alerts** | The alerts the phone shows, with **Clear on pump**, **Dismiss** or **Acknowledge** as the phone offers |
+| **Now** | Glucose with its trend and age, the connection, the **Bolus** button, and a bolus under way with **Cancel** |
+| **Alerts** | The alerts the phone shows, with **Clear on pump**, **Dismiss**, **Acknowledge** or **Bolus** as the phone offers |
 | **Chart** | The last 3, 6, 12 or 24 hours. The phone sends about the last 12 |
 | **Details** | Rows you choose in **Settings → Panel** |
+
+## Bolus
+
+Bolusing from the Mac is off until you allow it: on the iPhone, open **Settings → Mac** and turn on
+**Allow bolusing from the Mac**. Anyone at your Mac while it's unlocked and your iPhone is near could then
+bolus. The Mac asks for 1 → 2 → 3, not a password or Touch ID, so lock your Mac when you leave it. Pairing
+another Mac, or forgetting this one, turns it off again.
+
+<ol class="cx2-steps">
+<li>Click the menu bar item, then <strong>Bolus</strong>.</li>
+<li>Choose <strong>Carbs</strong> or <strong>Units</strong>, and type the amount or use − and +. For carbs, the panel shows the dose by the pump's own settings.</li>
+<li>Answer <strong>Add a correction?</strong> or <strong>Reduce the bolus?</strong> if it asks. Both doses are shown.</li>
+<li>Click <strong>Review</strong>, check the dose, then click <strong>1</strong>, <strong>2</strong> and <strong>3</strong> in order. A wrong one starts over.</li>
+</ol>
+
+- The review lasts 2 minutes. If the reading, the active insulin or the pump's settings change the dose
+  meanwhile, go back and review it again. Closing the panel drops a dose you haven't sent.
+- The phone works a carb dose out again and checks every request, as it does for the watch. If it asks
+  something, such as whether to go on with little insulin left, click **Go on** and confirm again.
+- **Limit remote bolus size** and the view-only switch, on the same iPhone page, cover the watch, the Mac
+  and the Live Activity together.
+- On a Mobi you can also extend a bolus, and review one whose outcome is unknown.
+- **No answer from the iPhone** means the bolus may or may not have been delivered. Check the pump (or
+  faBolus on the iPhone, for a Mobi) before dosing again.
+
+## Cancel
 
 **Cancel** needs no confirmation and stops a bolus wherever it was started. If the pump hasn't stopped
 after 5 seconds, or the iPhone isn't there to hear it, the panel says so. Then stop it on the pump, or in
@@ -71,7 +97,7 @@ Don't use the iPhone's own Live Activities switch for faBolus: it turns it off o
 
 - It works over Bluetooth, within about a room of the iPhone.
 - It can't start faBolus. If you swiped faBolus away, turned Bluetooth off, or restarted the iPhone and
-  haven't unlocked it, the Mac gets nothing and **a cancel may not arrive**.
+  haven't unlocked it, the Mac gets nothing, can't bolus, and **a cancel may not arrive**.
 - Values come when the pump or CGM sends the phone something new, not every second.
 
 ## Security
