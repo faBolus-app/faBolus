@@ -128,8 +128,7 @@ struct PumpWordingTests {
         let mobi = Self.phrases(PumpWording(.mobi))
         for (phrase, tslim) in zip(mobi, Self.phrases(Self.tslim)) {
             #expect(phrase != tslim, "\(phrase)")
-            for sends in ["on the pump", ", use the pump", "own buttons", "Check the pump.", "Pair Device"]
-            {
+            for sends in ["on the pump", ", use the pump", "own buttons", "Check the pump.", "Pair Device"] {
                 #expect(!phrase.localizedCaseInsensitiveContains(sends), "\(phrase)")
             }
         }
