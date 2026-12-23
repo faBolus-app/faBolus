@@ -145,6 +145,33 @@ import Testing
         #expect(rig.pump.arrivals(of: SetPumpAlertSnoozeRequest.self).isEmpty)
     }
 
+    /// The pump alerts' volume goes in the alerts' byte with only their bit marked, and is read back.
+    @Test func aQuieterAlertBeepIsSentAndReadBack() async {
+        let rig = await heldRig()
+        await read(rig)
+        let state = await rig.session.state
+        guard let current = state.pumpSounds?.value else {
+            Issue.record("not read")
+            return
+        }
+        var chosen = current
+        chosen.alerts = PumpSoundOption.lowBeep.rawValue
+        guard
+            let sounds = PumpSoundsChange(
+                sounds: chosen, cgm: .normal, current: current, currentCGM: state.cgmAlertSound?.value)
+        else {
+            Issue.record("no change")
+            return
+        }
+        let session = rig.session
+        let save = await rig.run(upTo: 60) { await session.savePumpSounds(snooze: nil, sounds: sounds) }
+        #expect(save?.sounds == .accepted && save?.after?.sounds?.alerts == 2)
+        let unoffered = UInt8(PumpSoundRules.unofferedSound)
+        #expect(
+            rig.pump.arrivals(of: SetPumpSoundsRequest.self).map(\.cargo)
+                == [[unoffered, 0, 0, 0, 2, 0, unoffered, 2, 0x10]])
+    }
+
     /// A refused snooze stops the save: the sounds aren't sent, and all three are still read again and returned.
     @Test func aRefusedSnoozeSendsNoSounds() async {
         let rig = await heldRig { $0.snoozeWriteStatus = 1 }

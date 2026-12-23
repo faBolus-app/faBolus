@@ -68,6 +68,18 @@ import faBolusCore
         #expect(withdrawals(e.handle(.controlIQFocusScheduled([]), now: t0 + 960)) == [id])
     }
 
+    /// A Control-IQ stop and the pump's sounds waiting at once are held together, each withdrawn on its own.
+    @Test func twoAreHeldApart() {
+        var e = engine()
+        let sounds = ScheduledNotice(
+            identifier: "pumpSoundsFocus-overdue", title: "The pump may still be quieter", body: "Open faBolus.",
+            fireDate: t0 + 600)
+        #expect(posts(e.handle(.controlIQFocusScheduled([held, sounds]), now: t0)).count == 2)
+        let left = e.handle(.controlIQFocusScheduled([held]), now: t0 + 60)
+        #expect(withdrawals(left) == [sounds.identifier] && posts(left).isEmpty)
+        #expect(e.active(now: t0 + 900).map(\.identifier) == [id])
+    }
+
     /// Past its time it is kept as shown while the set still holds it, posting nothing again, until withdrawn.
     @Test func pastItsTimeItIsKeptUntilWithdrawn() {
         var e = engine()

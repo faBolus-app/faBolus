@@ -33,6 +33,15 @@ struct ShortcutsGuideView: View {
                 )
             }
             Section {
+                LabeledContent("Set Pump Sounds", value: "Each kind apart")
+            } header: {
+                Text("The pump's own sounds")
+            } footer: {
+                Text(
+                    "Sets a loud, medium or low beep, or vibrate, for each kind of alert you choose, and leaves the rest. It works once Focus and Shortcuts is on in Alerts & sounds › Pump sounds & volume. The sounds stay until something changes them; a Focus with faBolus's filter can set them only while it lasts."
+                )
+            }
+            Section {
                 Text(
                     "A Focus can start and stop Exercise or Sleep too (see the Actions tab). Whichever acts last, a Focus, a Shortcut, a sleep schedule or the switch, is what the pump runs."
                 )

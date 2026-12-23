@@ -1,8 +1,9 @@
 import Foundation
+import faBolusCore
 
 /// What the faBolus Focus filter iOS last applied asks for: the Hue lights' night mode, the bedtime check as
-/// the Focus turns on, faBolus's quiet mode while it is on, and Control-IQ's Sleep or Exercise while it is on
-/// (a pump whose activities are switched from the phone). iOS runs the filter's intent in the app's process,
+/// the Focus turns on, faBolus's quiet mode while it is on, and, on a pump set from the phone, Control-IQ's Sleep or
+/// Exercise and the pump's own sounds while it is on. iOS runs the filter's intent in the app's process,
 /// which saves this and posts `changed`; each feature reads its own part. The Hue part keeps the key it had
 /// when the filter was the Hue lights' alone.
 public struct NightFocus: Sendable, Hashable {
@@ -11,16 +12,18 @@ public struct NightFocus: Sendable, Hashable {
     public var quietAlerts: Bool
     public var controlIQSleep: Bool
     public var controlIQExercise: Bool
+    public var pumpSounds: PumpSoundsAsk
 
     public init(
         hueNight: Bool = false, bedtimeCheck: Bool = false, quietAlerts: Bool = false, controlIQSleep: Bool = false,
-        controlIQExercise: Bool = false
+        controlIQExercise: Bool = false, pumpSounds: PumpSoundsAsk = PumpSoundsAsk()
     ) {
         self.hueNight = hueNight
         self.bedtimeCheck = bedtimeCheck
         self.quietAlerts = quietAlerts
         self.controlIQSleep = controlIQSleep
         self.controlIQExercise = controlIQExercise
+        self.pumpSounds = pumpSounds
     }
 
     /// Posted when the saved filter changes.
@@ -34,13 +37,17 @@ public struct NightFocus: Sendable, Hashable {
     static let quietKey = "alerts.focusAsksForQuiet"
     static let controlIQSleepKey = "controlIQ.focusAsksForSleep"
     static let controlIQExerciseKey = "controlIQ.focusAsksForExercise"
+    static let pumpSoundsKey = "pumpSounds.focusAsks"
 
     /// The filter as last saved.
     public static func saved(_ defaults: UserDefaults) -> NightFocus {
         NightFocus(
             hueNight: defaults.bool(forKey: hueNightKey), bedtimeCheck: defaults.bool(forKey: bedtimeKey),
             quietAlerts: defaults.bool(forKey: quietKey), controlIQSleep: defaults.bool(forKey: controlIQSleepKey),
-            controlIQExercise: defaults.bool(forKey: controlIQExerciseKey))
+            controlIQExercise: defaults.bool(forKey: controlIQExerciseKey),
+            pumpSounds: defaults.data(forKey: pumpSoundsKey).flatMap {
+                try? JSONDecoder().decode(PumpSoundsAsk.self, from: $0)
+            } ?? PumpSoundsAsk())
     }
 
     /// Saves the filter iOS has applied, posting `changed` when it differs from the one saved, then `read`.
@@ -51,6 +58,7 @@ public struct NightFocus: Sendable, Hashable {
             defaults.set(quietAlerts, forKey: Self.quietKey)
             defaults.set(controlIQSleep, forKey: Self.controlIQSleepKey)
             defaults.set(controlIQExercise, forKey: Self.controlIQExerciseKey)
+            defaults.set(try? JSONEncoder().encode(pumpSounds), forKey: Self.pumpSoundsKey)
             NotificationCenter.default.post(name: Self.changed, object: nil)
         }
         NotificationCenter.default.post(name: Self.read, object: nil)

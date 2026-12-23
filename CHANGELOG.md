@@ -27,6 +27,13 @@ experimental and demonstration use.
   delay, factory reset and shelf mode).
 - A Mobi's CGM sensor type and Rejoin G7 from the phone, as Tandem's Mobi app offers them (built against the simulated
   Mobi).
+- A Mobi's pump sounds from a Focus or a Shortcut: each kind (alarms, alerts, CGM alerts, reminders, bolus, quick bolus)
+  set on its own, by faBolus's Focus filter while the Focus lasts, then put back, or by the Set Pump Sounds action. A
+  notice says so when they haven't been put back 15 minutes later. Off until Focus and
+  Shortcuts is turned on in Pump sounds & volume (built against the simulated Mobi).
+- The volume of a Mobi's sounds: a loud, medium or low beep, or vibrate, for each kind, and a soft beep for CGM alerts,
+  in Settings, Alerts & sounds, Pump sounds & volume. Tandem's app has no quieter beeps, and none has been tested on a
+  real Mobi.
 - A Mobi's sounds and alert snooze from the phone, from the pump alerts screen (built against the simulated Mobi).
 - A Mobi's quick bolus settings (the pump button's step, in units or grams) from the phone (built against the
   simulated Mobi).

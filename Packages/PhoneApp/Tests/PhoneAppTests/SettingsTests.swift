@@ -183,6 +183,8 @@ import faBolusCore
         s.liveActivityLayout = layout
         #expect(!s.controlIQFollowsFocus)
         s.controlIQFollowsFocus = true
+        #expect(!s.pumpSoundsFollowFocus)
+        s.pumpSoundsFollowFocus = true
         #expect(!s.bedtimeCheck.isOn)
         let bedtime = BedtimeCheckSettings(triggers: [.focus, .time], bedtimeMinutes: 23 * 60, checksCGM: false)
         s.bedtimeCheck = bedtime
@@ -208,6 +210,7 @@ import faBolusCore
         #expect(r.showPumpCGMAlertLimits)
         #expect(r.liveActivityLayout == layout)
         #expect(r.controlIQFollowsFocus)
+        #expect(r.pumpSoundsFollowFocus)
         r.remoteBolusLimitUnits = nil
         #expect(AppSettings(defaults: defaults).remoteBolusLimitUnits == nil)
     }

@@ -194,7 +194,7 @@ public enum NotificationBroker {
             case .bedtimeCheck: return "Bedtime check"
             case .missedMeal: return "Possible missed meal"
             case .pumpClock: return "Pump clock set"
-            case .controlIQFocus: return "Control-IQ Focus and Shortcut problems"
+            case .controlIQFocus: return "Focus and Shortcut problems"
             }
         }
     }
