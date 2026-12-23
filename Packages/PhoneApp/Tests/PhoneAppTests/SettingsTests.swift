@@ -170,6 +170,7 @@ import faBolusCore
         s.garminBolusEnabled = true
         s.liveActivityBolusEnabled = true
         s.macBolusEnabled = true
+        s.pebbleBolusEnabled = true
         s.detailsOrder = ["autoCorrection", "iob"]
         s.complicationNames = true
         s.watchPlotFloor = 50
@@ -204,6 +205,8 @@ import faBolusCore
         #expect(r.liveActivityBolusEnabled)
         #expect(r.macBolusEnabled)
         #expect(r.access(capabilities: .tslimX2).macBolusEnabled)
+        #expect(r.pebbleBolusEnabled)
+        #expect(r.access(capabilities: .tslimX2).pebbleBolusEnabled)
         #expect(r.access(capabilities: .tslimX2).liveActivityBolusEnabled)
         #expect(r.detailsOrder == ["autoCorrection", "iob"])
         #expect(r.complicationNames)
@@ -316,6 +319,7 @@ import faBolusCore
         let s = AppSettings(defaults: defaults)
         #expect(!s.garminBolusEnabled)
         #expect(!s.macBolusEnabled)
+        #expect(!s.pebbleBolusEnabled)
         #expect(!s.remotesReadOnly && !s.phoneReadOnly)
         #expect(s.remoteBolusLimitUnits == nil)
         #expect(!s.complicationNames)

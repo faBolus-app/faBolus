@@ -13,14 +13,18 @@ import faBolusCore
 /// pump: each has its own switch and answers, and there is still one bolus at a time.
 @MainActor
 @Suite struct TwoRemotesTests {
-    private func connected(watch: Bool = true, mac: Bool = true) async -> (Phone, AppModel) {
+    private func connected(
+        watch: Bool = true, mac: Bool = true, pebble: Bool = false
+    ) async -> (Phone, AppModel) {
         let phone = Phone()
         let model = await phone.launch()
         model.settings.garminBolusEnabled = watch
         model.settings.macBolusEnabled = mac
+        model.settings.pebbleBolusEnabled = pebble
         await model.settingsChanged()
         phone.watch.connect()
         phone.mac.connect()
+        phone.pebble.connect()
         #expect(await phone.until(model) { model.phoneBolusAvailability == nil })
         await phone.run(model, for: 5)
         return (phone, model)
@@ -120,12 +124,43 @@ import faBolusCore
         await model.shutdown()
     }
 
-    /// Forgetting the pump empties both remotes' dismiss results, a remote this launch doesn't run included.
-    @Test func forgettingThePumpEmptiesBothRemotesResults() async throws {
+    /// The Pebble has the watch's layout and its own switch and answers, beside a Garmin in use.
+    @Test func thePebbleIsARemoteOfItsOwn() async throws {
+        let (phone, model) = await connected(watch: true, mac: false, pebble: false)
+        let config = try #require(model.remoteLinks[.pebble]?.config)
+        #expect(!config.bolusEnabled)
+        var watchs = try #require(model.remoteLinks[.watch]?.config)
+        #expect(watchs.bolusEnabled)
+        watchs.bolusEnabled = false
+        #expect(config == watchs, "the Garmin's layout and settings, apart from the switch")
+        #expect(lastStatus(phone.pebble)?.bolusBlock == .watchBolusOff)
+        await phone.driving(model) {
+            phone.pebble.receive(bolus("p1", model))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 10)
+        #expect(outcomes(phone.pebble).last?.outcome == .failed && initiated(phone) == 0)
+        model.settings.pebbleBolusEnabled = true
+        await model.settingsChanged()
+        await phone.driving(model) {
+            phone.pebble.receive(bolus("p2", model))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 60)
+        #expect(outcomes(phone.pebble).last?.outcome == .delivered && initiated(phone) == 1)
+        #expect(outcomes(phone.watch).isEmpty && outcomes(phone.mac).isEmpty)
+        await model.shutdown()
+    }
+
+    /// Forgetting the pump empties every remote's dismiss results, a remote this launch doesn't run included.
+    @Test func forgettingThePumpEmptiesEveryRemotesResults() async throws {
         let phone = Phone()
-        let model = await phone.launch(adjust: { $0.makeMacTransport = { nil } })
+        let model = await phone.launch(adjust: {
+            $0.makeMacTransport = { nil }
+            $0.makePebbleTransport = { nil }
+        })
         let stored = [DismissResultPayload(requestId: "r", alertId: "a", result: .cleared)]
-        let stores = try [RemotePeer.watch, .mac].map { try #require(model.dismissResultStore(for: $0)) }
+        let stores = try RemotePeer.all.map { try #require(model.dismissResultStore(for: $0)) }
         for store in stores { try store.save(stored) }
         await model.forgetDismissResults()
         for store in stores { #expect(store.load().isEmpty) }

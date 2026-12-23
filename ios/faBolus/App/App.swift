@@ -1,5 +1,6 @@
 import Alerts
 import MacCentral
+import PebbleTransport
 import PhoneApp
 import SwiftUI
 import UserNotifications
@@ -23,6 +24,7 @@ struct FaBolusApp: App {
                     RootView(model: model)
                         .environment(\.watchSetup, delegate.watch)
                         .environment(\.macCentral, delegate.mac)
+                        .environment(\.pebbleRemote, delegate.pebble)
                         .onChange(of: scenePhase, initial: true) { _, phase in
                             Task {
                                 await model.sceneChanged(active: phase == .active)
@@ -54,6 +56,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     private(set) var watch: WatchSetup?
     /// The link to the paired Mac, made with the watch's.
     private(set) var mac: MacCentral?
+    /// The link to the paired Pebble, made with the watch's.
+    private(set) var pebble: PebbleRemote?
     let liveActivity = LiveActivityHost()
     /// The app's state, once the phone has been unlocked since it started.
     private(set) var model: AppModel?
@@ -195,6 +199,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             mac = central
             return central
         }
+        let makePebble: () -> (any WatchTransport)? = { [weak self] in
+            guard let self else { return nil }
+            let remote = PebbleRemote()
+            // As with the Mac: allowed to one pairing, never handed on to the next.
+            remote.onPeerChanged = { [weak self] in self?.model?.settings.pebbleBolusEnabled = false }
+            pebble = remote
+            return remote
+        }
         #if DEBUG
         if DebugMock.isOn {
             let mock = DebugMock.pump
@@ -207,12 +219,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 liveActivity: liveActivity, runsTimers: true)
             env.makeWatchTransport = makeWatch
             env.makeMacTransport = makeMac
+            env.makePebbleTransport = makePebble
             return env
         }
         #endif
         var env = AppEnvironment.device(
             makeWatchTransport: makeWatch, reloadWidgets: reload, liveActivity: liveActivity)
         env.makeMacTransport = makeMac
+        env.makePebbleTransport = makePebble
         return env
     }
 

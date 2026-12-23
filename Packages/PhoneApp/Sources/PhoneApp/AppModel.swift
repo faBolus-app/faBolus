@@ -264,7 +264,8 @@ public final class AppModel {
             focusDefaults: environment.settingsDefaults,
             disabled: environment.isMock, clock: environment.clock)
         remoteTransports = [
-            (RemotePeer.watch, environment.makeWatchTransport()), (.mac, environment.makeMacTransport())
+            (RemotePeer.watch, environment.makeWatchTransport()), (.mac, environment.makeMacTransport()),
+            (.pebble, environment.makePebbleTransport())
         ].compactMap { peer, transport in transport.map { (peer, $0) } }
         freshness = settings.freshness
         bedtimePlanner = Self.loadBedtimePlanner(environment.settingsDefaults)

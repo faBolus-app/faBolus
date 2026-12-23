@@ -26,6 +26,8 @@ packages:
     path: Packages/PumpSession
   PeerLink:
     path: Packages/PeerLink
+  PebbleLink:
+    path: Packages/PebbleLink
   RemoteClient:
     path: Packages/RemoteClient
   RemoteProtocol:
@@ -80,6 +82,10 @@ targets:
         product: PeerLink
       - package: PeerLink
         product: MacCentral
+      - package: PebbleLink
+        product: PebbleLink
+      - package: PebbleLink
+        product: PebbleTransport
       - package: HueLights
       - package: MealDetection
       # >>> GARMIN
@@ -115,7 +121,8 @@ targets:
         GarminBetaAppID: $(GARMIN_BETA_APP_ID)
         NSBluetoothAlwaysUsageDescription: >-
           faBolus connects to your pump over Bluetooth to read status and deliver boluses, can read a Dexcom
-          sensor alongside the Dexcom app, and can show its status on a Mac you pair.
+          sensor alongside the Dexcom app, and can show its status on a Mac
+          or a Pebble you pair.
         # Asked only for a pump without its own screen, whose alarms the phone sounds (iOS 26 and later).
         NSAlarmKitUsageDescription: >-
           faBolus sounds your pump's alarms and urgent lows as alarms, so they ring through silent mode and

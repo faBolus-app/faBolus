@@ -34,6 +34,8 @@ public struct AppEnvironment {
     public var makeWatchTransport: () -> (any WatchTransport)?
     /// Makes the paired Mac's transport, as `makeWatchTransport` does the watch's.
     public var makeMacTransport: () -> (any WatchTransport)? = { nil }
+    /// Makes the paired Pebble's transport, as `makeWatchTransport` does the watch's.
+    public var makePebbleTransport: () -> (any WatchTransport)? = { nil }
     public var watchClock: (any WatchLinkClock)?
     /// Background time to finish sending the watch a new alert; `nil` where there is none to ask for.
     public var watchBackgroundTime: (any LinkBackgroundTime)?

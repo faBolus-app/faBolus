@@ -1,6 +1,7 @@
 import Alerts
 import PhoneApp
 import PumpScript
+import PebbleLink
 import SnapshotTesting
 import SwiftUI
 import Testing
@@ -491,6 +492,28 @@ import faBolusCore
             MacPairingSteps(
                 progress: .compare(code: "042917", peerName: "Studio"), problem: nil, accept: {}, again: {}),
             height: 500)
+        check("pebble", NavigationStack { PebbleSettingsView(model: model) })
+        // As the Mac's: shown only with a Pebble paired.
+        model.settings.pebbleBolusEnabled = true
+        check(
+            "pebble-bolus",
+            NavigationStack {
+                Form {
+                    PebbleBolusSection(settings: model.settings) {}
+                    RemotesViewOnlySection(settings: model.settings)
+                }
+            })
+        model.settings.pebbleBolusEnabled = false
+        let watch = FoundWatch(id: UUID(), name: "Pebble Round 2")
+        check(
+            "pebble-pairing",
+            NavigationStack {
+                PebblePairingSteps(
+                    chosen: watch.id, status: .notPaired,
+                    pairing: .failed("That isn't the code the watch showed. Get a new code on the watch."),
+                    found: [watch], code: .constant("0429"),
+                    choose: { _ in }, pair: {})
+            })
         check("watch-layout", NavigationStack { WatchLayoutSettingsView(settings: model.settings) }, height: 1100)
         model.settings.watchClock.places = WatchClockChoices.suggested
         check("watch-clock", NavigationStack { WatchClockSettingsView(settings: model.settings) }, height: 1300)

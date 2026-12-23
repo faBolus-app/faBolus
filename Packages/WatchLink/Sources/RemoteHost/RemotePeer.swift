@@ -18,4 +18,9 @@ public struct RemotePeer: Sendable, Hashable {
     /// The paired Mac, whichever one it is, as `watch` is whichever watch is chosen: one is paired at a time, and
     /// a dose sent again from its replacement is still caught as a repeat.
     public static let mac = RemotePeer(id: "mac", surface: .mac, filePrefix: "mac", appName: "the Mac app")
+    /// The paired Pebble, as `mac` is the paired Mac. It can be used beside a Garmin.
+    public static let pebble = RemotePeer(
+        id: "pebble", surface: .pebble, filePrefix: "pebble", appName: "faBolus on the Pebble")
+    /// Every remote there is.
+    public static let all = [watch, mac, pebble]
 }

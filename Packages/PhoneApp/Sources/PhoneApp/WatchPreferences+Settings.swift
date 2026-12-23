@@ -24,7 +24,7 @@ extension AppSettings {
         return p
     }
 
-    /// The watch's preferences: the shared ones, and its own layout.
+    /// The watch's preferences: the shared ones, and its own layout. The Pebble shows the same.
     public var watchPreferences: WatchPreferences {
         var p = sharedPreferences
         p.bolusMode = watchDefaultBolusMode.rawValue
@@ -46,7 +46,7 @@ extension AppSettings {
         AccessPolicy.AccessContext(
             phoneReadOnly: phoneReadOnly, remotesReadOnly: remotesReadOnly, capabilities: capabilities,
             garminBolusEnabled: garminBolusEnabled, liveActivityBolusEnabled: liveActivityBolusEnabled,
-            macBolusEnabled: macBolusEnabled)
+            macBolusEnabled: macBolusEnabled, pebbleBolusEnabled: pebbleBolusEnabled)
     }
 
     /// What a remote's host needs from the settings.

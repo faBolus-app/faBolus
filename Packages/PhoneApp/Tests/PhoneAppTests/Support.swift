@@ -21,6 +21,7 @@ final class Phone {
     let cgmSecrets = MemorySecretStore()
     let watch = WatchTransportStub()
     let mac = WatchTransportStub()
+    let pebble = WatchTransportStub()
     var reloads = 0
 
     init(profile: ScriptedPump.Profile = .tslimX2()) {
@@ -53,6 +54,7 @@ final class Phone {
             notifications: notifications, glucoseSources: registry, watchTransport: watch, watchClock: StoppedClock(),
             reloadWidgets: { [weak self] in self?.reloads += 1 }, liveActivity: liveActivity)
         env.makeMacTransport = { [mac] in mac }
+        env.makePebbleTransport = { [pebble] in pebble }
         adjust(&env)
         let model = AppModel(environment: env)
         whileLaunching?(model)

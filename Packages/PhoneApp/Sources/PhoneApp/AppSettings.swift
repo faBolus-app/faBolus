@@ -106,6 +106,8 @@ public final class AppSettings {
     /// The paired Mac may send boluses. Off by default, as the watch's is; the remote size limit and the remotes'
     /// read-only switch apply to it.
     public var macBolusEnabled: Bool { didSet { set(macBolusEnabled, .macBolusEnabled) } }
+    /// The paired Pebble may send boluses. Off by default, as the watch's is, and under the same limit and switch.
+    public var pebbleBolusEnabled: Bool { didSet { set(pebbleBolusEnabled, .pebbleBolusEnabled) } }
     /// The watch doesn't say when the phone can't hear it (its messages stopped reaching the phone while the
     /// phone's still arrive), and doesn't hold its bolus button for it. Off by default: the notice shows.
     public var muteWatchOneWayNotice: Bool { didSet { set(muteWatchOneWayNotice, .muteWatchOneWayNotice) } }
@@ -230,6 +232,7 @@ public final class AppSettings {
         remotesReadOnly = value(.remotesReadOnly) ?? false
         garminBolusEnabled = value(.garminBolusEnabled) ?? false
         macBolusEnabled = value(.macBolusEnabled) ?? false
+        pebbleBolusEnabled = value(.pebbleBolusEnabled) ?? false
         muteWatchOneWayNotice = value(.muteWatchOneWayNotice) ?? false
         remoteBolusLimitUnits = value(.remoteBolusLimitUnits).flatMap { (v: Double) in v.isFinite && v > 0 ? v : nil }
 
@@ -307,7 +310,8 @@ public final class AppSettings {
         case glucosePlotStyle
         case showStats, detailsOrder, pillsOrder
         case glucoseStaleMinutes, glucoseHideDelayMinutes, pumpStatusStaleMinutes
-        case phoneReadOnly, remotesReadOnly, garminBolusEnabled, macBolusEnabled, muteWatchOneWayNotice
+        case phoneReadOnly, remotesReadOnly, garminBolusEnabled, macBolusEnabled, pebbleBolusEnabled
+        case muteWatchOneWayNotice
         case remoteBolusLimitUnits = "remoteBolusCeiling"
         case watchDefaultBolusMode
         case watchScreenOrder = "garminScreenOrder"

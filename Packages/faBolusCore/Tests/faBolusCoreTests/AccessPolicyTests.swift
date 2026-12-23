@@ -30,7 +30,8 @@ import Testing
             capabilities: Self.everyDose,
             // "Fully permissive" must set this explicitly now that the init default is
             // fail-closed (false); openCtx asserts a Garmin deliver is ALLOWED.
-            garminBolusEnabled: true, liveActivityBolusEnabled: true, macBolusEnabled: true)
+            garminBolusEnabled: true, liveActivityBolusEnabled: true, macBolusEnabled: true,
+            pebbleBolusEnabled: true)
     }
 
     /// The Live Activity is a remote with its own opt-in: off by default, closed by either read-only switch,
@@ -85,6 +86,31 @@ import Testing
             readOnly.remotesReadOnly = true
             #expect(P.evaluate(.deliverBolus, surface: .mac, context: readOnly).reason == .remotesReadOnly)
             #expect(P.evaluate(.cancelBolus, surface: .mac, context: readOnly).allowed)
+        }
+    }
+
+    /// The Pebble too: another remote's opt-in doesn't open it, the Garmin watch's included, and its own opens
+    /// no other.
+    @Test(arguments: FixturePump.allCases) func thePebbleIsARemoteWithItsOwnOptIn(_ pump: FixturePump) {
+        DoseFixtures.$under.withValue(pump) {
+            #expect(S.pebble.isRemote && S.pebble.isPairedDevice)
+            let others = P.AccessContext(
+                phoneReadOnly: false, remotesReadOnly: false, capabilities: Self.everyDose, garminBolusEnabled: true,
+                liveActivityBolusEnabled: true, macBolusEnabled: true)
+            #expect(P.evaluate(.deliverBolus, surface: .pebble, context: others).reason == .remoteBolusDisabled)
+            #expect(P.evaluate(.deliverExtendedBolus, surface: .pebble, context: others).reason == .remoteBolusDisabled)
+            #expect(P.evaluate(.cancelBolus, surface: .pebble, context: others).allowed)
+            #expect(P.evaluate(.dismissNotification, surface: .pebble, context: others).allowed)
+            let pebbleOnly = P.AccessContext(
+                phoneReadOnly: false, remotesReadOnly: false, capabilities: Self.everyDose, pebbleBolusEnabled: true)
+            #expect(P.evaluate(.deliverBolus, surface: .pebble, context: pebbleOnly).allowed)
+            for other in [S.garmin, .liveActivity, .mac] {
+                #expect(P.evaluate(.deliverBolus, surface: other, context: pebbleOnly).reason == .remoteBolusDisabled)
+            }
+            var readOnly = openCtx()
+            readOnly.remotesReadOnly = true
+            #expect(P.evaluate(.deliverBolus, surface: .pebble, context: readOnly).reason == .remotesReadOnly)
+            #expect(P.evaluate(.cancelBolus, surface: .pebble, context: readOnly).allowed)
         }
     }
 

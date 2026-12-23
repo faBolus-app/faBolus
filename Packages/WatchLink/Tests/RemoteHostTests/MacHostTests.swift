@@ -65,5 +65,8 @@ import faBolusCore
         #expect(FileHandledCancelStore.url(in: folder, for: .watch).lastPathComponent == "watch-handled-cancels.json")
         #expect(FileDismissResultStore.url(in: folder, for: .mac).lastPathComponent == "mac-dismiss-results.json")
         #expect(FileHandledCancelStore.url(in: folder, for: .mac).lastPathComponent == "mac-handled-cancels.json")
+        #expect(FileDismissResultStore.url(in: folder, for: .pebble).lastPathComponent == "pebble-dismiss-results.json")
+        #expect(FileHandledCancelStore.url(in: folder, for: .pebble).lastPathComponent == "pebble-handled-cancels.json")
+        #expect(Set(RemotePeer.all.map(\.id)).count == RemotePeer.all.count)
     }
 }

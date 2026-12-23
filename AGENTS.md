@@ -11,7 +11,9 @@ Tandem t:slim X2. Companion map: [`llms.txt`](llms.txt). Branches: [`BRANCHES.md
   alert pipeline), the CGM sources (`GlucoseSources`, `DexcomBLE`, the vendored `ShareClient`),
   `RemoteProtocol` (the phone↔remote protocol, version 2, with its contract files in `contract/`),
   `WatchLink` (the link to a remote, the host that answers it, and the Connect IQ adapter), `PeerLink`
-  (pairing and the encrypted Bluetooth link with the Mac app), `RemoteClient` (the Mac app's side of the
+  (pairing and the encrypted Bluetooth link with the Mac app), `PebbleLink` (the link with a Pebble that runs
+  faBolus's firmware; its C and Swift ends are copied from faBolusPebble by `scripts/sync-pebble-link.sh`, so
+  change them there), `RemoteClient` (the Mac app's side of the
   protocol; it reaches no pump code), `PhoneApp` (the app's model and wiring,
   and `StatusContent`), `HueLights` (Hue lights from glucose and alerts, informational only),
   `GlucoseEffects` (LoopAlgorithm's glucose, insulin and carb effect math, without its dose

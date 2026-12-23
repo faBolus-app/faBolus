@@ -63,6 +63,7 @@ excluded:
   - Packages/RemoteProtocol/.build
   - Packages/WatchLink/.build
   - Packages/PeerLink/.build
+  - Packages/PebbleLink/.build
   - Packages/RemoteClient/.build
   - Packages/HueLights/.build
   - Packages/PhoneApp/.build
