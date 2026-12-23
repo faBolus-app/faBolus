@@ -7,12 +7,14 @@ import SwiftUI
 /// show, which are `WatchComplicationsSettingsView`'s.
 struct WatchClockSettingsView: View {
     @Bindable var settings: AppSettings
-    @State private var editing: ClockPlaceToken?
+    /// A `ClockPlaceToken`'s raw value. From Xcode 27 the app's tests refer to the type of a view's state, and they
+    /// don't link RemoteProtocol.
+    @State private var editing: String?
 
     var body: some View {
         Form {
             Section {
-                WatchClockPreview(clock: settings.watchClock) { editing = $0 }
+                WatchClockPreview(clock: settings.watchClock) { editing = $0.rawValue }
                     .frame(maxWidth: 280).frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
             } footer: {
@@ -83,7 +85,11 @@ struct WatchClockSettingsView: View {
             }
         }
         .navigationTitle("Clock screen")
-        .navigationDestination(item: $editing) { WatchClockPlaceView(settings: settings, place: $0) }
+        .navigationDestination(item: $editing) { editing in
+            if let place = ClockPlaceToken(rawValue: editing) {
+                WatchClockPlaceView(settings: settings, place: place)
+            }
+        }
     }
 }
 
