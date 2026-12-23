@@ -41,15 +41,16 @@ Common problems, by where you hit them. If yours isn't here, see the [FAQ](faq.m
 ## Pairing and connecting
 
 ??? question "The pump doesn't appear"
-    - Put the pump in pairing mode: **Options → Device Settings → Bluetooth Settings**, **Mobile
+    - Mobi: put it on its charging pad, and see [Pair a Mobi](setup/pairing.md#pair-a-mobi).
+    - t:slim X2: put the pump in pairing mode: **Options → Device Settings → Bluetooth Settings**, **Mobile
       Connection** on, then **Pair Device**.
     - Make sure faBolus may use Bluetooth: iPhone **Settings → faBolus → Bluetooth**.
-    - Disconnect or unpair t:connect: the pump connects to one app at a time.
+    - Disconnect or unpair Tandem's own app: the pump connects to one app at a time.
     - Hold the phone next to the pump: faBolus lists only pumps close by.
     - Wait for **Search again** (after 2 minutes), then try once more.
 
 ??? question "Pairing fails"
-    Pair Device shows a new code each time. Enter the code the pump shows now, exactly: the 16-character
+    On a t:slim X2, Pair Device shows a new code each time. Enter the code the pump shows now, exactly: the 16-character
     code is case-sensitive. Keep the pump on its Pair Device screen until faBolus says it's paired: once the
     pump leaves that screen it drops the pairing, as it does a wrong code. Then try again.
 
@@ -62,8 +63,14 @@ Common problems, by where you hit them. If yours isn't here, see the [FAQ](faq.m
 ??? question "Confirm is greyed out or a bolus is refused"
     The line under the dose says why: for example the pump isn't connected, a bolus is running, or an
     earlier bolus's outcome is unknown. For an unknown outcome, check the pump's history and use
-    **I checked the pump** on the dashboard. The pump also refuses a dose over its own maximum or without
+    **I checked the pump** on the dashboard; for a Mobi, review it in faBolus
+    ([Bolus on a Mobi](operate/mobi-settings.md#bolus-on-a-mobi)). The pump also refuses a dose over its own maximum or without
     a cartridge.
+
+??? question "A setting on a Mobi can't be changed"
+    The line under it says why. The usual reasons: the pump isn't connected, a bolus is delivering, faBolus is still
+    waiting for the pump to report the last change, the value hasn't been read recently, or read-only mode is on.
+    Exercise, Sleep and the sleep schedules also need Control-IQ on.
 
 ??? question "The suggested dose says it's waiting for the pump's settings"
     faBolus hasn't read the pump's bolus settings and active insulin yet, or they're too old. Keep the pump

@@ -69,7 +69,7 @@ font can show them.
 
 Bolusing from the watch is **off** until you turn on **Allow bolusing from the watch** in
 **Settings → Watch** on the phone. The phone asks you to confirm each time you turn it on. With
-**Read-only (view only)** on, the watch can't bolus at all.
+**Watch, Mac and Live Activity view only** on, the watch can't bolus at all.
 
 <ol class="cx2-steps">
 <li>Tap the bolus button. The screen opens in <strong>Carbs</strong> or <strong>Units</strong>, as set on the phone, and steps by the phone's increments.</li>
@@ -103,12 +103,21 @@ If the phone isn't reachable, the watch says **Phone not connected. Nothing was 
 doesn't answer after a request went out, it says **No answer from the phone. Check the pump before dosing
 again.**
 
+### With a Mobi
+
+- The watch also offers an **extended bolus**, and shows how it splits for a second look before it goes. During its
+  later part you can send another bolus. **Cancel** then stops that bolus first, and the later part next.
+- A bolus whose outcome is unknown can be reviewed on the watch, beside the pump's last bolus and active insulin read
+  just then, and cleared there.
+- Where the watch would send you to the pump's screen for a t:slim, it sends you to faBolus on the phone for a Mobi.
+
 ## Alerts on the watch
 
 The watch mirrors the pump alerts the phone shows: the phone is the authority, and the watch shows what
 it sends. An alert appears as a card. The watch offers **Clear** only once your pump has accepted a clear
 from the phone (see [Alerts](../operate/alerts.md#clearing-an-alert-from-the-phone)); otherwise the card
-says to clear it on the pump.
+says to clear it on the pump. For a Mobi, clearing an alert sends the pump its acknowledgement, and an alert that
+repeats on the phone can be acknowledged from the watch.
 
 ## The phone has to be nearby
 

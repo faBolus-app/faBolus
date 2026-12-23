@@ -23,7 +23,8 @@ Your pairing, settings and history stay on the phone, so you don't pair again.
 
 !!! tip "Set a reminder"
     While the app won't open, nothing of faBolus runs: no notifications, no backup urgent low, nothing on
-    the watch or in the widgets. Your pump's own alarms carry on. On a free account, a weekly calendar
+    the watch or in the widgets. Your pump's own alarms carry on, but a Mobi has no screen to show them, and
+    its alarms no longer repeat on the phone. On a free account, a weekly calendar
     reminder saves you from finding the app expired when you need it.
 
 ## Get the newest version

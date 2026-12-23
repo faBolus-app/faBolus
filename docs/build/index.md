@@ -55,7 +55,8 @@ time so the app doesn't expire (see [Keeping it running and updating](updating.m
 
 </div>
 
-Then [pair your pump](../setup/pairing.md), and optionally set up a [backup CGM](../setup/cgm.md).
+Then [pair your pump](../setup/pairing.md), and optionally set up a [backup CGM](../setup/cgm.md) or the
+[Mac menu bar app](../remotes/mac.md), which builds from the same project.
 
 ## Free or paid Apple account
 

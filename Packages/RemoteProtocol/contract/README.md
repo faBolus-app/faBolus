@@ -1,8 +1,7 @@
 # Phone↔remote protocol, version 2
 
-The contract between the faBolus phone app and a remote (the Garmin watch app now; an Apple Watch or Mac
-remote later). It doesn't depend on Connect IQ: a message is a JSON-shaped object that any transport can
-carry, and authentication belongs to the transport.
+The contract between the faBolus phone app and a remote (the Garmin watch app and the Mac app). It doesn't
+depend on Connect IQ: a message is a JSON-shaped object that any transport can carry, and authentication belongs to the transport.
 
 The files here are the contract:
 

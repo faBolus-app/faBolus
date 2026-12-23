@@ -152,7 +152,7 @@ libraries the app uses. The first time this takes a few minutes. Wait until it f
 <li>Do the same for the <strong>faBolusWidgets</strong> target.</li>
 </ol>
 
-There's a third target, **faBolusAppTests**. It isn't installed on the phone and needs no team.
+The other targets are the tests and the [Mac app](../remotes/mac.md). They aren't installed on the phone.
 
 Signing errors such as "no devices from which to generate a provisioning profile" go away once your iPhone
 is chosen and connected. If Xcode offers to register the device, accept: it adds your iPhone to your team.
@@ -193,6 +193,7 @@ Then press **▶** in Xcode again, or tap the app's icon.
 - [Pair your pump →](../setup/pairing.md)
 - Optional: [set up a backup CGM](../setup/cgm.md)
 - Optional: [add the Garmin watch](garmin-build.md)
+- Optional: [add the Mac app](../remotes/mac.md)
 
 </div>
 

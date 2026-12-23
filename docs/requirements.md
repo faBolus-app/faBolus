@@ -13,7 +13,8 @@ it comes up.
 
     On a t:slim X2 either pairing kind works: the 6-digit code of newer firmware or the 16-character code
     of older firmware. A Mobi pairs with the 6-digit code inside its cartridge area, at firmware API 3.8 up
-    to below 4.0. The Mobi's support hasn't been tested on a real Mobi yet.
+    to below 4.0, and you'll need its charging pad to pair. The Mobi's support hasn't been tested on a real
+    Mobi yet.
 
 - :material-cellphone:{ .lg .middle } **An iPhone**
 
@@ -27,6 +28,13 @@ it comes up.
 
     One that runs **Xcode 27.2** or **26.6**, Apple's free app-building tool. The App Store's Xcode page
     shows the macOS version it needs.
+
+- :material-monitor:{ .lg .middle } **Optional: a Mac to use as a remote**
+
+    ---
+
+    The Mac you build on can also run faBolus in its menu bar, on **macOS 15 or later**. See
+    [Mac](remotes/mac.md).
 
 - :material-watch:{ .lg .middle } **Optional: a Garmin Venu 3S**
 

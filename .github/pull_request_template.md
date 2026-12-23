@@ -1,6 +1,6 @@
 <!--
 faBolus is experimental software controlling an insulin pump.
-Fill in what applies; delete what doesn't. See CONTRIBUTING.md and BRANCHES.md.
+Fill in what applies; delete what doesn't. See CONTRIBUTING.md.
 -->
 
 ## What & why

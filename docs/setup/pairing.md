@@ -4,10 +4,11 @@ faBolus pairs with your pump once, using its pairing code. After that it reconne
 shows its code; a Mobi has its code inside the cartridge area ([Pair a Mobi](#pair-a-mobi)).
 
 !!! warning "One controller at a time"
-    The pump pairs with one app at a time. Unpair the official t:connect app before you pair faBolus.
-    Each switch between the two needs a new code from the pump.
+    The pump pairs with one app at a time. Unpair Tandem's own app (t:connect for a t:slim, the Mobi app for a
+    Mobi) before you pair faBolus. On a t:slim each switch needs a new code from the pump; a Mobi needs its
+    charging pad.
 
-## Pair
+## Pair a t:slim X2
 
 <ol class="cx2-steps">
 <li>Keep the pump next to the phone.</li>
@@ -49,22 +50,23 @@ API 3.8 up to below 4.0, as Tandem's Mobi app does, and says so if yours is outs
 - The pairing stays on the phone. faBolus reconnects by itself when the pump comes back in range, also in
   the background, and after you install a new build.
 - **Settings → Pump** shows the pump's model, name, status and API version, and why the link last
-  dropped.
+  dropped. On a Mobi it also has the pump's own settings: see [Managing a Mobi](../operate/mobi-settings.md).
 - **Pair a different pump or new code** pairs again. If you cancel, the pump you had reconnects.
 - **Forget this pump** disconnects and removes the pairing and the logbook. To use the pump again you
-  pair with a new code.
+  pair with a new code. On a Mobi it's **Unpair this pump**: faBolus first tells the pump to forget the phone, and warns
+  that pairing the Mobi again needs its charging pad.
 
 ## Pump history
 
-faBolus checks the pump's history every minute and after each bolus, basal change, BG entry and CGM
-reading, and keeps it on the phone, in the [logbook](../operate/logbook.md). **Settings → Pump → Sync
+While connected, faBolus checks the pump for new history every minute, and after each bolus, basal change, BG entry and
+CGM reading. It keeps the history on the phone, in the [logbook](../operate/logbook.md). **Settings → Pump → Sync
 history now** reads it at once.
 
 ## faBolus and t:connect
 
-faBolus doesn't do everything the official app does; for example, it doesn't upload your pump's data to
-Tandem's t:connect web app. To use t:connect for a while, pair it, then pair faBolus again with a new
-code.
+faBolus doesn't do everything Tandem's apps do; for example, it doesn't upload your pump's data to Tandem's
+t:connect web app. To use Tandem's app for a while, pair it, then pair faBolus again (a t:slim shows a new code; a
+Mobi goes back on its charging pad).
 
 !!! tip "Nothing connects?"
     Check that the pump is in pairing mode, that faBolus may use Bluetooth (iPhone **Settings → faBolus**),

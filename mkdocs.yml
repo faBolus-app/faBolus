@@ -1,5 +1,5 @@
 site_name: faBolus
-site_description: faBolus — an iPhone app, with a Garmin Venu 3S watch app, for the Tandem t:slim X2 insulin pump. Built by Zev and Tia in tandem.
+site_description: faBolus — an iPhone app, with Garmin Venu 3S and Mac remotes, for the Tandem t:slim X2 and Tandem Mobi insulin pumps. Built by Zev and Tia in tandem.
 site_url: https://fabolus.org/
 repo_url: https://github.com/faBolus-app/faBolus
 repo_name: faBolus-app/faBolus
@@ -112,6 +112,8 @@ nav:
   - Using the app:
       - Dashboard: operate/status.md
       - Bolus and cancel: operate/bolus.md
+      - Actions (Mobi): operate/actions.md
+      - Managing a Mobi: operate/mobi-settings.md
       - Alerts and notifications: operate/alerts.md
       - Logbook: operate/logbook.md
       - Widgets and Live Activity: remotes/iphone-widgets.md

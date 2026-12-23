@@ -35,7 +35,7 @@ on **Hue night lights**.
 ## Glucose colors
 
 Below 54 mg/dL deep red, 54–69 red, 70–180 green (or white, if you choose), 181–250 yellow, above 250
-orange: the app's own bands and colors. A reading older than the stale window under Settings → Freshness,
+orange: the app's own bands and colors. A reading older than the stale window under Settings → Display,
 counted from when it was measured, never shows its color. The lights show dim white or turn off instead,
 as you choose.
 
@@ -55,7 +55,7 @@ be changed or turned off.
 | Every other alert | Off | Reminders, every other pump or CGM alert, no CGM data, a pump link that keeps dropping |
 
 The lights don't follow your notification settings. They read the pump's alerts and the app's own checks
-directly, so a notification you turned off under Settings → Notifications still lights its color here, and
+directly, so a notification you turned off under Settings → Alerts & sounds → Notifications still lights its color here, and
 the 15 minutes before "pump out of reach" lights is fixed, whatever the disconnect delay you chose.
 
 ## When faBolus lets go

@@ -49,17 +49,22 @@ Every bolus, from the phone's bolus screen or a remote, goes through one path:
    remote size limit, the calculator inputs' freshness, glucose freshness and, for a remote, the
    request's age and the recompute against the remote's estimate. It's pure: the caller reads the pump
    first and passes the result in.
-2. **The bolus ledger** (`DurableBolusLedger`) records the request before anything is sent. It owns one
-   bolus at a time, at most one delivery per request ID, and the unknown-outcome block, which survives a
-   restart until pump history settles it or the user confirms on the pump.
+2. **The bolus ledger** (`DurableBolusLedger`) records the request before anything is sent. It owns at most one
+   delivery per request ID and the unknown-outcome block, which survives a restart until pump history settles it
+   or the user confirms on the pump (on a Mobi, which has no screen, until the pump's records settle it or the
+   user clears it beside a fresh read). A bolus runs alone, except that a Mobi takes a bolus all now during an
+   extended bolus's later part, as Tandem's Mobi app does.
 3. **`PumpSession`** sends the bolus permission, the carb and BG entries and the initiate, follows the
    delivery, and settles an unknown outcome from history.
 4. **TandemKit** grants write risk per call (`PumpConnection.send(_:allowing:)`), refuses any signed write
    outside its short allowed list, and signs the message. Every message's bytes are tested against the
    pumpX2 oracle.
 
-The pump's own limits govern; the app adds none of its own beyond the optional remote size limit. Cancel
-is never gated. Like every send, it waits out the 5 s after the pump reports its communications suspended
+The pump's own limits govern. The app adds none of its own beyond two the user chooses (the optional remote
+size limit, and Tia mode, which takes carbs only in odd grams) and, on a Mobi only, the limits Tandem's Mobi app
+applies: its 25 U bolus maximum, its extended-bolus limits (`ExtendedBolus`), and for a temp rate its refusal of
+100 % and its 0.1 U/hr floor (`TempBasal`), and its sleep-schedule checks (`SleepSchedules`). Cancel is never
+gated. Like every send, it waits out the 5 s after the pump reports its communications suspended
 (qualifying-event bit 19, as controlX2 does; `docs/UNVERIFIED-GUESSES.md` #22).
 
 ## The pump session
@@ -119,16 +124,26 @@ a `PhoneStatusReader` (`PhoneApp`). On every change and every minute the app han
 back into the app. A new reader is its own package against faBolusCore, listed in
 `AppModel.statusReaders`.
 
-## Room for later
+## One app, two pumps
 
-Some types carry cases for features not built: Mobi (`PumpModel.mobi`, with capabilities per model), an
-extended bolus (`DoseRequest`'s shape), alarm escalation and Critical Alerts (`AlertEscalation`, the
-interruption level). The protocol is transport-independent, so an Apple Watch or Mac remote is a new
-transport and a new `RemoteHost` client, not a new format.
+A t:slim X2 has its own screen; a Mobi has none, so the phone is its display. Nothing asks which model it is
+talking to: `PumpCapabilities` (faBolusCore), derived from the model, its API version and its feature bits, says
+what the app does with the pump, and the screens and gates follow it. For a Mobi that means the Actions tab and the
+pump-management writes (`PumpManagementAction`: the clock, the CGM session, the cartridge, stop and resume, temp
+rates, Control-IQ's activities and settings, sleep schedules, profiles, alerts and sounds, delivery limits, quick
+bolus), alerts acknowledged on the pump, alarms that repeat on the phone until acknowledged
+(`AlertEscalation`), extended boluses, and settling an unknown outcome from the pump's own records. Every
+consequential write is a `GatedPumpWrite` case with the gate it goes through, so `AccessPolicy` decides each
+surface and action: the read-only switch stops the management writes, while cancelling, stopping insulin and
+unpairing are never blocked by it. A t:slim gets none of these: its settings are changed on the pump.
+
+Critical Alerts are wired through `AlertEscalation` but no build has Apple's entitlement yet. The protocol is
+transport-independent, so another remote is a new transport and a new `RemoteHost` client, not a new format: the
+Mac app is one.
 
 ## The three repositories
 
-- **faBolus**: the app, the widgets, the packages above and the contract.
+- **faBolus**: the app, the widgets, the Mac app, the packages above and the contract.
 - **[TandemKit](https://github.com/faBolus-app/TandemKit)**: the pump protocol (messages, pairing, signing,
   the link), MIT, usable by other apps.
 - **[faBolusGarmin](https://github.com/faBolus-app/faBolusGarmin)**: the Garmin watch app, a remote built

@@ -13,14 +13,25 @@ and what it leaves to the pump.
 - **The pump's own limits govern.** Its minimum bolus and the maximum bolus set on the pump apply to
   every dose. When faBolus knows your pump's maximum it checks against it first, so the error is clear;
   either way, the pump refuses a dose over its limit. faBolus adds no limit of its own, apart from two
-  you can turn on: a limit on bolus size from the watch, and Tia mode, which takes carbs only in odd
-  numbers of grams.
-- **The pump alarms on its own.** Its alarms and alerts appear on its own screen whether or not a phone
-  is paired. faBolus shows them too, as a convenience. When faBolus can't run, for example once a
+  you can turn on: a limit on bolus size from the remotes (the watch, a Mac, the Live Activity), and Tia mode,
+  which takes carbs only in odd numbers of grams. On a Mobi, faBolus also keeps the limits Tandem's Mobi app
+  keeps: a 25 U bolus at most, its extended-bolus limits, and for a temp rate no 100 % and, apart
+  from 0 %, no rate under 0.1 U/hr.
+- **The pump alarms on its own.** A t:slim's alarms and alerts appear on its own screen whether or not a phone
+  is paired, and a Mobi beeps or vibrates. faBolus shows them too. When faBolus can't run, for example once a
   self-built app's signing has run out, its notifications, the watch and the widgets stop; the pump's
   alarms don't.
+- **A Mobi relies on the phone more.** It has no screen, so faBolus is where you see its alerts and change its
+  settings, and the phone repeats its alarms until you acknowledge them. Keep faBolus able to alert you: see
+  [Alerts and notifications](operate/alerts.md#alerts-that-repeat-until-acknowledged). The Mobi support was built
+  against a simulated pump and hasn't been tested on a real Mobi yet.
 - **Only signed commands deliver.** A bolus is a signed Bluetooth message the pump checks before it
   acts. faBolus never changes the pump's software.
+- **A Mobi's settings change only when you change them.** On a Mobi, faBolus changes the pump's settings (a temp
+  rate, a profile, a limit, an alert) only when you save a change, or when a Focus or a Shortcut you set up asks;
+  each change waits for the pump to report the last one, none is sent while a bolus runs, and read-only mode stops
+  them. The one it makes on its own is keeping the pump's clock on the phone's time. A t:slim's settings are never
+  changed.
 
 ## Before a bolus is sent
 
@@ -41,12 +52,14 @@ If the link drops after a bolus starts, faBolus may not know how much was delive
 - it tells you at once, and never calls the bolus failed unless the pump's history shows it never
   happened;
 - it blocks every new bolus, including after the app restarts, until the pump's history settles it or
-  you check the pump and confirm in the app.
+  you check the pump and confirm in the app. A Mobi has no screen to check: faBolus settles it from the
+  pump's own records, or you clear it after comparing it with a fresh read of the pump's last bolus and
+  active insulin.
 
 ## From the watch
 
 - **Off by default.** Bolusing from the watch stays off until you turn it on in the app, and the app
-  asks you to confirm each time you do. A switch makes the watch view-only.
+  asks you to confirm each time you do. One switch makes every remote view-only.
 - **A deliberate confirm.** Every watch bolus needs a 1 → 2 → 3 tap in order on the watch. A wrong tap
   starts over.
 - **The phone checks every request.** A request must be less than 2 minutes old, and each one delivers at
@@ -67,14 +80,16 @@ If the link drops after a bolus starts, faBolus may not know how much was delive
 
 ## Always available
 
-- **Cancel** is never refused: from the dashboard while a bolus delivers, from the watch or
-  from a Mac. It goes ahead of everything waiting to be sent, after the one request already on its way to the pump.
+- **Cancel** is never refused: from the dashboard while a bolus delivers, from the watch, the Live
+  Activity or a Mac. It goes ahead of everything waiting to be sent, after the one request already on its way to
+  the pump.
+- **Stop insulin**, on a Mobi's Actions tab, isn't blocked by read-only mode or by another change under way.
 - **Read-only mode** hides the Bolus tab on the phone. Cancelling and clearing alerts still work.
 
 ## One controller at a time
 
-The pump pairs with one app at a time. While faBolus is paired, the official t:connect app isn't, and
-switching back means pairing again with a new code. See [Pair your pump](setup/pairing.md).
+The pump pairs with one app at a time. While faBolus is paired, Tandem's own app isn't, and switching back
+means pairing again: a new code on a t:slim, the charging pad on a Mobi. See [Pair your pump](setup/pairing.md).
 
 !!! note "Independent project"
     faBolus is not affiliated with Tandem Diabetes Care or Dexcom. See the [FAQ](faq.md).

@@ -1,6 +1,6 @@
 # Delete data and reset
 
-Both are in **Settings → Privacy & data**.
+Both are in **Settings → Safety & privacy**.
 
 ## Delete history on this phone
 
@@ -10,7 +10,8 @@ are kept. The pump's own history is untouched, and faBolus reads it again on the
 ## Full reset
 
 Deletes the history, forgets the pump and removes the Dexcom Share account. Your settings are kept. To
-use the pump again, you pair with a new code.
+use the pump again, you pair with a new code. On a Mobi, faBolus first warns that pairing it again needs its charging
+pad (see [Pair a Mobi](../setup/pairing.md#pair-a-mobi)).
 
 ## When they're refused
 
