@@ -99,7 +99,38 @@ final class MacModel {
         ticker = timer
     }
 
+    /// What the panel has on it.
+    enum Shown {
+        case review(OutcomeReview), bolus, tab(Tab)
+    }
+
+    var shown: Shown {
+        guard tab == .now else { return .tab(tab) }
+        if let review = client.review { return .review(review) }
+        return client.draft != nil || client.armed != nil ? .bolus : .tab(.now)
+    }
+
+    func title(_ tab: Tab) -> String {
+        let alerts = client.alerts.items.count
+        return tab == .alerts && alerts > 0 ? "Alerts (\(alerts))" : tab.rawValue
+    }
+
+    /// What the link's words say, as a dot: faBolus answered just now and has the pump.
+    var isLinked: Bool {
+        isPaired && client.contact.isLive(now: client.now) && client.status?.payload.pumpLink == .connected
+    }
+
+    /// The request whose ending was in front of the user, on the Now tab.
+    private var seenRequest: String?
+
+    /// Where a click on the menu bar item leads: to what it marks, and otherwise back to the last tab. The slim panel
+    /// always opens at its smallest.
+    func turnToWhatMatters() {
+        if settings.isSlim || menuBar.bolus != nil || !client.alerts.items.isEmpty { tab = .now }
+    }
+
     func panelChanged(open: Bool) {
+        if tab == .now, let sent = client.sent, !sent.isGoing { seenRequest = sent.id }
         client.panel(open: open)
         tick()
     }
@@ -107,9 +138,8 @@ final class MacModel {
     var menuBar: MenuBarContent {
         MenuBarContent(
             settings.menuBar, snapshot: client.facts.snapshot(readings: client.readings),
-            alerts: client.alerts.items.count, phoneConnected: client.contact.connected,
-            // From an earlier connection it may have ended long ago.
-            delivering: client.contact.connected && client.status?.payload.activeBolus != nil, now: client.now.date)
+            alerts: client.alerts.items.map(\.severity), phoneConnected: client.contact.connected,
+            bolus: BolusWords.menuBar(client, seen: seenRequest), now: client.now.date)
     }
 
     var linkText: String {

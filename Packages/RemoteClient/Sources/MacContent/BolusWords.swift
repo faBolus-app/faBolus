@@ -28,13 +28,12 @@ public enum BolusWords {
         }
         guard let active else { return nil }
         let live = client.contact.isLive(now: client.now)
-        let what =
-            active.extended == nil
-            ? "Delivering\(units(active.requestedMilliunits))" : "Extended\(units(active.requestedMilliunits))"
+        let what = active.extended == nil ? "Delivering" : "Extended"
         let left = active.extended.flatMap { remaining(active.startedAt, $0.durationSeconds, client.facts) }
         // What the phone last said, some time ago: it may have ended, or may still be going.
         return Line(
-            text: (live ? what : "Was " + what.lowercased()) + (left.map { " · \($0)" } ?? ""),
+            text: (live ? what : "Was \(what.lowercased())") + units(active.requestedMilliunits)
+                + (left.map { " · \($0)" } ?? ""),
             tone: live ? .going : .warning)
     }
 
@@ -83,6 +82,51 @@ public enum BolusWords {
                 ? "Not stopped yet. The iPhone is still asking the pump." : "Not stopped yet. Use the pump."
         case .sent: return "Cancelling"
         case nil: return nil
+        }
+    }
+
+    /// The bolus the menu bar marks, by the same rules as `line`: the phone's word on any bolus the pump is giving,
+    /// whoever started it, before how this Mac's last one ended. `nil` with nothing to mark.
+    /// - Parameter seen: the request whose ending the user has had in front of them, which then isn't marked. One that
+    ///   may have been delivered stays marked while the phone holds the next bolus, or says nothing.
+    @MainActor public static func menuBar(_ client: RemoteClient, seen: String?) -> MenuBarContent.Bolus? {
+        let live = client.contact.isLive(now: client.now)
+        switch client.cancel {
+        case .notSent: return cancelNote(client).map { .check($0) }
+        case .sent where !live || client.cancelIsSlow: return cancelNote(client).map { .check($0) }
+        case .sent, nil: break
+        }
+        let connected = client.contact.connected
+        if let sent = client.sent, sent.isGoing {
+            return connected ? .going(milliunits: sent.requestedMilliunits, isCurrent: live) : nil
+        }
+        if let active = client.status?.payload.activeBolus {
+            // From an earlier connection it may have ended long ago. An extended one goes on for hours, through the
+            // minutes the phone has nothing to say, until its time is up.
+            let lasts = active.extended.flatMap {
+                remaining(active.startedAt, $0.durationSeconds, client.facts)
+            }
+            return connected
+                ? .going(milliunits: active.requestedMilliunits, isCurrent: live || lasts != nil) : nil
+        }
+        // This side stops asking about a request long before a user may settle it on the phone or the pump. A phone that
+        // would take the next bolus no longer holds it for this one.
+        let isClear = live && client.status != nil && client.status?.payload.bolusBlock == nil
+        if let sent = client.sent, sent.needsUser, sent.id != seen || (sent.isUnresolved && !isClear),
+            let line = line(sent, client.facts, noPumpScreen: noPumpScreen(client))
+        {
+            return .check(line.text)
+        }
+        // One started anywhere else, as the phone tells it.
+        guard client.status?.payload.bolusBlock == .outcomeUnknown else { return nil }
+        return .check(StartBlock.phone(.outcomeUnknown).text(noPumpScreen: noPumpScreen(client)))
+    }
+
+    /// The alert to put in front of the user: the first of the most serious.
+    public static func topAlert(_ alerts: [AlertItem]) -> AlertItem? {
+        alerts.reduce(nil) { best, next in
+            guard let best else { return next }
+            return next.severity.rank > best.severity.rank ? next : best
         }
     }
 

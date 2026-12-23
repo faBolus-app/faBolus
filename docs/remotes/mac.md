@@ -32,17 +32,40 @@ reservoir, battery, basal, last bolus and open alerts. macOS hides an item that 
 fewer if yours disappears.
 
 A reading that is no longer current is grey, with its age and without its arrow: `142 · 9 min`. Any other
-value past its time shows as `--`. A crossed-out phone means the iPhone isn't connected; the values keep
-aging by themselves.
+value past its time shows as `--`. The values keep aging by themselves while the iPhone is away.
+
+In front of the values, one mark says what matters most:
+
+| Mark | Means |
+| --- | --- |
+| Filled drop and a dose | A bolus is going in, wherever it was started: the pump, the iPhone, the watch or a Mac. It appears once the iPhone has heard of it from the pump |
+| Gray outlined drop and a dose | The iPhone has said nothing for a minute, so the bolus may have ended |
+| Orange triangle and **Bolus?** | Look at the last bolus: it didn't go, didn't stop when asked, or how it ended isn't known |
+| Crossed-out phone | The iPhone isn't connected |
+
+Open alerts show as a count, `⚠︎ 2`, red for the most serious and orange for a warning, or `ⓘ 1` when it only
+informs. Take it out, or move it, in **Settings → Menu bar**. Point at the item to read it in words.
+
+With an alert or a bolus there, a click opens the panel on **Now**, where you can answer or cancel it.
 
 ## The panel
 
 | Tab | Shows |
 | --- | --- |
-| **Now** | Glucose with its trend, age and last 3 hours, active insulin, reservoir and pump battery, the connection, the **Bolus** button, and a bolus under way with **Cancel** |
+| **Now** | The most serious alert with its buttons, glucose with its trend, age and last 3 hours, active insulin, reservoir and pump battery, the connection, the **Bolus** button, and a bolus under way with **Cancel** |
 | **Alerts** | The alerts the phone shows, with **Clear on pump**, **Dismiss**, **Acknowledge** or **Bolus** as the phone offers |
 | **Chart** | The last 3, 6, 12 or 24 hours. The phone sends about the last 12 |
 | **Details** | Rows you choose in **Settings → Panel** |
+
+### Slim panel
+
+For a panel less than half the height, choose **Slim** in **Settings → Panel**, or **Slim panel** in the gear menu.
+It does everything the other does:
+
+- It shows glucose over its chart, reservoir, active insulin, pump battery and the last bolus, and **Bolus** or
+  **Cancel**. The button with the hours changes how far back the chart goes.
+- An alert goes underneath, with its buttons.
+- Alerts, Chart and Details are in the gear menu. They, and the steps of a bolus, are taller while you use them.
 
 ## Bolus
 

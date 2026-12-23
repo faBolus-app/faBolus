@@ -1,4 +1,5 @@
 import Foundation
+import RemoteProtocol
 import StatusContent
 import faBolusCore
 
@@ -7,7 +8,7 @@ public enum MenuBarValue: String, CaseIterable, Sendable, Codable, Identifiable 
     case glucose, trend, change, age, iob, reservoir, battery, basal, lastBolus, alerts
 
     public var id: String { rawValue }
-    public static let defaults: [MenuBarValue] = [.glucose, .trend]
+    public static let defaults: [MenuBarValue] = [.glucose, .trend, .alerts]
 
     public var label: String {
         switch self {
@@ -43,8 +44,23 @@ public struct MenuBarContent: Sendable, Equatable {
         /// Colored by the glucose's range. Only a current reading.
         case range(GlucoseRange)
         case old
-        case alert
+        case alert(SeverityToken)
+        /// A bolus going in.
+        case bolus
+        /// Something about a bolus the user has to look at.
+        case attention
     }
+
+    /// A bolus the item marks, wherever it was started.
+    public enum Bolus: Sendable, Equatable {
+        /// Going in. `isCurrent` is false once the phone has gone quiet: it may have ended since.
+        case going(milliunits: Int?, isCurrent: Bool)
+        /// How it ended isn't known, it didn't go, or it didn't stop when asked: what the panel says about it.
+        case check(String)
+    }
+
+    /// The one mark in front of the values, the most pressing there is.
+    public enum Mark: Sendable, Equatable { case checkBolus, phoneMissing, bolus, oldBolus }
 
     public struct Piece: Sendable, Equatable {
         public var text: String
@@ -56,34 +72,67 @@ public struct MenuBarContent: Sendable, Equatable {
     public var pieces: [Piece]
     /// The iPhone isn't there: a mark beside the values, which go on ageing by themselves.
     public var phoneMissing: Bool
-    /// A bolus is going in.
-    public var delivering: Bool
+    public var bolus: Bolus?
 
     public static let unknown = "--"
 
     public var text: String { pieces.map(\.text).joined(separator: " ") }
 
+    public var mark: Mark? {
+        switch bolus {
+        case .check: return .checkBolus
+        case _ where phoneMissing: return .phoneMissing
+        case .going(_, let isCurrent): return isCurrent ? .bolus : .oldBolus
+        case nil: return nil
+        }
+    }
+
+    /// What goes with the mark: the dose going in, or a word that says the mark is about a bolus.
+    public var lead: Piece? {
+        switch (mark, bolus) {
+        case (.checkBolus, .check(let why)): return Piece(text: "Bolus?", tone: .attention, spoken: why)
+        case (.bolus, .going(let dose?, _)):
+            return Piece(text: Self.units(dose), tone: .bolus, spoken: "Bolus of \(Self.units(dose)) going in")
+        case (.oldBolus, .going(let dose?, _)):
+            return Piece(text: Self.units(dose), tone: .old, spoken: "Bolus of \(Self.units(dose)) may have ended")
+        default: return nil
+        }
+    }
+
+    private static func units(_ milliunits: Int) -> String { formatUnits(Double(milliunits) / 1000) }
+
     public var spoken: String {
-        ([delivering ? "Bolus delivering" : nil, phoneMissing ? "iPhone not connected" : nil] + pieces.map(\.spoken))
+        ([lead?.spoken, phoneMissing ? "iPhone not connected" : nil] + pieces.map(\.spoken))
             .compactMap { $0 }.joined(separator: ", ")
     }
 
-    /// `ageBeside`: the age is written beside this already, so an old glucose doesn't carry it too.
+    /// `alerts`: how serious each open alert is. `ageBeside`: the age is written beside this already, so an old glucose
+    /// doesn't carry it too.
     public init(
-        _ values: [MenuBarValue], snapshot: StatusSnapshot?, alerts: Int, phoneConnected: Bool, delivering: Bool,
-        now: Date, ageBeside: Bool = false
+        _ values: [MenuBarValue], snapshot: StatusSnapshot?, alerts: [SeverityToken] = [], phoneConnected: Bool = true,
+        bolus: Bolus? = nil, now: Date, ageBeside: Bool = false
     ) {
         phoneMissing = !phoneConnected
-        self.delivering = delivering
-        pieces = values.compactMap {
-            Self.piece($0, snapshot, alerts: alerts, ageShown: ageBeside || values.contains(.age), now)
+        self.bolus = bolus
+        pieces = values.compactMap { value in
+            value == .alerts
+                ? Self.alertPiece(alerts, areCurrent: phoneConnected)
+                : Self.piece(value, snapshot, ageShown: ageBeside || values.contains(.age), now)
         }
         // Alerts alone with none open, or an arrow alone with none reported, would leave nothing to click.
         if pieces.isEmpty { pieces = [Piece(text: "faBolus", tone: .plain, spoken: "faBolus")] }
     }
 
+    /// How many there are, in the color of the most serious; grey once the iPhone that listed them has gone.
+    private static func alertPiece(_ alerts: [SeverityToken], areCurrent: Bool) -> Piece? {
+        guard let worst = alerts.max(by: { $0.rank < $1.rank }) else { return nil }
+        return Piece(
+            text: "\(worst == .info ? "ⓘ" : "⚠︎") \(alerts.count)", tone: areCurrent ? .alert(worst) : .old,
+            spoken: alerts.count == 1 ? "1 alert" : "\(alerts.count) alerts")
+    }
+
     private static func piece(
-        _ value: MenuBarValue, _ snapshot: StatusSnapshot?, alerts: Int, ageShown: Bool, _ now: Date
+        _ value: MenuBarValue, _ snapshot: StatusSnapshot?, ageShown: Bool, _ now: Date
     ) -> Piece? {
         let glucose = snapshot?.glucosePresentation(asOf: now) ?? .none
         func pump(_ name: String, _ text: String?) -> Piece {
@@ -136,9 +185,7 @@ public struct MenuBarContent: Sendable, Equatable {
             return Piece(
                 text: text, tone: .plain,
                 spoken: "Last bolus \(formatUnits(last.value)), \(age(last.agedFrom, now)) ago")
-        case .alerts:
-            guard alerts > 0 else { return nil }
-            return Piece(text: "⚠︎ \(alerts)", tone: .alert, spoken: alerts == 1 ? "1 alert" : "\(alerts) alerts")
+        case .alerts: return nil
         }
     }
 
@@ -161,6 +208,16 @@ public struct MenuBarContent: Sendable, Equatable {
         case .active(let rate), .tempRate(let rate, _): return String(format: "%.2f U/hr", rate)
         case .suspended: return "Suspended"
         case .basalIQSuspended: return "Basal-IQ off"
+        }
+    }
+}
+
+extension SeverityToken {
+    var rank: Int {
+        switch self {
+        case .info: return 0
+        case .warning: return 1
+        case .critical: return 2
         }
     }
 }

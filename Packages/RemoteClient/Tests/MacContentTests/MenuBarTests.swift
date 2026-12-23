@@ -36,12 +36,12 @@ private func facts(minutes: Int, hide: Int? = nil, _ payload: StatusPayload = pa
 }
 
 private func bar(
-    _ values: [MenuBarValue], minutes: Int, hide: Int? = nil, alerts: Int = 0, phone: Bool = true,
-    readings: [HistoryPayload.Point] = [], _ payload: StatusPayload = payload
+    _ values: [MenuBarValue], minutes: Int, hide: Int? = nil, alerts: [SeverityToken] = [], phone: Bool = true,
+    bolus: MenuBarContent.Bolus? = nil, readings: [HistoryPayload.Point] = [], _ payload: StatusPayload = payload
 ) -> MenuBarContent {
     let f = facts(minutes: minutes, hide: hide, payload)
     return MenuBarContent(
-        values, snapshot: f.snapshot(readings: readings), alerts: alerts, phoneConnected: phone, delivering: false,
+        values, snapshot: f.snapshot(readings: readings), alerts: alerts, phoneConnected: phone, bolus: bolus,
         now: f.now.date)
 }
 
@@ -97,14 +97,50 @@ private func bar(
 
     @Test func thereIsAlwaysSomethingToClick() {
         let nothing = MenuBarContent(
-            [.alerts], snapshot: nil, alerts: 0, phoneConnected: false, delivering: false, now: Date())
+            [.alerts], snapshot: nil, phoneConnected: false, now: Date())
         #expect(nothing.text == "faBolus")
-        #expect(
-            MenuBarContent([.glucose], snapshot: nil, alerts: 0, phoneConnected: false, delivering: false, now: Date())
-                .text == "--")
-        #expect(bar([.glucose, .alerts], minutes: 1, alerts: 2).pieces.last?.tone == .alert)
-        #expect(MenuBarValue.restore(nil) == [.glucose, .trend] && MenuBarValue.restore([]) == [.glucose, .trend])
+        #expect(MenuBarContent([.glucose], snapshot: nil, phoneConnected: false, now: Date()).text == "--")
+        #expect(MenuBarValue.restore(nil) == [.glucose, .trend, .alerts])
+        #expect(MenuBarValue.restore([]) == MenuBarValue.defaults)
         #expect(MenuBarValue.restore(["iob", "nonsense", "iob", "glucose"]) == [.iob, .glucose])
+    }
+}
+
+@Suite struct MenuBarMarkTests {
+    @Test func alertsTakeTheColorOfTheMostSerious() {
+        #expect(bar(MenuBarValue.defaults, minutes: 1).text == "142 ↗", "nothing extra with none open")
+        let some = bar(MenuBarValue.defaults, minutes: 1, alerts: [.info, .critical, .warning])
+        #expect(some.text == "142 ↗ ⚠︎ 3" && some.pieces.last?.tone == .alert(.critical))
+        #expect(bar([.alerts], minutes: 1, alerts: [.info, .warning]).pieces.last?.tone == .alert(.warning))
+        #expect(bar([.alerts], minutes: 1, alerts: [.info]).text == "ⓘ 1")
+        #expect(bar([.alerts], minutes: 1, alerts: [.critical], phone: false).pieces.last?.tone == .old)
+    }
+
+    @Test func aBolusIsMarkedWithItsDose() {
+        let going = bar([.glucose], minutes: 1, bolus: .going(milliunits: 3500, isCurrent: true))
+        #expect(going.mark == .bolus && going.lead?.text == "3.50 U" && going.lead?.tone == .bolus)
+        #expect(going.spoken == "Bolus of 3.50 U going in, Glucose 142")
+        #expect(going.text == "142", "the values stay as chosen")
+        let quiet = bar([.glucose], minutes: 1, bolus: .going(milliunits: 3500, isCurrent: false))
+        #expect(quiet.mark == .oldBolus && quiet.lead?.tone == .old)
+        #expect(bar([.glucose], minutes: 1).mark == nil && bar([.glucose], minutes: 1).lead == nil)
+    }
+
+    /// A bolus to check outranks the missing iPhone; one that was going doesn't, as nobody knows it still is.
+    @Test func theMostPressingMarkWins() {
+        let check = bar([.glucose], minutes: 1, phone: false, bolus: .check("Check the pump"))
+        #expect(check.mark == .checkBolus && check.lead?.text == "Bolus?")
+        #expect(check.spoken.hasPrefix("Check the pump, iPhone not connected"))
+        let going = bar([.glucose], minutes: 1, phone: false, bolus: .going(milliunits: 3500, isCurrent: true))
+        #expect(going.mark == .phoneMissing && going.lead == nil)
+    }
+
+    @Test func theTopAlertIsTheFirstOfTheMostSerious() {
+        func alert(_ id: String, _ severity: SeverityToken) -> AlertItem {
+            AlertItem(id: id, title: id, body: "", severity: severity, intent: .alert, dismissable: true)
+        }
+        #expect(BolusWords.topAlert([]) == nil)
+        #expect(BolusWords.topAlert([alert("a", .info), alert("b", .warning), alert("c", .warning)])?.id == "b")
     }
 }
 

@@ -9,9 +9,10 @@ import faBolusDesign
 /// about the dose is `RemoteClient`'s, by the phone's own rules; the phone works it out again and decides.
 struct BolusView: View {
     let client: RemoteClient
+    @Environment(\.isSlim) private var isSlim
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: isSlim ? 8 : 12) {
             BolusHeader(title: client.armed == nil ? "Bolus" : "Confirm", client: client) { back() }
             // A bolus from anywhere can still be stopped while another is being entered, and one that may have gone in
             // is said before the next.
@@ -22,7 +23,7 @@ struct BolusView: View {
                 EntryView(client: client, draft: draft)
             }
         }
-        .padding(16)
+        .padding(isSlim ? 12 : 16)
     }
 
     /// From the dose to its entry, asked again; from the entry to the panel.
@@ -41,8 +42,7 @@ private struct BolusHeader: View {
 
     var body: some View {
         let values = MenuBarContent(
-            [.glucose, .trend, .iob], snapshot: client.facts.snapshot(), alerts: 0, phoneConnected: true,
-            delivering: false, now: client.now.date)
+            [.glucose, .trend, .iob], snapshot: client.facts.snapshot(), now: client.now.date)
         HStack {
             Button(action: back) { Label("Back", systemImage: "chevron.left") }.buttonStyle(.borderless)
             Spacer()
@@ -65,27 +65,39 @@ struct BolusUnderWay: View {
     var body: some View {
         VStack(spacing: 8) {
             if let line = BolusWords.line(client) {
-                Text(line.text).font(.callout.weight(.medium)).foregroundStyle(color(line.tone))
+                Text(line.text).font(.callout.weight(.medium)).foregroundStyle(line.tone.color)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             // Above the button, which then never moves from under the pointer.
             if let note = BolusWords.cancelNote(client) {
                 Text(note).font(.callout).foregroundStyle(.orange).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             // Never gated, and never asked about.
             if client.canCancel {
-                Button(role: .destructive) {
-                    client.cancelBolus()
-                } label: {
-                    Text("Cancel bolus").fontWeight(.semibold)
-                }
-                .buttonStyle(FilledButton(color: BolusColor.cancel))
+                CancelButton(client: client)
             }
         }
     }
+}
 
-    private func color(_ tone: BolusWords.Tone) -> Color {
-        switch tone {
+struct CancelButton: View {
+    let client: RemoteClient
+    @Environment(\.isSlim) private var isSlim
+
+    var body: some View {
+        Button(role: .destructive) {
+            client.cancelBolus()
+        } label: {
+            Text("Cancel bolus").fontWeight(.semibold)
+        }
+        .buttonStyle(FilledButton(color: BolusColor.cancel, isSlim: isSlim))
+    }
+}
+
+extension BolusWords.Tone {
+    var color: Color {
+        switch self {
         case .going: return AppTheme.insulin
         case .done: return AppTheme.inRange
         case .warning: return .orange
@@ -100,6 +112,7 @@ private struct EntryView: View {
     let draft: DoseDraft
     @State private var typed = ""
     @FocusState private var typing: Bool
+    @Environment(\.isSlim) private var isSlim
 
     private var facts: ClientFacts { client.facts }
     private var inGrams: Bool { draft.isInGrams(facts) }
@@ -115,7 +128,8 @@ private struct EntryView: View {
             HStack(spacing: 12) {
                 step(up: false)
                 TextField("0", text: $typed)
-                    .font(.system(size: 52, weight: .semibold, design: .rounded)).multilineTextAlignment(.center)
+                    .font(.system(size: isSlim ? 36 : 52, weight: .semibold, design: .rounded))
+                    .multilineTextAlignment(.center)
                     .textFieldStyle(.plain).frame(maxWidth: .infinity).focused($typing)
                     .accessibilityLabel(inGrams ? "Carbs in grams" : "Units")
                 step(up: true)
@@ -135,12 +149,12 @@ private struct EntryView: View {
         }
 
         // Centered in what is left, so the dose sits between the amount and the button.
-        VStack(spacing: 6) {
+        VStack(spacing: isSlim ? 2 : 6) {
             if let note = draft.typedNote(typed, facts) {
                 Text(note).font(.callout).foregroundStyle(.orange).multilineTextAlignment(.center)
             } else if let question {
                 if let reading = facts.glucose?.value.mgdl {
-                    Text("\(reading) mg/dL").font(.title2.weight(.semibold))
+                    Text("\(reading) mg/dL").font((isSlim ? Font.headline : .title2).weight(.semibold))
                         .foregroundStyle(AppTheme.glucoseColor(reading, stale: facts.glucoseIsStale))
                 }
                 if let why = BolusWords.why(question, facts) {
@@ -160,7 +174,7 @@ private struct EntryView: View {
             Button {
                 client.arm()
             } label: {
-                Text(action).font(.title3.weight(.semibold)).frame(height: 44)
+                Text(action).font(.title3.weight(.semibold)).frame(height: isSlim ? 36 : 44)
             }
             .buttonStyle(FilledButton(color: BolusColor.dose)).keyboardShortcut(.defaultAction)
             .disabled(!isReady).held(for: 0)
@@ -226,6 +240,7 @@ private struct QuestionView: View {
     let client: RemoteClient
     let question: DoseDraft.Question
     let carbsOff: Bool
+    @Environment(\.isSlim) private var isSlim
 
     var body: some View {
         HStack(spacing: 10) {
@@ -252,7 +267,7 @@ private struct QuestionView: View {
                 Text(over ? "Over limit" : milliunits.map { formatUnits(Double($0) / 1000) } ?? "--")
                     .font(.system(size: 22, weight: .semibold, design: .rounded))
             }
-            .frame(height: 64)
+            .frame(height: isSlim ? 48 : 64)
         }
         .buttonStyle(FilledButton(color: yes ? BolusColor.take : BolusColor.leave)).disabled(over)
     }
@@ -263,6 +278,7 @@ private struct QuestionView: View {
 private struct ConfirmView: View {
     let client: RemoteClient
     let dose: ArmedDose
+    @Environment(\.isSlim) private var isSlim
 
     private struct Shown: Hashable {
         let dose: ArmedDose
@@ -273,10 +289,11 @@ private struct ConfirmView: View {
         // It fits as it is; larger text scrolls rather than lose a line of what is being confirmed.
         GeometryReader { space in
             ScrollView {
-                VStack(spacing: 14) {
+                VStack(spacing: isSlim ? 7 : 14) {
                     VStack(spacing: 4) {
                         Text(formatUnits(Double(dose.milliunits) / 1000))
-                            .font(.system(size: 52, weight: .bold, design: .rounded)).foregroundStyle(BolusColor.dose)
+                            .font(.system(size: isSlim ? 36 : 52, weight: .bold, design: .rounded))
+                            .foregroundStyle(BolusColor.dose)
                         Text(BolusWords.parts(dose).joined(separator: " · ")).font(.callout).foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
@@ -297,7 +314,7 @@ private struct ConfirmView: View {
         Button {
             client.deliver()
         } label: {
-            Text("Confirm bolus").font(.title3.weight(.semibold)).frame(height: 44)
+            Text("Confirm bolus").font(.title3.weight(.semibold)).frame(height: isSlim ? 36 : 44)
         }
         .buttonStyle(FilledButton(color: BolusColor.go)).disabled(client.armBlock != nil)
         .held(for: Shown(dose: dose, isBlocked: client.armBlock != nil))
@@ -342,11 +359,13 @@ enum BolusColor {
 /// A button filled with its color whether or not the panel has the keyboard; the system's turn gray without it.
 struct FilledButton: ButtonStyle {
     let color: Color
+    /// For the slim panel's bottom row.
+    var isSlim = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .frame(maxWidth: .infinity).padding(.horizontal, 10).frame(minHeight: 36)
+            .frame(maxWidth: .infinity).padding(.horizontal, isSlim ? 6 : 10).frame(minHeight: isSlim ? 30 : 36)
             .foregroundStyle(isEnabled ? .white : .secondary)
             .background(isEnabled ? AnyShapeStyle(color) : AnyShapeStyle(.quaternary), in: .rect(cornerRadius: 10))
             .opacity(configuration.isPressed ? 0.75 : 1).contentShape(.rect)

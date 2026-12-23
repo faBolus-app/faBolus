@@ -111,7 +111,14 @@ private struct PanelSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Rows on the Details tab").font(.headline)
+            Picker("Size", selection: $settings.isSlim) {
+                Text("Regular").tag(false)
+                Text("Slim").tag(true)
+            }
+            .pickerStyle(.segmented).fixedSize()
+            Text("Slim takes less than half the room. Alerts, Chart and Details are in its gear menu.")
+                .font(.callout).foregroundStyle(.secondary)
+            Text("Rows in Details").font(.headline)
             ChosenList(all: DetailToken.allCases, label: \.label, chosen: $settings.details)
             Text("Glucose range, plot style and how long a value counts as current are the iPhone's settings.")
                 .font(.callout).foregroundStyle(.secondary)

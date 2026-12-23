@@ -11,43 +11,52 @@ import Testing
     private static let panel = PanelView.size
     private static let settings = CGSize(width: 520, height: 520)
 
-    private func alert(_ id: String, _ title: String, _ severity: SeverityToken, _ actions: [AlertActionToken] = [])
-        -> AlertItem
-    {
+    private func alert(
+        _ id: String, _ title: String, _ severity: SeverityToken, _ actions: [AlertActionToken] = [],
+        body: String = "What it is, and what to do about it."
+    ) -> AlertItem {
         AlertItem(
-            id: id, title: title, body: "What it is, and what to do about it.", severity: severity, intent: .alert,
+            id: id, title: title, body: body, severity: severity, intent: .alert,
             dismissable: actions.isEmpty, actions: actions)
     }
 
     @Test func now() {
         let empty = Rig()
-        draw(PanelView(model: empty.model), "now-unpaired", size: Self.panel)
+        shows(empty, "now-unpaired")
 
         let rig = Rig()
         rig.hear()
         #expect(rig.model.menuBar.text == "142 ↗")
         #expect(rig.model.linkText == "No iPhone paired", "the fake link has no pairing")
-        draw(PanelView(model: rig.model), "now-current", size: Self.panel)
+        shows(rig, "now-current")
         #expect(!rig.model.client.canCancel)
 
         rig.hear(mgdl: 262, trend: .upUp, age: 9 * 60)
         #expect(rig.model.menuBar.text == "262 · 9 min")
-        draw(PanelView(model: rig.model), "now-old", size: Self.panel)
+        shows(rig, "now-old")
     }
 
     /// A bolus from anywhere is shown with its Cancel, and the cancel goes at once.
     @Test func aBolusGoing() throws {
         let rig = Rig()
         rig.hear(active: ActiveBolus(requestedMilliunits: 3500, deliveredMilliunits: nil, startedAt: Rig.now - 20))
-        #expect(rig.model.menuBar.delivering)
+        // Nothing was sent from this Mac: the bolus is the phone's word, as for one begun on the pump or a watch.
+        #expect(!rig.link.sent.contains { if case .bolus = $0 { true } else { false } })
+        #expect(rig.model.menuBar.bolus == .going(milliunits: 3500, isCurrent: true))
+        #expect(StatusItemController.title(rig.model.menuBar, colors: true).string == "3.50 U 142 ↗")
+        #expect(StatusItemController.mark(rig.model.menuBar) != nil)
+        // A click leads to its Cancel, whatever tab was open last.
+        rig.model.tab = .chart
+        rig.model.turnToWhatMatters()
+        #expect(rig.model.tab == .now)
         let line = try #require(BolusWords.line(rig.model.client))
         #expect(line.text == "Delivering 3.50 U")
         #expect(line.tone == .going)
-        draw(PanelView(model: rig.model), "now-delivering", size: Self.panel)
+        shows(rig, "now-delivering")
         rig.model.client.cancelBolus()
         #expect(BolusWords.cancelNote(rig.model.client) == "Cancelling")
         #expect(rig.link.sent.contains { if case .cancel = $0 { true } else { false } })
-        draw(PanelView(model: rig.model), "now-cancelling", size: Self.panel)
+        shows(rig, "now-cancelling")
         // The connection goes with the cancel on its way: it may not have arrived, and the user is told what to do.
         rig.link.connect(false)
         #expect(
@@ -55,7 +64,13 @@ import Testing
                 || rig.model.client.contact.isLive(now: rig.model.client.now))
     }
 
-    private func shows(_ rig: Rig, _ name: String) { draw(PanelView(model: rig.model), name, size: Self.panel) }
+    /// The panel as it is and as the slim one.
+    private func shows(_ rig: Rig, _ name: String) {
+        draw(PanelView(model: rig.model), name, size: Self.panel)
+        rig.model.settings.isSlim = true
+        draw(PanelView(model: rig.model), "slim-\(name)", size: PanelView.size(for: rig.model))
+        rig.model.settings.isSlim = false
+    }
 
     /// The whole way to a carb bolus: entry, question, confirm, and what was sent is what was shown.
     @Test func aBolus() throws {
@@ -254,12 +269,146 @@ import Testing
         rig.hear(active: ActiveBolus(requestedMilliunits: 3500, deliveredMilliunits: nil, startedAt: Rig.now - 20))
         #expect(BolusWords.link(rig.model.client, paired: true, bluetoothProblem: nil) == "Pump connected")
         rig.link.connect(false)
-        #expect(!rig.model.menuBar.delivering)
+        #expect(rig.model.menuBar.bolus == nil)
         #expect(rig.model.menuBar.phoneMissing)
+        #expect(BolusWords.line(rig.model.client)?.text == "Was delivering 3.50 U")
         #expect(BolusWords.link(rig.model.client, paired: true, bluetoothProblem: nil) == "iPhone not connected")
         // Back in range, and faBolus has said nothing yet.
         #expect(rig.model.client.canCancel, "a cancel is still offered")
-        draw(PanelView(model: rig.model), "now-gone", size: Self.panel)
+        shows(rig, "now-gone")
+    }
+
+    /// It ends as it began, by the phone's word; an unknown outcome is marked wherever the bolus was started.
+    @Test func aBolusFromElsewhereEnds() {
+        let rig = Rig(paired: true)
+        rig.hear(
+            active: ActiveBolus(requestedMilliunits: 3500, deliveredMilliunits: nil, startedAt: Rig.now - 20),
+            bolus: true, block: .bolusInProgress)
+        #expect(rig.model.menuBar.mark == .bolus)
+        rig.hear(bolus: true)
+        #expect(rig.model.menuBar.mark == nil)
+        rig.model.tab = .chart
+        rig.model.turnToWhatMatters()
+        #expect(rig.model.tab == .chart, "with nothing marked, the last tab")
+        rig.hear(bolus: true, block: .outcomeUnknown)
+        #expect(rig.model.menuBar.bolus == .check("Check the last bolus on the pump"))
+    }
+
+    /// A bolus the phone turned down is marked until the user has had the reason in front of them.
+    @Test func aRefusalIsMarkedUntilSeen() throws {
+        let rig = Rig(paired: true)
+        rig.hear(bolus: true)
+        let client = rig.model.client
+        client.beginBolus()
+        client.edit { draft, facts in
+            draft.setMode(.units)
+            draft.take("4", facts)
+        }
+        #expect(client.arm() && rig.confirm())
+        #expect(rig.model.menuBar.bolus == .going(milliunits: 4000, isCurrent: true))
+        rig.model.panelChanged(open: false)
+        rig.refuse(asking: [])
+        #expect(rig.model.menuBar.mark == .checkBolus)
+        rig.model.panelChanged(open: true)
+        #expect(rig.model.menuBar.mark == nil)
+    }
+
+    /// Seeing it settles nothing when the bolus may have gone in. The phone does, whenever that is.
+    @Test func anUnknownOutcomeStaysMarked() throws {
+        let rig = Rig(paired: true)
+        rig.hear(bolus: true)
+        let client = rig.model.client
+        client.beginBolus()
+        client.edit { draft, facts in
+            draft.setMode(.units)
+            draft.take("4", facts)
+        }
+        #expect(client.arm() && rig.confirm())
+        rig.link.say(
+            .bolusOutcome(
+                BolusOutcomePayload(
+                    requestId: try #require(client.sent?.id), outcome: .unknown, requestedMilliunits: 4000,
+                    deliveredMilliunits: nil, message: "The outcome isn't known. Check the pump.", sentAt: Rig.now)))
+        rig.hear(bolus: true, block: .outcomeUnknown)
+        rig.model.panelChanged(open: true)
+        rig.model.panelChanged(open: false)
+        #expect(rig.model.menuBar.bolus == .check("The outcome isn't known. Check the pump."))
+        rig.hear(bolus: true)
+        #expect(rig.model.menuBar.mark == nil, "settled there: the phone would take the next one")
+    }
+
+    /// Any alert is on the first screen, with its buttons, beside whatever else that has to say.
+    @Test func anAlertIsOnTheFirstScreen() throws {
+        let low = alert("a", "Urgent low", .critical, [.acknowledge])
+        let cartridge = alert("b", "Cartridge low", .warning)
+        let rig = Rig(paired: true)
+        rig.model.tab = .chart
+        rig.hear(alerts: [cartridge, low], bolus: true)
+        #expect(rig.model.menuBar.pieces.last?.tone == .alert(.critical))
+        rig.model.turnToWhatMatters()
+        #expect(rig.model.tab == .now)
+        shows(rig, "now-alert")
+        rig.hear(alerts: [alert("c", "Low insulin", .info)], bolus: true)
+        rig.history(hours: 3)
+        shows(rig, "now-alert-info")
+        rig.hear(
+            alerts: [cartridge],
+            active: ActiveBolus(requestedMilliunits: 3500, deliveredMilliunits: nil, startedAt: Rig.now - 20),
+            bolus: true, block: .bolusInProgress)
+        rig.model.client.cancelBolus()
+        shows(rig, "now-alert-delivering")
+        // The most there is to say, with an alert over it.
+        let longest = Rig(paired: true)
+        longest.hear(noPumpScreen: true, bolus: true)
+        longest.model.client.beginBolus()
+        longest.model.client.edit { draft, facts in
+            draft.setMode(.units)
+            draft.take("4", facts)
+        }
+        #expect(longest.model.client.arm() && longest.confirm())
+        longest.link.say(
+            .bolusOutcome(
+                BolusOutcomePayload(
+                    requestId: try #require(longest.model.client.sent?.id), outcome: .unknown,
+                    requestedMilliunits: 4000, deliveredMilliunits: nil,
+                    message:
+                        "The connection to the pump dropped while this bolus was starting, so how much was delivered isn't known. Review it before you bolus again.",
+                    sentAt: Rig.now)))
+        longest.hear(alerts: [low], noPumpScreen: true, bolus: true, block: .outcomeUnknown, reviewable: true)
+        shows(longest, "now-alert-longest")
+        // A cancel that didn't go is said before the bolus's own words, which may be cut short.
+        longest.link.takes = false
+        longest.model.client.cancelBolus()
+        shows(longest, "now-alert-longest-cancel")
+    }
+
+    /// Texts as long as the phone's own, with each thing that can be under them.
+    @Test func aLongAlertLeavesRoomForTheButtons() {
+        let long = alert(
+            "a", "Cartridge removed", .warning, [.dismiss, .bolus],
+            body: "The cartridge was taken out during delivery. Put it back or load a new one, then resume insulin.")
+        let rig = Rig(paired: true)
+        rig.hear(alerts: [long], bolus: true)
+        shows(rig, "long-alert")
+        rig.hear(alerts: [long])
+        shows(rig, "long-alert-off")
+        rig.hear(alerts: [long], bolus: true)
+        let client = rig.model.client
+        client.beginBolus()
+        client.edit { draft, facts in
+            draft.setMode(.units)
+            draft.take("4", facts)
+        }
+        #expect(client.arm() && rig.confirm())
+        rig.refuse(asking: [.lowInsulin])
+        shows(rig, "long-alert-asked")
+        rig.link.connect(false)
+        shows(rig, "long-alert-gone")
+        // Cancel and a Bolus that can't be, together: the reason is there.
+        let locked = Rig(paired: true)
+        locked.hear(alerts: [long], noPumpScreen: true, bolus: true, block: .deliveryLocked)
+        #expect(locked.model.client.canCancel)
+        shows(locked, "long-alert-locked")
     }
 
     /// The readings come with the connection, so a change shows without the panel ever opened.
@@ -273,12 +422,12 @@ import Testing
         let rig = Rig()
         rig.model.tab = .alerts
         rig.hear()
-        draw(PanelView(model: rig.model), "alerts-none", size: Self.panel)
+        shows(rig, "alerts-none")
         rig.hear(alerts: [
             alert("a", "Urgent low", .critical, [.acknowledge]), alert("b", "Cartridge low", .warning),
             alert("c", "Missed meal?", .info, [.dismiss])
         ])
-        draw(PanelView(model: rig.model), "alerts", size: Self.panel)
+        shows(rig, "alerts")
         rig.model.settings.menuBar = [.glucose, .alerts]
         #expect(rig.model.menuBar.text == "142 ⚠︎ 3")
     }
@@ -290,7 +439,7 @@ import Testing
         rig.history(hours: 12)
         for hours in MacSettings.chartHourOptions {
             rig.model.settings.chartHours = hours
-            draw(PanelView(model: rig.model), "chart-\(hours)h", size: Self.panel)
+            shows(rig, "chart-\(hours)h")
         }
         draw(
             PanelView(
@@ -305,11 +454,46 @@ import Testing
         let rig = Rig()
         rig.model.tab = .details
         rig.hear()
-        draw(PanelView(model: rig.model), "details", size: Self.panel)
+        shows(rig, "details")
         rig.hear(age: 20 * 60)
-        draw(PanelView(model: rig.model), "details-old", size: Self.panel)
+        shows(rig, "details-old")
         rig.model.settings.details = []
-        draw(PanelView(model: rig.model), "details-empty", size: Self.panel)
+        shows(rig, "details-empty")
+    }
+
+    /// The slim panel does all the other does, in under half of its room, and always opens at its smallest.
+    @Test func theSlimPanel() {
+        let rig = Rig(paired: true)
+        let model = rig.model
+        #expect(PanelView.size(for: model) == PanelView.size, "until the user asks for it")
+        model.settings.isSlim = true
+        rig.hear(bolus: true)
+        let small = PanelView.size(for: model)
+        #expect(small.height < PanelView.size.height / 2)
+        for tab in MacModel.Tab.allCases {
+            model.tab = tab
+            // One width, so the panel never moves sideways, and no screen is larger than the other panel.
+            #expect(PanelView.size(for: model).width == small.width)
+            #expect(PanelView.size(for: model).height <= PanelView.size.height)
+        }
+        model.turnToWhatMatters()
+        #expect(PanelView.size(for: model) == small)
+        // An alert goes under the buttons, which stay where they are.
+        rig.hear(alerts: [alert("a", "Urgent low", .critical, [.acknowledge])], bolus: true)
+        #expect(PanelView.size(for: model).height == SlimView.height + SlimView.alertHeight)
+        model.client.beginBolus()
+        #expect(PanelView.size(for: model).height <= PanelView.size.height)
+    }
+
+    @Test func theChartButtonGoesRound() {
+        let settings = Rig().model.settings
+        #expect(settings.chartHours == 3)
+        var seen: [Int] = []
+        for _ in MacSettings.chartHourOptions {
+            settings.nextChartHours()
+            seen.append(settings.chartHours)
+        }
+        #expect(seen == [6, 12, 24, 3])
     }
 
     @Test func settings() {
@@ -400,12 +584,15 @@ import Testing
         settings.chartHours = 12
         settings.notifiesAlerts = false
         settings.colorsGlucose = false
+        #expect(!settings.isSlim)
+        settings.isSlim = true
         let again = MacSettings(defaults: defaults)
         #expect(again.menuBar == [.iob, .glucose])
         #expect(again.details.isEmpty, "an emptied list stays empty")
         #expect(again.chartHours == 12)
         #expect(!again.notifiesAlerts)
         #expect(!again.colorsGlucose)
+        #expect(again.isSlim)
     }
 
     /// Another iPhone was paired: nothing the last one said is shown as this one's.

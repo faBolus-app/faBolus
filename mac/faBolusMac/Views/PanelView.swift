@@ -10,18 +10,42 @@ struct PanelView: View {
     static let size = CGSize(width: 340, height: 385)
     @Bindable var model: MacModel
 
+    /// One size whatever it shows, or for the slim one a size for each screen: it changes when the user goes to another,
+    /// and by the room an alert takes under the first. One width, so neither moves it.
+    static func size(for model: MacModel) -> CGSize {
+        guard model.settings.isSlim else { return size }
+        let client = model.client
+        let height: CGFloat
+        switch model.shown {
+        // What there is to review isn't cut short.
+        case .review: height = size.height
+        case .bolus: height = client.canCancel || client.sent?.isUnresolved == true ? 370 : 296
+        case .tab(.now): height = SlimView.height + (client.alerts.items.isEmpty ? 0 : SlimView.alertHeight)
+        case .tab(.chart): height = 240
+        case .tab(.alerts), .tab(.details): height = 290
+        }
+        return CGSize(width: size.width, height: height)
+    }
+
     var body: some View {
+        let size = Self.size(for: model)
         Group {
             // A bolus or a review has the panel to itself until it's done or gone back from.
-            if model.tab == .now, let review = model.client.review {
-                ReviewView(client: model.client, review: review)
-            } else if model.tab == .now, model.client.draft != nil || model.client.armed != nil {
-                BolusView(client: model.client)
-            } else {
-                tabs
+            switch model.shown {
+            case .review(let review): ReviewView(client: model.client, review: review)
+            case .bolus: BolusView(client: model.client)
+            case .tab(let tab):
+                if !model.settings.isSlim {
+                    tabs
+                } else if tab == .now {
+                    SlimView(model: model)
+                } else {
+                    SlimPage(model: model) { content }
+                }
             }
         }
-        .frame(width: Self.size.width, height: Self.size.height)
+        .environment(\.isSlim, model.settings.isSlim)
+        .frame(width: size.width, height: size.height)
         .onChange(of: model.tab) { model.client.acted() }
     }
 
@@ -29,58 +53,87 @@ struct PanelView: View {
         VStack(spacing: 0) {
             HStack {
                 Picker("", selection: $model.tab) {
-                    ForEach(MacModel.Tab.allCases, id: \.self) { tab in
-                        let alerts = model.client.alerts.items.count
-                        Text(tab == .alerts && alerts > 0 ? "Alerts (\(alerts))" : tab.rawValue).tag(tab)
-                    }
+                    ForEach(MacModel.Tab.allCases, id: \.self) { Text(model.title($0)).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden()
-                Menu {
-                    Button("Settings…") { model.showSettings() }
-                    Divider()
-                    Button("Quit faBolus") { NSApp.terminate(nil) }
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Settings and more")
+                PanelMenu(model: model)
             }
             .padding(12)
             Divider()
-            Group {
-                switch model.tab {
-                case .now: NowView(model: model)
-                case .alerts: AlertsView(model: model)
-                case .chart: ChartView(client: model.client, settings: model.settings)
-                case .details: DetailsView(model: model)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.tab {
+        case .now: NowView(model: model)
+        case .alerts: AlertsView(model: model)
+        case .chart: ChartView(client: model.client, settings: model.settings)
+        case .details: DetailsView(model: model)
         }
     }
 }
 
-/// Glucose and its last hours, what the pump has, and the bolus.
+extension EnvironmentValues {
+    /// The bolus screens in the slim panel are the same ones, drawn closer.
+    @Entry var isSlim = false
+}
+
+/// The settings and, from the slim panel, what the other has as tabs.
+struct PanelMenu: View {
+    @Bindable var model: MacModel
+
+    var body: some View {
+        Menu {
+            if model.settings.isSlim {
+                ForEach(MacModel.Tab.allCases.filter { $0 != model.tab }, id: \.self) { tab in
+                    Button(model.title(tab)) { model.tab = tab }
+                }
+                Divider()
+            }
+            Toggle("Slim panel", isOn: Bindable(model.settings).isSlim)
+            Button("Settings…") { model.showSettings() }
+            Divider()
+            Button("Quit faBolus") { NSApp.terminate(nil) }
+        } label: {
+            Image(systemName: "gearshape")
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Settings and more")
+    }
+}
+
+/// Any alert, glucose and its last hours, what the pump has, and the bolus.
 struct NowView: View {
     let model: MacModel
     private var client: RemoteClient { model.client }
 
     var body: some View {
+        let alert = BolusWords.topAlert(client.alerts.items)
+        let isRow = isLong || alert?.severity == .info
+        let isCard = alert != nil && !isRow
+        // The panel has one height: what an alert and the words about a bolus need, the chart gives first, then the
+        // values and the link's own line while it has nothing wrong to say.
+        let isBusy = client.canCancel || BolusWords.line(client) != nil || why != nil
         VStack(spacing: 12) {
-            glucose
-            // What the phone says about a bolus can take several lines: they get the chart's room.
-            if client.sent?.needsUser == true, (client.sent?.message?.count ?? 0) > 60 {
+            // One that only informs may stay for hours: a row, and the chart keeps its place.
+            if let alert { TopAlert(model: model, alert: alert, isRow: isRow, isTight: isBusy) }
+            GlucoseLine(client: client)
+            if isLong || isCard || (alert != nil && isBusy) {
                 Spacer(minLength: 0)
             } else {
                 GlucoseChart(client: client, hours: 3, isSmall: true).frame(minHeight: 36, maxHeight: .infinity)
             }
-            stats
-            HStack(spacing: 6) {
-                Circle().fill(isLinked ? AppTheme.inRange : .orange).frame(width: 7, height: 7)
-                Text(model.linkText).font(.caption).foregroundStyle(.secondary)
+            if alert == nil || !(isLong || client.canCancel || (isCard && (isBusy || !model.isLinked))) { stats }
+            if !(alert != nil && (isCard || isLong) && model.isLinked) {
+                HStack(spacing: 6) {
+                    Circle().fill(model.isLinked ? AppTheme.inRange : .orange).frame(width: 7, height: 7)
+                    Text(model.linkText).font(.caption).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
             }
-            .accessibilityElement(children: .combine)
             if model.isPaired {
-                bolus
+                BolusUnderWay(client: client)
+                BolusButtons(model: model)
             } else {
                 Button {
                     model.showSettings(.iPhone)
@@ -93,37 +146,9 @@ struct NowView: View {
         .padding(16)
     }
 
-    /// What the link's words say, as a dot: faBolus answered just now and has the pump.
-    private var isLinked: Bool {
-        model.isPaired && client.contact.isLive(now: client.now) && client.status?.payload.pumpLink == .connected
-    }
+    private var why: String? { BolusButtons.why(client).flatMap { $0 == model.linkText ? nil : $0 } }
 
-    private var glucose: some View {
-        let now = client.now.date
-        let content = MenuBarContent(
-            [.glucose, .trend], snapshot: client.facts.snapshot(), alerts: 0, phoneConnected: true, delivering: false,
-            now: now, ageBeside: true)
-        return HStack(alignment: .firstTextBaseline, spacing: 6) {
-            ForEach(Array(content.pieces.enumerated()), id: \.offset) { index, piece in
-                Text(piece.text)
-                    .font(.system(size: index == 0 ? 52 : 30, weight: .semibold, design: .rounded))
-                    .foregroundStyle(color(piece.tone))
-            }
-            Spacer(minLength: 8)
-            if let reading = client.status?.payload.glucose, let status = client.status {
-                let age = MenuBarContent.age(
-                    now.addingTimeInterval(-TimeInterval(status.age(reading, now: client.now))), now)
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text("\(age) ago").foregroundStyle(.primary)
-                    Text(reading.value.backup ? "mg/dL · backup CGM" : "mg/dL").foregroundStyle(.secondary)
-                }
-                .font(.callout)
-            }
-        }
-        .lineLimit(1).minimumScaleFactor(0.5)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(content.spoken)
-    }
+    private var isLong: Bool { client.sent?.needsUser == true && (client.sent?.message?.count ?? 0) > 60 }
 
     private var stats: some View {
         let rows = DetailRow.rows([.iob, .reservoir, .battery], facts: client.facts, alerts: 0, appVersion: "")
@@ -140,6 +165,47 @@ struct NowView: View {
             }
         }
     }
+}
+
+/// The reading, large, with its arrow and its age.
+struct GlucoseLine: View {
+    let client: RemoteClient
+    var isSlim = false
+
+    var body: some View {
+        let now = client.now.date
+        let content = MenuBarContent(
+            [.glucose, .trend], snapshot: client.facts.snapshot(), now: now, ageBeside: true)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            ForEach(Array(content.pieces.enumerated()), id: \.offset) { index, piece in
+                Text(piece.text)
+                    .font(
+                        .system(
+                            size: index == 0 ? (isSlim ? 34 : 52) : (isSlim ? 22 : 30), weight: .semibold,
+                            design: .rounded)
+                    )
+                    .foregroundStyle(color(piece.tone))
+            }
+            if !isSlim { Spacer(minLength: 8) }
+            if let reading = client.status?.payload.glucose, let status = client.status {
+                let age = MenuBarContent.age(
+                    now.addingTimeInterval(-TimeInterval(status.age(reading, now: client.now))), now)
+                if isSlim {
+                    Text(reading.value.backup ? "\(age) ago · backup" : "\(age) ago").font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text("\(age) ago").foregroundStyle(.primary)
+                        Text(reading.value.backup ? "mg/dL · backup CGM" : "mg/dL").foregroundStyle(.secondary)
+                    }
+                    .font(.callout)
+                }
+            }
+        }
+        .lineLimit(1).minimumScaleFactor(0.5)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(content.spoken)
+    }
 
     private func color(_ tone: MenuBarContent.Tone) -> Color {
         switch tone {
@@ -151,41 +217,64 @@ struct NowView: View {
             case .urgentHigh: return AppTheme.urgentHigh
             }
         case .old: return AppTheme.stale
-        case .plain, .alert: return .primary
+        case .plain, .alert, .bolus, .attention: return .primary
         }
     }
+}
 
-    @ViewBuilder private var bolus: some View {
-        BolusUnderWay(client: client)
+/// The way to a bolus from the panel's first screen, by what the client allows.
+struct BolusButtons: View {
+    enum Offered { case goOn, review, bolus, none }
+
+    let model: MacModel
+    var isSlim = false
+    private var client: RemoteClient { model.client }
+
+    static func offered(_ client: RemoteClient) -> Offered {
+        // The phone asked about the dose just sent: going on fixes the same one to confirm again.
+        if client.sent?.isConfirmable(client.now) == true { return .goOn }
+        // One going already says so beside this, with its Cancel.
+        if [.requestGoing, .phone(.bolusInProgress)].contains(client.startBlock) { return .none }
+        return client.reviewOffered ? .review : .bolus
+    }
+
+    /// Why there can't be one now.
+    static func why(_ client: RemoteClient) -> String? {
+        guard offered(client) == .bolus else { return nil }
+        return client.startBlock?.text(noPumpScreen: BolusWords.noPumpScreen(client))
+    }
+
+    var body: some View {
         let block = client.startBlock
-        if client.sent?.isConfirmable(client.now) == true {
-            // The phone asked about the dose just sent: going on fixes the same one to confirm again.
+        let offered = Self.offered(client)
+        switch offered {
+        case .none: EmptyView()
+        case .goOn:
             HStack(spacing: 10) {
-                Button("New bolus") { client.beginBolus() }.buttonStyle(FilledButton(color: BolusColor.leave))
-                    .disabled(block != nil)
+                Button("New bolus") { client.beginBolus() }
+                    .buttonStyle(FilledButton(color: BolusColor.leave, isSlim: isSlim)).disabled(block != nil)
                 Button {
                     client.goOn()
                 } label: {
                     Text(client.sent?.requestedMilliunits.map { "Go on: \(formatUnits(Double($0) / 1000))" } ?? "Go on")
                         .fontWeight(.semibold)
                 }
-                .buttonStyle(FilledButton(color: BolusColor.go)).held(for: client.sent?.id)
+                .buttonStyle(FilledButton(color: BolusColor.go, isSlim: isSlim)).held(for: client.sent?.id)
             }
-        } else if block != .requestGoing, block != .phone(.bolusInProgress) {
-            // One going already says so above, with its Cancel.
+        case .review, .bolus:
             VStack(spacing: 6) {
-                if !client.reviewOffered, let why = block?.text(noPumpScreen: BolusWords.noPumpScreen(client)),
-                    why != model.linkText
-                {
+                if !isSlim, let why = Self.why(client), why != model.linkText {
                     Text(why).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Button {
-                    if client.reviewOffered { client.beginReview() } else { client.beginBolus() }
+                    if offered == .review { client.beginReview() } else { client.beginBolus() }
                 } label: {
-                    Text(client.reviewOffered ? "Review the last bolus" : "Bolus").font(.title3.weight(.semibold))
+                    Text(offered == .review ? (isSlim ? "Review bolus" : "Review the last bolus") : "Bolus")
+                        .font((isSlim ? Font.callout : .title3).weight(.semibold))
                 }
-                .buttonStyle(FilledButton(color: BolusColor.dose)).disabled(block != nil && !client.reviewOffered)
+                .buttonStyle(FilledButton(color: BolusColor.dose, isSlim: isSlim))
+                .disabled(block != nil && offered != .review)
                 // It takes the place of Cancel once a bolus ends.
                 .held(for: client.sent?.id)
             }
@@ -217,50 +306,131 @@ struct AlertsView: View {
 
     private func card(_ alert: AlertItem) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(alert.title, systemImage: symbol(alert.severity)).font(.headline).foregroundStyle(
-                color(alert.severity))
+            AlertTitle(alert: alert)
             Text(alert.body).font(.callout).fixedSize(horizontal: false, vertical: true)
             if alert.actions.contains(.bolus), let block = client.startBlock {
                 Text(block.text(noPumpScreen: BolusWords.noPumpScreen(client))).font(.caption)
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
-                if let note = client.alerts.notes[alert.id] {
-                    Text(BolusWords.note(note, noPumpScreen: BolusWords.noPumpScreen(client)))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                AlertNote(client: client, alert: alert)
                 Spacer()
-                if alert.actions.contains(.dismiss) { Button("Dismiss") { client.answer(alert, .dismiss) } }
-                if alert.actions.contains(.bolus) {
-                    // The entry, started from the phone's suggestion; it is confirmed like any other.
-                    Button("Bolus") {
-                        client.answer(alert, .bolus)
-                        model.tab = .now
-                    }
-                    .buttonStyle(.borderedProminent).disabled(client.startBlock != nil)
-                }
-                // A clear acknowledges too, so an alert that offers both needs one button.
-                if alert.dismissable {
-                    Button(BolusWords.noPumpScreen(client) ? "Dismiss" : "Clear on pump") { client.clear(alert) }
-                } else if alert.actions.contains(.acknowledge) {
-                    Button("Acknowledge") { client.answer(alert, .acknowledge) }
-                }
+                AlertButtons(model: model, alert: alert)
             }
         }
         .padding(10)
         .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
     }
+}
 
-    private func symbol(_ severity: SeverityToken) -> String {
-        switch severity {
+/// The most serious alert, over the glucose, answered without leaving it. The rest are a click away on their tab.
+struct TopAlert: View {
+    let model: MacModel
+    let alert: AlertItem
+    var isSlim = false
+    /// Its title and buttons alone, where there is no room for more.
+    var isRow = false
+    /// One line of its text, with a bolus to talk about under it.
+    var isTight = false
+    private var client: RemoteClient { model.client }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: isSlim ? 3 : 6) {
+            if isRow {
+                HStack {
+                    Button {
+                        model.tab = .alerts
+                    } label: {
+                        AlertTitle(alert: alert).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .buttonStyle(.plain).help(alert.body)
+                    AlertNote(client: client, alert: alert)
+                    Spacer(minLength: 4)
+                    AlertButtons(model: model, alert: alert).fixedSize()
+                }
+            } else {
+                AlertTitle(alert: alert).lineLimit(1)
+                // Its whole text is on the Alerts tab.
+                Text(alert.body).font(isSlim ? .caption : .callout).lineLimit(isSlim || isTight ? 1 : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    if client.alerts.notes[alert.id] != nil {
+                        AlertNote(client: client, alert: alert)
+                    } else {
+                        let more = client.alerts.items.count - 1
+                        Button(more > 0 ? "\(more) more" : "Details") { model.tab = .alerts }.buttonStyle(.link)
+                    }
+                    Spacer()
+                    AlertButtons(model: model, alert: alert)
+                }
+            }
+        }
+        .padding(isSlim || isRow ? 7 : 10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(alert.severity.color.opacity(alert.severity == .info ? 0.08 : 0.16), in: .rect(cornerRadius: 8))
+    }
+}
+
+private struct AlertTitle: View {
+    let alert: AlertItem
+
+    var body: some View {
+        Label(alert.title, systemImage: alert.severity.symbol).font(.headline).foregroundStyle(alert.severity.color)
+    }
+}
+
+/// What became of the last clear or answer.
+private struct AlertNote: View {
+    let client: RemoteClient
+    let alert: AlertItem
+
+    var body: some View {
+        if let note = client.alerts.notes[alert.id] {
+            Text(BolusWords.note(note, noPumpScreen: BolusWords.noPumpScreen(client)))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// What the phone offers on an alert.
+private struct AlertButtons: View {
+    let model: MacModel
+    let alert: AlertItem
+    private var client: RemoteClient { model.client }
+
+    var body: some View {
+        HStack {
+            if alert.actions.contains(.dismiss) { Button("Dismiss") { client.answer(alert, .dismiss) } }
+            if alert.actions.contains(.bolus) {
+                // The entry, started from the phone's suggestion; it is confirmed like any other.
+                Button("Bolus") {
+                    client.answer(alert, .bolus)
+                    model.tab = .now
+                }
+                .buttonStyle(.borderedProminent).disabled(client.startBlock != nil)
+            }
+            // A clear acknowledges too, so an alert that offers both needs one button.
+            if alert.dismissable {
+                Button(BolusWords.noPumpScreen(client) ? "Dismiss" : "Clear on pump") { client.clear(alert) }
+            } else if alert.actions.contains(.acknowledge) {
+                Button("Acknowledge") { client.answer(alert, .acknowledge) }
+            }
+        }
+        // Clearing one brings the next up in its place: a double-click must not clear that one unread.
+        .held(for: client.alerts.items.map(\.id))
+    }
+}
+
+extension SeverityToken {
+    fileprivate var symbol: String {
+        switch self {
         case .critical: return "exclamationmark.octagon.fill"
         case .warning: return "exclamationmark.triangle.fill"
         case .info: return "info.circle"
         }
     }
 
-    private func color(_ severity: SeverityToken) -> Color {
-        switch severity {
+    fileprivate var color: Color {
+        switch self {
         case .critical: return .red
         case .warning: return .orange
         case .info: return .primary
