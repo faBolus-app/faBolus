@@ -586,8 +586,8 @@ more.
 - **The guess:** ProfileStatus (62), IDPSettings (64, the profile's ID) and IDPSegment (66, the ID and a
   segment index from 0) read the active profile as pumpX2 decodes them, with IDPSegment's last byte a
   bitmask of the fields set (1 basal, 2 carb ratio, 4 target, 8 correction factor, 16 start time). t:connect
-  sends all three to every t:slim after each ProfileStatus reply, with no API check, and Mobi on every
-  connect (smali); the T-1 sweep's op-77 for both on P1 came from requests sent with no cargo.
+  sends all three to every t:slim after each ProfileStatus reply, with no API check, and Tandem's Mobi app
+  on every connect; the T-1 sweep's op-77 for both on P1 came from requests sent with no cargo.
 - **Unverified:** that P1 (API 2.5) and P2 answer them; that a t:slim sets the status bits (a segment whose
   bits are all clear reads as having no values, so the missed-meal check doesn't run); whether IDPSettings'
   insulin duration is the stored one or Control-IQ's 5 h; which of the notice bits 8192 and 1048576 a t:slim
@@ -799,7 +799,7 @@ more.
   with Control-IQ read as off, and 2 hours with it on or not read.
 - **Where:** `Packages/faBolusCore/Sources/faBolusCore/ExtendedBolus.swift` (`longestDuration`).
 - **Risk:** a Mobi user with the later Control-IQ is offered less than Tandem's app offers; never more.
-- **Verify:** find the bit in the decompile (`ExtendedBolusDurationCapability`) or on the bench with Control-IQ on.
+- **Verify:** find the feature bit, or check on the bench with Control-IQ on.
 
 ## 61. A Mobi takes the acknowledgement of every kind of notification
 

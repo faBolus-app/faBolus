@@ -11,6 +11,9 @@ check the pump for its current alerts.
 
 ## Clearing an alert from the phone
 
+On a Mobi, dismissing an alert sends the pump its acknowledgement, and alarms and malfunctions come up full screen: see
+[Managing a Mobi](mobi-settings.md#alarms-and-alerts). The rest of this section is about a t:slim.
+
 Whether a t:slim acts on a clear sent from a phone isn't known yet for every pump, so faBolus learns it
 from your pump:
 
@@ -40,12 +43,16 @@ notifications are and aren't.
 | **Remote bolus refused** | The phone refused a bolus request from the watch. |
 | **Watch updates stopped** | Garmin's software on the iPhone stopped sending to the watch, and faBolus has to be closed and opened again. Shown in the settings once a Garmin watch is chosen. |
 | **Bedtime check** | The [bedtime check](#bedtime-check) found something likely to alert overnight. Nothing happens until you turn on what starts it. |
+| **Possible missed meal** | Glucose rose as if you ate without a bolus. Off until you turn it on: see [Possible missed meal](#possible-missed-meal). |
+| **Pump clock set** | On a Mobi: faBolus set the pump's clock to the phone's, and by how much it moved. |
+| **Focus and Shortcut problems** | On a Mobi: a Focus or a Shortcut asked for Exercise, Sleep or the pump's sounds, and it didn't happen. |
 
-Turn each one on or off in **Settings → Notifications**. All are on by default.
+Turn each one on or off in **Settings → Alerts & sounds → Notifications**. All are on by default, apart from the
+possible missed meal.
 
 ## Turning all alerts off
 
-**Settings → Notifications → faBolus alerts** turns off every faBolus notification and alarm at once
+**Settings → Alerts & sounds → Notifications → faBolus alerts** turns off every faBolus notification and alarm at once
 but the bolus result, for when another app (Dexcom's, Tandem's) already alerts you and you don't want
 each alert twice. With it off:
 
@@ -106,7 +113,7 @@ An alarm sounds on the first of these that iOS allows and you left on:
 With none of them, the alert repeats as a Time Sensitive notification, which silent mode and a Focus can
 hold.
 
-In **Settings → Notifications**, for such a pump:
+In **Settings → Alerts & sounds → Repeat & alarm sounds**, for such a pump:
 
 - **Repeat until acknowledged** sets each kind to **Alarm**, **Repeat** or **Once**, and **Repeat every**
   sets how often a repeating alert comes again: 2, 5 (the default), 10 or 30 minutes, or **Don't
@@ -125,7 +132,7 @@ Turning a kind or all alerts off stops an alarm that is sounding.
 
 ## Permissions {#permissions}
 
-**Settings → Notifications → Permissions** shows what iOS lets faBolus do:
+**Settings → Alerts & sounds → Notifications → Permissions** shows what iOS lets faBolus do:
 
 | Row | What it means |
 | --- | --- |
@@ -136,7 +143,7 @@ Turning a kind or all alerts off stops an alarm that is sounding.
 | **Sound in the app** | Whether faBolus can play its alarm sound itself. |
 
 A warning shows when an alarm has nothing that rings with faBolus closed, for a pump whose alarms the
-phone sounds, and the **Permissions** row in Notifications shows a warning sign.
+phone sounds, and the **Notifications** row in Alerts & sounds shows a warning sign.
 
 To turn them on, open **iOS Settings → Apps → faBolus**:
 
@@ -155,7 +162,7 @@ faBolus's notifications arrive silently in Notification Center (the watch doesn'
 kinds you let alert. The bolus result always alerts. Nothing is dropped: a quieted notification is
 still in the list.
 
-In **Settings → Notifications → Quiet mode**:
+In **Settings → Alerts & sounds → Quiet mode**:
 
 - **Quiet now** turns it on by hand.
 - **Quiet during a Focus** follows a Focus. Add faBolus's filter to the Focus in iOS Settings (**Focus →
@@ -171,6 +178,14 @@ silently too.
 To have the ones you chose come through Sleep, allow faBolus in that Focus (or allow Time Sensitive
 notifications in it).
 
+## Possible missed meal
+
+faBolus can tell you when your glucose rises as if you ate without a bolus, using Loop's missed meal detection on the
+pump's history, your profile and the stored glucose. It's advice only: it never doses. Turn it on in
+**Settings → Alerts & sounds → Possible missed meal**. The notification's **Bolus** opens the bolus screen, empty
+unless **Fill in the estimate** is on. The check is skipped while one of its inputs is missing or stale, and the
+setting's **Status** says why.
+
 ## Bedtime check
 
 When you go to bed, faBolus can check the pump for anything likely to alert before your wake time that
@@ -178,7 +193,7 @@ you can deal with now, and tell you in one notification what to do, such as "Abo
 2.5 U/h it could reach the pump's low-insulin level of 20 U around 2:45 AM. Fill the cartridge before
 bed." It reads only what faBolus has already read from the pump and sends the pump nothing.
 
-Set it up in **Settings → Bedtime check**:
+Set it up in **Settings → Alerts & sounds → Bedtime check**:
 
 - **Start the check when:** Control-IQ Sleep starts (by its schedule or by hand), a Focus turns on, or at
   a set time. Any of them; you're told at most once a night. For a Focus, add faBolus's filter to the

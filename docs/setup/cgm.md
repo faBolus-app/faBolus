@@ -5,12 +5,15 @@ independent feed. It's used only while the pump's own reading is old or missing,
 says which source a reading came from.
 
 <figure class="cx2-shot phone" markdown="span">
-  ![CGM & backup settings](../assets/screenshots/cgm.png)
-  <figcaption>Settings → CGM &amp; backup</figcaption>
+  ![CGM settings](../assets/screenshots/cgm.png)
+  <figcaption>Settings → CGM</figcaption>
 </figure>
 
-Open **Settings → CGM & backup** and choose one **Backup CGM**: **Dexcom Share (cloud)**, **Dexcom G6
+Open **Settings → CGM** and, under **Backup CGM**, choose a **Source**: **Dexcom Share (cloud)**, **Dexcom G6
 (direct Bluetooth)** or **Dexcom G7 (direct Bluetooth)**.
+
+On a Mobi, the same page also manages the sensor the pump reads (start, stop, pair, calibrate): see
+[CGM on a Mobi](../operate/mobi-settings.md#cgm). On a t:slim, that's done on the pump.
 
 ## Dexcom Share
 

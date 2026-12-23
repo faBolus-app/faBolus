@@ -11,6 +11,8 @@ flowchart LR
   phone -- "status" --> watch["Garmin Venu 3S"]
   watch -- "bolus request, cancel, clear" --> phone
   phone -- "what to show" --> widgets["Widgets and Live Activity"]
+  phone -- "status" --> mac["Mac menu bar app"]
+  mac -- "bolus request, cancel" --> phone
   cgm["Dexcom Share, G6 or G7 (optional backup)"] --> phone
 ```
 
@@ -22,6 +24,8 @@ flowchart LR
 - **A Mac you pair is a remote too**, and you can pair several. Its menu bar app talks to the iPhone over
   Bluetooth, encrypted, and asks it to bolus, when you allow that, cancel or answer an alert. See
   [Mac](remotes/mac.md).
+- **Siri and Shortcuts read** what faBolus last saved for its widgets. On a Mobi, three Shortcuts actions can
+  also start or stop Exercise and Sleep and set the pump's sounds, if you turn that on.
 - **Widgets only show.** They display what the app last published, with its age, and open the app when
   tapped. **The Live Activity is a remote** too, when allowed: its buttons ask the phone to bolus, cancel
   or clear an alert, and the phone checks every request as it checks the watch's.
@@ -37,7 +41,8 @@ what decides when a value is too old to show as current.
 
 ## Pairing and signing
 
-Pairing with the code your pump shows gives faBolus a key that only it and your pump share. Every bolus
+Pairing with your pump's code (shown on a t:slim's screen, printed inside a Mobi's cartridge area) gives faBolus a key
+that only it and your pump share. Every bolus
 and cancel is signed with that key, and the pump ignores commands that aren't. The pairing is stored on
 the phone, so faBolus reconnects on its own after that.
 

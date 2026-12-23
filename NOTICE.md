@@ -13,7 +13,7 @@ your fork is the official project or is endorsed by it.
 
 faBolus is built on the Tandem pump Bluetooth protocol as reverse-engineered by the
 **[pumpX2](https://github.com/jwoglom/pumpx2)** project (© James Woglom, MIT License). faBolus is an
-independent reimplementation for iPhone and Garmin; it is **not** a fork of, affiliated with, or endorsed
+independent reimplementation for iPhone, Garmin and Mac; it is **not** a fork of, affiliated with, or endorsed
 by pumpX2 or controlX2. Captured pumpX2 message bytes are copied as test fixtures in
 `Packages/PumpSession/Tests/PumpSessionTests/Support/Captures.swift`, and the bolus calculator in
 `Packages/faBolusCore/Sources/faBolusCore/BolusMath.swift` is a port of pumpX2's `BolusCalculator`, tested
@@ -86,9 +86,9 @@ affiliated with, or endorsed by, the Loop / LoopKit projects.
 ## License texts
 
 The license notices that go with the code ported or adapted from these projects are in `LICENSES/`:
-`pumpx2.txt` (pumpX2), `jwoglom-TandemKit.txt` (jwoglom's TandemKit), `LoopKit.txt` (LoopKit) and `Loop.txt`
-(Loop). CGMBLEKit's, G7SensorKit's and
-ShareClient's are the `LICENSE` files in their package folders.
+`pumpx2.txt` (pumpX2), `jwoglom-TandemKit.txt` (jwoglom's TandemKit), `LoopKit.txt` (LoopKit), `Loop.txt`
+(Loop) and `LoopAlgorithm.txt` (LoopAlgorithm). CGMBLEKit's, G7SensorKit's and ShareClient's are the `LICENSE`
+files in their package folders.
 
 See `docs/SBOM.md` for the full component inventory, checked by `scripts/check-sbom.sh`.
 

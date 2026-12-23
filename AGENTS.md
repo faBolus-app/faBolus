@@ -1,7 +1,8 @@
 # AGENTS.md — faBolus
 
 Working notes for agents and humans. Experimental, not-FDA-cleared remote-bolus and status app for the
-Tandem t:slim X2. Companion map: [`llms.txt`](llms.txt). Branches: [`BRANCHES.md`](BRANCHES.md).
+Tandem t:slim X2 and Tandem Mobi, with a Garmin watch remote and a Mac menu bar app. Companion map:
+[`llms.txt`](llms.txt). `main` is the only long-lived branch.
 
 ## Layout
 
@@ -47,9 +48,10 @@ Tandem t:slim X2. Companion map: [`llms.txt`](llms.txt). Branches: [`BRANCHES.md
 
 - `./scripts/check.sh` runs every gate; CI runs the same script, one gate per step, on Xcode 27.2 and 26.6.
   Each gate fails the build: any TandemKit package trait the app would enable, compiler warnings
-  (Swift 6 language mode), the package tests, the app target's build and snapshot tests,
-  `xcrun swift-format lint --strict`, SwiftLint, ShellCheck, actionlint, markdownlint, and the contract
-  and SBOM checks. Nothing is grandfathered. A suppression is written inline, names the rule and gives a
+  (Swift 6 language mode), the package tests, the app target's build and snapshot tests, its Release
+  build, the Mac app's tests and the check that no pump code links into it,
+  `xcrun swift-format lint --strict`, SwiftLint, ShellCheck, actionlint, markdownlint, and the contract and
+  SBOM checks. Nothing is grandfathered. A suppression is written inline, names the rule and gives a
   reason.
 - `./scripts/format.sh` formats in place. `.swift-format` turns off every rule except
   `DoNotUseSemicolons`, so it reflows layout but never rewrites code. The vendored `ShareClient` is
@@ -67,12 +69,13 @@ Facts a reviewer needs that the diff doesn't show:
 - The Safety section above names what matters most here.
 - Out of scope: the vendored `ShareClient` apart from the diff's own edits to it (each is listed in its
   `docs/SBOM.md` row), and anything a `check.sh` gate already fails on.
-- Most new code ports or replaces a file from the earlier app, on the `v1-final` tag. A ported test keeps
-  its expectations unless its commit names the change. Tests check behavior, never source text.
+- A ported test keeps its expectations unless its commit names the change. Tests check behavior, never source
+  text.
 - Pump behavior is checked against pumpx2, vendored as TandemKit's `vendor/pumpx2-oracle`. controlX2 has
   no license: it is read for structure, and nothing is copied from it.
-- Some types carry cases for features not built yet (Mobi, extended boluses, alarm escalation). They are
-  deliberate room, not dead code.
+- The Critical Alerts path is built but no build has Apple's entitlement yet, so it never runs today. It is
+  deliberate room, not dead code. The Mobi support (extended boluses, alarm escalation, the pump-management
+  writes) is built and on, tested against the scripted pump (`PumpScript`); it hasn't met a real Mobi yet.
 - The golden fixtures are what the Swift types write. The watch reads them only from its vendored copy,
   so a contract change reaches faBolusGarmin's tests only once its `contract/PIN` is synced to a pushed
   commit that has it.
@@ -84,7 +87,7 @@ Facts a reviewer needs that the diff doesn't show:
 
 - Swift 6, strict concurrency. No core protocol is `@MainActor`. CoreBluetooth callbacks are
   `nonisolated` and hop to their owner explicitly.
-- Copy before writing: existing MIT code (the earlier app, pumpx2, LoopKit) beats new code. Record copied
+- Copy before writing: existing MIT code (pumpx2, LoopKit, Loop, LoopAlgorithm) beats new code. Record copied
   third-party files in `THIRD_PARTY.md` and `docs/SBOM.md`.
 - Comments explain why (safety, hardware, fail-closed). No phase or ticket IDs, "moved from X" notes,
   or file-header novels.

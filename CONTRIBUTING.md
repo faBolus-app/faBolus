@@ -1,10 +1,23 @@
 # Contributing to faBolus
 
-Contributions are welcome by pull request into `main` (see [BRANCHES.md](BRANCHES.md)). Read
+Contributions are welcome by pull request into `main`, the only long-lived branch. Read
 [ARCHITECTURE.md](ARCHITECTURE.md) first.
 
 faBolus is experimental, in-development software — not a medical device and not FDA-cleared, for
 experimental and demonstration use.
+
+## The three repositories
+
+faBolus works with two sibling repositories, each with its own `main`:
+
+- [TandemKit](https://github.com/faBolus-app/TandemKit), the pump protocol. faBolus pins one release of it (see
+  [Building against a local TandemKit](#building-against-a-local-tandemkit)).
+- [faBolusGarmin](https://github.com/faBolus-app/faBolusGarmin), the watch app. It vendors the phone↔remote contract
+  from a pushed faBolus commit, recorded in its `contract/PIN` (see
+  [Changing the phone↔remote contract](#changing-the-phoneremote-contract)).
+
+Build faBolus and faBolusGarmin from `main`, or from the same release tag: a phone app and a watch app from different
+releases may not talk to each other. Each repository's `CHANGELOG.md` lists its own releases.
 
 ## Setup
 
@@ -28,6 +41,7 @@ only those (`./scripts/check.sh build test`).
 | `test` | A failing package test. |
 | `app` | The app or widgets failing to build for the simulator, any compiler warning in that build (even one warnings as errors leaves a warning), or an app test failing, the light and dark snapshot of every screen among them. It runs on an "iPhone 17" simulator with iOS 27.2: another device or OS renders differently. With Xcode 26.6 it runs at iOS 26.5, where each screen must draw but isn't compared. |
 | `release` | The app failing to build for a device in the release configuration, where the debug-only code is left out. |
+| `mac` | The Mac app's screen tests failing, its Release build failing, or that build linking any pump code (TandemKit, `PumpSession`, `PhoneApp`, `RemoteHost`): the Mac is a remote. |
 | `format` | `xcrun swift-format lint --strict`. `./scripts/format.sh` fixes it. |
 | `swiftlint` | A rule in `.swiftlint.yml`. |
 | `shell`, `actions`, `markdown` | ShellCheck, actionlint, markdownlint. |
@@ -52,9 +66,9 @@ every image before you commit it.
 
 ## Copy before writing
 
-Existing MIT code beats new code: the earlier app (on the `v1-final` tag and the `archive/*` tags),
-pumpX2 and LoopKit. Record a copied third-party file in `THIRD_PARTY.md` and `docs/SBOM.md`, keeping its
-license header. controlX2 has no license: read it for structure, copy nothing.
+Existing MIT code beats new code: pumpX2, LoopKit, Loop and LoopAlgorithm. Record a copied third-party file in
+`THIRD_PARTY.md` and `docs/SBOM.md`, keeping its license header. controlX2 has no license: read it for structure,
+copy nothing.
 
 ## Pump behavior
 

@@ -5,13 +5,19 @@
 
 # faBolus
 
-An iPhone app for the **Tandem t:slim X2** and **Tandem Mobi**. It shows your glucose and pump status, delivers a bolus
-from the phone, and puts glucose on the Lock Screen, in widgets, in a Live Activity and on a
-**Garmin Venu 3S** watch, which can also ask the phone for a bolus.
+An iPhone app for the **Tandem t:slim X2** and **Tandem Mobi** insulin pumps. It shows your glucose and pump
+status, delivers a bolus from the phone, and puts glucose on the Lock Screen, in widgets, in a Live Activity, in Siri
+and Shortcuts, on a **Garmin Venu 3S** watch and in a **Mac** menu bar app.
 
-The iPhone is the only thing that talks to the pump. The watch is a remote: it asks, and the phone checks
-every request against the same rules as its own bolus screen. The widgets and the Live Activity only
-show.
+A Mobi has no screen of its own, so for a Mobi faBolus also does what Tandem's Mobi app does: temporary basal rates,
+stopping and resuming insulin, loading a cartridge, Control-IQ's Exercise and Sleep and the sleep schedules,
+personal profiles, delivery limits, Control-IQ settings, quick bolus, the pump's alerts, reminders and sounds, the
+Dexcom sensor, and alarms that repeat on the phone until you acknowledge them. The Mobi support was built against a
+simulated pump and hasn't been tested on a real Mobi yet.
+
+The iPhone is the only thing that talks to the pump. The watch, the Mac and the Live Activity are remotes: they ask,
+and the phone checks every request against the same rules as its own bolus screen. Bolusing from a remote is off
+until you allow it. The widgets and the Siri and Shortcuts status actions only show.
 
 Glucose normally comes through the pump. As a backup, faBolus can read Dexcom Share, or a Dexcom G6 or
 G7 directly alongside the Dexcom app, and uses it only while the pump's reading is old or missing. A
@@ -27,8 +33,10 @@ and in [`docs/`](docs/index.md):
 - [Safety](docs/safety.md): read it first.
 - [Build it yourself](docs/build/index.md): Apple account, Xcode, then the app on your iPhone, and the
   [Garmin watch](docs/build/garmin-build.md).
-- [Pair your pump](docs/setup/pairing.md), [using the app](docs/operate/status.md) and
-  [settings](docs/customize/settings.md).
+- [Pair your pump](docs/setup/pairing.md), [using the app](docs/operate/status.md),
+  [managing a Mobi](docs/operate/mobi-settings.md) and [settings](docs/customize/settings.md).
+- Remotes: the [Garmin watch](docs/remotes/garmin.md), the [Mac](docs/remotes/mac.md),
+  [widgets and the Live Activity](docs/remotes/iphone-widgets.md) and [Siri and Shortcuts](docs/remotes/siri-shortcuts.md).
 
 ## Build (quick reference)
 
@@ -46,20 +54,22 @@ open faBolus.xcodeproj                                 # then Run on your iPhone
 Xcode fetches TandemKit, the pump library, at the release `Packages/PumpSession` pins. For the watch,
 Garmin's iOS companion SDK 1.8.0 goes at `../../vendor/connectiq-companion-app-sdk-ios-1.8.0`; without it
 the app builds with no watch support. The watch app itself is
-[faBolusGarmin](https://github.com/faBolus-app/faBolusGarmin).
+[faBolusGarmin](https://github.com/faBolus-app/faBolusGarmin). The Mac app is the `faBolusMac` scheme in the same
+project ([Mac](docs/remotes/mac.md)).
 
 ## Layout
 
 ```text
 Packages/       everything that compiles: the pump session, the dose code, alerts, CGM sources,
-                the phone↔watch protocol and link, the app's model, and the design system
+                the phone↔remote protocol and links, the Mac's client, the app's model, the design system
 ios/            the app target, the widgets and Live Activity, and the app's snapshot tests
+mac/            the Mac menu bar app and its screen tests
 scripts/        project generation, the quality gates (check.sh), formatting
-docs/           the documentation site (MkDocs Material)
+docs/           the documentation site (MkDocs Material), the SBOM and the unverified-behavior register
 ```
 
-[ARCHITECTURE.md](ARCHITECTURE.md) explains the packages, [CONTRIBUTING.md](CONTRIBUTING.md) how to work
-on them, and [BRANCHES.md](BRANCHES.md) the branch and the tags.
+[ARCHITECTURE.md](ARCHITECTURE.md) explains the packages and [CONTRIBUTING.md](CONTRIBUTING.md) how to work
+on them. [CHANGELOG.md](CHANGELOG.md) lists what changed in each release.
 
 ## Feedback
 
@@ -70,8 +80,9 @@ contact your healthcare provider.
 
 ## Using it alongside the official Tandem app
 
-The pump pairs with one controller at a time. faBolus and t:connect can both be installed, but switching
-between them is a full pairing with a new code from the pump. See [Pair your pump](docs/setup/pairing.md#fabolus-and-tconnect).
+The pump pairs with one controller at a time. faBolus and Tandem's own app (t:connect, or the Mobi app) can both be
+installed, but switching between them is a full pairing, with a new code on a t:slim X2 or the charging pad on a
+Mobi. See [Pair your pump](docs/setup/pairing.md#fabolus-and-tconnect).
 
 ## Acknowledgments
 

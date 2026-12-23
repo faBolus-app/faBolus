@@ -9,8 +9,8 @@ hide:
 # faBolus: your pump on your phone and your wrist
 
 faBolus is an iPhone app for the **Tandem t:slim X2** and **Tandem Mobi**. It shows your glucose and pump status, lets
-you bolus from the phone, and puts glucose on your Lock Screen, in widgets and on a **Garmin Venu 3S**
-watch, which can also send a bolus through the phone.
+you bolus from the phone, and puts glucose on your Lock Screen, in widgets, on a **Garmin Venu 3S** watch and in your
+**Mac's** menu bar. The watch and the Mac can also send a bolus through the phone.
 
 <span class="cx2-cta" markdown>
 [Build it yourself :material-arrow-right:](build/index.md){ .md-button .md-button--primary }
@@ -93,14 +93,24 @@ watch, which can also send a bolus through the phone.
 
     [:octicons-arrow-right-24: Garmin watch](remotes/garmin.md)
 
-- :material-cellphone:{ .lg .middle } **Widgets and Live Activity**
+- :material-cellphone:{ .lg .middle } **Widgets, Live Activity and Siri**
 
     ---
 
-    Glucose on the Lock Screen, the Home Screen and in the Dynamic Island. They show, they don't
-    bolus.
+    Glucose on the Lock Screen, the Home Screen and in the Dynamic Island, and pump status from Siri and
+    Shortcuts. The Live Activity can also bolus, once you allow it.
 
     [:octicons-arrow-right-24: Widgets and Live Activity](remotes/iphone-widgets.md)
+    · [Siri and Shortcuts](remotes/siri-shortcuts.md)
+
+- :material-laptop:{ .lg .middle } **Mac**
+
+    ---
+
+    A menu bar app with glucose, a chart, alerts and Cancel, and a bolus once you allow it. It asks the
+    iPhone over encrypted Bluetooth.
+
+    [:octicons-arrow-right-24: Mac](remotes/mac.md)
 
 - :material-water-outline:{ .lg .middle } **Backup glucose**
 
@@ -110,6 +120,15 @@ watch, which can also send a bolus through the phone.
     directly alongside the Dexcom app, and uses it while the pump's reading is old or missing.
 
     [:octicons-arrow-right-24: Backup CGM](setup/cgm.md)
+
+- :material-tune-variant:{ .lg .middle } **Managing a Mobi**
+
+    ---
+
+    A Mobi has no screen, so faBolus is its display: temp rates, Exercise and Sleep, profiles, limits,
+    Control-IQ settings, the pump's alerts and sounds, the sensor and the cartridge.
+
+    [:octicons-arrow-right-24: Actions](operate/actions.md) · [Mobi settings](operate/mobi-settings.md)
 
 - :material-bell:{ .lg .middle } **Alerts**
 
@@ -128,8 +147,8 @@ faBolus is three open-source repositories.
 
 | Repository | What it is |
 | --- | --- |
-| **[faBolus](https://github.com/faBolus-app/faBolus)** | The iPhone app, its widgets and Live Activity, and the message format the watch speaks. |
-| **[TandemKit](https://github.com/faBolus-app/TandemKit)** | The Swift library that speaks the pump's Bluetooth protocol: pairing, signing and messages. Every message it builds is tested byte for byte against [pumpX2](https://github.com/jwoglom/pumpx2). The app downloads it for you. |
+| **[faBolus](https://github.com/faBolus-app/faBolus)** | The iPhone app, its widgets and Live Activity, the Mac app, and the message format the remotes speak. |
+| **[TandemKit](https://github.com/faBolus-app/TandemKit)** | The Swift library that speaks the pumps' Bluetooth protocol: pairing, signing and messages. Every message it builds is tested byte for byte against [pumpX2](https://github.com/jwoglom/pumpx2). The app downloads it for you. |
 | **[faBolusGarmin](https://github.com/faBolus-app/faBolusGarmin)** | The Garmin Connect IQ watch app. |
 
 !!! quote "Built on pumpX2: thank you, James Woglom"

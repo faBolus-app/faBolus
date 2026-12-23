@@ -10,17 +10,23 @@
 
 ??? question "Which pumps work?"
     The Tandem t:slim X2, with either the 6-digit or the 16-character pairing code, and the Tandem Mobi
-    (firmware API 3.8 up to below 4.0, as Tandem's Mobi app takes it). The Mobi's support is new and hasn't been
-    tested on a real Mobi yet. The watch and the Live Activity bolus a Mobi too.
+    (firmware API 3.8 up to below 4.0, as Tandem's Mobi app takes it). The Mobi's support was built against a
+    simulated pump and hasn't been tested on a real Mobi yet. The watch, a Mac and the Live Activity bolus a Mobi
+    too.
 
 ??? question "Does it change my pump's settings?"
-    No. It reads them. On a t:slim, the only commands it sends that change anything are a bolus, a cancel,
-    the carbs and glucose that go with a bolus, and clearing an alert you choose to clear. A Mobi has no
-    screen of its own, so faBolus also does there what Tandem's Mobi app does: it keeps the pump's clock on the
-    phone's time, manages the Dexcom sensor, stops and resumes insulin, and changes and fills the cartridge.
+    On a t:slim, no: it reads them. The only commands it sends that change anything are a bolus, a cancel,
+    the carbs and glucose that go with a bolus, and clearing an alert you choose to clear.
 
-??? question "Can I use faBolus and t:connect at the same time?"
-    No. The pump pairs with one app at a time, and switching needs a new code from the pump each time. See
+    A Mobi has no screen of its own, so faBolus does there what Tandem's Mobi app does, when you ask: temp rates,
+    stopping and resuming insulin, loading a cartridge, Exercise and Sleep, sleep schedules, personal profiles,
+    delivery limits, Control-IQ settings, quick bolus, the pump's alerts, reminders and sounds, and the Dexcom
+    sensor. On its own it only keeps the pump's clock on the phone's time. See
+    [Managing a Mobi](operate/mobi-settings.md).
+
+??? question "Can I use faBolus and Tandem's app at the same time?"
+    No. The pump pairs with one app at a time, and switching needs a new pairing each time: a new code on a t:slim,
+    the charging pad on a Mobi. See
     [Pair your pump](setup/pairing.md#fabolus-and-tconnect).
 
 ??? question "Can faBolus get glucose without the pump?"
@@ -42,6 +48,14 @@
     No. The watch asks the phone, and the phone checks the request and talks to the pump. See
     [Garmin watch](remotes/garmin.md).
 
+??? question "Is there a Mac app?"
+    Yes, a menu bar app. It shows glucose and pump status, and can cancel a bolus or, once you allow it, ask the
+    iPhone for one. It talks only to the iPhone, over encrypted Bluetooth. See [Mac](remotes/mac.md).
+
+??? question "Can I ask Siri for my glucose?"
+    Yes. faBolus's status is in Siri and the Shortcuts app; those actions only read. See
+    [Siri and Shortcuts](remotes/siri-shortcuts.md).
+
 ??? question "Which watches work?"
     The Garmin Venu 3S, the one watch the app is built and tested for.
 
@@ -51,7 +65,7 @@
     [Widgets and Live Activity](remotes/iphone-widgets.md#bolusing-from-the-live-activity).
 
 ??? question "Can I bolus by carbs?"
-    Yes, on the phone and the watch. The suggestion uses your pump's carb ratio, correction factor,
+    Yes, on the phone, the watch, a Mac and the Live Activity. The suggestion uses your pump's carb ratio, correction factor,
     target and active insulin, read from the pump. See [Bolus and cancel](operate/bolus.md).
 
 ??? question "How do you know the pump messages are right?"

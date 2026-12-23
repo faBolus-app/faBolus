@@ -84,11 +84,11 @@ experimental and demonstration use.
   below were built against a simulated Mobi. The watch and the Live Activity bolus a Mobi too.
 - A pump with no screen of its own is stopped, resumed and loaded from the Actions tab, as Tandem's Mobi app
   does (built against the simulated Mobi): stopping and restarting insulin
-  (refused without a cartridge or with its tubing unprimed), and "Cartridge and priming", which replaces the
+  (refused without a cartridge or with its tubing unprimed), and **Load cartridge**, which replaces the
   cartridge, primes the tubing while you hold the pump button and primes the cannula (0.1 to 1.0 U), each only with insulin
   stopped, following what the pump reports at every step, then offers to resume. A t:slim is still loaded on the
   pump.
-- A pump with no screen of its own has its Dexcom sensor managed from Settings → CGM & backup → Pump CGM, as
+- A pump with no screen of its own has its Dexcom sensor managed from Settings → CGM → Pump CGM, as
   Tandem's Mobi app does (built against the simulated Mobi): a G6's transmitter
   ID (entered twice), Start Sensor with or without its sensor code, a G7 paired with its 4-digit code (entered
   twice), and Stop Sensor after two questions. A t:slim's sensor is still managed on the pump.
@@ -96,7 +96,7 @@ experimental and demonstration use.
   (built against the simulated Mobi). faBolus sets it once it is a minute or
   more off, but never while a bolus is going or a bolus's outcome is unsettled, and only after it has the
   pump's whole history, so no record is redated. Each change comes with a notice saying how far the clock moved
-  (Settings → Notifications → Pump clock set) and an entry in the logbook. Read-only mode stops it. A t:slim's
+  (Settings → Alerts & sounds → Notifications → Pump clock set) and an entry in the logbook. Read-only mode stops it. A t:slim's
   clock is never set.
 - Managing a pump with no screen of its own, built against the simulated Mobi.
   Closing a malfunction's full-screen message sends the pump its acknowledgement, as Tandem's Mobi app does; the
@@ -117,14 +117,14 @@ experimental and demonstration use.
   stays blocked, across restarts, until you review it in faBolus beside the pump's last bolus and active
   insulin read just then, and clear it. An extended bolus (part now, the rest over 15 minutes to 8 hours, or up
   to 2 with Control-IQ on) can be chosen at review and is reviewed again before it goes; a t:slim is never offered
-  one. A Mobi's own CGM reading never fills a correction, as the pump reports no sensor state with it: type a
-  BG to correct.
+  one. A Mobi's own CGM reading fills a correction only when its calculator values, read again for the dose, hold
+  the reading and say it may.
 - During an extended bolus's later part a Mobi can be given a bolus all now from the phone, as Tandem's Mobi
   app allows. Each bolus keeps its own outcome; the dashboard then shows a Cancel button for each, naming the
   bolus it stops, and a second extended bolus isn't offered until the first ends or is cancelled. A t:slim never
   runs an extended bolus, so it still takes one bolus at a time.
 - The watch and the Live Activity bolus a pump with no screen of its own too, once the build delivers to one.
-  On the watch, its CGM reading says it doesn't correct and the dose is carbs only; an extended bolus can be
+  On the watch, an extended bolus can be
   chosen and its split is shown for a second look before it goes, and the phone refuses any other split; an
   extended bolus shows as going, with its Cancel, all through its later part, during which the watch may bolus
   again as the phone may (its Cancel then stops that bolus first, the next one the later part) but isn't offered
@@ -138,11 +138,11 @@ experimental and demonstration use.
   the backup urgent low sound as an alarm through silent mode (a Critical Alert in a build with Apple's
   entitlement, else an iOS alarm on iOS 26 and later, else a sound the app plays while it runs), and pump
   and CGM alerts and an unknown bolus outcome repeat every 5 minutes (or 2, 10 or 30, or not at all, your
-  choice in Settings → Notifications → Repeat every; with Don't repeat an alarm rings once and an unknown
+  choice in Settings → Alerts & sounds → Repeat & alarm sounds; with Don't repeat an alarm rings once and an unknown
   bolus outcome still repeats every 5 minutes until it's settled or cleared), until you tap or swipe the
   notification, stop the alarm or acknowledge it in the Alerts tab or on the watch. Each kind's repeat and
   each alarm sound can be turned down or off. A Mobi uses it; a t:slim sounds its own
-  alarms, so its alerts still come once. Settings → Notifications → Permissions shows notifications, Time Sensitive,
+  alarms, so its alerts still come once. Settings → Alerts & sounds → Notifications → Permissions shows notifications, Time Sensitive,
   Critical Alerts and Alarms, and warns when nothing would sound an alarm with the app closed.
 - Alerts for a pump with no screen of its own, built against the simulated Mobi. Dismissing one of its alerts on the phone or the watch sends the pump its acknowledgement, and the
   alert shows as cleared only once the pump's next read no longer lists it. Its alarms repeat until
@@ -152,11 +152,11 @@ experimental and demonstration use.
   pressing anything on it tells the pump too, but leaves an Auto-Off alert for the user to dismiss there.
   The watch can acknowledge an alert that repeats on the phone: the remote protocol's `acknowledge` alert
   action, and the poll's `userActed`.
-- Settings → Notifications → faBolus alerts turns every notification and alarm off at once but the bolus
+- Settings → Alerts & sounds → Notifications → faBolus alerts turns every notification and alarm off at once but the bolus
   result, for someone who gets the same alerts from another app: a bolus's result answers the user's own
   dose, which no other app can report, so it always comes. The app still shows everything
   and an unknown bolus outcome still blocks the next bolus.
-- Tia mode (Settings → Bolus & entry, off by default): carbs are odd numbers of grams on the phone, the
+- Tia mode (Settings → Bolus, off by default): carbs are odd numbers of grams on the phone, the
   Live Activity and the watch. Where a step or an entry lands on an even amount it goes a gram down, or up
   if chosen there: with a 5 g step, 5, 9, 15, 19 g rounding down. An even amount typed on the phone is dosed
   as the odd one, says so under the field, and becomes it when the keyboard's Done is tapped; the missed-meal pre-fill
@@ -170,7 +170,7 @@ experimental and demonstration use.
   so they answer whether or not it is running. None can bolus or change anything, and none reads the pump.
   Right after iOS starts faBolus to answer, an action waits up to 8 s for the pump's first reads. The last
   bolus includes boluses given on the pump, from its history.
-- Bedtime check (Settings → Bedtime check): when Control-IQ Sleep starts, a Focus with faBolus's filter
+- Bedtime check (Settings → Alerts & sounds → Bedtime check): when Control-IQ Sleep starts, a Focus with faBolus's filter
   turns on, or at a time you set (any of them, once a night), faBolus looks at what it has read from the
   pump for anything likely to alert before your wake time that you can deal with now: insulin reaching the
   pump's low-insulin level or running out, the pump battery near its low-power level, the CGM sensor's
@@ -182,7 +182,7 @@ experimental and demonstration use.
   returns what it found. Read only: it sends the pump nothing.
 - The faBolus Focus filter is now "faBolus at night", with a switch for the Hue night lights and one for
   the bedtime check. A Focus that had the Hue filter needs it added again.
-- Quiet mode (Settings → Notifications): turned on by hand or by a Focus's filter, it brings faBolus's
+- Quiet mode (Settings → Alerts & sounds): turned on by hand or by a Focus's filter, it brings faBolus's
   notifications silently, and the watch doesn't vibrate, except the kinds you let alert while quiet (the
   bedtime check by default; the bolus result always alerts). Allow faBolus in your Sleep Focus and get only those.
 - The pump's CGM session time left and a G6 transmitter's battery (CGM status B, read in place of form A
@@ -213,7 +213,7 @@ experimental and demonstration use.
   messages stop reaching the phone while the phone's still arrive, holds its bolus button and says to
   restart the watch; turning this off mutes that. It reaches the watch as the config's
   `bolus.muteOneWayNotice`, written only when muted. New golden fixture config-mute-one-way.
-- Settings → Bolus & entry → Auto-accept corrections (off by default) answers the calculator's correction
+- Settings → Bolus → Auto-accept corrections (off by default) answers the calculator's correction
   question yes: the phone's bolus screen chooses the corrected dose (both still show), and the watch and the
   Live Activity skip the question. Stale or pump-flagged readings still add no correction, and every other
   prompt and the final confirmation are unchanged. The watch gets it as the config's
@@ -244,7 +244,7 @@ experimental and demonstration use.
   number…", "faBolus doesn't connect to this Mobi at its firmware's API version 3.6.", "A Mobi pairs only
   with a 6-digit code…"). A t:slim connects as before. A signed reply whose signature doesn't verify
   (possible only on a Mobi) is taken as no answer, never as the pump's success or refusal: a bolus whose
-  start it answers has an unknown outcome. This build still connects only to a t:slim X2.
+  start it answers has an unknown outcome.
 - faBolus reads the pump much less often, to save the pump's battery. As in Tandem's apps, it waits for
   the pump to say what changed instead of reading on a timer: alerts every 15 s and the rest every minute
   were about 2,000 exchanges an hour, now about 400. Status is read every 4 minutes (inside the shortest
@@ -255,7 +255,7 @@ experimental and demonstration use.
   widgets and the Live Activity say no pump is connected after 10 minutes without word from the app
   (was 6), which holds two of the 4-minute status reads.
 - Every glucose plot (the dashboard chart, the widgets, the Live Activity and the watch) draws in the plot
-  range from Settings, and in one plot style, Dots or Line (Settings → Display & chart; Dots by default, so
+  range from Settings, and in one plot style, Dots or Line (Settings → Display; Dots by default, so
   the widgets and the Live Activity, which drew a line, now draw dots). A reading above the ceiling or
   below the floor is drawn at that edge, so it can't pass for a reading at the edge: a hollow ring among
   dots, a dotted run in a line. A line doesn't join readings more than 15 minutes apart. The chart's
@@ -409,8 +409,7 @@ experimental and demonstration use.
 
 ## [0.4.0] — 2026-11-01
 
-A new app, rebuilt from the ground up. It keeps the earlier app's bundle ID but none of its data. The
-last build of the earlier app is tagged `v1-final`.
+A new app, rebuilt from the ground up. It keeps the earlier app's bundle ID but none of its data.
 
 ### Added
 
@@ -456,15 +455,9 @@ last build of the earlier app is tagged `v1-final`.
 - mmol/L: glucose is shown in mg/dL.
 - iPad.
 
-## [0.3.0] — 2026-08-19
+## Before 0.4.0
 
-A tagged build of the earlier app.
-
-## [0.1.0] — 2026-07-20
-
-The first tagged build of the earlier app.
+Builds 0.1.0 to 0.3.0 were of an earlier app, which isn't part of this repository.
 
 [Unreleased]: https://github.com/faBolus-app/faBolus/compare/v0.4.0...HEAD
-[0.4.0]: https://github.com/faBolus-app/faBolus/compare/v1-final...v0.4.0
-[0.3.0]: https://github.com/faBolus-app/faBolus/releases/tag/v0.3.0
-[0.1.0]: https://github.com/faBolus-app/faBolus/releases/tag/v0.1.0
+[0.4.0]: https://github.com/faBolus-app/faBolus/releases/tag/v0.4.0
