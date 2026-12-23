@@ -103,7 +103,7 @@ struct NotificationDisclosureView: View {
             Image(systemName: "bell.badge").font(.system(size: 48)).foregroundStyle(.tint).accessibilityHidden(true)
             Text("About faBolus notifications").font(.title2).bold()
             Text(
-                "Your pump alarms and alerts on its own screen. That's what keeps you safe, with or without a paired phone. faBolus mirrors the pump's alerts here as a convenience, and adds its own for a few things only it can see, like a bolus whose outcome is unknown."
+                "Your pump sounds its own alarms and alerts, with or without a paired phone. A t:slim also shows them on its screen. That's what keeps you safe. faBolus mirrors the pump's alerts here but doesn't replace them, and adds its own for a few things only it can see, like a bolus whose outcome is unknown."
             )
             .foregroundStyle(.secondary)
             Text(
