@@ -517,6 +517,37 @@ import Testing
         }
     }
 
+    /// A bolus puts the item on a dark pill, light text and all, on any menu bar.
+    @Test func theBolusPill() throws {
+        let rig = Rig(paired: true)
+        rig.model.settings.menuBar = [.glucose, .trend, .iob, .alerts]
+        rig.hear(alerts: [alert("a", "Cartridge low", .warning)], bolus: true)
+        #expect(!rig.model.menuBar.bolusMarked, "only while there is one")
+        let snapshot = rig.model.menuBar
+        let states: [(String, MenuBarContent.Bolus)] = [
+            ("going", .going(milliunits: 550, isCurrent: true)), ("old", .going(milliunits: 550, isCurrent: false)),
+            ("check", .check("Check the pump"))
+        ]
+        for (name, bolus) in states {
+            var content = snapshot
+            content.bolus = bolus
+            #expect(content.bolusMarked)
+            let pill = StatusItemController.pill(content, colors: true)
+            #expect(!pill.isTemplate, "the menu bar must not repaint it in one color")
+            #expect(
+                pill.representations.map(\.pixelsWide) == [Int(pill.size.width), Int(pill.size.width) * 2],
+                "drawn already, for both kinds of screen")
+            #expect(pill.size.height <= NSStatusBar.system.thickness)
+            #expect(pill.size.width > StatusItemController.title(content, colors: true).size().width)
+            draw(
+                VStack(spacing: 0) {
+                    ForEach([Color(white: 0.95), Color(red: 0.25, green: 0.47, blue: 0.7), .black], id: \.self) { bar in
+                        Image(nsImage: pill).frame(maxWidth: .infinity, maxHeight: .infinity).background(bar)
+                    }
+                }, "menubar-\(name)", size: CGSize(width: 260, height: 84))
+        }
+    }
+
     /// The menu bar's own drawing: an old reading has no color of its range, on or off.
     @Test func theMenuBarTitle() throws {
         func color(_ title: NSAttributedString) -> NSColor? {

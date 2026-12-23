@@ -49,9 +49,15 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             Task { @MainActor in self?.draw() }
         }
         guard let button = item.button else { return }
-        button.attributedTitle = Self.title(content, colors: colors)
-        button.image = Self.mark(content)
-        button.imagePosition = .imageLeading
+        if content.bolusMarked {
+            button.attributedTitle = NSAttributedString()
+            button.image = Self.pill(content, colors: colors)
+            button.imagePosition = .imageOnly
+        } else {
+            button.attributedTitle = Self.title(content, colors: colors)
+            button.image = Self.mark(content)
+            button.imagePosition = .imageLeading
+        }
         button.setAccessibilityLabel(content.spoken)
         button.toolTip = content.spoken
     }
@@ -84,6 +90,63 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         }
     }
 
+    /// The item while it marks a bolus: on a dark pill of its own, as the iPhone's Live Activity is, since a colored mark
+    /// alone is lost on a menu bar that takes its color from the wallpaper. The edge shows it on a dark one.
+    static func pill(_ content: MenuBarContent, colors: Bool) -> NSImage {
+        let text = NSMutableAttributedString(attributedString: title(content, colors: colors))
+        let all = NSRange(location: 0, length: text.length)
+        text.enumerateAttribute(.foregroundColor, in: all) { color, range, _ in
+            // What takes the menu bar's own color elsewhere has to be light here, whatever the menu bar is.
+            if color == nil { text.addAttribute(.foregroundColor, value: NSColor.labelColor, range: range) }
+        }
+        if let lead = content.lead {
+            let dose = NSRange(location: 0, length: (lead.text as NSString).length)
+            let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .bold)
+            text.addAttribute(.font, value: font, range: dose)
+        }
+        let mark = mark(content)
+        let markSize = mark?.size ?? .zero
+        let textSize = text.size()
+        let gap: CGFloat = mark == nil ? 0 : 4
+        let side: CGFloat = 9
+        let size = NSSize(
+            width: (side + markSize.width + gap + textSize.width + side).rounded(.up),
+            height: min(NSStatusBar.system.thickness, 22))
+        // Drawn here and now, for each kind of screen: a drawing handler may be called on any thread.
+        let image = NSImage(size: size)
+        for scale in [1, 2] as [CGFloat] {
+            guard
+                let bitmap = NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale),
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            else { continue }
+            bitmap.size = size
+            guard let context = NSGraphicsContext(bitmapImageRep: bitmap) else { continue }
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            NSGraphicsContext.current = context
+            NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
+                let bounds = NSRect(origin: .zero, size: size)
+                let shape = NSBezierPath(
+                    roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: bounds.height / 2,
+                    yRadius: bounds.height / 2)
+                NSColor(white: 0.07, alpha: 1).setFill()
+                shape.fill()
+                NSColor(white: 1, alpha: 0.35).setStroke()
+                shape.stroke()
+                mark?.draw(
+                    in: NSRect(
+                        x: side, y: (bounds.height - markSize.height) / 2, width: markSize.width,
+                        height: markSize.height))
+                text.draw(at: NSPoint(x: side + markSize.width + gap, y: (bounds.height - textSize.height) / 2))
+            }
+            image.addRepresentation(bitmap)
+        }
+        image.isTemplate = false
+        return image
+    }
+
     private static let bolusColor = NSColor(AppTheme.insulin)
 
     /// The mark in front of the values. The crossed-out phone is the menu bar's own color; the others have theirs.
@@ -97,7 +160,9 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         case nil: return nil
         }
         let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
-        return color.map { image?.withSymbolConfiguration(.init(paletteColors: [$0])) } ?? image
+        // The first is the triangle's own sign, which would otherwise be lost in its color.
+        let colors = color.map { content.mark == .checkBolus ? [.black, $0] : [$0] }
+        return colors.map { image?.withSymbolConfiguration(.init(paletteColors: $0)) } ?? image
     }
 
     /// The click that closes the panel, by being outside it, is also a click on this button when it lands here.

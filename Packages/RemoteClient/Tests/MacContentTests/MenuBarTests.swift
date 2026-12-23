@@ -129,10 +129,11 @@ private func bar(
     /// A bolus to check outranks the missing iPhone; one that was going doesn't, as nobody knows it still is.
     @Test func theMostPressingMarkWins() {
         let check = bar([.glucose], minutes: 1, phone: false, bolus: .check("Check the pump"))
+        #expect(check.bolusMarked)
         #expect(check.mark == .checkBolus && check.lead?.text == "Bolus?")
         #expect(check.spoken.hasPrefix("Check the pump, iPhone not connected"))
         let going = bar([.glucose], minutes: 1, phone: false, bolus: .going(milliunits: 3500, isCurrent: true))
-        #expect(going.mark == .phoneMissing && going.lead == nil)
+        #expect(going.mark == .phoneMissing && going.lead == nil && !going.bolusMarked)
     }
 
     @Test func theTopAlertIsTheFirstOfTheMostSerious() {

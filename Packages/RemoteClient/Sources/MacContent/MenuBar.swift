@@ -87,6 +87,14 @@ public struct MenuBarContent: Sendable, Equatable {
         }
     }
 
+    /// The mark is about a bolus.
+    public var bolusMarked: Bool {
+        switch mark {
+        case .checkBolus, .bolus, .oldBolus: return true
+        case .phoneMissing, nil: return false
+        }
+    }
+
     /// What goes with the mark: the dose going in, or a word that says the mark is about a bolus.
     public var lead: Piece? {
         switch (mark, bolus) {

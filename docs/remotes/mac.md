@@ -34,7 +34,8 @@ fewer if yours disappears.
 A reading that is no longer current is grey, with its age and without its arrow: `142 · 9 min`. Any other
 value past its time shows as `--`. The values keep aging by themselves while the iPhone is away.
 
-In front of the values, one mark says what matters most:
+In front of the values, one mark says what matters most. A mark about a bolus puts the whole item on a dark pill, so it
+stands out on any menu bar:
 
 | Mark | Means |
 | --- | --- |
