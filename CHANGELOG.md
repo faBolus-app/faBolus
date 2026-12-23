@@ -251,6 +251,9 @@ experimental and demonstration use.
 
 ### Fixed
 
+- An Exercise or Sleep Shortcut that has to start faBolus first now works: it asks a Mobi for what it needs as soon as
+  it connects. It used to wait for the timed reads, which come 20 seconds into a connection, and gave up just before
+  them, sending nothing.
 - An alert that cleared and came back while the watch was out of reach is announced on the watch again: the watch is
   first shown it gone. It used to stay silent, because the watch announces an alert once until it sees it leave.
 - The dashboard's Details card shows every row chosen in Settings › Display, in order, and nothing else. A row a
