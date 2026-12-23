@@ -24,6 +24,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
 /// One page of the settings window; `SettingsWindow` has the toolbar that picks it.
 struct SettingsView: View {
+    static let size = CGSize(width: 520, height: 520)
     let model: MacModel
     let page: SettingsPage
 
@@ -37,7 +38,7 @@ struct SettingsView: View {
             case .general: GeneralSettings()
             }
         }
-        .frame(width: 520, height: 520)
+        .frame(width: Self.size.width, height: Self.size.height)
     }
 }
 
@@ -97,7 +98,7 @@ private struct MenuBarSettings: View {
                 all: MenuBarValue.allCases, label: \.label, chosen: $settings.menuBar, keepsOne: true)
             Toggle("Color the glucose by its range", isOn: $settings.colorsGlucose)
             Text(
-                "Drag to change the order. macOS hides a menu bar item that doesn't fit, so choose fewer values if yours disappears. An old reading is always greyed with its age."
+                "Drag to change the order. macOS hides a menu bar item that doesn't fit, so choose fewer values if yours disappears. An old reading is always gray, with its age."
             )
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }

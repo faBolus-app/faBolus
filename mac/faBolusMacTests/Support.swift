@@ -101,6 +101,12 @@ struct Rig {
                     unknownReviewable: reviewable, noPumpScreen: noPumpScreen)))
     }
 
+    /// Confirms the dose once it has been up long enough to be read.
+    func confirm() -> Bool {
+        Thread.sleep(forTimeInterval: ArmedDose.settleSeconds + 0.05)
+        return model.client.deliver()
+    }
+
     /// The phone holds back the bolus just sent, asking about it.
     func refuse(asking: [ConfirmationToken]) {
         guard let sent = model.client.sent else { return }

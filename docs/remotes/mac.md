@@ -22,8 +22,8 @@ You need macOS 15 or later, and the project already set up for your iPhone
 <li>Both show the same six digits. If they match, say so on both. If they don't, cancel on both.</li>
 </ol>
 
-An iPhone has one Mac at a time, and a Mac one iPhone. Pairing another replaces it, and **Forget** on
-either device ends it.
+An iPhone can have up to four Macs; pair each one the same way with **Pair another Mac**. A Mac has one iPhone,
+and pairing another replaces it. **Forget** on either device ends a pairing.
 
 ## The menu bar
 
@@ -39,31 +39,33 @@ aging by themselves.
 
 | Tab | Shows |
 | --- | --- |
-| **Now** | Glucose with its trend and age, the connection, the **Bolus** button, and a bolus under way with **Cancel** |
+| **Now** | Glucose with its trend, age and last 3 hours, active insulin, reservoir and pump battery, the connection, the **Bolus** button, and a bolus under way with **Cancel** |
 | **Alerts** | The alerts the phone shows, with **Clear on pump**, **Dismiss**, **Acknowledge** or **Bolus** as the phone offers |
 | **Chart** | The last 3, 6, 12 or 24 hours. The phone sends about the last 12 |
 | **Details** | Rows you choose in **Settings → Panel** |
 
 ## Bolus
 
-Bolusing from the Mac is off until you allow it: on the iPhone, open **Settings → Mac** and turn on
-**Allow bolusing from the Mac**. Anyone at your Mac while it's unlocked and your iPhone is near could then
-bolus. The Mac asks for 1 → 2 → 3, not a password or Touch ID, so lock your Mac when you leave it. Pairing
-another Mac, or forgetting this one, turns it off again.
+Bolusing from the Mac is off until you allow it: on the iPhone, open **Settings → Mac**, tap the Mac, and turn
+on **Allow bolusing from this Mac**. Each Mac has its own switch, and forgetting a Mac or pairing it again
+turns its switch off.
+
+Anyone at your Mac while it's unlocked and your iPhone is near could then bolus. The Mac asks you to confirm
+with one click, not for a password or Touch ID, so lock your Mac when you leave it.
 
 <ol class="cx2-steps">
 <li>Click the menu bar item, then <strong>Bolus</strong>.</li>
 <li>Choose <strong>Carbs</strong> or <strong>Units</strong>, and type the amount or use − and +. For carbs, the panel shows the dose by the pump's own settings.</li>
-<li>Answer <strong>Add a correction?</strong> or <strong>Reduce the bolus?</strong> if it asks. Both doses are shown.</li>
-<li>Click <strong>Review</strong>, check the dose, then click <strong>1</strong>, <strong>2</strong> and <strong>3</strong> in order. A wrong one starts over.</li>
+<li>Click <strong>Bolus</strong> with the dose you want. If it asks <strong>Add a correction?</strong> or <strong>Reduce the bolus?</strong>, there is a button for each dose.</li>
+<li>Check the dose, then click <strong>Confirm bolus</strong>. Nothing is sent before that click.</li>
 </ol>
 
-- The review lasts 2 minutes. If the reading, the active insulin or the pump's settings change the dose
-  meanwhile, go back and review it again. Closing the panel drops a dose you haven't sent.
+- You have 2 minutes to confirm. If the reading, the active insulin or the pump's settings change the dose
+  meanwhile, go back and choose it again. Closing the panel drops a dose you haven't sent.
 - The phone works a carb dose out again and checks every request, as it does for the watch. If it asks
   something, such as whether to go on with little insulin left, click **Go on** and confirm again.
-- **Limit remote bolus size** and the view-only switch, on the same iPhone page, cover the watch, the Mac
-  and the Live Activity together.
+- **Limit remote bolus size** and the view-only switch cover every Mac, the watch and the Live Activity
+  together.
 - On a Mobi you can also extend a bolus, and review one whose outcome is unknown.
 - **No answer from the iPhone** means the bolus may or may not have been delivered. Check the pump (or
   faBolus on the iPhone, for a Mobi) before dosing again.

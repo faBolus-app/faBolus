@@ -169,7 +169,7 @@ import faBolusCore
         s.remoteBolusLimitUnits = 5
         s.garminBolusEnabled = true
         s.liveActivityBolusEnabled = true
-        s.macBolusEnabled = true
+        s.macsMayBolus = [0, 2]
         s.detailsOrder = ["autoCorrection", "iob"]
         s.complicationNames = true
         s.watchPlotFloor = 50
@@ -202,7 +202,7 @@ import faBolusCore
         #expect(r.remoteBolusLimitUnits == 5)
         #expect(r.garminBolusEnabled)
         #expect(r.liveActivityBolusEnabled)
-        #expect(r.macBolusEnabled)
+        #expect(r.macsMayBolus == [0, 2])
         #expect(r.access(capabilities: .tslimX2).macBolusEnabled)
         #expect(r.access(capabilities: .tslimX2).liveActivityBolusEnabled)
         #expect(r.detailsOrder == ["autoCorrection", "iob"])
@@ -307,6 +307,34 @@ import faBolusCore
         #expect(Set(offered) == Set(ClockItemToken.allCases))
     }
 
+    /// From when there was one Mac: allowed then, it still is, as the first of several. Once anything changes, the old
+    /// switch is gone, so no earlier version finds bolusing allowed that isn't.
+    @Test func theOneMacsSwitchBecomesTheFirstMacs() throws {
+        let suite = "settings-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "macBolusEnabled")
+        let s = AppSettings(defaults: defaults)
+        #expect(s.macsMayBolus == [0])
+        s.macsMayBolus.remove(0)
+        #expect(defaults.object(forKey: "macBolusEnabled") == nil)
+        #expect(AppSettings(defaults: defaults).macsMayBolus.isEmpty)
+    }
+
+    /// Each Mac's requests are judged by its own switch.
+    @Test func oneMacsSwitchNeverOpensAnothers() throws {
+        let suite = "settings-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let s = AppSettings(defaults: defaults)
+        s.macsMayBolus = [1]
+        func mayBolus(_ peer: RemotePeer) -> Bool {
+            s.remoteSettings(for: peer, capabilities: .tslimX2, freshness: .standard).access.macBolusEnabled
+        }
+        #expect(mayBolus(.mac(1)))
+        #expect(!mayBolus(.mac(0)) && !mayBolus(.mac(2)) && !mayBolus(.watch))
+    }
+
     /// The defaults a new install starts with: remotes can't bolus, no remote limit, complication names
     /// off, no auto-correction row, no Live Activity and no bolus from it.
     @Test func aNewInstallStartsWithTheSafeDefaults() throws {
@@ -315,7 +343,7 @@ import faBolusCore
         defer { defaults.removePersistentDomain(forName: suite) }
         let s = AppSettings(defaults: defaults)
         #expect(!s.garminBolusEnabled)
-        #expect(!s.macBolusEnabled)
+        #expect(s.macsMayBolus.isEmpty)
         #expect(!s.remotesReadOnly && !s.phoneReadOnly)
         #expect(s.remoteBolusLimitUnits == nil)
         #expect(!s.complicationNames)

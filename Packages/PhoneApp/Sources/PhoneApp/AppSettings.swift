@@ -103,9 +103,15 @@ public final class AppSettings {
     public var remotesReadOnly: Bool { didSet { set(remotesReadOnly, .remotesReadOnly) } }
     /// The watch may send boluses. Off by default.
     public var garminBolusEnabled: Bool { didSet { set(garminBolusEnabled, .garminBolusEnabled) } }
-    /// The paired Mac may send boluses. Off by default, as the watch's is; the remote size limit and the remotes'
-    /// read-only switch apply to it.
-    public var macBolusEnabled: Bool { didSet { set(macBolusEnabled, .macBolusEnabled) } }
+    /// The Macs that may send boluses, by their places (`RemotePeer.mac`). None by default, as the watch's switch is off;
+    /// the remote size limit and the remotes' read-only switch apply to each.
+    public var macsMayBolus: Set<Int> {
+        didSet {
+            set(macsMayBolus.sorted(), .macsMayBolus)
+            // From when there was one Mac. Gone, so an earlier version never finds bolusing allowed that isn't.
+            set(nil, .macBolusEnabled)
+        }
+    }
     /// The watch doesn't say when the phone can't hear it (its messages stopped reaching the phone while the
     /// phone's still arrive), and doesn't hold its bolus button for it. Off by default: the notice shows.
     public var muteWatchOneWayNotice: Bool { didSet { set(muteWatchOneWayNotice, .muteWatchOneWayNotice) } }
@@ -229,7 +235,7 @@ public final class AppSettings {
         phoneReadOnly = value(.phoneReadOnly) ?? false
         remotesReadOnly = value(.remotesReadOnly) ?? false
         garminBolusEnabled = value(.garminBolusEnabled) ?? false
-        macBolusEnabled = value(.macBolusEnabled) ?? false
+        macsMayBolus = Set(value(.macsMayBolus) ?? (value(.macBolusEnabled) == true ? [0] : []))
         muteWatchOneWayNotice = value(.muteWatchOneWayNotice) ?? false
         remoteBolusLimitUnits = value(.remoteBolusLimitUnits).flatMap { (v: Double) in v.isFinite && v > 0 ? v : nil }
 
@@ -307,7 +313,7 @@ public final class AppSettings {
         case glucosePlotStyle
         case showStats, detailsOrder, pillsOrder
         case glucoseStaleMinutes, glucoseHideDelayMinutes, pumpStatusStaleMinutes
-        case phoneReadOnly, remotesReadOnly, garminBolusEnabled, macBolusEnabled, muteWatchOneWayNotice
+        case phoneReadOnly, remotesReadOnly, garminBolusEnabled, macBolusEnabled, macsMayBolus, muteWatchOneWayNotice
         case remoteBolusLimitUnits = "remoteBolusCeiling"
         case watchDefaultBolusMode
         case watchScreenOrder = "garminScreenOrder"

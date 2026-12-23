@@ -2,9 +2,9 @@ import RemoteHost
 import WatchLink
 
 extension AppModel {
-    /// The Mac link's state in the words Settings shows.
-    public var macLinkText: String {
-        switch remoteLinks[.mac]?.phase {
+    /// The link's state to the Mac in one place, in the words Settings shows.
+    public func macLinkText(_ slot: Int) -> String {
+        switch remoteLinks[.mac(slot)]?.phase {
         case .notPaired, nil: return "No Mac paired"
         case .appNotInstalled, .unreachable: return "Not connected"
         case .reachable: return "Connected"

@@ -1,7 +1,8 @@
 // swift-tools-version: 6.0
 // PeerLink: the private link between the phone and its paired Mac. PeerLink is the link itself, with no radio in
 // it: pairing by a compared code, the encrypted session and the framing, over any ordered byte stream. MacCentral
-// is the phone's Bluetooth end, a transport under the watch link (WatchLink) as the Connect IQ adapter is.
+// is the phone's Bluetooth end, one central shared by a link for each Mac, each a transport under a watch link (WatchLink)
+// as the Connect IQ adapter is.
 //
 // The cryptography is CryptoKit's: Curve25519, HPKE (RFC 9180), HKDF and HMAC with SHA-256.
 import PackageDescription

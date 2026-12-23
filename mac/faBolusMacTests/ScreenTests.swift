@@ -8,7 +8,7 @@ import Testing
 
 /// Every screen of the Mac app, drawn in the states that change what it says.
 @Suite @MainActor struct ScreenTests {
-    private static let panel = CGSize(width: 340, height: 460)
+    private static let panel = PanelView.size
     private static let settings = CGSize(width: 520, height: 520)
 
     private func alert(_ id: String, _ title: String, _ severity: SeverityToken, _ actions: [AlertActionToken] = [])
@@ -57,7 +57,7 @@ import Testing
 
     private func shows(_ rig: Rig, _ name: String) { draw(PanelView(model: rig.model), name, size: Self.panel) }
 
-    /// The whole way to a carb bolus: entry, question, 1-2-3, and what was sent is what was shown.
+    /// The whole way to a carb bolus: entry, question, confirm, and what was sent is what was shown.
     @Test func aBolus() throws {
         let rig = Rig(paired: true)
         rig.hear(mgdl: 190, bolus: true)
@@ -74,14 +74,14 @@ import Testing
         #expect(client.arm())
         let dose = try #require(client.armed)
         shows(rig, "bolus-confirm")
-        #expect(client.deliver())
+        #expect(rig.confirm())
         #expect(client.draft == nil, "the panel goes back to what the bolus is doing")
         shows(rig, "bolus-sending")
         let sent = try #require(
             rig.link.sent.compactMap { if case .bolus(let request) = $0 { request } else { nil } }.first)
         #expect(sent.amount == .calculator(carbsGrams: 45, estimateMilliunits: dose.milliunits))
 
-        // The phone asks before it goes: Go on brings the same dose back for another 1, 2, 3.
+        // The phone asks before it goes: Go on brings the same dose back to confirm again.
         rig.refuse(asking: [.lowInsulin])
         shows(rig, "bolus-asked")
         #expect(client.goOn())
@@ -138,7 +138,7 @@ import Testing
         #expect(first.nowPercent == 50 && first.duration == 7200)
         #expect(client.extend(first))
         shows(rig, "bolus-extended")
-        #expect(client.deliver())
+        #expect(rig.confirm())
         rig.refuse(asking: [.lowInsulin, .maxHourlyBolus, .tooManyBoluses])
         #expect(client.goOn())
         #expect(client.armed?.extended != nil)
@@ -155,7 +155,7 @@ import Testing
             draft.setMode(.units)
             draft.take("4", facts)
         }
-        #expect(client.arm() && client.deliver())
+        #expect(client.arm() && rig.confirm())
         rig.link.say(
             .bolusOutcome(
                 BolusOutcomePayload(
@@ -189,6 +189,25 @@ import Testing
         let client = rig.model.client
         #expect(client.reviewOffered)
         shows(rig, "review-offered")
+        // The most the Now screen has to say, on a pump with no screen of its own.
+        let longest = Rig(paired: true)
+        longest.hear(noPumpScreen: true, bolus: true)
+        longest.model.client.beginBolus()
+        longest.model.client.edit { draft, facts in
+            draft.setMode(.units)
+            draft.take("4", facts)
+        }
+        #expect(longest.model.client.arm() && longest.confirm())
+        longest.link.say(
+            .bolusOutcome(
+                BolusOutcomePayload(
+                    requestId: try #require(longest.model.client.sent?.id), outcome: .unknown,
+                    requestedMilliunits: 4000, deliveredMilliunits: nil,
+                    message:
+                        "The connection to the pump dropped while this bolus was starting, so how much was delivered isn't known. Review it before you bolus again.",
+                    sentAt: Rig.now)))
+        longest.hear(noPumpScreen: true, bolus: true, block: .outcomeUnknown, reviewable: true)
+        shows(longest, "now-longest")
         client.beginReview()
         shows(rig, "review-reading")
         let id = try #require(
@@ -326,6 +345,47 @@ import Testing
         #expect(color(StatusItemController.title(current, colors: false)) == nil)
         rig.hear(age: 9 * 60)
         #expect(color(StatusItemController.title(rig.model.menuBar, colors: true)) == .secondaryLabelColor)
+    }
+}
+
+/// Where the panel opens: whole, under the menu bar, whatever the item says about where it is.
+@Suite @MainActor struct PanelPlaceTests {
+    private let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
+    private let visible = NSRect(x: 0, y: 70, width: 1440, height: 797)
+
+    private func place(_ item: NSRect?, _ screen: NSRect? = nil, _ visible: NSRect? = nil) -> NSRect {
+        PanelWindow.frame(
+            size: PanelView.size, item: item, screen: screen ?? self.screen, visible: visible ?? self.visible)
+    }
+
+    @Test func itHangsUnderItsItem() {
+        let frame = place(NSRect(x: 900, y: 870, width: 60, height: 24))
+        #expect(frame.midX == 930)
+        #expect(frame.maxY < visible.maxY && frame.maxY > visible.maxY - 20)
+        #expect(frame.size == PanelView.size)
+    }
+
+    @Test func itIsNeverOffTheScreen() {
+        let second = NSRect(x: -1920, y: 200, width: 1920, height: 1080)
+        let items: [(NSRect?, NSRect, NSRect)] = [
+            (nil, screen, visible), (NSRect(x: 0, y: 0, width: 40, height: 24), screen, visible),
+            (NSRect(x: 1430, y: 870, width: 60, height: 24), screen, visible),
+            (NSRect(x: 2, y: 870, width: 20, height: 24), screen, visible),
+            (NSRect(x: 5000, y: 5000, width: 20, height: 24), screen, visible),
+            (NSRect(x: -30, y: 1250, width: 20, height: 24), second, second.insetBy(dx: 0, dy: 15))
+        ]
+        for (item, screen, visible) in items {
+            #expect(visible.contains(place(item, screen, visible)), "\(String(describing: item))")
+        }
+    }
+}
+
+@Suite @MainActor struct SettingsWindowTests {
+    /// Each page has the one size and its own title, so the window neither moves nor grows between them.
+    @Test func everyPageIsOneSize() {
+        let tabs = SettingsWindow.pages(Rig().model)
+        #expect(tabs.map(\.title) == SettingsPage.allCases.map(\.rawValue))
+        for page in tabs { #expect(page.preferredContentSize == SettingsView.size) }
     }
 }
 
