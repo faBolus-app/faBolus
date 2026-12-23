@@ -49,7 +49,7 @@ enum ReadGroup: CaseIterable, Hashable {
             ]
         case .status:
             switch plan.notices {
-            case .tconnect:
+            case .tslim:
                 // Malfunctions too: t:connect reads none and treats their notice bit as reserved, so a t:slim
                 // may never raise it.
                 return [
@@ -71,7 +71,7 @@ enum ReadGroup: CaseIterable, Hashable {
             }
         case .settings:
             switch plan.notices {
-            case .tconnect:
+            case .tslim:
                 return [
                     CurrentBasalStatusRequest(), BasalLimitSettingsRequest(), ControlIQInfoV2Request(),
                     CGMStatusRequest()
@@ -85,7 +85,7 @@ enum ReadGroup: CaseIterable, Hashable {
             }
         case .userSettings:
             switch plan.notices {
-            case .tconnect: return [PumpSettingsRequest(), ControlIQSleepScheduleRequest()]
+            case .tslim: return [PumpSettingsRequest(), ControlIQSleepScheduleRequest()]
             // The snooze settings too, which a pump with no screen shows nowhere else.
             case .mobi: return [PumpSettingsRequest(), ControlIQSleepScheduleRequest(), SnoozeSettingsRequest()]
             }
@@ -97,7 +97,7 @@ enum ReadGroup: CaseIterable, Hashable {
         case .software:
             switch plan.notices {
             // No t:slim is on record answering it.
-            case .tconnect: return []
+            case .tslim: return []
             // ARM, BLE and MSP, as Tandem's Mobi app asks for them on every connection. A real Mobi is on record
             // answering it; one it refuses is recorded as such by the link and not asked again.
             case .mobi: return PumpSoftwareVersions.mcuTypes.map { CommonSoftwareInfoRequest(mcuType: $0) }
@@ -136,7 +136,7 @@ enum ReadGroup: CaseIterable, Hashable {
 /// Tandem's Mobi app doesn't.
 enum NoticeReads {
     private static let iob: any TandemMessages.Message = ControlIQIOBRequest()
-    private static let tconnect: [(QualifyingEvent, [any TandemMessages.Message])] = [
+    private static let tslim: [(QualifyingEvent, [any TandemMessages.Message])] = [
         (.alert, [AlertStatusRequest()]),
         (.alarm, [AlarmStatusRequest()]),
         (.reminder, [ReminderStatusRequest()]),
@@ -217,13 +217,13 @@ enum NoticeReads {
 
     static func table(_ plan: PumpReadPlan) -> [(QualifyingEvent, [any TandemMessages.Message])] {
         switch plan.notices {
-        case .tconnect: return tconnect
+        case .tslim: return tslim
         case .mobi: return mobi
         }
     }
 
     static func reads(
-        for events: QualifyingEvent, plan: PumpReadPlan = .tconnect
+        for events: QualifyingEvent, plan: PumpReadPlan = .tslim
     ) -> [(any TandemMessages.Message, PumpSession.Priority)] {
         var seen: Set<MessageKey> = []
         var reads: [(any TandemMessages.Message, PumpSession.Priority)] = []

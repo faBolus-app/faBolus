@@ -40,7 +40,7 @@ import Testing
 
     /// Turning on: the switch, the weight (u16, pounds), the unit 1, the total and the mask, then ControlIQInfo
     /// read back, so the state holds what the pump reports. The profiles are read for the check.
-    @Test func turningOnIsSentInTandemsBytesAndReadBack() async {
+    @Test func turningOnIsSentInTheExpectedBytesAndReadBack() async {
         let rig = await heldRig()
         let result = await save(rig, change(true, .all, weight: 154, total: 42))
         let reported = ControlIQSettings(enabled: true, weight: 154, weightUnitRaw: 1, totalDailyInsulin: 42)

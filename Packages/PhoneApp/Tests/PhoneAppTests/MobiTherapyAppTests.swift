@@ -33,7 +33,7 @@ import faBolusCore
         #expect(resumed.message == PumpTherapyCopy.resumed)
     }
 
-    @Test func aResumeWithoutACartridgeIsRefusedInTandemsWords() async {
+    @Test func aResumeWithoutACartridgeIsRefusedWithAReason() async {
         let (phone, model) = await connected(.mobi()) {
             $0.suspended = true
             $0.cartridgeLoaded = false

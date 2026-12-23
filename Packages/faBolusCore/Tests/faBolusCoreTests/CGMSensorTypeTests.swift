@@ -5,7 +5,7 @@ import Testing
 /// The sensor type's rules: the two types Tandem's Mobi app sends, its acknowledgement codes as refusals, and
 /// where the screen goes once the pump takes one.
 @Suite struct CGMSensorTypeTests {
-    @Test func onlyG6AndG7AreSentWithTandemsIds() {
+    @Test func onlyG6AndG7AreSentWithTheirIds() {
         #expect(CGMSensorChoice.allCases.map(\.rawValue) == [1, 3])
         #expect(CGMSensorChoice(.g6) == .g6 && CGMSensorChoice(.g7) == .g7)
         #expect(CGMSensorChoice(.libre2) == nil && CGMSensorChoice(PumpCGMSession.Sensor.none) == nil)

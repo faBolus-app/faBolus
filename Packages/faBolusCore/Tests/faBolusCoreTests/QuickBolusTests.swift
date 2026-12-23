@@ -49,7 +49,7 @@ import Testing
     }
 
     /// Only Tandem's steps are sent, the unused one included, as both go out with every change.
-    @Test func onlyTandemsStepsAreSent() {
+    @Test func onlyTheOfferedStepsAreSent() {
         for units in QuickBolus.unitsChoicesMilliunits {
             let step = change(true, .units, units: units, pump: pump)
             #expect(QuickBolus.check(step, profiles: nil, pumpMinute: nil) == nil)

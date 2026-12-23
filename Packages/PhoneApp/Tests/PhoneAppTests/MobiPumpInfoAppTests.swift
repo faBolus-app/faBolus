@@ -73,7 +73,7 @@ import faBolusCore
 
     // MARK: - The user guide
 
-    @Test func aMobiLinksTandemsUserGuide() async {
+    @Test func aMobiLinksItsUserGuide() async {
         let (_, model) = await connected(.mobi())
         #expect(model.pumpUserGuideURL == URL(string: PumpUserGuide.mobiAddress))
         #expect(model.pumpUserGuideURL?.scheme == "https")

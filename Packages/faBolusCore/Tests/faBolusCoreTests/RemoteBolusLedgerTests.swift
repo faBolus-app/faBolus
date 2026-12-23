@@ -225,10 +225,10 @@ final class RemoteBolusLedgerTests: XCTestCase {
         "Delivery is locked: no durable safety store is available on this device. Delivery stays "
         + "disabled until a storage location can be created."
     private static let ledgerFailedClosedMessage =
-        "Delivery is locked: the safety ledger is unreadable. Check the pump/t:connect for any "
+        "Delivery is locked: the safety ledger is unreadable. Check the pump for any "
         + "unconfirmed bolus before dosing again."
     private static let terminalSaveFailedMessage =
-        "Delivery is locked: the last bolus outcome could not be saved. Check the pump/t:connect; "
+        "Delivery is locked: the last bolus outcome could not be saved. Check the pump; "
         + "delivery resumes once the safety ledger is written."
     private static let liveInFlightMessage =
         "A bolus is already being delivered — wait for it to finish before sending another."

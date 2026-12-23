@@ -301,7 +301,7 @@ struct DebugOverridesSection: View {
 
     private func versionPicker(_ label: String, _ selection: Binding<PumpAPIVersion?>) -> some View {
         Picker(label, selection: selection) {
-            Text(DeveloperMenuCopy.tandems).tag(PumpAPIVersion?.none)
+            Text(DeveloperMenuCopy.usualWindow).tag(PumpAPIVersion?.none)
             ForEach(MobiAPIWindowOverride.versions, id: \.self) { version in
                 Text("\(version.major).\(version.minor)").tag(PumpAPIVersion?.some(version))
             }

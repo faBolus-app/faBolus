@@ -119,7 +119,7 @@ struct PumpAlertLists: Sendable, Equatable {
     var asOf: Date?
     /// The read plan in force at the last reply: whether malfunction twins are left out, and whether
     /// malfunctions get Tandem's table and code.
-    var plan: PumpReadPlan = .tconnect
+    var plan: PumpReadPlan = .tslim
     /// The highest alarm, alert or malfunction the pump reported (HighestAAM), for a malfunction's code.
     var highestAam: (id: Int, fault: Int)?
     /// Ids of notifications that went from their list since the malfunctions were last read. Their twins may
@@ -247,7 +247,7 @@ enum PumpReadings {
         let receivedAt: Date
         let anchor: PumpClockAnchor?
         /// The read plan of the pump that sent the reply: what its replies mean where models differ.
-        var plan: PumpReadPlan = .tconnect
+        var plan: PumpReadPlan = .tslim
     }
 
     /// Applies `message` to `state` (and `alerts` and `basal`), returning the readings that changed.

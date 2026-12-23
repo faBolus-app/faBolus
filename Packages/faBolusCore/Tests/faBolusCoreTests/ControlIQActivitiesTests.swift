@@ -39,7 +39,7 @@ import Testing
         #expect(SleepSchedules.problem(schedule(true, 0x80, 0, 60), other: nil) == .outOfRange)
     }
 
-    @Test func overlapsFollowTandemsRule() {
+    @Test func overlapsFollowTheWeek() {
         let nights = schedule(true, 0x7F, 22 * 60, 7 * 60)
         // Wednesday morning falls in Tuesday's night.
         #expect(SleepSchedules.problem(schedule(true, 0x04, 6 * 60, 8 * 60), other: nights) == .overlap)

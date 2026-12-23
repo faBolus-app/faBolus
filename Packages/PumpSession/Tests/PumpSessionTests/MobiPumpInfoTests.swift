@@ -153,7 +153,7 @@ import Testing
         #expect(arm == [.pumpSoftware])
         let ignored = [
             apply(Self.softwareReply(3, "9.9")), apply(Self.softwareReply(2, "")),
-            apply(CommonSoftwareInfoResponse(cargo: [2, 0x33])), apply(Self.softwareReply(2, "3.0"), plan: .tconnect)
+            apply(CommonSoftwareInfoResponse(cargo: [2, 0x33])), apply(Self.softwareReply(2, "3.0"), plan: .tslim)
         ]
         #expect(ignored.allSatisfy { $0.isEmpty })
         #expect(state.pumpSoftware?.value == PumpSoftwareVersions(arm: "7.9.0.2", ble: "2.0.1"))

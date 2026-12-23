@@ -140,7 +140,7 @@ private let mobiWithWrites: PumpSupport = {
 
     /// TandemKit's own form check, made before anything is queued: a reset with another key or with shelf mode on,
     /// which Tandem's app never sends, isn't built.
-    @Test func onlyTandemsFormIsBuilt() {
+    @Test func onlyTheKnownFormIsBuilt() {
         #expect(PumpSession.developerRequest(FactoryResetBRequest(serialNumber: 1693), "FactoryResetB") != nil)
         #expect(
             PumpSession.developerRequest(
@@ -218,7 +218,7 @@ private let mobiWithWrites: PumpSupport = {
     }
 
     /// A Mobi at API 3.5 connects only with the window opened to it.
-    @Test func aMobiOutsideTandemsWindowConnectsOnlyWithTheOverride() async {
+    @Test func aMobiOutsideTheAPIWindowConnectsOnlyWithTheOverride() async {
         let closed = await heldRig(support: TestPump.mobi.support) { $0.apiVersion = (3, 5) }
         #expect(await closed.session.state.link != .connected)
         var support = TestPump.mobi.support

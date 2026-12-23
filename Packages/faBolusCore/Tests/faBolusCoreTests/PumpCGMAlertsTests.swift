@@ -43,7 +43,7 @@ import Testing
         #expect(glucose(.low, true, 70, 15, nil)?.changes == 0x07)
     }
 
-    @Test func aGlucoseAlertStaysInTandemsRangesAndChoices() {
+    @Test func aGlucoseAlertStaysInItsRangesAndChoices() {
         #expect(glucose(.high, true, 119, 0) == nil)
         #expect(glucose(.high, true, 401, 0) == nil)
         #expect(glucose(.low, true, 59, 30) == nil)

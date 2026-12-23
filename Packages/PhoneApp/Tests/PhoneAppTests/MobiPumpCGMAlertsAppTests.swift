@@ -163,7 +163,7 @@ import faBolusCore
     }
 
     /// A value Tandem's Mobi app wouldn't offer is never sent: 90 minutes, a rate of 4, a wait under 20 minutes.
-    @Test func valuesOffTandemsListsSendNothing() async {
+    @Test func valuesOffTheListsSendNothing() async {
         let (phone, model) = await connected(.mobi())
         let since = await opened(phone, model)
         var results: [PumpAlertsResult] = []

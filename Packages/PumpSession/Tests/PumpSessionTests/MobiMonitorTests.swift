@@ -51,9 +51,9 @@ import Testing
     // MARK: - The read plan comes from the capabilities
 
     @Test func eachModelsCapabilitiesNameItsReadPlan() {
-        #expect(PumpCapabilities.tslimX2.readPlan == .tconnect)
+        #expect(PumpCapabilities.tslimX2.readPlan == .tslim)
         #expect(PumpCapabilities.mobi.readPlan == .mobi)
-        #expect(PumpCapabilities.unknown.readPlan == .tconnect)
+        #expect(PumpCapabilities.unknown.readPlan == .tslim)
         // A Mobi at any API version and feature set keeps its plan; only the CGM form moves with the bit.
         let warm = PumpCapabilities.derive(
             model: .mobi, apiVersion: PumpAPIVersion(major: 3, minor: 8), features: [.dynamicCGMWarmUp])

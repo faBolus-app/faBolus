@@ -158,7 +158,7 @@ import Testing
     /// No read the session sends is restricted to a model, so none is ever held up or refused for an
     /// identity the pump hasn't reported yet.
     @Test func noReadTheSessionSendsIsModelRestricted() {
-        var reads = ReadGroup.allCases.flatMap { $0.reads(.tconnect) } + NoticeReads.table(.tconnect).flatMap(\.1)
+        var reads = ReadGroup.allCases.flatMap { $0.reads(.tslim) } + NoticeReads.table(.tslim).flatMap(\.1)
         // The Mobi plan's reads too, but those TandemKit sends only to a Mobi: the session sends any read only
         // once the pump has identified itself, and only the Mobi plan has them.
         let mobiReads = ReadGroup.allCases.flatMap { $0.reads(.mobi) } + NoticeReads.table(.mobi).flatMap(\.1)

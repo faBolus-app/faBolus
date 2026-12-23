@@ -127,9 +127,9 @@ public enum DeveloperWriteRefusal: Sendable, Hashable {
 
 /// DEBUG builds only: the Debug menu's words for the developer writes and overrides.
 public enum DeveloperMenuCopy {
-    public static let writesSwitch = "Send Tandem's developer writes"
+    public static let writesSwitch = "Send developer writes"
     public static let writesFooter =
-        "Lets the buttons below send the writes Tandem's Mobi app keeps in its hidden developer menu, to a Mobi only. "
+        "Lets the buttons below send maintenance and test writes, to a Mobi only. "
         + "Takes effect when the app is reopened."
     public static let writesOffReason = "Turn on the developer writes above, reopen faBolus, and connect a Mobi."
 
@@ -152,7 +152,7 @@ public enum DeveloperMenuCopy {
 
     public static let testRequests = "Test-firmware requests"
     public static let testRequestsFooter =
-        "Only Tandem's test firmware takes these. Some tests reset or damage the pump's history log."
+        "Only test firmware takes these. Some tests reset or damage the pump's history log."
     public static let batteryOverride = "Battery level override"
     public static let batteryPercent = "Battery"
     public static let delay = "Delay"
@@ -164,7 +164,7 @@ public enum DeveloperMenuCopy {
 
     public static let fillHistoryLogs = "Fill the pump's history log"
     public static let fillHistoryLogsUnavailable =
-        "Not offered. Tandem's app builds this request in code nobody has read, so how a pump expects it is unknown, "
+        "Not offered. How a pump expects this request is unknown, "
         + "and faBolus never sends it."
 
     /// Why a write wasn't sent.
@@ -173,7 +173,7 @@ public enum DeveloperMenuCopy {
         case .notOffered: return writesOffReason
         case .pumpTooOld:
             let floor = write.minimumAPI.map { "\($0.major).\($0.minor)" } ?? "?"
-            return "Tandem's app sends this only to a pump at API \(floor) or later."
+            return "This goes only to a pump at API \(floor) or later."
         case .bolusUnderway: return "Not while a bolus is going or being set up. Nothing was sent."
         case .anotherWriteUnderway: return "Wait for the last one to finish. Nothing was sent."
         case .notBuilt: return "TandemKit won't send it with these values. Nothing was sent."
@@ -201,12 +201,12 @@ public enum DeveloperMenuCopy {
 
     public static let apiWindow = "Mobi API window"
     public static let apiWindowFooter =
-        "Connects to and delivers to a Mobi outside Tandem's window (3.8 up to below 4.0). Takes effect when the app "
+        "Connects to and delivers to a Mobi outside the usual window (3.8 up to below 4.0). Takes effect when the app "
         + "is reopened; the dashboard shows the window while it's changed."
     public static let apiMinimum = "Lowest"
     public static let apiMaximum = "Highest"
     public static let apiUnrestricted = "Any version"
-    public static let tandems = "Tandem's"
+    public static let usualWindow = "Usual"
 
     /// The dashboard's line while the window is overridden.
     public static func windowInForce(_ window: Range<PumpAPIVersion>?) -> String {

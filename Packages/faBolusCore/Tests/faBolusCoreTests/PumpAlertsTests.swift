@@ -36,7 +36,7 @@ import Testing
             highGlucoseMgdl: 200, siteChangeDays: 3)
     }
 
-    @Test func theLowInsulinLevelAndAutoOffStayInTandemsRanges() {
+    @Test func theLowInsulinLevelAndAutoOffStayInRange() {
         #expect(PumpAlarmsChange(lowInsulinUnits: 15, autoOffEnabled: true, autoOffHours: 5) != nil)
         #expect(PumpAlarmsChange(lowInsulinUnits: 40, autoOffEnabled: false, autoOffHours: 24) != nil)
         #expect(PumpAlarmsChange(lowInsulinUnits: 14, autoOffEnabled: false, autoOffHours: 12) == nil)
@@ -91,7 +91,7 @@ import Testing
         #expect(meal(start: 720, minutes: 120, days: 0x1F, read) == nil, "nothing changed")
     }
 
-    @Test func aMealReminderStaysInTandemsRangesAndRunsOnSomeDay() {
+    @Test func aMealReminderStaysInRangeAndRunsOnSomeDay() {
         #expect(meal(4, start: 0, minutes: 60, days: 1) == nil)
         #expect(meal(start: 0, minutes: 4, days: 1) == nil)
         #expect(meal(start: 0, minutes: 241, days: 1) == nil)

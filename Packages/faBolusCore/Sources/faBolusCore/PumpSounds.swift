@@ -209,7 +209,7 @@ public enum PumpSoundsCopy {
         + "their own sounds even when the pump is set to vibrate."
     /// Said on the screen because a level the pump keeps isn't proof of what it plays.
     public static let volumeFooter =
-        "The medium, low and soft beeps aren't in Tandem's app and haven't been tested on a real Mobi: after choosing "
+        "The medium, low and soft beeps haven't been tested on a real Mobi: after choosing "
         + "one, make sure you hear it. The pump has one quieter beep for its CGM alerts, which include urgent low."
 
     public static func categoryTitle(_ category: PumpSoundCategory) -> String {

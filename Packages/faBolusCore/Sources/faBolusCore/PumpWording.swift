@@ -57,7 +57,7 @@ public struct PumpWording: Sendable, Hashable {
     /// The ledger can't be read.
     public var ledgerUnreadable: String {
         pick(
-            "Delivery is locked: the safety ledger is unreadable. Check the pump/t:connect for any unconfirmed "
+            "Delivery is locked: the safety ledger is unreadable. Check the pump for any unconfirmed "
                 + "bolus before dosing again.",
             phone: "Delivery is locked: the safety ledger is unreadable. Check the pump's recent boluses before "
                 + "dosing again.")
@@ -66,7 +66,7 @@ public struct PumpWording: Sendable, Hashable {
     /// The ledger can't be read, as a notification says it.
     public var ledgerUnreadableNotification: String {
         pick(
-            "A previous bolus can’t be reconciled — the safety record is unreadable. Verify on the pump/t:connect "
+            "A previous bolus can’t be reconciled — the safety record is unreadable. Verify on the pump "
                 + "before dosing again.",
             phone: "A previous bolus can’t be reconciled — the safety record is unreadable. Check the pump's recent "
                 + "boluses in faBolus before dosing again.")
@@ -75,7 +75,7 @@ public struct PumpWording: Sendable, Hashable {
     /// An outcome couldn't be written to the ledger.
     public var outcomeNotSaved: String {
         pick(
-            "Delivery is locked: the last bolus outcome could not be saved. Check the pump/t:connect; delivery "
+            "Delivery is locked: the last bolus outcome could not be saved. Check the pump; delivery "
                 + "resumes once the safety ledger is written.",
             phone: "Delivery is locked: the last bolus outcome could not be saved. Delivery resumes once the "
                 + "safety ledger is written.")
@@ -296,7 +296,7 @@ public struct PumpWording: Sendable, Hashable {
     /// Where the pump shows its code, and the one-app rule.
     public var pairingInstructions: String {
         pick(
-            "On the pump: Options → Device Settings → Bluetooth → Pair Device. Unpair the official t:connect app "
+            "On the pump: Options → Device Settings → Bluetooth → Pair Device. Unpair the pump from any other app "
                 + "first — only one connection at a time.\n\nMost pumps show a 6-digit code. Older pumps (firmware "
                 + "before v7.7) show a longer 16-character code with letters and numbers — enter it exactly as "
                 + "shown (it is case-sensitive); faBolus pairs either way automatically.",
@@ -321,7 +321,7 @@ public struct PumpWording: Sendable, Hashable {
     /// pad. `nil` for a pump with its own screen.
     public var pumpNotFoundHelp: String? {
         guard !ownScreen else { return nil }
-        return "Can't find the pump? Unpair it from any other app, such as Tandem's Mobi app, and close that app. "
+        return "Can't find the pump? Unpair it from any other app, and close that app. "
             + "Then in the iPhone's Settings → Bluetooth, tap ⓘ beside the pump and choose Forget This Device. Put "
             + "the pump back on its charging pad and search again."
     }

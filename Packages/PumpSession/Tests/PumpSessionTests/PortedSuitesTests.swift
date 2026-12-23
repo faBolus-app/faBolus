@@ -18,7 +18,7 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 /// How each way a delivery can end is recorded. Ported from the old app's suite; the changes from it are
 /// noted where they apply.
 @MainActor
-@Suite struct TandemDeliveryOutcomeTests {
+@Suite struct DeliveryOutcomeTests {
     @Test(arguments: TestPump.allCases) func aDoseThePumpCantBeToldWritesNothing(_ model: TestPump) async {
         let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()

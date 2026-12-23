@@ -50,7 +50,7 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
         let control = pump.arrivals.filter { $0.characteristic == .control }.map(\.opCode)
         #expect(control == [BolusPermissionRequest.props.opCode, InitiateBolusRequest.props.opCode])
         let initiate = try #require(pump.arrivals(of: InitiateBolusRequest.self).first)
-        #expect(initiate.cargo == TandemAppRequests.initiate10650.replacing([0x9a, 0x29], with: [0x03, 0x00]))
+        #expect(initiate.cargo == CapturedRequests.initiate10650.replacing([0x9a, 0x29], with: [0x03, 0x00]))
 
         // Then the history: written to the store and shown in the logbook.
         pump.loadHistory(CapturedBolus3.historyRecords)

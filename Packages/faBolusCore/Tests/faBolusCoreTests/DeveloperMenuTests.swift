@@ -14,7 +14,7 @@ import Testing
     }
 
     /// Off by default: Tandem's window, 3.8 up to below 4.0.
-    @Test func noOverrideKeepsTandemsWindow() {
+    @Test func noOverrideKeepsTheUsualWindow() {
         let support = PumpSupport.thisBuild
         #expect(support.mobiAPIWindowOverride == nil && !support.allowsDeveloperWrites)
         #expect(support.mobiAPIWindow == Self.api(3, 8)..<Self.api(4, 0))

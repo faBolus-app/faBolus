@@ -225,7 +225,7 @@ import faBolusCore
 
     /// A malfunction with Tandem's text, from a pump with no screen, gives the watch's card what to do and the
     /// number, which fit there; the phone keeps the whole text. A malfunction with other text gives none.
-    @Test func aMalfunctionWithTandemsTextHasAShortWatchBody() async {
+    @Test func aMalfunctionWithKnownTextHasAShortWatchBody() async {
         let h = await Harness.launch()
         let mobi = PumpAlert(
             id: 9, kind: .alarm, title: PumpMalfunctionCopy.title, detail: PumpMalfunctionCopy.detail(bit: 9),

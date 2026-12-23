@@ -68,7 +68,7 @@ import Testing
     @Test(arguments: [
         (ControlIQSwitch.sleep, true, 1), (.sleep, false, 2), (.exercise, true, 3), (.exercise, false, 4)
     ])
-    func eachSwitchSendsTandemsCommand(_ activity: ControlIQSwitch, _ on: Bool, _ command: Int) async {
+    func eachSwitchSendsItsCommand(_ activity: ControlIQSwitch, _ on: Bool, _ command: Int) async {
         let rig = await heldRig()
         _ = await set(rig, activity, on: on)
         #expect(rig.pump.modesSet == [command])

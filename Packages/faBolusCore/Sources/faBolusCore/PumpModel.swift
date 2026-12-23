@@ -277,7 +277,7 @@ public struct PumpCapabilities: Sendable, Hashable {
         sendsUserInteractionOnForeground: Bool = false, acknowledgesAlertsOnDismiss: Bool = false,
         pairingCodes: Set<PairingCodeKind>, hasReusablePairingCode: Bool, repairNeedsChargingPad: Bool,
         controls: PumpControls, maxAlertEscalation: AlertEscalation, managementActions: Set<PumpManagementAction>,
-        readPlan: PumpReadPlan = .tconnect, cartridgeFullScaleUnits: Double? = nil, checksRecallList: Bool = false,
+        readPlan: PumpReadPlan = .tslim, cartridgeFullScaleUnits: Double? = nil, checksRecallList: Bool = false,
         unknownOutcome: UnknownOutcomeRule = .historyOrCheckOnPump, offersRemoteBolus: Bool = true
     ) {
         self.canConnect = canConnect

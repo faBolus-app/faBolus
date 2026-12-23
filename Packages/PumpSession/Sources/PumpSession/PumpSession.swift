@@ -533,7 +533,7 @@ public actor PumpSession {
     /// Every command the session sends, by name.
     static let commandNames: [MessageKey: String] = {
         var names: [MessageKey: String] = [:]
-        for plan in [PumpReadPlan.tconnect, .mobi] {
+        for plan in [PumpReadPlan.tslim, .mobi] {
             for read in ReadGroup.allCases.flatMap({ $0.reads(plan) }) + NoticeReads.table(plan).flatMap(\.1) {
                 names[MessageKey(read)] = String(describing: type(of: read))
             }

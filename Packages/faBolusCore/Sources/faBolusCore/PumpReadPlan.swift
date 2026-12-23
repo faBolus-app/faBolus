@@ -7,7 +7,7 @@ public struct PumpReadPlan: Sendable, Hashable {
     /// Whose per-notice read table the session follows.
     public enum Notices: Sendable, Hashable {
         /// t:connect's, for a t:slim.
-        case tconnect
+        case tslim
         /// Tandem's Mobi app's: the home-screen mirror only on its own bit, and reads for the malfunction (3),
         /// global settings (24), snooze (25) and pumping-status (26) bits t:connect ignores.
         case mobi
@@ -113,8 +113,8 @@ public struct PumpReadPlan: Sendable, Hashable {
     }
 
     /// t:connect's plan, which the t:slim keeps unchanged.
-    public static let tconnect = PumpReadPlan(
-        notices: .tconnect, readsHomeScreenMirror: true, basal: .homeScreenMirror, correctionCheck: .homeScreenMirror,
+    public static let tslim = PumpReadPlan(
+        notices: .tslim, readsHomeScreenMirror: true, basal: .homeScreenMirror, correctionCheck: .homeScreenMirror,
         cartridgeLow: .threshold,
         readsLastBolusWithStatus: false, readsSecondaryFeatures: false, filtersMalfunctionTwins: false,
         readsMalfunctionCode: false, bolusRereadAfterExpectedEnd: nil, bolusTiming: nil, recordsPumpClock: false)

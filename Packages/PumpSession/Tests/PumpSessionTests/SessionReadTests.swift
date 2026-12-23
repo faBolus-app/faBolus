@@ -227,7 +227,7 @@ import Testing
 
     /// Control-IQ's high alert (#50), which TandemKit leaves unnamed, reaches every surface with Tandem's
     /// own copy rather than "Alert 50"; a named alert keeps its name.
-    @Test func controlIQsHighAlertGetsTandemsCopy() async throws {
+    @Test func controlIQsHighAlertGetsItsOwnCopy() async throws {
         let rig = Rig(configure: { $0.alertBitmap = (1 << 50) | (1 << 7) })
         await rig.startHeld()
         let alerts = try #require(await rig.session.state.alerts?.value)

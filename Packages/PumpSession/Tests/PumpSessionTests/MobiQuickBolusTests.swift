@@ -72,7 +72,7 @@ import Testing
 
     /// Turning on in units: the switch, the type, both steps (u16 LE) and the mask, then PumpGlobals read back, so
     /// the state holds what the pump reports. Nothing is asked of the profiles.
-    @Test func turningOnInUnitsIsSentInTandemsBytesAndReadBack() async {
+    @Test func turningOnInUnitsIsSentInTheExpectedBytesAndReadBack() async {
         let rig = await heldRig()
         let profileReads = rig.pump.arrivals(of: IDPSettingsRequest.self).count
         let result = await save(rig, change(true, .units, units: 1000))

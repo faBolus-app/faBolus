@@ -124,7 +124,7 @@ import Testing
 }
 
 @Suite struct CannulaFillTests {
-    @Test func theFillIsTandemsRange() {
+    @Test func theFillStaysInRange() {
         #expect(CannulaFill.milliunits(0.3) == 300)
         #expect(CannulaFill.milliunits(1.0) == 1000)
         #expect(CannulaFill.milliunits(0.1) == 100)

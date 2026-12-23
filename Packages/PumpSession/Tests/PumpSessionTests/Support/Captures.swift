@@ -4,7 +4,7 @@
 // was extracted; the signed 6VeDeRAL frames also verify with that capture's pairing key.
 
 /// What Tandem's app sent, `request/control/*RequestTest.java`.
-enum TandemAppRequests {
+enum CapturedRequests {
     /// A 1 U bolus typed in units, no carbs (ID10650): type bits 8, nothing for food or correction.
     static let initiate10650: [UInt8] = [
         0xe8, 0x03, 0x00, 0x00, 0x9a, 0x29, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,

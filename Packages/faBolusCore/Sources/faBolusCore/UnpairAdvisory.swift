@@ -27,7 +27,7 @@ public enum UnpairAdvisory {
     /// screen, whose confirmations stay as they were.
     public static func chargingPadWarning(for model: PumpModel) -> String? {
         guard requiresChargingBaseToRepair(model) else { return nil }
-        return "Pairing this pump again, to faBolus or to Tandem's app, needs its charging pad: only the pad puts "
+        return "Pairing this pump again, to faBolus or to another app, needs its charging pad: only the pad puts "
             + "it into pairing mode. If the pad isn't with you, nothing can pair with the pump until you're back "
             + "with it."
     }

@@ -22,7 +22,7 @@ import Testing
             segments: segments ?? [segment(0)])
     }
 
-    @Test func namesKeepWhatTandemsAppLetsThrough() {
+    @Test func namesKeepOnlyTheAllowedCharacters() {
         #expect(PersonalProfiles.filteredName("  Work  day!") == "Work day")
         #expect(PersonalProfiles.filteredName("Ünïcode 2") == "ncode 2")
         #expect(PersonalProfiles.filteredName("abcdefghijklmnopqrstu") == "abcdefghijklmnop")
@@ -66,7 +66,7 @@ import Testing
     }
 
     /// Tandem's order: basal (and carb ratio with carbs on) first, then the basal limit, then the start time.
-    @Test func aSegmentIsCheckedInTandemsOrder() {
+    @Test func aSegmentIsCheckedInOrder() {
         let p = profile(segments: [segment(0), segment(8 * 60)])
         func check(_ values: ProfileSegmentValues, index: Int? = nil, carbs: Bool = true, limit: Int? = 2_000)
             -> PersonalProfiles.SegmentCheck

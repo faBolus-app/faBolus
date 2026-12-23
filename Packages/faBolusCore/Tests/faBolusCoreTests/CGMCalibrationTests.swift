@@ -31,7 +31,7 @@ import Testing
 
     /// A session running as the pump's `cgmSessionRunning` counts it (active or a pending start), connected, out of
     /// warm-up: offered. Not running (stopped or a stop pending), not known, or not connected: not.
-    @Test func itIsOfferedInTandemsStates() {
+    @Test func itIsOfferedInTheRightStates() {
         #expect(offered(true))
         #expect(!offered(true, connected: false))
         #expect(!offered(false))

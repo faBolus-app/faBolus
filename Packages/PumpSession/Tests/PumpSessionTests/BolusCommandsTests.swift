@@ -17,26 +17,26 @@ import Testing
             uptime: uptime)
     }
 
-    @Test func aDoseTypedInUnitsMatchesTandemsCapture() throws {
+    @Test func aDoseTypedInUnitsMatchesTheCapture() throws {
         let c = try make(1.0, bolusId: 10650)
-        #expect(c.initiate.cargo == TandemAppRequests.initiate10650)
+        #expect(c.initiate.cargo == CapturedRequests.initiate10650)
         #expect(c.bgEntry == nil)
         #expect(c.carbEntry == nil)
     }
 
-    @Test func aCarbOnlyDoseMatchesTandemsCapture() throws {
+    @Test func aCarbOnlyDoseMatchesTheCapture() throws {
         let c = try make(0.13, bolusId: 10652, carbs: 13, bg: 142, iob: 0, carbUnits: 0.13)
-        #expect(c.initiate.cargo == TandemAppRequests.initiate10652)
+        #expect(c.initiate.cargo == CapturedRequests.initiate10652)
         let iob = try make(0.11, bolusId: 10653, carbs: 11, bg: 161, iob: 0.13, carbUnits: 0.11)
-        #expect(iob.initiate.cargo == TandemAppRequests.initiate10653)
+        #expect(iob.initiate.cargo == CapturedRequests.initiate10653)
     }
 
     /// Carbs with a correction on top: type bits 3, the dose split into the carbs' part and the rest.
-    @Test func aCarbDoseWithACorrectionIsSplitAsTandemsAppSplitsIt() throws {
+    @Test func aCarbDoseWithACorrectionIsSplitAsCaptured() throws {
         let a = try make(0.77, bolusId: 10677, carbs: 5, bg: 185, iob: 0, carbUnits: 0.05)
-        #expect(a.initiate.cargo == TandemAppRequests.initiate10677)
+        #expect(a.initiate.cargo == CapturedRequests.initiate10677)
         let b = try make(0.76, bolusId: 10678, carbs: 3, bg: 186, iob: 0, carbUnits: 0.03)
-        #expect(b.initiate.cargo == TandemAppRequests.initiate10678)
+        #expect(b.initiate.cargo == CapturedRequests.initiate10678)
     }
 
     /// The glucose a dose corrected from goes with it from 20 to 600 mg/dL, the calculator's range; one
@@ -48,11 +48,11 @@ import Testing
         #expect(c.bgEntry?.bg == (sent > 0 ? sent : nil))
     }
 
-    @Test func theEntriesCarryThePumpsSecondsSinceBootAsTandemsAppSends() throws {
+    @Test func theEntriesCarryThePumpsSecondsSinceBootAsCaptured() throws {
         let c = try make(
-            0.77, bolusId: 10677, carbs: 5, bg: 185, iob: 0, carbUnits: 0.05, uptime: TandemAppRequests.uptime10677)
-        #expect(c.carbEntry?.cargo == TandemAppRequests.carbEntry10677)
-        #expect(c.bgEntry?.cargo == TandemAppRequests.bgEntry10677)
+            0.77, bolusId: 10677, carbs: 5, bg: 185, iob: 0, carbUnits: 0.05, uptime: CapturedRequests.uptime10677)
+        #expect(c.carbEntry?.cargo == CapturedRequests.carbEntry10677)
+        #expect(c.bgEntry?.cargo == CapturedRequests.bgEntry10677)
     }
 
     /// A dose the user changed from the calculator's has no carb part, so it is all food (the proven
@@ -113,7 +113,7 @@ import Testing
     /// Tandem's Mobi app's extended bolus: the now part is the total volume, the later part the extended
     /// volume over its duration in seconds, with the extended bit. With no carbs, type bits 12 and no food or
     /// correction volume, as both captured extended boluses carry.
-    @Test func anExtendedBolusIsBuiltAsTandemsMobiAppBuildsIt() throws {
+    @Test func anExtendedBolusIsBuiltInTheMobisForm() throws {
         // The 2024-03-28 capture's cargo, from its frames (pumpX2 `testInitiateBolusRequest_Mobi_Extended`).
         let captured = hex(
             "fa000000" + "f501" + "0000" + "0c" + "00000000" + "00000000" + "0000" + "aa00" + "fa0a0000" + "fa000000"
