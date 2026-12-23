@@ -103,20 +103,23 @@ extension AppModel {
 
     static let pumpSoundsTestedKey = "pumpSounds.tested"
 
-    /// Once nothing a test set is left on the pump, what comes next is a Focus's.
+    /// Once nothing a test set is left on the pump, its own sounds or a Focus's back in place, what comes next is a
+    /// Focus's.
     func forgetSettledSoundTest() {
-        guard pumpSoundTestAsk == nil, !pumpSoundsFocusPlanner.holdsChanges, !pumpSoundsFocusPlanner.isPending else {
-            return
-        }
+        guard pumpSoundTestAsk == nil, !pumpSoundsFocusPlanner.isPending,
+            !pumpSoundsFocusPlanner.holdsChanges || focusAsksForPumpSounds
+        else { return }
         environment.settingsDefaults.removeObject(forKey: Self.pumpSoundsTestedKey)
     }
 
     /// What set the sounds the pump may still hold: saved, as a test's are put back after a relaunch too.
     var pumpSoundsSource: PumpSoundsAutomationCopy.Source {
         guard environment.settingsDefaults.bool(forKey: Self.pumpSoundsTestedKey) else { return .focus }
-        let focusAsks =
-            settings.pumpSoundsFollowFocus && !NightFocus.saved(environment.settingsDefaults).pumpSounds.isEmpty
-        return pumpSoundTestAsk != nil || !focusAsks ? .test : .focus
+        return pumpSoundTestAsk != nil || !focusAsksForPumpSounds ? .test : .focus
+    }
+
+    private var focusAsksForPumpSounds: Bool {
+        settings.pumpSoundsFollowFocus && !NightFocus.saved(environment.settingsDefaults).pumpSounds.isEmpty
     }
 
     // MARK: Putting back that is overdue
@@ -129,7 +132,13 @@ extension AppModel {
     var overduePumpSoundsNotice: ScheduledNotice? {
         switch pumpSoundsFocusPlanner.overdueNotice {
         case nil:
-            return nil
+            // While a test's sounds are on the pump, in case faBolus is closed before it can put them back.
+            guard pumpSoundTestAsk != nil, pumpSoundsFocusPlanner.holdsChanges, let began = pumpSoundTestStartedAt
+            else { return nil }
+            return ScheduledNotice(
+                identifier: Self.overduePumpSoundsIdentifier, title: PumpSoundsAutomationCopy.scheduledOverdueTitle,
+                body: PumpSoundsAutomationCopy.scheduledOverdueBody(for: .test),
+                fireDate: began.addingTimeInterval(ControlIQFocusPlanner.stopNoticeAfter))
         case .scheduled(let due)?:
             return ScheduledNotice(
                 identifier: Self.overduePumpSoundsIdentifier, title: PumpSoundsAutomationCopy.scheduledOverdueTitle,

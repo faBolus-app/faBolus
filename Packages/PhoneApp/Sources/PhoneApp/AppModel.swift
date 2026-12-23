@@ -91,6 +91,8 @@ public final class AppModel {
     @ObservationIgnored var pumpSoundsShortcutRunning = false
     /// What the Debug menu's sound test asks of the pump's sounds while it runs, ahead of a Focus.
     @ObservationIgnored var pumpSoundTestAsk: PumpSoundsAsk?
+    /// When that test began.
+    @ObservationIgnored var pumpSoundTestStartedAt: Date?
     /// How the last write of the sounds went while a test ran.
     @ObservationIgnored var pumpSoundTestOutcome: PumpSoundsAutomationOutcome?
     /// Where the Debug menu's sound test is.

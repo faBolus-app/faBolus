@@ -80,6 +80,9 @@ import faBolusCore
         let running = Task { await first.testPumpSound(Self.low) }
         #expect(await phone.until(first) { phone.mock.pump.soundsPlayed == 1 })
         #expect(phone.mock.pump.sounds.alarms == 2)
+        // iOS holds a notice meanwhile, in case faBolus isn't opened again.
+        let held = await phone.notifications.added.last { $0.identifier == AppModel.overduePumpSoundsIdentifier }
+        #expect(held?.fireDate != nil && held?.body.contains("the sound test") == true)
         await first.shutdown()
         running.cancel()
         let model = await phone.launch()
@@ -87,6 +90,53 @@ import faBolusCore
         #expect(await phone.until(model) { isOwn(phone.mock.pump) && !model.pumpSoundsFocusPlanner.holdsChanges })
         await model.shutdown()
         await phone.driving(first) { _ = await running.value }
+    }
+
+    /// During a Focus the test gives the pump back the Focus's sounds, and the Focus's end is told as the Focus's.
+    @Test func aFocusTakesOverAgain() async {
+        let (phone, model) = await connected()
+        model.settings.pumpSoundsFollowFocus = true
+        func focus(_ ask: PumpSoundsAsk) async {
+            var focus = NightFocus.saved(phone.settings)
+            focus.pumpSounds = ask
+            focus.save(phone.settings)
+            await phone.settle(model)
+        }
+        let pump = phone.mock.pump
+        await focus(PumpSoundsAsk(sounds: [.alarms: .vibrate]))
+        #expect(await phone.until(model) { pump.sounds.alarms == 3 && !model.pumpSoundsFocusPlanner.isPending })
+        let said = await test(Self.low, phone, model)
+        #expect(pump.soundsWhenPlayed.first?.alarms == 2)
+        if said.hasSuffix(PumpSoundTestCopy.back) {
+            #expect(pump.sounds.alarms == 3 && pump.sounds.alerts == 0)
+        } else {
+            #expect(said.hasSuffix(PumpSoundTestCopy.notBack))
+            // iOS says again which Focus is on.
+            await focus(PumpSoundsAsk(sounds: [.alarms: .vibrate]))
+            #expect(await phone.until(model) { pump.sounds.alarms == 3 && !model.pumpSoundsFocusPlanner.isPending })
+        }
+        #expect(model.pumpSoundsSource == .focus)
+        await focus(PumpSoundsAsk())
+        #expect(await phone.until(model) { pump.sounds.alarms == 0 && !model.pumpSoundsFocusPlanner.holdsChanges })
+        #expect(await phone.until(model) { model.logbook.contains { $0.title == "Pump sounds put back" } })
+        await model.shutdown()
+    }
+
+    /// iOS doesn't say again which Focus is on, so the test's sounds stay: it doesn't claim they are back.
+    @Test func itDoesntSayTheyAreBackWhileTheyWait() async {
+        let (phone, model) = await connected()
+        model.settings.pumpSoundsFollowFocus = true
+        var focus = NightFocus.saved(phone.settings)
+        focus.pumpSounds = PumpSoundsAsk(sounds: [.alarms: .vibrate])
+        focus.save(phone.settings)
+        #expect(
+            await phone.until(model) {
+                phone.mock.pump.sounds.alarms == 3 && !model.pumpSoundsFocusPlanner.isPending
+            })
+        await phone.run(model, for: ControlIQFocusPlanner.focusReadFor + 60, step: 20)
+        let said = await test(Self.low, phone, model)
+        #expect(said.hasSuffix(PumpSoundTestCopy.notBack) && phone.mock.pump.sounds.alarms == 2)
+        await model.shutdown()
     }
 
     @Test func aTslimGetsNothing() async {

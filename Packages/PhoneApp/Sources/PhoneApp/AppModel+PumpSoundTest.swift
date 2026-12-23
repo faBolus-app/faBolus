@@ -111,6 +111,7 @@ extension AppModel {
         defer { pumpSoundTestStep = .idle }
         environment.settingsDefaults.set(true, forKey: Self.pumpSoundsTestedKey)
         pumpSoundTestOutcome = nil
+        pumpSoundTestStartedAt = now
         pumpSoundTestAsk = ask
         pumpSoundsFocusChanged()
         await waitForPumpSounds()
@@ -131,7 +132,10 @@ extension AppModel {
         pumpSoundTestAsk = nil
         pumpSoundsFocusChanged()
         await waitForPumpSounds()
-        let left = pumpSoundsSource == .test && pumpSoundsFocusPlanner.holdsChanges
+        // With a Focus on, what goes back is the Focus's sounds, which the planner then holds.
+        let left =
+            pumpSoundsFocusPlanner.isPending || pumpSoundsFocusPlanner.isSending
+            || (pumpSoundsSource == .test && pumpSoundsFocusPlanner.holdsChanges)
         forgetSettledSoundTest()
         return "\(said) \(left ? PumpSoundTestCopy.notBack : PumpSoundTestCopy.back)"
     }
