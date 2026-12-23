@@ -328,8 +328,11 @@ enum PumpReadings {
             let measured = anchor.date(forPumpTime: UInt32(truncatingIfNeeded: m.bgReadingTimestampSeconds))
             // The trend is the mirror's, kept for the same reading. A pump whose CGM notice reads no mirror
             // (a Mobi) shows a new reading with no arrow until the mirror is read again: the last arrow was
-            // the earlier reading's.
-            let sameReading = state.glucose?.measuredAt == measured
+            // the earlier reading's. The same reading may be placed a moment apart once the pump's clock is read again.
+            let sameReading =
+                state.glucose.map {
+                    abs($0.measuredAt.timeIntervalSince(measured)) < PumpState.sameReadingSlack
+                } ?? false
             let trend = plan.notices == .mobi && !sameReading ? nil : state.glucose?.value.trend
             let outOfRange: GlucoseOutOfRange? =
                 switch m.egvStatus {

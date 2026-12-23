@@ -674,7 +674,8 @@ more.
   which alone shows Basal-IQ's suspension or a zero temp rate. After a suspend or resume the pump took, or its
   resume notice, faBolus drops the icon until the mirror is read again, so an icon left from before doesn't
   hold a suspension the bit says has ended; that is faBolus's own rule. A new CGM reading keeps no arrow
-  from an older one, and the CGM notice reads the mirror after it, so the new reading gets its own arrow at once.
+  from an older one, and the mirror is read after it, whatever brought the reading, so it gets its own arrow at once.
+  On a new connection that one read goes with the essential reads, ahead of the 20 s hold.
   A gap, not a guess: only the bit and the icon show delivery stopped. An occlusion, a malfunction or the cartridge mode shows as delivering at its rate (its
   alarm or malfunction shows on its own). Tandem's Mobi app's readable code uses PumpStatus only to refuse a
   resume (cartridge installed, ready for therapy), not to show delivery stopped, so faBolus doesn't read

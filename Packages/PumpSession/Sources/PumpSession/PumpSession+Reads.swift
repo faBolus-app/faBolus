@@ -481,6 +481,7 @@ extension PumpSession {
         for group in Self.timedGroups where isDue(group, now: now) {
             schedule(group, now: now)
         }
+        readArrowForNewReading()
         // A sync whose page request would be held while a bolus is followed stays due until that ends.
         if isDue(.history, now: now), !historyBusy, onceThisConnection.contains(.settings), !historyPausedForBattery(),
             !historyPagesHeld

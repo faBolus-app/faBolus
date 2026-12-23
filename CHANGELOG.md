@@ -262,6 +262,9 @@ experimental and demonstration use.
 
 ### Fixed
 
+- A Mobi's trend arrow no longer goes missing beside the glucose. It is read with the first readings of each
+  connection, not 20 seconds later; read again when a new reading arrives just behind it; and kept when the same
+  reading is read again. The watch and the Live Activity follow.
 - An Exercise or Sleep Shortcut that has to start faBolus first now works: it asks a Mobi for what it needs as soon as
   it connects. It used to wait for the timed reads, which come 20 seconds into a connection, and gave up just before
   them, sending nothing.

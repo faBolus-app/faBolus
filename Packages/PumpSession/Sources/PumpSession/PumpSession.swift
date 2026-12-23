@@ -303,6 +303,8 @@ public actor PumpSession {
     var reconciling = false
     /// The CGM reading the calculator snapshot was last read again for (`readSnapshotForNewReading`).
     var snapshotReadForReading: Date?
+    /// The CGM reading the home-screen mirror was last read or asked for (`readArrowForNewReading`).
+    var arrowAskedForReading: Date?
     /// Dose preparations under way: each reads the snapshot again itself when its CGM read brings a new
     /// reading, so none is queued behind it meanwhile.
     var preparingDose = 0
@@ -608,6 +610,7 @@ public actor PumpSession {
         basalParts.phoneClockSet(by: step)
         alertLists.phoneClockSet(by: step)
         snapshotReadForReading?.addTimeInterval(step)
+        arrowAskedForReading?.addTimeInterval(step)
         // The readings themselves didn't change, so no alerts-changed event: only their times did.
         emit(.readingsChanged(Set(PumpState.Reading.allCases), state))
     }
@@ -928,7 +931,11 @@ public actor PumpSession {
         }
         readGracePeriodIfRaised(after: message)
         applyProfileReply(message, waited: waited)
-        if message is CurrentEGVGuiDataResponse, changed.contains(.glucose) { readSnapshotForNewReading() }
+        if message is HomeScreenMirrorResponse { arrowAskedForReading = state.glucose?.measuredAt }
+        if message is CurrentEGVGuiDataResponse, changed.contains(.glucose) {
+            readArrowForNewReading()
+            readSnapshotForNewReading()
+        }
         settleRemoteClearTrial(after: message, now: uptime())
         if let kind = Self.statusKind(of: message) {
             alertKindsReadThisConnection.insert(kind)
@@ -938,6 +945,26 @@ public actor PumpSession {
 
     /// Readings closer together than this are the same sensor reading (`PumpState.sameReadingSlack`).
     static let snapshotReadingSlack = PumpState.sameReadingSlack
+
+    /// A Mobi's new reading drops the last one's arrow, and only the home-screen mirror has its own, so a mirror
+    /// always follows it: with the essential reads, before the connection has held, as the number does, and again
+    /// when the mirror asked for with this reading went out ahead of it. A mirror already waiting is moved up rather
+    /// than sent twice. Once for each reading, and never among a dose's inputs, which it would hold up: the next tick
+    /// after them asks. A t:slim's reading keeps the last arrow until its next mirror.
+    func readArrowForNewReading() {
+        let read = HomeScreenMirrorRequest()
+        guard readPlan.notices == .mobi, readPlan.readsHomeScreenMirror, preparingDose == 0, state.link.isConnected,
+            let glucose = state.glucose, glucose.source == .pump,
+            arrowAskedForReading.map({
+                abs($0.timeIntervalSince(glucose.measuredAt)) >= PumpState.sameReadingSlack
+            }) ?? true,
+            !isSuspected(read), !restingAfterNoAnswer(read, now: uptime())
+        else { return }
+        arrowAskedForReading = glucose.measuredAt
+        let key = MessageKey(read)
+        queue.removeAll { $0.continuation == nil && $0.priority > .essential && MessageKey($0.message) == key }
+        if !isQueued(HomeScreenMirrorRequest.self) { enqueue([read], priority: .essential) }
+    }
 
     /// A CGM read brought a reading newer than the one the calculator snapshot carries: the snapshot is read
     /// right after it, once per reading, so the two agree within seconds. The correction a remote is offered,
@@ -1161,6 +1188,8 @@ public actor PumpSession {
         // malfunction held back can't stay hidden while the link is down.
         identityTrusted = false
         connectedAt = nil
+        // An arrow the drop took with it is asked for again.
+        if state.glucose?.value.trend == nil { arrowAskedForReading = nil }
         pendingTrial = nil
         graceReadAsked = false
         alertKindsReadThisConnection = []
