@@ -54,6 +54,26 @@ public enum GoldenFixtures {
         return c
     }()
 
+    /// The same config with the clock screen's places the user's own: icons, values, a line, and the date removed.
+    public static let configClock: WatchConfig = {
+        var c = config
+        c.clock = ClockScreen(
+            places: [
+                .left: .init(.reservoir, .icon), .right: .init(.battery, .both), .topLeft: .init(.watchBattery, .value),
+                .bottomRight: .init(.controlIQ, .bareIcon), .bottom: .init(.lastBolusTime, .plain)
+            ], reservoirFullMilliunits: 300_000, plainColors: true, settingsStaleMinutes: 15)
+        return c
+    }()
+
+    /// The same config with an analog clock screen, a second hand and the glucose as its own dial, the places as usual.
+    public static let configClockAnalog: WatchConfig = {
+        var c = config
+        c.clock = ClockScreen(
+            places: ClockScreen.usualPlaces, settingsStaleMinutes: 15,
+            analog: .init(hands: .dauphine, dial: .numbers, secondHand: true, glucoseDial: true))
+        return c
+    }()
+
     /// The same config in Tia mode, rounding even carb amounts up: odd carbs only.
     public static let configOddCarbs: WatchConfig = {
         var c = config
@@ -165,6 +185,18 @@ public enum GoldenFixtures {
         return s
     }()
 
+    /// A low cartridge of a known size, the pump charging, and a CGM session whose end the pump reports.
+    public static let statusLevels: StatusPayload = {
+        var s = status
+        s.reservoirMilliunits = Timed(14_000, at: now - 40)
+        s.reservoirFullMilliunits = 200_000
+        s.reservoirLow = true
+        s.battery = Timed(BatteryReading(percent: 41, charging: true), at: now - 40)
+        s.cgmSession = Timed(
+            CGMSessionTimes(startedAt: now - 3 * 86400, lastCalibrationAt: nil, endsAt: now + 7 * 86400), at: now - 40)
+        return s
+    }()
+
     /// Basal-IQ has stopped basal for a predicted low; the temp rate's percent not read yet elsewhere, and a
     /// session with no calibration.
     public static let statusBasalIQ: StatusPayload = {
@@ -206,7 +238,10 @@ public enum GoldenFixtures {
         v2("status-carbs-off", .status(statusCarbsOff)),
         v2("status-temp-rate", .status(statusTempRate)),
         v2("status-basal-iq", .status(statusBasalIQ)),
+        v2("status-levels", .status(statusLevels)),
         v2("config", .config(config)),
+        v2("config-clock", .config(configClock)),
+        v2("config-clock-analog", .config(configClockAnalog)),
         v2("config-line", .config(configLine)),
         v2("config-detail-rows", .config(configDetailRows)),
         v2("config-auto-correction", .config(configAutoCorrection)),

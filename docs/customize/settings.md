@@ -99,7 +99,7 @@ On or off, its style, fields and chart. See [Widgets and Live Activity](../remot
 | **Garmin watch** | The chosen watch and the link's state; **Choose watch in Garmin Connect**; **How to install the watch app** (opens the build guide's [Garmin watch](../build/garmin-build.md) page); **Forget watch**. A build without Garmin's SDK says so here. |
 | **Bolusing** | **Read-only (view only)**; **Allow bolusing from the watch** (off by default, and it asks you to confirm each time you turn it on); **Say when the phone can't hear the watch** (on by default; see below); **Limit remote bolus size**, from 1 to 20 U a dose. |
 | **Watch bolus screen** | Default mode, Carbs or Units. The increments are the phone's. |
-| **Watch layout** | The watch's screens and their swipe order, the screen it opens on, its Details rows, the chart ranges a tap steps through (3, 6, 12, 24 hours), and optional chart bounds of its own. |
+| **Watch layout** | The watch's screens and their swipe order, the screen it opens on, its Details rows, what its clock screen shows around the time and glucose ([the clock screen](../remotes/garmin.md#the-clock-screen)), the chart ranges a tap steps through (3, 6, 12, 24 hours), and optional chart bounds of its own. |
 | **Complications** | Up to three values besides glucose (active insulin, reservoir, pump battery, basal rate), and whether they show names such as "IOB 1.25". Names are off by default. |
 
 Changes reach the watch at once if it's connected, or the next time it connects. See

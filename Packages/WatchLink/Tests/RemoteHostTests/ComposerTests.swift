@@ -211,6 +211,86 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
         }
     }
 
+    /// The session's end goes with the times, or without them, by the older read; none goes where the phone shows no
+    /// time left.
+    @Test(arguments: ComposerPump.allCases) func theSessionsEndGoesWhereThePhoneShowsIt(_ pump: ComposerPump) {
+        ComposerPump.$under.withValue(pump) {
+            var p = connected
+            p.cgmSessionActive = observed(true, age: 40)
+            p.cgmSession = observed(
+                PumpCGMSession(
+                    sensor: .g7, secondsRemaining: 86400, durationSeconds: 864_000, gracePeriod: false,
+                    transmitterBattery: nil),
+                age: 100)
+            let end = p.cgmSessionEnd.flatMap(epoch)
+            #expect(end != nil)
+            #expect(
+                compose(p).cgmSession?.value == CGMSessionTimes(startedAt: nil, lastCalibrationAt: nil, endsAt: end))
+            #expect(compose(p).cgmSession?.at == GoldenFixtures.now - 100)
+            let started = Date(timeIntervalSince1970: TimeInterval(GoldenFixtures.now - 86400))
+            p.cgmSessionTimes = observed(PumpCGMSessionTimes(sensorStarted: started, lastCalibration: nil), age: 40)
+            #expect(compose(p).cgmSession?.value.startedAt == GoldenFixtures.now - 86400)
+            #expect(compose(p).cgmSession?.at == GoldenFixtures.now - 100)
+            // An end read too long ago is left out, and doesn't age the times.
+            p.cgmSession = p.cgmSession.map { observed($0.value, age: 3600) }
+            #expect(compose(p).cgmSession?.value.endsAt == nil)
+            #expect(compose(p).cgmSession?.at == GoldenFixtures.now - 40)
+        }
+    }
+
+    /// The watch is told a cartridge's size only for a model whose size is known, and low only as the phone shows it:
+    /// below the pump's own level on a t:slim, by the gauge on a Mobi.
+    @Test func theCartridgesSizeAndLowComeFromThePump() {
+        var p = connected
+        p.model = .tslimX2
+        p.reservoirUnits = observed(15, age: 40)
+        #expect(compose(p).reservoirFullMilliunits == nil)
+        #expect(!compose(p).reservoirLow)
+        p.insulinLowThresholdUnits = observed(20, age: 40)
+        #expect(compose(p).reservoirLow)
+        p.model = .mobi
+        #expect(compose(p).reservoirFullMilliunits == 200_000)
+        #expect(!compose(p).reservoirLow, "a Mobi's low is its gauge's, not the threshold's")
+        p.cartridgeGauge = observed(.low, age: 40)
+        #expect(compose(p).reservoirLow)
+        p.reservoirUnits = nil
+        #expect(compose(p).reservoirFullMilliunits == nil && !compose(p).reservoirLow)
+    }
+
+    /// The clock screen goes only once it differs from the usual one, without what this app doesn't know, and with
+    /// the phone's window for what it reads less often.
+    @Test func theClockScreenGoesAsChosen() {
+        var p = WatchPreferences()
+        func clock() -> ClockScreen? {
+            ConfigComposer.compose(p, access: Self.access, freshness: .standard).clock
+        }
+        #expect(clock() == nil)
+        p.clock.reservoirFullUnits = 300
+        #expect(clock() == nil, "nothing shows the reservoir")
+        p.clock.places["left"] = .init(item: "reservoir", style: "icon")
+        p.clock.places["right"] = .init(item: "horoscope", style: "icon")
+        p.clock.places["middle"] = .init(item: "iob", style: "icon")
+        p.clock.places["bottom"] = .init(item: "iob", style: "neon")
+        #expect(
+            clock()
+                == ClockScreen(
+                    places: [
+                        .top: .init(.date, .value), .left: .init(.reservoir, .icon), .bottom: .init(.iob, .both)
+                    ], reservoirFullMilliunits: 300_000, settingsStaleMinutes: 15))
+        p.clock.places = [:]
+        #expect(clock()?.places.isEmpty == true)
+        #expect(clock()?.analog == nil)
+        // An analog face goes with the usual places too, and names this app doesn't know become the first of each.
+        p.clock = WatchClockPreferences()
+        p.clock.hands = "leaf"
+        #expect(clock() == nil, "digital, whatever hands were chosen")
+        p.clock.analog = true
+        p.clock.dial = "sundial"
+        p.clock.secondHand = true
+        #expect(clock()?.places == ClockScreen.usualPlaces)
+        #expect(clock()?.analog == .init(hands: .leaf, dial: .marks, secondHand: true, glucoseDial: false))
+    }
+
     /// The pump's max basal goes as milliunits per hour with the time it was read: the golden status's
     /// `maxBasal`, which the watch's tests read. None reported goes as nothing.
     @Test(arguments: ComposerPump.allCases) func theMaxBasalGoesAsTheGoldenStatusCarriesIt(_ pump: ComposerPump) {
