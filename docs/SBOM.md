@@ -98,7 +98,7 @@ None at present.
 
 | Component | Version | License (SPDX) | Source | Usage |
 |---|---|---|---|---|
-| Material for MkDocs `partials/header.html` | mkdocs-material 9.7.7 | MIT | `overrides/partials/header.html` | Copied unchanged except for one line that includes the safety banner (`overrides/partials/safety-banner.html`) as the sticky header's first child |
+| Material for MkDocs `partials/header.html` | mkdocs-material 9.7.7 | MIT | `website/overrides/partials/header.html` | Copied unchanged except for one line that includes the safety banner (`website/overrides/partials/safety-banner.html`) as the sticky header's first child |
 
 ## Trademarks
 

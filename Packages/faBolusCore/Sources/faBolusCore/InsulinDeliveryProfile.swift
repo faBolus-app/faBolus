@@ -33,7 +33,7 @@ public struct InsulinDeliveryProfile: Sendable, Hashable, Codable {
     public var profileID: Int
     public var name: String
     /// Minutes, as IDPSettings reports it. Tandem's apps show 5 h whenever Control-IQ is on; whether this
-    /// field reports the stored value then is unverified (docs/UNVERIFIED-GUESSES.md).
+    /// field reports the stored value then is unverified (docs/ASSUMPTIONS.md).
     public var insulinDurationMinutes: Int
     public var carbEntryEnabled: Bool
     /// Sorted by start, the first starting at minute 0.

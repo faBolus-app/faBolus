@@ -28,7 +28,7 @@ public struct BedtimeCheckSettings: Sendable, Hashable, Codable {
     /// Say so when nothing needs doing. Off by default: with nothing to do, nothing is sent.
     public var sendsAllClear: Bool
     /// The battery level the pump's low-power alert is taken to come at, percent: faBolus doesn't read the
-    /// pump's own (UNVERIFIED-GUESSES #46).
+    /// pump's own (ASSUMPTIONS #46).
     public var lowBatteryPercent: Int
 
     public static let lowBatteryRange = 10...50
@@ -252,7 +252,7 @@ public enum BedtimeCheck {
     /// Added to the overnight insulin rate: Control-IQ can deliver more than last night or the rate now.
     public static let insulinMargin = 0.25
     /// The battery drain assumed overnight when faBolus hasn't recorded enough to measure it, percent an
-    /// hour (UNVERIFIED-GUESSES #46): about 2.8 days from full, faster than Tandem's "up to 7 days", because
+    /// hour (ASSUMPTIONS #46): about 2.8 days from full, faster than Tandem's "up to 7 days", because
     /// a phone holding the link and a CGM add to it.
     public static let batteryDrainPercentPerHour = 1.5
     /// Added to a measured drain, as to the insulin rate: a night can drain faster than the hours measured.
@@ -329,7 +329,7 @@ public enum BedtimeCheck {
             let units = CartridgeShown.levelAsRead(
                 reservoir, gauge: pump.cartridgeGauge, lowFrom: pump.capabilities.readPlan.cartridgeLow)
             // The pump's low-insulin alert level from its settings, else the level InsulinStatus reports, which
-            // t:connect marks the cartridge low below (UNVERIFIED-GUESSES #35 and #46). A setting, so its age
+            // t:connect marks the cartridge low below (ASSUMPTIONS #35 and #46). A setting, so its age
             // doesn't matter; without either only running out is checked.
             let lowLevel =
                 pump.pumpSettings.map { Double($0.value.lowInsulinThresholdUnits) }?.nonZeroPositive
@@ -404,7 +404,7 @@ public enum BedtimeCheck {
             }
         }
 
-        // Auto-Off alarms after its time with no button pressed on the pump (UNVERIFIED-GUESSES #46).
+        // Auto-Off alarms after its time with no button pressed on the pump (ASSUMPTIONS #46).
         if settings.checksAutoOff, let pumpSettings = pump.pumpSettings?.value, pumpSettings.autoOffEnabled,
             pumpSettings.autoOffHours > 0, TimeInterval(pumpSettings.autoOffHours) * 3600 < wake.timeIntervalSince(now)
         {

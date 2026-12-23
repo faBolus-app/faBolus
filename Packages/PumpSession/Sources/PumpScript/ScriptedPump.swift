@@ -597,7 +597,7 @@ public final class ScriptedPump {
 
     /// The completion status in a bolus's completed record. `delivered` and `cancelled` are what a t:slim
     /// at API 4.0 records (P3): `cancelled` for a cancel from the phone or the pump's screen alike. The
-    /// others are unconfirmed (docs/UNVERIFIED-GUESSES.md #19), so a test that depends on them tests a guess.
+    /// others are unconfirmed (docs/ASSUMPTIONS.md #19), so a test that depends on them tests a guess.
     public enum CompletionStatus {
         public static let delivered = 3
         public static let cancelled = 0
@@ -652,7 +652,7 @@ public final class ScriptedPump {
     /// the pump runs it isn't: here it starts when the now part's full time is up (with no now part, after
     /// the pending phase), delivers evenly over its duration, is reported by ExtendedBolusStatus as status 1
     /// from acceptance to its end, and a cancel naming the bolus stops both parts. All of it is a guess
-    /// (docs/UNVERIFIED-GUESSES.md), so a test that depends on it tests a guess.
+    /// (docs/ASSUMPTIONS.md), so a test that depends on it tests a guess.
     public struct ExtendedPart: Sendable, Equatable {
         public let id: Int
         public let requestedMilliunits: UInt32
@@ -810,7 +810,7 @@ public final class ScriptedPump {
     }
 
     /// An extended bolus whose later part already runs, as before an app relaunch: from now, for `seconds`, with
-    /// its now part over. Like `acceptExtended`, how a Mobi runs one is a guess (docs/UNVERIFIED-GUESSES.md).
+    /// its now part over. Like `acceptExtended`, how a Mobi runs one is a guess (docs/ASSUMPTIONS.md).
     public func startExtended(id: Int, milliunits: UInt32, seconds: UInt32) {
         activeExtended = ExtendedPart(
             id: id, requestedMilliunits: milliunits, durationSeconds: seconds, acceptedAt: clock.now,
@@ -834,7 +834,7 @@ public final class ScriptedPump {
 
     /// Stops every bolus running, an extended bolus's later part too, as a suspend is taken here to do: Tandem's
     /// Mobi app sends one without checking for a bolus, and its alarm after a long one says every delivery has
-    /// stopped. What a real Mobi does to a running bolus on a suspend is a guess (docs/UNVERIFIED-GUESSES.md).
+    /// stopped. What a real Mobi does to a running bolus on a suspend is a guess (docs/ASSUMPTIONS.md).
     func stopDeliveries() {
         if var part = activeExtended {
             part.stop = Stop(at: clock.now, completionStatus: CompletionStatus.cancelled)

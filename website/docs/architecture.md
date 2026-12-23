@@ -1,7 +1,7 @@
 # How it works
 
 A plain-language picture of who talks to whom. The developer version is
-[ARCHITECTURE.md](https://github.com/faBolus-app/faBolus/blob/main/ARCHITECTURE.md).
+[docs/ARCHITECTURE.md](https://github.com/faBolus-app/faBolus/blob/main/docs/ARCHITECTURE.md).
 
 ## The phone owns the pump
 

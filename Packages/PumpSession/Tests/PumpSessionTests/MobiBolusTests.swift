@@ -380,7 +380,7 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         #expect(rig.pump.arrivals(of: InitiateBolusRequest.self).isEmpty)
     }
 
-    /// The app's build delivers a Mobi a bolus, and an extended one (the owner's decision of 2026-12-16).
+    /// The app's build delivers a Mobi a bolus, and an extended one.
     @Test func theAppsBuildDeliversToAMobi() async {
         let rig = Rig(model: .mobi, asShipped: true, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()

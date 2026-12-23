@@ -18,13 +18,13 @@ LocalConfig.xcconfig
 ios/.build/
 .build/
 
-# MkDocs (docs site is built by CI; build locally with mkdocs serve)
+# MkDocs (docs site is built by CI; build locally with mkdocs serve -f website/mkdocs.yml)
 site/
 .venv/
 .docvenv/
 
 # The `build/` rule above is for Xcode output — do NOT let it swallow the docs build guide.
-!docs/build/
+!website/docs/build/
 
 # Derived xcodegen spec from scripts/generate-project.sh
 project.generated.yml
@@ -34,9 +34,6 @@ project.generated.yml
 *.mlmodel
 *.mlmodelc
 
-# Claude Code's worktrees, and the link a worktree uses to reach ../../vendor (Garmin's SDK).
+# Local tooling: worktrees, and the link one uses to reach ../../vendor (Garmin's SDK).
 /.claude/worktrees/
 /.claude/vendor
-
-# Local dispatch-isolation runtime state — re-created per session, never a repo artifact.
-.gsd/

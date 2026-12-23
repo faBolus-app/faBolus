@@ -63,9 +63,10 @@ Every bolus, from the phone's bolus screen or a remote, goes through one path:
 The pump's own limits govern. The app adds none of its own beyond two the user chooses (the optional remote
 size limit, and Tia mode, which takes carbs only in odd grams) and, on a Mobi only, the limits Tandem's Mobi app
 applies: its 25 U bolus maximum, its extended-bolus limits (`ExtendedBolus`), and for a temp rate its refusal of
-100 % and its 0.1 U/hr floor (`TempBasal`), and its sleep-schedule checks (`SleepSchedules`). Cancel is never
+100 % and its 0.1 U/hr floor over every covered stretch, except for 0 % (`TempBasal`), and its sleep-schedule checks, which faBolus
+extends by carrying a Sunday night into Monday (`SleepSchedules`). Cancel is never
 gated. Like every send, it waits out the 5 s after the pump reports its communications suspended
-(qualifying-event bit 19, as controlX2 does; `docs/UNVERIFIED-GUESSES.md` #22).
+(qualifying-event bit 19, as controlX2 does; `docs/ASSUMPTIONS.md` #22).
 
 ## The pump session
 
@@ -74,7 +75,7 @@ gated. Like every send, it waits out the 5 s after the pump reports its communic
 request queue, op-77 classification and probing. The session above it owns the pump's state, the reads,
 the delivery and history, and records which commands this unit answers, so an unsupported read is sent
 once and never again. One CoreBluetooth central per purpose, each with its own restore ID; the pump's is
-`com.fabolus.app.pump`.
+`com.fabolus.app.pump`. A second central with the same ID crashes the app.
 
 Freshness is a value the session is given (`FreshnessThresholds`): the glucose windows and the pump-status
 window come from the user's settings; the IOB (5 min) and calculator (15 min) windows are fixed. Every

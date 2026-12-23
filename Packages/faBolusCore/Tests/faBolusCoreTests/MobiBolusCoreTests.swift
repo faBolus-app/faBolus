@@ -36,7 +36,7 @@ import Testing
         #expect(tslim.offersRemoteBolus)
         #expect(!GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: tslim))
 
-        // The app's build delivers to a Mobi, extended or not (the owner's decision of 2026-12-16).
+        // The app's build delivers to a Mobi, extended or not.
         let shipped = PumpCapabilities.derive(model: .mobi, apiVersion: Self.api38, features: [])
         #expect(GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: shipped))
         #expect(GatedPumpWrite.deliverBolus.hasRequiredCapability(in: shipped))
@@ -176,7 +176,7 @@ import Testing
         }
     }
 
-    /// The app's build offers a Mobi its extended bolus (the owner's decision of 2026-12-16).
+    /// The app's build offers a Mobi its extended bolus.
     @Test func theAppsBuildOffersAMobiAnExtendedBolus() {
         mobi {
             var pump = F.pump()

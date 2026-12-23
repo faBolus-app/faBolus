@@ -1,8 +1,7 @@
 import Foundation
 
-// The regulatory-status copy, one source for the first-run screen and About. The owner approves the
-// wording; RegulatoryCopyTests checks each string keeps the required terms, so changing it needs the
-// owner's approval again.
+// The regulatory-status copy, one source for the first-run screen and About. RegulatoryCopyTests checks
+// each string keeps the required terms. Any change to the wording needs the maintainer's approval.
 
 /// The app's regulatory-status copy. Two surfaces, one disposition.
 enum RegulatoryCopy {

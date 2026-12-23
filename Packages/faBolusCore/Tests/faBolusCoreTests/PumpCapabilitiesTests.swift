@@ -63,7 +63,7 @@ struct PumpCapabilitiesTests {
         #expect(caps(Self.api(4, 0)).sendsUserInteractionOnBolusScreen)
     }
 
-    /// This build connects and delivers to a Mobi inside Tandem's window (the owner's decision of 2026-12-16), and
+    /// This build connects and delivers to a Mobi inside Tandem's window, and
     /// to none outside it; a remote boluses it too, its watch flow being built.
     @Test func thisBuildTakesAMobiInsideTandemsWindow() {
         for version in [Self.api(3, 8), Self.api(3, 11)] {

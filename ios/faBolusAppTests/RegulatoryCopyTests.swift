@@ -4,8 +4,8 @@ import Testing
 
 /// Ported from the old app: both regulatory strings keep the required terms, so the wording can be
 /// strengthened but not silently weakened. Changed: "real insulin" is no longer required, because the
-/// owner removed the clause "and is not for delivering real insulin or making real therapy decisions"
-/// from both strings (2026-11-01).
+/// clause "and is not for delivering real insulin or making real therapy decisions"
+/// was removed from both strings.
 @Suite struct RegulatoryCopyTests {
     @Test func bothStringsKeepTheRequiredTerms() {
         for copy in [RegulatoryCopy.firstRun, RegulatoryCopy.about] {

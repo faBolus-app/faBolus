@@ -173,7 +173,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     /// What the app asks to notify with. Critical Alerts only in a build with Apple's entitlement, which marks
-    /// itself with `FaBolusCriticalAlerts` in its Info.plist (docs/build/advanced.md says how): asking without
+    /// itself with `FaBolusCriticalAlerts` in its Info.plist (website/docs/build/advanced.md says how): asking without
     /// it gets nothing, and the alarm falls back to an iOS alarm or the app's own sound either way.
     static var notificationOptions: UNAuthorizationOptions {
         let entitled = Bundle.main.object(forInfoDictionaryKey: "FaBolusCriticalAlerts") as? Bool == true

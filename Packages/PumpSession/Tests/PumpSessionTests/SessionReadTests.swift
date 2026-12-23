@@ -286,7 +286,7 @@ import Testing
 }
 
 /// The pump's comms-suspended notice (qualifying-event bit 19) pauses nothing, as in t:connect, which only
-/// logs it. What the bit means on a t:slim is unconfirmed (UNVERIFIED-GUESSES #22).
+/// logs it. What the bit means on a t:slim is unconfirmed (ASSUMPTIONS #22).
 @MainActor
 @Suite struct CommsSuspendedTests {
     @Test func aReadAskedForAfterTheNoticeGoesAtOnce() async {

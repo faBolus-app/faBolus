@@ -106,7 +106,7 @@ import faBolusCore
         await phone.settle(model)
     }
 
-    /// The owner's rule: bolusing without touching the alert addresses it on the phone and the watch.
+    /// Bolusing without touching the alert addresses it on the phone and the watch.
     @Test func aBolusGivenWhileItShowsWithdrawsIt() async throws {
         let (phone, model) = await launched()
         try await bolusAfterTheNotice(model, phone, automatic: false)

@@ -6,7 +6,7 @@
 import Foundation
 
 /// The serial numbers on the FDA's Class 1 recall of Tandem Mobi pumps. A Mobi is checked against it when it
-/// is paired; one on the list is warned about clearly, and the user may still go on (owner decision).
+/// is paired; one on the list is warned about clearly, and the user may still go on.
 public struct RecalledPumps: Sendable {
     /// The FDA's page for the recall, with what to do next.
     public static let recallURL = URL(

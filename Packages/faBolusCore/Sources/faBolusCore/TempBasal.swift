@@ -11,7 +11,7 @@ public enum TempBasal {
     public static let defaultPercent = 100
     public static let defaultMinutes = 15
     /// The lowest rate above zero any part of a temp rate may ask for, milliunits an hour: Tandem's Mobi app's
-    /// floor, kept as an owner decision (whether the pump itself takes less isn't known).
+    /// floor, kept by design (whether the pump itself takes less isn't known).
     static let lowestDeliveredMilliunits = 100
 
     /// A temp rate may be started: both values in range, and not 100 %, which would change nothing (Tandem's

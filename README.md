@@ -28,20 +28,20 @@ _Built by Zev and Tia in tandem._
 ## Documentation
 
 The full docs, with a step-by-step build guide that needs no programming, are at **<https://fabolus.org/>**
-and in [`docs/`](docs/index.md):
+(source in [`website/`](website/)):
 
-- [Safety](docs/safety.md): read it first.
-- [Build it yourself](docs/build/index.md): Apple account, Xcode, then the app on your iPhone, and the
-  [Garmin watch](docs/build/garmin-build.md).
-- [Pair your pump](docs/setup/pairing.md), [using the app](docs/operate/status.md),
-  [managing a Mobi](docs/operate/mobi-settings.md) and [settings](docs/customize/settings.md).
-- Remotes: the [Garmin watch](docs/remotes/garmin.md), the [Mac](docs/remotes/mac.md),
-  [widgets and the Live Activity](docs/remotes/iphone-widgets.md) and [Siri and Shortcuts](docs/remotes/siri-shortcuts.md).
+- [Safety](https://fabolus.org/safety/): read it first.
+- [Build it yourself](https://fabolus.org/build/): Apple account, Xcode, then the app on your iPhone, and the
+  [Garmin watch](https://fabolus.org/build/garmin-build/).
+- [Pair your pump](https://fabolus.org/setup/pairing/), [using the app](https://fabolus.org/operate/status/),
+  [managing a Mobi](https://fabolus.org/operate/mobi-settings/) and [settings](https://fabolus.org/customize/settings/).
+- Remotes: the [Garmin watch](https://fabolus.org/remotes/garmin/), the [Mac](https://fabolus.org/remotes/mac/),
+  [widgets and the Live Activity](https://fabolus.org/remotes/iphone-widgets/) and [Siri and Shortcuts](https://fabolus.org/remotes/siri-shortcuts/).
 
 ## Build (quick reference)
 
 You need a Mac with Xcode 27.2 or 26.6, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and an Apple account
-(free works; paid lasts a year). The [build guide](docs/build/build-app.md) has every step.
+(free works; paid lasts a year). The [build guide](https://fabolus.org/build/build-app/) has every step.
 
 ```sh
 git clone https://github.com/faBolus-app/faBolus.git
@@ -55,7 +55,7 @@ Xcode fetches TandemKit, the pump library, at the release `Packages/PumpSession`
 Garmin's iOS companion SDK 1.8.0 goes at `../../vendor/connectiq-companion-app-sdk-ios-1.8.0`; without it
 the app builds with no watch support. The watch app itself is
 [faBolusGarmin](https://github.com/faBolus-app/faBolusGarmin). The Mac app is the `faBolusMac` scheme in the same
-project ([Mac](docs/remotes/mac.md)).
+project ([Mac](https://fabolus.org/remotes/mac/)).
 
 ## Layout
 
@@ -65,15 +65,16 @@ Packages/       everything that compiles: the pump session, the dose code, alert
 ios/            the app target, the widgets and Live Activity, and the app's snapshot tests
 mac/            the Mac menu bar app and its screen tests
 scripts/        project generation, the quality gates (check.sh), formatting
-docs/           the documentation site (MkDocs Material), the SBOM and the unverified-behavior register
+docs/           developer docs: architecture, assumptions about the pump, third-party code
+website/        the documentation site (MkDocs Material), published at fabolus.org
 ```
 
-[ARCHITECTURE.md](ARCHITECTURE.md) explains the packages and [CONTRIBUTING.md](CONTRIBUTING.md) how to work
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the packages and [CONTRIBUTING.md](CONTRIBUTING.md) how to work
 on them. [CHANGELOG.md](CHANGELOG.md) lists what changed in each release.
 
 ## Feedback
 
-A bug, something confusing or an idea: see [Send feedback](docs/feedback.md), use the
+A bug, something confusing or an idea: see [Send feedback](https://fabolus.org/feedback/), use the
 [feedback form](https://github.com/faBolus-app/faBolus/issues/new?labels=feedback&template=feedback.md),
 or email [feedback@fabolus.org](mailto:feedback@fabolus.org). For anything urgent about your therapy,
 contact your healthcare provider.
@@ -82,7 +83,7 @@ contact your healthcare provider.
 
 The pump pairs with one controller at a time. faBolus and Tandem's own app (t:connect, or the Mobi app) can both be
 installed, but switching between them is a full pairing, with a new code on a t:slim X2 or the charging pad on a
-Mobi. See [Pair your pump](docs/setup/pairing.md#fabolus-and-tconnect).
+Mobi. See [Pair your pump](https://fabolus.org/setup/pairing/#fabolus-and-tconnect).
 
 ## Acknowledgments
 
@@ -96,7 +97,7 @@ pumpX2 or controlX2.
 It also draws on **[LoopKit](https://github.com/LoopKit)** and **[Loop](https://github.com/LoopKit/Loop)**:
 the Dexcom readers and the Dexcom Share client are copied from LoopKit's MIT code, and parts of the design
 and the docs take inspiration from Loop and [LoopDocs](https://loopkit.github.io/loopdocs/). Full
-attributions are in [NOTICE.md](NOTICE.md) and [THIRD_PARTY.md](THIRD_PARTY.md).
+attributions are in [NOTICE.md](NOTICE.md) and [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
 
 > [!NOTE]
 > faBolus is an independent, open-source project. It is not affiliated with Tandem Diabetes Care or

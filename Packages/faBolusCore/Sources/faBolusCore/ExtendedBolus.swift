@@ -5,7 +5,7 @@ import Foundation
 /// (`PumpCapabilities.supportsExtendedBolus`).
 ///
 /// The durations and rates are Tandem's app's limits, not the pump's: kept as a named exception to "the app
-/// adds no limit of its own", like the Mobi's 25 U maximum (owner decision).
+/// adds no limit of its own", like the Mobi's 25 U maximum.
 ///
 /// Pure: the bolus screen asks it what to offer, and the composer asks it again before a dose is built, so
 /// the two can't disagree.

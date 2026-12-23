@@ -53,7 +53,7 @@ import Foundation
         }
     }
 
-    /// The first notice at the user's delay, then each follow-up after it. With the owner's 15-minute
+    /// The first notice at the user's delay, then each follow-up after it. With the 15-minute
     /// default the 15-minute follow-up is left out (it would duplicate the first notice).
     @Test func scheduleStartsAtTheUsersDelayAndSkipsEarlierFollowUps() {
         func offsets(_ d: AlertPolicy.PumpDisconnectDelay) -> [TimeInterval] {

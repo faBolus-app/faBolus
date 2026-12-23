@@ -32,7 +32,7 @@ extension AppModel {
         return RecallWarning(model: pairing.model, serial: serial)
     }
 
-    /// The user read the recall warning and goes on with the pump (owner decision: warn, and let them).
+    /// The user read the recall warning and goes on with the pump (by design: warn, and let them).
     public func acknowledgeRecall() {
         guard let serial = pairing?.trustedSerial else { return }
         recallAcknowledgedSerial = serial

@@ -46,7 +46,7 @@ public enum NotificationRules {
     /// (19), transmitter alert (20), sensor expiring (22), CGM graph removed (25), calibration (27, 28),
     /// invalid transmitter ID (29), transmitter end of life (39), CGM errors (40–42), transmitter expiring
     /// (44–46) and CGM unavailable (48). The firmware names of 19, 20 and 22 disagree with pumpx2's
-    /// (UNVERIFIED-GUESSES #17); getting one wrong only moves it to the other switch, both on by default.
+    /// (ASSUMPTIONS #17); getting one wrong only moves it to the other switch, both on by default.
     static let cgmAlertBits: Set<Int> = [19, 20, 22, 25, 27, 28, 29, 39, 40, 41, 42, 44, 45, 46, 48]
 
     /// The category a pump notification is posted under, the same two switches Tandem's app has. A CGM

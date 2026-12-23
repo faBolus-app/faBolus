@@ -21,7 +21,7 @@ import Foundation
 /// and `GlucoseRange.classify` (display coloring) both treat `70 ≤ g ≤ 180` as in-range, `181…250` as
 /// high, and `g > 250` as very-high/urgent — so the color at a reading agrees with the reported
 /// Time-in-Range at every integer, including the exact boundaries 180 (in-range) and 250 (high). This
-/// alignment was an explicit owner decision (2026-08-06); the display side previously used a half-open
+/// alignment is by design; the display side previously used a half-open
 /// convention that painted exactly-180 as "high" and exactly-250 as "urgent," which disagreed with the
 /// TIR number at those two values.
 public enum GlucoseThresholds {
