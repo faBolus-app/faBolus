@@ -156,7 +156,7 @@ extension AppModel {
 
     /// The link's state, attempts and timings, as Tandem's developer menu shows its connection rows.
     public func debugLinkInfo() async -> DebugLinkInfo {
-        let link = await session.linkState()
+        let link = connection.state
         let now = connection.now
         return DebugLinkInfo(
             phase: String(describing: link.phase), connectAttempts: link.telemetry.connectAttempts,

@@ -166,7 +166,7 @@ public actor PumpSession {
 
     // MARK: Dependencies
 
-    let connection: PumpConnection
+    let connection: any PumpLink
     let ledger: DurableBolusLedger
     let store: any PumpSessionPersisting
     let secrets: PairingSecrets
@@ -382,7 +382,7 @@ public actor PumpSession {
     ///   - ledger: the app's one durable ledger.
     ///   - clock: the wall clock and the monotonic one. Tests pass the scripted clock's.
     public init(
-        connection: PumpConnection, ledger: DurableBolusLedger, store: any PumpSessionPersisting,
+        connection: any PumpLink, ledger: DurableBolusLedger, store: any PumpSessionPersisting,
         secrets: PairingSecrets, historySink: (any PumpHistorySink)?, freshness: FreshnessThresholds = .standard,
         configuration: Configuration = Configuration(), clock: SessionClock = .system
     ) {
@@ -454,7 +454,7 @@ public actor PumpSession {
         // The stored pairing's code rejected once is tried once more on the next foreground: one
         // misread rejection mustn't leave the app with no pump until a relaunch.
         if active, !retriedRejectedPairing, pendingPairing == nil,
-            case .failed(.authenticationRejected) = await connection.state.phase
+            case .failed(.authenticationRejected) = await connection.phase
         {
             retriedRejectedPairing = true
             await connectToStoredPairing()
@@ -482,7 +482,7 @@ public actor PumpSession {
     /// The pairing's copy is replaced at once, so a reconnect can't merge the forgotten evidence back.
     public func retest(_ key: MessageKey) async {
         await connection.retest(key)
-        record.support = await connection.state.support
+        record.support = await connection.support
         saveRecord()
     }
 
@@ -505,23 +505,23 @@ public actor PumpSession {
 
     /// What the retest setting lists for the last pump the link identified, by name.
     public func retestableCommands() async -> [RetestableCommand] {
-        let link = await connection.state
+        let (current, last) = await (connection.identity, connection.lastIdentity)
+        let (support, sittingOut) = await (connection.support, connection.sittingOut)
         // Field by field, as the link's own retest does: a connection still in its handshake hasn't read
         // the unit yet.
-        let current = link.connection?.identity
-        guard let unit = current?.unit ?? link.lastIdentity?.unit else { return [] }
-        let model = current?.model ?? link.lastIdentity?.model
-        let apiVersion = current?.apiVersion ?? link.lastIdentity?.apiVersion
+        guard let unit = current?.unit ?? last?.unit else { return [] }
+        let model = current?.model ?? last?.model
+        let apiVersion = current?.apiVersion ?? last?.apiVersion
         var reasons: [MessageKey: RetestableCommand.Reason] = [:]
-        for key in (link.support.recorded[unit] ?? [:]).keys {
-            let entry = link.support.entry(for: key, unit: unit, model: model, apiVersion: apiVersion)
+        for key in (support.recorded[unit] ?? [:]).keys {
+            let entry = support.entry(for: key, unit: unit, model: model, apiVersion: apiVersion)
             if entry.status == .unsupported {
                 reasons[key] = .unsupported
             } else if entry.suspected {
                 reasons[key] = .suspected
             }
         }
-        for key in link.sittingOut where reasons[key] == nil { reasons[key] = .sittingOut }
+        for key in sittingOut where reasons[key] == nil { reasons[key] = .sittingOut }
         return reasons.map { key, reason in
             RetestableCommand(
                 key: key, name: Self.commandNames[key] ?? "opcode \(key.opCode) (\(key.characteristic))",
@@ -558,9 +558,6 @@ public actor PumpSession {
         for type in others { names[MessageKey(type)] = String(describing: type) }
         return names
     }()
-
-    /// The link's own state, for diagnostics: phase, telemetry and the reconnect ladder.
-    public func linkState() async -> LinkState { await connection.state }
 
     public var pairing: StoredPairing? { record.pairing }
 
@@ -1017,11 +1014,11 @@ public actor PumpSession {
             await phaseChanged(phase)
         case .discovered(let id, let name, let model, let rssi):
             // The step a Mobi advertises, which the link keeps with the pump it listed.
-            let step = await connection.state.pairingCandidates[id]?.advertisement.pairingStep
+            let step = await connection.pairingStep(of: id)
             emit(
                 .pumpFound(
                     peripheralID: id, name: name, model: Self.model(model), rssi: rssi,
-                    pairingStep: step.flatMap { PumpPairingStep(rawValue: $0.rawValue) }))
+                    pairingStep: step))
         case .paired(let credentials):
             await paired(credentials)
         case .ready(let identity):
@@ -1062,7 +1059,7 @@ public actor PumpSession {
             await abandonPairing()
             return
         }
-        let support = await connection.state.support
+        let support = await connection.support
         await clearLogbook()
         record = PumpSessionRecord(
             pairing: StoredPairing(
@@ -1130,7 +1127,7 @@ public actor PumpSession {
                     }(),
                     advertisedName: pending.advertisedName, trustedSerial: identity.unit?.serialNumber,
                     pairedAt: now),
-                support: await connection.state.support)
+                support: await connection.support)
             if case .legacy = pending.credentials {
                 do { try secrets.store(pending.credentials) } catch {
                     sessionLog.error("pairing code not stored: \(String(describing: error), privacy: .public)")
@@ -1167,14 +1164,14 @@ public actor PumpSession {
         // The link read the clock as it connected: a clock write's unknown outcome is behind it.
         if pumpClock != nil { pumpClockUnsure = false }
         // The hold window is the identified model's, not the configuration's t:slim default.
-        holdWindow = await connection.state.holdWindow
+        holdWindow = await connection.holdWindow
         emit(.identified(state.model))
         resumeLinkWaiters()
     }
 
     /// The pump clock from the handshake's TimeSinceReset, which the link read before it was ready.
     private func handshakeClock() async -> (pumpTime: UInt32, at: Uptime)? {
-        let (clockReading, linkNow) = await (connection.state.connection?.clock, connection.now)
+        let (clockReading, linkNow) = await (connection.clockReading, connection.now)
         guard let clockReading else { return nil }
         return (clockReading.pumpTime, uptime().addingTimeInterval(-(linkNow - clockReading.receivedAt)))
     }
@@ -1265,7 +1262,7 @@ public actor PumpSession {
             await connectToStoredPairing()
             return
         }
-        guard case .scanning(forPairing: true) = await connection.state.phase else { return }
+        guard case .scanning(forPairing: true) = await connection.phase else { return }
         await connectToStoredPairing()
     }
 
@@ -1355,7 +1352,7 @@ public actor PumpSession {
             // A link already reconnecting to the paired pump is left to it; a scan, or a link stopped or
             // failed, is pointed back at the paired pump. `stop()` may have run during the awaits: then nothing
             // opens the link again.
-            let phase = await connection.state.phase
+            let phase = await connection.phase
             guard !stopped else { return .notRead }
             switch phase {
             case .scanning(forPairing: true), .idle, .failed: await connectToStoredPairing()

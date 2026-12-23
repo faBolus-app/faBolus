@@ -960,9 +960,8 @@ extension AppModel {
     /// A text export for debugging on-device problems: both links' telemetry and transition logs, the
     /// pump's identity, the alerts and the ledger. No pairing code, password or glucose history.
     public func diagnostics() async -> String {
-        let link = await session.linkState()
         return await DiagnosticsBundle(
-            generatedAt: now, appVersion: Self.appVersion, pairing: pairing, pump: pump, link: link,
+            generatedAt: now, appVersion: Self.appVersion, pairing: pairing, pump: pump, link: connection.state,
             linkNow: connection.now, watch: watch, watchNow: remotes.first { $0.peer == .watch }?.link.now ?? 0,
             alerts: alertSnapshot, ledger: ledger.ledger,
             glucoseProvenance: glucoseProvenance, backupSourceID: backupSourceID, backup: backup,
