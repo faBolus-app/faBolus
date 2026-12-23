@@ -66,7 +66,7 @@ public final class AppSettings {
     /// from the phone. Off by default.
     public var showPumpCGMAlertLimits: Bool { didSet { set(showPumpCGMAlertLimits, .showPumpCGMAlertLimits) } }
     /// The missed-meal alert's Bolus fills the bolus screen with its carb estimate (as units with carb entry
-    /// off). Off by default: Bolus then opens an empty screen (owner, 2026-12-10).
+    /// off). Off by default: Bolus then opens an empty screen.
     public var missedMealPrefill: Bool { didSet { set(missedMealPrefill, .missedMealPrefill) } }
     /// The phone's Details rows, in order (`DetailsField`). Rows not listed are hidden.
     public var detailsOrder: [String] { didSet { set(detailsOrder, .detailsOrder) } }

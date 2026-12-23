@@ -7,7 +7,7 @@ import faBolusCore
 @testable import RemoteHost
 
 /// The missed-meal alert reaches the watch with Bolus and Dismiss, and the watch's answer addresses it on the
-/// phone (owner: every prompt answerable from the watch). Nothing here doses.
+/// phone (every prompt can be answered from the watch). Nothing here doses.
 @MainActor
 @Suite struct MissedMealRemoteTests {
     static func missedMeal() -> ActiveAlert {
