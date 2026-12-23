@@ -38,15 +38,17 @@ extension AppSettings {
         p.glucosePlotCeilingSmall = watchPlotCeiling
         p.muteOneWayNotice = muteWatchOneWayNotice
         p.clock = watchClock
+        p.clockAfterBolus = watchClockAfterBolus
         return p
     }
 
-    /// The access context every dose and the watch's config are judged by, for a pump with `capabilities`.
+    /// The access context every dose and the watch's config are judged by, for a pump with `capabilities`. It lets a Mac
+    /// bolus when any may; `remoteSettings` judges each Mac's own requests by its own switch, before the session sees one.
     public func access(capabilities: PumpCapabilities) -> AccessPolicy.AccessContext {
         AccessPolicy.AccessContext(
             phoneReadOnly: phoneReadOnly, remotesReadOnly: remotesReadOnly, capabilities: capabilities,
             garminBolusEnabled: garminBolusEnabled && !garminPaused, liveActivityBolusEnabled: liveActivityBolusEnabled,
-            macBolusEnabled: macBolusEnabled, pebbleBolusEnabled: pebbleBolusEnabled && !pebblePaused)
+            macBolusEnabled: !macsMayBolus.isEmpty, pebbleBolusEnabled: pebbleBolusEnabled && !pebblePaused)
     }
 
     /// Whether the user has paused this remote.
@@ -62,11 +64,13 @@ extension AppSettings {
     public func remoteSettings(
         for peer: RemotePeer, capabilities: PumpCapabilities, freshness: FreshnessThresholds
     ) -> RemoteSettings {
-        var preferences = peer == .mac ? macPreferences : watchPreferences
+        var access = access(capabilities: capabilities)
+        access.macBolusEnabled = peer.macSlot.map(macsMayBolus.contains) ?? false
+        var preferences = peer.macSlot == nil ? watchPreferences : macPreferences
         // The phone goes quiet on purpose, which the watch would otherwise take for a fault and ask to be restarted.
         if isPaused(peer) { preferences.muteOneWayNotice = true }
         return RemoteSettings(
-            access: access(capabilities: capabilities), remoteSizeLimitUnits: remoteBolusLimitUnits,
-            preferences: preferences, freshness: freshness, paused: isPaused(peer))
+            access: access, remoteSizeLimitUnits: remoteBolusLimitUnits, preferences: preferences,
+            freshness: freshness, paused: isPaused(peer))
     }
 }

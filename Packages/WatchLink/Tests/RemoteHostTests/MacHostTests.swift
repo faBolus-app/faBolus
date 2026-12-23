@@ -30,7 +30,7 @@ import faBolusCore
     @Test(arguments: [(true, false), (false, true)])
     func itsConfigCarriesItsOwnSwitch(mac: Bool, watch: Bool) async throws {
         let settings = Self.settings(mac: mac, watch: watch)
-        let onMac = await ready(settings, peer: .mac)
+        let onMac = await ready(settings, peer: .mac(0))
         let onWatch = await ready(settings, peer: .watch)
         #expect(try #require(onMac.link.state.config).bolusEnabled == mac)
         #expect(try #require(onWatch.link.state.config).bolusEnabled == watch)
@@ -39,7 +39,7 @@ import faBolusCore
     }
 
     @Test func itsRequestsAreTheMacsInTheLedgerAndThePolicy() async throws {
-        let rig = await ready(Self.settings(mac: true, watch: false), peer: .mac)
+        let rig = await ready(Self.settings(mac: true, watch: false), peer: .mac(0))
         await rig.receive(bolus("m1"))
         let request = try #require(await rig.services.composed.first)
         #expect(request.surface == .mac)
@@ -48,7 +48,7 @@ import faBolusCore
 
     /// The Mac's bolus outcome goes to the Mac alone.
     @Test func anotherRemotesOutcomeIsNotSentToIt() async {
-        let rig = await ready(Self.settings(mac: true, watch: true), peer: .mac)
+        let rig = await ready(Self.settings(mac: true, watch: true), peer: .mac(0))
         func outcomes() -> Int { rig.transport.outcomes.count }
         await rig.host.pumpEvent(.bolusOutcome(.init(peerId: "garmin", requestId: "w1"), .delivering))
         await rig.settle()
@@ -63,8 +63,8 @@ import faBolusCore
         let folder = URL(fileURLWithPath: "/tmp/x")
         #expect(FileDismissResultStore.url(in: folder, for: .watch).lastPathComponent == "watch-dismiss-results.json")
         #expect(FileHandledCancelStore.url(in: folder, for: .watch).lastPathComponent == "watch-handled-cancels.json")
-        #expect(FileDismissResultStore.url(in: folder, for: .mac).lastPathComponent == "mac-dismiss-results.json")
-        #expect(FileHandledCancelStore.url(in: folder, for: .mac).lastPathComponent == "mac-handled-cancels.json")
+        #expect(FileDismissResultStore.url(in: folder, for: .mac(0)).lastPathComponent == "mac-dismiss-results.json")
+        #expect(FileHandledCancelStore.url(in: folder, for: .mac(0)).lastPathComponent == "mac-handled-cancels.json")
         #expect(FileDismissResultStore.url(in: folder, for: .pebble).lastPathComponent == "pebble-dismiss-results.json")
         #expect(FileHandledCancelStore.url(in: folder, for: .pebble).lastPathComponent == "pebble-handled-cancels.json")
         #expect(Set(RemotePeer.all.map(\.id)).count == RemotePeer.all.count)

@@ -103,9 +103,15 @@ public final class AppSettings {
     public var remotesReadOnly: Bool { didSet { set(remotesReadOnly, .remotesReadOnly) } }
     /// The watch may send boluses. Off by default.
     public var garminBolusEnabled: Bool { didSet { set(garminBolusEnabled, .garminBolusEnabled) } }
-    /// The paired Mac may send boluses. Off by default, as the watch's is; the remote size limit and the remotes'
-    /// read-only switch apply to it.
-    public var macBolusEnabled: Bool { didSet { set(macBolusEnabled, .macBolusEnabled) } }
+    /// The Macs that may send boluses, by their places (`RemotePeer.mac`). None by default, as the watch's switch is off;
+    /// the remote size limit and the remotes' read-only switch apply to each.
+    public var macsMayBolus: Set<Int> {
+        didSet {
+            set(macsMayBolus.sorted(), .macsMayBolus)
+            // From when there was one Mac. Gone, so an earlier version never finds bolusing allowed that isn't.
+            set(nil, .macBolusEnabled)
+        }
+    }
     /// The paired Pebble may send boluses. Off by default, as the watch's is, and under the same limit and switch.
     public var pebbleBolusEnabled: Bool { didSet { set(pebbleBolusEnabled, .pebbleBolusEnabled) } }
     /// The user has paused the Garmin watch or the Pebble: it stays paired, gets no readings or alerts, and can't bolus.
@@ -128,6 +134,8 @@ public final class AppSettings {
     public var watchScreenOrder: [String] { didSet { set(watchScreenOrder, .watchScreenOrder) } }
     public var watchDefaultScreen: String { didSet { set(watchDefaultScreen, .watchDefaultScreen) } }
     public var watchDetailsOrder: [String] { didSet { set(watchDetailsOrder, .watchDetailsOrder) } }
+    /// The watch goes to its clock screen once a bolus is sent, rather than to the one with the bolus button.
+    public var watchClockAfterBolus: Bool { didSet { set(watchClockAfterBolus, .watchClockAfterBolus) } }
     /// What the watch's clock screen shows around the time and glucose.
     public var watchClock: WatchClockPreferences {
         didSet { set(try? JSONEncoder().encode(watchClock), .watchClock) }
@@ -235,7 +243,7 @@ public final class AppSettings {
         phoneReadOnly = value(.phoneReadOnly) ?? false
         remotesReadOnly = value(.remotesReadOnly) ?? false
         garminBolusEnabled = value(.garminBolusEnabled) ?? false
-        macBolusEnabled = value(.macBolusEnabled) ?? false
+        macsMayBolus = Set(value(.macsMayBolus) ?? (value(.macBolusEnabled) == true ? [0] : []))
         pebbleBolusEnabled = value(.pebbleBolusEnabled) ?? false
         garminPaused = value(.garminPaused) ?? false
         pebblePaused = value(.pebblePaused) ?? false
@@ -251,6 +259,7 @@ public final class AppSettings {
         watchDefaultScreen = screen.flatMap { screens.contains($0) ? $0 : nil } ?? screens[0]
         watchDetailsOrder = Self.restoreOrder(
             value(.watchDetailsOrder), allowed: DetailsField.watchIDs, fallback: watch.detailsOrder, mayBeEmpty: true)
+        watchClockAfterBolus = value(.watchClockAfterBolus) ?? false
         watchClock =
             (value(.watchClock) as Data?).flatMap { try? JSONDecoder().decode(WatchClockPreferences.self, from: $0) }
             ?? watch.clock
@@ -316,13 +325,13 @@ public final class AppSettings {
         case glucosePlotStyle
         case showStats, detailsOrder, pillsOrder
         case glucoseStaleMinutes, glucoseHideDelayMinutes, pumpStatusStaleMinutes
-        case phoneReadOnly, remotesReadOnly, garminBolusEnabled, macBolusEnabled, pebbleBolusEnabled
+        case phoneReadOnly, remotesReadOnly, garminBolusEnabled, macBolusEnabled, macsMayBolus, pebbleBolusEnabled
         case garminPaused, pebblePaused, muteWatchOneWayNotice
         case remoteBolusLimitUnits = "remoteBolusCeiling"
         case watchDefaultBolusMode
         case watchScreenOrder = "garminScreenOrder"
         case watchDefaultScreen = "garminDefaultScreen"
-        case watchDetailsOrder, watchClock, watchChartRanges
+        case watchDetailsOrder, watchClock, watchClockAfterBolus, watchChartRanges
         case complicationSlots = "garminComplicationSlots"
         case complicationNames = "garminComplicationNames"
         case liveActivityEnabled, liveActivityLayout, liveActivityBolusEnabled

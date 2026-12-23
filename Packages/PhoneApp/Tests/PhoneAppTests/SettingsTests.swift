@@ -169,7 +169,7 @@ import faBolusCore
         s.remoteBolusLimitUnits = 5
         s.garminBolusEnabled = true
         s.liveActivityBolusEnabled = true
-        s.macBolusEnabled = true
+        s.macsMayBolus = [0, 2]
         s.pebbleBolusEnabled = true
         s.garminPaused = true
         s.detailsOrder = ["autoCorrection", "iob"]
@@ -204,7 +204,7 @@ import faBolusCore
         #expect(r.remoteBolusLimitUnits == 5)
         #expect(r.garminBolusEnabled)
         #expect(r.liveActivityBolusEnabled)
-        #expect(r.macBolusEnabled)
+        #expect(r.macsMayBolus == [0, 2])
         #expect(r.access(capabilities: .tslimX2).macBolusEnabled)
         #expect(r.pebbleBolusEnabled)
         #expect(r.garminPaused && !r.pebblePaused)
@@ -269,11 +269,15 @@ import faBolusCore
         s.watchClock.dial = "diver"
         s.watchClock.secondHand = true
         s.watchClock.glucoseDial = true
+        #expect(s.watchClock.bolusPlace == nil && !s.watchClockAfterBolus)
+        s.watchClock.bolusPlace = "bottomLeft"
+        s.watchClockAfterBolus = true
         var r = AppSettings(defaults: defaults)
         #expect(r.watchClock == s.watchClock)
         #expect(r.watchClock.places == ["left": .init(item: "battery", style: "icon")])
         #expect(r.watchClock.reservoirFullUnits == 250)
         #expect(r.watchPreferences.clock == r.watchClock)
+        #expect(r.watchClock.bolusPlace == "bottomLeft" && r.watchPreferences.clockAfterBolus)
         r.watchClock.show(nil, at: .left)
         r = AppSettings(defaults: defaults)
         #expect(r.watchClock.places.isEmpty)
@@ -313,6 +317,34 @@ import faBolusCore
         #expect(Set(offered) == Set(ClockItemToken.allCases))
     }
 
+    /// From when there was one Mac: allowed then, it still is, as the first of several. Once anything changes, the old
+    /// switch is gone, so no earlier version finds bolusing allowed that isn't.
+    @Test func theOneMacsSwitchBecomesTheFirstMacs() throws {
+        let suite = "settings-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "macBolusEnabled")
+        let s = AppSettings(defaults: defaults)
+        #expect(s.macsMayBolus == [0])
+        s.macsMayBolus.remove(0)
+        #expect(defaults.object(forKey: "macBolusEnabled") == nil)
+        #expect(AppSettings(defaults: defaults).macsMayBolus.isEmpty)
+    }
+
+    /// Each Mac's requests are judged by its own switch.
+    @Test func oneMacsSwitchNeverOpensAnothers() throws {
+        let suite = "settings-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let s = AppSettings(defaults: defaults)
+        s.macsMayBolus = [1]
+        func mayBolus(_ peer: RemotePeer) -> Bool {
+            s.remoteSettings(for: peer, capabilities: .tslimX2, freshness: .standard).access.macBolusEnabled
+        }
+        #expect(mayBolus(.mac(1)))
+        #expect(!mayBolus(.mac(0)) && !mayBolus(.mac(2)) && !mayBolus(.watch))
+    }
+
     /// The defaults a new install starts with: remotes can't bolus, no remote limit, complication names
     /// off, no auto-correction row, no Live Activity and no bolus from it.
     @Test func aNewInstallStartsWithTheSafeDefaults() throws {
@@ -321,7 +353,7 @@ import faBolusCore
         defer { defaults.removePersistentDomain(forName: suite) }
         let s = AppSettings(defaults: defaults)
         #expect(!s.garminBolusEnabled)
-        #expect(!s.macBolusEnabled)
+        #expect(s.macsMayBolus.isEmpty)
         #expect(!s.pebbleBolusEnabled)
         #expect(!s.garminPaused && !s.pebblePaused)
         #expect(!s.remotesReadOnly && !s.phoneReadOnly)

@@ -1,6 +1,7 @@
 import AppKit
 import MacContent
 import Observation
+import PeerLink
 import PhonePeripheral
 import RemoteClient
 import RemoteProtocol
@@ -33,6 +34,23 @@ final class MacModel {
         self.link = link
         client = RemoteClient(transport: transport ?? link, store: store, appVersion: Self.version)
     }
+
+    /// The app's own model; a demo's has a pretend iPhone and touches neither Bluetooth nor the Keychain.
+    static func launched() -> MacModel {
+        #if DEBUG
+        if DemoPhone.isOn {
+            let demo = MacModel(
+                link: PhonePeripheral(store: PairedPeerStore(secrets: DemoSecrets())), transport: DemoPhone(),
+                store: DemoRequests())
+            demo.isDemo = true
+            return demo
+        }
+        #endif
+        return MacModel()
+    }
+
+    @ObservationIgnored private var isDemo = false
+    var isPaired: Bool { isDemo || link.peer != nil }
 
     func start() {
         link.onPeerChanged = { [weak self] in
@@ -95,7 +113,7 @@ final class MacModel {
     }
 
     var linkText: String {
-        BolusWords.link(client, paired: link.peer != nil, bluetoothProblem: link.bluetoothProblem)
+        BolusWords.link(client, paired: isPaired, bluetoothProblem: link.bluetoothProblem)
     }
 
     // MARK: The settings window

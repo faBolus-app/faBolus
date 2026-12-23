@@ -121,8 +121,8 @@ On or off, its style, fields and chart. See [Widgets and Live Activity](../remot
 | **Garmin** | A page of its own; see below. |
 | **Pebble** | A page of its own, for a Pebble that runs faBolus's own firmware, which isn't released: pairing it with the code it shows, the link's state, **Allow bolusing from the Pebble** (off by default, and pairing again turns it off) and **Forget this Pebble**. |
 | **View only** | Stops the watches, the Mac and the Live Activity from bolusing. |
-| **Bolus screen** | Default mode, Carbs or Units. The increments are the phone's. |
-| **Screens and chart** | The watch's screens and their swipe order, the screen it opens on, its Details rows, what its clock screen shows around the time and glucose ([the clock screen](../remotes/garmin.md#the-clock-screen)), the chart ranges a tap steps through (3, 6, 12, 24 hours), and optional chart bounds of its own. |
+| **Bolus screen** | Default mode, Carbs or Units, and the screen the watch goes to after a bolus is sent: the bolus screen, or the clock screen where it [shows the bolus](../remotes/garmin.md#the-clock-screen). The increments are the phone's. |
+| **Screens and chart** | The watch's screens and their swipe order, the screen it opens on, its Details rows, what its clock screen shows around the time and glucose, and where it shows a bolus ([the clock screen](../remotes/garmin.md#the-clock-screen)), the chart ranges a tap steps through (3, 6, 12, 24 hours), and optional chart bounds of its own. |
 
 You can use both watches at the same time. The bolus screen and the layout are the same on both. Each has a switch
 to use it with faBolus. Off, the watch stays paired but gets no readings or alerts and can't bolus; what it last showed
@@ -147,10 +147,10 @@ turns that notice and the hold off. A watch app older than this setting always s
 
 ## Mac
 
-**Pair a Mac**, the paired Mac and the link's state, and **Forget this Mac**. Once a Mac is paired:
-**Allow bolusing from the Mac** (off by default; it asks you to confirm each time you turn it on, and
-pairing another Mac turns it off), **Limit remote bolus size** and the view-only switch. Those last two are
-the same settings as on the Watch page and cover every remote. See [Mac](../remotes/mac.md).
+Your paired Macs, up to four, each with the link's state, and **Pair another Mac**. Tap a Mac for **Allow bolusing
+from this Mac** (off by default, for that Mac alone; it asks you to confirm each time you turn it on),
+**Limit remote bolus size** and **Forget this Mac**. The size limit and the view-only switch are the same settings
+as on the Watch page and cover every remote. See [Mac](../remotes/mac.md).
 
 ## Hue lights
 

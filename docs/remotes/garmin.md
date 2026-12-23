@@ -49,6 +49,17 @@ you choose the amount it is full at.
 
 A value older than the phone's window for it shows as `--`, with a dashed circle in place of a level.
 
+**Show a bolus** picks one of the places for a bolus. While one is delivering, a drop fills there in place of what
+that place usually shows, whether the bolus came from the watch, the phone or the pump. For 3 minutes after one you
+sent from the watch, a mark says how it ended: a green check once the pump reports it delivered, or a yellow square if
+it was stopped or not delivered. A yellow exclamation mark means the outcome isn't known yet. Tap the drop to open the
+bolus screen, where Cancel is.
+
+After you send a bolus, the watch goes back to the bolus screen. To go to the clock screen instead, choose it under
+**Settings → Watch → After sending, show**. The clock screen has to be one of the watch's screens, with a place chosen
+for the bolus; until then the watch goes to the bolus screen. A refusal, a question or an unknown outcome still brings
+up its own screen.
+
 The watch also has a glance in Garmin's glance list, and complications for watch faces that show them:
 glucose, and up to three values you choose on the phone. A complication can't show a value's age, so an
 old value shows as `--`, never as a number that could pass for current. Arrows are drawn with plain characters (`^ / -> \ v`) so every face's

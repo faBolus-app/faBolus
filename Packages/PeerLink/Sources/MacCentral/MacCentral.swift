@@ -1,60 +1,45 @@
-// The phone's Bluetooth end of the Mac link. It converts CoreBluetooth's callbacks to `PhoneEnd`'s inputs and its
-// effects to CoreBluetooth calls, and gives the watch link a transport. It decides nothing: when to look, connect
-// or give up, and who the other side is, are `PhoneEnd`'s.
+// The phone's Bluetooth end of its links to the paired Macs. One central, which iOS restores by its one identifier,
+// shared by a link for each Mac (`MacLink`): it scans for whichever Macs are looked for, connects them, and gives each
+// callback to the link whose Mac it is. Who a Mac is, and what is said to it, are `PhoneEnd`'s.
 
 @preconcurrency import CoreBluetooth
 import Foundation
 import Observation
 import PeerLink
-import RemoteProtocol
 import WatchLink
-import faBolusCore
 import os
 
 @Observable @MainActor
-public final class MacCentral: NSObject, WatchTransport {
+public final class MacCentral: NSObject {
     /// Its own central's restore identifier: two centrals with one crash CoreBluetooth.
     public static let restoreIdentifier = "com.fabolus.app.mac-remote"
 
-    /// The paired Mac, or `nil`.
-    public private(set) var peer: PairedPeer?
-    public private(set) var isAvailable = false
+    /// A link for each place, paired or empty.
+    public let links: [MacLink]
     /// Pairing under way or just failed, for its screen; `nil` when there's none.
     public private(set) var pairing: PairingProgress?
     /// Why Bluetooth can't be used, for Settings.
     public private(set) var bluetoothProblem: String?
-    /// Another Mac was paired, or this one forgotten: what the user allowed the last one isn't the next one's.
-    @ObservationIgnored public var onPeerChanged: () -> Void = {}
+    /// A place got another Mac, or none: what the user allowed its last one isn't the next one's.
+    @ObservationIgnored public var onPeerChanged: (_ slot: Int) -> Void = { _ in }
 
-    @ObservationIgnored private let store: PairedPeerStore
-    @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var end = PhoneEnd()
-    @ObservationIgnored private var inbox: [PhoneEnd.Input] = []
-    @ObservationIgnored private var running = false
+    @ObservationIgnored private var pairingLink: MacLink?
     @ObservationIgnored private var central: CBCentralManager?
-    @ObservationIgnored private var mac: CBPeripheral?
-    @ObservationIgnored private var toMac: CBCharacteristic?
-    @ObservationIgnored private var service: CBUUID?
-    @ObservationIgnored private var wake: DispatchWorkItem?
-    @ObservationIgnored private var handler: (@MainActor (WatchTransportEvent) -> Void)?
-    /// Heard before the watch link started listening, as when iOS relaunched the app for a message.
-    @ObservationIgnored private var early: [WatchTransportEvent] = []
-    @ObservationIgnored private var sending: Int?
-    @ObservationIgnored private let log = Logger(subsystem: "com.fabolus.app", category: "MacCentral")
+    /// Handed back by iOS for no Mac known here: let go of once the radio is on.
+    @ObservationIgnored private var strays: [CBPeripheral] = []
 
-    private static let knownKey = "macPeripheralIdentifier"
+    public var paired: [MacLink] { links.filter { $0.peer != nil } }
+    public var hasRoom: Bool { links.contains { $0.peer == nil } }
 
     /// Made at launch. With a Mac paired it takes up its central at once, so iOS can hand back a connection it
     /// kept; without one, Bluetooth isn't touched until the user pairs.
-    public init(store: PairedPeerStore = PairedPeerStore(), defaults: UserDefaults = .standard) {
-        self.store = store
-        self.defaults = defaults
+    public init(
+        places: Int, store: (Int) -> PairedPeerStore = { PairedPeerStore(slot: $0) }, defaults: UserDefaults = .standard
+    ) {
+        links = (0..<places).map { MacLink(slot: $0, store: store($0), defaults: defaults) }
         super.init()
-        peer = store.load()
-        if let peer {
-            feed(.peer(peer))
-            openCentral()
-        }
+        for link in links { link.central = self }
+        if !paired.isEmpty { openCentral() }
     }
 
     private func openCentral() {
@@ -68,179 +53,116 @@ public final class MacCentral: NSObject, WatchTransport {
 
     // MARK: The user's side
 
+    /// Pairs a Mac into the first empty place. Nothing happens with none left.
     public func beginPairing(name: String) {
+        endPairing()
+        guard let link = links.first(where: { $0.peer == nil }) else { return }
+        pairingLink = link
         pairing = .looking
         openCentral()
-        feed(.beginPairing(PairingExchange(role: .phone, name: name)))
+        link.beginPairing(PairingExchange(role: .phone, name: name))
     }
 
     /// The user says the Mac shows the same code.
     public func acceptCode() {
         guard case .compare(let code, _) = pairing else { return }
         pairing = .waitingForOther(code: code)
-        feed(.acceptCode)
+        pairingLink?.acceptCode()
     }
 
     public func endPairing() {
         pairing = nil
-        feed(.endPairing)
+        let link = pairingLink
+        pairingLink = nil
+        link?.endPairing()
+        lookAgain()
     }
 
-    /// Lets go of the Mac: its keys are gone from the phone, so nothing it says is taken again.
-    public func forget() {
-        do { try store.save(nil) } catch {
-            log.error("the paired Mac's keys weren't removed: \(String(describing: error), privacy: .public)")
-        }
-        defaults.removeObject(forKey: Self.knownKey)
-        peer = nil
-        onPeerChanged()
-        report(.paired(false))
-        feed(.peer(nil))
+    public func forget(slot: Int) {
+        guard links.indices.contains(slot) else { return }
+        links[slot].forget()
+        onPeerChanged(slot)
     }
 
-    // MARK: WatchTransport
+    // MARK: What the pairing says
 
-    public func start(_ handler: @escaping @MainActor (WatchTransportEvent) -> Void) {
-        self.handler = handler
-        handler(.paired(peer != nil))
-        handler(.deviceStatus(isAvailable ? .connected : peer == nil ? .unknown : .notConnected))
-        if isAvailable { handler(.characteristicsDiscovered) }
-        let waiting = early
-        early = []
-        for event in waiting { handler(event) }
+    func compare(code: String, name: String, on link: MacLink) {
+        if link === pairingLink { pairing = .compare(code: code, peerName: name) }
     }
 
-    public func transmit(_ message: WireValue, send: Int) {
-        guard let data = try? JSONSerialization.data(withJSONObject: message.foundation) else {
-            return report(.sendCompleted(send: send, .undeliverable("not JSON")))
-        }
-        sending = send
-        feed(.send(data, token: send))
+    func pairingFailed(_ error: PeerLinkError?, on link: MacLink) {
+        guard link === pairingLink else { return }
+        pairing = .failure(error)
+        lookAgain()
     }
 
-    public func probeAppStatus(probe: Int) { report(.appStatus(installed: isAvailable ? true : nil, probe: probe)) }
-
-    public func reregister() { feed(.startOver) }
-
-    private func report(_ event: WatchTransportEvent) {
-        if let handler { handler(event) } else { early.append(event) }
+    func pairingNotSaved(on link: MacLink) {
+        guard link === pairingLink else { return }
+        pairing = .failed("The pairing couldn't be saved on this iPhone. Pair again.")
     }
 
-    // MARK: The machine
-
-    /// One input at a time: an effect that brings another input at once waits its turn.
-    private func feed(_ input: PhoneEnd.Input) {
-        inbox.append(input)
-        guard !running else { return }
-        running = true
-        defer { running = false }
-        while !inbox.isEmpty {
-            for effect in end.handle(inbox.removeFirst(), now: LinkService.now) { perform(effect) }
-        }
-    }
-
-    private func perform(_ effect: PhoneEnd.Effect) {
-        switch effect {
-        case .look(let id, let known): look(CBUUID(nsuuid: id), known: known)
-        case .stopLooking:
-            service = nil
-            central?.stopScan()
-            letGo()
-        case .disconnect: letGo()
-        case .write(let chunk):
-            guard let mac, let toMac, mac.state == .connected else { return feed(.wrote(ok: false)) }
-            mac.writeValue(chunk, for: toMac, type: .withResponse)
-        case .wake(let seconds):
-            wake?.cancel()
-            let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.feed(.tick) } }
-            wake = work
-            // On the wall clock, which counts the phone's sleep as `LinkService.now` does.
-            DispatchQueue.main.asyncAfter(wallDeadline: .now() + seconds, execute: work)
-        case .event(let event): happened(event)
-        }
-    }
-
-    private func happened(_ event: PhoneEnd.Event) {
-        switch event {
-        case .available(let available):
-            isAvailable = available
-            log.info("the Mac is \(available ? "connected" : "gone", privacy: .public)")
-            report(.deviceStatus(available ? .connected : .notConnected))
-            if available { report(.characteristicsDiscovered) }
-        case .message(let data):
-            report((try? WireValue(json: data)).map(WatchTransportEvent.received) ?? .receivedUnreadable)
-        case .sent(let send, let ok):
-            if sending == send { sending = nil }
-            report(.sendCompleted(send: send, ok ? .delivered : .transientFailure("the connection ended")))
-        case .compare(let code, let name): pairing = .compare(code: code, peerName: name)
-        case .pairingFailed(let error): pairing = .failure(error)
-        case .paired(let new): keep(new)
-        }
-    }
-
-    private func keep(_ new: PairedPeer) {
-        do { try store.save(new) } catch {
-            log.error("the paired Mac's keys weren't saved: \(String(describing: error), privacy: .public)")
-            pairing = .failed("The pairing couldn't be saved on this iPhone. Pair again.")
-            return feed(.peer(peer))
-        }
-        defaults.removeObject(forKey: Self.knownKey)
-        // Nothing queued for the last Mac goes to this one.
-        if peer != nil { report(.paired(false)) }
-        peer = new
+    func paired(_ link: MacLink) {
+        for old in MacPlace.before(link.slot, in: places) { forget(slot: old) }
         pairing = nil
-        onPeerChanged()
-        report(.paired(true))
+        pairingLink = nil
+        onPeerChanged(link.slot)
+        lookAgain()
     }
 
-    // MARK: The radio
+    // MARK: The radio, for the links
 
-    private func look(_ service: CBUUID, known: Bool) {
+    func look(for link: MacLink, service: CBUUID, known: UUID?) {
         guard let central, central.state == .poweredOn else { return }
-        self.service = service
-        // Handed back by iOS, or connected already for something else (a Mac on the same Apple Account).
-        if let mac, mac.state == .connected { return connected(mac) }
-        if let there = central.retrieveConnectedPeripherals(withServices: [service]).first { return connect(there) }
-        if known, let id = defaults.string(forKey: Self.knownKey).flatMap(UUID.init(uuidString:)),
-            let last = central.retrievePeripherals(withIdentifiers: [id]).first
-        {
+        // Connected already for something else (a Mac on the same Apple Account).
+        if let there = central.retrieveConnectedPeripherals(withServices: [service]).first {
+            connect(there, for: link)
+        } else if let known, let last = central.retrievePeripherals(withIdentifiers: [known]).first {
             // Never times out, and wakes the app when the Mac comes back in range.
-            connect(last)
+            connect(last, for: link)
         }
         // Beside it, in case the Mac goes by another address now.
-        central.scanForPeripherals(withServices: [service])
+        scan()
     }
 
-    private func connect(_ peripheral: CBPeripheral) {
-        if let mac, mac.identifier != peripheral.identifier { central?.cancelPeripheralConnection(mac) }
-        mac = peripheral
-        peripheral.delegate = self
-        central?.connect(peripheral)
+    /// Scans for every Mac still looked for. One scan at a time is all a central has.
+    func scan() {
+        guard let central, central.state == .poweredOn else { return }
+        let wanted = links.filter { $0.mac?.state != .connected }.compactMap(\.service)
+        if wanted.isEmpty { central.stopScan() } else { central.scanForPeripherals(withServices: wanted) }
     }
 
-    private func letGo() {
-        toMac = nil
-        guard let mac else { return }
-        self.mac = nil
-        if mac.state != .disconnected { central?.cancelPeripheralConnection(mac) }
+    /// Links left without their Mac while it was being paired again take it up.
+    private func lookAgain() { for link in links where link.mac == nil { link.feed(.startOver) } }
+
+    private func connect(_ peripheral: CBPeripheral, for link: MacLink) {
+        let holder = links.first { $0 !== link && $0.mac?.identifier == peripheral.identifier }
+        // Another place's own Mac, unless the user is pairing that Mac anew.
+        guard holder == nil || link === pairingLink else { return }
+        if let old = link.mac, old.identifier != peripheral.identifier { release(old) }
+        // Held here before its old place is told, which looks for it again at once and must find it taken.
+        link.take(peripheral)
+        holder?.yield()
+        if peripheral.state == .connected { link.connected() } else { central?.connect(peripheral) }
     }
 
-    private func connected(_ peripheral: CBPeripheral) {
-        guard let service else { return letGo() }
-        central?.stopScan()
-        peripheral.delegate = self
-        feed(.connected)
-        peripheral.discoverServices([service])
+    func release(_ peripheral: CBPeripheral) {
+        guard peripheral.state != .disconnected else { return }
+        // Another link's by now: its connection.
+        guard !links.contains(where: { $0.mac?.identifier == peripheral.identifier }) else { return }
+        central?.cancelPeripheralConnection(peripheral)
     }
 
-    /// The connection is no use: end it as if it had ended by itself.
-    private func giveUp(_ why: String) {
-        log.info("giving the connection up: \(why, privacy: .public)")
-        letGo()
-        feed(.disconnected)
+    private var places: [MacPlace] {
+        links.map {
+            MacPlace(
+                slot: $0.slot, isPaired: $0.peer != nil,
+                looksFor: $0.mac?.state == .connected ? nil : $0.service?.uuidString, known: $0.known)
+        }
     }
 
-    private func isCurrent(_ peripheral: CBPeripheral) -> Bool { peripheral.identifier == mac?.identifier }
+    private func link(of peripheral: CBPeripheral) -> MacLink? {
+        links.first { $0.mac?.identifier == peripheral.identifier }
+    }
 }
 
 // The central's queue is the main one, so each callback is already on the main actor, in order.
@@ -253,18 +175,28 @@ extension MacCentral: CBCentralManagerDelegate {
             case .unauthorized: bluetoothProblem = "faBolus isn't allowed to use Bluetooth"
             default: bluetoothProblem = nil
             }
-            feed(.bluetooth(on: central.state == .poweredOn))
+            let on = central.state == .poweredOn
+            if on {
+                for stray in strays { release(stray) }
+                strays = []
+            }
+            for link in links { link.feed(.bluetooth(on: on)) }
         }
     }
 
     #if os(iOS)
     nonisolated public func centralManager(_ central: CBCentralManager, willRestoreState state: [String: Any]) {
-        // Unsafe to the compiler only: this is called on the main queue, and nothing else has the peripheral yet.
+        // Unsafe to the compiler only: this is called on the main queue, and nothing else has the peripherals yet.
         nonisolated(unsafe) let restored =
-            (state[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral])?.first
+            state[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
         MainActor.assumeIsolated {
-            mac = restored
-            restored?.delegate = self
+            for peripheral in restored {
+                if let link = paired.first(where: { $0.known == peripheral.identifier }) {
+                    link.take(peripheral)
+                } else {
+                    strays.append(peripheral)
+                }
+            }
         }
     }
     #endif
@@ -273,115 +205,31 @@ extension MacCentral: CBCentralManagerDelegate {
         _ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any],
         rssi: NSNumber
     ) {
+        let said = [CBAdvertisementDataServiceUUIDsKey, CBAdvertisementDataOverflowServiceUUIDsKey]
+            .flatMap { (advertisementData[$0] as? [CBUUID] ?? []).map(\.uuidString) }
         MainActor.assumeIsolated {
-            guard service != nil else { return }
-            central.stopScan()
-            connect(peripheral)
+            guard let slot = MacPlace.finding(said, in: places) else { return }
+            connect(peripheral, for: links[slot])
         }
     }
 
     nonisolated public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         MainActor.assumeIsolated {
-            guard isCurrent(peripheral) else { return central.cancelPeripheralConnection(peripheral) }
-            connected(peripheral)
+            guard let link = link(of: peripheral) else { return central.cancelPeripheralConnection(peripheral) }
+            link.connected()
         }
     }
 
     nonisolated public func centralManager(
         _ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?
     ) {
-        MainActor.assumeIsolated {
-            guard isCurrent(peripheral) else { return }
-            letGo()
-            feed(.disconnected)
-        }
+        MainActor.assumeIsolated { link(of: peripheral)?.ended() }
     }
 
     nonisolated public func centralManager(
         _ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: (any Error)?
     ) {
-        MainActor.assumeIsolated {
-            // One let go of already has been told to the machine.
-            guard isCurrent(peripheral) else { return }
-            letGo()
-            feed(.disconnected)
-        }
-    }
-}
-
-extension MacCentral: CBPeripheralDelegate {
-    nonisolated public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: (any Error)?) {
-        MainActor.assumeIsolated {
-            guard isCurrent(peripheral) else { return }
-            guard let found = peripheral.services?.first(where: { $0.uuid == service }) else {
-                log.info("the Mac app isn't running")
-                letGo()
-                return feed(.notThere)
-            }
-            peripheral.discoverCharacteristics(
-                [CBUUID(nsuuid: LinkService.toPhone), CBUUID(nsuuid: LinkService.toMac)], for: found)
-        }
-    }
-
-    /// The Mac app quit, or was opened again, with the radio's connection still up.
-    nonisolated public func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidated: [CBService]) {
-        let gone = invalidated.map(\.uuid.uuidString)
-        MainActor.assumeIsolated {
-            guard isCurrent(peripheral), let service, gone.contains(service.uuidString) else { return }
-            log.info("the Mac app went away")
-            letGo()
-            feed(.notThere)
-        }
-    }
-
-    nonisolated public func peripheral(
-        _ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: (any Error)?
-    ) {
-        MainActor.assumeIsolated {
-            guard isCurrent(peripheral) else { return }
-            let found = service.characteristics ?? []
-            guard let write = found.first(where: { $0.uuid == CBUUID(nsuuid: LinkService.toMac) }),
-                let notify = found.first(where: { $0.uuid == CBUUID(nsuuid: LinkService.toPhone) })
-            else { return giveUp("not a faBolus Mac") }
-            toMac = write
-            if notify.isNotifying { ready(peripheral) } else { peripheral.setNotifyValue(true, for: notify) }
-        }
-    }
-
-    nonisolated public func peripheral(
-        _ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic,
-        error: (any Error)?
-    ) {
-        MainActor.assumeIsolated {
-            guard isCurrent(peripheral) else { return }
-            guard characteristic.isNotifying else { return giveUp("not subscribed") }
-            ready(peripheral)
-        }
-    }
-
-    private func ready(_ peripheral: CBPeripheral) {
-        // Only a proven Mac's address is worth remembering, but a wrong one costs nothing: the scan runs beside it.
-        if pairing == nil { defaults.set(peripheral.identifier.uuidString, forKey: Self.knownKey) }
-        // What fits one packet: a longer write goes in parts the Mac would have to join.
-        feed(.ready(size: min(LinkService.maxChunk, peripheral.maximumWriteValueLength(for: .withoutResponse))))
-    }
-
-    nonisolated public func peripheral(
-        _ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: (any Error)?
-    ) {
-        MainActor.assumeIsolated {
-            guard isCurrent(peripheral), let value = characteristic.value else { return }
-            feed(.received(value))
-        }
-    }
-
-    nonisolated public func peripheral(
-        _ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: (any Error)?
-    ) {
-        MainActor.assumeIsolated {
-            guard isCurrent(peripheral) else { return }
-            if error == nil, let sending { report(.sendProgress(send: sending)) }
-            feed(.wrote(ok: error == nil))
-        }
+        // One let go of already has been told to its link.
+        MainActor.assumeIsolated { link(of: peripheral)?.ended() }
     }
 }

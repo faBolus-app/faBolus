@@ -19,7 +19,7 @@ import faBolusCore
         let phone = Phone()
         let model = await phone.launch()
         model.settings.garminBolusEnabled = watch
-        model.settings.macBolusEnabled = mac
+        model.settings.macsMayBolus = mac ? [0] : []
         model.settings.pebbleBolusEnabled = pebble
         await model.settingsChanged()
         phone.watch.connect()
@@ -50,7 +50,7 @@ import faBolusCore
     @Test func bothAreToldTheStatusAndTheirOwnConfig() async throws {
         let (phone, model) = await connected(watch: true, mac: false)
         #expect(try #require(model.remoteLinks[.watch]?.config).bolusEnabled)
-        #expect(try #require(model.remoteLinks[.mac]?.config).bolusEnabled == false)
+        #expect(try #require(model.remoteLinks[.mac(0)]?.config).bolusEnabled == false)
         #expect(lastStatus(phone.watch)?.bolusBlock == nil)
         #expect(lastStatus(phone.mac)?.bolusBlock == .watchBolusOff)
         #expect(lastStatus(phone.mac)?.glucose == lastStatus(phone.watch)?.glucose)
@@ -100,6 +100,40 @@ import faBolusCore
         let last = [outcomes(phone.watch).last?.outcome, outcomes(phone.mac).last?.outcome]
         #expect(last.contains(.delivering) || last.contains(.delivered))
         #expect(last.contains(.failed))
+        await model.shutdown()
+    }
+
+    /// Two Macs, one allowed to bolus: the other is told it may not and its request sends nothing, both see the bolus the
+    /// first gives, and the other's Cancel stops it.
+    @Test func twoMacsHaveTheirOwnSwitchesAndOneBolus() async throws {
+        let (phone, model) = await connected(watch: false, mac: false)
+        phone.secondMac.connect()
+        model.settings.macsMayBolus = [1]
+        await model.settingsChanged()
+        await phone.run(model, for: 5)
+        #expect(lastStatus(phone.mac)?.bolusBlock == .watchBolusOff)
+        #expect(lastStatus(phone.secondMac)?.bolusBlock == nil)
+        await phone.driving(model) {
+            phone.mac.receive(bolus("same", model))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 5)
+        #expect(outcomes(phone.mac).last?.outcome == .failed)
+        #expect(initiated(phone) == 0)
+        await phone.driving(model) {
+            phone.secondMac.receive(bolus("same", model, milliunits: 5000))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 3)
+        #expect(initiated(phone) == 1, "one Mac's request ID is never another's")
+        #expect(lastStatus(phone.mac)?.activeBolus?.requestedMilliunits == 5000)
+        await phone.driving(model) {
+            phone.mac.receive(.cancel(CancelPayload(requestId: "x1", bolusRequestId: nil)))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 10)
+        #expect(phone.mock.pump.activeBolus == nil)
+        #expect(outcomes(phone.secondMac).last?.outcome == .stopped)
         await model.shutdown()
     }
 
@@ -212,7 +246,7 @@ import faBolusCore
     @Test func forgettingThePumpEmptiesEveryRemotesResults() async throws {
         let phone = Phone()
         let model = await phone.launch(adjust: {
-            $0.makeMacTransport = { nil }
+            $0.makeMacTransports = { [] }
             $0.makePebbleTransport = { nil }
         })
         let stored = [DismissResultPayload(requestId: "r", alertId: "a", result: .cleared)]

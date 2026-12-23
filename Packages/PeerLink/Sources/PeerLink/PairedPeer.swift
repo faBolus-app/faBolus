@@ -36,23 +36,25 @@ public struct PairedPeer: Sendable, Codable, Equatable {
     }
 }
 
-/// The one paired peer, in a secret store.
+/// One paired peer, in a secret store. A Mac has one, its iPhone; an iPhone has a place (`slot`) for each of its Macs.
 public struct PairedPeerStore: Sendable {
     public static let keychainService = "com.fabolus.app.peerlink"
-    private static let account = "paired-peer"
+    private let account: String
     private let secrets: any SecretStore
 
-    public init(secrets: any SecretStore = KeychainSecretStore(service: Self.keychainService)) {
+    public init(secrets: any SecretStore = KeychainSecretStore(service: Self.keychainService), slot: Int = 0) {
         self.secrets = secrets
+        // The first place has the name from when there was only one, so a Mac paired then stays paired.
+        account = slot == 0 ? "paired-peer" : "paired-peer-\(slot + 1)"
     }
 
     public func load() -> PairedPeer? {
-        guard let text = secrets.secret(for: Self.account), let data = Data(base64Encoded: text) else { return nil }
+        guard let text = secrets.secret(for: account), let data = Data(base64Encoded: text) else { return nil }
         return try? JSONDecoder().decode(PairedPeer.self, from: data)
     }
 
     /// Replaces the peer before, whose keys then open nothing; `nil` forgets it.
     public func save(_ peer: PairedPeer?) throws {
-        try secrets.setSecret(try peer.map { try JSONEncoder().encode($0).base64EncodedString() }, for: Self.account)
+        try secrets.setSecret(try peer.map { try JSONEncoder().encode($0).base64EncodedString() }, for: account)
     }
 }

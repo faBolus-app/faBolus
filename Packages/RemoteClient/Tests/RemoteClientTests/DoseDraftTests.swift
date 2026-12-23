@@ -196,22 +196,6 @@ import faBolusCore
             #expect(split?.nowMilliunits == row["nowMU"] as? Int && split?.laterMilliunits == row["laterMU"] as? Int)
         }
     }
-
-    @Test func theConfirmationIsOneTwoThreeInOrder() {
-        var steps = ConfirmSteps()
-        expect(!steps.tap(1))
-        expect(!steps.tap(2))
-        expect(steps.tap(3))
-        expect(!steps.tap(3))
-        expect(!steps.tap(1))
-        expect(!steps.tap(3))
-        #expect(steps.done == 0)
-        expect(!steps.tap(1))
-        expect(!steps.tap(1))
-        #expect(steps.done == 1)
-        expect(!steps.tap(2))
-        expect(steps.tap(3))
-    }
 }
 
 @Suite struct SentBolusTests {

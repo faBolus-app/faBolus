@@ -12,15 +12,24 @@ public struct RemotePeer: Sendable, Hashable {
     let filePrefix: String
     /// What its app is called in a message that asks for an update.
     let appName: String
+    /// Which place a Mac has; `nil` for another remote.
+    public let macSlot: Int?
 
     /// The Garmin watch.
-    public static let watch = RemotePeer(id: "garmin", surface: .garmin, filePrefix: "watch", appName: "the watch app")
-    /// The paired Mac, whichever one it is, as `watch` is whichever watch is chosen: one is paired at a time, and
-    /// a dose sent again from its replacement is still caught as a repeat.
-    public static let mac = RemotePeer(id: "mac", surface: .mac, filePrefix: "mac", appName: "the Mac app")
-    /// The paired Pebble, as `mac` is the paired Mac. It can be used beside a Garmin.
+    public static let watch = RemotePeer(
+        id: "garmin", surface: .garmin, filePrefix: "watch", appName: "the watch app", macSlot: nil)
+    /// The Mac in one of the iPhone's places for one, whichever Mac that is, as `watch` is whichever watch is chosen: a
+    /// dose sent again from its replacement is still caught as a repeat. Each place has its own name in the ledger, files
+    /// and bolus switch, so no Mac answers for another. The first has the names from when there was only one.
+    public static func mac(_ slot: Int) -> RemotePeer {
+        let name = slot == 0 ? "mac" : "mac-\(slot + 1)"
+        return RemotePeer(id: name, surface: .mac, filePrefix: name, appName: "the Mac app", macSlot: slot)
+    }
+    /// How many places for a Mac an iPhone has.
+    public static let macPlaces = 4
+    /// The paired Pebble, whichever one it is, as the watch is. It can be used beside a Garmin.
     public static let pebble = RemotePeer(
-        id: "pebble", surface: .pebble, filePrefix: "pebble", appName: "faBolus on the Pebble")
-    /// Every remote there is.
-    public static let all = [watch, mac, pebble]
+        id: "pebble", surface: .pebble, filePrefix: "pebble", appName: "faBolus on the Pebble", macSlot: nil)
+    /// Every remote there is, with every place for a Mac.
+    public static let all = [watch, pebble] + (0..<macPlaces).map(mac)
 }

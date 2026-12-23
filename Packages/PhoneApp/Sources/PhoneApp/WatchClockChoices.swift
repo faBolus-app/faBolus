@@ -62,6 +62,11 @@ extension WatchClockPreferences {
         places[place.rawValue]?.style = style.rawValue
     }
 
+    /// Where a bolus shows, in words.
+    public var bolusPlaceLabel: String {
+        bolusPlace.flatMap(ClockPlaceToken.init(rawValue:))?.label(analog: analog) ?? "Nowhere"
+    }
+
     /// The places in use, of the ones this app knows.
     public var shownCount: Int { ClockPlaceToken.allCases.filter { item(at: $0) != nil }.count }
 }

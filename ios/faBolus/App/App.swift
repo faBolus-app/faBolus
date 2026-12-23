@@ -2,6 +2,7 @@ import Alerts
 import MacCentral
 import PebbleTransport
 import PhoneApp
+import RemoteHost
 import SwiftUI
 import UserNotifications
 import WatchLink
@@ -23,7 +24,7 @@ struct FaBolusApp: App {
                 if let model = delegate.model {
                     RootView(model: model)
                         .environment(\.watchSetup, delegate.watch)
-                        .environment(\.macCentral, delegate.mac)
+                        .environment(\.macCentral, delegate.macs)
                         .environment(\.pebbleRemote, delegate.pebble)
                         .onChange(of: scenePhase, initial: true) { _, phase in
                             Task {
@@ -55,7 +56,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// Made by the model, when it builds the watch link.
     private(set) var watch: WatchSetup?
     /// The link to the paired Mac, made with the watch's.
-    private(set) var mac: MacCentral?
+    private(set) var macs: MacCentral?
     /// The link to the paired Pebble, made with the watch's.
     private(set) var pebble: PebbleRemote?
     let liveActivity = LiveActivityHost()
@@ -191,13 +192,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             watch = WatchSetup.make()
             return watch?.transport
         }
-        let makeMac: () -> (any WatchTransport)? = { [weak self] in
-            guard let self else { return nil }
-            let central = MacCentral()
-            // Bolusing is allowed to one Mac, never handed on to the next.
-            central.onPeerChanged = { [weak self] in self?.model?.settings.macBolusEnabled = false }
-            mac = central
-            return central
+        let makeMacs: () -> [any WatchTransport] = { [weak self] in
+            guard let self else { return [] }
+            let central = MacCentral(places: RemotePeer.macPlaces)
+            // Bolusing is allowed to one Mac, never handed on to the next in its place.
+            central.onPeerChanged = { [weak self] slot in self?.model?.settings.macsMayBolus.remove(slot) }
+            macs = central
+            return central.links
         }
         let makePebble: () -> (any WatchTransport)? = { [weak self] in
             guard let self else { return nil }
@@ -223,14 +224,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 reloadWidgets: reload,
                 liveActivity: liveActivity, runsTimers: true)
             env.makeWatchTransport = makeWatch
-            env.makeMacTransport = makeMac
+            env.makeMacTransports = makeMacs
             env.makePebbleTransport = makePebble
             return env
         }
         #endif
         var env = AppEnvironment.device(
             makeWatchTransport: makeWatch, reloadWidgets: reload, liveActivity: liveActivity)
-        env.makeMacTransport = makeMac
+        env.makeMacTransports = makeMacs
         env.makePebbleTransport = makePebble
         return env
     }

@@ -51,6 +51,9 @@ public struct DoseDraft: Sendable, Hashable {
         answeredMgdl = nil
     }
 
+    /// Asks its questions again, for a user who goes back from the dose they led to.
+    public mutating func askAgain() { forgetAnswers() }
+
     public mutating func setMode(_ mode: Mode) {
         guard mode != self.mode else { return }
         self.mode = mode

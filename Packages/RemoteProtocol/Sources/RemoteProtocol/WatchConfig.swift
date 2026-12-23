@@ -28,6 +28,9 @@ public struct WatchConfig: Sendable, Hashable {
     /// Tia mode: the watch dials only odd carb amounts (or none), an even one rounded this way. `nil` (absent
     /// on the wire) is off. The phone refuses an even amount whatever the watch dialed.
     public var oddCarbs: OddCarbsToken?
+    /// Where the watch goes once a bolus is sent: its clock screen, while that is one of its screens and has a
+    /// place for the bolus. `nil` (absent on the wire) is the screen with the bolus button.
+    public var afterSend: AfterSendToken?
     public var screenOrder: [ScreenToken]
     public var defaultScreen: ScreenToken
     public var detailsOrder: [DetailToken]
@@ -70,8 +73,9 @@ public struct WatchConfig: Sendable, Hashable {
         glucoseHideDelayMinutes: Int?, glucoseIncludableMinutes: Int,
         plotFloorMgdl: Int, plotCeilingMgdl: Int, plotStyle: PlotStyleToken = .dots,
         autoAcceptCorrection: Bool = false, muteOneWayNotice: Bool = false, oddCarbs: OddCarbsToken? = nil,
-        clock: ClockScreen? = nil
+        clock: ClockScreen? = nil, afterSend: AfterSendToken? = nil
     ) {
+        self.afterSend = afterSend
         self.bolusEnabled = bolusEnabled
         self.readOnly = readOnly
         self.defaultBolusMode = defaultBolusMode
@@ -120,6 +124,7 @@ public struct WatchConfig: Sendable, Hashable {
         bolus.set("muteOneWayNotice", muteOneWayNotice ? true : nil)
         // Written only when on, for the same reason.
         bolus.set("oddCarbs", oddCarbs?.rawValue)
+        bolus.set("afterSend", afterSend?.rawValue)
         w.set("bolus", bolus.value)
         var screens = FieldWriter()
         screens.set("order", strings: screenOrder.map(\.rawValue))
@@ -175,6 +180,7 @@ public struct WatchConfig: Sendable, Hashable {
         autoAcceptCorrection = try bolus.optionalBool("autoAcceptCorrection") ?? false
         muteOneWayNotice = try bolus.optionalBool("muteOneWayNotice") ?? false
         oddCarbs = try bolus.optionalToken("oddCarbs", as: OddCarbsToken.self)
+        afterSend = try bolus.optionalToken("afterSend", as: AfterSendToken.self)
         let screens = try r.object("screens")
         screenOrder = try Self.tokens(screens, "order", as: ScreenToken.self)
         defaultScreen = try screens.token("default", as: ScreenToken.self)

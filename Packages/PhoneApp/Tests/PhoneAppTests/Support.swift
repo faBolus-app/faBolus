@@ -21,6 +21,7 @@ final class Phone {
     let cgmSecrets = MemorySecretStore()
     let watch = WatchTransportStub()
     let mac = WatchTransportStub()
+    let secondMac = WatchTransportStub()
     let pebble = WatchTransportStub()
     var reloads = 0
 
@@ -53,7 +54,7 @@ final class Phone {
             directory: directory, settings: settings, paired: paired, historyStoreURL: historyURL, wipe: wipe,
             notifications: notifications, glucoseSources: registry, watchTransport: watch, watchClock: StoppedClock(),
             reloadWidgets: { [weak self] in self?.reloads += 1 }, liveActivity: liveActivity)
-        env.makeMacTransport = { [mac] in mac }
+        env.makeMacTransports = { [mac, secondMac] in [mac, secondMac] }
         env.makePebbleTransport = { [pebble] in pebble }
         adjust(&env)
         let model = AppModel(environment: env)

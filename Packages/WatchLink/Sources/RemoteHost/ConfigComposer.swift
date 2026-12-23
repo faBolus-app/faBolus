@@ -34,6 +34,8 @@ public struct WatchPreferences: Sendable, Hashable {
     /// Tia mode: odd carb amounts only, an even one rounded this way. Off when `nil`.
     public var oddCarbs: OddCarbs?
     public var clock = WatchClockPreferences()
+    /// The watch goes to its clock screen once a bolus is sent, rather than to the one with the bolus button.
+    public var clockAfterBolus = false
 
     public init() {}
 }
@@ -62,6 +64,8 @@ public struct WatchClockPreferences: Codable, Sendable, Hashable {
     public var secondHand = false
     /// The glucose as a dial of its own on the analog face.
     public var glucoseDial = false
+    /// The place that shows a bolus while one is going, by its name on the wire; `nil` is nowhere.
+    public var bolusPlace: String?
 
     public init() {}
 
@@ -76,6 +80,7 @@ public struct WatchClockPreferences: Codable, Sendable, Hashable {
         dial = (try? c.decode(String.self, forKey: .dial)) ?? dial
         secondHand = (try? c.decode(Bool.self, forKey: .secondHand)) ?? false
         glucoseDial = (try? c.decode(Bool.self, forKey: .glucoseDial)) ?? false
+        bolusPlace = try? c.decode(String.self, forKey: .bolusPlace)
     }
 }
 
@@ -117,10 +122,11 @@ public enum ConfigComposer {
             plotStyle: PlotStyleToken(rawValue: p.glucosePlotStyle) ?? .dots,
             autoAcceptCorrection: p.autoAcceptCorrection, muteOneWayNotice: p.muteOneWayNotice,
             oddCarbs: p.oddCarbs.flatMap { OddCarbsToken(rawValue: $0.rounding.rawValue) },
-            clock: clock(p.clock, freshness: freshness))
+            clock: clock(p.clock, freshness: freshness), afterSend: p.clockAfterBolus ? .clock : nil)
     }
 
-    /// `nil` while the time is digital and the places are the usual ones, so such a config reads, and digests, as before the field.
+    /// `nil` while the time is digital, the places are the usual ones and none shows a bolus, so such a config reads, and
+    /// digests, as before the field.
     static func clock(_ p: WatchClockPreferences, freshness: FreshnessThresholds) -> ClockScreen? {
         var places: [ClockPlaceToken: ClockScreen.Shown] = [:]
         for (place, shown) in p.places {
@@ -129,7 +135,8 @@ public enum ConfigComposer {
             }
             places[place] = .init(item, ClockStyleToken(rawValue: shown.style) ?? .both)
         }
-        guard p.analog || places != ClockScreen.usualPlaces else { return nil }
+        let bolus = p.bolusPlace.flatMap(ClockPlaceToken.init(rawValue:))
+        guard p.analog || bolus != nil || places != ClockScreen.usualPlaces else { return nil }
         let analog = ClockScreen.Analog(
             hands: ClockHandsToken(rawValue: p.hands) ?? .sword, dial: ClockDialToken(rawValue: p.dial) ?? .marks,
             secondHand: p.secondHand, glucoseDial: p.glucoseDial)
@@ -137,7 +144,7 @@ public enum ConfigComposer {
             places: places,
             reservoirFullMilliunits: p.reservoirFullUnits.flatMap { $0 > 0 ? milliunits(Double($0)) : nil },
             plainColors: p.plainColors, settingsStaleMinutes: minutes(freshness.settingsStatusStaleAfter, max: 240),
-            analog: p.analog ? analog : nil)
+            analog: p.analog ? analog : nil, bolus: bolus)
     }
 
     private static func unique<T: Hashable>(_ values: [T]) -> [T] {

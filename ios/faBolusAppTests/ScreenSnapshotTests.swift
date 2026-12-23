@@ -478,16 +478,16 @@ import faBolusCore
         check("garmin", NavigationStack { GarminSettingsView(model: model) }, height: 1100)
         check("mac", NavigationStack { MacSettingsView(model: model) })
         // Its section is shown only with a Mac paired, which a test has none of.
-        model.settings.macBolusEnabled = true
+        model.settings.macsMayBolus = [0]
         check(
             "mac-bolus",
             NavigationStack {
                 Form {
-                    MacBolusSection(settings: model.settings) {}
+                    MacBolusSection(settings: model.settings, slot: 0) {}
                     RemotesViewOnlySection(settings: model.settings)
                 }
             })
-        model.settings.macBolusEnabled = false
+        model.settings.macsMayBolus = []
         check(
             "mac-pairing",
             MacPairingSteps(
@@ -518,6 +518,13 @@ import faBolusCore
         model.settings.watchClock.secondHand = true
         model.settings.watchClock.glucoseDial = true
         check("watch-clock-analog", NavigationStack { WatchClockSettingsView(settings: model.settings) }, height: 1500)
+        // A bolus shown in a corner, and the watch going to the clock screen after one.
+        model.settings.watchClock.analog = false
+        model.settings.watchClock.bolusPlace = "bottomLeft"
+        check("watch-clock-bolus", NavigationStack { WatchClockSettingsView(settings: model.settings) }, height: 1300)
+        model.settings.watchClockAfterBolus = true
+        check("watch-after-bolus", NavigationStack { RemotesSettingsView(model: model) }, height: 1100)
+        model.settings.watchClockAfterBolus = false
         check("watch-complications", NavigationStack { WatchComplicationsSettingsView(settings: model.settings) })
         check("safety", NavigationStack { SafetySettingsView(settings: model.settings) })
         // A fixed version and build: the real ones change with every build. The licence list opens from here.

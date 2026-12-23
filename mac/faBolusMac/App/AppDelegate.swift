@@ -14,18 +14,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let delegate = AppDelegate()
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
+        #if DEBUG
+        // In the Dock, so tools that work with apps can find the demo.
+        if DemoPhone.isOn { app.setActivationPolicy(.regular) }
+        #endif
         // Kept for the app's life: `NSApplication` doesn't hold its delegate.
         withExtendedLifetime(delegate) { app.run() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let model = MacModel()
+        let model = MacModel.launched()
         self.model = model
         let item = StatusItemController(model: model)
         statusItem = item
         model.openPanel = { [weak item] tab in item?.open(tab) }
         model.start()
-        if model.link.peer == nil { model.showSettings(.iPhone) }
+        if !model.isPaired { model.showSettings(.iPhone) }
+        #if DEBUG
+        if DemoPhone.isOn {
+            item.open(nil)
+            if CommandLine.arguments.contains("--settings") { model.showSettings() }
+        }
+        #endif
     }
 
     /// Opened again from the Finder: there's no window to bring forward, so the panel opens.

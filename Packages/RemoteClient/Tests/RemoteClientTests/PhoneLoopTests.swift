@@ -130,11 +130,11 @@ final class Loop {
             historyStoreURL: directory.appendingPathComponent("history.store"),
             watchClock: ScriptLinkClock(mock.clock))
         let wire = wire
-        env.makeMacTransport = { wire }
+        env.makeMacTransports = { [wire] }
         model = AppModel(environment: env)
         mac = Self.client(wire, store, mock.clock)
         await model.launch(appActive: false)
-        model.settings.macBolusEnabled = true
+        model.settings.macsMayBolus = [0]
         await model.settingsChanged()
         mac.start()
         wire.connect()
@@ -196,7 +196,13 @@ final class Loop {
             draft.setUnits(milliunits, facts)
         }
         mac.arm()
-        mac.deliver()
+        confirm()
+    }
+
+    /// Confirms the dose once it has been up long enough to be read.
+    @discardableResult func confirm() -> Bool {
+        mock.clock.advance(by: 1)
+        return mac.deliver()
     }
 }
 
@@ -213,12 +219,35 @@ final class Loop {
         let question = try #require(loop.mac.draft?.question(loop.mac.facts))
         loop.mac.edit { _ = $0.answer(question, yes: true, $1) }
         let shown = try #require(loop.mac.draft?.dose(loop.mac.facts))
-        #expect(loop.mac.arm() && loop.mac.deliver())
+        #expect(loop.mac.arm() && loop.confirm())
         #expect(await loop.until { loop.mac.sent?.stage == .phone(.delivering) })
         #expect(loop.initiated == 1)
         #expect(loop.mock.pump.activeBolus != nil)
         #expect(loop.mac.sent?.requestedMilliunits == shown)
         #expect(await loop.until { loop.mac.status?.payload.activeBolus?.requestedMilliunits == shown })
+        await loop.model.shutdown()
+    }
+
+    /// One click confirms, so the click that brought the dose up mustn't: not doubled, nor when the clock the screen
+    /// draws by is a second behind.
+    @Test func aDoseJustShownIsNeverSent() async {
+        let loop = await Loop()
+        loop.mac.beginBolus()
+        loop.mac.edit { draft, facts in
+            draft.setMode(.units)
+            draft.setUnits(500, facts)
+        }
+        loop.mock.clock.advance(by: 0.9)
+        #expect(loop.mac.arm())
+        #expect(!loop.mac.deliver())
+        loop.mock.clock.advance(by: 0.5)
+        #expect(!loop.mac.deliver())
+        #expect(loop.mac.sent == nil && loop.mac.armed?.milliunits == 500, "it stays up to be confirmed")
+        loop.mock.clock.advance(by: 0.5)
+        #expect(loop.mac.deliver())
+        #expect(!loop.mac.deliver(), "nor twice")
+        #expect(await loop.until { loop.mac.sent?.stage == .phone(.delivering) })
+        #expect(loop.initiated == 1)
         await loop.model.shutdown()
     }
 
@@ -332,7 +361,7 @@ final class Loop {
         #expect(loop.initiated == 0)
         #expect(loop.mac.goOn())
         #expect(loop.mac.armed?.milliunits == 500 && loop.mac.armed?.confirmed == [.lowInsulin])
-        #expect(loop.mac.deliver())
+        #expect(loop.confirm())
         #expect(await loop.until { loop.mac.sent?.stage == .phone(.delivering) })
         #expect(loop.initiated == 1)
         await loop.model.shutdown()
@@ -369,7 +398,7 @@ final class Loop {
             draft.setUnits(500, facts)
         }
         #expect(loop.mac.arm())
-        loop.model.settings.macBolusEnabled = false
+        loop.model.settings.macsMayBolus = []
         await loop.model.settingsChanged()
         await loop.run(3)
         #expect(loop.mac.startBlock == .off)

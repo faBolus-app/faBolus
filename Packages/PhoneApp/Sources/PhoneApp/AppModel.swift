@@ -263,10 +263,12 @@ public final class AppModel {
             store: HueStore(defaults: environment.settingsDefaults, secrets: environment.hueSecrets),
             focusDefaults: environment.settingsDefaults,
             disabled: environment.isMock, clock: environment.clock)
-        remoteTransports = [
-            (RemotePeer.watch, environment.makeWatchTransport()), (.mac, environment.makeMacTransport()),
-            (.pebble, environment.makePebbleTransport())
-        ].compactMap { peer, transport in transport.map { (peer, $0) } }
+        let watch = environment.makeWatchTransport().map { [(peer: RemotePeer.watch, transport: $0)] } ?? []
+        let macs = environment.makeMacTransports().enumerated().map {
+            (peer: RemotePeer.mac($0.offset), transport: $0.element)
+        }
+        let pebble = environment.makePebbleTransport().map { [(peer: RemotePeer.pebble, transport: $0)] } ?? []
+        remoteTransports = watch + macs + pebble
         freshness = settings.freshness
         bedtimePlanner = Self.loadBedtimePlanner(environment.settingsDefaults)
         controlIQFocusPlanner = Self.loadControlIQFocusPlanner(environment.settingsDefaults)
