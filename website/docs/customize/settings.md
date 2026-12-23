@@ -47,8 +47,8 @@ makes, and its snooze. A t:slim's are set on the pump.
 | Pump alarms, pump alerts, pump reminders, bolus, quick bolus | Loud, medium or low beep, or vibrate, each on its own |
 | CGM alerts (all of them, urgent low included) | Beep, beep repeating lows, soft beep, or vibrate |
 
-The pump keeps one sound for each kind, not one for each alert. The medium, low and soft beeps aren't in Tandem's app
-and haven't been tested on a real Mobi: after choosing one, make sure you hear it. faBolus's own alerts on the phone
+The pump keeps one sound for each kind, not one for each alert. The medium, low and soft beeps
+haven't been tested on a real Mobi: after choosing one, make sure you hear it. faBolus's own alerts on the phone
 keep their sounds whatever the pump is set to.
 
 **Focus and Shortcuts** (off by default) lets a Focus or a Shortcut change them:

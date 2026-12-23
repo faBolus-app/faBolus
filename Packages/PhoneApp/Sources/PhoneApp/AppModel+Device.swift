@@ -76,7 +76,7 @@ extension AppModel {
 
     /// Deletes the history on this phone: glucose, boluses, carbs and the logbook. The pump pairing and
     /// the CGM account are kept. The bolus ledger is never erased: it is what keeps an unknown outcome
-    /// blocking (R2).
+    /// blocking.
     public func eraseHistory() async -> EraseResult {
         if let refusal = await eraseBlocked() { return .refused(refusal) }
         // The session's logbook first, under its history lock, so a page being saved now can't bring it back.

@@ -27,8 +27,8 @@ import faBolusCore
         #expect(model.offersActionsTab && model.offersTempBasal && model.canOpenTempBasal)
     }
 
-    /// The scripted profile is one 0.8 U/hr segment: 10 % would be 0.08 U/hr, under the 0.1 U/hr floor faBolus keeps
-    /// after Tandem's app, so the plan raises it; 100 % can't start.
+    /// The scripted profile is one 0.8 U/hr segment: 10 % would be 0.08 U/hr, under the 0.1 U/hr floor faBolus keeps,
+    /// so the plan raises it; 100 % can't start.
     @Test func thePlanKeepsThePercentInsideThePumpsRates() async {
         let (_, model) = await connected(.mobi())
         let low = model.tempBasalPlan(percent: 10, minutes: 60)

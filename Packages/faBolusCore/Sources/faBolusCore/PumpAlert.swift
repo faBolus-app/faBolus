@@ -49,17 +49,17 @@ public struct PumpAlert: Identifiable, Sendable, Hashable, Codable {
     public let title: String
     public let detail: String
     public let isDismissable: Bool
-    /// The pump's identifier for the malfunction, when this is a malfunction. Tandem's pump reports a
-    /// malfunction only as a bit in its malfunction status, so this is that bit. A malfunction stops delivery and
-    /// decodes as an alarm that can't be dismissed, so `kind` alone can't tell it from an ordinary alarm.
+    /// The pump's identifier for the malfunction, when this is a malfunction. The pump reports a malfunction only as a
+    /// bit in its malfunction status, so this is that bit. A malfunction stops delivery and decodes as an alarm that
+    /// can't be dismissed, so `kind` alone can't tell it from an ordinary alarm.
     public let malfunctionCode: Int?
     /// How hard the app pushes this alert. Set by the alert policy, not by the pump.
     public var escalation: AlertEscalation
     /// Whether it can be cleared from the phone or a remote. Set by the pump session, from this alert and
     /// what's known about the pump; nothing else decides it.
     public var remoteClear: RemoteClear
-    /// Tandem's code for a malfunction ("9-0x1234"), once read, on a pump with no screen to show it. Shown in
-    /// the app beside the alert, never in a notification's text.
+    /// The code for a malfunction ("9-0x1234"), once read, on a pump with no screen to show it. Shown in the
+    /// app beside the alert, never in a notification's text.
     public var faultCode: String?
 
     public init(

@@ -9,10 +9,10 @@ import Foundation
 /// the dose, instead of the old `max(0, …)` that clamped the correction term before combining and
 /// produced an over-recommendation.
 ///
-/// The pump cannot compute a dose from carbs; this mirrors the calculator the pump/t:connect use so a
-/// faBolus-computed dose matches what the pump would suggest. Every Swift surface must route through
-/// this; the Garmin watch carries a hand-port of the same branch logic in `Calculator.mc` (Monkey C can't
-/// call Swift) that is kept in lockstep.
+/// The pump cannot compute a dose from carbs; this mirrors the calculator the pump uses so a faBolus-computed
+/// dose matches what the pump would suggest. Every Swift surface must route through this; the Garmin watch
+/// carries a hand-port of the same branch logic in `Calculator.mc` (Monkey C can't call Swift) that is kept
+/// in lockstep.
 ///
 /// Verified against the real oracle: `BolusMathParityTests` runs **563** input vectors through the actual
 /// `BolusCalculator.java` (fixtures captured from the JVM) and asserts this port matches its `getTotal()`.
@@ -67,8 +67,8 @@ public enum BolusMath {
         return combine(fromCarbs: fromCarbs, carbSanityFail: carbSanityFail, bgMgdl: bgMgdl, profile: profile)
     }
 
-    /// The same calculation with carbs off on the pump: Tandem's apps then take the food entry as insulin
-    /// units, used as the food part with no carb ratio, and the correction and IOB apply as with carbs.
+    /// The same calculation with carbs off on the pump: the food entry is then insulin units, used as the
+    /// food part with no carb ratio, and the correction and IOB apply as with carbs.
     public static func estimate(foodUnits: Double?, bgMgdl: Int?, profile: Profile) -> Result {
         let fromFood = foodUnits.map { $0.isFinite ? dp(max(0, $0)) : 0 } ?? 0
         return combine(fromCarbs: fromFood, carbSanityFail: false, bgMgdl: bgMgdl, profile: profile)

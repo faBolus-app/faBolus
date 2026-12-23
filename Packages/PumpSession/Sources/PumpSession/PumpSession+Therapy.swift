@@ -5,7 +5,7 @@ import faBolusCore
 
 /// How a resume ended.
 public enum ResumeOutcome: Sendable, Hashable {
-    /// Refused before anything was sent, as Tandem's Mobi app refuses it.
+    /// Refused before anything was sent.
     case refused(ResumeRefusal)
     /// Sent, and how the pump answered.
     case sent(PumpWriteOutcome)
@@ -26,7 +26,7 @@ extension PumpSession {
     }
 
     /// The pump is delivering therapy (PumpStatus bit 0), read fresh; nil when it doesn't answer. A cartridge
-    /// step needs it stopped first, as Tandem's Mobi app asks.
+    /// step goes only with it stopped.
     public func deliveringTherapy() async -> Bool? {
         guard manages(.cartridgeChange) || manages(.suspendResume) else { return nil }
         return await freshPumpStatus()?.isDeliveringTherapy
@@ -44,7 +44,7 @@ extension PumpSession {
         return read.value.isSuspended
     }
 
-    /// Where the pump is in a cartridge procedure, read fresh (LoadStatus), as Tandem's Mobi app reads it to carry
+    /// Where the pump is in a cartridge procedure, read fresh (LoadStatus), to carry
     /// on a procedure left part way: nil when it doesn't answer.
     public func readLoadProcedure() async -> LoadProcedure? {
         guard manages(.cartridgeChange),
@@ -54,10 +54,9 @@ extension PumpSession {
         return LoadProcedure(loadState: load.loadStateId, primeStatus: load.primeStatusId)
     }
 
-    /// Stops all insulin delivery (SuspendPumping), as Tandem's Mobi app's Stop Insulin does, then reads the
-    /// basal and pump status, as it does. It goes during a bolus too: stopping insulin is how one is stopped.
-    /// It is the safety stop, so another therapy write waiting for its answer never holds it back; only a stop
-    /// already under way does.
+    /// Stops all insulin delivery (SuspendPumping), then reads the basal and pump status. It goes during a
+    /// bolus too: stopping insulin is how one is stopped. It is the safety stop, so another therapy write
+    /// waiting for its answer never holds it back; only a stop already under way does.
     public func suspendInsulin() async -> PumpWriteOutcome {
         guard manages(.suspendResume) else { return .notSent }
         let outcome = await oneAtATime(.suspend) {
@@ -70,8 +69,8 @@ extension PumpSession {
         return outcome
     }
 
-    /// Resumes insulin (ResumePumping), refused first as Tandem's Mobi app refuses it: no cartridge, or its
-    /// tubing not filled, from a fresh read of the pump's status.
+    /// Resumes insulin (ResumePumping), refused first when there is no cartridge or its tubing isn't filled,
+    /// from a fresh read of the pump's status.
     public func resumeInsulin() async -> ResumeOutcome {
         guard manages(.suspendResume), writesUnderWay.insert(.therapy).inserted else { return .sent(.notSent) }
         defer { writesUnderWay.remove(.therapy) }
@@ -85,11 +84,11 @@ extension PumpSession {
         return .sent(outcome)
     }
 
-    /// Starts a cartridge change (Tandem's ChangeCartridge, op 144). Only with therapy stopped; the pump then
-    /// says when the old cartridge may come out (`CartridgeProgress.readyForCartridge`). A tubing fill left
-    /// under way is ended first, as Tandem's Mobi app ends it from a fresh LoadStatus read: PrimeTubingSuspend
-    /// (op 238) unless the fill is already paused, then SuspendPumping, then the change. A read that doesn't
-    /// come back sends nothing, and a write the pump doesn't take stops the sequence there.
+    /// Starts a cartridge change (op 144). Only with therapy stopped; the pump then says when the old
+    /// cartridge may come out (`CartridgeProgress.readyForCartridge`). A tubing fill left under way is ended
+    /// first, going by a fresh LoadStatus read: PrimeTubingSuspend (op 238) unless the fill is already paused,
+    /// then SuspendPumping, then the change. A read that doesn't come back sends nothing, and a write the pump
+    /// doesn't take stops the sequence there.
     public func startCartridgeChange() async -> PumpWriteOutcome {
         guard manages(.cartridgeChange), writesUnderWay.insert(.therapy).inserted else { return .notSent }
         defer { writesUnderWay.remove(.therapy) }
@@ -117,29 +116,29 @@ extension PumpSession {
         }
     }
 
-    /// The new cartridge is in (Tandem's LoadCartridge, op 146): the pump detects it and reports its progress.
+    /// The new cartridge is in (op 146): the pump detects it and reports its progress.
     public func loadCartridge() async -> PumpWriteOutcome {
         await cartridgeStep(ExitChangeCartridgeModeRequest(), needsCartridge: false) {
             ($0 as? ExitChangeCartridgeModeResponse)?.status
         }
     }
 
-    /// Starts filling the tubing (Tandem's PrimeTubing, op 148): the user holds the pump button. Only once a
-    /// cartridge change has completed (PumpStatus bit 4), as Tandem's Mobi app offers it.
+    /// Starts filling the tubing (op 148): the user holds the pump button. Only once a cartridge change has
+    /// completed (PumpStatus bit 4).
     public func startFillTubing() async -> PumpWriteOutcome {
         await cartridgeStep(EnterFillTubingModeRequest(), needsCartridge: true) {
             ($0 as? EnterFillTubingModeResponse)?.status
         }
     }
 
-    /// The user saw drops at the end of the tubing (Tandem's PrimeTubingComplete, op 150).
+    /// The user saw drops at the end of the tubing (op 150).
     public func finishFillTubing() async -> PumpWriteOutcome {
         await cartridgeStep(ExitFillTubingModeRequest(), needsCartridge: true) {
             ($0 as? ExitFillTubingModeResponse)?.status
         }
     }
 
-    /// Fills the cannula (Tandem's PrimeCannula, op 152) with 0.1 to 1.0 U. Only once a cartridge change has
+    /// Fills the cannula (op 152) with 0.1 to 1.0 U. Only once a cartridge change has
     /// completed.
     public func fillCannula(units: Double) async -> PumpWriteOutcome {
         guard let milliunits = CannulaFill.milliunits(units),
@@ -173,7 +172,7 @@ extension PumpSession {
         basalParts.icon = nil
     }
 
-    /// After a suspend, resume or cartridge step, what delivers is read again, as Tandem's Mobi app reads it.
+    /// After a suspend, resume or cartridge step, what delivers is read again.
     private func readTherapyState() {
         let reads: [any TandemMessages.Message] = [
             CurrentBasalStatusRequest(), PumpStatusRequest(), LoadStatusRequest()

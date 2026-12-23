@@ -9,7 +9,7 @@ import Testing
 
 private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
 
-/// The target pump (API 4.0, P2) has no recorded evidence for most reads, so they go as probes, and the
+/// The target pump (API 4.0) has no recorded evidence for most reads, so they go as probes, and the
 /// first op-77 stops the untested ones for the connection. The essential reads go first and the reads its
 /// class is suspected of rejecting go last, so a rejected one never costs the clock, the bolus status, the
 /// calculator inputs or a cancel.
@@ -58,7 +58,7 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
         #expect(rig.pump.arrivals(of: CancelBolusRequest.self).count == 1)
     }
 
-    /// Like Mobi, a cancel goes by the bolus this connection's bolus status reported active, without asking
+    /// A cancel goes by the bolus this connection's bolus status reported active, without asking
     /// the pump first.
     @Test(arguments: TestPump.allCases) func aCancelGoesByTheBolusTheStatusReported(_ model: TestPump) async {
         let rig = Rig(

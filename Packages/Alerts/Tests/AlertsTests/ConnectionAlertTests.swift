@@ -223,7 +223,7 @@ import faBolusCore
         #expect(await h.scheduler.held[AlertEngine.connectionUnstableId] != nil)
     }
 
-    /// A malfunction with Tandem's text, from a pump with no screen, gives the watch's card what to do and the
+    /// A malfunction with its full text, from a pump with no screen, gives the watch's card what to do and the
     /// number, which fit there; the phone keeps the whole text. A malfunction with other text gives none.
     @Test func aMalfunctionWithKnownTextHasAShortWatchBody() async {
         let h = await Harness.launch()

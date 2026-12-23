@@ -89,7 +89,7 @@ import Testing
     }
 }
 
-/// The Dexcom entries, checked as Tandem's Mobi app checks them.
+/// The Dexcom entries' checks.
 @Suite struct DexcomSensorEntryTests {
     @Test func transmitterIDs() {
         #expect(DexcomSensorEntry.isTransmitterID("8ABC12"))

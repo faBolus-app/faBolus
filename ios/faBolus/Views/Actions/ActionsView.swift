@@ -2,9 +2,9 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The Actions tab, for a pump with no screen of its own, in the order of Tandem's Mobi app's: Stop insulin (or
-/// Resume insulin), Exercise and Sleep, Sleep schedules, Temp rate and Load cartridge, then whether a Focus and
-/// Shortcuts may start Exercise and Sleep. A t:slim does these on its own screen and gets no tab.
+/// The Actions tab, for a pump with no screen of its own: Stop insulin (or Resume insulin), Exercise and Sleep, Sleep
+/// schedules, Temp rate and Load cartridge, then whether a Focus and Shortcuts may start Exercise and Sleep. A t:slim
+/// does these on its own screen and gets no tab.
 struct ActionsView: View {
     @Bindable var model: AppModel
     @State private var activityMessage: String?
@@ -60,9 +60,9 @@ struct ActionsView: View {
         }
     }
 
-    /// Exercise and Sleep, each a switch that shows what the pump reports. A tap sends the change at once, as in
-    /// Tandem's app; what it says afterwards comes from the pump's next read. A read too old to count as current
-    /// still shows, each switch marked as old and closed.
+    /// Exercise and Sleep, each a switch that shows what the pump reports. A tap sends the change at once; what it
+    /// says afterwards comes from the pump's next read. A read too old to count as current still shows, each switch
+    /// marked as old and closed.
     private var activitiesSection: some View {
         Section {
             ForEach(ControlIQSwitch.allCases, id: \.self) { activity in

@@ -172,8 +172,7 @@ public struct PumpWording: Sendable, Hashable {
     /// The same, as a button-sized label.
     public var clearOnPumpLabel: String { pick("Clear on pump", phone: "Can't clear") }
 
-    /// The button that clears an alert from the phone. A pump with no screen is acknowledged on Dismiss, as
-    /// Tandem's Mobi app words it.
+    /// The button that clears an alert from the phone. A pump with no screen is acknowledged on Dismiss.
     public var clearButton: String { pick("Clear", phone: "Dismiss") }
 
     /// The pump didn't clear it.
@@ -304,10 +303,10 @@ public struct PumpWording: Sendable, Hashable {
                 + "from any other app first — only one connection at a time.")
     }
 
-    /// The steps of pairing, in order, for a pump that walks the user through them (no screen of its own), as
-    /// Tandem's Mobi app does: on the charging pad, then picked up and its button pressed twice, then the
-    /// code. `nil` for a pump with its own screen, whose pairing screen shows the code. Nothing more about the
-    /// button is said than the records show.
+    /// The steps of pairing, in order, for a pump that walks the user through them (no screen of its own): on
+    /// the charging pad, then picked up and its button pressed twice, then the code. `nil` for a pump with its
+    /// own screen, whose pairing screen shows the code. Nothing more about the button is said than the records
+    /// show.
     public var pairingSteps: [MobiPairingPhase: String]? {
         guard !ownScreen else { return nil }
         return [
@@ -353,9 +352,8 @@ public struct PumpWording: Sendable, Hashable {
         pick(
             "The pump closed the connection while pairing. The code may be wrong, or the pump may not be on its "
                 + "Pair Device screen: open Pair Device on the pump and pair again with the code it shows.",
-            // A Mobi drops the link at key confirmation on a wrong code (on record), and Tandem's Mobi app takes
-            // the drop as a wrong code.
-            // Another app still on the pump shows as a drop just after the key exchange too, so it is named.
+            // A Mobi drops the link at key confirmation on a wrong code (on record), so the drop is taken as a wrong
+            // code. Another app still on the pump shows as a drop just after the key exchange too, so it is named.
             phone: "Incorrect pairing code, or another app is still connected to the pump. Check the 6-digit code "
                 + "from inside the pump's cartridge area, unpair the pump from any other app, and try again.")
     }
@@ -365,8 +363,8 @@ public struct PumpWording: Sendable, Hashable {
         pick("To use the pump again you pair with a new code.", phone: "To use the pump again you pair it again.")
     }
 
-    /// The button that forgets the pump. A pump with no screen is told to unpair first, as Tandem's Mobi app
-    /// does, and asked about twice, as it is there (in faBolus's own words).
+    /// The button that forgets the pump. A pump with no screen is told to unpair first, and the user is asked
+    /// twice.
     public var forgetButton: String { pick("Forget this pump", phone: "Unpair this pump") }
 
     /// The question before forgetting `name` (the pump's advertised name, when known).
@@ -415,7 +413,7 @@ public struct PumpWording: Sendable, Hashable {
     public static let unpairAnyway = "Unpair anyway"
     public static let pairAnotherAnyway = "Pair another pump anyway"
 
-    /// The second question Tandem's Mobi app asks before unpairing, or nil where the first is the only one.
+    /// The second question asked before unpairing, or nil where the first is the only one.
     public var forgetSecondQuestion: (title: String, body: String, confirm: String)? {
         ownScreen
             ? nil

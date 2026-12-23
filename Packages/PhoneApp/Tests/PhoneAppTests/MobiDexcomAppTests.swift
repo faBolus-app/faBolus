@@ -34,7 +34,7 @@ import faBolusCore
         #expect(result == DexcomResult(succeeded: true, title: nil, message: DexcomCopy.transmitterSaved))
     }
 
-    /// Not while a session runs, as Tandem's Mobi app holds it back.
+    /// Not while a session runs.
     @Test func noTransmitterIDWhileASessionRuns() async {
         let (phone, model) = await connected(.mobi()) { $0.cgmSensorType = 1 }
         #expect(model.pumpCGMSessionRunning)
@@ -44,7 +44,7 @@ import faBolusCore
     }
 
     /// A start left pending (a G7 paired with a wrong code, a G6 sensor never found) is offered Stop and not Start,
-    /// as Tandem's Mobi app's Dexcom screen offers it, so the sensor can be stopped and started again.
+    /// so the sensor can be stopped and started again.
     @Test func aPendingStartOffersStopNotStart() async {
         let (_, model) = await connected(.mobi()) {
             $0.cgmSensorType = 3

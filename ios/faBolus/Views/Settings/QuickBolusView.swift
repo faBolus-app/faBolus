@@ -2,12 +2,12 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The pump button's quick bolus, for a pump with no screen of its own, following Tandem's Mobi app's Quick Bolus
-/// screen: the switch, and while it is on whether each press adds units or grams of carbs and how many (0.5, 1, 2 or
-/// 5 U; 2, 5, 10 or 15 g). Grams need a carb ratio in the segment of the active profile running now, so every profile
-/// is read while the screen is open. The settings are read as the screen opens and on the pump's global settings
-/// notice, and nothing is sent until Save; a value the user hasn't touched follows what the pump reports, and one they
-/// have is never overwritten. Dose path: these settings let the pump's button give a bolus.
+/// The pump button's quick bolus, for a pump with no screen of its own: the switch, and while it is on whether each
+/// press adds units or grams of carbs and how many (0.5, 1, 2 or 5 U; 2, 5, 10 or 15 g). Grams need a carb ratio in
+/// the segment of the active profile running now, so every profile is read while the screen is open. The settings are
+/// read as the screen opens and on the pump's global settings notice, and nothing is sent until Save; a value the
+/// user hasn't touched follows what the pump reports, and one they have is never overwritten. Dose path: these
+/// settings let the pump's button give a bolus.
 struct QuickBolusView: View {
     @Bindable var model: AppModel
     @State private var enabled = false
@@ -111,15 +111,14 @@ struct QuickBolusView: View {
             })
     }
 
-    /// Grams are held back while the segment running now is known to have no carb ratio, as Tandem's Mobi app holds
-    /// them. Profiles not read yet don't hold them back here: the save checks them again, read fresh, and sends
-    /// nothing without one.
+    /// Grams are held back while the segment running now is known to have no carb ratio. Profiles not read yet don't
+    /// hold them back here: the save checks them again, read fresh, and sends nothing without one.
     private var carbRatioProblem: String? {
         guard enabled, increment == .grams, model.activeSegmentHasCarbRatio == false else { return nil }
         return QuickBolusCopy.refusal(.carbRatioMissing)
     }
 
-    /// A step the pump holds outside Tandem's choices, left as it is by the change: TandemKit won't send it back,
+    /// A step the pump holds outside the offered choices, left as it is by the change: TandemKit won't send it back,
     /// and both steps go with every save, so nothing can be saved until it is set to a listed one. The step shows as
     /// the pump has it rather than swapped for a listed one, which a save would then send as the user's choice.
     private var heldStepProblem: String? {

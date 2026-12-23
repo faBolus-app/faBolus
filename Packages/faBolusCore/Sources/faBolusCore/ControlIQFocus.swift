@@ -1,9 +1,9 @@
 import Foundation
 
 /// Control-IQ's Exercise and Sleep following an iPhone Focus, on a pump whose activities are switched from the
-/// phone. Tandem's Mobi app has nothing like it. The faBolus Focus filter asks for Sleep or Exercise while its
-/// Focus is on; this decides what to send and when, and what to tell the user. The write itself is the Actions
-/// switch's (`AppModel.setControlIQActivity`), with the same checks and the same policy.
+/// phone. The faBolus Focus filter asks for Sleep or Exercise while its Focus is on; this decides what to send
+/// and when, and what to tell the user. The write itself is the Actions switch's
+/// (`AppModel.setControlIQActivity`), with the same checks and the same policy.
 ///
 /// The rules:
 /// - A Focus turning on asks for its activity. faBolus starts it once the pump is connected and the checks pass,

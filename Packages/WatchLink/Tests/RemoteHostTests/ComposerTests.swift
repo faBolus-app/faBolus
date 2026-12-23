@@ -354,8 +354,8 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
             var readOnly = Self.access
             readOnly.remotesReadOnly = true
             #expect(compose(connected, access: readOnly).bolusBlock == .readOnly)
-            // The app's build boluses a Mobi from a remote, at a version inside Tandem's window, and not before
-            // its version is known, whatever pump the test runs over.
+            // The app's build boluses a Mobi from a remote, at a version inside the API window, and not before its
+            // version is known, whatever pump the test runs over.
             var mobi = connected
             mobi.model = .mobi
             mobi.support = .thisBuild

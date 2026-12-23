@@ -57,9 +57,9 @@ import faBolusCore
         await model.shutdown()
     }
 
-    /// During an extended bolus's later part the phone boluses again, as Tandem's Mobi app does: the review says
-    /// the bolus goes alongside and offers no second extended bolus, the dashboard lists both to cancel, each by
-    /// its own bolus ID, and a cancel naming one leaves the other running.
+    /// During an extended bolus's later part the phone boluses again: the review says the bolus goes alongside and
+    /// offers no second extended bolus, the dashboard lists both to cancel, each by its own bolus ID, and a cancel
+    /// naming one leaves the other running.
     @Test func aBolusGoesAlongsideTheLaterPartAndEachIsCancelledByName() async throws {
         let (phone, model) = await connected(.mobi())
         let flow = BolusFlow(model: model)

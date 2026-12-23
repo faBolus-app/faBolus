@@ -137,9 +137,9 @@ public struct LaterPart: Sendable, Hashable {
     }
 }
 
-/// The pump takes an extended bolus from this remote: part of the food's insulin now and the rest over a
-/// duration, by Tandem's rules (the contract's `extended_oracle_fixtures.jsonl`). Only a phone that reads a
-/// request's `extended` sends this, so a remote never asks one that doesn't for an extended bolus.
+/// The pump takes an extended bolus from this remote: part of the food's insulin now and the rest over a duration, by
+/// the rules in the contract (its `extended_oracle_fixtures.jsonl`). Only a phone that reads a request's `extended`
+/// sends this, so a remote never asks one that doesn't for an extended bolus.
 public struct ExtendedBolusOffer: Sendable, Hashable {
     /// The longest duration the pump's Control-IQ state allows, seconds.
     public var longestSeconds: Int

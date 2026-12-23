@@ -44,10 +44,10 @@ public enum BolusBlock: Sendable, Hashable {
 ///   gets the first request's outcome back, never a second dose. A remote request refused before it
 ///   became an entry is kept as a `RemoteRefusal`, so its repeat gets the same refusal.
 /// - **One bolus at a time,** with one exception. While one request is in flight every other request is
-///   refused, whichever surface it came from. The exception is a pump that runs an extended bolus: once
-///   its now part has ended and only its later part runs (`markLaterPart`), a bolus all now may start
-///   alongside it, as Tandem's Mobi app allows, and each keeps its own outcome. A second extended bolus
-///   is still refused, as that app refuses it.
+///   refused, whichever surface it came from. The exception is a pump that runs an extended bolus: once its
+///   now part has ended and only its later part runs (`markLaterPart`), a bolus all now may start alongside
+///   it, and each keeps its own outcome. That a Mobi takes the second bolus is expected, not confirmed on
+///   one. A second extended bolus is still refused.
 /// - **An unknown outcome blocks new boluses** until pump history settles it or the user confirms
 ///   on the pump. The ledger is persisted after each transition (`DurableBolusLedger`), so the block
 ///   survives a restart, and a restart turns anything left in flight into `unknown`.

@@ -29,7 +29,7 @@ public struct GlucoseSourceRecoveryState: Equatable, Codable, Sendable {
 /// is itself BOUNDED (`disableWindow`) — it auto-re-probes once the window elapses rather than requiring
 /// the user to manually re-select the source in Settings forever.
 public enum GlucoseSourceRecoveryPolicy {
-    /// §13-adjacent starting points — owner-vetoable, NOT clinical constants (mirrors
+    /// Starting points, NOT clinical constants (mirrors
     /// `DisconnectEscalation`'s own disclaimer for its ladder timings).
     public static let maxUncleanStartsBeforeDisable = 3
     public static let uncleanStartWindow: TimeInterval = 60 * 60

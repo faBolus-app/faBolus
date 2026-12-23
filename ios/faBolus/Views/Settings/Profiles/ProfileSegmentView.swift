@@ -2,9 +2,9 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// One time segment, following Tandem's Mobi app's segment screen: its start, basal rate, carb ratio, correction
-/// factor and target, checked in the app's order before one write saves it. A new profile's first segment starts
-/// at midnight and creates the profile. Glucose values show in the user's unit; what is sent is the pump's.
+/// One time segment: its start, basal rate, carb ratio, correction factor and target, checked in order before one
+/// write saves it. A new profile's first segment starts at midnight and creates the profile. Glucose values show in
+/// the user's unit; what is sent is the pump's.
 struct ProfileSegmentView: View {
     @Bindable var model: AppModel
     private let profileID: Int?
@@ -140,7 +140,7 @@ struct ProfileSegmentView: View {
         }
     }
 
-    /// The target, from Tandem's mg/dL values shown in the user's unit; fixed while Control-IQ is on.
+    /// The target, from the offered mg/dL values shown in the user's unit; fixed while Control-IQ is on.
     @ViewBuilder private var targetRow: some View {
         if model.controlIQOn {
             LabeledContent(

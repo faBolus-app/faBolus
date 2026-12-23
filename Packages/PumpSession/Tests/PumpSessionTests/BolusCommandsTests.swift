@@ -5,8 +5,8 @@ import Testing
 
 @testable import PumpSession
 
-/// The bolus messages are byte-for-byte what Tandem's own app sent for the same bolus, so the pump's
-/// records read as they would for a bolus from Tandem's app.
+/// The bolus messages are byte-for-byte what pumpX2's captures show for the same bolus, so the pump's records
+/// should read as they do for the captured one.
 @Suite struct BolusCommandsTests {
     private func make(
         _ units: Double, bolusId: Int, carbs: Double? = nil, bg: Int? = nil, iob: Double? = nil,
@@ -110,9 +110,9 @@ import Testing
         }
     }
 
-    /// Tandem's Mobi app's extended bolus: the now part is the total volume, the later part the extended
-    /// volume over its duration in seconds, with the extended bit. With no carbs, type bits 12 and no food or
-    /// correction volume, as both captured extended boluses carry.
+    /// A Mobi's extended bolus: the now part is the total volume, the later part the extended volume over its
+    /// duration in seconds, with the extended bit. With no carbs, type bits 12 and no food or correction volume, as
+    /// both captured extended boluses carry.
     @Test func anExtendedBolusIsBuiltInTheMobisForm() throws {
         // The 2024-03-28 capture's cargo, from its frames (pumpX2 `testInitiateBolusRequest_Mobi_Extended`).
         let captured = hex(

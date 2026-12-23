@@ -371,7 +371,7 @@ import Testing
         #expect(rig.pump.arrivals(of: DismissNotificationRequest.self).isEmpty)
     }
 
-    /// A t:slim at API 4.0 refuses DismissNotification (P3's bench), so with the default table its alerts
+    /// A t:slim at API 4.0 refuses DismissNotification (seen on the bench), so with the default table its alerts
     /// offer no remote clear and the phone sends none.
     @Test func aTslimAtAPI40OffersNoRemoteClear() async throws {
         let rig = Rig(configure: {

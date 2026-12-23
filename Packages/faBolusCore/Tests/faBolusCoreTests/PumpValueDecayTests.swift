@@ -170,7 +170,7 @@ struct PumpValueDecayWindowTests {
     /// windows (`insulinOnBoardStaleAfter` / `therapyStaleAfter`) — the same predicates the bolus
     /// calculator already gates on, so display and dose gate cannot disagree for any user setting. Three windows
     /// app-wide are the price of that guarantee. Don't move `therapyStaleAfter` onto
-    /// the CGM window (that would be a dose-path change requiring clinical review).
+    /// the CGM window (that would change the dose path).
     ///
     /// This test is the reason the decision cannot be quietly undone: the glucose window may be set on
     /// BOTH sides of the IOB dose gate (down to 4 min, below the

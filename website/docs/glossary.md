@@ -17,7 +17,7 @@ Plain-language definitions of the terms used in faBolus and these docs.
 - **Correction**: insulin to bring a high glucose down toward the target, after subtracting active
   insulin.
 - **CGM**: continuous glucose monitor, such as a Dexcom G6 or G7, reporting glucose every few minutes.
-- **Control-IQ**: Tandem's automated insulin adjustment, which runs on the pump. faBolus doesn't automate
+- **Control-IQ**: the pump's automated insulin adjustment. faBolus doesn't automate
   dosing; it shows Control-IQ's state and history, and on a Mobi lets you change its settings and start its
   **Exercise** and **Sleep** activities.
 - **Time in range (TIR)**: the share of readings between 70 and 180 mg/dL. **GMI**: an estimate of A1C

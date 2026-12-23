@@ -1,13 +1,13 @@
 #if DEBUG
 import Foundation
 
-/// DEBUG builds only: the Debug menu's override of Tandem's API window for a Mobi, as Tandem's developer menu has
-/// one (a lowest and a highest version, and a switch that lifts the window). Off by default; it applies to
-/// connecting and delivering alike, since faBolus and TandemKit both take the window from it.
+/// DEBUG builds only: the Debug menu's override of the API window for a Mobi (a lowest and a highest version, and a
+/// switch that lifts the window). Off by default; it applies to connecting and delivering alike, since faBolus and
+/// TandemKit both take the window from it.
 public struct MobiAPIWindowOverride: Sendable, Hashable, Codable {
-    /// The lowest version connected to; nil keeps Tandem's.
+    /// The lowest version connected to; nil keeps the window's own (3.8).
     public var minimum: PumpAPIVersion?
-    /// The highest version connected to, itself included; nil keeps Tandem's (below 4.0).
+    /// The highest version connected to, itself included; nil keeps the window's own (below 4.0).
     public var maximum: PumpAPIVersion?
     /// No window at all: every version connects.
     public var unrestricted: Bool
@@ -18,7 +18,7 @@ public struct MobiAPIWindowOverride: Sendable, Hashable, Codable {
         self.unrestricted = unrestricted
     }
 
-    /// Anything differs from Tandem's window.
+    /// Anything differs from the usual window.
     public var overrides: Bool { unrestricted || minimum != nil || maximum != nil }
 
     /// The window in force, nil for none. A highest version below the lowest leaves an empty window: nothing
@@ -37,18 +37,18 @@ public struct MobiAPIWindowOverride: Sendable, Hashable, Codable {
     ].map { PumpAPIVersion(major: $0.0, minor: $0.1) }
 }
 
-/// DEBUG builds only: Tandem's Mobi app's developer-menu writes that faBolus's Debug menu sends. Its fourth, Fill
-/// Pump History Logs (CreateHistoryLog), is never sent: Tandem's app frames it in native code no record shows.
+/// DEBUG builds only: the developer writes that faBolus's Debug menu sends. Filling the pump's history log
+/// (CreateHistoryLog) is never sent: how it is framed isn't known.
 public enum DeveloperWrite: String, Sendable, Hashable, CaseIterable {
-    /// FactoryResetB, with Tandem's key, the pump's serial and shelf mode off.
+    /// FactoryResetB, with its key, the pump's serial and shelf mode off.
     case factoryReset
     /// ActivateShelfMode.
     case shelfMode
     /// TipsControlGenericTest, as the battery-level override or with six parameters of the user's.
     case testRequest
 
-    /// The API version below which Tandem's app refuses it. Tandem's own factory-reset check compares major and
-    /// minor apart (so 4.0 fails it); faBolus compares the version, as TandemKit does.
+    /// The API version below which faBolus refuses it. The version is compared whole, as TandemKit does, not major
+    /// and minor apart, so 4.0 passes.
     public var minimumAPI: PumpAPIVersion? {
         switch self {
         case .factoryReset: return PumpAPIVersion(major: 3, minor: 3)
@@ -70,8 +70,8 @@ public enum DeveloperWrite: String, Sendable, Hashable, CaseIterable {
 public struct DeveloperTestRequest: Sendable, Hashable {
     public let parameters: [UInt32]
 
-    /// Six parameters in a form Tandem's Mobi app sends, or nil: a test type from 1 to 4, and for the battery
-    /// override (1) a charge within its range. TandemKit refuses any other, so faBolus never offers one.
+    /// Six parameters in a known form, or nil: a test type from 1 to 4, and for the battery override (1) a charge
+    /// within its range. TandemKit refuses any other, so faBolus never offers one.
     public init?(parameters: [UInt32]) {
         guard parameters.count == 6, Self.testTypes.contains(parameters[0]) else { return nil }
         if parameters[0] == Self.batteryOverrideTest {
@@ -80,26 +80,25 @@ public struct DeveloperTestRequest: Sendable, Hashable {
         self.parameters = parameters
     }
 
-    /// The tests Tandem's Mobi app names: 1 the battery override, 2 a junk history record, 3 the history log's
-    /// sequence number reset, 4 its status reply corrupted.
+    /// The known tests: 1 the battery override, 2 a junk history record, 3 the history log's sequence number reset,
+    /// 4 its status reply corrupted.
     public static let testTypes: ClosedRange<UInt32> = 1...4
 
-    /// The battery charge Tandem's app's override slider offers, percent, and its delay, seconds.
+    /// The battery override's charge, percent, and its delay, seconds.
     public static let batteryPercentRange: ClosedRange<Int> = 0...101
     public static let delaySecondsRange: ClosedRange<Int> = 0...180
     /// The first parameter of the battery-level override.
     static let batteryOverrideTest: UInt32 = 1
 
-    /// The battery-level override, as Tandem's app sends it: test 1, the percent, the delay, then zeros. Nil
-    /// outside its ranges.
+    /// The battery-level override: test 1, the percent, the delay, then zeros. Nil outside its ranges.
     public static func batteryOverride(percent: Int, delaySeconds: Int) -> DeveloperTestRequest? {
         guard batteryPercentRange.contains(percent), delaySecondsRange.contains(delaySeconds) else { return nil }
         return DeveloperTestRequest(
             parameters: [batteryOverrideTest, UInt32(percent), UInt32(delaySeconds), 0, 0, 0])
     }
 
-    /// The bit of the pump's control features (feature set 2) that marks the test as available, which Tandem's app
-    /// checks first: bit 30 (0x40000000), the last of the set, as Tandem's app and pumpX2 both place it.
+    /// The bit of the pump's control features (feature set 2) that marks the test as available, checked first: bit
+    /// 30 (0x40000000), the last of the set, as pumpX2 places it.
     public static let featureBit = 30
 }
 

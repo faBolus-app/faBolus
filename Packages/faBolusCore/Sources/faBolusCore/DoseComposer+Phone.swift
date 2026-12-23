@@ -238,12 +238,11 @@ extension DoseComposer {
             }
         }
 
-        /// Whether to correct from `mgdl`, as Tandem's apps ask: from 70 mg/dL up, when correcting changes the
-        /// dose to another dose and the user hasn't entered one of their own. Under 70 the reduction always applies. `nil`
-        /// when there's nothing to ask; otherwise the question, or the dose the user chose. The question shows
-        /// both doses from the reading and inputs now, so the answer is the dose that goes: there's no second
-        /// question about a dose that moved since the screen. To send the old one, the user cancels and enters
-        /// it as their own.
+        /// Whether to correct from `mgdl`: asked from 70 mg/dL up, when correcting changes the dose to another dose and
+        /// the user hasn't entered one of their own. Under 70 the reduction always applies. `nil` when there's nothing
+        /// to ask; otherwise the question, or the dose the user chose. The question shows both doses from the reading
+        /// and inputs now, so the answer is the dose that goes: there's no second question about a dose that moved
+        /// since the screen. To send the old one, the user cancels and enters it as their own.
         func correctionChoice(_ mgdl: Int) -> PhoneDoseDecision? {
             guard mgdl >= CalculatorMessage.lowGlucoseMgdl, !differs(entered, recommended),
                 let target = inputs.settings?.value.targetMgdl, let with = units(mgdl), let without = units(nil),
@@ -405,7 +404,7 @@ extension DoseComposer {
         }
         let request = DoseRequest(
             id: entry.id, origin: .phone, shape: shape,
-            // With carbs off no carb amount goes with the bolus, as in Tandem's apps.
+            // With carbs off no carb amount goes with the bolus.
             carbsGrams: calculator.flatMap { $0.food.isInsulin ? nil : $0.food.carbsGrams }, bgMgdl: correction,
             foodInsulinUnits: calculator.flatMap { $0.food.isInsulin ? $0.food.amount : nil })
         return .deliver(
@@ -488,7 +487,7 @@ public struct ExtendedOffer: Sendable, Hashable {
         ).get()
     }
 
-    /// The choice to start from: Tandem's half now over 2 hours when it fits, else the nearest that does.
+    /// The choice to start from: half now, the rest over 2 hours, when it fits, else the nearest that does.
     public var initialChoice: ExtendedBolus.Choice? {
         let preferred = ExtendedBolus.Choice.initial
         if split(preferred) != nil { return preferred }

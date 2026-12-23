@@ -1,12 +1,12 @@
 # Managing a Mobi
 
-A t:slim X2 has its own screen, and its settings are changed there. A Tandem Mobi has none, so faBolus is its display:
-for a Mobi it does what Tandem's Mobi app does, from the phone. This page covers the pump's own settings, its CGM, its
+A t:slim X2 has its own screen, and its settings are changed there. A Tandem Mobi has none, so faBolus is its display,
+and changes its settings from the phone. This page covers the pump's own settings, its CGM, its
 alerts and alarms, and what is different about a bolus. The [Actions tab](actions.md) covers stopping insulin, temp
 rates, Exercise and Sleep, sleep schedules and loading a cartridge.
 
-!!! warning "Built against a simulated Mobi"
-    The Mobi support was built and tested against a simulated pump. It hasn't been tested on a real Mobi yet.
+!!! warning "Partly tested on a real Mobi"
+    The Mobi support was built mostly against a simulated pump and has been only partly tested on a real Mobi.
     After you change a setting, check that the pump reports what you set.
 
 Changes to these settings go to the pump as the [Actions tab's](actions.md#how-changes-are-sent) do: one at a time,
@@ -39,7 +39,7 @@ never while a bolus is delivering, and not in read-only mode. Each screen shows 
 ### Unpair this pump
 
 **Unpair this pump** first tells the Mobi to forget the phone, then forgets the pump in faBolus. Before anything is
-sent, faBolus warns that pairing the Mobi again, to faBolus or to Tandem's app, needs its charging pad: that's the
+sent, faBolus warns that pairing the Mobi again, to faBolus or to another app, needs its charging pad: that's the
 only way into pairing mode. The same warning comes before a full reset, or before pairing a different pump in the
 Mobi's place.
 
@@ -71,8 +71,8 @@ while a bolus is delivering.
 
 ## CGM
 
-On a Mobi, **Settings → CGM** has a **Pump CGM** section for the Dexcom sensor the pump reads, as Tandem's Mobi app
-offers it. A t:slim's sensor is managed on the pump.
+On a Mobi, **Settings → CGM** has a **Pump CGM** section for the Dexcom sensor the pump reads. A
+t:slim's sensor is managed on the pump.
 
 - **G6:** enter the transmitter ID (twice), then **Start Sensor**, with or without the sensor code.
 - **G7:** pair a sensor with its 4-digit code (entered twice). **Rejoin G7** pairs the last G7 again without typing
@@ -109,7 +109,7 @@ A Mobi can't show its alerts on a screen of its own, so the phone does more than
 - **A pump alarm comes up full screen** while faBolus is open. **Acknowledge** stops faBolus repeating it and asks the
   pump, once, to clear it. If the pump still reports it, it stays in the **Alerts** tab, which says the pump hasn't
   cleared it.
-- **A malfunction comes up full screen** with the part that failed, Tandem's code and the number to call. Closing it
+- **A malfunction comes up full screen** with the part that failed, its code and the number to call. Closing it
   sends the pump its acknowledgement; the **Alerts** tab shows whether the pump took it, and offers it again until it
   has.
 - **Dismissing an alert** on the phone or the watch sends the pump its acknowledgement, and the alert shows as cleared
@@ -131,7 +131,7 @@ A bolus works as on a t:slim ([Bolus and cancel](bolus.md)), with these differen
   they can't settle stays blocked until you open **Unknown bolus**, compare it with the pump's last bolus and active
   insulin read just then, and tap **Clear and allow bolusing**. The outcome stays unknown until the pump's records
   settle it.
-- **A bolus is 25 U at most,** as in Tandem's Mobi app, or the pump's own max bolus if that's lower.
+- **A bolus is 25 U at most,** or the pump's own max bolus if that's lower.
 - **To cancel**, use faBolus: a Mobi has no screen to cancel on.
 
 The watch, the Mac and the Live Activity bolus a Mobi too. The watch and the Mac also offer the extended bolus and the

@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import faBolusCore
 
-/// Quick bolus settings' rules: Tandem's Mobi app's steps (0.5, 1, 2 or 5 U; 2, 5, 10 or 15 g), its change mask
-/// from what differs from the pump's read, and its rule that grams need a carb ratio in the segment of the active
-/// profile running now. Where Tandem's app finds no such segment and sends anyway, this refuses.
+/// Quick bolus settings' rules: the steps (0.5, 1, 2 or 5 U; 2, 5, 10 or 15 g), the change mask from what differs
+/// from the pump's read, and the rule that grams need a carb ratio in the segment of the active profile running
+/// now. With no such segment found, this refuses.
 @Suite struct QuickBolusTests {
     private let pump = QuickBolusSettings(
         enabled: false, increment: .units, unitsIncrementMilliunits: 500, carbsIncrementMilligrams: 2000)
@@ -48,7 +48,7 @@ import Testing
         #expect(change(false, .units, pump: nil).changes == .all)
     }
 
-    /// Only Tandem's steps are sent, the unused one included, as both go out with every change.
+    /// Only the offered steps are sent, the unused one included, as both go out with every change.
     @Test func onlyTheOfferedStepsAreSent() {
         for units in QuickBolus.unitsChoicesMilliunits {
             let step = change(true, .units, units: units, pump: pump)
@@ -63,9 +63,9 @@ import Testing
         #expect(QuickBolus.check(change(false, .units, pump: pump), profiles: nil, pumpMinute: nil) == .unchanged)
     }
 
-    /// A step the pump holds outside Tandem's choices is listed as the pump has it, marked, and never swapped for a
-    /// listed one; a change that leaves it alone can't be sent, as TandemKit won't send it back, and one that sets
-    /// it to a listed step can.
+    /// A step the pump holds outside the offered choices is listed as the pump has it, marked, and never swapped
+    /// for a listed one; a change that leaves it alone can't be sent, as TandemKit won't send it back, and one that
+    /// sets it to a listed step can.
     @Test func aStepThePumpHoldsIsShownButNeverSentBack() {
         let held = QuickBolusSettings(
             enabled: true, increment: .units, unitsIncrementMilliunits: 750, carbsIncrementMilligrams: 3000)

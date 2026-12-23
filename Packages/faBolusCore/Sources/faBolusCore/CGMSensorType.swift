@@ -1,8 +1,7 @@
 import Foundation
 
-/// A Dexcom sensor type chosen from the phone (SetSensorType), on a pump with no screen of its own, following
-/// Tandem's Mobi app's Select Sensor screen. Only the two types that app sends: it never sends FreeStyle Libre 2
-/// (2) or none (0).
+/// A Dexcom sensor type chosen from the phone (SetSensorType), on a pump with no screen of its own. Only these two
+/// types are offered: FreeStyle Libre 2 (2) and none (0) are never sent.
 public enum CGMSensorChoice: Int, Sendable, Hashable, CaseIterable {
     case g6 = 1
     case g7 = 3
@@ -24,10 +23,9 @@ public enum CGMSensorChoice: Int, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// The pump's Dexcom feature set (PumpFeaturesV2 with index 4), from which Tandem's Mobi app picks its G6 and G7
-/// cards. The bits are counted from the low bit, as Tandem's app and pumpX2 both read them (pumpX2 names G5 1, G6 2,
-/// G7 4, auto-calibration 8, graph smoothing off 16). TandemKit has no named accessors for them yet, so they are
-/// named here and nowhere else.
+/// The pump's Dexcom feature set (PumpFeaturesV2 with index 4), which decides whether the G6 and G7 cards are shown.
+/// The bits are counted from the low bit, as pumpX2 reads them (it names G5 1, G6 2, G7 4, auto-calibration 8, graph
+/// smoothing off 16). TandemKit has no named accessors for them yet, so they are named here and nowhere else.
 public enum DexcomFeatureSet {
     /// The feature set index for the Dexcom bits.
     public static let index = 4
@@ -47,14 +45,14 @@ public enum DexcomFeatureSet {
     }
 }
 
-/// Why the pump said no to a sensor type, from byte 1 of SetSensorType's reply, as Tandem's Mobi app numbers it.
+/// Why the pump said no to a sensor type, from byte 1 of SetSensorType's reply. The codes aren't confirmed on a Mobi.
 public enum CGMSensorTypeRefusal: Int, Sendable, Hashable {
     case sessionRunning = 1
     case invalidType = 2
     case malfunction = 3
     case missingSupportPackage = 4
     case invalidScreenState = 5
-    /// Any other code, Tandem's own "unknown" (6) included.
+    /// Any other code, 6 included.
     case unknown = 6
 
     /// The refusal for a reply's byte 1, `nil` for 0 (taken).
@@ -99,14 +97,14 @@ public struct CGMSensorTypeChange: Sendable, Hashable {
     }
 }
 
-/// Where the screen goes once the pump has taken a sensor type, as Tandem's Mobi app goes on: a G6 to the
-/// sensor's controls; a G7 to its pairing code while no session runs, else to the controls.
+/// Where the screen goes once the pump has taken a sensor type: a G6 to the sensor's controls; a G7 to its
+/// pairing code while no session runs, else to the controls.
 public enum CGMSensorTypeNext: Sendable, Hashable {
     /// Back to the pump's sensor controls.
     case sensorControls
     /// The G7's pairing code, entered twice.
     case pairG7
-    /// The pump calls the session's state unknown, so neither: Tandem's app stops there with an error too.
+    /// The pump calls the session's state unknown, so neither.
     case sessionUnknown
 
     /// After `choice` was taken, with the pump reporting a session running (`true`), none (`false`), or its state

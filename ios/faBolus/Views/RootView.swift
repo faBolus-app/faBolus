@@ -88,8 +88,8 @@ struct RootView: View {
 
     private var showsBolus: Bool { model.showsBolusTab }
 
-    /// Logbook is a tab while five tabs fit (iPhone moves a sixth into a "More" tab, whose own navigation bar
-    /// nests around the tab's); otherwise it's History at the top of Settings, where Tandem's app keeps it.
+    /// Logbook is a tab while five tabs fit (iPhone moves a sixth into a "More" tab, whose own navigation bar nests
+    /// around the tab's); otherwise it's History at the top of Settings.
     static func showsLogbookTab(_ model: AppModel) -> Bool { !(model.offersActionsTab && model.showsBolusTab) }
 }
 

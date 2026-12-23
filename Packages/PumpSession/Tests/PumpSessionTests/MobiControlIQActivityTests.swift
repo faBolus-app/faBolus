@@ -6,9 +6,8 @@ import Testing
 @testable import PumpSession
 @testable import faBolusCore
 
-/// Control-IQ's Exercise and Sleep and its sleep schedules, changed from the phone on a pump with no screen, as
-/// Tandem's Mobi app's Actions switches and schedule screen do it: the pump's own answer decides how it went, and
-/// what comes back is the pump's next read. A t:slim is sent none.
+/// Control-IQ's Exercise and Sleep and its sleep schedules, changed from the phone on a pump with no screen: the
+/// pump's own answer decides how it went, and what comes back is the pump's next read. A t:slim is sent none.
 @MainActor
 @Suite struct MobiControlIQActivityTests {
     func heldRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in }) async
@@ -56,7 +55,7 @@ import Testing
         #expect(await session.state.controlIQ != nil)
     }
 
-    /// The byte is Tandem's (1 sleep on, 2 off, 3 exercise on, 4 off), and the read after it comes back.
+    /// The byte is 1 sleep on, 2 off, 3 exercise on, 4 off, and the read after it comes back.
     @Test func sleepStartsAndTheReadAfterSaysSo() async {
         let rig = await heldRig()
         let result = await set(rig, .sleep, on: true)
@@ -108,7 +107,7 @@ import Testing
         #expect(rig.pump.arrivals(of: SetModesRequest.self).isEmpty)
     }
 
-    /// A save carries Tandem's eight bytes: slot, on, days, start and end (u16), and the fields changed.
+    /// A save carries eight bytes: slot, on, days, start and end (u16), and the fields changed.
     @Test func aScheduleIsSavedWithItsChangesAndReadBack() async {
         // Slot 1 is turned off so the new nights don't overlap it.
         let rig = await heldRig { $0.sleepSchedules[0].enabled = false }
@@ -138,8 +137,8 @@ import Testing
         #expect(rig.pump.sleepSchedulesSet.isEmpty)
     }
 
-    /// Nothing goes for a schedule the screen would refuse: the same start and end, an overlap with the other
-    /// slot, no change, a slot past the two Tandem's app offers, or Control-IQ off.
+    /// Nothing goes for a schedule the screen would refuse: the same start and end, an overlap with the other slot,
+    /// no change, a slot past the two offered, or Control-IQ off.
     @Test func aRefusedEditSendsNothing() async {
         let rig = await heldRig()
         let same = ControlIQSleepSchedule(enabled: true, days: 0x7F, startMinutes: 60, endMinutes: 60)

@@ -9,12 +9,11 @@ import Foundation
 /// iPhone, Apple Watch, Garmin and Mac all route through the SAME decision here so the behavior — and the
 /// safety framing — is identical on every surface.
 ///
-/// **Safety framing (C3/§9).** `includeStale` doses off a **stale-but-REAL measured** reading the user
+/// **Safety framing.** `includeStale` doses off a **stale-but-REAL measured** reading the user
 /// explicitly chooses to trust. That is categorically different from dosing off a *predicted / modelled*
 /// glucose (which is prohibited): no projection is invented, the user is warned, and the choice is
 /// **per-attempt — never sticky, never a default, and never auto-selected.** It is an insulin-INCREASING
-/// override, so the `includeStale` path must be recorded for the §13 clinical-review distribution gate
-/// before it ships on `experimental`. `cancel` is a pure UI back-out of the compose flow: it must send
+/// override. `cancel` is a pure UI back-out of the compose flow: it must send
 /// **nothing** — no pump write, no ledger entry, no `bolusStatus`.
 public enum StaleBolusChoice: String, Sendable, Codable, CaseIterable {
     /// Use the stale reading in the correction term anyway (explicit, per-attempt, insulin-INCREASING).

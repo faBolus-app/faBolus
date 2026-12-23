@@ -39,7 +39,7 @@ import Testing
         #expect(!PumpSession.isTrusted(Self.identity(.tslim), pairing: nil))
     }
 
-    /// The app's build takes a Mobi, inside Tandem's window only.
+    /// The app's build takes a Mobi, inside the API window only.
     @Test func aMobiIsTrustedInsideTheAPIWindow() {
         for api in [ApiVersion(major: 3, minor: 8), ApiVersion(major: 3, minor: 11)] {
             #expect(PumpSession.isTrusted(Self.identity(.mobi, api: api), pairing: Self.pairing(.mobi)), "\(api)")

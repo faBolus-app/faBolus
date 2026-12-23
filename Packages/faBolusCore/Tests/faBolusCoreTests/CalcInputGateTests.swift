@@ -105,7 +105,7 @@ import Testing
         #expect(CalcInputGate.Kind.both.allowStaleIob && CalcInputGate.Kind.both.allowStaleTherapy)
     }
 
-    // MARK: - §13 no-zero-IOB-override shape: exactly three kinds, none named drop/zero/ignore
+    // MARK: - no-zero-IOB-override shape: exactly three kinds, none named drop/zero/ignore
 
     @Test func kindIsExactlyThreeCasesNeverADropZeroOrIgnoreVariant() {
         // By design, the override is always a warned two-way choice (include-last-known vs

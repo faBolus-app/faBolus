@@ -46,10 +46,9 @@ extension AppModel {
         await session.readPumpSounds()
     }
 
-    /// Saves the snooze and the sounds together, as Tandem's Mobi app's Save does: each only when it differs from
-    /// what the pump reported at `readSince` or later. Nothing is sent when neither does, or when those reports
-    /// aren't all in. The words come from the pump's answers and the reads after them, never from the app's
-    /// mirrored pump state, which can lag those reads.
+    /// Saves the snooze and the sounds together: each only when it differs from what the pump reported at `readSince`
+    /// or later. Nothing is sent when neither does, or when those reports aren't all in. The words come from the
+    /// pump's answers and the reads after them, never from the app's mirrored pump state, which can lag those reads.
     public func savePumpSounds(
         snoozeMinutes: Int, sounds: PumpSounds, cgm: PumpCGMSound, readSince: Date = .distantPast
     ) async -> PumpSoundsResult {

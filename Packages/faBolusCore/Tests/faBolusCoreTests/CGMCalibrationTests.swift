@@ -2,8 +2,7 @@ import Foundation
 import Testing
 @testable import faBolusCore
 
-/// Calibrate CGM's rules, following Tandem's Mobi app: when it is offered, and what may follow a calibration the
-/// pump took.
+/// Calibrate CGM's rules: when it is offered, and what may follow a calibration the pump took.
 @Suite struct CGMCalibrationTests {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 
@@ -83,7 +82,7 @@ import Testing
         #expect(!offer.isOpen(now: now.addingTimeInterval(180)))
     }
 
-    /// Each of Tandem's conditions, failed or not known, offers nothing.
+    /// Each condition, failed or not known, offers nothing.
     @Test func eachConditionHoldsTheOfferBack() {
         let held: [CGMCalibration.FollowUpInputs] = [
             inputs(bg: 110), inputs(bg: 100), inputs(target: nil), inputs(factor: nil), inputs(factor: 0),

@@ -37,7 +37,7 @@ public final class MockPump {
         clock = ScriptClock(origin: origin)
         pump = ScriptedPump(clock: clock, profile: profile)
         if profile.isMobi {
-            // Stays strict about what Tandem's Mobi app never sends, as the session's suites run it.
+            // Stays strict about what must never be sent, as the session's suites run it.
             pump.jpakeSecret = Self.mobiSecret
         } else {
             // Reads the scripted pump answers, as an API 2.5 pump would.

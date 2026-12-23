@@ -24,7 +24,7 @@ public struct AlertSnapshot: Sendable, Hashable {
     public var raisedAt: [String: Date] = [:]
 }
 
-/// The phone's alert pipeline, the authority for alerts (R12).
+/// The phone's alert pipeline, the authority for alerts.
 ///
 /// It follows the pump session's events and the bolus ledger, judges the glucose conditions, and keeps the
 /// OS holding exactly the notifications `AlertEngine` derives. Each input runs the engine, saves its state

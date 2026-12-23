@@ -50,9 +50,9 @@ public enum GatedPumpWrite: String, CaseIterable, Sendable {
     // in units or in grams of carbs. It delivers nothing itself, but it turns on a bolus given from the pump's
     // button and sets its size, so it is on the dose path.
     case editQuickBolus
-    // Tandem's Mobi app's developer-menu writes (a factory reset, shelf mode, its test-firmware request), from
-    // faBolus's Debug menu. Destructive, but no delivery: the read-only switch stops them, and only a DEBUG build
-    // that turned them on has the capability.
+    // The developer writes (a factory reset, shelf mode, a test-firmware request), from faBolus's Debug menu.
+    // Destructive, but no delivery: the read-only switch stops them, and only a DEBUG build that turned them on has the
+    // capability.
     case debugPumpWrite
 
     /// The gate an action goes through.

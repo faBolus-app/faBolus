@@ -7,7 +7,7 @@ import Foundation
 /// is identical everywhere the USER composes.
 ///
 /// **Two inputs, two independent WARNED TWO-WAY choices — never a three-way, and never a "drop / zero" case.**
-/// That §13 no-zero-IOB-override shape is machine-checked on `CalcInputGate.Kind` (the surface the deliver
+/// That no-zero-IOB-override shape is machine-checked on `CalcInputGate.Kind` (the surface the deliver
 /// path actually calls), not here.
 ///
 /// **IOB (`StaleIobPrompt`).** The dose SUBTRACTS active insulin. When the IOB read is stale (or the
@@ -21,8 +21,7 @@ import Foundation
 /// cancel.
 ///
 /// Both overrides are **per-attempt — never sticky, never a default, never auto-selected** — and both are
-/// insulin-affecting, so they are recorded for the §13 clinical-review distribution gate
-/// (`dosing-input-freshness-plan-2026-08-07.md`). `cancel` is a pure UI back-out of the compose flow: it must
+/// insulin-affecting. `cancel` is a pure UI back-out of the compose flow: it must
 /// send NOTHING (no pump write, no ledger entry, no `bolusStatus`).
 ///
 /// **Host-owner only.** The HOST (iPhone) is the authoritative gate. A remote (Apple Watch / Mac / Garmin /

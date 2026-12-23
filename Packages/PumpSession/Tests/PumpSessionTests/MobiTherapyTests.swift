@@ -6,9 +6,9 @@ import Testing
 @testable import PumpSession
 @testable import faBolusCore
 
-/// Stopping and resuming insulin and loading a cartridge on a Mobi from the phone, as Tandem's Mobi app does: a
-/// resume refused without a cartridge or filled tubing, every cartridge step only with therapy stopped, the
-/// pump's progress followed from its control-stream messages. A t:slim gets none of these writes.
+/// Stopping and resuming insulin and loading a cartridge on a Mobi from the phone: a resume refused without a
+/// cartridge or filled tubing, every cartridge step only with therapy stopped, the pump's progress followed from
+/// its control-stream messages. A t:slim gets none of these writes.
 @MainActor
 @Suite struct MobiTherapyTests {
     func heldRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in }) async
@@ -93,7 +93,7 @@ import Testing
         #expect(await rig.run(upTo: 10) { await session.readInsulinStopped() } == true)
     }
 
-    /// Refused before anything is sent, as Tandem's Mobi app refuses it: no cartridge, then no filled tubing.
+    /// Refused before anything is sent: no cartridge, then no filled tubing.
     @Test func aResumeIsRefusedWithoutACartridgeOrFilledTubing() async {
         let rig = await heldRig {
             $0.suspended = true
@@ -147,10 +147,9 @@ import Testing
         #expect(await rig.value(of: stop) == .accepted)
     }
 
-    /// During an extended bolus's later part, which blocks no bolus all now, no cartridge step goes (therapy
-    /// still delivers), and Stop Insulin goes, as Tandem's Mobi app sends it with no check for a bolus. The pump
-    /// ends the later part (the scripted pump's guess of a suspend), and the ledger settles it with what it
-    /// delivered.
+    /// During an extended bolus's later part, which blocks no bolus all now, no cartridge step goes (therapy still
+    /// delivers), and Stop Insulin goes, with no check for a bolus. The pump ends the later part (the scripted
+    /// pump's guess of a suspend), and the ledger settles it with what it delivered.
     @Test func stopInsulinDuringALaterPartEndsItAndSettlesIt() async {
         let rig = await heldRig()
         let session = rig.session
@@ -209,8 +208,8 @@ import Testing
         #expect(rig.pump.arrivals(of: SuspendPumpingRequest.self).isEmpty)
     }
 
-    /// A change while a tubing fill is under way ends the fill first, as Tandem's Mobi app does: PrimeTubingSuspend,
-    /// then SuspendPumping, then ChangeCartridge. A fill already paused isn't paused again.
+    /// A change while a tubing fill is under way ends the fill first: PrimeTubingSuspend, then SuspendPumping, then
+    /// ChangeCartridge. A fill already paused isn't paused again.
     @Test func aChangeDuringAFillEndsTheFillFirst() async {
         let rig = await heldRig { $0.suspended = true }
         let session = rig.session

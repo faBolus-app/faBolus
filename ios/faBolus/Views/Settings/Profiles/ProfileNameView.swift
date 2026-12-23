@@ -2,8 +2,8 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// Naming a profile, following Tandem's Mobi app's naming screen: a new profile (Next opens its draft), a rename,
-/// or a copy's name (Save sends the write). Names keep to what the app lets through, and no two are the same.
+/// Naming a profile: a new profile (Next opens its draft), a rename, or a copy's name (Save sends the write). Names
+/// keep to the allowed characters, and no two are the same.
 struct ProfileNameView: View {
     enum Mode {
         case new

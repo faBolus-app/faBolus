@@ -41,8 +41,7 @@ public struct CartridgeShown: Sendable, Hashable {
     /// The gauge says the cartridge is empty.
     public var isEmpty: Bool { gauge == .empty }
 
-    /// The units to show while the level is current: none when the gauge says empty, whatever level was read,
-    /// as Tandem's Mobi app shows it.
+    /// The units to show while the level is current: none when the gauge says empty, whatever level was read.
     public var units: Double? { levelUnits.map { isEmpty ? 0 : $0 } }
 
     /// The units as the phone writes them ("+200 U", "0 U"), while the level is current.
@@ -53,8 +52,8 @@ public struct CartridgeShown: Sendable, Hashable {
         isEmpty ? "0 U" : (plus ? "+" : "") + String(format: "%.0f U", level)
     }
 
-    /// The cartridge is low: below the pump's low-insulin level, as t:connect marks it, or low or empty by the
-    /// gauge's own status on a pump whose plan takes it from there, as Tandem's Mobi app does.
+    /// The cartridge is low: below the pump's low-insulin level, or low or empty by the gauge's own status on
+    /// a pump whose plan takes it from there.
     public var isLow: Bool {
         switch lowFrom {
         case .gauge: return gauge == .low || gauge == .empty

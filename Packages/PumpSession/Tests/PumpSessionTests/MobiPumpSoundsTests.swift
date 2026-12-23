@@ -6,10 +6,10 @@ import Testing
 @testable import PumpSession
 @testable import faBolusCore
 
-/// The pump's sounds and snooze set from the phone, on a pump with no screen, as Tandem's Mobi app's Pump Sounds
-/// screen sets them: the snooze first, then the sounds, each only when it changed, the pump's answer and the reads
-/// after it deciding how it went, none while a bolus is followed or another save is out, and all three read again
-/// after a save and returned with it. A t:slim is sent none.
+/// The pump's sounds and snooze set from the phone, on a pump with no screen: the snooze first, then the sounds,
+/// each only when it changed, the pump's answer and the reads after it deciding how it went, none while a bolus is
+/// followed or another save is out, and all three read again after a save and returned with it. A t:slim is sent
+/// none.
 @MainActor
 @Suite struct MobiPumpSoundsTests {
     func heldRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in }) async

@@ -12,12 +12,11 @@ public enum DeveloperWriteOutcome: Sendable, Hashable {
     case sent(PumpWriteOutcome)
 }
 
-/// DEBUG builds only: a delay the Debug menu puts on one request, by its name (`PumpSession.delayableRequests`), as
-/// Tandem's developer menu delays a chosen command. The delay runs inside the request's own deadline, as Tandem's
-/// does, so a delay as long as the deadline makes the request time out.
+/// DEBUG builds only: a delay the Debug menu puts on one request, by its name (`PumpSession.delayableRequests`).
+/// The delay runs inside the request's own deadline, so a delay as long as the deadline makes the request time out.
 public struct RequestDelay: Sendable, Hashable, Codable {
     public var request: String
-    /// Seconds, or nil for Tandem's other choice: the request's own deadline and one second more, so it always
+    /// Seconds, or nil for the request's own deadline and one second more, so it always
     /// times out, to try what follows a request left unanswered.
     public var seconds: Double?
 
@@ -61,7 +60,7 @@ public struct DebugPumpInfo: Sendable, Hashable {
     public var software: [Software] = []
     /// The Bluetooth SoftDevice's version, major.minor.bugfix.
     public var softDevice: String?
-    /// The pump's clock as last read, seconds since Tandem's epoch by its own wall clock.
+    /// The pump's clock as last read, seconds since 2008-01-01 by its own wall clock.
     public var pumpClock: UInt32?
 
     public struct Software: Sendable, Hashable {
@@ -108,9 +107,9 @@ extension PumpSession {
         return bolusUnderway || preparingDose > 0 ? .bolusUnderway : nil
     }
 
-    /// Resets the pump to its factory state (FactoryResetB with Tandem's key, the pump's serial and shelf mode
-    /// off), as Tandem's Mobi app's developer menu does: only at API 3.3 or later and with insulin stopped, read
-    /// fresh. `typedSerial` must be the connected pump's serial. The caller forgets the pump once it is taken.
+    /// Resets the pump to its factory state (FactoryResetB with its fixed key, the pump's serial and shelf mode
+    /// off): only at API 3.3 or later and with insulin stopped, read fresh. `typedSerial` must be the connected
+    /// pump's serial. The caller forgets the pump once it is taken.
     public func factoryReset(typedSerial: String) async -> DeveloperWriteOutcome {
         if let refusal = developerWriteRefusal(.factoryReset) { return .refused(refusal) }
         guard let serial = identity?.unit?.serialNumber,
@@ -132,8 +131,7 @@ extension PumpSession {
         return .sent(await developerWrite(request, reply: FactoryResetBResponse.self))
     }
 
-    /// Puts the pump into shelf mode (ActivateShelfMode), as Tandem's Mobi app's developer menu does: at API 3.0
-    /// or later, with no other check (its app makes none).
+    /// Puts the pump into shelf mode (ActivateShelfMode): at API 3.0 or later, with no other check.
     public func activateShelfMode() async -> DeveloperWriteOutcome {
         if let refusal = developerWriteRefusal(.shelfMode) { return .refused(refusal) }
         guard let request = Self.developerRequest(ActivateShelfModeRequest(), "ActivateShelfMode") else {
@@ -145,8 +143,8 @@ extension PumpSession {
     }
 
     /// Sends a test-firmware request (TipsControlGenericTest), only when a fresh read of the pump's control features
-    /// reports the test (`DeveloperTestRequest.featureBit`), as Tandem's Mobi app checks first. A pump that
-    /// doesn't report it, presumably any but Tandem's test firmware, is sent nothing.
+    /// reports the test (`DeveloperTestRequest.featureBit`). A pump that doesn't report it, presumably any without
+    /// test firmware, is sent nothing.
     public func sendTestRequest(_ test: DeveloperTestRequest) async -> DeveloperWriteOutcome {
         if let refusal = developerWriteRefusal(.testRequest) { return .refused(refusal) }
         guard let request = Self.developerRequest(Self.testRequest(test), "SendTipsControlGenericTest") else {
@@ -172,8 +170,8 @@ extension PumpSession {
             param1: p[0], param2: p[1], param3: p[2], param4: p[3], param5: p[4], param6: p[5])
     }
 
-    /// A developer write only in the form TandemKit sends one (Tandem's key and shelf mode off for a reset; a test
-    /// of type 1 to 4, a battery override at 0 to 101 percent), else nil: the same check the link makes, so a
+    /// A developer write only in the form TandemKit sends one (the fixed key and shelf mode off for a reset; a
+    /// test of type 1 to 4, a battery override at 0 to 101 percent), else nil: the same check the link makes, so a
     /// request it would refuse is refused here, with the reason, and never queued. faBolus checks every value
     /// first, so a nil means faBolus's form and TandemKit's disagree.
     static func developerRequest<Request: TandemMessages.Message>(
@@ -186,7 +184,7 @@ extension PumpSession {
         return request
     }
 
-    /// Sends a developer write and reads its reply as Tandem's Mobi app does, a status byte first (0 the pump taking
+    /// Sends a developer write and reads its reply as a status byte first (0 assumed to be the pump taking
     /// it; pumpX2 gives FactoryResetB and ActivateShelfMode no field at all). A reply with no status byte says
     /// nothing either way, so it counts as unconfirmed, never as taken. The cargo is read rather than TandemKit's
     /// field, since its test reply reads status 0 from an empty one.
@@ -205,8 +203,8 @@ extension PumpSession {
         return statusless && outcome == .refused ? .unconfirmed : outcome
     }
 
-    /// Reads the pump's alarms once (AlarmStatus), as Tandem's Mobi app's developer menu does; nil when it doesn't
-    /// answer. The reply also updates the alerts as any alarm read does.
+    /// Reads the pump's alarms once (AlarmStatus); nil when it doesn't answer. The reply also updates the alerts
+    /// as any alarm read does.
     public func readAlarmStatus() async -> DebugAlarmStatus? {
         guard state.link.isConnected,
             case .reply(let reply) = await exchange(AlarmStatusRequest(), priority: .user),
@@ -222,10 +220,9 @@ extension PumpSession {
     /// names its own, and that is what is shown.
     static let softwareInfoMCUTypes = PumpSoftwareVersions.mcuTypes
 
-    /// Reads the pump's version and, on a Mobi, each MCU's software and the Bluetooth SoftDevice's version, as
-    /// Tandem's developer menu shows them. A read that doesn't come back leaves its rows empty. A t:slim is sent
-    /// only PumpVersion, which its handshake reads already: the others have no record on it (BleSoftwareInfo drew an
-    /// op-77 from one).
+    /// Reads the pump's version and, on a Mobi, each MCU's software and the Bluetooth SoftDevice's version. A read
+    /// that doesn't come back leaves its rows empty. A t:slim is sent only PumpVersion, which its handshake reads
+    /// already: the others have no record on it (BleSoftwareInfo drew an op-77 from one).
     public func readPumpInfo() async -> DebugPumpInfo {
         var info = DebugPumpInfo()
         info.pumpClock = pumpClock?.pumpTime

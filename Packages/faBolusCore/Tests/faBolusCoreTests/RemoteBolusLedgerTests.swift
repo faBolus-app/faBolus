@@ -185,7 +185,7 @@ final class RemoteBolusLedgerTests: XCTestCase {
         XCTAssertEqual(reloaded.begin(request("peer", "x", 3.0, carbs: 30, bg: 120)), .duplicateInFlight)
     }
 
-    // MARK: - F1 (§13): at-rest protection is AfterFirstUnlock, NEVER .complete
+    // MARK: - at-rest protection is AfterFirstUnlock, NEVER .complete
 
     /// The load-bearing safety choice: the durable ledger MUST stay readable at a locked background
     /// relaunch (crash-recovery / reconciliation of an in-flight delivery). So it is written with

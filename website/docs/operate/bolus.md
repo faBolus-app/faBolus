@@ -76,8 +76,7 @@ compare it with a fresh read of the pump before you clear it: see
 
 ## Carbs recorded on the pump
 
-A carb bolus also sends the carbs, and the glucose it corrects from, to the pump with the bolus, in the
-same form Tandem's own app sends them, so the pump records them with the bolus.
+A carb bolus also sends the carbs, and the glucose it corrects from, to the pump with the bolus, so the pump records them with the bolus.
 
 ## From the watch
 

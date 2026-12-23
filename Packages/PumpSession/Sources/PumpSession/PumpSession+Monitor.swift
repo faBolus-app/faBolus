@@ -33,9 +33,9 @@ extension PumpSession {
         }
     }
 
-    /// The basal status's flags show a temp rate: its percent and end are read (TempRateStatus), as Tandem's
-    /// Mobi app reads them keyed on that flag. Not while one is waiting or resting after going unanswered. A
-    /// basal notice reads the basal status, so this is also how its temp rate is read.
+    /// The basal status's flags show a temp rate: its percent and end are read (TempRateStatus). Not while
+    /// one is waiting or resting after going unanswered. A basal notice reads the basal status, so this is
+    /// also how its temp rate is read.
     func readAfterBasalFlags(_ message: any TandemMessages.Message, plan: PumpReadPlan) {
         guard plan.basal == .basalStatusFlags, let m = message as? CurrentBasalStatusResponse,
             m.cargo.count >= CurrentBasalStatusResponse.props.size, PumpBasalFlags(m.basalModifiedBitmask).tempRate
@@ -133,7 +133,7 @@ extension PumpSession {
     }
 }
 
-/// CurrentBasalStatus's basal-modified bits, as Tandem's Mobi app reads them: bit 0 suspended by the user,
+/// CurrentBasalStatus's basal-modified bits, their meanings assumed: bit 0 suspended by the user,
 /// bit 1 a temp rate, bit 2 the algorithm changing the rate.
 struct PumpBasalFlags: Equatable {
     let suspended: Bool

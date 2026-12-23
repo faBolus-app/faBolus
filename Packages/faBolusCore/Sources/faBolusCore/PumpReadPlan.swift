@@ -1,24 +1,25 @@
 import Foundation
 
-/// How the app reads a pump and what it takes each reply to mean, as one value of the pump's capabilities:
-/// t:connect's plan for a pump with its own screen, Tandem's Mobi app's for one without. The session builds
-/// its reads from this, never from the model.
+/// How the app reads a pump and what it takes each reply to mean, as one value of the pump's capabilities: one plan
+/// for a pump with its own screen, one for a pump without. The session builds its reads from this, never from the
+/// model.
 public struct PumpReadPlan: Sendable, Hashable {
-    /// Whose per-notice read table the session follows.
+    /// Which per-notice read table the session follows.
     public enum Notices: Sendable, Hashable {
-        /// t:connect's, for a t:slim.
+        /// The t:slim's.
         case tslim
-        /// Tandem's Mobi app's: the home-screen mirror only on its own bit, and reads for the malfunction (3),
-        /// global settings (24), snooze (25) and pumping-status (26) bits t:connect ignores.
+        /// The Mobi's: the home-screen mirror on its own bit and with each new CGM reading, and reads for the
+        /// malfunction (3), global settings (24), snooze (25) and pumping-status (26) bits. The t:slim's table has
+        /// none for the last three.
         case mobi
     }
 
     /// Where the suspended and temp-rate states come from.
     public enum BasalSource: Sendable, Hashable {
-        /// The home-screen mirror's basal icon, with TempRate for a temp rate's percent, as t:connect.
+        /// The home-screen mirror's basal icon, with TempRate for a temp rate's percent.
         case homeScreenMirror
-        /// CurrentBasalStatus's modified bits (0 suspended, 1 temp rate), with TempRateStatus for a temp
-        /// rate's percent and time left, as Tandem's Mobi app.
+        /// CurrentBasalStatus's modified bits (0 suspended, 1 temp rate), with TempRateStatus for a temp rate's
+        /// percent and time left.
         case basalStatusFlags
     }
 
@@ -27,16 +28,16 @@ public struct PumpReadPlan: Sendable, Hashable {
         /// The home-screen mirror's CGM state (sensor state, check BG) read for the dose, then the
         /// calculator's auto-fill flag, as faBolus checks a t:slim.
         case homeScreenMirror
-        /// The calculator snapshot read for the dose: its reading (there only when the snapshot marks it
-        /// valid) and the pump's auto-fill flag, as Tandem's Mobi app's calculator checks it.
+        /// The calculator snapshot read for the dose: its reading (there only when the snapshot marks it valid) and
+        /// the pump's auto-fill flag.
         case calculatorSnapshot
     }
 
     /// Where "low" and "empty" for the cartridge come from.
     public enum CartridgeLowSource: Sendable, Hashable {
-        /// The level is below the pump's low-insulin threshold, as t:connect marks it.
+        /// The level is below the pump's low-insulin threshold.
         case threshold
-        /// The cartridge gauge's own fill status (normal, plus, low, empty), as Tandem's Mobi app reads it.
+        /// The cartridge gauge's own fill status (normal, plus, low, empty).
         case gauge
     }
 
@@ -67,8 +68,8 @@ public struct PumpReadPlan: Sendable, Hashable {
     }
 
     public var notices: Notices
-    /// The home-screen mirror is read: the CGM's state, the trend icon and the status icons. Tandem's Mobi app
-    /// reads it too, on connecting, on refreshing and on its home-screen bit.
+    /// The home-screen mirror is read: the CGM's state, the trend icon and the status icons. On a Mobi that is on
+    /// connecting, on refreshing, on its home-screen bit and with each new CGM reading.
     public var readsHomeScreenMirror: Bool
     public var basal: BasalSource
     public var correctionCheck: CorrectionCheck
@@ -112,15 +113,15 @@ public struct PumpReadPlan: Sendable, Hashable {
         self.recordsPumpClock = recordsPumpClock
     }
 
-    /// t:connect's plan, which the t:slim keeps unchanged.
+    /// The t:slim's plan.
     public static let tslim = PumpReadPlan(
         notices: .tslim, readsHomeScreenMirror: true, basal: .homeScreenMirror, correctionCheck: .homeScreenMirror,
         cartridgeLow: .threshold,
         readsLastBolusWithStatus: false, readsSecondaryFeatures: false, filtersMalfunctionTwins: false,
         readsMalfunctionCode: false, bolusRereadAfterExpectedEnd: nil, bolusTiming: nil, recordsPumpClock: false)
 
-    /// Tandem's Mobi app's plan. The bolus timing is what a Mobi's own logs show: `requesting` for 15 s in
-    /// every bolus, then 28.75 s a unit below 10 U and 11.2 s a unit from 10 U.
+    /// The Mobi's plan. The bolus timing is what a Mobi's own logs show: `requesting` for 15 s in every bolus, then
+    /// 28.75 s a unit below 10 U and 11.2 s a unit from 10 U.
     public static let mobi = PumpReadPlan(
         notices: .mobi, readsHomeScreenMirror: true, basal: .basalStatusFlags, correctionCheck: .calculatorSnapshot,
         cartridgeLow: .gauge,

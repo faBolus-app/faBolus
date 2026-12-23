@@ -43,8 +43,7 @@ private func addGlucoseHistory(_ pump: ScriptedPump, count: Int) {
         #expect(rig.pump.arrivals(of: HistoryLogRequest.self).count == pages)
     }
 
-    /// Each request names its batch's newest record, as t:connect and Mobi send it, and asks for 30
-    /// records, as Mobi asks.
+    /// Each request names its batch's newest record and asks for 30 records.
     @Test func eachRequestNamesItsNewestRecordAndAsksForThirty() async {
         let rig = Rig(configure: {
             $0.unsupportedReads = []
@@ -59,8 +58,7 @@ private func addGlucoseHistory(_ pump: ScriptedPump, count: Int) {
         #expect(rig.store.load()?.coverage.ranges == [rig.pump.firstHeldSequence!...last])
     }
 
-    /// A sync runs until the phone holds the pump's whole log, as Mobi's does: one sync, however many
-    /// requests it takes.
+    /// A sync runs until the phone holds the pump's whole log: one sync, however many requests it takes.
     @Test func aSyncRunsUntilTheWholeLogIsHeld() async {
         let rig = Rig(configure: {
             $0.unsupportedReads = []
@@ -74,8 +72,8 @@ private func addGlucoseHistory(_ pump: ScriptedPump, count: Int) {
         #expect(await rig.session.historySync == .idle(lastSynced: rig.store.load()?.lastHistorySync))
     }
 
-    /// A notice during a sync has the pump's log read again before the next request, so the records the
-    /// sync didn't know of come next, newest first, as Mobi reads its latest status before every batch.
+    /// A notice during a sync has the pump's log read again before the next request, so the records the sync didn't
+    /// know of come next, newest first.
     @Test func aNoticeDuringASyncFetchesTheNewRecordsNext() async {
         let rig = Rig(configure: {
             $0.unsupportedReads = []
@@ -496,8 +494,8 @@ func readStart(_ cargo: [UInt8]) -> UInt32 {
     (0..<4).reduce(0) { $0 | UInt32(cargo[$1]) << (8 * UInt32($1)) }
 }
 
-/// The logbook names an alert as the live alert does: Control-IQ's high alert (#50), which TandemKit
-/// leaves unnamed, gets Tandem's copy there too; another unnamed alert keeps its id.
+/// The logbook names an alert as the live alert does: Control-IQ's high alert (#50), which TandemKit leaves
+/// unnamed, gets the same copy there too; another unnamed alert keeps its id.
 @Suite struct HistoryAlertNameTests {
     private func activated(_ alertId: UInt32) -> AlertActivatedHistoryLog {
         var raw = [UInt8](repeating: 0, count: 26)
@@ -519,8 +517,8 @@ func readStart(_ cargo: [UInt8]) -> UInt32 {
     }
 }
 
-/// The logbook names a bolus that went in short "stopped", with what it asked for, as t:connect does: a
-/// standard bolus when its completion status says it was cut short, an extended one whenever it was short.
+/// The logbook names a bolus that went in short "stopped", with what it asked for: a standard bolus when its
+/// completion status says it was cut short, an extended one whenever it was short.
 @MainActor @Suite struct HistoryBolusNameTests {
     private func completed(_ typeId: Int, status: Int, delivered: Float, requested: Float) -> [UInt8] {
         ScriptedPump.record(
@@ -533,7 +531,7 @@ func readStart(_ cargo: [UInt8]) -> UInt32 {
         HistoryProjection.events([record]).first.flatMap { HistoryProjection.event($0, date: Date()) }
     }
 
-    /// A bolus cut short is named by why it stopped (the completion status's names in Tandem's apps).
+    /// A bolus cut short is named by why it stopped, from its completion status.
     @Test func aBolusCutShortIsStoppedAndSaysWhy() throws {
         let titles = [
             0: "Bolus cancelled", 1: "Bolus stopped by an alarm", 2: "Bolus stopped by a malfunction",
@@ -575,7 +573,7 @@ func readStart(_ cargo: [UInt8]) -> UInt32 {
     }
 }
 
-/// Mobi's low-power mode: in the background, history syncs stop once the pump's battery is at 20% or
+/// Low-power mode: in the background, history syncs stop once the pump's battery is at 20% or
 /// below, and start again above 30%; in the foreground they always run.
 @MainActor
 @Suite struct LowBatteryHistoryTests {

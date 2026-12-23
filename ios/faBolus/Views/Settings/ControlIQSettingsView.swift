@@ -2,11 +2,11 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// Control-IQ's settings, for a pump with no screen of its own, following Tandem's Mobi app's Control-IQ screen: the
-/// switch, and while it is on the weight (20 to 440 whole pounds, kilograms shown beside) and total daily insulin (5
-/// to 200 whole units), saved together. Turning it on needs a complete active profile, so every profile is read while
-/// the screen is open; turning off a Control-IQ the pump has on asks first. Nothing is sent until Save. A value the
-/// user hasn't touched follows what the pump reports.
+/// Control-IQ's settings, for a pump with no screen of its own: the switch, and while it is on the weight (20 to 440
+/// whole pounds, kilograms shown beside) and total daily insulin (5 to 200 whole units), saved together. Turning it
+/// on needs a complete active profile, so every profile is read while the screen is open; turning off a Control-IQ
+/// the pump has on asks first. Nothing is sent until Save. A value the user hasn't touched follows what the pump
+/// reports.
 struct ControlIQSettingsView: View {
     @Bindable var model: AppModel
     @State private var enabled: Bool
@@ -89,9 +89,9 @@ struct ControlIQSettingsView: View {
 
     // MARK: Fields
 
-    /// Turning on is held back while the active profile is known to be incomplete, as Tandem's Mobi app holds it;
-    /// turning off asks first. Profiles not read yet don't hold it back here: the save checks them again, read
-    /// fresh, and sends nothing over an incomplete one.
+    /// Turning on is held back while the active profile is known to be incomplete; turning off asks first. Profiles
+    /// not read yet don't hold it back here: the save checks them again, read fresh, and sends nothing over an
+    /// incomplete one.
     private var switchBinding: Binding<Bool> {
         Binding(
             get: { enabled },
@@ -137,10 +137,10 @@ struct ControlIQSettingsView: View {
         return nil
     }
 
-    /// What a save would send, with the mask from what the pump last reported; nil while an entry is missing or
-    /// out of range. Both values go with every save, as Tandem's Mobi app sends them. Off, the fields are hidden:
-    /// only the switch is named, with the pump's own values, so a pump that holds no weight or total can still be
-    /// turned off. Nothing is turned off before the pump's settings are read.
+    /// What a save would send, with the mask from what the pump last reported; nil while an entry is missing or out
+    /// of range. Both values go with every save. Off, the fields are hidden: only the switch is named, with the
+    /// pump's own values, so a pump that holds no weight or total can still be turned off. Nothing is turned off
+    /// before the pump's settings are read.
     private var change: ControlIQSettingsChange? {
         guard enabled else { return model.controlIQSettings.map(ControlIQSettingsChange.init(turningOff:)) }
         guard let pounds = enteredWeight, ControlIQ.weightPoundsRange.contains(pounds), let total = enteredTotal,

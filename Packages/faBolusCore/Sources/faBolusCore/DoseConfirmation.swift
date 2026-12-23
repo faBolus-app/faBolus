@@ -1,9 +1,9 @@
 import Foundation
 
-/// Something about the pump the user confirms before a dose goes, as Tandem's apps ask it: the pump
-/// flagging too many boluses, the max hourly bolus, and a cartridge that may run out; and, faBolus's own,
-/// those limits going unchecked when the pump's count couldn't be read. Each is asked on the
-/// phone and on a remote, and a dose goes once the user says to go on; none changes the dose.
+/// Something about the pump the user confirms before a dose goes: the pump flagging too many boluses, the max
+/// hourly bolus, a cartridge that may run out, and those limits going unchecked when the pump's count
+/// couldn't be read. Each is asked on the phone and on a remote, and a dose goes once the user says to go on;
+/// none changes the dose.
 public enum DoseConfirmation: Sendable, Equatable {
     /// The pump says too many boluses were asked for in a short time, so it may not track its hourly limit,
     /// IOB, or both, if the user goes on.
@@ -109,7 +109,7 @@ extension DoseComposer {
     static func confirmations(units: Double, context: DoseContext) -> [DoseConfirmation] {
         var needed: [DoseConfirmation] = []
         let settings = context.pump.bolusCalculator?.value
-        // Tandem's app takes the max bolus in whole units here.
+        // The max bolus is taken in whole units here.
         let limit = context.pumpMaxBolusUnits.map { $0.rounded(.down) * DoseConfirmation.maxHourlyBolusMultiple }
         if bolusLimitsUncheckable(context) {
             needed.append(.bolusLimitsNotChecked(doseUnits: units, limitUnits: limit))

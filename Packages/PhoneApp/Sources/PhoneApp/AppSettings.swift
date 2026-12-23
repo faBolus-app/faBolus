@@ -87,7 +87,7 @@ public final class AppSettings {
     public static let pumpStatusStaleOptions = [5, 10, 15, 20, 30, 60]
 
     /// The one set of windows the phone, the watch, the widgets and the Live Activity use. IOB and the
-    /// calculator settings keep their fixed windows: they guard doses (R7).
+    /// calculator settings keep their fixed windows: they guard doses.
     public var freshness: FreshnessThresholds {
         let stale = TimeInterval(glucoseStaleMinutes * 60)
         return FreshnessThresholds(
@@ -344,7 +344,7 @@ public enum DetailsField: String, CaseIterable, Sendable {
     case autoCorrection
     /// When the CGM sensor started and was last calibrated, while a session runs and the pump reports them.
     case sensorStarted, lastCalibration
-    /// The CGM session's time left and a G6 transmitter's battery, from CGM status B, as t:connect shows them.
+    /// The CGM session's time left and a G6 transmitter's battery, from CGM status B.
     case sensorTimeRemaining, transmitterBattery
     /// The pump's low-insulin alert level, its Auto-Off and tonight's Control-IQ Sleep schedule.
     case lowInsulinAlert, autoOff, sleepSchedule
@@ -401,7 +401,7 @@ public enum DetailsField: String, CaseIterable, Sendable {
 /// A status pill on the dashboard.
 public enum StatusPill: String, CaseIterable, Sendable {
     case iob, reservoir, battery, cgm, basal, controlIQ, lastBolus, carbRatio, isf, target, maxBolus
-    /// The CGM session's time left, where t:connect shows it.
+    /// The CGM session's time left, where it applies.
     case sensor
 
     public static var allIDs: [String] { allCases.map(\.rawValue) }

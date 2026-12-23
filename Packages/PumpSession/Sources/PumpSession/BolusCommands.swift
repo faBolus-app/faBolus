@@ -2,10 +2,9 @@ import Foundation
 import TandemMessages
 import faBolusCore
 
-/// The signed messages for one bolus, built from a composed dose the way Tandem's own app builds them, so
-/// the pump's records (and t:connect's) read as they would for a bolus from Tandem's app. Each rule cites
-/// the pumpx2 capture (`InitiateBolusRequestTest`, `RemoteCarbEntryRequestTest`, `RemoteBgEntryRequestTest`)
-/// it follows.
+/// The signed messages for one bolus, built from a composed dose as in pumpx2's captures, so the pump's
+/// records read as they do for the boluses captured. Each rule cites the capture (`InitiateBolusRequestTest`,
+/// `RemoteCarbEntryRequestTest`, `RemoteBgEntryRequestTest`) it follows.
 ///
 /// - Carbs with a correction on top (ID10677, ID10678): type bits 3, the volume split into the carbs'
 ///   part and the correction's.
@@ -16,7 +15,7 @@ import faBolusCore
 /// - The BG entry, then the carb entry, carry the pump's seconds since boot (TimeSinceReset's
 ///   `pumpTimeSinceReset`) and the bolus ID; the BG entry is manual and remote (entry type 0, source 1).
 ///
-/// - An extended bolus, as Tandem's Mobi app builds it (its two captured extended boluses): the now part is
+/// - An extended bolus, as in the two captured extended boluses: the now part is
 ///   the total volume, the later part the extended volume and its duration in seconds, with the extended
 ///   type bit. The food and correction split, and the no-carbs bits, follow the rules above over the whole
 ///   dose. The captures carry type bits 12 (extended, no carbs) with no food or correction volume.
@@ -114,9 +113,9 @@ struct BolusCommands: Sendable {
     }
 
     /// A BG entry for `mgdl` at the pump's `uptime`, manual (entry type 0). Before a bolus it is remote (source 1)
-    /// and names the bolus, with the calibrate flag off. A calibration from the phone, as Tandem's Mobi app's
-    /// Calibrate CGM sends it, has the flag on, names no bolus, and carries `calibrationSourceId`. Nil when TandemKit
-    /// won't build it (a value that doesn't fit its field): the caller sends nothing.
+    /// and names the bolus, with the calibrate flag off. A calibration from the phone has the flag on, names no
+    /// bolus, and carries `calibrationSourceId`. Nil when TandemKit won't build it (a value that doesn't fit its
+    /// field): the caller sends nothing.
     static func bgEntry(mgdl: Int, uptime: UInt32, bolusId: Int, calibrating: Bool) -> RemoteBgEntryRequest? {
         let entry: RemoteBgEntryRequest? = RemoteBgEntryRequest(
             bg: mgdl, useForCgmCalibration: calibrating, entryTypeId: 0,
@@ -124,9 +123,8 @@ struct BolusCommands: Sendable {
         return entry
     }
 
-    /// The reading source a calibration carries. Tandem's Mobi app leaves it at a default whose value isn't on
-    /// record, so faBolus sends the source its BG entry before a bolus carries (remote, 1) until a capture of that
-    /// app calibrating settles it.
+    /// The reading source a calibration carries. Which one the pump expects isn't on record, so faBolus sends the
+    /// source its BG entry before a bolus carries (remote, 1) until a capture of a calibration settles it.
     static let calibrationSourceId = 1
 
     /// Whole grams, as the pump records them. A dose entered in units has none.

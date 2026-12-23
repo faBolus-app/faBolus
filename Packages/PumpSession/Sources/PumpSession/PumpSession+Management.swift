@@ -4,11 +4,11 @@ import TandemMessages
 import faBolusCore
 
 extension PumpSession {
-    /// Makes the pump beep and vibrate so the user can find it (Find My Pump: PlaySound, op 244), as Tandem's
-    /// Mobi app does from its Paired Pump card. Only to a pump whose capabilities offer it; a t:slim gets
-    /// nothing. No real Mobi is on record answering it. Not while a bolus is being prepared or goes, an
-    /// extended bolus's later part included, checked again when the write's turn comes: an untested write
-    /// waits while a bolus is followed, and the pump would beep hours after the press. One press at a time.
+    /// Makes the pump beep and vibrate so the user can find it (Find My Pump: PlaySound, op 244). Only to a
+    /// pump whose capabilities offer it; a t:slim gets nothing. No real Mobi is on record answering it. Not
+    /// while a bolus is being prepared or goes, an extended bolus's later part included, checked again when
+    /// the write's turn comes: an untested write waits while a bolus is followed, and the pump would beep
+    /// hours after the press. One press at a time.
     public func findMyPump() async -> PumpWriteOutcome {
         guard connectionCapabilities?.managementActions.contains(.findMyPump) == true, state.link.isConnected,
             !bolusUnderway, preparingDose == 0
@@ -29,8 +29,8 @@ extension PumpSession {
         case alreadyUnderWay
     }
 
-    /// Unpairs: a pump whose capabilities say so is told to forget this phone first (DisconnectPump), as
-    /// Tandem's Mobi app does, when `tellingThePump`, and the pump is forgotten here whatever it answers, or if
+    /// Unpairs: a pump whose capabilities say so is told to forget this phone first (DisconnectPump) when
+    /// `tellingThePump`, and the pump is forgotten here whatever it answers, or if
     /// it can't be reached: the user asked to be done with it.
     ///
     /// On a pump with no screen of its own it is refused while a bolus only this app can stop or settle is
@@ -55,7 +55,7 @@ extension PumpSession {
                 ($0 as? DisconnectPumpResponse)?.status
             }
         }
-        // A bolus the pump reported meanwhile (one started on it or from Tandem's app) withdraws a
+        // A bolus the pump reported meanwhile (one started outside faBolus) withdraws a
         // DisconnectPump still waiting: nothing reached the pump, so it isn't forgotten either.
         if outcome == .notSent, !leaving, await bolusKeepsThePump() { return .refusedForBolus }
         await forgetPairing()

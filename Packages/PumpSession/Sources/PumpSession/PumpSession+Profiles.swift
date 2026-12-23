@@ -4,9 +4,8 @@ import TandemMessages
 import faBolusCore
 
 /// Reading every personal profile slot for the profiles screens: ProfileStatus, then IDPSettings and every
-/// IDPSegment of each profile, as Tandem's Mobi app reads them. Only while the screens are open (`watchProfiles`)
-/// or after a write from them, for the pump's battery; the active-profile read the calculator side keeps
-/// (`ProfileReading`) goes on as it did.
+/// IDPSegment of each profile. Only while the screens are open (`watchProfiles`) or after a write from them, for
+/// the pump's battery; the active-profile read the calculator side keeps (`ProfileReading`) goes on as it did.
 struct ProfileSlotsReading: Sendable {
     /// The profiles screens are open: a profile notice reads the slots again.
     var watched = false
@@ -143,11 +142,11 @@ extension PumpSession {
         return reply.message as? R
     }
 
-    /// Sends one profile write, as Tandem's Mobi app sends it from its profiles screens. It counts as done only
-    /// when the reply's status is 0 and, where the reply has one, its status type says success (2), which Tandem's
-    /// app checks too. Whatever the answer, the slots are read again at once, so the screens show what the pump
-    /// has rather than what was asked. After a write the pump took, or may have, the calculator side's active
-    /// profile is the one that read found, or none until it is read again (`activeProfileAfterWrite`).
+    /// Sends one profile write. It counts as done only when the reply's status is 0 and, where the reply has one,
+    /// its status type says success (2). Whatever the answer, the slots are read again at once, so the screens
+    /// show what the pump has rather than what was asked. After a write the pump took, or may have, the calculator
+    /// side's active profile is the one that read found, or none until it is read again
+    /// (`activeProfileAfterWrite`).
     ///
     /// It is checked against a whole read of every slot on this connection since the last profile write and
     /// notice, read first if there is none: the profile it names must be in the slot it names, so a screen showing
@@ -176,7 +175,7 @@ extension PumpSession {
             request,
             status: { message in
                 guard let reply = Self.profileReply(message) else { return nil }
-                // A status-0 reply whose status type isn't success is a refusal Tandem's app also counts as failed.
+                // A status-0 reply whose status type isn't success counts as a refusal.
                 if reply.status == 0, !reply.accepted {
                     refusal = reply.statusType.flatMap(ProfileWriteRefusal.init(rawValue:))
                     return 1
@@ -323,8 +322,8 @@ extension PumpSession {
     static func request(for write: ProfileWrite) -> (any TandemMessages.Message)? {
         switch write {
         case .create(let name, let segment, let duration, let carbs):
-            // The first segment's set fields and its start, and both bolus settings, as Tandem's Mobi app marks
-            // them; a new profile is never made active by this.
+            // The first segment's set fields and its start, and both bolus settings, are marked; a new profile
+            // is never made active by this.
             return CreateIDPRequest(
                 name: name, firstSegmentProfileCarbRatio: segment.carbRatioMilli ?? 0,
                 firstSegmentProfileStartTime: segment.startMinute,
@@ -335,8 +334,7 @@ extension PumpSession {
                 bolusSettingsBitmask: ProfileBolusSettingsFields([.insulinDuration, .carbEntry]).rawValue,
                 carbEntry: carbs ? 1 : 0, idpSourceId: 0xFF)
         case .duplicate(let sourceID, let name):
-            // The source's ID carries everything; the segment and settings fields are zero and marked unset, as
-            // Tandem's Mobi app sends a copy.
+            // The source's ID carries everything; the segment and settings fields are zero and marked unset.
             return CreateIDPRequest(
                 name: name, firstSegmentProfileCarbRatio: 0, firstSegmentProfileStartTime: 0,
                 firstSegmentProfileBasalRate: 0, firstSegmentProfileTargetBG: 0, firstSegmentProfileISF: 0,

@@ -6,9 +6,9 @@ import Testing
 @testable import PumpSession
 @testable import faBolusCore
 
-/// The pump's alerts and reminders set from the phone, on a pump with no screen, as Tandem's Mobi app's Alerts &
-/// Sounds screens set them: its bytes, its order and its masks, the pump's answer deciding how it went, and the
-/// setting read again after each write. A t:slim is sent none.
+/// The pump's alerts and reminders set from the phone, on a pump with no screen: the bytes, the order and the
+/// masks, the pump's answer deciding how it went, and the setting read again after each write. A t:slim is sent
+/// none.
 @MainActor
 @Suite struct MobiPumpAlertsTests {
     func heldRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in }) async
@@ -54,7 +54,7 @@ import Testing
         #expect(settings == PumpUserSettings(lowInsulinThresholdUnits: 30, autoOffEnabled: true, autoOffHours: 8))
     }
 
-    /// Auto-Off isn't sent once the pump refuses the low-insulin level, as Tandem's Mobi app stops there.
+    /// Auto-Off isn't sent once the pump refuses the low-insulin level.
     @Test func aRefusedLowInsulinLevelSendsNoAutoOff() async {
         let rig = await heldRig { $0.alertWriteStatus = 1 }
         let result = await alarms(rig, low: 30, autoOff: true, hours: 8)
@@ -84,7 +84,7 @@ import Testing
         #expect(read?.lowGlucoseMgdl == 90 && read?.lowGlucose.enabled == true && read?.lowGlucose.frequency == 15)
     }
 
-    /// The after-bolus reminder sends type 2, no level, and mask 5, as Tandem's Mobi app does.
+    /// The after-bolus reminder sends type 2, no level, and mask 5.
     @Test func theAfterBolusReminderSendsNoLevel() async {
         let rig = await heldRig()
         let current = await reminders(rig)

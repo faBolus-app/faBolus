@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import faBolusCore
 
-/// The rules for Exercise, Sleep and the sleep schedules: when Tandem's Mobi app opens them, what a schedule save
-/// refuses, which fields it marks changed, and the words, which follow the pump's next read.
+/// The rules for Exercise, Sleep and the sleep schedules: when they open, what a schedule save refuses, which
+/// fields it marks changed, and the words, which follow the pump's next read.
 @Suite struct ControlIQActivitiesTests {
     private let on = ControlIQStatus(isEnabled: true, activity: .normal)
 
@@ -29,7 +29,7 @@ import Testing
         #expect(ControlIQActivities.schedulesClosed(controlIQ: nil, malfunction: false) == .notRead)
     }
 
-    /// The same start and end is refused even for a slot being turned off, as Tandem's app refuses it.
+    /// The same start and end is refused even for a slot being turned off.
     @Test func theSameStartAndEndIsRefusedEvenOff() {
         #expect(SleepSchedules.problem(schedule(true, 0x7F, 600, 600), other: nil) == .sameTime)
         #expect(SleepSchedules.problem(schedule(false, 0x7F, 600, 600), other: nil) == .sameTime)
@@ -52,7 +52,7 @@ import Testing
         #expect(SleepSchedules.problem(schedule(false, 0x04, 6 * 60, 8 * 60), other: nights) == nil)
     }
 
-    /// Tandem's app doesn't carry a Sunday night into Monday; faBolus does.
+    /// A Sunday night is carried into Monday.
     @Test func sundayNightMeetsMondayMorning() {
         let sunday = schedule(true, 0x40, 22 * 60, 7 * 60)
         let monday = schedule(true, 0x01, 5 * 60, 6 * 60)

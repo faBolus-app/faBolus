@@ -1,12 +1,10 @@
 import Foundation
 
-/// What the app says about a pump malfunction on a pump that has no screen to say it: Tandem's malfunction
-/// table (each bit of the malfunction status names the part that failed), the code Tandem's support asks
-/// for, and the number to call. A pump with its own screen shows its malfunction there, and keeps the
-/// generic text.
+/// What the app says about a pump malfunction on a pump that has no screen to say it: the malfunction's name
+/// (each bit of the malfunction status names the part that failed), the code Tandem's support asks for, and
+/// the number to call. A pump with its own screen shows its malfunction there, and keeps the generic text.
 public enum PumpMalfunctionCopy {
-    /// Tandem's names for the malfunction bits, as Tandem's Mobi app has them (the same table as jwoglom's
-    /// MIT-licensed TandemKit).
+    /// The names for the malfunction bits (the same table as jwoglom's MIT-licensed TandemKit).
     public static let names: [Int: String] = [
         0: "Software", 1: "CPU Core", 2: "ARM MSP", 3: "Sensor", 4: "Lipo", 5: "Touchscreen", 6: "NVM",
         7: "Display", 8: "MSP", 9: "Motor", 10: "External Binaries", 11: "Software init", 12: "Vibe",
@@ -24,8 +22,8 @@ public enum PumpMalfunctionCopy {
 
     public static let title = "Pump malfunction"
 
-    /// The full-screen message a malfunction brings up on a pump with no screen, as Tandem's Mobi app words
-    /// its banner: the headline and the line under it.
+    /// The full-screen message a malfunction brings up on a pump with no screen: the headline and the line
+    /// under it.
     public static let screenTitle = "Pump Malfunction"
     public static let screenSubtitle = "The pump cannot operate."
 
@@ -36,7 +34,6 @@ public enum PumpMalfunctionCopy {
     /// The support line as a link the phone can call.
     public static let supportPhoneURL = URL(string: "tel:18778016901")
 
-    /// Tandem's code for it, "id-0xfault" (lowercase hex), as Tandem's Mobi app shows it.
     /// The button that sends the acknowledgement again from the Alerts tab.
     public static let acknowledgeButton = "Acknowledge"
 
@@ -51,6 +48,7 @@ public enum PumpMalfunctionCopy {
         }
     }
 
+    /// The code for a malfunction, "id-0xfault" (lowercase hex).
     public static func code(id: Int, fault: Int) -> String { "\(id)-0x\(String(fault, radix: 16))" }
 
     /// The text for malfunction `bit`. Its code isn't in it: the app shows the code beside it

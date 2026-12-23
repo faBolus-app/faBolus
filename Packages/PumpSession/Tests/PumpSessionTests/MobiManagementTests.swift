@@ -47,9 +47,9 @@ import Testing
 
     // MARK: - The malfunction acknowledgement
 
-    /// The acknowledgement names the malfunction HighestAAM names, kind 4 with no extra action, as Tandem's
-    /// Mobi app builds it, and counts only once the pump's unacknowledged malfunctions no longer have it. The
-    /// malfunction itself stays: it stops the pump for good.
+    /// The acknowledgement names the malfunction HighestAAM names, kind 4 with no extra action, and counts only
+    /// once the pump's unacknowledged malfunctions no longer have it. The malfunction itself stays: it stops the
+    /// pump for good.
     @Test func aMobisMalfunctionIsAcknowledgedOnceItsUnacknowledgedBitClears() async throws {
         let rig = await motorRig()
         #expect(rig.pump.unacknowledgedMalfunctions == 1 << UInt64(Self.motor))

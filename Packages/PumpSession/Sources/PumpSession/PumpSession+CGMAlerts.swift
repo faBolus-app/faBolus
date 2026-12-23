@@ -13,15 +13,15 @@ extension PumpSession {
     /// pump's other alert writes do, and a save would sit unanswered until it ends.
     private var managesPumpCGMAlerts: Bool { offersPumpCGMAlerts && !bolusUnderway && preparingDose == 0 }
 
-    /// Reads the pump's three CGM alert settings. Tandem's Mobi app shows them from what it has already read; faBolus
-    /// keeps no such store, so it reads all three when the screen opens.
+    /// Reads the pump's three CGM alert settings. faBolus keeps no store of them, so it reads all three when the
+    /// screen opens.
     public func readPumpCGMAlerts() {
         guard offersPumpCGMAlerts else { return }
         readCGMAlert([CGMGlucoseAlertSettingsRequest(), CGMRateAlertSettingsRequest(), CGMOORAlertSettingsRequest()])
     }
 
-    /// Saves the high or low glucose alert (CGMHighLowAlert), then reads the pair again whatever the answer, as
-    /// Tandem's Mobi app does. One CGM alert save at a time; a second is not sent.
+    /// Saves the high or low glucose alert (CGMHighLowAlert), then reads the pair again whatever the answer.
+    /// One CGM alert save at a time; a second is not sent.
     public func saveCGMGlucoseAlert(_ change: PumpCGMGlucoseAlertChange) async -> PumpWriteOutcome {
         guard managesPumpCGMAlerts,
             let request = built(

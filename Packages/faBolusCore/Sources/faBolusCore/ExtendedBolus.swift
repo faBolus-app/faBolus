@@ -1,10 +1,10 @@
 import Foundation
 
-/// An extended bolus's rules, as Tandem's Mobi app has them: part of the food's insulin now, the rest spread
-/// over a duration. A correction always goes now. Offered only on a pump whose capabilities offer it
+/// An extended bolus's rules: part of the food's insulin now, the rest spread over a duration. A correction
+/// always goes now. Offered only on a pump whose capabilities offer it
 /// (`PumpCapabilities.supportsExtendedBolus`).
 ///
-/// The durations and rates are Tandem's app's limits, not the pump's: kept as a named exception to "the app
+/// The durations and rates here aren't the pump's own limits: they are kept as a named exception to "the app
 /// adds no limit of its own", like the Mobi's 25 U maximum.
 ///
 /// Pure: the bolus screen asks it what to offer, and the composer asks it again before a dose is built, so
@@ -21,7 +21,7 @@ public enum ExtendedBolus {
             self.duration = duration
         }
 
-        /// Tandem's Mobi app's first choice: half now, the rest over 2 hours.
+        /// The first choice: half now, the rest over 2 hours.
         public static let initial = Choice(nowPercent: 50, duration: 2 * 3600)
     }
 
@@ -36,8 +36,7 @@ public enum ExtendedBolus {
     public enum Refusal: Error, Sendable, Hashable {
         /// The pump doesn't take an extended bolus, or isn't one that may be delivered to.
         case notOffered
-        /// An extended bolus is already being delivered, and a second one isn't offered, as Tandem's Mobi app
-        /// doesn't offer one.
+        /// An extended bolus is already being delivered, and a second one isn't offered.
         case extendedBolusRunning
         /// The food's insulin is too little to spread at a rate the pump takes.
         case tooLittleFood
@@ -50,13 +49,12 @@ public enum ExtendedBolus {
         case splitChanged(Split)
     }
 
-    /// The shortest duration, as Tandem's Mobi app allows.
+    /// The shortest duration.
     public static let minimumDuration: TimeInterval = 15 * 60
     /// The longest duration with Control-IQ off, or with Control-IQ at its later version.
     public static let longestDuration: TimeInterval = 8 * 3600
-    /// The longest duration with Control-IQ on at its first version, which Tandem's Mobi app tells from a
-    /// feature bit faBolus can't name yet; so with Control-IQ on, or its state unknown, faBolus allows only
-    /// this.
+    /// The longest duration with Control-IQ on at its first version. faBolus can't yet name the feature bit
+    /// that tells the versions apart, so with Control-IQ on, or its state unknown, it allows only this.
     public static let longestDurationWithControlIQ: TimeInterval = 2 * 3600
     /// The later part's slowest and fastest rate, units per hour.
     public static let laterRateRange: ClosedRange<Double> = 0.1...15
@@ -65,9 +63,9 @@ public enum ExtendedBolus {
     /// With nothing now, the least the later part may be, units: TandemKit's floor for a bolus with no
     /// standard part, from pumpX2.
     public static let smallestAllLater = 0.4
-    /// The now-share step the screen offers, percent. faBolus's choice: Tandem's step isn't on record.
+    /// The now-share step the screen offers, percent. faBolus's choice.
     public static let nowPercentStep = 10
-    /// The duration step the screen offers. faBolus's choice: Tandem's step isn't on record.
+    /// The duration step the screen offers. faBolus's choice.
     public static let durationStep: TimeInterval = 15 * 60
 
     private static let slack = 1e-9
@@ -78,18 +76,16 @@ public enum ExtendedBolus {
         controlIQEnabled == false ? longestDuration : longestDurationWithControlIQ
     }
 
-    /// Whether an extended bolus is offered for `foodUnits` of food insulin, as Tandem's Mobi app shows its
-    /// switch: half the food is at least the smallest part, and that half over 2 hours is inside the later
-    /// rate range.
+    /// Whether an extended bolus is offered for `foodUnits` of food insulin: half the food is at least the
+    /// smallest part, and that half over 2 hours is inside the later rate range.
     public static func isOffered(foodUnits: Double) -> Bool {
         guard foodUnits.isFinite, foodUnits > 0 else { return false }
         let half = foodUnits / 2
         return half >= smallestPart - slack && laterRateRange.contains(half / 2)
     }
 
-    /// The durations allowed for a later part of `laterUnits`, as Tandem's Mobi app bounds them: no faster
-    /// than 15 U/h and no slower than 0.1 U/h, inside 15 minutes and the Control-IQ longest. `nil` when no
-    /// duration fits.
+    /// The durations allowed for a later part of `laterUnits`: no faster than 15 U/h and no slower than 0.1
+    /// U/h, inside 15 minutes and the Control-IQ longest. `nil` when no duration fits.
     public static func durationRange(laterUnits: Double, controlIQEnabled: Bool?) -> ClosedRange<TimeInterval>? {
         guard laterUnits.isFinite, laterUnits > 0 else { return nil }
         let fastest = laterUnits / laterRateRange.upperBound * 3600

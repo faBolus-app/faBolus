@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import faBolusCore
 
-/// The Temp Rate screen's rules: the ranges Tandem's Mobi app offers, the stretches of the profile a temp rate
-/// covers, and the percent kept between the pump's lowest basal and the basal limit over all of them.
+/// The Temp Rate screen's rules: the ranges offered, the stretches of the profile a temp rate covers, and the
+/// percent kept between the pump's lowest basal and the basal limit over all of them.
 @Suite struct TempBasalTests {
     private func segment(_ minute: Int, _ basal: Double?) -> InsulinDeliveryProfile.Segment {
         .init(startMinute: minute, basalUnitsPerHour: basal, carbRatio: nil, targetMgdl: nil, insulinSensitivity: nil)
@@ -43,7 +43,7 @@ import Testing
         #expect(TempBasal.adjust(percent: 0, over: stretches, basalLimitUnitsPerHour: 3).adjustment == .zero)
     }
 
-    /// Every covered stretch counts, not only the first, as Tandem's app checks it.
+    /// Every covered stretch counts, not only the first.
     @Test func everyStretchIsKeptAboveThePumpsLowest() {
         let profile = [segment(0, 2.0), segment(60, 0.2)]
         let stretches = TempBasal.affectedSegments(profile, startMinute: 0, minutes: 120, percent: 10)

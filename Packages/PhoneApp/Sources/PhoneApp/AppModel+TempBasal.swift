@@ -60,8 +60,8 @@ public enum TempRateState: Sendable, Hashable {
 // MARK: - Temp rate and the Actions tab
 
 extension AppModel {
-    /// The Actions tab shows: a paired pump whose display is the phone, as Tandem's Mobi app has one. Never a
-    /// t:slim, whose actions are on its own screen.
+    /// The Actions tab shows: a paired pump whose display is the phone. Never a t:slim, whose actions are on its own
+    /// screen.
     public var offersActionsTab: Bool { showsPumpStateCard }
 
     /// A temp rate is set and stopped from the phone: a pump managed that way. Never a t:slim.
@@ -127,8 +127,8 @@ extension AppModel {
 
     private var pumpMalfunctioning: Bool { (pump.alerts?.value ?? []).contains(where: \.isMalfunction) }
 
-    /// The Temp Rate entry may be opened, as Tandem's Mobi app enables its card: connected, no malfunction, the
-    /// active profile read, and insulin running or a temp rate already on (to stop it).
+    /// The Temp Rate entry may be opened: connected, no malfunction, the active profile read, and insulin running or
+    /// a temp rate already on (to stop it).
     public var canOpenTempBasal: Bool {
         offersTempBasal && pump.link == .connected && pump.profile != nil && !pumpMalfunctioning
             && (!insulinStopped || tempRateRuns)

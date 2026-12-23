@@ -2,9 +2,8 @@ import Foundation
 import Testing
 @testable import faBolusCore
 
-/// The personal profiles screens' rules: Tandem's Mobi app's names, ranges and Control-IQ rules, its order of
-/// checks before a segment save, and the change masks each write carries. Values convert by rounding, never by
-/// truncating as Tandem's app does.
+/// The personal profiles screens' rules: the names, the ranges and the Control-IQ rules, the order of checks before
+/// a segment save, and the change masks each write carries. Values convert by rounding, never by truncating.
 @Suite struct PersonalProfilesTests {
     private func segment(
         _ minute: Int, basal: Double? = 0.8, carbRatio: Double? = 10, target: Int? = 110, isf: Int? = 40
@@ -30,12 +29,12 @@ import Testing
         #expect(PersonalProfiles.nameProblem("   ", original: nil, existing: []) == .empty)
         #expect(PersonalProfiles.nameProblem("Weekend ", original: "Weekend", existing: ["Weekend"]) == .unchanged)
         #expect(PersonalProfiles.nameProblem("Weekday", original: nil, existing: ["Weekday"]) == .taken)
-        // The check is exact, as Tandem's app makes it.
+        // The check is exact.
         #expect(PersonalProfiles.nameProblem("weekday", original: nil, existing: ["Weekday"]) == nil)
     }
 
     /// Typed values become the pump's units on their digits: 0.251 U/hr is 251 mU/hr and 16.3 g is 16 300, where
-    /// Tandem's app's float math sends 250 and 16 299.
+    /// float math that truncates gives 250 and 16 299.
     @Test func valuesConvertWithoutLosingAThousandth() {
         #expect(PersonalProfiles.basalMilliunits("0.251") == 251)
         #expect(PersonalProfiles.basalMilliunits("15") == 15_000)
@@ -65,7 +64,7 @@ import Testing
         #expect(p.segmentsByStart.map(\.index) == [1, 0])
     }
 
-    /// Tandem's order: basal (and carb ratio with carbs on) first, then the basal limit, then the start time.
+    /// The order: basal (and carb ratio with carbs on) first, then the basal limit, then the start time.
     @Test func aSegmentIsCheckedInOrder() {
         let p = profile(segments: [segment(0), segment(8 * 60)])
         func check(_ values: ProfileSegmentValues, index: Int? = nil, carbs: Bool = true, limit: Int? = 2_000)

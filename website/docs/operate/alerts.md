@@ -53,7 +53,7 @@ possible missed meal.
 ## Turning all alerts off
 
 **Settings → Alerts & sounds → Notifications → faBolus alerts** turns off every faBolus notification and alarm at once
-but the bolus result, for when another app (Dexcom's, Tandem's) already alerts you and you don't want
+but the bolus result, for when another app (Dexcom's, for example) already alerts you and you don't want
 each alert twice. With it off:
 
 - faBolus sounds no alarm and sends no notification for a pump alarm, a disconnect or an urgent low.

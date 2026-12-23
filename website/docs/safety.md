@@ -14,8 +14,8 @@ and what it leaves to the pump.
   every dose. When faBolus knows your pump's maximum it checks against it first, so the error is clear;
   either way, the pump refuses a dose over its limit. faBolus adds no limit of its own, apart from two
   you can turn on: a limit on bolus size from the remotes (the watch, a Mac, the Live Activity), and Tia mode,
-  which takes carbs only in odd numbers of grams. On a Mobi, faBolus also keeps the limits Tandem's Mobi app
-  keeps: a 25 U bolus at most, its extended-bolus limits, and for a temp rate no 100 % and, apart
+  which takes carbs only in odd numbers of grams. On a Mobi, faBolus also keeps these
+  limits: a 25 U bolus at most, its extended-bolus limits, and for a temp rate no 100 % and, apart
   from 0 %, no rate under 0.1 U/hr.
 - **The pump alarms on its own.** A t:slim's alarms and alerts appear on its own screen whether or not a phone
   is paired, and a Mobi beeps or vibrates. faBolus shows them too. When faBolus can't run, for example once a
@@ -24,7 +24,8 @@ and what it leaves to the pump.
 - **A Mobi relies on the phone more.** It has no screen, so faBolus is where you see its alerts and change its
   settings, and the phone repeats its alarms until you acknowledge them. Keep faBolus able to alert you: see
   [Alerts and notifications](operate/alerts.md#alerts-that-repeat-until-acknowledged). The Mobi support was built
-  against a simulated pump and hasn't been tested on a real Mobi yet.
+  mostly against a simulated pump and has been only partly tested on a real Mobi. Check the pump's state after each
+  change.
 - **Only signed commands deliver.** A bolus is a signed Bluetooth message the pump checks before it
   acts. faBolus never changes the pump's software.
 - **A Mobi's settings change only when you change them.** On a Mobi, faBolus changes the pump's settings (a temp
@@ -88,7 +89,7 @@ If the link drops after a bolus starts, faBolus may not know how much was delive
 
 ## One controller at a time
 
-The pump pairs with one app at a time. While faBolus is paired, Tandem's own app isn't, and switching back
+The pump pairs with one app at a time. While faBolus is paired, no other app is, and switching
 means pairing again: a new code on a t:slim, the charging pad on a Mobi. See [Pair your pump](setup/pairing.md).
 
 !!! note "Independent project"

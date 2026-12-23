@@ -36,8 +36,7 @@ import Testing
 
     static let scripted = PumpSoftwareVersions(arm: "1.0.0-arm", ble: "1.0.0-ble", msp: "1.0.0-msp")
 
-    /// ARM, BLE and MSP are each asked for once a connection, as Tandem's Mobi app asks on connecting, and not
-    /// again while it lasts.
+    /// ARM, BLE and MSP are each asked for once a connection, and not again while it lasts.
     @Test func eachProcessorsSoftwareIsReadOnceAConnection() async {
         let rig = Rig(model: .mobi)
         await rig.startHeld()

@@ -227,13 +227,13 @@ enum HistoryProjection {
         e is TimeChangedHistoryLog || e is DateChangeHistoryLog
     }
 
-    /// The completion statuses t:connect counts as a bolus cut short: stopped on the pump (0), by an
-    /// alarm (1) or a malfunction (2), from the phone (4), or for a predicted low (6). Delivered (3), a
-    /// request the pump refused (5) and a value it doesn't know count as delivered.
+    /// The completion statuses counted as a bolus cut short, by their assumed meanings (guess #19):
+    /// stopped on the pump (0), by an alarm (1) or a malfunction (2), from the phone (4), or for a predicted
+    /// low (6). Delivered (3), a request the pump refused (5) and a value it doesn't know count as delivered.
     static let abortedCompletionStatuses: Set<Int> = [0, 1, 2, 4, 6]
 
-    /// A stopped bolus's entry, named by why it stopped, from the completion status's names in Tandem's
-    /// apps (guess #19). A t:slim at API 4.0 records 0 for a cancel from the phone and from its own screen
+    /// A stopped bolus's entry, named by why it stopped, from what the completion status is taken to mean
+    /// (guess #19). A t:slim at API 4.0 records 0 for a cancel from the phone and from its own screen
     /// alike, so 0 doesn't say which.
     static func stoppedTitle(_ status: BolusCompletedHistoryLog.CompletionStatus?) -> String {
         switch status {
@@ -260,9 +260,9 @@ enum HistoryProjection {
             let copy = PumpAlertCopyOverlay.resolve(kind: .alert, id: id, decodedTitle: "Alert", decodedDetail: nil)
             return copy.detail.isEmpty ? ("Alert", "id \(id)") : copy
         }
-        // A bolus that went in short is "stopped", with what it asked for, as t:connect shows it: a
-        // standard bolus when its status says it was cut short, an extended one whenever it went in short.
-        // Short by the outcome's own rule, so the logbook and the bolus's outcome agree.
+        // A bolus that went in short is "stopped", with what it asked for: a standard bolus when its status
+        // says it was cut short, an extended one whenever it went in short. Short by the outcome's own rule,
+        // so the logbook and the bolus's outcome agree.
         func short(_ delivered: Float, of requested: Float) -> Bool {
             if case .stopped = BolusOutcome.settled(
                 deliveredUnits: Double(delivered), requestedUnits: Double(requested))

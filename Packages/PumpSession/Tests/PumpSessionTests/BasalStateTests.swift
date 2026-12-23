@@ -6,8 +6,8 @@ import faBolusCore
 
 @testable import PumpSession
 
-/// The basal state from the pump's home-screen basal icon, its basal rate and a temp rate's percent, as
-/// t:connect's dashboard shows it. The icon's byte is pumpX2's; which icon a t:slim shows when is unconfirmed.
+/// The basal state from the pump's home-screen basal icon, its basal rate and a temp rate's percent. The icon's
+/// byte is pumpX2's; which icon a t:slim shows when is unconfirmed.
 @Suite struct BasalStateReadingTests {
     private var state = PumpState()
     private var alerts = PumpAlertLists()
@@ -97,7 +97,7 @@ import faBolusCore
         #expect(!basal.needsTempPercent)
     }
 
-    /// t:connect reads no percent for a zero temp rate, and nothing is delivered whatever rate was last read.
+    /// No percent is read for a zero temp rate, and nothing is delivered whatever rate was last read.
     @Test mutating func aZeroTempRateIconIsATempRateOfZeroPercent() {
         apply(rate(800))
         apply(mirror(basal: 3))
@@ -171,7 +171,7 @@ import faBolusCore
         #expect(await rig.session.state.basalDeliveryState?.value == .active(unitsPerHour: 0.8))
     }
 
-    /// The icon showing a temp rate brings one TempRate read, as t:connect sends it, and its percent shows.
+    /// The icon showing a temp rate brings one TempRate read, and its percent shows.
     @Test func aTempRateIconBringsOneTempRateRead() async {
         let rig = await heldRig()
         let reads = rig.pump.arrivals(of: TempRateRequest.self).count

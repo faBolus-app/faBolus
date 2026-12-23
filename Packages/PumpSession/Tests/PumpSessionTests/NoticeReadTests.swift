@@ -7,9 +7,8 @@ import faBolusCore
 
 @testable import PumpSession
 
-/// A qualifying-event notice brings the reads its bits name, as t:connect sends them, and a notice that may add
-/// to the pump's log a history sync, as Mobi syncs.
-/// The bit values are confirmed; whether a t:slim raises each bit on every change is not.
+/// A qualifying-event notice brings the reads its bits name, and a notice that may add to the pump's log a history
+/// sync. The bit values are confirmed; whether a t:slim raises each bit on every change is not.
 @MainActor
 @Suite struct NoticeReadTests {
     func heldRig(configuration: PumpSession.Configuration = PumpSession.Configuration()) async -> Rig {
@@ -112,8 +111,8 @@ import faBolusCore
         #expect(count(rig, ControlIQIOBRequest.self) == iob)
     }
 
-    /// The IOB notice, about once a minute, brings its read but no history sync, as in Mobi; nor does an
-    /// alert's or the battery's.
+    /// The IOB notice, about once a minute, brings its read but no history sync; nor does an alert's or the
+    /// battery's.
     @Test func anIOBAlertOrBatteryNoticeBringsNoHistorySync() async {
         let rig = await heldRig()
         let syncs = count(rig, HistoryLogStatusRequest.self)
@@ -150,8 +149,7 @@ import faBolusCore
         #expect(count(rig, HistoryLogStatusRequest.self) == syncs + 2)
     }
 
-    /// The routine sync stays the backstop: with no notice, one each minute, as Mobi's refresh reads the
-    /// log's status.
+    /// The routine sync stays the backstop: with no notice, one each minute.
     @Test func withoutANoticeTheRoutineSyncRunsEachMinute() async {
         let rig = await heldRig()
         let syncs = count(rig, HistoryLogStatusRequest.self)

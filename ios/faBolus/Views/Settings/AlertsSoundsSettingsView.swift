@@ -3,8 +3,8 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// Alerts & sounds, laid out as Tandem's Mobi app lays it out: the pump's own alerts, reminders and sounds first,
-/// then faBolus's notifications on this phone, then the bedtime check.
+/// Alerts & sounds: the pump's own alerts, reminders and sounds first, then faBolus's notifications on this phone,
+/// then the bedtime check.
 struct AlertsSoundsSettingsView: View {
     @Bindable var model: AppModel
     /// The stored policy, read each time the screen shows so the rows follow what a screen under it changed.

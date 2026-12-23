@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import faBolusCore
 
-/// The §13 band (70..180) and the four threshold marks (54/70/180/250) must stay within the
+/// The target band (70..180) and the four threshold marks (54/70/180/250) must stay within the
 /// plotted domain for EVERY floor×ceiling preset combo (8 combos: floorOptions × ceilingOptions), and
 /// the guard must NOT be vacuous — it must correctly reject a deliberately-too-narrow domain.
 struct GlucosePlotBandIntegrityTests {
@@ -12,7 +12,7 @@ struct GlucosePlotBandIntegrityTests {
             for c in GlucosePlotScale.ceilingOptions {
                 #expect(
                     GlucosePlotScale.allBandMarksWithinDomain(floor: f, ceiling: c),
-                    "floor \(f) / ceiling \(c) should keep all §13 marks within-domain"
+                    "floor \(f) / ceiling \(c) should keep all marks within-domain"
                 )
             }
         }

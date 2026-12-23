@@ -4,8 +4,8 @@ import TandemMessages
 import faBolusCore
 
 extension PumpSession {
-    /// The Dexcom sensor is managed from the phone on this pump: a pump with no screen of its own, as Tandem's
-    /// Mobi app manages it. A t:slim gets none of these writes.
+    /// The Dexcom sensor is managed from the phone on this pump: a pump with no screen of its own. A t:slim
+    /// gets none of these writes.
     var managesCGMSession: Bool {
         connectionCapabilities?.managementActions.contains(.cgmSession) == true && state.link.isConnected
     }
@@ -29,10 +29,10 @@ extension PumpSession {
         }
     }
 
-    /// Whether a session counts as running for the writes Tandem's Mobi app offers only without one: its Dexcom
-    /// screen offers Stop for an active session and for one whose start is pending, and Start only for one
-    /// stopped or stopping. It has no case of its own for a G7's grace period, which runs within the session, so
-    /// the old sensor is stopped before a new one is started or paired. An unknown state is nil: nothing goes.
+    /// Whether a session counts as running for the writes sent only without one: an active session does, and one
+    /// whose start is pending; one stopped or stopping doesn't. A G7's grace period has no case of its own and
+    /// runs within the session, so the old sensor is stopped before a new one is started or paired. An unknown
+    /// state is nil: nothing goes.
     static func sessionRuns(_ state: CGMSessionState) -> Bool? {
         switch state {
         case .active, .startPending: true
@@ -41,7 +41,7 @@ extension PumpSession {
         }
     }
 
-    /// Runs a write that Tandem's Mobi app sends only with no sensor session running, after reading, now, that
+    /// Runs a write that goes only with no sensor session running, after reading, now, that
     /// none runs: what a Mobi does with one sent during a session is unknown. Nothing is sent when the read
     /// doesn't come back saying so.
     private func withNoSessionRunning(_ write: () async -> PumpWriteOutcome) async -> PumpWriteOutcome {
@@ -49,8 +49,8 @@ extension PumpSession {
         return await write()
     }
 
-    /// Sets the G6 transmitter ID (SetG6TransmitterId), as Tandem's Mobi app does once the ID is entered twice.
-    /// An ID that isn't one (`DexcomSensorEntry.isTransmitterID`) is never sent.
+    /// Sets the G6 transmitter ID (SetG6TransmitterId). An ID that isn't one
+    /// (`DexcomSensorEntry.isTransmitterID`) is never sent.
     public func setG6TransmitterID(_ id: String) async -> PumpWriteOutcome {
         let id = id.uppercased()
         guard cgmWriteMayGo, DexcomSensorEntry.isTransmitterID(id) else { return .notSent }
@@ -66,8 +66,7 @@ extension PumpSession {
         return outcome
     }
 
-    /// Starts a G6 sensor session with its 4-digit code, or 0 for none (StartDexcomG6SensorSession), as Tandem's
-    /// Mobi app's Start does.
+    /// Starts a G6 sensor session with its 4-digit code, or 0 for none (StartDexcomG6SensorSession).
     public func startG6Session(sensorCode: Int) async -> PumpWriteOutcome {
         guard cgmWriteMayGo, (0...9999).contains(sensorCode),
             let request = built(StartDexcomG6SensorSessionRequest(sensorCode: sensorCode), "StartDexcomG6SensorSession")
@@ -77,9 +76,9 @@ extension PumpSession {
         }
     }
 
-    /// Pairs a G7 with its 4-digit code (SetDexcomG7PairingCode, Tandem's JoinG7). Taken only when the reply's
-    /// status is 0 and its pairing status says it succeeded: Tandem's Mobi app shows "Sensor Session Not
-    /// Started" for every other pairing status.
+    /// Pairs a G7 with its 4-digit code (SetDexcomG7PairingCode). Taken only when the reply's status is 0 and
+    /// its pairing status says it succeeded: every other pairing status is taken as a session that didn't
+    /// start.
     public func joinG7(pairingCode: String) async -> PumpWriteOutcome {
         guard cgmWriteMayGo, DexcomSensorEntry.isG7PairingCode(pairingCode), let code = Int(pairingCode),
             let request = built(SetDexcomG7PairingCodeRequest(pairingCode: code), "SetDexcomG7PairingCode")
@@ -98,16 +97,15 @@ extension PumpSession {
         }
     }
 
-    /// Sets the sensor type (SetSensorType: 1 G6, 3 G7), as Tandem's Mobi app's Select Sensor screen does on a
-    /// tap. It counts as taken only when the reply's status and its acknowledgement (byte 1) are both 0, and the
-    /// CGM status read after it names the type asked for; Tandem's app reads byte 1 for its messages, and its code
-    /// comes back as the refusal. That read is returned with the result, so the words come from what the pump
+    /// Sets the sensor type (SetSensorType: 1 G6, 3 G7). It counts as taken only when the reply's status and its
+    /// acknowledgement (byte 1) are both 0, and the CGM status read after it names the type asked for; byte 1's
+    /// code comes back as the refusal. That read is returned with the result, so the words come from what the pump
     /// reports rather than what was asked.
     public func setCGMSensorType(_ choice: CGMSensorChoice) async -> CGMSensorTypeChange {
         // The pump's CGM feeds Control-IQ, so, as for the other Dexcom writes, nothing goes while a bolus is under
         // way or being prepared (`cgmWriteMayGo`), nor beside another Dexcom write, whose read after it this one
         // would race. Nor unless a read made now says no session runs, a pending start counting as running and an
-        // unknown state as not known: Tandem's app opens Select Sensor only with none running.
+        // unknown state as not known: what a Mobi does with this write during a session is unknown.
         guard cgmWriteMayGo else { return CGMSensorTypeChange(outcome: .notSent) }
         guard let request = built(Self.sensorTypeRequest(choice), "SetSensorType") else {
             return CGMSensorTypeChange(outcome: .notSent, notBuilt: true)
@@ -138,13 +136,12 @@ extension PumpSession {
         return CGMSensorTypeChange(outcome: outcome, refusal: refusal, after: after)
     }
 
-    /// The G7 pairing code the pump holds, from its CGM info read (GetG6TransmitterHardwareInfo, op 196, Tandem's
-    /// CGMInfoStringsB), as Tandem's Mobi app reads it to offer Rejoin G7. No Mobi reply is on record, and on a
-    /// t:slim with no sensor the read drew op-77 and a dropped link, so it goes only on a pump whose sensor is
-    /// managed from the phone and only when asked for, as an untested read. Anything but a whole reply carrying a
-    /// code Tandem's app would take counts as no code held.
-    /// Never beside a bolus or a dose being prepared, held back when its turn comes too: the read once drew a
-    /// dropped link, which mid-bolus would leave the bolus's outcome unknown.
+    /// The G7 pairing code the pump holds, from its CGM info read (GetG6TransmitterHardwareInfo, op 196), read to
+    /// offer pairing that G7 again. No Mobi reply is on record, and on a t:slim with no sensor the read drew
+    /// op-77 and a dropped link, so it goes only on a pump whose sensor is managed from the phone and only when
+    /// asked for, as an untested read. Anything but a whole reply carrying a valid G7 pairing code counts as no
+    /// code held. Never beside a bolus or a dose being prepared, held back when its turn comes too: the read once
+    /// drew a dropped link, which mid-bolus would leave the bolus's outcome unknown.
     public func readStoredG7PairingCode() async -> String? {
         guard cgmWriteMayGo else { return nil }
         guard
@@ -157,16 +154,16 @@ extension PumpSession {
         return DexcomSensorEntry.isG7PairingCode(code) ? code : nil
     }
 
-    /// Pairs the G7 again with the code the pump holds, as Tandem's Mobi app's Rejoin G7 sends it, never a typed
-    /// one. The code is read again just before, and nothing goes unless it is still the one the user was shown;
-    /// the pairing itself goes only with no session running (`joinG7`).
+    /// Pairs the G7 again with the code the pump holds, never a typed one. The code is read again just before,
+    /// and nothing goes unless it is still the one the user was shown; the pairing itself goes only with no
+    /// session running (`joinG7`).
     public func rejoinG7(shownCode: String) async -> PumpWriteOutcome {
         guard cgmWriteMayGo, let code = await readStoredG7PairingCode(), code == shownCode else { return .notSent }
         return await joinG7(pairingCode: code)
     }
 
-    /// The sensor types the pump's Dexcom feature set offers, as Tandem's Mobi app picks its Select Sensor cards
-    /// from it. Nil when the reply doesn't come back whole, with status 0, about that set: no card is offered then.
+    /// The sensor types the pump's Dexcom feature set offers. Nil when the reply doesn't come back whole, with
+    /// status 0, about that set: no card is offered then.
     public func readDexcomSensorChoices() async -> [CGMSensorChoice]? {
         guard managesCGMSession else { return nil }
         let read = PumpFeaturesV2Request(input: DexcomFeatureSet.index)
@@ -182,7 +179,7 @@ extension PumpSession {
         SetSensorTypeRequest(cgmSensorType: choice.rawValue)
     }
 
-    /// What Tandem's Mobi app reads after a sensor type: the CGM status, which names the sensor type and the
+    /// The read after a sensor type write: the CGM status, which names the sensor type and the
     /// session's state (running as `sessionRuns` counts it), in the form this pump reads, published as any other
     /// read's is. Nil when the reply doesn't come back whole, or comes in a form that doesn't name the type.
     private func readCGMSensorNow() async -> CGMSensorReadBack? {
@@ -202,16 +199,15 @@ extension PumpSession {
         }
     }
 
-    /// Sends a fingerstick to the pump's Dexcom as a calibration (RemoteBgEntry with its calibrate flag on), as
-    /// Tandem's Mobi app's Calibrate CGM sends it, under the `.settings` grant TandemKit asks of a calibration. Taken
-    /// on the reply's status, the only field it has; a short or empty reply never counts as taken. The CGM
-    /// status is read after it whatever the answer, and its times returned with the result, so the words come from
-    /// what the pump reports.
+    /// Sends a fingerstick to the pump's Dexcom as a calibration (RemoteBgEntry with its calibrate flag on), under
+    /// the `.settings` grant TandemKit asks of a calibration. Taken on the reply's status, the only field it has; a
+    /// short or empty reply never counts as taken. The CGM status is read after it whatever the answer, and its times
+    /// returned with the result, so the words come from what the pump reports.
     public func calibrateCGM(mgdl: Int) async -> CGMCalibrationWrite {
         // A calibration shifts every later reading Control-IQ and the bolus calculator dose from, so, as for the
         // writes that change how the pump doses, nothing goes while a bolus is under way or being prepared
         // (`cgmWriteMayGo`, checked again when its turn comes), nor beside another Dexcom write, whose read after
-        // it this one would race. Nor in a session Tandem's app offers no calibration in: none running (a pending
+        // it this one would race. Nor in any of these states: no session running (a pending
         // start counts as running, as `sessionRuns` has it), a state not known, or a sensor still warming up.
         guard cgmWriteMayGo, CGMCalibration.isValid(mgdl: mgdl),
             CGMCalibration.isOffered(

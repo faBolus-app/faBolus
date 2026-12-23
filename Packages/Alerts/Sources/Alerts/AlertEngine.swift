@@ -533,7 +533,7 @@ public struct AlertEngine: Sendable {
         RemoteBolusLedger.reconciliationDedupeKey(peerId: key.peerId, requestId: key.requestId)
     }
 
-    /// The gentle copy for an unknown outcome (R11): never "failed", and what to do.
+    /// The gentle copy for an unknown outcome: never "failed", and what to do.
     public static let unknownOutcomeTitle = "Bolus outcome unknown"
     /// In the paired pump's words (`wording`).
     public static func unknownOutcomeBody(_ wording: PumpWording = .ownScreen) -> String { wording.unknownOutcome }
@@ -698,8 +698,8 @@ public struct AlertEngine: Sendable {
             let body =
                 state.clearFailed.contains(id)
                 ? Self.clearFailedBody(wording) : alert.detail.isEmpty ? "Active pump alert" : alert.detail
-            // A malfunction with Tandem's text (a pump with no screen) is too long for the watch's card, which
-            // gets what to do and the number instead.
+            // A malfunction with its full text (a pump with no screen) is too long for the watch's card, which gets
+            // what to do and the number instead.
             let watchBody =
                 alert.isMalfunction && alert.detail == PumpMalfunctionCopy.detail(bit: alert.id)
                 ? PumpMalfunctionCopy.watchDetail : nil
@@ -814,7 +814,7 @@ public struct AlertEngine: Sendable {
     }
 
     /// The notifications showing at `now`: those held and already fired, most severe first. What the watch
-    /// mirrors (R12): a category that is off on the phone is absent here too.
+    /// mirrors: a category that is off on the phone is absent here too.
     public func active(now: Date) -> [ActiveAlert] {
         let repeating = Set(state.posted.values.compactMap(\.repeatsFor))
         return state.posted.values.filter { $0.hasFired(by: now) && $0.repeatsFor == nil }

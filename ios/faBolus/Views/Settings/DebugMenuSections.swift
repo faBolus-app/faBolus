@@ -4,8 +4,8 @@ import PumpSession
 import SwiftUI
 import faBolusCore
 
-/// The pump's identity, software and link, as Tandem's developer menu lists them. The stored and routine values
-/// show at once; the rest come from reads made on demand.
+/// The pump's identity, software and link. The stored and routine values show at once; the rest come from reads made
+/// on demand.
 struct DebugPumpInfoSection: View {
     @Bindable var model: AppModel
     @State private var info: DebugPumpInfo?
@@ -228,8 +228,8 @@ struct DebugHistorySection: View {
     }
 }
 
-/// The overrides Tandem's developer menu has that mean something here: a delay on one request, fake answers from
-/// the scripted pump, the Mobi API window, and the developer writes. All off by default.
+/// The developer overrides: a delay on one request, fake answers from the scripted pump, the Mobi API window, and the
+/// developer writes. All off by default.
 struct DebugOverridesSection: View {
     @Bindable var model: AppModel
     @State private var overrides: DebugOverrides
@@ -325,8 +325,8 @@ struct DebugOverridesSection: View {
     }
 }
 
-/// Tandem's developer-menu writes: a factory reset, shelf mode and the test-firmware requests, each disabled with
-/// its reason unless a Mobi is connected with them turned on. Filling the history log is shown, never sent.
+/// The developer writes: a factory reset, shelf mode and the test-firmware requests, each disabled with its reason
+/// unless a Mobi is connected with them turned on. Filling the history log is shown, never sent.
 struct DebugPumpWritesSection: View {
     @Bindable var model: AppModel
     @State private var askingReset = false

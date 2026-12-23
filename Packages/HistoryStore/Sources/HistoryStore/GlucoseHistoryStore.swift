@@ -33,7 +33,7 @@ public final class GlucoseHistoryStore {
         if onDisk { Self.pinFileProtection(storeURL: config.url) }
     }
 
-    /// F1 (§13) — pin the on-disk SwiftData store (and its `-wal` / `-shm` siblings) to
+    /// Pins the on-disk SwiftData store (and its `-wal` / `-shm` siblings) to
     /// `completeUntilFirstUserAuthentication`: encrypted at rest, still readable at a locked background
     /// relaunch when the pump/CGM sync writes new history. Deliberately NOT `.complete` (which would lock
     /// history writes/reads whenever the device locks). New files created later inherit iOS's default

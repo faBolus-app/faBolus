@@ -6,10 +6,10 @@ import Testing
 @testable import PumpSession
 @testable import faBolusCore
 
-/// The quick bolus settings saved from the phone, on a pump with no screen, as Tandem's Mobi app's Quick Bolus screen
-/// saves them: in Tandem's bytes with the mask naming what changed, grams never sent without a carb ratio in the
-/// active profile's segment running now, none while a bolus is followed or another save or a profile write is out,
-/// and PumpGlobals read back after each write, a failed read counting against the save. A t:slim is sent none.
+/// The quick bolus settings saved from the phone, on a pump with no screen, with the mask naming what changed,
+/// grams never sent without a carb ratio in the active profile's segment running now, none while a bolus is
+/// followed or another save or a profile write is out, and PumpGlobals read back after each write, a failed read
+/// counting against the save. A t:slim is sent none.
 @MainActor
 @Suite struct MobiQuickBolusTests {
     /// The scripted pump's clock starts at 01:14 of its day.
@@ -118,7 +118,7 @@ import Testing
         #expect(rig.pump.arrivals(of: SetQuickBolusSettingsRequest.self).isEmpty)
     }
 
-    /// A status-0 reply whose read back fails is unconfirmed, never saved, as Tandem's app counts it as not saved.
+    /// A status-0 reply whose read back fails is unconfirmed, never saved.
     @Test func aFailedReadBackIsNotSaved() async {
         let rig = await heldRig { $0.answers[MessageKey(PumpGlobalsRequest.self)] = .error(code: 0, drops: false) }
         let result = await save(rig, change(true, .units))
@@ -133,15 +133,15 @@ import Testing
         #expect(rig.pump.quickBolusTaken.isEmpty)
     }
 
-    /// A step outside Tandem's choices is never sent.
+    /// A step outside the offered choices is never sent.
     @Test func aStepNotOfferedSendsNothing() async {
         let rig = await heldRig()
         #expect(await save(rig, change(true, .units, units: 750)) == .notSent(.stepNotOffered))
         #expect(rig.pump.arrivals(of: SetQuickBolusSettingsRequest.self).isEmpty)
     }
 
-    /// A step the pump holds outside Tandem's choices reads as the pump has it, and a save that leaves it alone sends
-    /// nothing: TandemKit won't send it back, and faBolus never sends another in its place.
+    /// A step the pump holds outside the offered choices reads as the pump has it, and a save that leaves it alone
+    /// sends nothing: TandemKit won't send it back, and faBolus never sends another in its place.
     @Test func aStepThePumpHoldsIsReadAsItIsAndNeverSentBack() async {
         let rig = await heldRig { $0.quickBolusUnitsStep = 750 }
         let session = rig.session

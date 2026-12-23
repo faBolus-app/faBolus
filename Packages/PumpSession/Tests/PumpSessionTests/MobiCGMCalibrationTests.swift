@@ -6,9 +6,9 @@ import Testing
 @testable import PumpSession
 @testable import faBolusCore
 
-/// A Mobi's CGM calibrated from the phone, as Tandem's Mobi app's Calibrate CGM sends it: the BG entry a bolus sends,
-/// with its calibrate flag on and no bolus named, only in a session that app offers it in, taken on a status-0
-/// reply, and the CGM status read again after. A t:slim is sent none.
+/// A Mobi's CGM calibrated from the phone: the BG entry a bolus sends, with its calibrate flag on and no bolus
+/// named, only in a session it is offered in, taken on a status-0 reply, and the CGM status read again after. A
+/// t:slim is sent none.
 @MainActor
 @Suite struct MobiCGMCalibrationTests {
     /// A session running for three days, its reads in.
@@ -49,7 +49,7 @@ import Testing
         #expect(rig.pump.arrivals(of: CgmStatusV2Request.self).count > before)
     }
 
-    /// A pending start counts as running, as Tandem's Mobi app counts it for Calibrate.
+    /// A pending start counts as running for Calibrate.
     @Test func aPendingStartCountsAsRunning() async {
         let rig = await heldRig { $0.cgmSessionState = 1 }
         #expect(await calibrate(rig, 140)?.outcome == .accepted)

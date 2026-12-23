@@ -2,10 +2,9 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// Setting and ending a temporary basal, following Tandem's Mobi app's temp rate screen: a percent and a
-/// duration, the profile's basal over that time, then Start; while one runs, its percent and time left, and an
-/// end after a question. What shows is what the pump reports in recent reads, read again after each write; one
-/// not known from a recent read is shown marked, with Start closed.
+/// Setting and ending a temporary basal: a percent and a duration, the profile's basal over that time, then Start;
+/// while one runs, its percent and time left, and an end after a question. What shows is what the pump reports in
+/// recent reads, read again after each write; one not known from a recent read is shown marked, with Start closed.
 struct TempBasalView: View {
     @Bindable var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -199,7 +198,7 @@ struct TempBasalView: View {
     }
 }
 
-/// Hours and minutes, 15 minutes to 72 hours, as Tandem's Mobi app's duration wheels offer.
+/// Hours and minutes, 15 minutes to 72 hours.
 private struct DurationPicker: View {
     @Binding var minutes: Int
 
