@@ -123,6 +123,28 @@ extension PumpSession {
         return await readControlIQStatus()
     }
 
+    /// Reads now, for a Shortcut's run on a connection that hasn't read them yet, what decides whether Exercise and
+    /// Sleep may be switched. The timed reads wait for the connection to hold, 20 s on a Mobi, which is most of the
+    /// time iOS gives the run; these go one after another, as the user's own action. The malfunctions go first, then
+    /// every list, since a new malfunction stands only once each list is read after it (`pendingMalfunctions`), and
+    /// Control-IQ last: once it shows as read, a malfunction shows too. One that doesn't come back ends it, and the
+    /// timed reads bring the rest.
+    ///
+    /// - Returns: false when it asked for nothing, since the link shows as connected a moment before the pump on it is
+    ///   known: ask again then.
+    @discardableResult
+    public func readForControlIQActivity() async -> Bool {
+        guard state.link.isConnected, connectionCapabilities?.managementActions.contains(.controlIQActivity) == true
+        else { return false }
+        let lists = PumpAlertKind.allCases.map(Self.statusRead(for:))
+        for read in [MalfunctionStatusRequest()] + lists + [CGMStatusRequest(), ControlIQInfoV2Request()] {
+            guard state.link.isConnected, case .reply = await controlIQReadBack(onThisPump(read, now: uptime())) else {
+                return true
+            }
+        }
+        return true
+    }
+
     private func readControlIQStatus() async -> ControlIQStatus? {
         guard case .reply(let reply) = await controlIQReadBack(ControlIQInfoV2Request()),
             let info = reply.message as? ControlIQInfoV2Response,

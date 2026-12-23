@@ -37,6 +37,25 @@ import Testing
         return await rig.run(upTo: 30) { await session.setSleepSchedule(slot: slot, to: edit) }
     }
 
+    /// A Shortcut's reads go before the connection has held, Control-IQ last, after every list a new malfunction is
+    /// judged with. With no pump known yet they aren't asked for, and the answer says so.
+    @Test func aShortcutsReadsGoBeforeTheHoldWithControlIQLast() async {
+        let first = await heldRig()
+        #expect(await first.session.state.controlIQ != nil)
+        // The same pump's reads are known to work by the record its first connection left.
+        let rig = Rig(model: .mobi, record: first.store.load(), configure: { $0.controlIQEnabled = true })
+        let session = rig.session
+        #expect(await session.readForControlIQActivity() == false)
+        await rig.start()
+        await rig.untilConnected()
+        let before = rig.pump.arrivals.count
+        #expect(await rig.run(upTo: 5) { await session.readForControlIQActivity() } == true)
+        let asked = rig.pump.arrivals[before...].map(\.opCode)
+        #expect(asked.last == ControlIQInfoV2Request.props.opCode)
+        #expect(asked.contains(MalfunctionStatusRequest.props.opCode))
+        #expect(await session.state.controlIQ != nil)
+    }
+
     /// The byte is Tandem's (1 sleep on, 2 off, 3 exercise on, 4 off), and the read after it comes back.
     @Test func sleepStartsAndTheReadAfterSaysSo() async {
         let rig = await heldRig()

@@ -40,7 +40,8 @@ extension AppModel {
         if ended || !settings.controlIQFollowsFocus { setControlIQShortcutStarted(nil) }
     }
 
-    /// How long a run may wait for the pump: a run that launched faBolus, or one while the link is coming back.
+    /// How long a run may wait for the pump: a run that launched faBolus, or one while the link is coming back. iOS
+    /// ends a run after about 30 s, so this leaves time to send and read back.
     public static let controlIQShortcutWait: TimeInterval = 20
 
     /// How long after a run begins its write may still go: past this it is not sent, whatever held it (the wait,
@@ -48,9 +49,9 @@ extension AppModel {
     /// The write itself then waits at most `PumpSession`'s management-write limit for its turn.
     public static let controlIQShortcutSendBy: TimeInterval = 60
 
-    /// A Shortcuts action should wait a little before judging: faBolus has just started and the pump's first reads
-    /// may still be coming, or the link is on its way back, or another run, a tap's or a Focus's write is out and
-    /// its answer and the read after it will say whether anything is left to do. A pump out of reach is not
+    /// A Shortcuts action should wait a little before judging: faBolus has just started, or the link is on its way
+    /// back, or is up and the reads the run asks for are still coming, or another run, a tap's or a Focus's write is
+    /// out and its answer and the read after it will say whether anything is left to do. A pump out of reach is not
     /// waited for: the action gives up at once and says so. A run waits no longer than `controlIQShortcutWait`.
     public var controlIQShortcutWaits: Bool {
         // Off in faBolus: the run says so at once, whatever the pump.
@@ -60,7 +61,7 @@ extension AppModel {
         let ready = offersControlIQActivities && pump.link == .connected && controlIQActivitiesClosed != .notRead
         if ready { return false }
         if isAwaitingFirstPumpRead { return true }
-        return offersControlIQActivities && [.connecting, .authenticating].contains(pump.link)
+        return offersControlIQActivities && [.connecting, .authenticating, .connected].contains(pump.link)
     }
 
     /// Starts or stops Exercise or Sleep for a Shortcuts action: the Actions switch's checks, its policy and its
@@ -90,8 +91,16 @@ extension AppModel {
         var cancelled = false
         // The wait comes first: a run that launched faBolus can start before the pairing is even loaded, and the
         // wait for the pump's first reads is there for it (`controlIQShortcutWaits`).
+        var asked = false
         do {
             while controlIQShortcutWaits, now.timeIntervalSince(startedAt) < Self.controlIQShortcutWait {
+                // Once a connection: the timed reads come too late for a run (`readForControlIQActivity`).
+                if pump.link != .connected {
+                    asked = false
+                } else if !asked, offersControlIQActivities, controlIQActivitiesClosed == .notRead {
+                    asked = true
+                    Task { [session] in if await !session.readForControlIQActivity() { asked = false } }
+                }
                 try await sleep(.seconds(1))
             }
             try Task.checkCancellation()

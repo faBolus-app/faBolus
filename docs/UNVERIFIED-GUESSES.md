@@ -1214,9 +1214,12 @@ more.
   Whichever acts last is what the pump runs, and each is in the logbook; a failure's notice shares one identifier
   per activity with a Focus's, so the notice showing is the last failure. A Shortcut run while a Focus's write is out goes through the session's queue
   behind it; the order the pump applies them in isn't checked.
-- **Waiting for the pump:** a run that launched faBolus waits up to 20 seconds for the pump's first reads, and one
-  while the link is reconnecting waits as long; a pump out of reach is not waited for. Whether 20 seconds is long
-  enough for a background launch to connect to a Mobi isn't measured, nor how long iOS lets a background action run.
+- **Waiting for the pump:** a run that launched faBolus waits up to 20 seconds for the pump, and one while the link is
+  reconnecting waits as long; a pump out of reach is not waited for. Once connected the run asks for the reads it
+  needs (the notifications, the CGM session, Control-IQ) one after another, ahead of the timed ones, which wait for
+  the connection to hold (20 s on a Mobi). That a Mobi takes them this soon after connecting isn't checked. The first
+  Exercise or Sleep a pump is ever sent still waits for the hold. Whether 20 seconds is long enough for a background
+  launch to connect to a Mobi isn't measured; iOS gives an action about 30 seconds by Apple's documentation.
 - **Where:** `ControlIQShortcut.swift` in faBolusCore; `AppModel+ControlIQShortcut.swift` in PhoneApp;
   `ControlIQShortcutIntents.swift` and `ShortcutsGuideView` in the app target; the alerts' `controlIQFocus` notice
   and `PumpSession.logFocusActivity`, shared with section 74.
