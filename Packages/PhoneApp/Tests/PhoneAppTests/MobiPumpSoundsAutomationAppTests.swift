@@ -230,6 +230,57 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// Launched again with the saved filter still asking and no answer from iOS: the user is told the pump may still
+    /// be quieter.
+    @Test func noAnswerFromIOSIsSaid() async {
+        let (phone, first) = await connected(.mobi())
+        await focus(Self.ask, phone, first)
+        #expect(
+            await phone.until(first) { phone.mock.pump.sounds.alerts == 2 && !first.pumpSoundsFocusPlanner.isPending })
+        await first.shutdown()
+        let model = await phone.launch()
+        model.readFocusFilter = { false }
+        await model.rereadFocusFilter()
+        #expect(await phone.until(model) { await notices(phone).last == "Pump sounds: Focus unknown" })
+        #expect(model.pumpSoundsFocusPlanner.holdsChanges)
+        await model.shutdown()
+    }
+
+    /// Unpairing with a Focus's sounds on the pump says they were left there.
+    @Test func unpairingDuringAFocusSaysTheSoundsWereLeft() async {
+        let (phone, model) = await connected(.mobi())
+        await focus(Self.ask, phone, model)
+        #expect(
+            await phone.until(model) { phone.mock.pump.sounds.alerts == 2 && !model.pumpSoundsFocusPlanner.isPending })
+        #expect(await model.forgetPump(chargingPadWarned: true) == nil)
+        #expect(await phone.until(model) { await notices(phone).last == "Pump sounds left as your Focus set them" })
+        #expect(!model.pumpSoundsFocusPlanner.holdsChanges)
+        await model.shutdown()
+    }
+
+    /// Pairing the same pump again keeps what a Focus changed on it, to be put back.
+    @Test func pairingTheSamePumpAgainStillPutsThemBack() async throws {
+        let (phone, model) = await connected(.mobi())
+        await focus(Self.ask, phone, model)
+        #expect(
+            await phone.until(model) { phone.mock.pump.sounds.alerts == 2 && !model.pumpSoundsFocusPlanner.isPending })
+        let pairing = try #require(model.pairing)
+        let same = AppModel.FoundPump(
+            peripheralID: pairing.peripheralID, name: pairing.advertisedName, model: pairing.model)
+        // As the pairing sheet does: its scan closes the link first.
+        await model.scanForPumps()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        await phone.driving(model) {
+            _ = try? await model.pair(same, code: ScriptedPump.mobiCode, chargingPadWarned: true)
+        }
+        #expect(await phone.until(model) { model.pump.link == .connected })
+        #expect(model.pumpSoundsFocusPlanner.holdsChanges)
+        #expect(await notices(phone).isEmpty)
+        await focus(PumpSoundsAsk(), phone, model)
+        #expect(await phone.until(model) { phone.mock.pump.sounds.alerts == 0 && phone.mock.pump.cgmSound == 2 })
+        await model.shutdown()
+    }
+
     /// Turning the setting off is an end too; the Focus's sounds wanted again, and the pump forgotten, are not.
     @Test func whatNoLongerWaitsIsWithdrawn() async {
         let (phone, model) = await connected(.mobi())

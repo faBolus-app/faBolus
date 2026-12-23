@@ -383,6 +383,8 @@ extension AppModel {
         }
         defer { if replacing { lettingGoOfPump = false } }
         linkFailure = nil
+        // Pairing the same pump again changes nothing on it: what a Focus set there is still to be put back.
+        let samePump = pairing?.peripheralID == pump.peripheralID
         if replacing {
             if let refusal = await session.pairingRefusal(advertisedName: pump.name, code: code) { throw refusal }
             if let refusal = await leaveForAnotherPump(
@@ -398,7 +400,7 @@ extension AppModel {
             leavingUnsettledBolus: leavingUnsettledBolus)
         pairing = await session.pairing
         forgetControlIQFocusPump()
-        forgetPumpSoundsFocusPump()
+        if !samePump { forgetPumpSoundsFocusPump() }
         return nil
     }
 

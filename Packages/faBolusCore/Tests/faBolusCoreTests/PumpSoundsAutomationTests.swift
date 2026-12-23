@@ -204,6 +204,16 @@ import Testing
         #expect(bench.pump == Self.own)
     }
 
+    /// No answer from iOS is told only while a Focus's sounds are on the pump and none has been seen to end.
+    @Test func noAnswerIsToldOnlyWithSoundsOnThePump() {
+        var bench = Bench()
+        #expect(bench.planner.unanswered() == nil)
+        bench.focus(Self.quiet)
+        #expect(bench.planner.unanswered() == .focusUnanswered)
+        bench.focus(PumpSoundsAsk())
+        #expect(bench.planner.unanswered() == nil)
+    }
+
     /// Another pump gets nothing from the last one's Focus, nor its late answer.
     @Test func anotherPumpStartsAfresh() {
         var bench = Bench()

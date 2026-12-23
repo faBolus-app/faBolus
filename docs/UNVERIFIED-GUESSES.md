@@ -1769,7 +1769,8 @@ more.
   told apart, and is undone.
 - **Which Focus is on:** as section 74: a set goes only within 5 minutes of iOS saying so. Putting back needs no such
   word and waits for the pump as long as it takes. If iOS doesn't tell faBolus that a Focus ended, the sounds stay as
-  the Focus set them until faBolus next opens and reads the filter.
+  the Focus set them until faBolus next opens and reads the filter; if iOS gives no answer then, a notice says so.
+  Unpairing during a Focus leaves them on the pump too, with a notice. Pairing the same pump again doesn't.
 - **Waiting unseen:** a set still waiting for the pump shows on the sounds screen only. Putting back that still waits
   15 minutes after the Focus ended, or the setting was turned off, is told as a late Control-IQ stop is (section 74):
   by a notice the OS holds, or faBolus's own a minute before it, withdrawn once the sounds are back. What iOS does with

@@ -214,12 +214,16 @@ public struct PumpSoundsFocusPlanner: Sendable, Hashable, Codable {
         case notPutBack
         /// Putting back still waits long after the Focus, for this reason when one is known.
         case putBackOverdue(Waiting?)
+        /// The pump was let go with a Focus's sounds on it: faBolus can't put its own back.
+        case leftOnPump
+        /// iOS gave no answer on which Focus is on, so one that ended may be unseen.
+        case focusUnanswered
 
         /// Whether to post a notice. Overdue has its own already, held while it waits (`overdueNotice`).
         public var isFailure: Bool {
             switch self {
             case .set, .putBack, .putBackOverdue: return false
-            case .notSet, .notPutBack: return true
+            case .notSet, .notPutBack, .leftOnPump, .focusUnanswered: return true
             }
         }
     }
@@ -312,6 +316,10 @@ public struct PumpSoundsFocusPlanner: Sendable, Hashable, Codable {
         next.retryAt = nil
         return next
     }
+
+    /// What to tell when iOS doesn't answer which Focus is on: sounds a Focus set may stay on the pump past its end.
+    /// Nil with none there, and once no Focus asks for any, as they are then being put back.
+    public func unanswered() -> Report? { holdsChanges && !asked.isEmpty ? .focusUnanswered : nil }
 
     /// Another pump, or none: what was held was the last one's. A Focus already on sets nothing on the new one.
     public func forgettingThePump() -> PumpSoundsFocusPlanner {
@@ -444,6 +452,8 @@ public enum PumpSoundsAutomationCopy {
         case .notSet: return "Pump sounds not set"
         case .notPutBack: return "Pump sounds not put back"
         case .putBackOverdue: return "Pump sounds not put back yet"
+        case .leftOnPump: return "Pump sounds left as your Focus set them"
+        case .focusUnanswered: return "Pump sounds: Focus unknown"
         }
     }
 
@@ -461,6 +471,12 @@ public enum PumpSoundsAutomationCopy {
             let late = overdue + "faBolus hasn't put the pump's own back yet. It may be quieter than you expect."
             guard let why else { return late + " faBolus keeps trying. Check Pump sounds & volume." }
             return late + " faBolus puts them back once \(condition(why))."
+        case .leftOnPump:
+            return "The pump was unpaired before faBolus could put its own sounds back. It may be quieter than you "
+                + "expect: pair it again and check Pump sounds & volume."
+        case .focusUnanswered:
+            return "iOS didn't say whether your Focus is still on, so faBolus can't tell whether to put the pump's own "
+                + "sounds back. It may be quieter than you expect: check Pump sounds & volume."
         }
     }
 

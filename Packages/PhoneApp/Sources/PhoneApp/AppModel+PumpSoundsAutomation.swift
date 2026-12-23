@@ -85,7 +85,7 @@ extension AppModel {
         pumpSoundsFocusChanged()
     }
 
-    private func tell(_ report: PumpSoundsFocusPlanner.Report) {
+    func tell(_ report: PumpSoundsFocusPlanner.Report) {
         tellPumpSounds(
             title: PumpSoundsAutomationCopy.title(report), body: PumpSoundsAutomationCopy.body(report),
             notice: report.isFailure)
@@ -149,8 +149,9 @@ extension AppModel {
         followOverduePumpSounds()
     }
 
-    /// Another pump, or none.
+    /// Another pump, or none. Sounds a Focus left on the last one can't be put back from here, so that is said.
     func forgetPumpSoundsFocusPump() {
+        if pumpSoundsFocusPlanner.holdsChanges { tell(.leftOnPump) }
         setPumpSoundsFocusPlanner(pumpSoundsFocusPlanner.forgettingThePump())
         followOverduePumpSounds()
     }
@@ -183,7 +184,13 @@ extension AppModel {
         }
         let startedAt = now
         do {
-            while pumpSoundsShortcutWaits, now.timeIntervalSince(startedAt) < Self.controlIQShortcutWait {
+            while now.timeIntervalSince(startedAt) < Self.controlIQShortcutWait {
+                if !pumpSoundsShortcutWaits {
+                    // The link shows as connected a moment before the session knows the pump on it, and until then
+                    // the session sends nothing.
+                    guard settings.pumpSoundsFollowFocus, offersPumpSounds, pump.link == .connected else { break }
+                    if await session.knowsConnectedPump { break }
+                }
                 try await sleep(.seconds(1))
             }
         } catch {

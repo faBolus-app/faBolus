@@ -589,6 +589,10 @@ public actor PumpSession {
         }
     }
 
+    /// The pump on this connection is known, so what it takes can be judged. The link shows as connected a moment
+    /// before.
+    public var knowsConnectedPump: Bool { state.link.isConnected && connectedAt != nil }
+
     /// Now, on the session's monotonic clock: what every interval and deadline is timed on.
     func uptime() -> Uptime { Uptime(seconds: monotonic()) }
 

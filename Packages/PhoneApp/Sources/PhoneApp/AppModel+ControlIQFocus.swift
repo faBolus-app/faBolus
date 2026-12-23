@@ -197,9 +197,11 @@ extension AppModel {
         // start waits. Said once until iOS answers again; the next read (opening faBolus) tries again.
         guard !focusFilterUnansweredTold else { return }
         let reports = controlIQFocusPlanner.unanswered()
-        guard !reports.isEmpty else { return }
+        let sounds = pumpSoundsFocusPlanner.unanswered()
+        guard !reports.isEmpty || sounds != nil else { return }
         focusFilterUnansweredTold = true
         for report in reports { tell(report) }
+        if let sounds { tell(sounds) }
     }
 
     /// A logbook entry, and for a failure a notice too, replacing the last one for the same activity. What went
