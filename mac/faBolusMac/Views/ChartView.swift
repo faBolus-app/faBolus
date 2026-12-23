@@ -33,6 +33,7 @@ struct GlucoseChart: View {
     let client: RemoteClient
     let hours: Int
     var isSmall = false
+    var hasAxes = true
 
     var body: some View {
         if !points.isEmpty {
@@ -109,6 +110,8 @@ struct GlucoseChart: View {
         }
         .chartXScale(domain: now.addingTimeInterval(-Double(hours) * 3600)...now)
         .chartYScale(domain: scale)
+        .chartXAxis(hasAxes ? .automatic : .hidden)
+        .chartYAxis(hasAxes ? .automatic : .hidden)
         .chartXAxis {
             AxisMarks(values: .stride(by: .hour, count: hours <= 3 ? 1 : hours <= 6 ? 2 : hours <= 12 ? 3 : 6)) {
                 value in

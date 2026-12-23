@@ -13,6 +13,8 @@ public final class MacSettings {
     public var colorsGlucose: Bool { didSet { defaults.set(colorsGlucose, forKey: "colorsGlucose") } }
     public var details: [DetailToken] { didSet { defaults.set(details.map(\.rawValue), forKey: "details") } }
     public var chartHours: Int { didSet { defaults.set(chartHours, forKey: "chartHours") } }
+    /// The panel at its smallest, with its tabs in a menu.
+    public var isSlim: Bool { didSet { defaults.set(isSlim, forKey: "slimPanel") } }
     /// The Mac posts a notification for each alert the phone announces.
     public var notifiesAlerts: Bool { didSet { defaults.set(notifiesAlerts, forKey: "notifiesAlerts") } }
     /// The user has seen the note on the iPhone's Live Activity in this Mac's menu bar.
@@ -29,7 +31,14 @@ public final class MacSettings {
         details = DetailToken.restore(defaults.stringArray(forKey: "details"))
         let hours = defaults.integer(forKey: "chartHours")
         chartHours = Self.chartHourOptions.contains(hours) ? hours : 3
+        isSlim = defaults.bool(forKey: "slimPanel")
         notifiesAlerts = defaults.object(forKey: "notifiesAlerts") as? Bool ?? true
         seenLiveActivityGuide = defaults.bool(forKey: "seenLiveActivityGuide")
+    }
+
+    /// The next of the chart's spans, and from the longest back to the shortest.
+    public func nextChartHours() {
+        let options = Self.chartHourOptions
+        chartHours = options.first { $0 > chartHours } ?? options[0]
     }
 }
