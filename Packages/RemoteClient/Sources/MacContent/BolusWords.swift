@@ -28,13 +28,12 @@ public enum BolusWords {
         }
         guard let active else { return nil }
         let live = client.contact.isLive(now: client.now)
-        let what =
-            active.extended == nil
-            ? "Delivering\(units(active.requestedMilliunits))" : "Extended\(units(active.requestedMilliunits))"
+        let what = active.extended == nil ? "Delivering" : "Extended"
         let left = active.extended.flatMap { remaining(active.startedAt, $0.durationSeconds, client.facts) }
         // What the phone last said, some time ago: it may have ended, or may still be going.
         return Line(
-            text: (live ? what : "Was " + what.lowercased()) + (left.map { " · \($0)" } ?? ""),
+            text: (live ? what : "Was \(what.lowercased())") + units(active.requestedMilliunits)
+                + (left.map { " · \($0)" } ?? ""),
             tone: live ? .going : .warning)
     }
 
@@ -66,6 +65,55 @@ public enum BolusWords {
         }
     }
 
+    /// This Mac's request on a screen of its own, as the iPhone's Live Activity has it: where it stands, and what there
+    /// is to add.
+    public struct Result: Sendable, Equatable {
+        public var headline: String
+        public var detail: String?
+        public var tone: Tone
+    }
+
+    public static func result(_ sent: SentBolus, _ facts: ClientFacts, noPumpScreen: Bool) -> Result {
+        let dose = sent.requestedMilliunits.map { formatUnits(Double($0) / 1000) }
+        // Said whole in one line elsewhere: here its first words are the headline already.
+        let said = line(sent, facts, noPumpScreen: noPumpScreen)?.text
+        let check = noPumpScreen ? "Check it in faBolus before dosing again." : "Check the pump before dosing again."
+        switch sent.stage {
+        case .sending: return Result(headline: "Sending…", detail: dose, tone: .going)
+        case .notSent:
+            return Result(headline: "Not sent", detail: "The iPhone isn't connected. Nothing was sent.", tone: .bad)
+        case .noAnswer:
+            return Result(
+                headline: "No answer", detail: "The iPhone didn't say what became of it. \(check)", tone: .warning)
+        case .phone(.received), .phone(.accepted): return Result(headline: "Starting…", detail: dose, tone: .going)
+        case .phone(.delivering): return Result(headline: "Delivering…", detail: dose, tone: .going)
+        case .phone(.delivered):
+            return Result(
+                headline: "Delivered",
+                detail: (sent.deliveredMilliunits ?? sent.requestedMilliunits).map {
+                    formatUnits(Double($0) / 1000) + " delivered"
+                },
+                tone: .done)
+        case .phone(.stopped):
+            return Result(
+                headline: "Stopped",
+                detail: sent.deliveredMilliunits.map { formatUnits(Double($0) / 1000) + " delivered" }, tone: .warning)
+        case .phone(.refused), .phone(.failed):
+            if sent.cancelled {
+                return Result(headline: "Cancelled", detail: "Nothing was delivered.", tone: .warning)
+            }
+            return Result(headline: "Not delivered", detail: sent.message, tone: .bad)
+        case .phone(.unknown): return Result(headline: "Outcome unknown", detail: said ?? check, tone: .warning)
+        }
+    }
+
+    /// In a few words, on the way to another bolus.
+    public static func unresolved(noPumpScreen: Bool) -> String {
+        noPumpScreen
+            ? "The last bolus may have gone in. Check it in faBolus."
+            : "The last bolus may have gone in. Check the pump."
+    }
+
     static func remaining(_ startedAt: Int, _ seconds: Int, _ facts: ClientFacts) -> String? {
         guard let status = facts.status else { return nil }
         let left = seconds - status.age(of: startedAt, now: facts.now)
@@ -85,6 +133,58 @@ public enum BolusWords {
         case nil: return nil
         }
     }
+
+    /// The bolus the menu bar marks, by the same rules as `line`: the phone's word on any bolus the pump is giving,
+    /// whoever started it, before how this Mac's last one ended. `nil` with nothing to mark.
+    /// - Parameter seen: the request whose ending the user has had in front of them, which then isn't marked. One that
+    ///   may have been delivered stays marked while the phone holds the next bolus, or says nothing.
+    @MainActor public static func menuBar(_ client: RemoteClient, seen: String?) -> MenuBarContent.Bolus? {
+        let live = client.contact.isLive(now: client.now)
+        switch client.cancel {
+        case .notSent: return cancelNote(client).map { .check($0) }
+        case .sent where !live || client.cancelIsSlow: return cancelNote(client).map { .check($0) }
+        case .sent, nil: break
+        }
+        let connected = client.contact.connected
+        if let sent = client.sent, sent.isGoing {
+            return connected ? .going(milliunits: sent.requestedMilliunits, isCurrent: live) : nil
+        }
+        if let active = client.status?.payload.activeBolus {
+            // From an earlier connection it may have ended long ago. An extended one goes on for hours, through the
+            // minutes the phone has nothing to say, until its time is up.
+            let lasts = active.extended.flatMap {
+                remaining(active.startedAt, $0.durationSeconds, client.facts)
+            }
+            return connected
+                ? .going(milliunits: active.requestedMilliunits, isCurrent: live || lasts != nil) : nil
+        }
+        if let sent = client.sent, sent.needsUser, sent.id != seen || mayHaveGoneIn(client),
+            let line = line(sent, client.facts, noPumpScreen: noPumpScreen(client))
+        {
+            return .check(line.text)
+        }
+        // One started anywhere else, as the phone tells it.
+        guard client.status?.payload.bolusBlock == .outcomeUnknown else { return nil }
+        return .check(StartBlock.phone(.outcomeUnknown).text(noPumpScreen: noPumpScreen(client)))
+    }
+
+    /// This Mac's last request may have been delivered, and the phone still holds the next bolus for it, or says nothing.
+    /// This side stops asking about a request long before a user may settle it on the phone or the pump, so a phone that
+    /// would take the next bolus is what says it is settled.
+    @MainActor public static func mayHaveGoneIn(_ client: RemoteClient) -> Bool {
+        guard client.sent?.isUnresolved == true else { return false }
+        guard client.contact.isLive(now: client.now), let status = client.status else { return true }
+        return status.payload.bolusBlock != nil
+    }
+
+    /// The most serious first, and otherwise in the phone's order.
+    public static func bySeverity(_ alerts: [AlertItem]) -> [AlertItem] {
+        alerts.enumerated().sorted { ($1.element.severity.rank, $0.offset) < ($0.element.severity.rank, $1.offset) }
+            .map(\.element)
+    }
+
+    /// The alert to put in front of the user.
+    public static func topAlert(_ alerts: [AlertItem]) -> AlertItem? { bySeverity(alerts).first }
 
     @MainActor public static func noPumpScreen(_ client: RemoteClient) -> Bool {
         client.status?.payload.noPumpScreen ?? false

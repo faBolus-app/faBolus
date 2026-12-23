@@ -41,8 +41,7 @@ private struct BolusHeader: View {
 
     var body: some View {
         let values = MenuBarContent(
-            [.glucose, .trend, .iob], snapshot: client.facts.snapshot(), alerts: 0, phoneConnected: true,
-            delivering: false, now: client.now.date)
+            [.glucose, .trend, .iob], snapshot: client.facts.snapshot(), now: client.now.date)
         HStack {
             Button(action: back) { Label("Back", systemImage: "chevron.left") }.buttonStyle(.borderless)
             Spacer()
@@ -65,27 +64,38 @@ struct BolusUnderWay: View {
     var body: some View {
         VStack(spacing: 8) {
             if let line = BolusWords.line(client) {
-                Text(line.text).font(.callout.weight(.medium)).foregroundStyle(color(line.tone))
+                Text(line.text).font(.callout.weight(.medium)).foregroundStyle(line.tone.color)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             // Above the button, which then never moves from under the pointer.
             if let note = BolusWords.cancelNote(client) {
                 Text(note).font(.callout).foregroundStyle(.orange).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             // Never gated, and never asked about.
             if client.canCancel {
-                Button(role: .destructive) {
-                    client.cancelBolus()
-                } label: {
-                    Text("Cancel bolus").fontWeight(.semibold)
-                }
-                .buttonStyle(FilledButton(color: BolusColor.cancel))
+                CancelButton(client: client)
             }
         }
     }
+}
 
-    private func color(_ tone: BolusWords.Tone) -> Color {
-        switch tone {
+struct CancelButton: View {
+    let client: RemoteClient
+
+    var body: some View {
+        Button(role: .destructive) {
+            client.cancelBolus()
+        } label: {
+            Text("Cancel bolus").fontWeight(.semibold)
+        }
+        .buttonStyle(FilledButton(color: BolusColor.cancel))
+    }
+}
+
+extension BolusWords.Tone {
+    var color: Color {
+        switch self {
         case .going: return AppTheme.insulin
         case .done: return AppTheme.inRange
         case .warning: return .orange
@@ -94,17 +104,75 @@ struct BolusUnderWay: View {
     }
 }
 
+/// Where an entry stands: what is typed against what counts, and what has to be answered before it goes on.
+@MainActor
+struct EntryState {
+    let client: RemoteClient
+    let draft: DoseDraft
+    let typed: String
+    var facts: ClientFacts { client.facts }
+
+    /// What has to be answered first, once what is typed is what counts.
+    var question: DoseDraft.Question? {
+        draft.agrees(typed, facts) && client.startBlock == nil ? draft.question(facts) : nil
+    }
+
+    var isReady: Bool { draft.agrees(typed, facts) && draft.isReady(facts) && client.startBlock == nil }
+}
+
+/// The amount, typed. The dose follows the typing; the field shows what counts once it's left, or on Return.
+struct AmountField: View {
+    let client: RemoteClient
+    let draft: DoseDraft
+    @Binding var typed: String
+    var size: CGFloat = 52
+    /// As wide as what is typed, for a unit beside it.
+    var isTight = false
+    @FocusState private var typing: Bool
+
+    private var facts: ClientFacts { client.facts }
+
+    var body: some View {
+        let font = Font.system(size: size, weight: .semibold, design: .rounded)
+        if isTight {
+            Text(typed.isEmpty ? "0" : typed).font(font).lineLimit(1).padding(.horizontal, 5).hidden()
+                .accessibilityHidden(true).overlay { field.font(font) }
+        } else {
+            field.font(font)
+        }
+    }
+
+    private var field: some View {
+        TextField("0", text: $typed)
+            .multilineTextAlignment(.center)
+            .textFieldStyle(.plain).frame(maxWidth: .infinity).focused($typing)
+            .accessibilityLabel(draft.isInGrams(facts) ? "Carbs in grams" : "Units")
+            .onChange(of: typed) { _, text in client.edit { draft, facts in draft.take(text, facts) } }
+            .onSubmit { show() }
+            .onChange(of: typing) { _, now in if !now { show() } }
+            .onChange(of: draft.isInGrams(facts)) { show() }
+            .onChange(of: draft.mode) { show() }
+            .onAppear {
+                show()
+                typing = true
+            }
+    }
+
+    private func show() { typed = client.draft?.typedText(facts) ?? "" }
+}
+
 /// The amount in carbs or units, by the phone's steps, and the dose it comes to.
 private struct EntryView: View {
     let client: RemoteClient
     let draft: DoseDraft
     @State private var typed = ""
-    @FocusState private var typing: Bool
 
     private var facts: ClientFacts { client.facts }
     private var inGrams: Bool { draft.isInGrams(facts) }
+    private var state: EntryState { EntryState(client: client, draft: draft, typed: typed) }
 
     var body: some View {
+        let question = state.question
         Picker("", selection: Binding(get: { draft.mode }, set: { mode in client.edit { d, _ in d.setMode(mode) } })) {
             Text(facts.carbsOff ? "Food" : "Carbs").tag(DoseDraft.Mode.carbs)
             Text("Units").tag(DoseDraft.Mode.units)
@@ -114,24 +182,11 @@ private struct EntryView: View {
         VStack(spacing: 2) {
             HStack(spacing: 12) {
                 step(up: false)
-                TextField("0", text: $typed)
-                    .font(.system(size: 52, weight: .semibold, design: .rounded)).multilineTextAlignment(.center)
-                    .textFieldStyle(.plain).frame(maxWidth: .infinity).focused($typing)
-                    .accessibilityLabel(inGrams ? "Carbs in grams" : "Units")
+                AmountField(client: client, draft: draft, typed: $typed)
                 step(up: true)
             }
             Text(inGrams ? "grams of carbs" : draft.mode == .carbs ? "units for food" : "units").font(.callout)
                 .foregroundStyle(.secondary)
-        }
-        // The dose follows the typing. The field shows what counts once it's left, or on Return.
-        .onChange(of: typed) { _, text in client.edit { draft, facts in draft.take(text, facts) } }
-        .onSubmit { show() }
-        .onChange(of: typing) { _, now in if !now { show() } }
-        .onChange(of: inGrams) { show() }
-        .onChange(of: draft.mode) { show() }
-        .onAppear {
-            show()
-            typing = true
         }
 
         // Centered in what is left, so the dose sits between the amount and the button.
@@ -163,30 +218,21 @@ private struct EntryView: View {
                 Text(action).font(.title3.weight(.semibold)).frame(height: 44)
             }
             .buttonStyle(FilledButton(color: BolusColor.dose)).keyboardShortcut(.defaultAction)
-            .disabled(!isReady).held(for: 0)
+            .disabled(!state.isReady).held(for: 0)
         }
     }
 
-    /// What has to be answered first, once what is typed is what counts.
-    private var question: DoseDraft.Question? {
-        draft.agrees(typed, facts) && client.startBlock == nil ? draft.question(facts) : nil
-    }
-
-    private var isReady: Bool { draft.agrees(typed, facts) && draft.isReady(facts) && client.startBlock == nil }
-
     /// The dose it goes on with, or what is still missing.
     private var action: String {
-        if isReady, let dose = draft.dose(facts) { return "Bolus \(formatUnits(Double(dose) / 1000))" }
+        if state.isReady, let dose = draft.dose(facts) { return "Bolus \(formatUnits(Double(dose) / 1000))" }
         if client.startBlock != nil { return "Can't bolus now" }
         return draft.typedText(facts).isEmpty ? "Enter an amount" : "Bolus"
     }
 
-    private func show() { typed = client.draft?.typedText(facts) ?? "" }
-
     private func step(up: Bool) -> some View {
         Button {
             client.edit { draft, facts in draft.step(up: up, facts) }
-            show()
+            typed = client.draft?.typedText(facts) ?? ""
         } label: {
             Image(systemName: up ? "plus" : "minus").frame(width: 28, height: 28)
         }
@@ -264,11 +310,6 @@ private struct ConfirmView: View {
     let client: RemoteClient
     let dose: ArmedDose
 
-    private struct Shown: Hashable {
-        let dose: ArmedDose
-        let isBlocked: Bool
-    }
-
     var body: some View {
         // It fits as it is; larger text scrolls rather than lose a line of what is being confirmed.
         GeometryReader { space in
@@ -276,7 +317,8 @@ private struct ConfirmView: View {
                 VStack(spacing: 14) {
                     VStack(spacing: 4) {
                         Text(formatUnits(Double(dose.milliunits) / 1000))
-                            .font(.system(size: 52, weight: .bold, design: .rounded)).foregroundStyle(BolusColor.dose)
+                            .font(.system(size: 52, weight: .bold, design: .rounded))
+                            .foregroundStyle(BolusColor.dose)
                         Text(BolusWords.parts(dose).joined(separator: " · ")).font(.callout).foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
@@ -294,14 +336,30 @@ private struct ConfirmView: View {
             Text(BolusWords.block(block, noPumpScreen: BolusWords.noPumpScreen(client)))
                 .foregroundStyle(.orange).multilineTextAlignment(.center)
         }
+        ConfirmButton(client: client, dose: dose, height: 44).buttonStyle(FilledButton(color: BolusColor.go))
+    }
+}
+
+/// The one step that sends insulin, in either panel: not at once, not while something holds it, and by a click alone,
+/// never from the keyboard.
+struct ConfirmButton: View {
+    let client: RemoteClient
+    let dose: ArmedDose
+    var height: CGFloat?
+
+    private struct Shown: Hashable {
+        let dose: ArmedDose
+        let isBlocked: Bool
+    }
+
+    var body: some View {
         Button {
             client.deliver()
         } label: {
-            Text("Confirm bolus").font(.title3.weight(.semibold)).frame(height: 44)
+            Text("Confirm bolus").font(height == nil ? nil : .title3.weight(.semibold)).frame(height: height)
         }
-        .buttonStyle(FilledButton(color: BolusColor.go)).disabled(client.armBlock != nil)
+        .disabled(client.armBlock != nil)
         .held(for: Shown(dose: dose, isBlocked: client.armBlock != nil))
-        // Clicked, never pressed from the keyboard: it is the one step that sends insulin.
         .focusable(false)
     }
 }
@@ -357,31 +415,37 @@ struct FilledButton: ButtonStyle {
 struct ExtendView: View {
     let client: RemoteClient
     let dose: ArmedDose
+    /// Its choices in one row.
+    var isRow = false
 
     var body: some View {
         let choices = dose.extendChoices(client.facts)
         if !choices.isEmpty {
-            Toggle(
-                "Extend",
-                isOn: Binding(
-                    get: { dose.extended != nil },
-                    set: { on in client.extend(on ? Self.first(choices) : nil) }))
-            if let part = dose.extended {
-                HStack {
-                    Picker("Now", selection: percent(part, choices)) {
-                        ForEach(choices.keys.sorted(), id: \.self) { Text("\($0)% now").tag($0) }
+            let layout = isRow ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 14))
+            layout {
+                Toggle(
+                    "Extend",
+                    isOn: Binding(
+                        get: { dose.extended != nil },
+                        set: { on in client.extend(on ? Self.first(choices) : nil) }))
+                if let part = dose.extended {
+                    HStack {
+                        Picker("Now", selection: percent(part, choices)) {
+                            ForEach(choices.keys.sorted(), id: \.self) { Text("\($0)% now").tag($0) }
+                        }
+                        Picker("Over", selection: duration(part)) {
+                            ForEach(choices[part.nowPercent] ?? [], id: \.self) { Text(formatDuration($0)).tag($0) }
+                        }
                     }
-                    Picker("Over", selection: duration(part)) {
-                        ForEach(choices[part.nowPercent] ?? [], id: \.self) { Text(formatDuration($0)).tag($0) }
-                    }
+                    .labelsHidden()
+                    if !isRow { Text(Self.words(part)).font(.callout.weight(.medium)) }
                 }
-                .labelsHidden()
-                Text(
-                    "\(formatUnits(Double(part.nowMilliunits) / 1000)) now, \(formatUnits(Double(part.laterMilliunits) / 1000)) over \(formatDuration(Double(part.durationSeconds)))"
-                )
-                .font(.callout.weight(.medium))
             }
         }
+    }
+
+    static func words(_ part: ExtendedRequest) -> String {
+        "\(formatUnits(Double(part.nowMilliunits) / 1000)) now, \(formatUnits(Double(part.laterMilliunits) / 1000)) over \(formatDuration(Double(part.durationSeconds)))"
     }
 
     /// Half now over two hours where that fits, else the nearest that does.

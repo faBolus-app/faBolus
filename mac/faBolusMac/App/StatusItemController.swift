@@ -26,6 +26,20 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         // On the press, as a menu: the same press closes an open panel, and its release must not open it again.
         item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         draw()
+        resize()
+    }
+
+    /// To the other panel's size, when the user picks it. The top stays where it is.
+    private func resize() {
+        let size = withObservationTracking {
+            PanelView.size(for: model)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.resize() }
+        }
+        guard panel.frame.size != size else { return }
+        let top = panel.frame.maxY
+        panel.setFrame(
+            NSRect(x: panel.frame.minX, y: top - size.height, width: size.width, height: size.height), display: true)
     }
 
     private func draw() {
@@ -35,22 +49,32 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             Task { @MainActor in self?.draw() }
         }
         guard let button = item.button else { return }
-        button.attributedTitle = Self.title(content, colors: colors)
-        button.image = Self.mark(content)
-        button.imagePosition = .imageLeading
+        if content.bolusMarked {
+            button.attributedTitle = NSAttributedString()
+            button.image = Self.pill(content, colors: colors)
+            button.imagePosition = .imageOnly
+        } else {
+            button.attributedTitle = Self.title(content, colors: colors)
+            button.image = Self.mark(content)
+            button.imagePosition = .imageLeading
+        }
         button.setAccessibilityLabel(content.spoken)
+        button.toolTip = content.spoken
     }
 
     static func title(_ content: MenuBarContent, colors: Bool) -> NSAttributedString {
         let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         let out = NSMutableAttributedString()
-        for (index, piece) in content.pieces.enumerated() {
+        for (index, piece) in ([content.lead].compactMap { $0 } + content.pieces).enumerated() {
             var attributes: [NSAttributedString.Key: Any] = [.font: font]
             switch piece.tone {
             case .plain: break
             case .range(let range): if colors { attributes[.foregroundColor] = NSColor(color(range)) }
             case .old: attributes[.foregroundColor] = NSColor.secondaryLabelColor
-            case .alert: attributes[.foregroundColor] = NSColor.systemOrange
+            case .alert(.critical): attributes[.foregroundColor] = NSColor.systemRed
+            case .alert(.warning), .attention: attributes[.foregroundColor] = NSColor.systemOrange
+            case .alert(.info): break
+            case .bolus: attributes[.foregroundColor] = bolusColor
             }
             out.append(NSAttributedString(string: (index == 0 ? "" : " ") + piece.text, attributes: attributes))
         }
@@ -66,16 +90,86 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         }
     }
 
-    /// A crossed-out phone while the iPhone isn't there, else a drop while a bolus goes in.
-    private static func mark(_ content: MenuBarContent) -> NSImage? {
-        let name = content.phoneMissing ? "iphone.slash" : content.delivering ? "drop.fill" : nil
-        return name.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+    /// The item while it marks a bolus: on a dark pill of its own, as the iPhone's Live Activity is, since a colored mark
+    /// alone is lost on a menu bar that takes its color from the wallpaper. The edge shows it on a dark one.
+    static func pill(_ content: MenuBarContent, colors: Bool) -> NSImage {
+        let text = NSMutableAttributedString(attributedString: title(content, colors: colors))
+        let all = NSRange(location: 0, length: text.length)
+        text.enumerateAttribute(.foregroundColor, in: all) { color, range, _ in
+            // What takes the menu bar's own color elsewhere has to be light here, whatever the menu bar is.
+            if color == nil { text.addAttribute(.foregroundColor, value: NSColor.labelColor, range: range) }
+        }
+        if let lead = content.lead {
+            let dose = NSRange(location: 0, length: (lead.text as NSString).length)
+            let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .bold)
+            text.addAttribute(.font, value: font, range: dose)
+        }
+        let mark = mark(content)
+        let markSize = mark?.size ?? .zero
+        let textSize = text.size()
+        let gap: CGFloat = mark == nil ? 0 : 4
+        let side: CGFloat = 9
+        let size = NSSize(
+            width: (side + markSize.width + gap + textSize.width + side).rounded(.up),
+            height: min(NSStatusBar.system.thickness, 22))
+        // Drawn here and now, for each kind of screen: a drawing handler may be called on any thread.
+        let image = NSImage(size: size)
+        for scale in [1, 2] as [CGFloat] {
+            guard
+                let bitmap = NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale),
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            else { continue }
+            bitmap.size = size
+            guard let context = NSGraphicsContext(bitmapImageRep: bitmap) else { continue }
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            NSGraphicsContext.current = context
+            NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
+                let bounds = NSRect(origin: .zero, size: size)
+                let shape = NSBezierPath(
+                    roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: bounds.height / 2,
+                    yRadius: bounds.height / 2)
+                NSColor(white: 0.07, alpha: 1).setFill()
+                shape.fill()
+                NSColor(white: 1, alpha: 0.35).setStroke()
+                shape.stroke()
+                mark?.draw(
+                    in: NSRect(
+                        x: side, y: (bounds.height - markSize.height) / 2, width: markSize.width,
+                        height: markSize.height))
+                text.draw(at: NSPoint(x: side + markSize.width + gap, y: (bounds.height - textSize.height) / 2))
+            }
+            image.addRepresentation(bitmap)
+        }
+        image.isTemplate = false
+        return image
+    }
+
+    private static let bolusColor = NSColor(AppTheme.insulin)
+
+    /// The mark in front of the values. The crossed-out phone is the menu bar's own color; the others have theirs.
+    static func mark(_ content: MenuBarContent) -> NSImage? {
+        let (name, color): (String, NSColor?)
+        switch content.mark {
+        case .checkBolus: (name, color) = ("exclamationmark.triangle.fill", .systemOrange)
+        case .phoneMissing: (name, color) = ("iphone.slash", nil)
+        case .bolus: (name, color) = ("drop.fill", bolusColor)
+        case .oldBolus: (name, color) = ("drop", .secondaryLabelColor)
+        case nil: return nil
+        }
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        // The first is the triangle's own sign, which would otherwise be lost in its color.
+        let colors = color.map { content.mark == .checkBolus ? [.black, $0] : [$0] }
+        return colors.map { image?.withSymbolConfiguration(.init(paletteColors: $0)) } ?? image
     }
 
     /// The click that closes the panel, by being outside it, is also a click on this button when it lands here.
     @objc private func toggle() {
         if panel.isVisible { return panel.close() }
         guard ProcessInfo.processInfo.systemUptime - closedAt > 0.3 else { return }
+        model.turnToWhatMatters()
         open(nil)
     }
 
@@ -95,7 +189,8 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         let button = item.button.flatMap { $0.window?.convertToScreen($0.convert($0.bounds, to: nil)) }
         panel.setFrame(
             PanelWindow.frame(
-                size: PanelView.size, item: button, screen: screen.frame, visible: screen.visibleFrame), display: true)
+                size: PanelView.size(for: model), item: button, screen: screen.frame, visible: screen.visibleFrame),
+            display: true)
     }
 
     private func closeFromOutside() {
