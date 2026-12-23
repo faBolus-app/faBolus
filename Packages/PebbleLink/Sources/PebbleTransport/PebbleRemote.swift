@@ -103,6 +103,12 @@ public final class PebbleRemote: WatchTransport {
         return true
     }
 
+    /// The code in what was typed: up to six digits, whichever script the keyboard types them in.
+    public static func code(from typed: String) -> String {
+        typed.compactMap { $0.wholeNumberValue.flatMap { (0...9).contains($0) ? String($0) : nil } }
+            .prefix(6).joined()
+    }
+
     /// Pairs with the code the watch shows. The code is good for one try.
     public func pair(code: String) {
         pairing = .trying

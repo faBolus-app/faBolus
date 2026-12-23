@@ -500,7 +500,7 @@ import faBolusCore
             NavigationStack {
                 Form {
                     PebbleBolusSection(settings: model.settings) {}
-                    RemotesViewOnlySection(settings: model.settings)
+                    RemotesViewOnlySection(settings: model.settings, namesPebble: true)
                 }
             })
         model.settings.pebbleBolusEnabled = false

@@ -58,6 +58,9 @@ import faBolusCore
         #expect(rig.remote.pairing == nil)
     }
 
+    @Test(arguments: [("482913", "482913"), ("٤٨٢٩١٣", "482913"), ("48 29-137", "482913"), ("十a1", "1"), ("", "")])
+    func aCodeIsTypedInAnyDigits(typed: String, code: String) { #expect(PebbleRemote.code(from: typed) == code) }
+
     @Test func pairingWithTheWatchAwaySaysSo() {
         let rig = Rig()
         rig.remote.choose(Rig.watch)

@@ -36,7 +36,7 @@ struct PebbleSettingsView: View {
             }
             if pebble?.isPaired == true {
                 PebbleBolusSection(settings: settings) { confirmBolus = true }
-                RemotesViewOnlySection(settings: settings)
+                RemotesViewOnlySection(settings: settings, namesPebble: true)
             }
         }
         .navigationTitle("Pebble")
@@ -181,7 +181,7 @@ struct PebblePairingSteps: View {
                     TextField("6-digit code", text: $code)
                         .keyboardType(.numberPad)
                         .font(.title2.monospacedDigit())
-                        .onChange(of: code) { _, new in code = String(new.filter(\.isWholeNumber).prefix(6)) }
+                        .onChange(of: code) { _, new in code = PebbleRemote.code(from: new) }
                     Button("Pair") { pair() }.disabled(code.count != 6 || pairing == .trying)
                     switch pairing {
                     case .trying: ProgressView("Pairing")
@@ -201,7 +201,9 @@ struct PebblePairingSteps: View {
         switch status {
         case .bluetoothOff, .bluetoothNotAllowed, .noFaBolus, .otherVersion, .away:
             return PebbleSettingsView.words(status) + "."
-        default: return "On the watch, open faBolus and press Select to get a code."
+        default:
+            return
+                "On the watch, open faBolus and press Select to get a code. If the watch is paired already, go to its Details page and hold Select."
         }
     }
 }
