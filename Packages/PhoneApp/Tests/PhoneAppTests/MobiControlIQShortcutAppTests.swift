@@ -43,22 +43,84 @@ import faBolusCore
         return result
     }
 
-    /// A run that launches faBolus starts before the launch has loaded the pairing: it waits for the pump's first
-    /// reads, then sends, rather than giving up at once as if no pump were paired.
-    @Test func aRunThatLaunchesFaBolusWaitsForThePump() async {
-        let (phone, first) = await connected(.mobi())
-        await first.shutdown()
+    /// Launches faBolus again with a run already going, as a Shortcut that opens it does, and gives how the run
+    /// ended and how long it took on the pump's clock, which moves until then.
+    func launchedByARun(_ phone: Phone) async -> (AppModel, ControlIQActivityResult?, took: TimeInterval) {
         @MainActor final class Box { var result: ControlIQActivityResult? }
         let box = Box()
+        let start = phone.mock.clock.date
         let model = await phone.launch(whileLaunching: { model in
             Task { @MainActor in
                 // The run only lets the app take in the pump's events between looks; the loop below alone moves
-                // the clock, so the run's 20 s wait is measured as the app would measure it.
+                // the clock, so the run's wait is measured as the app would measure it.
                 box.result = await model.runControlIQShortcut(.exercise, on: true) { _ in await phone.settle(model) }
             }
         })
-        for _ in 0..<60 where box.result == nil { await phone.run(model, for: 0.5) }
-        #expect(box.result == ControlIQActivityResult(succeeded: true, message: "Exercise started."))
+        for _ in 0..<60 where box.result == nil { await phone.run(model, for: 1) }
+        return (model, box.result, phone.mock.clock.date.timeIntervalSince(start))
+    }
+
+    /// A run that launches faBolus starts before the launch has loaded the pairing: it waits for the pump, then
+    /// sends, rather than giving up at once as if no pump were paired. It asks for the reads it needs itself: the
+    /// timed ones wait for the connection to hold, 20 s on a Mobi, too late for a run iOS ends after about 30 s.
+    @Test func aRunThatLaunchesFaBolusSendsBeforeTheConnectionHolds() async {
+        let (phone, first) = await connected(.mobi())
+        // The pump has answered the write before, so the write isn't held as untested either.
+        _ = await run(.exercise, on: true, phone, first)
+        _ = await run(.exercise, on: false, phone, first)
+        await first.shutdown()
+        let (model, result, took) = await launchedByARun(phone)
+        #expect(result == ControlIQActivityResult(succeeded: true, message: "Exercise started."))
+        #expect(phone.mock.pump.modesSet == [3, 4, 3])
+        #expect(took < 15)
+        await model.shutdown()
+    }
+
+    /// The first Exercise or Sleep this pump is ever sent waits for the connection to hold, then goes.
+    @Test func aFirstRunThatLaunchesFaBolusSendsOnceTheConnectionHolds() async {
+        let (phone, first) = await connected(.mobi())
+        await first.shutdown()
+        let (model, result, _) = await launchedByARun(phone)
+        #expect(result == ControlIQActivityResult(succeeded: true, message: "Exercise started."))
+        #expect(phone.mock.pump.modesSet == [3])
+        await model.shutdown()
+    }
+
+    /// A malfunction raised while faBolus wasn't running is known before the run judges: nothing is sent.
+    @Test func aRunThatLaunchesFaBolusSeesAMalfunctionFirst() async {
+        let (phone, first) = await connected(.mobi())
+        await first.shutdown()
+        phone.mock.pump.malfunctionBitmap = 1 << 9
+        let (model, result, _) = await launchedByARun(phone)
+        let said = "Nothing was sent: the pump reports a malfunction."
+        #expect(result == ControlIQActivityResult(succeeded: false, message: said))
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
+    /// An alert list that doesn't come back leaves a malfunction unknown, so the run doesn't go on early.
+    @Test func aRunMissingAnAlertListDoesNotSendEarly() async {
+        let (phone, first) = await connected(.mobi())
+        await first.shutdown()
+        phone.mock.pump.malfunctionBitmap = 1 << 9
+        phone.mock.pump.nextAnswers[MessageKey(MalfunctionStatusRequest.self)] = [.silent]
+        let (model, result, _) = await launchedByARun(phone)
+        #expect(result?.succeeded == false)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
+    /// A run on a connection just made again, with Control-IQ last read too long ago, reads it rather than giving up.
+    @Test func aRunAfterALongTimeAwayReadsThePumpAgain() async {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.transport.pumpWalksAway()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        await phone.run(model, for: model.freshness.settingsStatusStaleAfter + 60, step: 30)
+        phone.mock.transport.pumpComesBack()
+        #expect(await phone.until(model) { model.pump.link == .connected })
+        #expect(model.controlIQActivitiesClosed == .notRead)
+        let result = await run(.exercise, on: true, phone, model)
+        #expect(result.succeeded)
         #expect(phone.mock.pump.modesSet == [3])
         await model.shutdown()
     }
