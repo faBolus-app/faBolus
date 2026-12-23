@@ -27,8 +27,8 @@ circle on each side of the glucose, and four smaller circles in the corners. Cho
 and glucose keep their size whatever you add.
 
 The time can be **digital** or **analog**. The analog face has five styles of hands (Sword, Baton, Dauphine, Leaf,
-Slim), five dials (Marks, Numbers, Track, Diver, Minimal), a second hand or none, and the glucose as a number or as its
-own small dial, with a marker on the chart's scale. Every place is a circle on it. The hands are solid and pass over the
+Slim), five dials (Marks, Numbers, Track, Diver, Minimal) or None for no ticks at all, a second hand or none, and the
+glucose as a number or as its own small dial, with a marker on the chart's scale. Every place is a circle on it. The hands are solid and pass over the
 glucose and the places, so one can hide a value, or a digit of it, for a while. The watch's other screens always show
 them.
 

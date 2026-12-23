@@ -371,6 +371,7 @@ private struct WatchDialPreview: View {
                 let hour = i % 5 == 0
                 let quarter = i % 15 == 0
                 switch style {
+                case .blank: break
                 case .track:
                     bar(angle, hour ? 0.90 : 0.925, 0.98, hour ? 0.013 : 0.004, hour ? mark : Color(white: 0.6))
                 case .minimal:

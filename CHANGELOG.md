@@ -14,8 +14,8 @@ experimental and demonstration use.
   reservoir, pump battery (with charging), active insulin, basal, Control-IQ, the last bolus, sensor time, alerts and
   the link from the phone, and the watch's own battery, heart rate, steps, date and more, each as an icon, a value or
   both, with a circle that fills with what's left. Settings › Watch › Screens and chart › Clock screen, with a preview.
-  The time can be digital or analog, with a choice of hands and dial, a second hand or none, and the glucose as a
-  number or a dial of its own. The date and a digital time, as before, until you choose. An old value shows as "--" and never as a level. The config carries it
+  The time can be digital or analog, with a choice of hands and dial (or no ticks), a second hand or none, and the
+  glucose as a number or a dial of its own. The date and a digital time, as before, until you choose. An old value shows as "--" and never as a level. The config carries it
   as `clock`, which an earlier watch app ignores, and the status a cartridge's size and low, and when the sensor ends.
 - faBolus for Mac, a menu bar app: glucose and other values you choose in the menu bar, and a panel with the chart,
   details, alerts and a Cancel for any bolus. It pairs with the iPhone over Bluetooth in **Settings → Mac**, encrypted,

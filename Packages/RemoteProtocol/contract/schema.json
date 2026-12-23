@@ -1600,7 +1600,8 @@
                     "numbers",
                     "track",
                     "diver",
-                    "minimal"
+                    "minimal",
+                    "none"
                   ]
                 },
                 "secondHand": {
