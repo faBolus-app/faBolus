@@ -198,13 +198,13 @@ import Foundation
     }
 
     /// The settings switches: every category but the bolus result and CGM loss. Changed: the bedtime check,
-    /// the missed-meal alert, the pump-clock notice and the Control-IQ Focus notice have one too.
+    /// the missed-meal alert, the pump-clock notice, the Control-IQ Focus notice and the stuck watch have one too.
     @Test func settingsShowASwitchForEveryCategoryButTheBolusResultAndCgmLoss() {
         #expect(
             Set(AlertPolicy.switchableCategories.map(\.rawValue)) == [
                 "pumpDisconnect", "pumpConnectionUnstable", "urgentLowGlucose", "pumpAlert", "pumpCgmAlert",
                 "bolusDeliveryFailed", "remoteBolusRejected", "bedtimeCheck", "missedMeal", "pumpClock",
-                "controlIQFocus"
+                "controlIQFocus", "watchStuck"
             ])
     }
 

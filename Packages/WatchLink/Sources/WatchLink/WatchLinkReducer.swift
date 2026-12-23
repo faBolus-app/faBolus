@@ -215,6 +215,7 @@ private struct Step {
     private mutating func completed(send: Int, _ result: WatchSendResult, _ state: inout WatchLinkState) {
         // Any completion shows the channel is alive, so a run of stalls is broken.
         state.stallStreak = 0
+        endSilence(&state)
         guard let f = state.inFlight, f.send == send else {
             state.telemetry.lateCompletions += 1
             lateCompletion(send: send, result, &state)
@@ -576,6 +577,7 @@ private struct Step {
             state.stalledHoldUntil = holdUntil > now ? holdUntil : nil
         }
         countAttempt(f, &state)
+        noteSilence(f, &state)
         state.stallStreak += 1
         reason = "send stalled"
         if state.stallStreak >= configuration.stallsBeforeReregister,
@@ -592,6 +594,25 @@ private struct Step {
         }
         // One that went past a wait is spaced by its own hold: a backoff would hold results up too.
         if !f.pastWait { backOff(&state) }
+    }
+
+    /// A send got no completion. It counts towards `sendsStuck` only when the watch was heard from since the run
+    /// began and around the time the send went, so it was there to take it. One message counts one send: a watch
+    /// that goes out of reach right after its last one isn't there for the next.
+    private func noteSilence(_ f: WatchLinkState.InFlight, _ state: inout WatchLinkState) {
+        let since = state.silentSince ?? f.startedAt
+        state.silentSince = since
+        guard let heard = state.telemetry.lastReceivedAt, heard >= since, heard != state.silentHeardAt,
+            abs(f.startedAt - heard) <= configuration.heardNearSend
+        else { return }
+        state.silentHeardAt = heard
+        state.silentWhileHeard += 1
+    }
+
+    private func endSilence(_ state: inout WatchLinkState) {
+        state.silentSince = nil
+        state.silentWhileHeard = 0
+        state.silentHeardAt = nil
     }
 
     private mutating func backOff(_ state: inout WatchLinkState) {
@@ -684,6 +705,7 @@ private struct Step {
         state.backoffUntil = nil
         state.backoffLevel = 0
         state.stallStreak = 0
+        endSilence(&state)
         state.stalled = []
         state.stalledHoldUntil = nil
         state.alertHoldUntil = nil

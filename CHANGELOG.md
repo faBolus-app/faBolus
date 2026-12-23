@@ -10,6 +10,8 @@ experimental and demonstration use.
 
 ### Added
 
+- A notice, and a line in Settings → Watch, when Garmin's software on the iPhone stops sending to the watch, which then
+  says "No reply from faBolus" until faBolus is closed and opened again. The diagnostics export says so too.
 - The watch's clock screen shows what you choose around the time and glucose, in up to eight places, or nothing:
   reservoir, pump battery (with charging), active insulin, basal, Control-IQ, the last bolus, sensor time, alerts and
   the link from the phone, and the watch's own battery, heart rate, steps, date and more, each as an icon, a value or

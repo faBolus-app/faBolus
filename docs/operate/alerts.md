@@ -38,6 +38,7 @@ notifications are and aren't.
 | **CGM alerts & errors** | The pump raised a CGM alert. |
 | **Bolus not delivered** | A bolus couldn't be delivered. |
 | **Remote bolus refused** | The phone refused a bolus request from the watch. |
+| **Watch updates stopped** | Garmin's software on the iPhone stopped sending to the watch, and faBolus has to be closed and opened again. Shown in the settings once a Garmin watch is chosen. |
 | **Bedtime check** | The [bedtime check](#bedtime-check) found something likely to alert overnight. Nothing happens until you turn on what starts it. |
 
 Turn each one on or off in **Settings → Notifications**. All are on by default.

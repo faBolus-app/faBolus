@@ -1798,7 +1798,9 @@ more.
   shortest interval Garmin allows) behind it.
 - **The iPhone SDK:** `sendMessage` (1.8.0) isn't documented to take messages in order or to call every completion.
   A report Garmin has acknowledged (CIQQA-4834) says that after a Bluetooth drop during a send no later send may
-  complete until the app is relaunched; faBolus has no way to reset the SDK. That a later send's "delivered" means
+  complete until the app is relaunched; faBolus has no way to reset the SDK. The watch's own messages still arrive
+  and registering again doesn't help, by a second report there. faBolus takes three sends without a completion, with
+  the watch heard anew around each, for this state (`WatchLinkState.sendsStuck`), and says so. That a later send's "delivered" means
   an earlier stalled one is no longer with the SDK is a guess: if it's wrong, one more send joins it.
 - **Where:** `WatchLinkReducer.swift` (`newAlertMayGo`, `endWaits`), `WatchAlertBackgroundTime.swift`,
   `GarminTransport.swift`; `BgService.mc` in faBolusGarmin.
