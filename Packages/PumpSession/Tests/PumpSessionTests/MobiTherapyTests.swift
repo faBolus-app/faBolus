@@ -131,6 +131,22 @@ import Testing
         #expect(await rig.value(of: stop) == .accepted)
     }
 
+    /// A drop recorded against the suspend, by an earlier version say, leaves it untested on this pump: it still
+    /// goes at once during a bolus, where any other untested write waits.
+    @Test func aStrikeAgainstTheSuspendNeverHoldsStopInsulin() async {
+        let rig = await heldRig()
+        let session = rig.session
+        await session.recordStrikeForTest(MessageKey(SuspendPumpingRequest.self))
+        #expect(await session.isUntested(SuspendPumpingRequest()))
+        _ = await session.deliver(composed(5.0))
+        await rig.run(for: rig.pump.pendingSeconds + 3)
+        #expect(rig.pump.activeBolus != nil)
+        let stop = Task { await session.suspendInsulin() }
+        await rig.run(for: 3)
+        #expect(rig.pump.arrivals(of: SuspendPumpingRequest.self).count == 1)
+        #expect(await rig.value(of: stop) == .accepted)
+    }
+
     /// During an extended bolus's later part, which blocks no bolus all now, no cartridge step goes (therapy
     /// still delivers), and Stop Insulin goes, as Tandem's Mobi app sends it with no check for a bolus. The pump
     /// ends the later part (the scripted pump's guess of a suspend), and the ledger settles it with what it

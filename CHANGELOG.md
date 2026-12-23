@@ -10,6 +10,13 @@ experimental and demonstration use.
 
 ### Added
 
+- The watch's clock screen shows what you choose around the time and glucose, in up to eight places, or nothing:
+  reservoir, pump battery (with charging), active insulin, basal, Control-IQ, the last bolus, sensor time, alerts and
+  the link from the phone, and the watch's own battery, heart rate, steps, date and more, each as an icon, a value or
+  both, with a circle that fills with what's left. Settings › Watch › Screens and chart › Clock screen, with a preview.
+  The time can be digital or analog, with a choice of hands and dial, a second hand or none, and the glucose as a
+  number or a dial of its own. The date and a digital time, as before, until you choose. An old value shows as "--" and never as a level. The config carries it
+  as `clock`, which an earlier watch app ignores, and the status a cartridge's size and low, and when the sensor ends.
 - A Mobi's pump information screen, with each processor's software (ARM, BLE, MSP) as read on the current
   connection, the licences, a link to Tandem's Mobi user guide, the pump's CGM alert levels on the glucose chart (off
   by default) and the full-screen alarm, whose Acknowledge also asks the pump, once, to clear an alarm it still
@@ -35,7 +42,7 @@ experimental and demonstration use.
 - A Mobi's delivery limits (maximum bolus and basal limit) from the phone (built against the simulated Mobi).
 - A Mobi's CGM alerts (high, low, rise, fall and no sensor readings) from the phone (built against the simulated
   Mobi).
-- A write TandemKit 0.22.0 won't build from its values (a temp rate, a cannula fill, a sleep schedule, an alert or a
+- A write TandemKit won't build from its values (a temp rate, a cannula fill, a sleep schedule, an alert or a
   reminder) sends nothing, and every value faBolus offers is tested to build.
 - A Mobi's low insulin alert, Auto-Off and reminders (glucose after a bolus, missed meal boluses, site change) from
   the phone, as Tandem's Mobi app sets them (built against the simulated Mobi).
@@ -209,6 +216,10 @@ experimental and demonstration use.
   asks iOS for time to finish sending the alert, instead of waiting for whatever wakes it next.
 - The diagnostics export times each alert's way to the watch: raised, given to the link (and what it waited on), sent
   and delivered, with no title or value.
+- TandemKit 0.23.0: an earlier refusal no longer holds back canceling a bolus or, on a Mobi, stopping insulin. Before,
+  two refusals of one could leave later ones unsent for the rest of the connection, and on a Mobi one that dropped
+  the link could keep Stop Insulin from going during a bolus. A G6 or G7 sensor start is also not sent when its code
+  doesn't fit the message.
 - TandemKit 0.22.0, which adds a Mobi's settings writes (each sent only to a Mobi) and builds a write only from
   values in its own ranges: a write it won't build is not sent. A short or empty reply to a write never counts
   as taken; it ends unconfirmed or refused.

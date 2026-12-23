@@ -422,6 +422,14 @@
               "type": "integer",
               "minimum": 1577836800,
               "maximum": 2147483647
+            },
+            "fullMU": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            },
+            "low": {
+              "type": "boolean"
             }
           }
         },
@@ -608,6 +616,11 @@
               "maximum": 2147483647
             },
             "at": {
+              "type": "integer",
+              "minimum": 1577836800,
+              "maximum": 2147483647
+            },
+            "endsAt": {
               "type": "integer",
               "minimum": 1577836800,
               "maximum": 2147483647
@@ -1100,6 +1113,503 @@
                 "dots",
                 "line"
               ]
+            }
+          }
+        },
+        "clock": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "places",
+            "settingsMinutes"
+          ],
+          "properties": {
+            "places": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "top": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "show",
+                    "style"
+                  ],
+                  "properties": {
+                    "show": {
+                      "type": "string",
+                      "enum": [
+                        "reservoir",
+                        "battery",
+                        "iob",
+                        "basal",
+                        "controlIQ",
+                        "lastBolus",
+                        "lastBolusTime",
+                        "autoCorrection",
+                        "sensorStarted",
+                        "sensorLeft",
+                        "lastCalibration",
+                        "carbRatio",
+                        "isf",
+                        "target",
+                        "alerts",
+                        "link",
+                        "watchBattery",
+                        "heartRate",
+                        "steps",
+                        "floors",
+                        "activeMinutes",
+                        "distance",
+                        "calories",
+                        "stress",
+                        "respiration",
+                        "notifications",
+                        "weather",
+                        "date",
+                        "seconds"
+                      ]
+                    },
+                    "style": {
+                      "type": "string",
+                      "enum": [
+                        "icon",
+                        "value",
+                        "both",
+                        "plain",
+                        "bareIcon"
+                      ]
+                    }
+                  }
+                },
+                "topLeft": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "show",
+                    "style"
+                  ],
+                  "properties": {
+                    "show": {
+                      "type": "string",
+                      "enum": [
+                        "reservoir",
+                        "battery",
+                        "iob",
+                        "basal",
+                        "controlIQ",
+                        "lastBolus",
+                        "lastBolusTime",
+                        "autoCorrection",
+                        "sensorStarted",
+                        "sensorLeft",
+                        "lastCalibration",
+                        "carbRatio",
+                        "isf",
+                        "target",
+                        "alerts",
+                        "link",
+                        "watchBattery",
+                        "heartRate",
+                        "steps",
+                        "floors",
+                        "activeMinutes",
+                        "distance",
+                        "calories",
+                        "stress",
+                        "respiration",
+                        "notifications",
+                        "weather",
+                        "date",
+                        "seconds"
+                      ]
+                    },
+                    "style": {
+                      "type": "string",
+                      "enum": [
+                        "icon",
+                        "value",
+                        "both",
+                        "plain",
+                        "bareIcon"
+                      ]
+                    }
+                  }
+                },
+                "topRight": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "show",
+                    "style"
+                  ],
+                  "properties": {
+                    "show": {
+                      "type": "string",
+                      "enum": [
+                        "reservoir",
+                        "battery",
+                        "iob",
+                        "basal",
+                        "controlIQ",
+                        "lastBolus",
+                        "lastBolusTime",
+                        "autoCorrection",
+                        "sensorStarted",
+                        "sensorLeft",
+                        "lastCalibration",
+                        "carbRatio",
+                        "isf",
+                        "target",
+                        "alerts",
+                        "link",
+                        "watchBattery",
+                        "heartRate",
+                        "steps",
+                        "floors",
+                        "activeMinutes",
+                        "distance",
+                        "calories",
+                        "stress",
+                        "respiration",
+                        "notifications",
+                        "weather",
+                        "date",
+                        "seconds"
+                      ]
+                    },
+                    "style": {
+                      "type": "string",
+                      "enum": [
+                        "icon",
+                        "value",
+                        "both",
+                        "plain",
+                        "bareIcon"
+                      ]
+                    }
+                  }
+                },
+                "left": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "show",
+                    "style"
+                  ],
+                  "properties": {
+                    "show": {
+                      "type": "string",
+                      "enum": [
+                        "reservoir",
+                        "battery",
+                        "iob",
+                        "basal",
+                        "controlIQ",
+                        "lastBolus",
+                        "lastBolusTime",
+                        "autoCorrection",
+                        "sensorStarted",
+                        "sensorLeft",
+                        "lastCalibration",
+                        "carbRatio",
+                        "isf",
+                        "target",
+                        "alerts",
+                        "link",
+                        "watchBattery",
+                        "heartRate",
+                        "steps",
+                        "floors",
+                        "activeMinutes",
+                        "distance",
+                        "calories",
+                        "stress",
+                        "respiration",
+                        "notifications",
+                        "weather",
+                        "date",
+                        "seconds"
+                      ]
+                    },
+                    "style": {
+                      "type": "string",
+                      "enum": [
+                        "icon",
+                        "value",
+                        "both",
+                        "plain",
+                        "bareIcon"
+                      ]
+                    }
+                  }
+                },
+                "right": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "show",
+                    "style"
+                  ],
+                  "properties": {
+                    "show": {
+                      "type": "string",
+                      "enum": [
+                        "reservoir",
+                        "battery",
+                        "iob",
+                        "basal",
+                        "controlIQ",
+                        "lastBolus",
+                        "lastBolusTime",
+                        "autoCorrection",
+                        "sensorStarted",
+                        "sensorLeft",
+                        "lastCalibration",
+                        "carbRatio",
+                        "isf",
+                        "target",
+                        "alerts",
+                        "link",
+                        "watchBattery",
+                        "heartRate",
+                        "steps",
+                        "floors",
+                        "activeMinutes",
+                        "distance",
+                        "calories",
+                        "stress",
+                        "respiration",
+                        "notifications",
+                        "weather",
+                        "date",
+                        "seconds"
+                      ]
+                    },
+                    "style": {
+                      "type": "string",
+                      "enum": [
+                        "icon",
+                        "value",
+                        "both",
+                        "plain",
+                        "bareIcon"
+                      ]
+                    }
+                  }
+                },
+                "bottomLeft": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "show",
+                    "style"
+                  ],
+                  "properties": {
+                    "show": {
+                      "type": "string",
+                      "enum": [
+                        "reservoir",
+                        "battery",
+                        "iob",
+                        "basal",
+                        "controlIQ",
+                        "lastBolus",
+                        "lastBolusTime",
+                        "autoCorrection",
+                        "sensorStarted",
+                        "sensorLeft",
+                        "lastCalibration",
+                        "carbRatio",
+                        "isf",
+                        "target",
+                        "alerts",
+                        "link",
+                        "watchBattery",
+                        "heartRate",
+                        "steps",
+                        "floors",
+                        "activeMinutes",
+                        "distance",
+                        "calories",
+                        "stress",
+                        "respiration",
+                        "notifications",
+                        "weather",
+                        "date",
+                        "seconds"
+                      ]
+                    },
+                    "style": {
+                      "type": "string",
+                      "enum": [
+                        "icon",
+                        "value",
+                        "both",
+                        "plain",
+                        "bareIcon"
+                      ]
+                    }
+                  }
+                },
+                "bottomRight": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "show",
+                    "style"
+                  ],
+                  "properties": {
+                    "show": {
+                      "type": "string",
+                      "enum": [
+                        "reservoir",
+                        "battery",
+                        "iob",
+                        "basal",
+                        "controlIQ",
+                        "lastBolus",
+                        "lastBolusTime",
+                        "autoCorrection",
+                        "sensorStarted",
+                        "sensorLeft",
+                        "lastCalibration",
+                        "carbRatio",
+                        "isf",
+                        "target",
+                        "alerts",
+                        "link",
+                        "watchBattery",
+                        "heartRate",
+                        "steps",
+                        "floors",
+                        "activeMinutes",
+                        "distance",
+                        "calories",
+                        "stress",
+                        "respiration",
+                        "notifications",
+                        "weather",
+                        "date",
+                        "seconds"
+                      ]
+                    },
+                    "style": {
+                      "type": "string",
+                      "enum": [
+                        "icon",
+                        "value",
+                        "both",
+                        "plain",
+                        "bareIcon"
+                      ]
+                    }
+                  }
+                },
+                "bottom": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "show",
+                    "style"
+                  ],
+                  "properties": {
+                    "show": {
+                      "type": "string",
+                      "enum": [
+                        "reservoir",
+                        "battery",
+                        "iob",
+                        "basal",
+                        "controlIQ",
+                        "lastBolus",
+                        "lastBolusTime",
+                        "autoCorrection",
+                        "sensorStarted",
+                        "sensorLeft",
+                        "lastCalibration",
+                        "carbRatio",
+                        "isf",
+                        "target",
+                        "alerts",
+                        "link",
+                        "watchBattery",
+                        "heartRate",
+                        "steps",
+                        "floors",
+                        "activeMinutes",
+                        "distance",
+                        "calories",
+                        "stress",
+                        "respiration",
+                        "notifications",
+                        "weather",
+                        "date",
+                        "seconds"
+                      ]
+                    },
+                    "style": {
+                      "type": "string",
+                      "enum": [
+                        "icon",
+                        "value",
+                        "both",
+                        "plain",
+                        "bareIcon"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "reservoirFullMU": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            },
+            "plainColors": {
+              "type": "boolean"
+            },
+            "settingsMinutes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 240
+            },
+            "analog": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "dial",
+                "hands"
+              ],
+              "properties": {
+                "hands": {
+                  "type": "string",
+                  "enum": [
+                    "sword",
+                    "baton",
+                    "dauphine",
+                    "leaf",
+                    "slim"
+                  ]
+                },
+                "dial": {
+                  "type": "string",
+                  "enum": [
+                    "marks",
+                    "numbers",
+                    "track",
+                    "diver",
+                    "minimal"
+                  ]
+                },
+                "secondHand": {
+                  "type": "boolean"
+                },
+                "glucoseDial": {
+                  "type": "boolean"
+                }
+              }
             }
           }
         }

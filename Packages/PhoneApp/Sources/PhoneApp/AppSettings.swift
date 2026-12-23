@@ -119,6 +119,10 @@ public final class AppSettings {
     public var watchScreenOrder: [String] { didSet { set(watchScreenOrder, .watchScreenOrder) } }
     public var watchDefaultScreen: String { didSet { set(watchDefaultScreen, .watchDefaultScreen) } }
     public var watchDetailsOrder: [String] { didSet { set(watchDetailsOrder, .watchDetailsOrder) } }
+    /// What the watch's clock screen shows around the time and glucose.
+    public var watchClock: WatchClockPreferences {
+        didSet { set(try? JSONEncoder().encode(watchClock), .watchClock) }
+    }
     public var watchChartRanges: [Int] { didSet { set(watchChartRanges, .watchChartRanges) } }
     public var complicationSlots: [String] { didSet { set(complicationSlots, .complicationSlots) } }
     /// The complication slots name what they show ("IOB 1.25"). Off by default: the value alone.
@@ -234,6 +238,9 @@ public final class AppSettings {
         watchDefaultScreen = screen.flatMap { screens.contains($0) ? $0 : nil } ?? screens[0]
         watchDetailsOrder = Self.restoreOrder(
             value(.watchDetailsOrder), allowed: DetailsField.watchIDs, fallback: watch.detailsOrder, mayBeEmpty: true)
+        watchClock =
+            (value(.watchClock) as Data?).flatMap { try? JSONDecoder().decode(WatchClockPreferences.self, from: $0) }
+            ?? watch.clock
         let ranges = (value(.watchChartRanges) as [Int]?)?.filter { Self.watchChartRangeOptions.contains($0) }
         watchChartRanges = (ranges?.isEmpty ?? true) ? watch.watchChartRanges : Array(Set(ranges!)).sorted()
         complicationSlots = Array(
@@ -301,7 +308,7 @@ public final class AppSettings {
         case watchDefaultBolusMode
         case watchScreenOrder = "garminScreenOrder"
         case watchDefaultScreen = "garminDefaultScreen"
-        case watchDetailsOrder, watchChartRanges
+        case watchDetailsOrder, watchClock, watchChartRanges
         case complicationSlots = "garminComplicationSlots"
         case complicationNames = "garminComplicationNames"
         case liveActivityEnabled, liveActivityLayout, liveActivityBolusEnabled

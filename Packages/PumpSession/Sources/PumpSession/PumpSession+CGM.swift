@@ -69,8 +69,10 @@ extension PumpSession {
     /// Starts a G6 sensor session with its 4-digit code, or 0 for none (StartDexcomG6SensorSession), as Tandem's
     /// Mobi app's Start does.
     public func startG6Session(sensorCode: Int) async -> PumpWriteOutcome {
-        guard cgmWriteMayGo, (0...9999).contains(sensorCode) else { return .notSent }
-        return await cgmSessionWrite(StartDexcomG6SensorSessionRequest(sensorCode: sensorCode), needsNoSession: true) {
+        guard cgmWriteMayGo, (0...9999).contains(sensorCode),
+            let request = built(StartDexcomG6SensorSessionRequest(sensorCode: sensorCode), "StartDexcomG6SensorSession")
+        else { return .notSent }
+        return await cgmSessionWrite(request, needsNoSession: true) {
             ($0 as? StartDexcomG6SensorSessionResponse)?.status
         }
     }
@@ -79,10 +81,10 @@ extension PumpSession {
     /// status is 0 and its pairing status says it succeeded: Tandem's Mobi app shows "Sensor Session Not
     /// Started" for every other pairing status.
     public func joinG7(pairingCode: String) async -> PumpWriteOutcome {
-        guard cgmWriteMayGo, DexcomSensorEntry.isG7PairingCode(pairingCode), let code = Int(pairingCode) else {
-            return .notSent
-        }
-        return await cgmSessionWrite(SetDexcomG7PairingCodeRequest(pairingCode: code), needsNoSession: true) {
+        guard cgmWriteMayGo, DexcomSensorEntry.isG7PairingCode(pairingCode), let code = Int(pairingCode),
+            let request = built(SetDexcomG7PairingCodeRequest(pairingCode: code), "SetDexcomG7PairingCode")
+        else { return .notSent }
+        return await cgmSessionWrite(request, needsNoSession: true) {
             guard let reply = $0 as? SetDexcomG7PairingCodeResponse else { return nil }
             return reply.status == 0 && reply.pairingStatus == .success ? 0 : max(reply.status, 1)
         }

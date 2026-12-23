@@ -173,6 +173,11 @@ struct WatchLayoutSettingsView: View {
                 } label: {
                     LabeledContent("Details rows", value: "\(settings.watchDetailsOrder.count) shown")
                 }
+                NavigationLink {
+                    WatchClockSettingsView(settings: settings)
+                } label: {
+                    LabeledContent("Clock screen", value: "\(settings.watchClock.shownCount) shown")
+                }
             } header: {
                 Text("Screens")
             }

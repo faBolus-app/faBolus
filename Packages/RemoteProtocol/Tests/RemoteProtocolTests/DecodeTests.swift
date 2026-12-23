@@ -288,6 +288,58 @@ import Testing
         #expect(read == none)
     }
 
+    /// The clock screen goes in a field of its own, absent while the screen is as it was before it, so an earlier
+    /// watch app reads the rest and keeps its bolus settings. A token the phone never writes is refused whole.
+    @Test func theClockScreenIsAbsentUnlessChosen() {
+        #expect(payload(of: "config")["clock"] == nil)
+        guard case .message(.config(let own)) = RemoteMessage.receive(message("config", payload(of: "config-clock")))
+        else {
+            Issue.record("the golden clock config didn't read")
+            return
+        }
+        #expect(own.clock?.places[.left] == .init(.reservoir, .icon))
+        #expect(own.clock?.places[.top] == nil)
+        var rest = own
+        rest.clock = nil
+        #expect(rest == GoldenFixtures.config)
+        #expect(own.revision != rest.revision)
+        for (place, shown) in [("middle", "iob"), ("left", "horoscope")] {
+            var p = payload(of: "config-clock")
+            p["clock"] = .object([
+                "settingsMinutes": .int(15),
+                "places": .object([place: .object(["show": .string(shown), "style": .string("icon")])])
+            ])
+            #expect(refused(message("config", p)))
+        }
+        guard
+            case .message(.config(let analog)) = RemoteMessage.receive(
+                message("config", payload(of: "config-clock-analog")))
+        else {
+            Issue.record("the golden analog config didn't read")
+            return
+        }
+        #expect(analog.clock?.analog == .init(hands: .dauphine, dial: .numbers, secondHand: true, glucoseDial: true))
+        #expect(own.clock?.analog == nil)
+        // An emptied screen isn't the usual one.
+        var none = GoldenFixtures.config
+        none.clock = ClockScreen(places: [:], settingsStaleMinutes: 15)
+        #expect(RemoteMessage.receive(RemoteMessage.config(none).wire) == .message(.config(none)))
+    }
+
+    /// The cartridge's size and low, and the session's end, are absent unless known.
+    @Test func theLevelsAreAbsentUnlessKnown() {
+        guard case .object(let plain)? = payload(of: "status")["reservoir"],
+            case .message(.status(let levels)) = RemoteMessage.receive(
+                message("status", payload(of: "status-levels")))
+        else {
+            Issue.record("a golden status didn't read")
+            return
+        }
+        #expect(plain["fullMU"] == nil && plain["low"] == nil)
+        #expect(levels.reservoirFullMilliunits == 200_000 && levels.reservoirLow)
+        #expect(levels.cgmSession?.value.endsAt == GoldenFixtures.now + 7 * 86400)
+    }
+
     /// Auto-accept corrections is written only when on, so a config without it (every config before the
     /// field) reads as off, and the watch asks.
     @Test func autoAcceptCorrectionIsOffUnlessTheConfigSaysSo() {

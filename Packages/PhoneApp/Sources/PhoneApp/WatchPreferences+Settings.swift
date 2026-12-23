@@ -25,6 +25,7 @@ extension AppSettings {
         p.autoAcceptCorrection = autoAcceptCorrection
         p.muteOneWayNotice = muteWatchOneWayNotice
         p.oddCarbs = oddCarbs
+        p.clock = watchClock
         return p
     }
 

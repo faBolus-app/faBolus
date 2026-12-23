@@ -13,11 +13,40 @@ Swipe up and down to move between them. Choose which appear, their order and the
 | --- | --- |
 | **Glance** | Glucose with its trend and age, and the bolus button |
 | **Glucose only** | Glucose, without a bolus button |
-| **Clock + glucose** | The time and glucose, without a bolus button |
+| **Clock + glucose** | The time and glucose, and what you choose around them, without a bolus button |
 | **Bolus button only** | Just the bolus button |
 | **Alerts** | The pump's open alerts |
 | **History plot** | Recent glucose; tap to step through the chart ranges you chose |
 | **Details** | Rows you choose, such as active insulin, reservoir, battery, open alerts and the app version |
+
+### The clock screen
+
+The clock screen has eight places around the time and glucose: a line above the time and one at the bottom, a
+circle on each side of the glucose, and four smaller circles in the corners. Choose what each shows, or nothing, in
+**Settings → Watch → Screens and chart → Clock screen** on the phone. Only the date shows until you choose. The time
+and glucose keep their size whatever you add.
+
+The time can be **digital** or **analog**. The analog face has five styles of hands (Sword, Baton, Dauphine, Leaf,
+Slim), five dials (Marks, Numbers, Track, Diver, Minimal), a second hand or none, and the glucose as a number or as its
+own small dial, with a marker on the chart's scale. Every place is a circle on it. The hands pass over the glucose and
+fade to an outline there, so you can always read every digit.
+
+- **From the phone:** reservoir, pump battery, active insulin, basal, Control-IQ, the last bolus or the time since it,
+  the time since an auto-correction, sensor age and time left, last calibration, carb ratio, correction factor,
+  target, open alerts, and the phone and pump link.
+- **From the watch:** its battery, heart rate, steps, floors, active minutes, distance, calories, stress, breathing,
+  notifications, temperature, date and seconds.
+
+Each shows as an icon, a value, or both, with or without its circle. The reservoir, the batteries and others
+whose picture says enough can also show as a larger icon alone. The circle fills with what's left of the
+reservoir, a battery or the sensor, and with your goal for steps, floors and active minutes. It turns yellow
+when the pump says the reservoir is low, and red when it's empty or a battery is at 20% or less. The pictures
+of the reservoir and the batteries fill and drain too, and a bolt in the battery means it is charging.
+
+faBolus knows the size of a Mobi's cartridge. It doesn't know a t:slim's, so the reservoir's circle fills only once
+you choose the amount it is full at.
+
+A value older than the phone's window for it shows as `--`, with a dashed circle in place of a level.
 
 The watch also has a glance in Garmin's glance list, and complications for watch faces that show them:
 glucose, and up to three values you choose on the phone. A complication can't show a value's age, so an
