@@ -176,8 +176,9 @@ public enum NotificationBroker {
         /// Every category but the bolus result can be turned off, on its own or with all of faBolus's alerts.
         public var canBeTurnedOff: Bool { self != .bolusReconciliation }
 
-        /// Whether the category ever becomes a notification. CGM loss is shown in the app only: the old app notified once per advanced reading. It keeps
-        /// a category and a level so a pump without its own screen can make it an alert later.
+        /// Whether the category ever becomes a notification. CGM loss is shown in the app only: the old app
+        /// notified once per advanced reading. It keeps a category and a level so a pump without its own screen
+        /// can make it an alert later.
         public var deliversAsNotification: Bool { self != .cgmDataLoss }
 
         /// The settings label.

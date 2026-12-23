@@ -14,10 +14,10 @@ resolved. Remove an entry once it's confirmed on hardware.
 
 ## 4. Bolus metadata: the type bits, the food and correction split, and the entries
 
-faBolus builds a bolus's InitiateBolus and its entries the way Tandem's own app does in pumpx2's captures
+faBolus builds a bolus's InitiateBolus and its entries the way pumpx2's captures show them
 (`InitiateBolusRequestTest`, `RemoteCarbEntryRequestTest`, `RemoteBgEntryRequestTest`), byte for byte
-(`BolusCommandsTests`). The delivered amount depends only on the total; everything here is the pump's
-record of the bolus.
+(`BolusCommandsTests`). The delivered amount depends only on the total; everything here is the pump's record of
+the bolus.
 
 - **Captured, and matched:** a dose typed in units has type bits 8 and no food or correction volume
   (ID10650); carbs alone have bits 1 with the whole dose as food (ID10652, ID10653); carbs with a
@@ -29,15 +29,14 @@ record of the bolus.
   delivered, and the pump's history and screen record the entries. The carb entry's third byte has to be 1,
   as faBolus sends it: P3 answers 0 with status 1 and the bolus can't go.
 - **Unverified:**
-  - the split (bits 3) has only run in Tandem's app;
-  - a calculator dose for a correction with no carbs goes as bits 8, like a dose typed in units; no
-    capture shows what Tandem's app sends for that case;
-  - a dose the user changed from the calculator's goes as all food (bits 1); what Tandem's app sends for
-    an edited dose isn't captured;
+  - the split (bits 3) is in the captures only: no pump has been seen taking it from faBolus;
+  - a calculator dose for a correction with no carbs goes as bits 8, like a dose typed in units; no capture shows
+    that case;
+  - a dose the user changed from the calculator's goes as all food (bits 1); no capture shows an edited dose;
   - the carbs' part is the calculator's, rounded to 0.01 U, and the correction is the rest of the dose.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/BolusCommands.swift`.
-- **Verify:** on P2, deliver a carb bolus with a correction and confirm the pump and t:connect show the
-  split as they do for a bolus from Tandem's app.
+- **Verify:** on P2, deliver a carb bolus with a correction and confirm the pump's screen and its history show
+  the food and correction parts as sent.
 
 ## 5. Direct G6: iOS shares the Dexcom app's link, and the pump doesn't block it
 
@@ -53,9 +52,9 @@ record of the bolus.
 ## 8. Control-IQ's zone byte: not shown until verified
 
 - **The guess, removed:** the earlier app turned `ControlIQInfoV2Response.controlStateType` (op-179) into
-  Tandem's zone words by guessing that the raw values ascend with the zones. pumpx2 decodes it as an
-  unnamed int, and controlX2 doesn't use it. faBolus doesn't decode or show it, and doesn't carry
-  "suspended for low", which reads the same byte. Control-IQ on or off and its mode are shown.
+  Control-IQ's zone words by guessing that the raw values ascend with the zones. pumpx2 decodes it as an unnamed
+  int, and controlX2 doesn't use it. faBolus doesn't decode or show it, and doesn't carry "suspended for low",
+  which reads the same byte. Control-IQ on or off and its mode are shown.
 - **A verifiable source:** op-57 `HomeScreenMirrorResponse.ApControlStateIcon` is named and mirrors the
   pump's own home-screen icon, if the pump answers op-57.
 - **P3:** the mirror's Control-IQ state reads 0 (on and idle) and 200 (off); the other states are unseen.
@@ -137,26 +136,25 @@ time.
 
 ## 15. The pump session's timings
 
-How often status is read while a bolus delivers (1 s), how long a delivering bolus may go without a
-status answer before its outcome is unknown (90 s, one and a half request deadlines: two unanswered reads
-in a row, never one; a poll on the wire gets its whole deadline, but one held in the queue behind other
-unanswered reads doesn't stretch the 90 s),
-how long it's followed at most (30 min), when a history page counts as complete (2.5 s with no frame),
-and how often an unknown outcome is searched for (every 2 minutes, 5 times a connection, and after a sync
-that saved records; every 15 s while the pump still reports it active) are guesses, in `PumpSession.Configuration`. How long the pump has to
-answer a request (60 s, `requestDeadline`) is t:connect's one timer, for every request, reads and a
-bolus's writes alike; how long a t:slim really takes to answer is not measured. One request is on the
-wire at a time, so a cancel queued behind an InitiateBolus the pump doesn't answer waits up to 60 s, and
-the phone says it can be stopped on the pump meanwhile. A routine read the pump leaves unanswered twice in
-a row isn't asked again for one deadline, so a read it never answers can't hold the wire for good and the
-alert reads and history searches still go; that gap is a guess too.
+How often status is read while a bolus delivers (1 s), how long a delivering bolus may go without a status answer
+before its outcome is unknown (90 s, one and a half request deadlines: two unanswered reads in a row, never one;
+a poll on the wire gets its whole deadline, but one held in the queue behind other unanswered reads doesn't
+stretch the 90 s), how long it's followed at most (30 min), when a history page counts as complete (2.5 s with no
+frame), and how often an unknown outcome is searched for (every 2 minutes, 5 times a connection, and after a sync
+that saved records; every 15 s while the pump still reports it active) are guesses, in
+`PumpSession.Configuration`. How long the pump has to answer a request (60 s, `requestDeadline`) is one timer for
+every request, reads and a bolus's writes alike, and is assumed too: how long a t:slim really takes to answer is
+not measured. One request is on the wire at a time, so a cancel queued behind an InitiateBolus the pump doesn't
+answer waits up to 60 s, and the phone says it can be stopped on the pump meanwhile. A routine read the pump
+leaves unanswered twice in a row isn't asked again for one deadline, so a read it never answers can't hold the
+wire for good and the alert reads and history searches still go; that gap is a guess too.
 
 ## 17. Which pump alert bits are CGM alerts
 
-Pump notifications are posted under two switches, "Pump alerts & alarms" and "CGM alerts & errors", like
-Tandem's app. Every CGM alert, and the alert bits pumpx2 names as CGM alerts or errors (19, 20, 22, 25,
-27, 28, 29, 39–42, 44–46, 48), go under CGM; every alarm, malfunction, other alert and reminder under the
-pump (`NotificationRules.category(for:)`).
+Pump notifications are posted under two switches, "Pump alerts & alarms" and "CGM alerts & errors". Every CGM
+alert, and the alert bits pumpx2 names as CGM alerts or errors (19, 20, 22, 25, 27, 28, 29, 39–42, 44–46, 48), go
+under CGM; every alarm, malfunction, other alert and reminder under the pump
+(`NotificationRules.category(for:)`).
 
 - **Unverified:** the firmware names of bits 19, 20 and 22 (`aaAlert_STUCK_BUTTON`,
   `aaAlert_CGM_SUPPORT_PACKAGE_ERROR`, `aaAlert_STK_CSP_REQ`) disagree with pumpx2's (low transmitter,
@@ -208,15 +206,14 @@ that worked.
 
 ## 19. A bolus that ends short is "stopped", and why
 
-- **The guess:** pumpx2 doesn't name `BolusCompleted`'s completion status, so the outcome can't tell a
-  cancel from an alarm or an interruption. A bolus whose authoritative delivered amount is below the
-  request ends as `BolusOutcome.stopped(delivered:requested:)`, shown as "Bolus stopped" with both
-  amounts. The cancel result the phone shows ("Bolus cancelled") comes from the pump's answer to the
-  cancel, not from history. The logbook shows a bolus as stopped, with both amounts, by t:connect's
-  rule: a completion status t:connect counts as cut short (0, 1, 2, 4 or 6) and less delivered than
-  requested. It names the cause from the status, with the names Tandem's apps give its values: 0 stopped
-  on the pump, 1 by an alarm, 2 by a malfunction, 4 cancelled from a phone, 6 for a predicted low. Which
-  status a t:slim records for each was unverified.
+- **The guess:** pumpx2 doesn't name `BolusCompleted`'s completion status, so the outcome can't tell a cancel
+  from an alarm or an interruption. A bolus whose authoritative delivered amount is below the request ends as
+  `BolusOutcome.stopped(delivered:requested:)`, shown as "Bolus stopped" with both amounts. The cancel result
+  the phone shows ("Bolus cancelled") comes from the pump's answer to the cancel, not from history. The logbook
+  shows a bolus as stopped, with both amounts, when its completion status is one taken to mean cut short (0, 1,
+  2, 4 or 6) and less was delivered than requested. It names the cause from the status, with these assumed
+  meanings: 0 stopped on the pump, 1 by an alarm, 2 by a malfunction, 4 cancelled from a phone, 6 for a
+  predicted low. Which status a t:slim records for each was unverified.
 - **P3:** a cancel records 0, from the phone or the pump's screen alike, before delivery starts or part
   way. 4 was never seen, so the logbook can't tell the two apart and names 0 only as stopped. A dropped
   link doesn't stop a bolus, so there is no link-drop case. The alarm case is unverified.
@@ -257,10 +254,9 @@ that worked.
 
 ## 22. The pump's comms-suspended notice (qualifying-event bit 19)
 
-- **The guess:** the bit needs no action from the phone. pumpx2 names it `PUMP_COMMUNICATIONS_SUSPENDED`
-  (524288) and gives it no handler, and t:connect only logs it. faBolus pauses nothing on it, as t:connect
-  does. controlX2 pauses every send for 5 s per notice; faBolus did too until it took up t:connect's
-  handling.
+- **The guess:** the bit needs no action from the phone. pumpx2 names it `PUMP_COMMUNICATIONS_SUSPENDED` (524288)
+  and gives it no handler. faBolus pauses nothing on it. controlX2 pauses every send for 5 s per notice; faBolus
+  did too, and no longer does.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession.swift` (`qualifyingEvents`).
 - **Risk:** if the pump really stops answering while the bit is set, a request sent meanwhile waits for its
   60 s deadline (guess #15), and an InitiateBolus that times out is an unknown outcome, which blocks new
@@ -303,12 +299,11 @@ that worked.
 
 ## 29. Carbs off on the pump (the calculator snapshot's byte 13)
 
-- **The guess:** byte 13 of the calculator snapshot is 0 when the active profile has carbs turned off, as
-  t:connect's parser reads it. faBolus then takes the calculator's food entry as insulin units, as
-  Tandem's apps do, and sends the bolus as a dose with no carbs: no carb amount, no RemoteCarbEntry, and
-  the same food and correction fields as any dose with no carbs (what t:connect puts in them with carbs off
-  wasn't traced). It doesn't need the carb ratio then, since what the pump reports for it with carbs off
-  isn't known.
+- **The guess:** byte 13 of the calculator snapshot is 0 when the active profile has carbs turned off. faBolus
+  then takes the calculator's food entry as insulin units and sends the bolus as a dose with no carbs: no carb
+  amount, no RemoteCarbEntry, and the same food and correction fields as any dose with no carbs (whether the pump
+  expects something else in them with carbs off isn't known). It doesn't need the carb ratio then, since what the
+  pump reports for it with carbs off isn't known.
 - **Where:** `Packages/faBolusCore/Sources/faBolusCore/PumpState.swift` (`carbsOff`, `isUsable`);
   `Packages/faBolusCore/Sources/faBolusCore/DoseComposer.swift` (`CalculatorFood`);
   `Packages/PumpSession/Sources/PumpSession/BolusCommands.swift`.
@@ -321,24 +316,22 @@ that worked.
 
 ## 30. Which bits a t:slim raises, and when
 
-- **The guess:** a t:slim raises each qualifying-event bit when the thing it names changes, so the reads a
-  notice brings keep the display current. faBolus reads what each bit names, as t:connect does (limited to
-  the reads faBolus already sends), and syncs history after the notices that may add to the pump's log.
-  TandemKit clears the bits when the link becomes ready and after every notice (a clear held back
-  by a signed write goes when the wire frees), as t:connect does. The bit values are confirmed; which bits
-  a t:slim raises, how often, and whether it keeps a bit set, sending no new notice for it, until the phone
-  clears it are not. The scripted pump can behave that way (`holdsNoticesUntilCleared`), so the clears are
-  tested against the worst case.
+- **The guess:** a t:slim raises each qualifying-event bit when the thing it names changes, so the reads a notice
+  brings keep the display current. faBolus reads what each bit names (limited to the reads it already sends), and
+  syncs history after the notices that may add to the pump's log. TandemKit clears the bits when the link becomes
+  ready and after every notice (a clear held back by a signed write goes when the wire frees). The bit values are
+  confirmed; which bits a t:slim raises, how often, and whether it keeps a bit set, sending no new notice for it,
+  until the phone clears it are not. The scripted pump can behave that way (`holdsNoticesUntilCleared`), so the
+  clears are tested against the worst case.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+Reads.swift` (`NoticeReads`);
   `Packages/PumpSession/Sources/PumpSession/PumpSession.swift` (`qualifyingEvents`).
-- **Risk:** low for a dose, which reads its own inputs fresh. As in Mobi and t:connect, alerts are read on
-  no timer (only on connecting, a notice, a dismiss, the foreground, a notification record in the pump's
-  log, and every 15 s while a bolus goes; the kinds showing are read with the status, guess 45), so a missed
-  alert notice leaves a pump alert off the phone until the next alert read, about a minute when the log
-  sync brings its record; the pump still sounds it. Status is
-  read every 4 minutes (every minute while a bolus goes), and history after a bolus, basal, extended
-  bolus, BG, CGM, clock, suspend or resume notice (Mobi's list, plus suspend and resume) and every minute,
-  as Mobi's refresh does. Every read is an exchange the pump's battery pays for.
+- **Risk:** low for a dose, which reads its own inputs fresh. Alerts are read on no timer (only on connecting, a
+  notice, a dismiss, the foreground, a notification record in the pump's log, and every 15 s while a bolus goes;
+  the kinds showing are read with the status, guess 45), so a missed alert notice leaves a pump alert off the
+  phone until the next alert read, about a minute when the log sync brings its record; the pump still sounds it.
+  Status is read every 4 minutes (every minute while a bolus goes), and history after a bolus, basal, extended
+  bolus, BG, CGM, clock, suspend or resume notice and every minute. Every read is an exchange the pump's battery
+  pays for.
 - **P3:** bits 5 and 10 come with a bolus, 11 about once a minute while IOB changes, 14 with a BG entry
   (remote or typed on the pump), 15 with a CGM reading, 16 with the battery, 31 with a revoked permission,
   and 8, 15 and 20 with a clock change. A cartridge change wasn't recorded, and no alert, alarm or
@@ -349,13 +342,12 @@ that worked.
 
 ## 31. The reconnect cooldown on iOS, and whether a t:slim says it is in pairing mode
 
-- **The guess:** t:connect's reconnect waits are for Android's error codes: 3 s after a link-layer timeout,
-  10 s after a generic or framework error, 1 s otherwise, doubled per failure in a row up to 30 s.
-  TandemKit maps them to CoreBluetooth's nearest: 3 s after a supervision timeout (`CBError` 6), 10 s after
-  a connect that failed, 1 s otherwise. It counts failures since the link last held, where t:connect counts
-  since the last connect. The pairing scan's 120 s timer stops early only when the strongest pump
-  advertises that it is accepting connections, which a Mobi does; nothing shows a t:slim X2 advertises
-  that state, so for a t:slim the timer runs until a pump is picked.
+- **The guess:** TandemKit waits before a reconnect by CoreBluetooth's error: 3 s after a supervision timeout
+  (`CBError` 6), 10 s after a connect that failed, 1 s otherwise, doubled per failure in a row up to 30 s. It
+  counts failures since the link last held, not since the last connect. That these waits suit a pump isn't
+  confirmed. The pairing scan's 120 s timer stops early only when the strongest pump advertises that it is
+  accepting connections, which a Mobi does; nothing shows a t:slim X2 advertises that state, so for a t:slim the
+  timer runs until a pump is picked.
 - **Where:** TandemKit's `LinkConfiguration` (`cooldown`, `cooldownAfterTimeout`,
   `cooldownAfterFailedConnect`, `pairingScanTimeout`) and `PumpRegistrationState`.
 - **Risk:** low. Reconnecting never stops; a wrong base only makes a reconnect a few seconds early or late.
@@ -367,14 +359,14 @@ that worked.
 
 A `HistoryLogRequest`'s start is the newest record wanted, and the pump streams from it down, newest first:
 confirmed on P3 for a page below the newest record, and 250 and 255 come back whole. When the pump's newest
-record is older than one the phone holds, faBolus takes the log as restarted, as Mobi does: it drops what
-it holds and the logbook, and fetches the log again. The boluses unknown then are from before the restart,
-and the new log can't show they never started, so history never settles them as absent: they stay unknown
-until the pump confirms them. No t:slim has been seen restarting its log.
+record is older than one the phone holds, faBolus takes the log as restarted: it drops what it holds and the
+logbook, and fetches the log again. The boluses unknown then are from before the restart, and the new log can't
+show they never started, so history never settles them as absent: they stay unknown until the pump confirms them.
+No t:slim has been seen restarting its log.
 
-- **Known limit:** a restarted log that has grown past the newest record the phone holds before the next
-  sync isn't noticed (Mobi's check has the same gap): what the phone holds then hides the new records with
-  the same numbers, and an unknown bolus from before the restart could be settled as absent.
+- **Known limit:** a restarted log that has grown past the newest record the phone holds before the next sync
+  isn't noticed: what the phone holds then hides the new records with the same numbers, and an unknown bolus from
+  before the restart could be settled as absent.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+History.swift` (`fetchPage`,
   `runHistorySync`).
 
@@ -399,18 +391,17 @@ until the pump confirms them. No t:slim has been seen restarting its log.
 
 ## 34. The home screen's basal icon and a temp rate's percent
 
-- **The guess:** byte 5 of the pump's home screen (HomeScreenMirror) is its basal icon, with pumpX2's ids:
-  4 while delivery is suspended, 5 while Basal-IQ has stopped basal for a predicted low, 2 while a temp rate
-  runs and 3 for a zero temp rate. TempRate (op 43)
-  says in byte 0 whether a temp rate runs and in byte 1 its percent. faBolus shows the basal as suspended,
-  or as a temp rate with its percent, from them, as t:connect's dashboard does. P1 answered TempRate on the
-  bench, but no recording has a suspension or a temp rate running.
+- **The guess:** byte 5 of the pump's home screen (HomeScreenMirror) is its basal icon, with pumpX2's ids: 4
+  while delivery is suspended, 5 while Basal-IQ has stopped basal for a predicted low, 2 while a temp rate runs
+  and 3 for a zero temp rate. TempRate (op 43) says in byte 0 whether a temp rate runs and in byte 1 its percent.
+  faBolus shows the basal as suspended, or as a temp rate with its percent, from them. P1 answered TempRate on
+  the bench, but no recording has a suspension or a temp rate running.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpReadings.swift` (`PumpBasalParts`, and the
   mirror, CurrentBasalStatus and TempRate cases), `Packages/PumpSession/Sources/PumpSession/PumpSession.swift`
   (the TempRate read).
-- **Risk:** display only: nothing a dose uses reads the basal state, and the pump itself refuses a bolus
-  while suspended. A wrong byte would show a suspension or a temp rate that isn't there, or miss one. A
-  Basal-IQ suspension is shown apart from the pump's, as t:connect shows it, since a bolus still goes.
+- **Risk:** display only: nothing a dose uses reads the basal state, and the pump itself refuses a bolus while
+  suspended. A wrong byte would show a suspension or a temp rate that isn't there, or miss one. A Basal-IQ
+  suspension is shown apart from the pump's, since a bolus still goes.
 - **P3:** a 150 % temp rate reads byte 5 = 2, and TempRate active, 150 %, 900 s. The suspended icon wasn't
   read.
 - **Verify:** on P1 and P2, suspend the pump and read the mirror and CurrentBasalStatus, resume and read
@@ -421,17 +412,17 @@ until the pump confirms them. No t:slim has been seen restarting its log.
 ## 35. The home screen's status and bolus icons, IOB time left, and the CGM session's times
 
 - **The guess:**
-  - Bytes 2, 3 and 4 of the pump's home screen (HomeScreenMirror) are its first status icon (1 the transmitter,
-    4 the transmitter out of range), its second (1 a calibration's blood drop) and its bolus icon (0 a bolus
-    running, 1 a Control-IQ automatic bolus running), with pumpX2's ids and offsets. Mobi reads the same
-    three icons at the same bytes, with the same values.
+  - Bytes 2, 3 and 4 of the pump's home screen (HomeScreenMirror) are its first status icon (1 the transmitter, 4
+    the transmitter out of range), its second (1 a calibration's blood drop) and its bolus icon (0 a bolus
+    running, 1 a Control-IQ automatic bolus running), with pumpX2's ids and offsets. A Mobi's reply is assumed to
+    carry the same three icons at the same bytes, with the same values.
   - The IOB reply's byte 4 is the time left of insulin action. faBolus shows it only when byte 16 says the
-    Mudaliar model (0), as t:connect does.
-  - The mirror's byte 7 is the "+" t:connect shows before the cartridge's units, and InsulinStatus's byte 3
-    the level below which it marks the cartridge low (both pumpX2's offsets).
+    Mudaliar model (0).
+  - The mirror's byte 7 is the "+" shown before the cartridge's units, and InsulinStatus's byte 3 the level below
+    which the cartridge is marked low (both pumpX2's offsets).
   - CGMStatus (op 81) carries the last calibration (bytes 1 to 4) and the sensor start (5 to 8) in pump time,
-    with 0 for unset. faBolus shows them while a session runs. With no CGM type read, a Libre's or a G7's
-    last calibration is taken to be 0, so its row is left out; t:connect leaves it out for a Libre by type.
+    with 0 for unset. faBolus shows them while a session runs. With no CGM type read, a Libre's or a G7's last
+    calibration is taken to be 0, so its row is left out.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpReadings.swift` (the mirror, ControlIQIOB and
   CGMStatus cases, `statusIcons`), `Packages/PhoneApp/Sources/PhoneApp/PumpDisplay.swift`.
 - **Risk:** display only: no dose reads any of them. A wrong byte would show a mark, a time left or a time
@@ -460,13 +451,13 @@ more.
 
 ## 39. CGM status B's grace period time left
 
-- **The guess:** after CGM alert 32 (the G7 grace period ending soon), CGM status B (190 → 191) carries the
-  time left at bytes 14 to 17 and the grace flag at byte 19, as pumpX2 lays it out and Mobi reads it.
-  t:connect reads B for it below API 4.1 (form C at 4.1 or later, which TandemKit doesn't have), and says
-  about 2 hours from 2101 to 7500 s left and about 30 minutes from 1 to 2100 s; faBolus puts that in alert
-  32's detail. Whether the time left is the session's or the grace period's own is unshown; the windows
-  don't depend on it. Form C (204 → 205) has form B's bytes at form B's offsets (pumpX2, both apps), so a
-  Mobi that reads C routinely takes the time left from it the same way.
+- **The guess:** after CGM alert 32 (the G7 grace period ending soon), CGM status B (190 → 191) carries the time
+  left at bytes 14 to 17 and the grace flag at byte 19, as pumpX2 lays it out. faBolus reads B for it below API
+  4.1; at 4.1 or later form C is expected, which faBolus doesn't read for this, so the alert keeps its own text
+  there. faBolus says about 2 hours from 2101 to 7500 s left and about 30 minutes from 1 to 2100 s, in alert 32's
+  detail. Whether the time left is the session's or the grace period's own is unshown; the windows don't depend
+  on it. Form C (204 → 205) has form B's bytes at form B's offsets (pumpX2), so a Mobi that answers C routinely
+  gives the time left from it the same way.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession.swift` (`readGracePeriodIfRaised`),
   `Packages/PumpSession/Sources/PumpSession/PumpReadings.swift` (`PumpAlertLists.graceDetail`).
 - **Risk:** display only. A wrong byte would say the wrong time left, or none.
@@ -523,21 +514,16 @@ more.
 
 ## 45. Whether a notification clearing on the pump raises its bit
 
-- **The guess:** none is made. Clearing an alert, alarm, reminder, CGM alert or malfunction on the pump (the
-  user dismissing it there, or its condition ending) may raise its qualifying-event bit, as raising one is
-  assumed to (guess 30). Tandem's apps are built as if it does: t:connect 2.13.0 and Mobi 3.5.4 read the
-  status a bit names, compare it with what they hold and cancel the phone notification of each one gone
-  (Mobi records it as cleared), and read alert status on no timer, so without the bit their cards would
-  stay until a reconnect or a pull to refresh. Neither says so, and pumpX2 names no bit for a clear. The
-  pump's log records each clear (Alert Cleared 26, Alarm Cleared 28, Reminder Dismissed 29, the CGM alert
-  clears, and each acknowledgement), but only when the phone asks for it; neither Tandem app reads alerts
-  from it.
-- **What faBolus does:** it reads a kind's status on its bit, as Tandem's apps do, and adds three reads
-  that hold without the bit: the alert lists when a synced page of the log (every minute, as Mobi syncs)
-  holds a notification record from this connection, the kinds showing with the status every 4 minutes
-  while one shows, and all of them on coming to the foreground. Nothing is read on a timer while none
-  shows. A clear from the phone or a remote reads the lists again at the session's next tick, seconds after the
-  pump confirms it.
+- **The guess:** none is made. Clearing an alert, alarm, reminder, CGM alert or malfunction on the pump (the user
+  dismissing it there, or its condition ending) may raise its qualifying-event bit, as raising one is assumed to
+  (guess 30). Nothing on record says so, and pumpX2 names no bit for a clear. The pump's log records each clear
+  (Alert Cleared 26, Alarm Cleared 28, Reminder Dismissed 29, the CGM alert clears, and each acknowledgement),
+  but only when the phone asks for it.
+- **What faBolus does:** it reads a kind's status on its bit, and adds three reads that hold without the bit: the
+  alert lists when a synced page of the log (every minute) holds a notification record from this connection, the
+  kinds showing with the status every 4 minutes while one shows, and all of them on coming to the foreground.
+  Nothing is read on a timer while none shows. A clear from the phone or a remote reads the lists again at the
+  session's next tick, seconds after the pump confirms it.
 - **Where:** `notificationRecordsSeen` in
   `Packages/PumpSession/Sources/PumpSession/PumpSession+History.swift`, `readShowingAlerts` in
   `PumpSession+Reads.swift`, `setAppActive` in `PumpSession.swift`, `isNotificationRecord` in
@@ -553,20 +539,19 @@ more.
 ## 46. The bedtime check's pump facts and assumptions
 
 - **The guess:**
-  - The low-insulin alert comes at PumpSettings byte 0 (`lowInsulinThreshold`, units), the value Mobi's Pump
-    Alerts screen shows. Before PumpSettings is read, InsulinStatus byte 3 (#35) stands in for it.
-  - The low-power alert comes at about 25% (t:connect's alert text says "Less than 25% remaining"; no code ties
-    a percent to alert ids 2 and 3), the default of a setting. The overnight drain is measured from the battery
-    readings faBolus records, plus 25%; with too little recorded it is taken as 1.5% an hour (Tandem gives
-    "up to 7 days" a charge; 1.5% an hour is under 3 days, to allow for the phone's link and a CGM).
-  - PumpSettings bytes 2 to 4 are Auto-Off on and its time in hours (Mobi offers 5 to 24 h), and Auto-Off alarms
-    after that long with no button pressed on the pump. Whether the phone's UserInteraction resets it is
-    unconfirmed.
-  - CGM status B (op 190 → 191) answers on a t:slim from API 3.2 to 4.0, as t:connect reads it there in place of
+  - The low-insulin alert comes at PumpSettings byte 0 (`lowInsulinThreshold`, units). Before PumpSettings is
+    read, InsulinStatus byte 3 (#35) stands in for it.
+  - The low-power alert is assumed to come at about 25% (nothing on record ties a percent to alert ids 2 and 3),
+    the default of a setting. The overnight drain is measured from the battery readings faBolus records, plus
+    25%; with too little recorded it is taken as 1.5% an hour (a charge is stated to last up to 7 days; 1.5% an
+    hour is under 3 days, to allow for the phone's link and a CGM).
+  - PumpSettings bytes 2 to 4 are Auto-Off on and its time in hours (5 to 24 h), and Auto-Off alarms after that
+    long with no button pressed on the pump. Whether the phone's UserInteraction resets it is unconfirmed.
+  - CGM status B (op 190 → 191) answers on a t:slim from API 3.2 to 4.0, where faBolus reads it in place of
     form A, with the time left at bytes 14 to 17 for the session (a G7's including its 12-hour grace period,
-    which t:connect takes off outside the grace period), the sensor type at byte 18 and the transmitter battery
-    at byte 9. Above 4.0 t:connect reads form C (op 204 → 205) when the pump reports dynamic CGM warm-up;
-    TandemKit 0.16 has it, but faBolus doesn't read it yet, so form A stays there.
+    which faBolus takes off outside the grace period), the sensor type at byte 18 and the transmitter battery
+    at byte 9. Above 4.0, form C (op 204 → 205) is expected when the pump reports dynamic CGM warm-up;
+    TandemKit 0.16 has it, but faBolus doesn't read it on a t:slim yet, so form A stays there.
   - The Control-IQ Sleep schedules are op 106 → 107, four of 6 bytes (on, days with Monday bit 0, start and end
     in minutes after midnight), read hourly and on the Control-IQ notices.
   - The overnight insulin is the higher of the rate the pump delivers now and what it delivered over the same
@@ -577,17 +562,17 @@ more.
 - **Risk:** advice only: nothing doses from any of it. A wrong level or rate warns too late, too early or not at
   all; a pump that refuses one of the reads is handled like any other refused read (it goes last, then rests).
 - **Verify:** on P2 and P3, read PumpSettings and compare with the pump's Low Insulin and Auto-Off screens; read
-  the Sleep schedules after setting one; read CGM status B during a G6 and a G7 session and compare the time
-  left with t:connect's "Sensor Time Remaining"; note the battery percent at bedtime and wake over a week; and
-  read form A's byte 0 during a running session.
+  the Sleep schedules after setting one; read CGM status B during a G6 and a G7 session and compare the time left
+  with the pump's CGM info screen; note the battery percent at bedtime and wake over a week; and read form A's
+  byte 0 during a running session.
 
 ## 47. The insulin delivery profile reads
 
-- **The guess:** ProfileStatus (62), IDPSettings (64, the profile's ID) and IDPSegment (66, the ID and a
-  segment index from 0) read the active profile as pumpX2 decodes them, with IDPSegment's last byte a
-  bitmask of the fields set (1 basal, 2 carb ratio, 4 target, 8 correction factor, 16 start time). t:connect
-  sends all three to every t:slim after each ProfileStatus reply, with no API check, and Tandem's Mobi app
-  on every connect; the T-1 sweep's op-77 for both on P1 came from requests sent with no cargo.
+- **The guess:** ProfileStatus (62), IDPSettings (64, the profile's ID) and IDPSegment (66, the ID and a segment
+  index from 0) read the active profile as pumpX2 decodes them, with IDPSegment's last byte a bitmask of the
+  fields set (1 basal, 2 carb ratio, 4 target, 8 correction factor, 16 start time). Every t:slim and every Mobi
+  is assumed to answer all three, with no API check; the T-1 sweep's op-77 for both on P1 came from requests sent
+  with no cargo.
 - **Unverified:** that P1 (API 2.5) and P2 answer them; that a t:slim sets the status bits (a segment whose
   bits are all clear reads as having no values, so the missed-meal check doesn't run); whether IDPSettings'
   insulin duration is the stored one or Control-IQ's 5 h; which of the notice bits 8192 and 1048576 a t:slim
@@ -630,8 +615,8 @@ more.
 ## 50. The missed-meal check's inputs on a t:slim
 
 - **The guess:** Loop's detector, run on faBolus's inputs, finds the meals Loop's would: the insulin model is
-  Loop's rapid-acting adult preset (Tandem's own curve isn't one Loop's math takes), carb entries use Loop's
-  default absorption time (Tandem keeps none), a bolus is timed at its completion record, and the profile's
+  Loop's rapid-acting adult preset (the pump's own curve isn't one Loop's math takes), carb entries use Loop's
+  default absorption time (the pump keeps none), a bolus is timed at its completion record, and the profile's
   basal rates are the scheduled basal (as Loop uses its current basal schedule).
 - **Where:** `Packages/MealDetection/Sources/MealDetection/MissedMealCheck.swift`.
 - **Risk:** advice only: a meal announced that wasn't one, or one missed. It never doses or fills a bolus by
@@ -658,28 +643,27 @@ more.
 
 ## 52. The Mobi monitor's reads and what their fields mean
 
-- **The guess:** a Mobi is read as Tandem's Mobi app reads it, which no faBolus-driven Mobi has answered yet.
-  CurrentBasalStatus byte 8: bit 0 suspended by the user, bit 1 a temp rate, bit 2 the algorithm; the temp
-  rate's percent and end come from TempRateStatus. InsulinStatus byte 2 is the gauge's status (0 normal, 1
-  plus, 2 low, 3 empty), and "low" and "empty" come from it. Any nonzero charging byte is charging. The
-  secondary feature set's bit 9 turns the CGM status read to form C. PumpStatus (op 110) is read on its
-  notice bit (26), and a change in its delivering, basal, bolus, cartridge-installed or ready bits reads the
-  basal status, the bolus status and the load state, which faBolus shows from their own reads. The snooze
-  settings (op 116 on a Mobi) are read on bit 25 and once a connection; no real Mobi is on record answering
-  them. faBolus adds reads the Mobi app's table doesn't have: the basal status on a suspend or resume notice,
-  the last bolus (form C) with the status reads and on a bolus notice, and the home-screen mirror after the new
-  reading on a CGM notice.
-  The home-screen mirror is read as Tandem's Mobi app reads it (its trend, CGM state and status icons), and
-  the suspended state is its rule: the basal status's bit 0 first, then the mirror's basal icon (#34's ids),
-  which alone shows Basal-IQ's suspension or a zero temp rate. After a suspend or resume the pump took, or its
-  resume notice, faBolus drops the icon until the mirror is read again, so an icon left from before doesn't
-  hold a suspension the bit says has ended; that is faBolus's own rule. A new CGM reading keeps no arrow
-  from an older one, and the mirror is read after it, whatever brought the reading, so it gets its own arrow at once.
-  On a new connection that one read goes with the essential reads, ahead of the 20 s hold.
-  A gap, not a guess: only the bit and the icon show delivery stopped. An occlusion, a malfunction or the cartridge mode shows as delivering at its rate (its
-  alarm or malfunction shows on its own). Tandem's Mobi app's readable code uses PumpStatus only to refuse a
-  resume (cartridge installed, ready for therapy), not to show delivery stopped, so faBolus doesn't read
-  "not delivering" from PumpStatus's bit 0 or 5 either.
+- **The guess:** a Mobi answers these reads with these fields, which no faBolus-driven Mobi has done yet.
+  CurrentBasalStatus byte 8: bit 0 suspended by the user, bit 1 a temp rate, bit 2 the algorithm; the temp rate's
+  percent and end come from TempRateStatus. InsulinStatus byte 2 is the gauge's status (0 normal, 1 plus, 2 low,
+  3 empty), and "low" and "empty" come from it. Any nonzero charging byte is charging. The secondary feature
+  set's bit 9 turns the CGM status read to form C. PumpStatus (op 110) is read on its notice bit (26), and a
+  change in its delivering, basal, bolus, cartridge-installed or ready bits reads the basal status, the bolus
+  status and the load state, which faBolus shows from their own reads. The snooze settings (op 116 on a Mobi) are
+  read on bit 25 and once a connection; no real Mobi is on record answering them. The basal status is also read
+  on a suspend or resume notice, the last bolus (form C) with the status reads and on a bolus notice, and the
+  home-screen mirror after the new reading on a CGM notice.
+  The home-screen mirror gives the trend, the CGM state and the status icons. The suspended state is the basal
+  status's bit 0 first, then the mirror's basal icon (#34's ids), which alone shows Basal-IQ's suspension or a
+  zero temp rate; that order is assumed, not confirmed on a Mobi. After a suspend or resume the pump took, or its
+  resume notice, faBolus drops the icon until the mirror is read again, so an icon left from before doesn't hold
+  a suspension the bit says has ended; that is faBolus's own rule. A new CGM reading keeps no arrow from an older
+  one, and the mirror is read after it, whatever brought the reading, so it gets its own arrow at once. On a new
+  connection that one read goes with the essential reads, ahead of the 20 s hold.
+  A gap, not a guess: only the bit and the icon show delivery stopped. An occlusion, a malfunction or the
+  cartridge mode shows as delivering at its rate (its alarm or malfunction shows on its own). faBolus uses
+  PumpStatus to refuse a resume (cartridge installed, ready for therapy), not to show delivery stopped: it
+  doesn't read "not delivering" from PumpStatus's bit 0 or 5, whose meaning isn't confirmed on a Mobi.
 - **Where:** `Packages/faBolusCore/Sources/faBolusCore/PumpReadPlan.swift`,
   `Packages/PumpSession/Sources/PumpSession/PumpSession+Reads.swift` (`ReadGroup`, `NoticeReads`),
   `PumpReadings.swift`, `PumpSession+Monitor.swift`.
@@ -705,27 +689,26 @@ more.
 ## 54. A Mobi's malfunction twins, codes and support number
 
 - **The guess:** a malfunction bit equal to the id of any alarm, alert, reminder or CGM alert showing is that
-  notification's twin, and is left out (jwoglom's driver's rule, which matches HighestAAM's id against the
-  other notifications'); any other is the pump's own. Its code is HighestAAM's id and fault, shown
-  "id-0xfault" as Tandem's Mobi app shows it, and the pairs (0, 0), (3, 0x2026), (18, 0x2077) and (26, 0x2082)
-  are no malfunction. The names are Tandem's table as jwoglom's driver carries it. The support number
-  (1-877-801-6901) is Tandem Diabetes Care's US technical support line, written from Tandem's public pages,
-  not from a document in this project.
+  notification's twin, and is left out (jwoglom's driver's rule, which matches HighestAAM's id against the other
+  notifications'); any other is the pump's own. Its code is HighestAAM's id and fault, shown "id-0xfault", and
+  the pairs (0, 0), (3, 0x2026), (18, 0x2077) and (26, 0x2082) are no malfunction. The names are from the table
+  jwoglom's driver carries. The support number (1-877-801-6901) is Tandem Diabetes Care's US technical support
+  line, written from Tandem's own pages, not from a document in this project.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpReadings.swift` (`PumpAlertLists`),
   `Packages/faBolusCore/Sources/faBolusCore/PumpMalfunctionCopy.swift`.
 - **Risk:** a real malfunction that happens to share a showing notification's id would be hidden while that
   notification shows; the notification itself still shows and notifies. A wrong number sends the user to
   the wrong line.
-- **Verify:** on the Mobi bench, raise an alarm and a reminder and read the malfunction status beside them;
-  check the number against Tandem's current support page before a Mobi release.
+- **Verify:** on the Mobi bench, raise an alarm and a reminder and read the malfunction status beside them; check
+  the number against Tandem's support page as it is then, before a Mobi release.
 
 ## 55. The Mobi pairing steps
 
-- **The guess:** the manufacturer data's type-and-state byte is the pairing step (0x11 on the charging pad,
-  0x12 ready for the code after the button is pressed twice), as real Mobis advertise it in jwoglom's field
-  logs; TandemKit decodes it and the session passes it on with each pump found. The words follow Tandem's
-  Mobi app's iOS flow (on the pad, pick it up and press its button twice, the 6-digit code from inside the
-  cartridge area) and say nothing more about the button.
+- **The guess:** the manufacturer data's type-and-state byte is the pairing step (0x11 on the charging pad, 0x12
+  ready for the code after the button is pressed twice), as real Mobis advertise it in jwoglom's field logs;
+  TandemKit decodes it and the session passes it on with each pump found. The words give the steps (on the pad,
+  pick it up and press its button twice, the 6-digit code from inside the cartridge area) and say nothing more
+  about the button.
 - **Where:** `Packages/faBolusCore/Sources/faBolusCore/PumpPairingStep.swift`, `PumpWording.swift`
   (`pairingSteps`, `pumpNotFoundHelp`), `ios/faBolus/Views/Pairing/PairingSheet.swift`.
 - **Risk:** pairing words only.
@@ -738,7 +721,8 @@ more.
   time zone, so the dashboard shows it as that wall time, and how far it is from the phone's local time.
 - **Where:** `Packages/PhoneApp/Sources/PhoneApp/PumpDisplay.swift` (`pumpClock`).
 - **Risk:** display only.
-- **Verify:** on the Mobi bench, compare the shown time with the time Tandem's Mobi app shows for the pump.
+- **Verify:** on the Mobi bench, compare the shown time with the time on a history record the pump writes at that
+  moment.
 
 ## 57. The FDA recall list is a copy
 
@@ -773,16 +757,15 @@ more.
 
 ## 59. How a Mobi runs an extended bolus
 
-- **The guess:** faBolus's extended InitiateBolus matches Tandem's Mobi app's two captured ones byte for byte
-  (no carbs); with carbs, the food and correction volumes split the whole dose (now and later) and the type bits
-  add food and correction, which no capture shows. While it runs, ExtendedBolusStatus (op 46/47, the form
-  pumpX2 calls V1, named after Tandem's Mobi app's `ExtendedBolusStatus`) reports it with any non-zero status and
-  its bolus ID; when it ends, LastBolusStatus C's extended half (laid out as pumpX2 parses it) reads finished (4)
-  with what went in, and the standard half the now part. "Running" is believed only until the bolus's acceptance
-  plus its duration plus the longest a bolus is followed (30 minutes) for settling; a cancel goes to whatever it
-  names, and the in-app clear stays refused while it names the bolus. The
-  scripted Mobi starts the later part when the now part's time is up, delivers it evenly, and stops both parts
-  on a cancel naming the bolus.
+- **The guess:** faBolus's extended InitiateBolus matches the two captured ones byte for byte (no carbs); with
+  carbs, the food and correction volumes split the whole dose (now and later) and the type bits add food and
+  correction, which no capture shows. While it runs, ExtendedBolusStatus (op 46/47, the form pumpX2 calls V1)
+  reports it with any non-zero status and its bolus ID; when it ends, LastBolusStatus C's extended half (laid out
+  as pumpX2 parses it) reads finished (4) with what went in, and the standard half the now part. "Running" is
+  believed only until the bolus's acceptance plus its duration plus the longest a bolus is followed (30 minutes)
+  for settling; a cancel goes to whatever it names, and the in-app clear stays refused while it names the bolus.
+  The scripted Mobi starts the later part when the now part's time is up, delivers it evenly, and stops both
+  parts on a cancel naming the bolus.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/BolusCommands.swift`, `PumpSession+Delivery.swift`
   (`followLaterPart`, `extendedRunning`, `lastExtendedBolusDelivered`),
   `Packages/PumpSession/Sources/PumpScript/ScriptedPump.swift` (`ExtendedPart`).
@@ -794,23 +777,22 @@ more.
 
 ## 60. The extended bolus's longest duration with Control-IQ
 
-- **The guess:** Tandem's Mobi app allows 8 hours with Control-IQ off or at its later version and 2 hours at
-  its first version, which it tells from a feature bit faBolus can't name yet. So faBolus allows 8 hours only
-  with Control-IQ read as off, and 2 hours with it on or not read.
+- **The guess:** a Mobi is assumed to take 8 hours with Control-IQ off or at its later version and 2 hours at its
+  first version; neither is confirmed on a Mobi. The version shows in a feature bit faBolus can't name yet, so
+  faBolus allows 8 hours only with Control-IQ read as off, and 2 hours with it on or not read.
 - **Where:** `Packages/faBolusCore/Sources/faBolusCore/ExtendedBolus.swift` (`longestDuration`).
-- **Risk:** a Mobi user with the later Control-IQ is offered less than Tandem's app offers; never more.
+- **Risk:** a Mobi user with the later Control-IQ is offered less than the pump is expected to take; never more.
 - **Verify:** find the feature bit, or check on the bench with Control-IQ on.
 
 ## 61. A Mobi takes the acknowledgement of every kind of notification
 
-- **The guess:** dismissing a Mobi's reminder, alert, alarm or CGM alert in faBolus, on the phone or the
-  watch, sends DismissNotification (op 184, Tandem's AcknowledgeAAM) with its kind (0 to 3) and id and the
-  last byte 0, as Tandem's Mobi app sends it on Dismiss, and the pump clears it. On record for reminders and
-  alerts only (captures of Tandem's app, status 0, and a third-party iOS app's field reports); alarms and CGM
-  alerts follow Tandem's readable code. After the pump's status 0, faBolus reads that kind again at once and
-  calls the alert cleared only if the read no longer lists it; still listed is "not cleared", nothing is
-  recorded against the pump, and the user may dismiss it again. A malfunction gets its own acknowledgement
-  (guess 63).
+- **The guess:** dismissing a Mobi's reminder, alert, alarm or CGM alert in faBolus, on the phone or the watch,
+  sends DismissNotification (op 184) with its kind (0 to 3) and id and the last byte 0, and the pump clears it.
+  On record for reminders and alerts only (captures, status 0, and a third-party iOS app's field reports); that
+  alarms and CGM alerts take it too is assumed, not confirmed on a Mobi. After the pump's status 0, faBolus reads
+  that kind again at once and calls the alert cleared only if the read no longer lists it; still listed is "not
+  cleared", nothing is recorded against the pump, and the user may dismiss it again. A malfunction gets its own
+  acknowledgement (guess 63).
 - **Where:** `PumpCapabilities.acknowledgesAlertsOnDismiss` in
   `Packages/faBolusCore/Sources/faBolusCore/PumpModel.swift`; `refreshRemoteClear` and `acknowledgementCheck`
   in `Packages/PumpSession/Sources/PumpSession/PumpSession+Alerts.swift`; `dismiss` in
@@ -825,12 +807,12 @@ more.
 ## 62. UserInteraction and Auto-Off on a Mobi
 
 - **The guess:** a Mobi takes UserInteraction, which resets its Auto-Off timer. faBolus sends it each time the
-  app comes to the foreground with the pump connected (not again on a reconnect while it stays there), as
-  Tandem's Mobi app does, and after a success acknowledges an Auto-Off alert that is showing (alert 5,
-  `AUTO_OFF_ALERT` in pumpX2's table, taken to be the Mobi's too). A deliberate action on the watch (opening
-  the app, a tap, a swipe or a button press, reported with its next poll) sends one too, at most once a minute,
-  and never acknowledges Auto-Off: the watch clears that alert only when the user dismisses it there (owner
-  decision; Tandem's app has no watch). UserInteraction is on no Mobi record; it goes as an untested write.
+  app comes to the foreground with the pump connected (not again on a reconnect while it stays there), and after
+  a success acknowledges an Auto-Off alert that is showing (alert 5, `AUTO_OFF_ALERT` in pumpX2's table, taken to
+  be the Mobi's too). A deliberate action on the watch (opening the app, a tap, a swipe or a button press,
+  reported with its next poll) sends one too, at most once a minute, and never acknowledges Auto-Off: the watch
+  clears that alert only when the user dismisses it there (owner decision). UserInteraction is on no Mobi record;
+  it goes as an untested write.
 - **Where:** `foregroundInteraction`, `remoteUserInteraction` and `sendUserInteraction` in
   `Packages/PumpSession/Sources/PumpSession/PumpSession+Reads.swift`; `Link.userActed` and `FaDelegate` in
   faBolusGarmin.
@@ -844,15 +826,14 @@ more.
 
 - **The guess:** closing a Mobi's malfunction screen sends DismissNotification with kind 4 (malfunction), the
   malfunction's bit as its id and the last byte 0 (`DismissNotificationRequest(acknowledging:)`, TandemKit
-  0.20.0), as Tandem's Mobi app sends it from that screen's Dismiss, and the pump clears the malfunction's
-  bit in its unacknowledged mask (ActiveAamBits read for kind 4, its first eight bytes). The id comes from a
-  HighestAAM read made just before, and nothing is sent unless HighestAAM's byte 8 says malfunction and its
-  id is the malfunction on the screen (Tandem's app checks neither). The screen closes whatever the pump
-  answers, as Tandem's does; the Alerts tab shows how it went and offers the acknowledgement again until the
-  pump's read no longer has the bit. Tandem's app shows the screen again instead, which faBolus doesn't, so a
-  pump that never takes it can't hold the app behind a screen. faBolus remembers neither a closed screen nor an
-  acknowledgement across launches, so after a relaunch the screen comes up again while the pump reports the
-  malfunction, and closing it sends the acknowledgement again. No real Mobi is on record taking it.
+  0.20.0), and the pump clears the malfunction's bit in its unacknowledged mask (ActiveAamBits read for kind 4,
+  its first eight bytes). The id comes from a HighestAAM read made just before, and nothing is sent unless
+  HighestAAM's byte 8 says malfunction and its id is the malfunction on the screen. The screen closes whatever
+  the pump answers; the Alerts tab shows how it went and offers the acknowledgement again until the pump's read
+  no longer has the bit. The screen isn't shown again meanwhile, so a pump that never takes it can't hold the app
+  behind a screen. faBolus remembers neither a closed screen nor an acknowledgement across launches, so after a
+  relaunch the screen comes up again while the pump reports the malfunction, and closing it sends the
+  acknowledgement again. No real Mobi is on record taking it.
 - **Where:** `acknowledgeMalfunction` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Alerts.swift`;
   `closeMalfunctionScreen` and `acknowledgeMalfunction` in
   `Packages/PhoneApp/Sources/PhoneApp/AppModel+Mobi.swift`.
@@ -862,14 +843,13 @@ more.
 
 ## 64. Find My Pump on a Mobi
 
-- **The guess:** PlaySound (op 244, no cargo, signed) makes a Mobi beep and vibrate, and its one-byte reply is
-  0 when it does. Tandem's Mobi app sends it from a button on its Paired Pump card, shown on every
-  Mobi; faBolus shows the button on every Mobi and, as Tandem's app does, locks it for 10 s
-  once the pump answers 0, and shows an error, with no lock, on anything else. The one capture of it is
-  tied to a Mobi only by its time stamp, so TandemKit sends it as an untested write, after the link has held for
-  20 s. An untested write waits while a bolus is followed, an extended bolus's later part included, so faBolus
-  doesn't send it then and shows the error; Tandem's app sends it during a bolus. faBolus checks again when the
-  press's turn comes, and drops one that has waited 30 s, so the pump never beeps long after the press.
+- **The guess:** PlaySound (op 244, no cargo, signed) makes a Mobi beep and vibrate, and its one-byte reply is 0
+  when it does. faBolus shows the button on every Mobi, locks it for 10 s once the pump answers 0, and shows an
+  error, with no lock, on anything else. The one capture of it is tied to a Mobi only by its time stamp, so
+  TandemKit sends it as an untested write, after the link has held for 20 s. An untested write waits while a
+  bolus is followed, an extended bolus's later part included, so faBolus doesn't send it then and shows the
+  error. faBolus checks again when the press's turn comes, and drops one that has waited 30 s, so the pump never
+  beeps long after the press.
 - **Where:** `findMyPump` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Management.swift` and
   `Packages/PhoneApp/Sources/PhoneApp/AppModel+Mobi.swift`; `PumpSettingsView`.
 - **Risk:** a Mobi that refuses it answers op-77 and may drop the link; the button shows the error.
@@ -877,24 +857,22 @@ more.
 
 ## 65. Unpairing a Mobi with DisconnectPump
 
-- **The guess:** DisconnectPump (op 190, signed, no cargo) makes a Mobi forget the phone, as Tandem's Mobi app
-  sends it when unpairing (a capture of Tandem's app, status 0; Tandem's app ignores the reply). faBolus asks
-  twice, as Tandem's app does (in faBolus's own words), waits up to 10 s for the answer and forgets the pump whatever it is, or if none
-  comes. Pairing again needs the pump on its charging pad. Unlike Tandem's app, faBolus doesn't unpair a Mobi
-  while a bolus is being prepared, goes or is in flight, an extended bolus's later part included, or while one's
-  outcome is unknown and unsettled: only the app can stop it, and only the pump's own records, read from it, can
-  settle it. No bolus may start from that check until the pump is forgotten. Another pump isn't paired in its
-  place then either (the same pump with a new code is). A Mobi that can't be reached, dead or lost, may be
-  unpaired or replaced after a warning: it can't stop or settle the bolus either, and the ledger keeps the bolus
-  blocking new ones.
-- **Pairing another pump in its place** unpairs the Mobi the same way first. The pairing scan
-  has closed its link, so a Mobi heard from in the last 5 minutes is reconnected for up to 35 s (Tandem's Mobi
-  app's budget for a connection and its authentication; Tandem's app itself sends its unpair on
-  whatever link there is) and told only once that connection has read CurrentBolusStatus (and, where it applies,
-  ExtendedBolusStatus) naming no bolus: until then nothing tells faBolus of a bolus started on the pump or from
-  Tandem's app. A bolus either read finds, an extended bolus's later part included, refuses the replace. A Mobi
-  out of reach, not back in time or not read is forgotten with nothing sent, then the new pump is paired, so a new
-  pump that then fails to pair leaves none, which the replace question says.
+- **The guess:** DisconnectPump (op 190, signed, no cargo) makes a Mobi forget the phone (a capture shows it
+  answered with status 0). faBolus asks twice, waits up to 10 s for the answer and forgets the pump whatever it
+  is, or if none comes. Pairing again needs the pump on its charging pad. faBolus doesn't unpair a Mobi while a
+  bolus is being prepared, goes or is in flight, an extended bolus's later part included, or while one's outcome
+  is unknown and unsettled: only the app can stop it, and only the pump's own records, read from it, can settle
+  it. No bolus may start from that check until the pump is forgotten. Another pump isn't paired in its place then
+  either (the same pump with a new code is). A Mobi that can't be reached, dead or lost, may be unpaired or
+  replaced after a warning: it can't stop or settle the bolus either, and the ledger keeps the bolus blocking new
+  ones.
+- **Pairing another pump in its place** unpairs the Mobi the same way first. The pairing scan has closed its
+  link, so a Mobi heard from in the last 5 minutes is reconnected for up to 35 s (the time allowed for a
+  connection and its authentication) and told only once that connection has read CurrentBolusStatus (and, where
+  it applies, ExtendedBolusStatus) naming no bolus: until then nothing tells faBolus of a bolus started on the
+  pump or from another app. A bolus either read finds, an extended bolus's later part included, refuses the
+  replace. A Mobi out of reach, not back in time or not read is forgotten with nothing sent, then the new pump is
+  paired, so a new pump that then fails to pair leaves none, which the replace question says.
 - **Where:** `unpair` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Management.swift`;
   `reconnectToPairedPump` in `Packages/PumpSession/Sources/PumpSession/PumpSession.swift`;
   `forgetPump`, `pair` and `leaveForAnotherPump` in `Packages/PhoneApp/Sources/PhoneApp/AppModel+Actions.swift`.
@@ -904,15 +882,14 @@ more.
 
 ## 66. A Mobi runs a bolus all now during an extended bolus's later part
 
-- **The guess:** while ExtendedBolusStatus names an extended bolus's later part, a Mobi grants BolusPermission
-  and takes an InitiateBolus all now with a new bolus ID, as Tandem's Mobi app sends and tracks it ("stacked");
-  no record shows a pump doing it. CurrentBolusStatus then names the new bolus and ExtendedBolusStatus goes on
-  naming the extended one. LastBolusStatus C's standard half names the extended bolus's now part, finished, as
-  soon as that part ends (faBolus reads its amount then, and lets a bolus start alongside only once it has), and
-  the new bolus takes that half's place when it ends, while the extended half keeps the extended bolus. The
-  pump's IOB counts what the later part delivers as it goes, so the IOB check after permission allows for that
-  rise since each reading. Tandem's app adds nothing for the later part to the calculator's IOB, and faBolus
-  doesn't either. The scripted Mobi runs both this way.
+- **The guess:** while ExtendedBolusStatus names an extended bolus's later part, a Mobi is assumed to grant
+  BolusPermission and take an InitiateBolus all now with a new bolus ID; no record shows a pump doing it.
+  CurrentBolusStatus then names the new bolus and ExtendedBolusStatus goes on naming the extended one.
+  LastBolusStatus C's standard half names the extended bolus's now part, finished, as soon as that part ends
+  (faBolus reads its amount then, and lets a bolus start alongside only once it has), and the new bolus takes
+  that half's place when it ends, while the extended half keeps the extended bolus. The pump's IOB counts what
+  the later part delivers as it goes, so the IOB check after permission allows for that rise since each reading.
+  faBolus adds nothing for the later part to the calculator's IOB. The scripted Mobi runs both this way.
 - **Where:** `RemoteBolusLedger.markLaterPart` and `block(for:)` in
   `Packages/faBolusCore/Sources/faBolusCore/RemoteBolusLedger.swift`; `recordLaterPart`, `iobSizedFrom` and
   `lastExtendedBolusDelivered` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Delivery.swift`;
@@ -931,10 +908,8 @@ more.
 
 - **The guess:** with a bolus all now running during an extended bolus's later part, CancelBolus naming the
   extended bolus stops only its later part, and naming the bolus all now stops only that one. faBolus gives each
-  its own Cancel; Tandem's Mobi app has one, which cancels the bolus all now while both run. That app's
-  TerminateBolus reply has two statuses for a stacked bolus (STACKED_ACTIVE, STACKED_PENDING) that nothing in it
-  reads: a Mobi may refuse to cancel one of two with them. faBolus then shows the cancel as not done and keeps
-  the button.
+  its own Cancel. Nothing on record shows a Mobi cancelling one of two, and it may refuse to, possibly with a
+  status of its own for that. faBolus then shows the cancel as not done and keeps the button.
 - **Where:** `runCancel` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Delivery.swift`;
   `AppModel.cancellableBoluses` and `cancelBolus(bolusId:)`; the dashboard's cancel buttons.
 - **Risk:** **dose path (cancel).** A pump that refuses the extended bolus's cancel while the other runs leaves
@@ -959,18 +934,15 @@ more.
 ## 69. A Mobi's clock follows the phone's
 
 - **The guess:** ChangeTimeDate (op 214, signed) with the phone's local time in seconds since 2008-01-01 (UTC
-  plus the phone's zone offset, as Tandem's Mobi app's "Set to Now" builds it) sets a Mobi's clock, and its
-  one-byte reply is 0 when it does (a capture of Tandem's app: status 0, the reply's trailer time the new
-  clock). faBolus does it on its own whenever the pump's clock is a minute or more off the phone's local time,
-  time zone and daylight-saving changes included (by design; Tandem's app sets it only when the user
-  saves it, and a Mobi observes no daylight saving). It waits while a bolus goes or is being prepared, an
-  extended bolus's later part included (Tandem's app doesn't check for a bolus), and while the ledger blocks a
-  bolus (one in flight, or an unknown outcome not cleared in the app); it syncs the
-  pump's log first and goes only if that sync finished, so no record from before the change is dated by the
-  clock after it; it reads the clock again just before and just
-  after, and announces and logs what moved. A write whose outcome is unknown makes the session read the clock
-  before anything signed. The phone's read-only switch stops it. The 1-minute threshold is faBolus's own
-  (Tandem's app warns at 10 minutes).
+  plus the phone's zone offset) sets a Mobi's clock, and its one-byte reply is 0 when it does (a capture: status
+  0, the reply's trailer time the new clock). faBolus does it on its own whenever the pump's clock is a minute or
+  more off the phone's local time, time zone and daylight-saving changes included (by design: a Mobi observes no
+  daylight saving). It waits while a bolus goes or is being prepared, an extended bolus's later part included,
+  and while the ledger blocks a bolus (one in flight, or an unknown outcome not cleared in the app); it syncs the
+  pump's log first and goes only if that sync finished, so no record from before the change is dated by the clock
+  after it; it reads the clock again just before and just after, and announces and logs what moved. A write whose
+  outcome is unknown makes the session read the clock before anything signed. The phone's read-only switch stops
+  it. The 1-minute threshold is faBolus's own.
 - **Where:** `followPhoneTime` and `clockTick` in `Packages/PumpSession/Sources/PumpSession/PumpSession+Clock.swift`;
   `runQueue` in `PumpSession.swift`; `PumpClockChange` in `Packages/faBolusCore/Sources/faBolusCore/PumpManagement.swift`.
 - **Risk:** a Mobi that refuses it answers op-77 or status 1, and faBolus tries again after 5 minutes. One that
@@ -985,76 +957,69 @@ more.
 
 - **The guess:** a Mobi takes SetG6TransmitterId (op 176, the 6-character ID and 10 zero bytes),
   StartDexcomG6SensorSession (op 178, the 4-digit sensor code as a 16-bit number, 0 for none),
-  StopDexcomCGMSensorSession (op 180, no cargo) and the G7 pairing code (op 252, the code as a 16-bit number and 6
-  zero bytes), each answering 0 when it does. Captures of Tandem's app show each taken with status 0 (G6 start
-  with code 9311). faBolus checks what is typed as Tandem's Mobi app does: the transmitter ID 6 characters,
-  starting with 8, with no I, O, V or Z, entered twice; the sensor code 4 digits or none; the G7 code 4 digits,
-  entered twice, not one of the 240 codes Tandem's app refuses. A G7 pairing counts only when the reply's status
-  is 0 and its second byte (Tandem's pairing status) is 0; Tandem's app reads that byte only after status 0, and
-  shows one message for every other value. Tandem's app builds the G7 request's cargo in native code, so faBolus's
-  bytes are pumpX2's and the captures'. Starting a sensor follows the type the pump reports; the type itself
-  is set separately (section 84). A G6's Start is offered only with a transmitter
-  set, judged from the CGM hardware string the pump reports, itself taken to be the transmitter ID (unverified).
-  Tandem's Mobi app's Dexcom screen offers Stop Sensor for a session that is active or whose start is pending,
-  and Start Sensor (a G7's pairing) only for one stopped or whose stop is pending; it has no case of its own for
-  a G7's grace period, which runs within the session, so there the old sensor is stopped before a new one is
-  paired. The transmitter ID can't be changed while the pump reports a session running, and Stop Sensor is
+  StopDexcomCGMSensorSession (op 180, no cargo) and the G7 pairing code (op 252, the code as a 16-bit number and
+  6 zero bytes), each answering 0 when it does. Captures show each taken with status 0 (G6 start with code 9311).
+  faBolus checks what is typed by rules assumed to be the pump's: the transmitter ID 6 characters, starting with
+  8, with no I, O, V or Z, entered twice; the sensor code 4 digits or none; the G7 code 4 digits, entered twice,
+  not one of 240 refused codes. A G7 pairing counts only when the reply's status is 0 and its second byte (the
+  pairing status) is 0. The G7 request's bytes are pumpX2's and the captures'. Starting a sensor follows the type
+  the pump reports; the type itself is set separately (section 84). A G6's Start is offered only with a
+  transmitter set, judged from the CGM hardware string the pump reports, itself taken to be the transmitter ID
+  (unverified). A G7's grace period runs within the session, so there the old sensor is stopped before a new one
+  is paired. The transmitter ID can't be changed while the pump reports a session running, and Stop Sensor is
   offered only then. A G6 start and a G7 pairing are offered only with no session running either, and faBolus
   asks the pump right before each of them and the transmitter ID, sending nothing unless it answers that none
-  runs, a pending start counting as running and an unknown state as not known: what a Mobi does with any of the
-  three during a session is unknown. The app's offers follow the same reading: during a pending start it offers
-  Stop and not Start, so a start left pending can be stopped and tried again. None of
-  the four goes while a bolus is being prepared or goes, checked again when its turn comes. One whose answer
-  doesn't come is shown as not known yet, never as a failure, and nothing more is offered until the pump's sensor
-  status has been read again. The 240 refused G7 codes are computed by faBolus: the codes of 0, 6, 8 and 9 that
-  read as another code upside down. That this is exactly the set Tandem's app refuses was checked only by reading
-  its list, not against a pump.
+  runs, a pending start counting as running, a pending stop as stopped and an unknown state as not known: what a
+  Mobi does with any of the three during a session is unknown. The app's offers follow the same reading: during a
+  pending start it offers Stop and not Start, so a start left pending can be stopped and tried again. None of the
+  four goes while a bolus is being prepared or goes, checked again when its turn comes. One whose answer doesn't
+  come is shown as not known yet, never as a failure, and nothing more is offered until the pump's sensor status
+  has been read again. The 240 refused G7 codes are computed by faBolus: the codes of 0, 6, 8 and 9 that read as
+  another code upside down. Whether a pump refuses exactly this set isn't known: it hasn't been checked against
+  one.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+CGM.swift`;
   `Packages/faBolusCore/Sources/faBolusCore/DexcomSensorEntry.swift`; `PumpDexcomSection`.
 - **Risk:** a Mobi that refuses one answers status 1 or op-77, and faBolus says it didn't take. A G7 code sent
-  with a leading zero goes as the number (Tandem's app does the same).
+  with a leading zero goes as the number.
 - **Verify:** Mobi bench with a G6 and a G7: set the transmitter ID, start with and without a code, pair a G7
   with a right and a wrong code, stop a session. Whether a stop or start changes Control-IQ's mode is not traced.
 
 ## 71. Stopping and resuming insulin and loading a cartridge on a Mobi
 
-- **The guess:** a Mobi takes SuspendPumping (op 156) and ResumePumping (op 154), and the cartridge procedure as
-  Tandem's Mobi app sends it: ChangeCartridge (op 144, TandemKit's EnterChangeCartridgeMode), LoadCartridge (146,
-  ExitChangeCartridgeMode), PrimeTubing (148, EnterFillTubingMode), PrimeTubingComplete (150, ExitFillTubingMode)
-  and PrimeCannula (152, FillCannula, 100 to 1000 mU), each answering 0 when it does. A real Mobi's history logs
-  show suspend, resume and the cartridge, tubing and cannula sequence under a third-party iOS app, and captures
-  show Tandem's app sending each with status 0. faBolus follows the pump's control-stream messages as Tandem's app
-  does: 225 state 2 (ready for the old cartridge to come out), 227's percent (100: the new one detected), 229 (the
-  pump button held, 1, or let go, 0), 231 state 2 (cannula filled); a stream message whose signature doesn't
-  verify is ignored. faBolus refuses a resume itself only for PumpStatus bits 14 (cartridge in) and 15 (ready for
-  therapy), and sends no cartridge step while bit 0 (delivering therapy) is set or, for a fill, before bit 4
-  (change completed); Tandem's other refusals (no profile, battery, temperature, a stuck button, an invalid date)
-  read alarm bits whose numbering faBolus can't confirm, so the pump's own refusal stands for them. As Tandem's
-  app does, a change reads LoadStatus first and, with a tubing fill under way (byte 1 = 2), sends
-  PrimeTubingSuspend (op 238, empty cargo) unless the fill is already paused (byte 2 = 4), then SuspendPumping,
-  then the change. No capture shows a Mobi answering op 238: TandemKit allows it as an untested write because
-  Tandem's app sends it, so it waits for the link to hold. The fill's two pump alerts get
-  modals with the meaning of Tandem's: one for alert 49 (the prime-limit pause) and one for alert 14 (an
-  incomplete tubing fill), each acknowledged by its OK as an ordinary alert dismissal (kind 1, the alert's id), as
-  Tandem's app sends it; Tandem's own 180 s incomplete timers aren't built. Nothing records these writes beyond
-  the pump's own history: faBolus's durable ledger is for boluses. A procedure left part way (a cancel, a drop, a
-  relaunch) carries on from where LoadStatus says the pump is, as Tandem's app maps it when its load flow opens:
-  load state 0 (change cartridge) at swapping the cartridge, 1 (load cartridge) at attaching the tubing, 2 (prime
-  tubing) at the fill's button, or "is insulin dripping?" when the fill status is 0 (stopped); Tandem's app keeps
-  its own saved step for the other states, which faBolus doesn't, so those start from the beginning. That the pump
-  reports none of 0 to 2 when no procedure is under way is taken from that mapping, not from a capture. A cancel
-  sends no exit (what Tandem's app sends on leaving wasn't traced): faBolus says the pump stays where it is. A step whose
-  answer doesn't come is never offered again: the pump's stream messages or its LoadStatus say where it is, and a
-  cannula fill, which neither tells apart, is only finished.
+- **The guess:** a Mobi takes SuspendPumping (op 156) and ResumePumping (op 154), and the cartridge procedure by
+  TandemKit's EnterChangeCartridgeMode (op 144), ExitChangeCartridgeMode (146), EnterFillTubingMode (148),
+  ExitFillTubingMode (150) and FillCannula (152, 100 to 1000 mU), each answering 0 when it does. A real Mobi's
+  history logs show suspend, resume and the cartridge, tubing and cannula sequence under a third-party iOS app,
+  and captures show each answered with status 0. faBolus follows the pump's control-stream messages: 225 state 2
+  (ready for the old cartridge to come out), 227's percent (100: the new one detected), 229 (the pump button
+  held, 1, or let go, 0), 231 state 2 (cannula filled); a stream message whose signature doesn't verify is
+  ignored. faBolus refuses a resume itself only for PumpStatus bits 14 (cartridge in) and 15 (ready for therapy),
+  and sends no cartridge step while bit 0 (delivering therapy) is set or, for a fill, before bit 4 (change
+  completed); other reasons to refuse (no profile, battery, temperature, a stuck button, an invalid date) would
+  need alarm bits whose numbering faBolus can't confirm, so the pump's own refusal stands for them. A change
+  reads LoadStatus first and, with a tubing fill under way (byte 1 = 2), sends PrimeTubingSuspend (op 238, empty
+  cargo) unless the fill is already paused (byte 2 = 4), then SuspendPumping, then the change. No capture shows a
+  Mobi answering op 238: TandemKit allows it as an untested write, so it waits for the link to hold. The fill's
+  two pump alerts get modals: one for alert 49 (the prime-limit pause) and one for alert 14 (an incomplete tubing
+  fill), each acknowledged by its OK as an ordinary alert dismissal (kind 1, the alert's id); faBolus times no
+  incomplete step itself. Nothing records these writes beyond the pump's own history: faBolus's durable ledger is
+  for boluses. A procedure left part way (a cancel, a drop, a relaunch) carries on from where LoadStatus says the
+  pump is, by a mapping that is assumed and not confirmed on a Mobi: load state 0 (change cartridge) at swapping
+  the cartridge, 1 (load cartridge) at attaching the tubing, 2 (prime tubing) at the fill's button, or "is
+  insulin dripping?" when the fill status is 0 (stopped); any other state starts from the beginning. That the
+  pump reports none of 0 to 2 when no procedure is under way is assumed with that mapping, not taken from a
+  capture. A cancel sends no exit (whether the pump expects one isn't known): faBolus says the pump stays where
+  it is. A step whose answer doesn't come is never offered again: the pump's stream messages or its LoadStatus
+  say where it is, and a cannula fill, which neither tells apart, is only finished.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+Therapy.swift`; `PumpTherapy.swift` in
   faBolusCore; `LoadCartridgeView` and `InsulinSection`.
 - **Risk:** a Mobi that refuses a step answers status 1 or op-77, and faBolus says the step didn't take. Stream
   messages that never come leave the step waiting; the user can cancel it. What a suspend does to a running bolus
-  or temp rate is the pump's (Tandem's app doesn't check either, and its alarm after a long suspend says every
-  delivery has stopped): faBolus sends the stop during an extended bolus's later part too, and the scripted pump
-  guesses that it ends every bolus running, which faBolus then settles with what it delivered. A cartridge step
-  waits for therapy to stop, so none goes while a later part runs. The stop takes its turn like the user's
-  other writes: while a bolus's own steps hold the link, it goes once they are answered (a cancel goes first).
+  or temp rate is the pump's, and isn't confirmed: faBolus sends the stop during an extended bolus's later part
+  too, and the scripted pump guesses that it ends every bolus running, which faBolus then settles with what it
+  delivered. A cartridge step waits for therapy to stop, so none goes while a later part runs. The stop takes its
+  turn like the user's other writes: while a bolus's own steps hold the link, it goes once they are answered (a
+  cancel goes first).
 - **Verify:** Mobi bench (saline): stop and resume; change a cartridge, fill the tubing and a 0.3 U cannula,
   watching each stream message; a resume with no cartridge; a cartridge change while a tubing fill is under way
   (op 238 and its reply); hold the button until the prime-limit pause and acknowledge it; LoadStatus with no
@@ -1063,20 +1028,18 @@ more.
 ## 72. A temp rate set and stopped on a Mobi from the phone
 
 - **The guess:** a Mobi takes SetTempRate (op 164: duration in milliseconds, u32, then the percent, u16) and
-  StopTempRate (op 166, empty) from faBolus as it takes them from Tandem's Mobi app. A real Mobi's history logs
-  show 14 of each under a third-party iOS app (Control-IQ off), and captures show Tandem's app sending each with
-  status 0, in the same bytes. SetTempRate's reply byte 3 is read as Tandem's Mobi app names it (0 set, 1 a value
-  out of range, 2 the pump can't now, 3 one already running), from its readable code: no reply on record has a
-  value other than 0, and Tandem's app never looks at it. faBolus counts a temp rate as started only on status 0
-  and result 0, takes only codes 1 to 3 as refusals (status 0 with no byte 3, or another code, is unconfirmed),
+  StopTempRate (op 166, empty) from faBolus. A real Mobi's history logs show 14 of each under a third-party iOS
+  app (Control-IQ off), and captures show each answered with status 0, in the same bytes. SetTempRate's reply
+  byte 3 is read as 0 set, 1 a value out of range, 2 the pump can't now, 3 one already running; those meanings
+  are assumed: no reply on record has a value other than 0. faBolus counts a temp rate as started only on status
+  0 and result 0, takes only codes 1 to 3 as refusals (status 0 with no byte 3, or another code, is unconfirmed),
   and after every write reads CurrentBasalStatus, then TempRateStatus when its flags show a temp rate.
-- **Control-IQ on:** pumpX2 and TandemKit say the pump wants Control-IQ off for a temp rate. Tandem's Mobi app
-  offers one with Control-IQ on and checks nothing, so faBolus sends it as Tandem's app does and shows the
-  pump's refusal if it comes (most likely as result 2).
+- **Control-IQ on:** pumpX2 and TandemKit say the pump wants Control-IQ off for a temp rate. That a Mobi takes
+  one with it on is assumed, not confirmed on hardware: faBolus sends it and shows the pump's refusal if it comes
+  (most likely as result 2).
 - **The screen's limits:** 0–250 % in steps of 1, 15 minutes to 72 hours, never 100 %, and every covered stretch
-  of the active profile kept between 0.1 U/hr and the basal limit (Tandem's app checks only the first stretch).
-  The 0.1 U/hr floor and the 100 % refusal are Tandem's app's rules, kept by design; whether the pump
-  itself takes less than 0.1 U/hr isn't known.
+  of the active profile kept between 0.1 U/hr and the basal limit. The 0.1 U/hr floor and the 100 % refusal are
+  kept by design; whether the pump itself takes less than 0.1 U/hr isn't known.
 - **Over the basal limit:** what a Mobi does with a temp rate that would pass its basal limit (refuse it, most
   likely as result 1, or deliver it capped) isn't known. faBolus never sends one: Start stays closed until a
   basal limit read within the settings window is in, and the percent is kept under it.
@@ -1090,9 +1053,8 @@ more.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+TempBasal.swift`; `TempBasal.swift` in
   faBolusCore; `AppModel+TempBasal.swift`; `TempBasalView` and `ActionsView`.
 - **Risk:** a refusal or op-77 shows as not started, and the basal read shows what runs. An unanswered write
-  shows as unconfirmed until the read says what the pump did. A pump that refuses a temp rate while suspended
-  or during a bolus answers for itself (Tandem's app checks neither; faBolus closes the entry while insulin is
-  stopped, as Tandem's card does).
+  shows as unconfirmed until the read says what the pump did. A pump that refuses a temp rate while suspended or
+  during a bolus answers for itself (faBolus closes the entry while insulin is stopped).
 - **Verify:** Mobi bench (saline): a temp rate with Control-IQ off and on; one while another runs; one that
   would pass the basal limit; a stop; the reply's byte 3 and its length in each case.
 
@@ -1100,35 +1062,34 @@ more.
 
 - **The guess:** a Mobi takes SetModes (op 204, one byte: 1 sleep on, 2 sleep off, 3 exercise on, 4 exercise off)
   and SetSleepSchedule (op 206, 8 bytes: slot, on, days with Monday at bit 0, start and end as u16 minutes after
-  midnight, then the changed fields: 1 always, 2 on, 4 days, 8 start, 16 end) from faBolus as it takes them from
-  Tandem's Mobi app. Captures show a real Mobi answering each with status 0 for Tandem's app, in the same bytes.
-  Both replies carry only a status; faBolus counts a write as done only on status 0, then reads Control-IQ (and,
-  after a schedule, the schedules) at once, and says what that read shows.
-- **One activity ending the other:** Tandem's app sends one command and words its success as if starting Sleep
-  ends Exercise and the other way round. No record shows the pump doing so. faBolus words the result from the
-  pump's next ControlIQInfo read, which reports one activity, so it shows whatever the pump did.
-- **The change mask:** faBolus marks only the fields that differ from the slot last read, as Tandem's app does.
-  What the pump does with a field whose bit is clear, and what bit 0 means to it, isn't known. Turning a slot off
-  sends its days and times as they were, marked unchanged.
+  midnight, then the changed fields: 1 always, 2 on, 4 days, 8 start, 16 end) from faBolus. Captures show a real
+  Mobi answering each with status 0, in the same bytes. Both replies carry only a status; faBolus counts a write
+  as done only on status 0, then reads Control-IQ (and, after a schedule, the schedules) at once, and says what
+  that read shows.
+- **One activity ending the other:** starting Sleep is assumed to end Exercise, and the other way round, with one
+  command sent. No record shows the pump doing so. faBolus words the result from the pump's next ControlIQInfo
+  read, which reports one activity, so it shows whatever the pump did.
+- **The change mask:** faBolus marks only the fields that differ from the slot last read. What the pump does with
+  a field whose bit is clear, and what bit 0 means to it, isn't known. Turning a slot off sends its days and
+  times as they were, marked unchanged.
 - **The screen's limits:** slots 0 and 1 only (the pump reports four), start and end never the same minute (even
-  when turning a slot off, as Tandem's app checks it), a day picked when on, and no overlap with the other slot
-  while both are on. The overlap test is Tandem's app's (one night's stretch containing the other's start, ends
-  included), and faBolus also carries a Sunday night into Monday, which Tandem's app doesn't: a Sunday night
-  running past midnight is refused beside a Monday schedule it would meet. That carry is by design and
-  is listed with the Mobi's limits in ARCHITECTURE.md; whether the pump itself runs a Sunday night
-  into Monday this way isn't known. A slot the pump reports at midnight to midnight is taken as never set:
-  faBolus shows those times, offers none of its own, and keeps Save closed until the user has picked a start and
-  an end.
+  when turning a slot off), a day picked when on, and no overlap with the other slot while both are on. The
+  overlap test is one night's stretch containing the other's start, ends included, and faBolus also carries a
+  Sunday night into Monday: a Sunday night running past midnight is refused beside a Monday schedule it would
+  meet. That carry is by design and is listed with the Mobi's limits in ARCHITECTURE.md; whether the pump itself
+  runs a Sunday night into Monday this way isn't known. A slot the pump reports at midnight to midnight is taken
+  as never set: faBolus shows those times, offers none of its own, and keeps Save closed until the user has
+  picked a start and an end.
 - **Enable rules:** the switches need Control-IQ on, a CGM session active (one starting doesn't count) and no
-  malfunction; the schedules need Control-IQ on and no malfunction, as Tandem's app enables them. Whether the pump
-  refuses either outside those isn't known. faBolus judges them on Control-IQ and the CGM session read within
-  their window, and adds that neither write goes while a bolus is going, followed or being prepared, one at a
-  time with its read-back, and none until a read after the last one has come in.
+  malfunction; the schedules need Control-IQ on and no malfunction. Whether the pump refuses either outside those
+  isn't known. faBolus judges them on Control-IQ and the CGM session read within their window, and adds that
+  neither write goes while a bolus is going, followed or being prepared, one at a time with its read-back, and
+  none until a read after the last one has come in.
 - **What the pump does around them, on no record:** whether editing or turning off a schedule while its Sleep
   runs ends that Sleep at once, or only at the schedule's end; whether a Sleep turned off by hand inside a
   scheduled night is started again by the schedule; and whether SetModes is taken or refused while insulin is
-  stopped (Tandem's app doesn't close the switches then, so neither does faBolus). A schedule save returns
-  before the Control-IQ read it queues, so the switches show the activity from before until that read comes in.
+  stopped (faBolus doesn't close the switches then). A schedule save returns before the Control-IQ read it
+  queues, so the switches show the activity from before until that read comes in.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+ControlIQActivities.swift`;
   `ControlIQActivities.swift` in faBolusCore; `AppModel+ControlIQActivities.swift`; `ActionsView`,
   `SleepSchedulesView` and `PumpSettingsReadOnlyView`.
@@ -1144,12 +1105,12 @@ more.
 
 ## 74. Exercise and Sleep following an iPhone Focus on a Mobi
 
-- **The guess:** the writes are section 73's SetModes, sent with no tap: the faBolus Focus filter's "Control-IQ Sleep"
-  or "Control-IQ Exercise" switch asks for one while its Focus is on, and only once the user has turned on Focus and
-  Shortcuts in faBolus's Actions (off by default; turning it off forgets what waits and leaves whatever runs). Tandem's
-  Mobi app has nothing like it, so no record shows a Mobi taking SetModes this way, and none shows how the pump treats
-  a Focus-started activity beside its own sleep schedule. faBolus sends only what the Actions switch would send, after
-  the same checks (connected, Control-IQ on, a CGM session active, no malfunction, the phone not read-only).
+- **The guess:** the writes are section 73's SetModes, sent with no tap: the faBolus Focus filter's "Control-IQ
+  Sleep" or "Control-IQ Exercise" switch asks for one while its Focus is on, and only once the user has turned on
+  Focus and Shortcuts in faBolus's Actions (off by default; turning it off forgets what waits and leaves whatever
+  runs). No record shows a Mobi taking SetModes this way, and none shows how the pump treats a Focus-started
+  activity beside its own sleep schedule. faBolus sends only what the Actions switch would send, after the same
+  checks (connected, Control-IQ on, a CGM session active, no malfunction, the phone not read-only).
 - **A schedule ending it:** whether the pump ends a Sleep faBolus started when one of its sleep schedules reaches its
   end time isn't known. The started entry says it may when a schedule is on. If the pump reports Sleep off after that,
   faBolus counts it as ended elsewhere: it doesn't start it again, and doesn't send a stop when the Focus ends. A
@@ -1198,9 +1159,9 @@ more.
 
 - **The guess:** the writes are section 73's SetModes, sent by a Shortcuts action (Start or Stop Control-IQ
   Activity) with no tap: from Siri, or an iOS personal automation such as an Apple Watch workout starting and
-  ending. Tandem's Mobi app has nothing like it, so no record shows a Mobi taking SetModes this way. faBolus sends
-  only what the Actions switch would send, after the same checks (connected, Control-IQ on, a CGM session active,
-  no malfunction, the phone not read-only), once, and keeps nothing to send later.
+  ending. No record shows a Mobi taking SetModes this way. faBolus sends only what the Actions switch would send,
+  after the same checks (connected, Control-IQ on, a CGM session active, no malfunction, the phone not
+  read-only), once, and keeps nothing to send later.
 - **Already on:** a run reads Control-IQ just before it would write, and an activity that read shows as asked gets
   no write, so whether a Mobi takes "Sleep on" while Sleep runs, or "Sleep off" while it doesn't, never comes up
   from a Shortcut. With no answer to that read nothing is sent. The Actions switch can't send either.
@@ -1234,50 +1195,48 @@ more.
 ## 76. Personal profiles read and edited on a Mobi from the phone
 
 - **The guess:** a Mobi takes CreateIDP (op 230, 35 bytes), DeleteIDP (op 174), RenameIDP (op 168), SetActiveIDP
-  (op 236), SetIDPSegment (op 170) and SetIDPSettings (op 172) from faBolus as it takes them from Tandem's Mobi
-  app, in the same bytes. Captures show Tandem's app sending all but SetIDPSettings with a status-0 reply;
-  SetIDPSettings has pumpX2 captures of the request but no reply on record. Byte 1 of each IDP reply is read as
-  Tandem's Mobi app names it (0 an invalid operation, 1 a value out of range, 2 done), from its readable code: every
-  reply on record reads `00 02`. faBolus counts a write done only on status 0 and status type 2 (activating's
-  reply is the status alone), and reads every profile slot again after every write either way.
+  (op 236), SetIDPSegment (op 170) and SetIDPSettings (op 172) from faBolus. Captures show all but SetIDPSettings
+  sent in the same bytes with a status-0 reply; SetIDPSettings has pumpX2 captures of the request but no reply on
+  record. Byte 1 of each IDP reply is read as 0 an invalid operation, 1 a value out of range, 2 done; the first
+  two are assumed, since every reply on record reads `00 02`. faBolus counts a write done only on status 0 and
+  status type 2 (activating's reply is the status alone), and reads every profile slot again after every write
+  either way.
 - **What faBolus sends:** a new profile is one CreateIDP with its name, its first segment (at midnight), an insulin
   duration of 5 hours unless changed and carbs as the active profile has them, the segment's set fields and its
   start marked (start time at bit 4) and both bolus settings marked (5); a copy is one CreateIDP with the source's
   ID and every other field zero and unmarked. A segment change marks only the fields that differ from the pump's
   read; an add sends segment index 0; a delete sends the segment's values with nothing marked. What the pump does
   with a delete's values and mask, and with a value sent unmarked, isn't known.
-- **Unset fields:** Tandem's app says a value set in one segment is used for every segment that lacks it, but no
-  code of its own writes that. faBolus shows what the pump's next read reports; the scripted pump fills nothing.
-- **Start times:** Tandem's picker allows any minute and no grid was found; faBolus offers any minute too.
-- **Bolus settings' duration:** SetIDPSettings' u16 is read as minutes, as IDPSettings reports the duration (the
-  conversion in Tandem's app is in native code). With Control-IQ on, faBolus, like Tandem's app, saves no bolus
-  settings and shows a fixed target of 110 mg/dL. Tandem's app never sends 110: it only shows it. faBolus sends a
-  new segment (a new profile's first included) 110 marked as set; that is faBolus's choice, by
-  design, not Tandem's behaviour. A change to an existing segment whose target is unset
-  leaves it unset and unmarked, so a save never writes a target the user didn't touch.
-- **Activating:** with Control-IQ on, only a profile with carbs on and every segment's four values set, as Tandem's
-  app checks (it lets a profile with no segments through; faBolus doesn't). Neither checks a running bolus or temp
-  rate: the pump answers for itself. The order of the other slots after an activation isn't known; faBolus shows
-  the order the next read reports.
+- **Unset fields:** whether the pump uses a value set in one segment for every segment that lacks it isn't known.
+  faBolus shows what the pump's next read reports; the scripted pump fills nothing.
+- **Start times:** faBolus offers any minute; whether the pump holds start times to a coarser grid isn't known.
+- **Bolus settings' duration:** SetIDPSettings' u16 is assumed to be minutes, as IDPSettings reports the
+  duration. With Control-IQ on, faBolus saves no bolus settings and shows a fixed target of 110 mg/dL. It sends a
+  new segment (a new profile's first included) 110 marked as set; that is faBolus's choice, by design, and that a
+  Mobi takes it isn't confirmed. A change to an existing segment whose target is unset leaves it unset and
+  unmarked, so a save never writes a target the user didn't touch.
+- **Activating:** with Control-IQ on, only a profile with carbs on, at least one segment and every segment's four
+  values set. A running bolus or temp rate isn't checked: the pump answers for itself. The order of the other
+  slots after an activation isn't known; faBolus shows the order the next read reports.
 - **Values:** basal 0 or 0.1 to 15 U/hr to three decimals and not over the basal limit, carb ratio 1 to 300 (one
   decimal below 10), correction factor 1 to 600 mg/dL per unit, target 70 to 250 mg/dL, insulin duration 2 to 8
   hours, up to 16 segments, up to 6 profiles, names of up to 16 ASCII letters, digits and single spaces, each
-  unique. These are Tandem's app's limits; whether the pump enforces the same isn't known. faBolus converts typed
-  values on their digits, so 0.251 U/hr is sent as 251 mU/hr, where Tandem's app sends 250.
+  unique. Whether the pump enforces the same limits isn't known. faBolus converts typed values on their digits,
+  so 0.251 U/hr is sent as 251 mU/hr, never 250.
 - **During a bolus:** no profile write goes while a bolus is followed or being prepared, nor beside another
   profile write or a temp rate write, as for a temp rate: activating a profile or changing the active one's basal
   changes delivery at once. It is checked again after the clock read and when its turn comes. The other way
-  round, no bolus starts and no temp rate is sent while a profile write is out, and a dose's inputs are read
-  only once a queued write has ended, so no dose is composed from the profile of before a write and delivered
-  under the one after. Nor does one go while a pump limits save (section 80), a Control-IQ save (section 81) or a
-  quick bolus save (section 82) is out, whose basal limit, turn-on or carb ratio was checked against the profiles
-  of before it. Tandem's app has no such checks on record; the pump may refuse such a write itself.
+  round, no bolus starts and no temp rate is sent while a profile write is out, and a dose's inputs are read only
+  once a queued write has ended, so no dose is composed from the profile of before a write and delivered under
+  the one after. Nor does one go while a pump limits save (section 80), a Control-IQ save (section 81) or a quick
+  bolus save (section 82) is out, whose basal limit, turn-on or carb ratio was checked against the profiles of
+  before it. The pump may refuse such a write itself.
 - **Checked against a fresh read:** a write goes only against a whole read of every slot on this connection since
   the last profile write and notice (read first when there is none), with the profile it names in the slot it
-  names. Tandem's app writes against the list its screens last read. When the read after a write the pump took
-  doesn't come in whole, the list is dropped until it is read again, and the calculator side's active profile is
-  taken from that read, or dropped and read again at once. Control-IQ's rules and the basal limit are checked
-  only against a recent read of each; without one, faBolus sends nothing they govern.
+  names. When the read after a write the pump took doesn't come in whole, the list is dropped until it is read
+  again, and the calculator side's active profile is taken from that read, or dropped and read again at once.
+  Control-IQ's rules and the basal limit are checked only against a recent read of each; without one, faBolus
+  sends nothing they govern.
 - **TandemKit's limits:** TandemKit builds no CreateIDP or SetIDPSegment with a basal over 15000 mU/hr (15 U/hr),
   nor a value past its field. faBolus's own ranges refuse those first; a request TandemKit won't build is sent
   nowhere and the user is told nothing was sent.
@@ -1297,29 +1256,29 @@ more.
   in hours as a u16, mask 3), the glucose reminders (op 216: type 0 high, 1 low, 2 after bolus; on; the level in
   mg/dL, u16; minutes, u32; a mask of what changed), the four meal-bolus reminders (op 218: index 0-3, on, start
   and end in minutes after midnight, the days with Monday at bit 0, a mask) and the site change reminder (op 220:
-  on, 1-3 days, the time of day as minutes, u32, mask 7) from faBolus as Tandem's Mobi app builds them. Every
-  byte comes from the app's readable cargo classes; no real Mobi is on record answering any of these writes, and
-  TandemKit lists all five as untested. faBolus counts each as saved only on a reply with status 0 (and, for the
-  low insulin level and Auto-Off, TandemKit's `accepted`), and never counts an empty reply to any of the five as
-  saved: TandemKit fails it closed, so it ends refused or unconfirmed.
-- **Auto-Off in hours:** TandemKit and pumpX2 call the duration minutes; Tandem's Mobi app writes and reads hours
-  (5-24), and faBolus follows the app.
-- **The reads:** the reminders come from the Reminders reply's nine blocks (op 89) as Tandem's Mobi app reads them.
-  The glucose reminders' minutes and the site change's time of day are each read from a block's u32 field the app
-  calls its frequency; the after-bolus reminder's minutes are assumed to be there too. A meal-bolus reminder whose
-  times aren't a 5-minute to 4-hour window is offered at 12:00 for 2 hours; when the pump reports it on, it shows
-  as on with its time not read, and its screen says the time shown isn't the pump's. A site change time of 0 with
-  the reminder off is taken as never set, and the screen starts at the pump's clock rounded up to the half hour
-  (Tandem's app uses a validity bit faBolus doesn't decode).
+  on, 1-3 days, the time of day as minutes, u32, mask 7) from faBolus. Every byte is assumed and not confirmed on
+  hardware: no real Mobi is on record answering any of these writes, and TandemKit lists all five as untested.
+  faBolus counts each as saved only on a reply with status 0 (and, for the low insulin level and Auto-Off,
+  TandemKit's `accepted`), and never counts an empty reply to any of the five as saved: TandemKit fails it
+  closed, so it ends refused or unconfirmed.
+- **Auto-Off in hours:** TandemKit and pumpX2 call the duration minutes; faBolus writes and reads it as hours
+  (5-24). That is assumed, not confirmed on a Mobi.
+- **The reads:** the reminders come from the Reminders reply's nine blocks (op 89), in an assumed layout. The
+  glucose reminders' minutes and the site change's time of day are each read from a block's u32 frequency field;
+  the after-bolus reminder's minutes are assumed to be there too. A meal-bolus reminder whose times aren't a
+  5-minute to 4-hour window is offered at 12:00 for 2 hours; when the pump reports it on, it shows as on with its
+  time not read, and its screen says the time shown isn't the pump's. A site change time of 0 with the reminder
+  off is taken as never set, and the screen starts at the pump's clock rounded up to the half hour (the reply may
+  carry a validity bit for this, which faBolus doesn't decode).
 - **The masks:** the low and high reminders mark only what changed from the pump's last report (all three bits
   when nothing has been read); the after-bolus one always marks 5; a meal-bolus reminder marks the start and the
-  end together whenever either the start or the length changed. All as Tandem's Mobi app does; what the pump does
-  with an unmarked field isn't known.
-- **Stricter than Tandem's app:** a meal-bolus reminder turned on with no day isn't sent. Nothing is saved from a
-  reading older than the screen, or than its last save: each screen waits for its own read. The reminders are read
-  again after every reminder write, including the low and high ones Tandem's app doesn't read back. None of these
-  writes is sent while a bolus is being prepared or followed, nor beside another save of its kind (the low insulin
-  level and Auto-Off as a pair, or a reminder), and Auto-Off is held again after the level goes.
+  end together whenever either the start or the length changed. What the pump does with an unmarked field isn't
+  known.
+- **What a save waits for:** a meal-bolus reminder turned on with no day isn't sent. Nothing is saved from a
+  reading older than the screen, or than its last save: each screen waits for its own read. The reminders are
+  read again after every reminder write, the low and high ones included. None of these writes is sent while a
+  bolus is being prepared or followed, nor beside another save of its kind (the low insulin level and Auto-Off as
+  a pair, or a reminder), and Auto-Off is held again after the level goes.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+PumpAlerts.swift`; `PumpAlerts.swift` in
   faBolusCore; `AppModel+PumpAlerts.swift`; `PumpAlertsView`, and in `LoadCartridgeView` the site reminder row
   after the fills and the step after the cannula fill.
@@ -1333,9 +1292,9 @@ more.
 ## 78. A history page read while a bolus is followed, before the pump has answered one
 
 - **The guess:** every pump faBolus pairs with answers HistoryLogRequest, so a search settling a bolus may send
-  it while another bolus is followed even before this pump has answered one. It is the request Tandem's Mobi app
-  and t:connect send for the log. faBolus otherwise holds back any request a pump hasn't answered while a bolus is
-  followed, because an op-77 to one can drop the link; a sync's pages still are.
+  it while another bolus is followed even before this pump has answered one. faBolus otherwise holds back any
+  request a pump hasn't answered while a bolus is followed, because an op-77 to one can drop the link; a sync's
+  pages still are.
 - **Where:** `PumpSession.isSettlingSearchPage` and `nextJobIndex` in
   `Packages/PumpSession/Sources/PumpSession/PumpSession.swift`; `historyPagesHeld` in `PumpSession+History.swift`.
 - **Risk:** **dose path (settling).** A pump that can't page its log answers op-77 and may drop the link while
@@ -1351,34 +1310,30 @@ more.
 
 - **The guess:** a Mobi takes its high and low glucose alerts (op 194: the level in mg/dL, u16; the repeat in
   minutes, u16, 0 for never; type 0 high, 1 low; on; a mask with bit 0 on or off, bit 1 the level, bit 2 the
-  repeat), its rise and fall alerts (op 196: type 0 rise, 1 fall; on; the rate in mg/dL a minute, one byte; a mask
-  with bit 0 on or off, bit 1 the rate) and its out-of-range alert (op 198: on; the wait in minutes, one byte; a mask
-  with bit 0 on or off, bit 1 the wait) from faBolus as Tandem's Mobi app builds them. Every byte comes from the
-  app's readable cargo classes and matches TandemKit's; no real Mobi is on record answering any of the three, and
-  TandemKit lists them as untested. faBolus counts each as saved only on a reply with status 0; an empty reply never
-  counts (TandemKit fails it closed).
+  repeat), its rise and fall alerts (op 196: type 0 rise, 1 fall; on; the rate in mg/dL a minute, one byte; a
+  mask with bit 0 on or off, bit 1 the rate) and its out-of-range alert (op 198: on; the wait in minutes, one
+  byte; a mask with bit 0 on or off, bit 1 the wait) from faBolus. Every byte matches TandemKit's; no real Mobi
+  is on record answering any of the three, and TandemKit lists them as untested. faBolus counts each as saved
+  only on a reply with status 0; an empty reply never counts (TandemKit fails it closed).
 - **The reads:** the settings come from CGMGlucoseAlertSettings (op 91, 12 bytes), CGMRateAlertSettings (op 93, 6
-  bytes) and CGMOORAlertSettings (op 95, 3 bytes), in the layouts Tandem's Mobi app parses. Each reply's last byte
-  per alert, which the app calls a default bitmask, isn't decoded. A reply shorter than its layout is ignored, since
+  bytes) and CGMOORAlertSettings (op 95, 3 bytes), in layouts not confirmed on a Mobi. Each reply's last byte per
+  alert, taken to be a default bitmask, isn't decoded. A reply shorter than its layout is ignored, since
   TandemKit decodes it as zeros, which would read as every alert off.
-- **The masks:** each write marks only what changed from the pump's last report (every field when nothing has been
-  read), as Tandem's Mobi app does. A level, repeat, rate or wait the pump holds off Tandem's lists (a repeat of
-  90 minutes, which the pump's list has and the app never offers) is sent back as it is, unmarked. What the pump does
-  with an unmarked field, and whether its own checks refuse the out-of-list value it already holds, isn't known.
-- **A held 90-minute repeat:** Tandem's Mobi app shows a held 90 as an hour, on the alert's screen and in its CGM
-  alerts menu, and a save of another field sends 60 with the repeat bit (0x04) clear, without a word to the user.
-  faBolus shows 90 and sends 90 back with the bit clear, so the pump keeps 90 whichever way it treats the field.
-  Picking an hour from a held 90 sends 60 with the bit set. Open: does the pump ignore the repeat field when bit
-  0x04 is clear? Tandem's app relies on one answer or the other without saying, and no record settles it.
-- **Reads before and after:** Tandem's Mobi app shows these screens from values it already holds and reads one
-  setting when its screen opens; faBolus keeps no such store, so it reads all three when any of the screens opens.
-  After a save it reads that setting again whatever the answer, as the app does. Each screen saves only from a
-  read that came after it opened or after its last save, never from one kept from before.
-- **Choices:** the repeat list is Tandem's without 90 minutes; the rates 2 and 3; the out-of-range wait every
-  minute over 20 to 200 minutes, on hour and minute wheels as Tandem's Mobi app picks it. Turning the out-of-range
-  alert off asks first, as the app asks; turning the others off doesn't.
-- **Stricter than Tandem's app:** none of these writes is sent while a bolus is followed. The pump's answer is
-  shown after every save; Tandem's app says nothing after a failure.
+- **The masks:** each write marks only what changed from the pump's last report (every field when nothing has
+  been read). A level, repeat, rate or wait the pump holds that isn't on faBolus's lists (a repeat of 90 minutes,
+  which the pump's list has and faBolus doesn't offer) is sent back as it is, unmarked. What the pump does with
+  an unmarked field, and whether its own checks refuse the out-of-list value it already holds, isn't known.
+- **A held 90-minute repeat:** faBolus shows 90, and a save of another field sends 90 back with the repeat bit
+  (0x04) clear, so the pump keeps 90 whichever way it treats the field. Picking an hour from a held 90 sends 60
+  with the bit set. Open: does the pump ignore the repeat field when bit 0x04 is clear? No record settles it.
+- **Reads before and after:** faBolus keeps no store of these values, so it reads all three when any of the
+  screens opens. After a save it reads that setting again whatever the answer. Each screen saves only from a read
+  that came after it opened or after its last save, never from one kept from before.
+- **Choices:** the repeat list leaves out 90 minutes; the rates 2 and 3; the out-of-range wait every minute over
+  20 to 200 minutes, on hour and minute wheels. Turning the out-of-range alert off asks first; turning the others
+  off doesn't.
+- **During a bolus, and after a save:** none of these writes is sent while a bolus is followed. The pump's answer
+  is shown after every save, a failure included.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+CGMAlerts.swift`; `PumpCGMAlerts.swift` in
   faBolusCore; `AppModel+CGMAlerts.swift`; `PumpCGMAlertsView`, reached from `PumpAlertsView`.
 - **Risk:** a refusal or op-77 shows as not saved, and the read shows what the pump holds. A pump that took a level
@@ -1395,29 +1350,26 @@ more.
 ## 80. The delivery limits set on a Mobi from the phone
 
 - **The guess:** a Mobi takes SetMaxBasalLimit (op 136: milliunits an hour, u32) and SetMaxBolusLimit (op 134:
-  milliunits, u16) from faBolus as Tandem's Mobi app builds them. The bytes come from the app's readable cargo
-  classes and match TandemKit's; no real Mobi is on record answering either. Neither reply has a result field, so
-  faBolus counts a write done only on its `accepted` (status 0); a short or empty reply never counts as done.
-  Either way faBolus then reads BasalLimitSettings or GlobalMaxBolusSettings, as Tandem's app does, and shows the
-  value that read reports.
-- **The order:** the basal limit goes first and the max bolus only once the pump has taken it, as Tandem's app
-  sends them; faBolus also holds the max bolus back after an unanswered basal limit. When the basal limit is taken
-  and the max bolus isn't, faBolus says so (Tandem's app shows only a failure).
-- **The floor:** no basal limit below the highest basal of any segment of any profile is sent, as Tandem's app
-  checks. faBolus reads every profile again just before sending, where Tandem's app uses the profiles it last
-  streamed; a read that doesn't come back whole sends nothing, and a profile segment with no basal counts for
-  nothing. Whether the pump itself refuses a limit below a profile's rate isn't known; the scripted pump takes it.
-- **Values:** a max bolus of 1 to 25 whole units, and a basal limit of 0.2 to 15 U/hr to three decimals, as
-  Tandem's app offers them. Whether the pump takes other values (a max bolus with a fraction, a basal limit
-  below 0.2) isn't known; TandemKit's floor for the basal limit is Tandem's app's 0.2, below pumpX2's 1.0, and a
-  value TandemKit won't build is not sent. faBolus converts a typed limit on its digits, so 0.251 U/hr is sent as
-  251, where Tandem's app sends 250. A pump max bolus that isn't a whole number of units shows unpicked, and none
-  is sent until the user picks one.
-- **Stricter than Tandem's app:** neither write is sent while a bolus is followed or a dose is being prepared,
+  milliunits, u16) from faBolus. The bytes match TandemKit's; no real Mobi is on record answering either. Neither
+  reply has a result field, so faBolus counts a write done only on its `accepted` (status 0); a short or empty
+  reply never counts as done. Either way faBolus then reads BasalLimitSettings or GlobalMaxBolusSettings, and
+  shows the value that read reports.
+- **The order:** the basal limit goes first and the max bolus only once the pump has taken it; faBolus also holds
+  the max bolus back after an unanswered basal limit. When the basal limit is taken and the max bolus isn't,
+  faBolus says so.
+- **The floor:** no basal limit below the highest basal of any segment of any profile is sent. faBolus reads
+  every profile again just before sending; a read that doesn't come back whole sends nothing, and a profile
+  segment with no basal counts for nothing. Whether the pump itself refuses a limit below a profile's rate isn't
+  known; the scripted pump takes it.
+- **Values:** a max bolus of 1 to 25 whole units, and a basal limit of 0.2 to 15 U/hr to three decimals. Whether
+  the pump takes other values (a max bolus with a fraction, a basal limit below 0.2), or a basal limit as low as
+  0.2, isn't known; TandemKit's floor for the basal limit is 0.2, below pumpX2's 1.0, and a value TandemKit won't
+  build is not sent. faBolus converts a typed limit on its digits, so 0.251 U/hr is sent as 251, never 250. A
+  pump max bolus that isn't a whole number of units shows unpicked, and none is sent until the user picks one.
+- **When a save is held back:** neither write is sent while a bolus is followed or a dose is being prepared,
   beside another limits save, or while a profile write or the slot read after it is out (the floor is checked
   against the profiles); such a save is answered as busy, and the user is told nothing was sent. The other way
-  round, no profile write goes while a limits save is out. Tandem's app has no such check: it queues every write
-  in turn.
+  round, no profile write goes while a limits save is out.
 - **The calculator's max bolus:** faBolus reads the calculator's settings again after a max bolus write, taking
   them to carry the same max bolus (on the scripted pump they do). A dose reads them fresh in any case.
 - **A short reply:** BasalLimitSettings is now read only from a whole reply with a limit above 0; a short one read
@@ -1435,43 +1387,40 @@ more.
 ## 81. Control-IQ settings saved on a Mobi from the phone
 
 - **The guess:** a Mobi takes ChangeControlIQSettings (op 202: on or off, the weight as u16, its unit 1 for
-  pounds, the total daily insulin as one byte, then a change mask) from faBolus as it takes it from Tandem's Mobi
-  app, in the same bytes. Captures of Tandem's app record the write answered with status 0, but not which masks
-  it sent. The mask names only the settings that differ from the pump's last ControlIQInfo read (switch 1, weight
-  2, total 4), as Tandem's app builds it, and every value goes with it; whether the pump applies a mask without
-  the switch bit, or ignores the values a mask leaves out, isn't on record.
+  pounds, the total daily insulin as one byte, then a change mask) from faBolus. Captures record the write
+  answered with status 0, in the same bytes, but not which masks were sent. The mask names only the settings that
+  differ from the pump's last ControlIQInfo read (switch 1, weight 2, total 4), and every value goes with it;
+  whether the pump applies a mask without the switch bit, or ignores the values a mask leaves out, isn't on
+  record.
 - **Unnamed values:** TandemKit checks the range of only the values the mask names, and so does faBolus. Turning
   Control-IQ off names only the switch and sends the weight and total as the pump last reported them, 0 for one
-  it doesn't hold, so a pump with neither set can still be turned off; Tandem's app sends the values it last read
-  the same way. Turning on needs both in range whatever the mask names. An unnamed value the pump reported that is
-  neither 0 nor in range isn't sent back or replaced: TandemKit won't build it, and faBolus refuses the save
-  first, saying nothing was sent (no Mobi is on record reporting one). Nothing is turned off before the pump's
-  settings have been read whole.
-- **The reply's reasons:** bytes 1 and 2 are read as Tandem's Mobi app names their bits (a profile's basal, carb
-  ratio, target or correction factor missing, the bolus entry type, no weight, no total daily insulin, a temp
-  rate running, an extended bolus running), from its readable code; Tandem's app decodes them but never reads
-  them. Success follows the status byte alone, as Tandem's app judges it: status 0 is saved whatever bits come
-  beside it, and anything else (a short or empty reply included, which TandemKit fails closed) is not. The bits are shown only beside a
-  status that isn't 0. No reply on record has any bit set, and whether a real Mobi ever sends status 0 with bits
-  set is unrecorded. The read after the save shows what the pump has either way. The words for the bolus entry
-  type bit are a guess at its meaning (most likely carbs off in the active profile).
+  it doesn't hold, so a pump with neither set can still be turned off. Turning on needs both in range whatever
+  the mask names. An unnamed value the pump reported that is neither 0 nor in range isn't sent back or replaced:
+  TandemKit won't build it, and faBolus refuses the save first, saying nothing was sent (no Mobi is on record
+  reporting one). Nothing is turned off before the pump's settings have been read whole.
+- **The reply's reasons:** bytes 1 and 2 are read as bits with assumed meanings (a profile's basal, carb ratio,
+  target or correction factor missing, the bolus entry type, no weight, no total daily insulin, a temp rate
+  running, an extended bolus running). Success follows the status byte alone: status 0 is saved whatever bits
+  come beside it, and anything else (a short or empty reply included, which TandemKit fails closed) is not. The
+  bits are shown only beside a status that isn't 0. No reply on record has any bit set, and whether a real Mobi
+  ever sends status 0 with bits set is unrecorded. The read after the save shows what the pump has either way.
+  The words for the bolus entry type bit are a guess at its meaning (most likely carbs off in the active
+  profile).
 - **Turning on:** never sent unless the active profile has carbs on and a basal rate, carb ratio, correction
-  factor and target in every segment, as Tandem's app checks. faBolus reads every profile again just before
-  sending, where Tandem's app uses the profile it last streamed; a read that doesn't come back whole sends
-  nothing. Turning off or changing a value while Control-IQ stays on checks no profile, as in Tandem's app.
-- **Values:** weight 20 to 440 whole pounds and total daily insulin 5 to 200 whole units, as Tandem's app offers
-  them and TandemKit enforces; a value TandemKit won't build is not sent. Kilograms are shown beside the weight,
-  converted at 2.2046 lb/kg to one decimal, and never sent. A weight the pump reports with unit byte 2 is taken as
-  kilograms and shown in pounds (Tandem's app reads every weight as pounds); no Mobi is on record reporting one.
-- **Stricter than Tandem's app:** nothing is sent while a bolus is followed or a dose is being prepared, beside
+  factor and target in every segment. faBolus reads every profile again just before sending; a read that doesn't
+  come back whole sends nothing. Turning off or changing a value while Control-IQ stays on checks no profile.
+- **Values:** weight 20 to 440 whole pounds and total daily insulin 5 to 200 whole units, as TandemKit enforces;
+  a value TandemKit won't build is not sent. Kilograms are shown beside the weight, converted at 2.2046 lb/kg to
+  one decimal, and never sent. A weight the pump reports with unit byte 2 is taken as kilograms and shown in
+  pounds; no Mobi is on record reporting one.
+- **When a save is held back:** nothing is sent while a bolus is followed or a dose is being prepared, beside
   another Control-IQ save, or while a profile write or the slot read after it is out (turning on is checked
   against the profiles); such a save is answered as busy, and the user is told nothing was sent. The other way
-  round, no profile write goes while a Control-IQ save is out. Tandem's app has no such check: it queues every
-  write in turn.
-- **After the write:** ControlIQInfo is read at once and waited for, as Tandem's app reads it, and the screen and
-  its words show that read. The scripted pump ends Sleep or Exercise when Control-IQ goes off; what a real Mobi
-  reports for the activity then isn't on record. faBolus asks before turning off a Control-IQ the pump reports
-  on, and holds the switch off when the profiles read shows the active one incomplete.
+  round, no profile write goes while a Control-IQ save is out.
+- **After the write:** ControlIQInfo is read at once and waited for, and the screen and its words show that read.
+  The scripted pump ends Sleep or Exercise when Control-IQ goes off; what a real Mobi reports for the activity
+  then isn't on record. faBolus asks before turning off a Control-IQ the pump reports on, and holds the switch
+  off when the profiles read shows the active one incomplete.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+ControlIQSettings.swift`;
   `ControlIQSettings.swift` in faBolusCore; `AppModel+ControlIQSettings.swift`; `ControlIQSettingsView`, reached
   from `PumpSettingsReadOnlyView`. ControlIQInfo's weight and total are taken only from a whole 19-byte reply.
@@ -1485,40 +1434,36 @@ more.
 
 ## 82. The quick bolus settings saved on a Mobi from the phone
 
-- **The guess:** a Mobi takes SetQuickBolusSettings (op 210: on or off, the step type 0 units or 1 grams, the units
-  step in milliunits as u16, the carbs step in milligrams as u16, then a change mask) from faBolus as it takes it
-  from Tandem's Mobi app, in the same bytes. Captures show Tandem's app sending it with a status-0 reply. The mask
-  names each setting that differs from the pump's last PumpGlobals read (switch 1, type 2, units step 4, carbs step
-  8), as Tandem's app builds it, and both steps go with every save, the one not in use included. pumpX2 marks only
-  the step in use, and ignores the type and steps when turning off; which a Mobi expects isn't on record beyond
-  Tandem's app sending its own way.
-- **The reply:** status alone, as TandemKit reads it (an empty reply fails closed). faBolus counts a save done only
-  on status 0 and a whole PumpGlobals read after it, as Tandem's app counts a failed read as not saved; a status-0
-  save whose read fails shows as unconfirmed. The screen and its words show that read.
-- **PumpGlobals:** bytes 0 to 5 are read as Tandem's Mobi app and TandemKit read them (on, units step, carbs step,
-  step type). No Mobi reply is on record; TandemKit's only evidence for the read is a t:slim answering it. A step
-  type other than 0 or 1, or a short reply, shows nothing. faBolus reads it when the pump's settings screen opens,
-  so the quick bolus row shows a value at once, when the quick bolus screen opens, after each save, and on the
-  global settings notice, as pumpX2 reads it on that bit. Tandem's app reads it on its dashboard refresh instead,
-  never on that notice, and its pump settings row shows no value. Whether a Mobi raises that notice for a quick
-  bolus change isn't on record. A report that comes while the screen is being edited leaves the values the user
-  changed as they are and moves only the others; a save names whatever differs from the latest report.
+- **The guess:** a Mobi takes SetQuickBolusSettings (op 210: on or off, the step type 0 units or 1 grams, the
+  units step in milliunits as u16, the carbs step in milligrams as u16, then a change mask) from faBolus.
+  Captures show it answered with a status-0 reply, in the same bytes. The mask names each setting that differs
+  from the pump's last PumpGlobals read (switch 1, type 2, units step 4, carbs step 8), and both steps go with
+  every save, the one not in use included. pumpX2 marks only the step in use, and ignores the type and steps when
+  turning off; which a Mobi expects isn't confirmed.
+- **The reply:** status alone, as TandemKit reads it (an empty reply fails closed). faBolus counts a save done
+  only on status 0 and a whole PumpGlobals read after it; a status-0 save whose read fails shows as unconfirmed.
+  The screen and its words show that read.
+- **PumpGlobals:** bytes 0 to 5 are read as TandemKit reads them (on, units step, carbs step, step type). No Mobi
+  reply is on record; TandemKit's only evidence for the read is a t:slim answering it. A step type other than 0
+  or 1, or a short reply, shows nothing. faBolus reads it when the pump's settings screen opens, so the quick
+  bolus row shows a value at once, when the quick bolus screen opens, after each save, and on the global settings
+  notice, as pumpX2 reads it on that bit. Whether a Mobi raises that notice for a quick bolus change isn't on
+  record. A report that comes while the screen is being edited leaves the values the user changed as they are and
+  moves only the others; a save names whatever differs from the latest report.
 - **Grams:** never sent unless the segment of the active profile running now, by the pump's clock, has a carb
-  ratio, as Tandem's app checks. faBolus reads every profile again just before sending, and takes the minute from
-  its last read of the pump's clock; a read that doesn't come back whole, or no clock read, sends nothing. Where
-  Tandem's app finds no active profile or segment and sends anyway, faBolus refuses. Whether the pump itself refuses
-  grams without a carb ratio, or what its button does then, isn't known.
-- **Values:** 0.5, 1, 2 or 5 U and 2, 5, 10 or 15 g, as Tandem's app offers them, and the only steps TandemKit
-  builds the write with. A step the pump reports outside those shows as the pump has it, marked as its own, and is
-  listed beside the choices only while the pump holds it. A save that leaves it alone isn't sent, since every save
-  sends both steps and TandemKit sends no other step back; the screen says to set it to a listed one first. faBolus
-  never swaps it for a listed step itself. Whether a Mobi ever reports one isn't known. Tandem's app checks no max
-  bolus here, and neither does faBolus.
-- **Stricter than Tandem's app:** nothing is sent while a bolus is followed or a dose is being prepared, beside
+  ratio. faBolus reads every profile again just before sending, and takes the minute from its last read of the
+  pump's clock; a read that doesn't come back whole, or no clock read, sends nothing. With no active profile or
+  segment found, faBolus refuses. Whether the pump itself refuses grams without a carb ratio, or what its button
+  does then, isn't known.
+- **Values:** 0.5, 1, 2 or 5 U and 2, 5, 10 or 15 g, the only steps TandemKit builds the write with. A step the
+  pump reports outside those shows as the pump has it, marked as its own, and is listed beside the choices only
+  while the pump holds it. A save that leaves it alone isn't sent, since every save sends both steps and
+  TandemKit sends no other step back; the screen says to set it to a listed one first. faBolus never swaps it for
+  a listed step itself. Whether a Mobi ever reports one isn't known. faBolus checks no max bolus here.
+- **When a save is held back:** nothing is sent while a bolus is followed or a dose is being prepared, beside
   another quick bolus save, or beside a profile write and the read of every slot after it (grams are checked
   against the profiles); the last two are answered as busy, and no profile write goes while a quick bolus save is
-  out either (section 76). Tandem's app has no such check, and queues every write in turn. A request TandemKit
-  won't build is not sent.
+  out either (section 76). A request TandemKit won't build is not sent.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+QuickBolus.swift`; `QuickBolus.swift` in
   faBolusCore; `AppModel+QuickBolus.swift`; `QuickBolusView`, reached from `PumpSettingsReadOnlyView`.
 - **Risk:** the settings turn on a bolus given from the pump's button and set its size, so the write is on the dose
@@ -1530,37 +1475,36 @@ more.
 
 ## 83. A Mobi's sounds and alert snooze set from the phone
 
-- **The guess:** a Mobi takes its alert snooze (op 212: on, then the minutes, one byte each; off sent as `[0, 0]`)
-  and its sounds (op 228: nine bytes, the button, quick bolus, bolus, reminder, alert, alarm and fill-tubing
+- **The guess:** a Mobi takes its alert snooze (op 212: on, then the minutes, one byte each; off sent as `[0,
+  0]`) and its sounds (op 228: nine bytes, the button, quick bolus, bolus, reminder, alert, alarm and fill-tubing
   sounds, the CGM alerts' sound, then a mask with bit 0 the button through bit 6 fill tubing and bit 7 the CGM
-  sound) from faBolus as Tandem's Mobi app builds them. pumpX2's captures of Tandem's app show both answered with
-  status 0, and the sounds' bit 7 for the CGM sound (pumpX2's own enum says 0x40, which is fill tubing's bit).
+  sound) from faBolus. pumpX2's captures show both answered with status 0, and the sounds' bit 7 for the CGM
+  sound (pumpX2's own enum says 0x40, which is fill tubing's bit).
 - **The reply:** status alone for the snooze, status and `accepted` for the sounds; a short or empty reply to
   either never counts as saved (TandemKit fails it closed). faBolus counts each as saved only on status 0 and a whole read of
   what it changed after it; a status-0 write whose read fails shows as unconfirmed. The words and the screen show
   that read.
-- **The button and fill-tubing bytes:** Tandem's Mobi app sends 4, its unknown option, with their bits clear, and
-  faBolus does the same (`PumpSoundRules.unofferedSound`, one value to change). The captures with a status-0
-  reply send 0 there, and may come from another app version; whether a Mobi takes 4 isn't on record. If it
-  refuses, every sounds save fails as not saved and the pump keeps its sounds.
+- **The button and fill-tubing bytes:** faBolus sends 4, an unknown option, with their bits clear
+  (`PumpSoundRules.unofferedSound`, one value to change). The captures with a status-0 reply send 0 there;
+  whether a Mobi takes 4 isn't on record. If it refuses, every sounds save fails as not saved and the pump keeps
+  its sounds.
 - **The reads:** the sounds come from PumpGlobals (op 87, bytes 8-12) and the CGM alerts' sound from
-  CGMHardwareInfo's byte 16 (0 vibrate, 1 soft, 2 normal, 3 repeating lows), both as Tandem's Mobi app reads them
-  and both taken only from a Mobi and only from a whole reply. A CGM sound past 3 is ignored, so the screen can't
-  save until a read names one. The snooze comes from its op 116 read, as before. No Mobi reply to any of the three
-  is on record.
-- **The volumes:** faBolus offers the pump's medium and low beeps (1 and 2) for every kind of sound, and its soft CGM
-  profile (1), beyond Tandem's Mobi app, which offers only the loudest beep (0) or vibrate (3) and the other three
-  profiles, by design. pumpX2 names the values (`AnnunciationEnum`) and has a PumpGlobals reply holding low,
-  but no capture sends any of the three to a Mobi. Whether a Mobi takes them, and whether it then beeps more quietly,
-  at full volume or not at all, isn't known; the read after a save shows only what it stored. The screen says they are
-  untested.
-- **The order and the masks:** the snooze goes first, only when it changed, and the sounds only once the snooze is
-  taken, only when they changed, marking only the kinds that differ from the pump's last report, as Tandem's app
-  does. A sound the pump holds past its named ones is sent back as it is, unmarked. What the pump does with an unmarked byte isn't known.
-- **Stricter than Tandem's app:** the sounds aren't sent until both the sounds and the CGM sound have been read,
-  since every byte goes each time. All three are read again after every save; Tandem's app reads none back.
-  Nothing is sent while a bolus is followed or beside another sounds save, and a request TandemKit won't build is
-  not sent: both are built before the first is sent. If any part of a save can't be sent, none of it is.
+  CGMHardwareInfo's byte 16 (0 vibrate, 1 soft, 2 normal, 3 repeating lows), both assumed and both taken only
+  from a Mobi and only from a whole reply. A CGM sound past 3 is ignored, so the screen can't save until a read
+  names one. The snooze comes from its op 116 read, as before. No Mobi reply to any of the three is on record.
+- **The volumes:** by design, faBolus offers the pump's medium and low beeps (1 and 2) for every kind of sound
+  beside the loudest beep (0) and vibrate (3), and the soft CGM profile (1) beside the other three. pumpX2 names
+  the values (`AnnunciationEnum`) and has a PumpGlobals reply holding low, but no capture sends medium, low or
+  soft to a Mobi. Whether a Mobi takes them, and whether it then beeps more quietly, at full volume or not at
+  all, isn't known; the read after a save shows only what it stored. The screen says they are untested.
+- **The order and the masks:** the snooze goes first, only when it changed, and the sounds only once the snooze
+  is taken, only when they changed, marking only the kinds that differ from the pump's last report. A sound the
+  pump holds past its named ones is sent back as it is, unmarked. What the pump does with an unmarked byte isn't
+  known.
+- **What a save waits for:** the sounds aren't sent until both the sounds and the CGM sound have been read, since
+  every byte goes each time. All three are read again after every save. Nothing is sent while a bolus is followed
+  or beside another sounds save, and a request TandemKit won't build is not sent: both are built before the first
+  is sent. If any part of a save can't be sent, none of it is.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+PumpSounds.swift`; `PumpSounds.swift` in
   faBolusCore; `AppModel+PumpSounds.swift`; `PumpSoundsView`, reached from
   `AlertsSoundsSettingsView`. That screen shows the snooze read-only only on a pump whose sounds aren't set here.
@@ -1573,38 +1517,32 @@ more.
 
 ## 84. A Mobi's sensor type set from the phone, and Rejoin G7
 
-- **The guess:** a Mobi takes SetSensorType (op 192, one byte: 1 G6, 3 G7) from faBolus as Tandem's Mobi app
-  sends it from its Select Sensor screen, on a tap, while no sensor session runs. No real Mobi is on record taking
-  it, from any app. Its reply's byte 1 is read as Tandem's Mobi app reads it (0 taken, 1 a session running, 2 an
-  invalid type, 3 a malfunction, 4 no CGM support package, 5 the wrong screen state, 6 unknown), from its readable
-  code. TandemKit reads a short or empty reply as status 1, refused.
-- **The read after:** faBolus reads the CGM status (form B or C) after every write either way, as Tandem's app
-  does, and counts the type as taken only on status 0, byte 1 of 0 and that read naming the type asked for; a
-  status-0 write whose read fails or names another type shows as unconfirmed. The words and where the screen goes
-  next come from that read. Tandem's app also reads its CGM info strings then, which faBolus reads only for
-  Rejoin G7.
-- **Stricter than Tandem's app:** nothing is sent while a bolus is followed or a dose is being prepared, beside
-  another Dexcom write, or unless a CGM status read made just before says no session runs, and a request TandemKit
-  won't build is not sent. A pending start counts as running and a stopping session as stopped, as Tandem's app
-  counts them (section 70). A state the pump calls unknown, or one not read recently, offers and sends nothing,
-  where Tandem's app treats unknown as stopped on its CGM settings.
-- **The cards:** Tandem's app shows a G6 card and a G7 card by its pump's Dexcom feature bits, and faBolus does
-  too: it reads PumpFeaturesV2 with index 4 when Select Sensor opens, and offers G6 for bit 0x02 and G7 for 0x04 of
-  a status-0 reply whose index is 4 (the bits as Tandem's app and pumpX2 both count them; TandemKit has no named
-  accessors yet, so faBolus names them in `DexcomFeatureSet`). No Mobi reply to index 4 is on record. A read that
-  doesn't come back offers no card, where Tandem's app would show its error. If a Mobi answered index 4 with an
-  error, faBolus's support record could hold back the secondary feature set's read (index 6) on that pump too,
-  since both are the same request.
-- **Rejoin G7:** Tandem's app opens Select Sensor from its CGM settings when no session runs and no G7 pairing code
-  is stored, and its Rejoin G7 screen when one is stored, which sends that stored code (JoinG7), never a typed one;
-  it never offers Rejoin while a session runs or its start is pending. faBolus follows that rule: it reads the code
-  from GetG6TransmitterHardwareInfo (current status op 196, Tandem's CGMInfoStringsB; the code is its fifth 16-byte
-  string) only while the pump reports a G7 with no session running, offers Rejoin G7 only when that read comes back
-  whole with a code Tandem's app would take, shows the code, and on Pair reads it again and sends it only if it is
-  still the code shown. No Mobi reply to op 196 is on record; on P1 (a t:slim with no sensor) it drew op-77 and a
-  dropped link. faBolus sends it as an untested read, never among the routine reads, and any failure counts as no
-  code, so Rejoin isn't offered. Where Tandem's app treats an unknown session state as stopped, faBolus offers
-  nothing.
+- **The guess:** a Mobi takes SetSensorType (op 192, one byte: 1 G6, 3 G7) from faBolus, sent on a tap, while no
+  sensor session runs. No real Mobi is on record taking it, from any app. Its reply's byte 1 is read with assumed
+  meanings (0 taken, 1 a session running, 2 an invalid type, 3 a malfunction, 4 no CGM support package, 5 the
+  wrong screen state, 6 unknown). TandemKit reads a short or empty reply as status 1, refused.
+- **The read after:** faBolus reads the CGM status (form B or C) after every write either way, and counts the
+  type as taken only on status 0, byte 1 of 0 and that read naming the type asked for; a status-0 write whose
+  read fails or names another type shows as unconfirmed. The words and where the screen goes next come from that
+  read. The stored G7 code is read only for Rejoin G7.
+- **When a write is held back:** nothing is sent while a bolus is followed or a dose is being prepared, beside
+  another Dexcom write, or unless a CGM status read made just before says no session runs, and a request
+  TandemKit won't build is not sent. A pending start counts as running and a stopping session as stopped (section
+  70). A state the pump calls unknown, or one not read recently, offers and sends nothing.
+- **The cards:** faBolus shows a G6 card and a G7 card by the pump's Dexcom feature bits: it reads PumpFeaturesV2
+  with index 4 when Select Sensor opens, and offers G6 for bit 0x02 and G7 for 0x04 of a status-0 reply whose
+  index is 4 (the bits as pumpX2 counts them; TandemKit has no named accessors yet, so faBolus names them in
+  `DexcomFeatureSet`). No Mobi reply to index 4 is on record. A read that doesn't come back offers no card. If a
+  Mobi answered index 4 with an error, faBolus's support record could hold back the secondary feature set's read
+  (index 6) on that pump too, since both are the same request.
+- **Rejoin G7:** it sends the pump the G7 pairing code it has stored, never a typed one, and is never offered
+  while a session runs or its start is pending. faBolus reads the code from GetG6TransmitterHardwareInfo (current
+  status op 196; the code is assumed to be its fifth 16-byte string) only while the pump reports a G7 with no
+  session running, offers Rejoin G7 only when that read comes back whole with a code faBolus would take typed,
+  shows the code, and on Pair reads it again and sends it only if it is still the code shown. With no stored
+  code, Select Sensor is the way in. No Mobi reply to op 196 is on record; on P1 (a t:slim with no sensor) it
+  drew op-77 and a dropped link. faBolus sends it as an untested read, never among the routine reads, and any
+  failure counts as no code, so Rejoin isn't offered. An unknown session state offers nothing.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+CGM.swift`; `CGMSensorType.swift` in
   faBolusCore; `AppModel+CGMSensorType.swift`; `PumpCGMSensorTypeSection`, `SelectCGMSensorView` and
   `RejoinG7View`, under the pump's Dexcom section in the CGM settings, where the sensor the pump reads is shown.
@@ -1617,37 +1555,36 @@ more.
 
 ## 85. The Debug menu's developer writes and reads on a Mobi (DEBUG builds only)
 
-- **The guess:** a Mobi takes Tandem's Mobi app's developer-menu writes from faBolus as Tandem's app sends them:
-  FactoryResetB (op 124: Tandem's key, the pump's serial, shelf mode off) and ActivateShelfMode (op 186, empty).
-  None is on any Mobi's record, from any app. Tandem's app reads each reply as a status response, a status byte
-  first; pumpX2 gives replies 125 and 187 no field at all. faBolus counts a first byte of 0 as taken, any other as
-  a refusal, and a reply with no byte as unconfirmed, never as taken. Tandem's app checks a factory reset's API as
-  major and minor apart (4.0 fails it); faBolus compares the version (3.3 or later), as TandemKit does.
-- **The read after:** Tandem's app reads nothing after either write. After a reset it unpairs, which faBolus
-  follows by forgetting the pump, only once the reset is taken; an unconfirmed one leaves the pump paired, and the
-  next connection shows whether it reset.
-- **The test request:** Tandem's app sends TipsControlGenericTest (op 118) only when the pump's control features
-  report the test: bit 30 (0x40000000) of feature set 2, the control set, where Tandem's app and pumpX2 both place
-  it. faBolus reads that set fresh before each one and sends nothing when the bit is clear. Which pumps set it isn't
-  on record; a production Mobi presumably doesn't, so only test firmware would take one. Its reply is read from its
-  first byte too, as TandemKit's field reads status 0 from an empty reply.
-- **Stricter than Tandem's app:** nothing is sent while a bolus is followed or a dose is being prepared, or beside
+- **The guess:** a Mobi takes these developer writes from faBolus: FactoryResetB (op 124: the reset key, the
+  pump's serial, shelf mode off) and ActivateShelfMode (op 186, empty). None is on any Mobi's record, from any
+  app. Each reply is assumed to be a status response, a status byte first; pumpX2 gives replies 125 and 187 no
+  field at all. faBolus counts a first byte of 0 as taken, any other as a refusal, and a reply with no byte as
+  unconfirmed, never as taken. A factory reset's API is compared as a version (3.3 or later, so 4.0 passes), as
+  TandemKit does.
+- **The read after:** nothing is read after either write. After a reset faBolus forgets the pump, only once the
+  reset is taken; an unconfirmed one leaves the pump paired, and the next connection shows whether it reset.
+- **The test request:** TipsControlGenericTest (op 118) goes only when the pump's control features report the
+  test: bit 30 (0x40000000) of feature set 2, the control set, where pumpX2 places it. faBolus reads that set
+  fresh before each one and sends nothing when the bit is clear. Which pumps set it isn't on record; a production
+  Mobi presumably doesn't, so only test firmware would take one. Its reply is read from its first byte too, as
+  TandemKit's field reads status 0 from an empty reply.
+- **When a write is held back:** nothing is sent while a bolus is followed or a dose is being prepared, or beside
   another developer write; a reset types the pump's serial as well as checking insulin is stopped; a test request
   is offered only in the form TandemKit sends (a test type from 1 to 4, a battery override no higher than 101 %),
   and a request TandemKit wouldn't send in its form is refused before it is queued.
-- **Fill the pump's history log:** CreateHistoryLog is never sent. Tandem's app sets its framing in native code that
-  no record shows, so the Debug menu shows it as not offered.
-- **Pump info:** each MCU's software comes from op 142 asked for MCU types 0, 1 and 2 (ARM, BLE and MSP, as
-  Tandem's app numbers them), and each reply's own MCU byte is shown rather than a name. The
-  SoftDevice's version comes from BleSoftwareInfo (op 136), which drew an op-77 from a t:slim at API 2.5; faBolus
-  asks a Mobi only. A read the pump refuses stops the connection's untested reads, as any probe does.
-- **The request delay:** it runs inside the chosen request's own deadline, as Tandem's app holds one, and what is
-  left of the deadline goes with the send. Tandem's other choice, the deadline and a second more, ends the request
-  as timed out before any byte goes; faBolus reports that as unanswered, as Tandem's app reports a timeout, so a
-  delayed signed write reads as unconfirmed though the pump never saw it.
-- **The API window override:** the highest version picked is taken as included (Tandem's window stops below 4.0;
-  whether its highest-version override includes the version picked isn't known). The override reaches both
-  faBolus's capabilities and TandemKit's link policy, and takes effect when the app is reopened.
+- **Fill the pump's history log:** CreateHistoryLog is never sent. No record shows its framing, so the Debug menu
+  shows it as not offered.
+- **Pump info:** each MCU's software comes from op 142 asked for MCU types 0, 1 and 2 (assumed to be ARM, BLE and
+  MSP), and each reply's own MCU byte is shown rather than a name. The SoftDevice's version comes from
+  BleSoftwareInfo (op 136), which drew an op-77 from a t:slim at API 2.5; faBolus asks a Mobi only. A read the
+  pump refuses stops the connection's untested reads, as any probe does.
+- **The request delay:** it runs inside the chosen request's own deadline, and what is left of the deadline goes
+  with the send. The other choice, the deadline and a second more, ends the request as timed out before any byte
+  goes; faBolus reports that as unanswered, so a delayed signed write reads as unconfirmed though the pump never
+  saw it.
+- **The API window override:** the highest version picked is taken as included, which is faBolus's own choice.
+  The override reaches both faBolus's capabilities and TandemKit's link policy, and takes effect when the app is
+  reopened.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+Developer.swift`; `DeveloperMenu.swift` in
   faBolusCore; `AppModel+Developer.swift`; `DebugMenuSections.swift`, in the Debug menu under About.
 - **Risk:** DEBUG builds only, with a switch that is off by default and a Mobi connected. A reply read as taken
@@ -1658,45 +1595,43 @@ more.
 
 ## 86. A Mobi's CGM calibrated from the phone, its CGM history and its CGM details
 
-- **The guess:** a Mobi takes a fingerstick from faBolus as a calibration as it takes one from Tandem's Mobi app:
-  RemoteBgEntry (op 182, 11 bytes) with the calibrate flag on, the BG in mg/dL, entry type 0 (manual), the pump's
-  seconds since boot and bolus ID 0. A real Mobi's history log records one from Tandem's app as a G7 calibration;
-  its bytes and its reply aren't on record. Tandem's app leaves the reading source, the bolus ID and the entry type
-  at defaults whose values aren't traced. faBolus sends source 1 (remote, the source its BG entry before a bolus
-  carries), one named value (`BolusCommands.calibrationSourceId`), and bolus 0. A capture of Tandem's app
-  calibrating must settle the source, the type and the bolus ID.
+- **The guess:** a Mobi takes a fingerstick from faBolus as a calibration: RemoteBgEntry (op 182, 11 bytes) with
+  the calibrate flag on, the BG in mg/dL, entry type 0 (manual), the pump's seconds since boot and bolus ID 0. A
+  real Mobi's history log records one sent from a phone as a G7 calibration; its bytes and its reply aren't on
+  record, so the reading source, the bolus ID and the entry type a calibration needs aren't known. faBolus sends
+  source 1 (remote, the source its BG entry before a bolus carries), one named value
+  (`BolusCommands.calibrationSourceId`), and bolus 0. The bench must settle the source, the type and the bolus
+  ID.
 - **The reply:** taken on a status byte of 0, the reply's only field. TandemKit reads a short or empty reply as 1,
   refused. Whether a status of 0 means the sensor took the value, or only that the pump passed it on, isn't known.
-- **The read after:** Tandem's app's read after a calibration isn't traced. faBolus reads the CGM status again and
-  names its last calibration time. Whether the pump moves that time when it takes the entry, or only once the
-  sensor takes it, isn't known, so a calibration counts as taken from its status alone and the time is only shown.
-- **When it is offered:** Tandem's states: connected, a session running, out of warm-up. Running is the one
-  decoded flag every Dexcom offer takes (`cgmSessionRunning`): active or a start pending, with a stop pending as
-  stopped. A state faBolus doesn't know, or a read too old, offers nothing. CGM status C carries the warm-up's time
-  left, counted down from its read. Status B carries none. There faBolus counts the sensor as warmed up only once
-  the pump has a CGM reading measured after the sensor started, so a pending start, which has no reading, offers
-  nothing from status B. That is stricter than Tandem's app, whose warm-up source on such a pump isn't traced.
-- **The range:** 20 to 600 mg/dL, the range a typed BG takes. Tandem's limits for this entry aren't traced. The
-  sensor's own range still applies, and the pump says no past it.
-- **What follows:** Tandem's rules, as traced: under 70 mg/dL a low notice, unless the CGM is asking for its
-  start-up calibration; at 70 or more a correction offer only when every condition holds. faBolus takes the target
-  and correction factor from the pump's calculator settings, the active insulin, Control-IQ, the bolus state and
-  the basal state, each only while current. Anything not current offers nothing. Tandem's "start-up calibration" is
-  its CGM alert icon. faBolus takes it from the pump's CGM alerts 16 and 17 (pumpX2's first and second start
-  calibration), and unread alerts offer no correction. The offer closes after 3 minutes. Its Yes opens the normal
-  bolus screen with the fingerstick as the typed glucose, taken once while the offer is open. The offer sends
-  nothing, and asks for no bolus permission of its own: the bolus screen asks for it when the user confirms a dose.
+- **The read after:** faBolus reads the CGM status again and names its last calibration time. Whether the pump
+  moves that time when it takes the entry, or only once the sensor takes it, isn't known, so a calibration counts
+  as taken from its status alone and the time is only shown.
+- **When it is offered:** connected, a session running, out of warm-up. Running is the one decoded flag every
+  Dexcom offer takes (`cgmSessionRunning`): active or a start pending, with a stop pending as stopped. A state
+  faBolus doesn't know, or a read too old, offers nothing. CGM status C carries the warm-up's time left, counted
+  down from its read. Status B carries none. There faBolus counts the sensor as warmed up only once the pump has
+  a CGM reading measured after the sensor started, so a pending start, which has no reading, offers nothing from
+  status B.
+- **The range:** 20 to 600 mg/dL, the range a typed BG takes. Whether the pump limits this entry further isn't
+  known. The sensor's own range still applies, and the pump says no past it.
+- **What follows:** under 70 mg/dL a low notice, unless the CGM is asking for its start-up calibration; at 70 or
+  more a correction offer only when every condition holds. faBolus takes the target and correction factor from
+  the pump's calculator settings, the active insulin, Control-IQ, the bolus state and the basal state, each only
+  while current. Anything not current offers nothing. faBolus takes the start-up calibration from the pump's CGM
+  alerts 16 and 17 (pumpX2's first and second start calibration), and unread alerts offer no correction. The
+  offer closes after 3 minutes. Its Yes opens the normal bolus screen with the fingerstick as the typed glucose,
+  taken once while the offer is open. The offer sends nothing, and asks for no bolus permission of its own: the
+  bolus screen asks for it when the user confirms a dose.
 - **CGM history:** from the pump history faBolus already syncs, with no new read. The CGM alerts are records 171
   and 369. Sessions are records 212 (started), 213 and 394 (joined), and 214 and 447 (stopped). Calibrations are
-  records 160, 210 and 438, and 439 (the sensor took it or not). Which records Tandem's app's CGM history lists isn't
-  traced. The calibration records' values are read as mg/dL, as pumpX2 names them, and a value outside 20 to 600
-  shows none. The logbook shows a CGM alert with the pump's alerts as before, now record 369 too, and leaves the
-  sessions and calibrations to the CGM history. Events saved before this keep their old category, so the CGM
-  history starts with the next sync.
-- **CGM details:** only what faBolus already reads: the sensor type, the session's state, status C's warm-up, when
-  the sensor started, its time left, the last calibration, and a G6's transmitter ID and battery. Tandem's CGM info
-  screen's rows aren't traced. The transmitter strings Tandem's app reads (op 196) aren't read: that read drew an
-  op-77 and a dropped link from a t:slim.
+  records 160, 210 and 438, and 439 (the sensor took it or not). The calibration records' values are read as
+  mg/dL, as pumpX2 names them, and a value outside 20 to 600 shows none. The logbook shows a CGM alert with the
+  pump's alerts as before, now record 369 too, and leaves the sessions and calibrations to the CGM history.
+  Events saved before this keep their old category, so the CGM history starts with the next sync.
+- **CGM details:** only what faBolus already reads: the sensor type, the session's state, status C's warm-up,
+  when the sensor started, its time left, the last calibration, and a G6's transmitter ID and battery. The
+  transmitter strings (op 196) aren't read for it: that read drew an op-77 and a dropped link from a t:slim.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession+CGM.swift` (`calibrateCGM`), `BolusCommands.swift`,
   `HistoryProjection.swift`; `CGMCalibration.swift` and `CGMInfo.swift` in faBolusCore; `AppModel+CGMCalibration.swift`,
   `AppModel+CGMInfo.swift`; `PumpCGMToolsSection.swift`, under the pump's CGM in Settings.
@@ -1704,48 +1639,45 @@ more.
   the phone, through the read-only switch, never while a bolus is followed or a dose is being prepared, nor beside
   another Dexcom write. A wrong source byte could leave the entry recorded as a plain BG, which calibrates nothing;
   the pump's status and the sensor's readings would show it.
-- **Verify:** Mobi bench (saline) with a G7 and a G6 session: a capture of Tandem's app calibrating (the source,
-  type and bolus bytes); faBolus's calibration's reply and the CGM status's last calibration after it; a
-  calibration during warm-up and with no session (expect a refusal); the history records written for each.
+- **Verify:** Mobi bench (saline) with a G7 and a G6 session: faBolus's calibration's reply, the CGM status's
+  last calibration after it, and whether the pump's history records the entry as a calibration (which settles the
+  source, type and bolus bytes); a calibration during warm-up and with no session (expect a refusal); the history
+  records written for each.
 
 ## 87. A Mobi's pump information, its user guide link, the chart's CGM alert levels and its full-screen alarm
 
 - **The guess:** the pump information screen shows a Mobi's serial, part number, model number and its ARM and MSP
-  software versions from one PumpVersion read (op 85), sent as the screen opens. A real Mobi is on record answering
-  PumpVersion, and faBolus reads it in every handshake, so a release build sends it. Tandem's Pump Info screen
-  also shows software and hardware versions it reads in other ways; which rows it shows and where each comes from
-  aren't traced. Which processor PumpVersion's ARM and MSP numbers name on a Mobi isn't known, so the rows keep the
-  reply's own names. The part number's place in the reply (bytes 20 to 23) is pumpX2's; no Mobi capture with a part
-  number is on record.
+  software versions from one PumpVersion read (op 85), sent as the screen opens. A real Mobi is on record
+  answering PumpVersion, and faBolus reads it in every handshake, so a release build sends it. Which processor
+  PumpVersion's ARM and MSP numbers name on a Mobi isn't known, so the rows keep the reply's own names. The part
+  number's place in the reply (bytes 20 to 23) is pumpX2's; no Mobi capture with a part number is on record.
 - **Processor software:** each processor's software comes from op 142, sent on every Mobi connection in every
-  build, once the settings have been read, for processor types 0, 1 and 2, which Tandem's Mobi app's code names
-  ARM, BLE and MSP and asks for on connecting. A real Mobi is on record answering op 142, but not for each of the
-  three types. Each reply is read in the 51-byte Mobi layout pumpX2 decodes from captured replies, for the processor
-  its first byte names; the app version string (bytes 1 to 17) is shown, and a reply too short, with no version or
-  naming another type shows nothing for it. Each connection shows only its own answers: the versions held are
-  cleared as its reads are scheduled. A refusal (op-77 BAD_OPCODE) is recorded by TandemKit, as for any read, per
-  opcode and not per type: one refusal of any type stops all three reads for that unit and firmware, on this
-  connection and every later one, until the firmware changes or the command is retested from the developer
-  settings. Two reads left unanswered likewise rest op 142, and the type still waiting isn't sent. The other reads
-  go on. Whether a Mobi drops the link after such a refusal isn't on record: if one does, the link reconnects as
-  after any refused read. A t:slim is never asked.
-- **The user guide:** the link opens the address Tandem's Mobi app's Help screen opens for its pump user guide (its
-  `ui_help_user_guide_uri`, on Tandem's support site; `PumpUserGuide.mobiAddress`), shown on a paired Mobi only.
-  Whether that page stays at the same address isn't known. faBolus copies nothing from the guide.
-- **Graph display:** Tandem's graph display sets high, low and target thresholds and can show the CGM alert levels;
-  its ranges and defaults aren't traced. faBolus keeps its fixed time-in-range band, by design, and adds
-  only the alert levels, off by default: dashed lines at the pump's high and low CGM alerts while each is on, as the
-  pump last reported them. They are read once when the setting is on and none has been read, and again by the CGM
-  alert screens and after each save.
-- **The full-screen alarm:** Tandem's app shows a pump alarm full screen with a Dismiss that acknowledges it on the
-  pump. faBolus shows the first unacknowledged pump alarm full screen, on a pump whose alarms the phone sounds, while
-  the app is in front. Its Acknowledge is the alert pipeline's acknowledgement (faBolus's repeat and alarm sound
-  stop), then the pump dismissal the Alerts tab's Dismiss sends: DismissNotification (op 184) with the alarm type and
-  its id, through the same path, which a bolus doesn't hold back. The local acknowledgement stays whatever the pump
-  answers; an alarm the pump keeps stays in the Alerts tab and its notification stays while the pump reports it.
-  Tandem's Mobi app is on record sending this dismissal for reminders and alerts, not for an alarm: whether a Mobi
-  takes an alarm-type dismissal, and whether it then stops its own alarm, isn't known. A malfunction keeps its own
-  full-screen message, shown first.
+  build, once the settings have been read, for processor types 0, 1 and 2, assumed to be ARM, BLE and MSP. A real
+  Mobi is on record answering op 142, but not for each of the three types. Each reply is read in the 51-byte Mobi
+  layout pumpX2 decodes from captured replies, for the processor its first byte names; the app version string
+  (bytes 1 to 17) is shown, and a reply too short, with no version or naming another type shows nothing for it.
+  Each connection shows only its own answers: the versions held are cleared as its reads are scheduled. A refusal
+  (op-77 BAD_OPCODE) is recorded by TandemKit, as for any read, per opcode and not per type: one refusal of any
+  type stops all three reads for that unit and firmware, on this connection and every later one, until the
+  firmware changes or the command is retested from the developer settings. Two reads left unanswered likewise
+  rest op 142, and the type still waiting isn't sent. The other reads go on. Whether a Mobi drops the link after
+  such a refusal isn't on record: if one does, the link reconnects as after any refused read. A t:slim is never
+  asked.
+- **The user guide:** the link opens the Mobi user guide's page on Tandem's support site
+  (`PumpUserGuide.mobiAddress`), shown on a paired Mobi only. Whether that page stays at the same address isn't
+  known. faBolus copies nothing from the guide.
+- **Graph display:** faBolus keeps its fixed time-in-range band, by design, and adds only the alert levels, off
+  by default: dashed lines at the pump's high and low CGM alerts while each is on, as the pump last reported
+  them. They are read once when the setting is on and none has been read, and again by the CGM alert screens and
+  after each save.
+- **The full-screen alarm:** faBolus shows the first unacknowledged pump alarm full screen, on a pump whose
+  alarms the phone sounds, while the app is in front. Its Acknowledge is the alert pipeline's acknowledgement
+  (faBolus's repeat and alarm sound stop), then the pump dismissal the Alerts tab's Dismiss sends:
+  DismissNotification (op 184) with the alarm type and its id, through the same path, which a bolus doesn't hold
+  back. The local acknowledgement stays whatever the pump answers; an alarm the pump keeps stays in the Alerts
+  tab and its notification stays while the pump reports it. This dismissal is on record for reminders and alerts,
+  not for an alarm: whether a Mobi takes an alarm-type dismissal, and whether it then stops its own alarm, isn't
+  known. A malfunction keeps its own full-screen message, shown first.
 - **Where:** `PumpSession+PumpInfo.swift`, `ReadGroup.software` in `PumpSession+Reads.swift` and the
   `CommonSoftwareInfoResponse` case in `PumpReadings.swift`; `PumpInfo.swift` in faBolusCore;
   `AppModel+PumpInfo.swift`, `SoftwareLicences.swift`; `AlertEngine.fullScreenAlarm` in Alerts; `PumpInfoView.swift`
@@ -1756,21 +1688,21 @@ more.
   reconnect. The full-screen alarm never withholds a notification or a sound: it reads the alert pipeline's
   conditions, and its Acknowledge does what the Alerts tab's Dismiss already does, which counts an alarm cleared
   only once the pump's alarm read no longer lists it.
-- **Verify:** Mobi bench: PumpVersion's part number and software fields against what Tandem's Pump Info shows; op 142
-  for types 0, 1 and 2 (each reply's type byte and version, against Tandem's Pump Info); the guide's address from
-  Tandem's site; an occlusion alarm with the app in front (the full screen, its Acknowledge, the alarm-type
-  DismissNotification's reply, the notification left or cleared, the pump's own alarm after it).
+- **Verify:** Mobi bench: PumpVersion's part number against the pump's label, and its software fields against op
+  142's versions; op 142 for types 0, 1 and 2 (each reply's type byte and version); the guide's address on
+  Tandem's support site; an occlusion alarm with the app in front (the full screen, its Acknowledge, the
+  alarm-type DismissNotification's reply, the notification left or cleared, the pump's own alarm after it).
 
 ## 88. A Mobi's sounds from a Focus or a Shortcut
 
-- **The guess:** the write is section 83's SetPumpSounds, sent with no tap: by the faBolus Focus filter while its Focus
-  is on, or by the Set Pump Sounds action, each only once the user has turned on Focus and Shortcuts in Pump sounds &
-  volume (off by default). Tandem's Mobi app has nothing like it, so no record shows a Mobi taking the write this way
-  or as often. Each kind of sound is chosen on its own or left alone, alarms and CGM alerts included, by design.
-- **Putting back:** faBolus reads the sounds just before it writes, saves what each kind was before the write goes,
-  and when the Focus ends puts each back unless it no longer holds a sound faBolus sent for it. A change made on the
-  sounds screen or by a Shortcut meanwhile is kept. One made in Tandem's app to the same sound the Focus set can't be
-  told apart, and is undone.
+- **The guess:** the write is section 83's SetPumpSounds, sent with no tap: by the faBolus Focus filter while its
+  Focus is on, or by the Set Pump Sounds action, each only once the user has turned on Focus and Shortcuts in
+  Pump sounds & volume (off by default). No record shows a Mobi taking the write this way or as often. Each kind
+  of sound is chosen on its own or left alone, alarms and CGM alerts included, by design.
+- **Putting back:** faBolus reads the sounds just before it writes, saves what each kind was before the write
+  goes, and when the Focus ends puts each back unless it no longer holds a sound faBolus sent for it. A change
+  made on the sounds screen or by a Shortcut meanwhile is kept. One made from another app to the same sound the
+  Focus set can't be told apart, and is undone.
 - **Which Focus is on:** as section 74: a set goes only within 5 minutes of iOS saying so. Putting back needs no such
   word and waits for the pump as long as it takes. If iOS doesn't tell faBolus that a Focus ended, the sounds stay as
   the Focus set them until faBolus next opens and reads the filter; if iOS gives no answer then, a notice says so.
