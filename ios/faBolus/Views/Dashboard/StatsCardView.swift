@@ -74,3 +74,10 @@ struct StatsCardView: View {
         hours >= 1 ? "\(Int(hours.rounded()))h" : "\(Int((hours * 60).rounded()))m"
     }
 }
+
+/// Worked out again only when the day's readings or the unit changed.
+extension StatsCardView: @MainActor Equatable {
+    static func == (a: Self, b: Self) -> Bool {
+        a.unit == b.unit && a.showUnitLabels == b.showUnitLabels && a.history == b.history
+    }
+}
