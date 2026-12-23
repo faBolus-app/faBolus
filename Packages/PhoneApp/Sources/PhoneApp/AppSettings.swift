@@ -122,6 +122,8 @@ public final class AppSettings {
     public var watchScreenOrder: [String] { didSet { set(watchScreenOrder, .watchScreenOrder) } }
     public var watchDefaultScreen: String { didSet { set(watchDefaultScreen, .watchDefaultScreen) } }
     public var watchDetailsOrder: [String] { didSet { set(watchDetailsOrder, .watchDetailsOrder) } }
+    /// The watch goes to its clock screen once a bolus is sent, rather than to the one with the bolus button.
+    public var watchClockAfterBolus: Bool { didSet { set(watchClockAfterBolus, .watchClockAfterBolus) } }
     /// What the watch's clock screen shows around the time and glucose.
     public var watchClock: WatchClockPreferences {
         didSet { set(try? JSONEncoder().encode(watchClock), .watchClock) }
@@ -242,6 +244,7 @@ public final class AppSettings {
         watchDefaultScreen = screen.flatMap { screens.contains($0) ? $0 : nil } ?? screens[0]
         watchDetailsOrder = Self.restoreOrder(
             value(.watchDetailsOrder), allowed: DetailsField.watchIDs, fallback: watch.detailsOrder, mayBeEmpty: true)
+        watchClockAfterBolus = value(.watchClockAfterBolus) ?? false
         watchClock =
             (value(.watchClock) as Data?).flatMap { try? JSONDecoder().decode(WatchClockPreferences.self, from: $0) }
             ?? watch.clock
@@ -312,7 +315,7 @@ public final class AppSettings {
         case watchDefaultBolusMode
         case watchScreenOrder = "garminScreenOrder"
         case watchDefaultScreen = "garminDefaultScreen"
-        case watchDetailsOrder, watchClock, watchChartRanges
+        case watchDetailsOrder, watchClock, watchClockAfterBolus, watchChartRanges
         case complicationSlots = "garminComplicationSlots"
         case complicationNames = "garminComplicationNames"
         case liveActivityEnabled, liveActivityLayout, liveActivityBolusEnabled

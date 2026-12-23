@@ -499,6 +499,13 @@ import faBolusCore
         model.settings.watchClock.secondHand = true
         model.settings.watchClock.glucoseDial = true
         check("watch-clock-analog", NavigationStack { WatchClockSettingsView(settings: model.settings) }, height: 1500)
+        // A bolus shown in a corner, and the watch going to the clock screen after one.
+        model.settings.watchClock.analog = false
+        model.settings.watchClock.bolusPlace = "bottomLeft"
+        check("watch-clock-bolus", NavigationStack { WatchClockSettingsView(settings: model.settings) }, height: 1300)
+        model.settings.watchClockAfterBolus = true
+        check("watch-after-bolus", NavigationStack { RemotesSettingsView(model: model) }, height: 1100)
+        model.settings.watchClockAfterBolus = false
         check("watch-complications", NavigationStack { WatchComplicationsSettingsView(settings: model.settings) })
         check("safety", NavigationStack { SafetySettingsView(settings: model.settings) })
         // A fixed version and build: the real ones change with every build. The licence list opens from here.

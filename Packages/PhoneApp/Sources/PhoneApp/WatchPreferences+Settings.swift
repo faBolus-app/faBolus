@@ -38,6 +38,7 @@ extension AppSettings {
         p.glucosePlotCeilingSmall = watchPlotCeiling
         p.muteOneWayNotice = muteWatchOneWayNotice
         p.clock = watchClock
+        p.clockAfterBolus = watchClockAfterBolus
         return p
     }
 

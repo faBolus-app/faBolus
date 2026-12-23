@@ -65,6 +65,20 @@ struct WatchClockSettingsView: View {
                 }
             }
             Section {
+                Picker("Show a bolus", selection: $settings.watchClock.bolusPlace) {
+                    Text("Nowhere").tag(String?.none)
+                    ForEach(ClockPlaceToken.allCases, id: \.self) { place in
+                        Text(place.label(analog: settings.watchClock.analog)).tag(String?.some(place.rawValue))
+                    }
+                }
+            } header: {
+                Text("Bolus")
+            } footer: {
+                Text(
+                    "While a bolus is delivering, a drop fills here in place of what this spot usually shows. One sent from the watch then gets a check for 3 minutes once the pump reports it delivered. Tap the drop for the bolus screen, where Cancel is."
+                )
+            }
+            Section {
                 Toggle("One color for icons and circles", isOn: $settings.watchClock.plainColors)
                 if ClockPlaceToken.allCases.contains(where: { settings.watchClock.item(at: $0) == .reservoir }) {
                     Picker("Reservoir circle is full at", selection: $settings.watchClock.reservoirFullUnits) {
@@ -160,8 +174,12 @@ struct WatchClockPreview: View {
         var radius: CGFloat
     }
 
+    private var bolusPlace: ClockPlaceToken? { clock.bolusPlace.flatMap(ClockPlaceToken.init(rawValue:)) }
+
     private var corners: Bool {
-        [ClockPlaceToken.topLeft, .topRight, .bottomLeft, .bottomRight].contains { clock.item(at: $0) != nil }
+        [ClockPlaceToken.topLeft, .topRight, .bottomLeft, .bottomRight].contains {
+            clock.item(at: $0) != nil || $0 == bolusPlace
+        }
     }
 
     /// As fractions of the screen. With every corner empty, their outlines keep clear of the time.
@@ -220,7 +238,9 @@ struct WatchClockPreview: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(place.label(analog: clock.analog))
-                    .accessibilityValue(clock.item(at: place)?.label ?? "Nothing")
+                    .accessibilityValue(
+                        (clock.item(at: place)?.label ?? "Nothing") + (place == bolusPlace ? ", or a bolus" : "")
+                    )
                     .position(x: s.x * w, y: s.y * w)
                 }
                 if clock.analog {
@@ -234,7 +254,18 @@ struct WatchClockPreview: View {
     }
 
     @ViewBuilder private func content(_ place: ClockPlaceToken, radius: CGFloat, width w: CGFloat) -> some View {
-        if let item = clock.item(at: place) {
+        if place == bolusPlace {
+            if place.isLine(analog: clock.analog) {
+                HStack(spacing: w * 0.015) {
+                    WatchBolusDrop(filled: 0.6, plain: clock.plainColors).frame(width: w * 0.058, height: w * 0.075)
+                    Text(verbatim: "Delivering 3.20 U").foregroundStyle(.white.opacity(0.7))
+                }
+                .font(.system(size: w * 0.062))
+            } else {
+                WatchBolusDrop(filled: 0.6, plain: clock.plainColors, text: "3.20")
+                    .frame(width: radius * 2, height: radius * 2.3).contentShape(Rectangle())
+            }
+        } else if let item = clock.item(at: place) {
             if place.isLine(analog: clock.analog) {
                 line(item, place, w)
             } else {
@@ -410,6 +441,45 @@ private struct WatchDialPreview: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// A bolus as the watch draws it: a drop that fills with what is delivered (faBolusGarmin's `ClockBolus`).
+private struct WatchBolusDrop: View {
+    let filled: Double
+    let plain: Bool
+    var text: String?
+
+    var body: some View {
+        let tint = plain ? Color(white: 0.82) : Color(red: 0.37, green: 0.70, blue: 1)
+        GeometryReader { g in
+            ZStack {
+                Outline().fill(.black)
+                Outline().fill(tint.opacity(text == nil ? 1 : 0.6)).mask(alignment: .bottom) {
+                    Rectangle().frame(height: g.size.height * filled)
+                }
+                Outline().stroke(tint, lineWidth: g.size.width * 0.06)
+                if let text {
+                    Text(verbatim: text).font(.system(size: g.size.width * 0.30, weight: .semibold))
+                        .foregroundStyle(.white).offset(y: g.size.height * 0.17)
+                }
+            }
+        }
+    }
+
+    private struct Outline: Shape {
+        func path(in rect: CGRect) -> Path {
+            var p = Path()
+            for i in 0...48 {
+                let t = Double(i) * .pi / 24
+                let point = CGPoint(
+                    x: rect.midX + rect.width * 0.65 * sin(t) * pow(sin(t / 2), 1.5),
+                    y: rect.midY - rect.height / 2 * cos(t))
+                if i == 0 { p.move(to: point) } else { p.addLine(to: point) }
+            }
+            p.closeSubpath()
+            return p
+        }
     }
 }
 

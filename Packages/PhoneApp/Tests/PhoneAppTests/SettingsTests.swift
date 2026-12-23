@@ -263,11 +263,15 @@ import faBolusCore
         s.watchClock.dial = "diver"
         s.watchClock.secondHand = true
         s.watchClock.glucoseDial = true
+        #expect(s.watchClock.bolusPlace == nil && !s.watchClockAfterBolus)
+        s.watchClock.bolusPlace = "bottomLeft"
+        s.watchClockAfterBolus = true
         var r = AppSettings(defaults: defaults)
         #expect(r.watchClock == s.watchClock)
         #expect(r.watchClock.places == ["left": .init(item: "battery", style: "icon")])
         #expect(r.watchClock.reservoirFullUnits == 250)
         #expect(r.watchPreferences.clock == r.watchClock)
+        #expect(r.watchClock.bolusPlace == "bottomLeft" && r.watchPreferences.clockAfterBolus)
         r.watchClock.show(nil, at: .left)
         r = AppSettings(defaults: defaults)
         #expect(r.watchClock.places.isEmpty)

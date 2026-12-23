@@ -19,6 +19,10 @@ experimental and demonstration use.
   The time can be digital or analog, with a choice of hands and dial (or no ticks), a second hand or none, and the
   glucose as a number or a dial of its own. The date and a digital time, as before, until you choose. An old value shows as "--" and never as a level. The config carries it
   as `clock`, which an earlier watch app ignores, and the status a cartridge's size and low, and when the sensor ends.
+- The watch's clock screen can show a bolus: a drop at the place you choose fills as it delivers, then gets a check once
+  the pump reports one sent from the watch as delivered. A tap on it opens the bolus screen. The watch can also go to
+  the clock screen after a bolus is sent, rather than the bolus screen (Settings › Watch). Both are off until chosen, and
+  the config carries them as `clock.bolus` and `bolus.afterSend`, which an earlier watch app ignores.
 - faBolus for Mac, a menu bar app: glucose and other values you choose in the menu bar, and a panel with the chart,
   details, alerts and a Cancel for any bolus. It pairs with the iPhone over Bluetooth in **Settings → Mac**, encrypted,
   and never talks to the pump. Bolusing from it, in carbs or units with the watch's questions and 1 → 2 → 3, is off

@@ -291,6 +291,16 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
         #expect(clock()?.analog == .init(hands: .leaf, dial: .marks, secondHand: true, glucoseDial: false))
         p.clock.dial = "none"
         #expect(clock()?.analog?.dial == .blank)
+        #expect(clock()?.bolus == nil)
+        // A place for the bolus is enough to send the screen; one this app doesn't know is nowhere.
+        p.clock = WatchClockPreferences()
+        p.clock.bolusPlace = "middle"
+        #expect(clock() == nil)
+        p.clock.bolusPlace = "left"
+        #expect(clock() == ClockScreen(places: ClockScreen.usualPlaces, settingsStaleMinutes: 15, bolus: .left))
+        #expect(ConfigComposer.compose(p, access: Self.access, freshness: .standard).afterSend == nil)
+        p.clockAfterBolus = true
+        #expect(ConfigComposer.compose(p, access: Self.access, freshness: .standard).afterSend == .clock)
     }
 
     /// The pump's max basal goes as milliunits per hour with the time it was read: the golden status's

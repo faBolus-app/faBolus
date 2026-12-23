@@ -57,12 +57,28 @@ struct RemotesSettingsView: View {
                     Text("Carbs").tag(BolusEntryMode.carbs)
                     Text("Units").tag(BolusEntryMode.units)
                 }
+                Picker("After sending, show", selection: $settings.watchClockAfterBolus) {
+                    Text("Bolus screen").tag(false)
+                    Text("Clock screen").tag(true)
+                }
+                if settings.watchClockAfterBolus {
+                    if !settings.watchScreenOrder.contains(WatchScreen.clock.rawValue) {
+                        Button("Show the clock screen on the watch") {
+                            settings.watchScreenOrder.append(WatchScreen.clock.rawValue)
+                        }
+                    }
+                    NavigationLink {
+                        WatchClockSettingsView(settings: settings)
+                    } label: {
+                        LabeledContent("Bolus on the clock screen", value: settings.watchClock.bolusPlaceLabel)
+                    }
+                }
                 LabeledContent(
                     "Increments", value: "\(unitsText(settings.bolusIncrement)), \(settings.carbIncrement) g")
             } header: {
                 Text("Watch bolus screen")
             } footer: {
-                Text("The increments are the phone's, set under Settings › Bolus.")
+                Text(afterSending + "The increments are the phone's, set under Settings › Bolus.")
             }
             Section {
                 NavigationLink {
@@ -109,6 +125,18 @@ struct RemotesSettingsView: View {
             return "The watch can bolus, up to \(unitsText(limit)) a dose."
         }
         return "The watch can bolus."
+    }
+
+    /// What the clock screen after a bolus means for following it, or nothing while the bolus screen shows.
+    private var afterSending: String {
+        guard settings.watchClockAfterBolus else { return "" }
+        if !settings.watchScreenOrder.contains(WatchScreen.clock.rawValue) {
+            return "The watch doesn't show its clock screen now, so it goes to the bolus screen. "
+        }
+        if settings.watchClock.bolusPlaceLabel == "Nowhere" {
+            return "Choose where the clock screen shows the bolus. Until then the watch goes to the bolus screen. "
+        }
+        return "The clock screen shows the bolus as a drop, and a tap on it opens the bolus screen, where Cancel is. "
     }
 
     private var linkText: String { model.watch?.settingsText ?? "—" }
