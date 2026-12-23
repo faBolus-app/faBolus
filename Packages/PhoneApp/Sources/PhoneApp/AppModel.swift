@@ -612,6 +612,8 @@ public final class AppModel {
             _ = settings.freshness
             _ = settings.watchPreferences
             _ = settings.macPreferences
+            _ = settings.garminPaused
+            _ = settings.pebblePaused
             _ = settings.access(capabilities: .unknown)
             _ = settings.remoteBolusLimitUnits
             _ = settings.liveActivityEnabled

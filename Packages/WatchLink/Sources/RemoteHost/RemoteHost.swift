@@ -65,15 +65,18 @@ public struct RemoteSettings: Sendable {
     public var preferences: WatchPreferences
     /// The freshness windows the phone uses (`PumpSession.freshness`); the watch's staleness follows them.
     public var freshness: FreshnessThresholds
+    /// The user has paused this remote. `access` refuses its boluses then; its cancels stay open, as always.
+    public var paused: Bool
 
     public init(
         access: AccessPolicy.AccessContext, remoteSizeLimitUnits: Double?, preferences: WatchPreferences,
-        freshness: FreshnessThresholds = .standard
+        freshness: FreshnessThresholds = .standard, paused: Bool = false
     ) {
         self.access = access
         self.remoteSizeLimitUnits = remoteSizeLimitUnits
         self.preferences = preferences
         self.freshness = freshness
+        self.paused = paused
     }
 }
 
@@ -201,6 +204,7 @@ public actor RemoteHost {
         guard !started else { return }
         started = true
         let config = config
+        await submit(.setPaused(settings.paused))
         await submit(.setConfig(config))
         await refreshStatus()
         let requests = await MainActor.run { link.hostRequests }
@@ -216,6 +220,8 @@ public actor RemoteHost {
 
     public func settingsChanged(_ settings: RemoteSettings) async {
         self.settings = settings
+        // Before anything new is composed, so a pause holds from this moment.
+        await submit(.setPaused(settings.paused))
         let next = Self.config(settings, for: peer)
         if next != config {
             config = next

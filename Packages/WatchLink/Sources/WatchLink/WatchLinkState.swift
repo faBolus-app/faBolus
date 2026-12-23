@@ -91,6 +91,9 @@ public struct WatchLinkState: Sendable {
     /// The watch app said in its last poll that it handles a pump with no screen of its own (`noScreenPump`).
     public internal(set) var peerHandlesNoScreenPump = false
 
+    /// The user has paused the watch (`WatchLinkInput.setPaused`).
+    public internal(set) var isPaused = false
+
     public internal(set) var config: WatchConfig?
     public internal(set) var status: StatusPayload?
     public internal(set) var history: HistoryPayload?

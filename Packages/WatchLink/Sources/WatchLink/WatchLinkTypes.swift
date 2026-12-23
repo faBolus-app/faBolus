@@ -59,6 +59,10 @@ public enum WatchLinkInput: Sendable {
     case receivedUnreadable
     case appActive(Bool)
     // What the host wants the watch to have.
+    /// The user has paused the watch: it gets no status or history until they turn it on again. The config, which
+    /// says bolusing is off, and the results of what it asks for still go: a refusal, a cancel's answer, the outcome
+    /// of a bolus it had started.
+    case setPaused(Bool)
     case setConfig(WatchConfig)
     case setStatus(StatusPayload)
     /// How long ago (seconds) the phone raised each alert now showing, by its ID on the wire: for the alert

@@ -118,10 +118,22 @@ On or off, its style, fields and chart. See [Widgets and Live Activity](../remot
 
 | Section | What's there |
 | --- | --- |
+| **Garmin** | A page of its own; see below. |
+| **Pebble** | A page of its own, for a Pebble that runs faBolus's own firmware, which isn't released: pairing it with the code it shows, the link's state, **Allow bolusing from the Pebble** (off by default, and pairing again turns it off) and **Forget this Pebble**. |
+| **View only** | Stops the watches, the Mac and the Live Activity from bolusing. |
+| **Bolus screen** | Default mode, Carbs or Units. The increments are the phone's. |
+| **Screens and chart** | The watch's screens and their swipe order, the screen it opens on, its Details rows, what its clock screen shows around the time and glucose ([the clock screen](../remotes/garmin.md#the-clock-screen)), the chart ranges a tap steps through (3, 6, 12, 24 hours), and optional chart bounds of its own. |
+
+You can use both watches at the same time. The bolus screen and the layout are the same on both. Each has a switch
+to use it with faBolus. Off, the watch stays paired but gets no readings or alerts and can't bolus; what it last showed
+ages and then hides, and a cancel from it still works.
+
+On the **Garmin** page:
+
+| Section | What's there |
+| --- | --- |
 | **Garmin watch** | The chosen watch and the link's state; **Choose watch in Garmin Connect**; **How to install the watch app** (opens the build guide's [Garmin watch](../build/garmin-build.md) page); **Forget watch**. A build without Garmin's SDK says so here. |
-| **Bolusing** | **Read-only (view only)**; **Allow bolusing from the watch** (off by default, and it asks you to confirm each time you turn it on); **Say when the phone can't hear the watch** (on by default; see below); **Limit remote bolus size**, from 1 to 20 U a dose. |
-| **Watch bolus screen** | Default mode, Carbs or Units. The increments are the phone's. |
-| **Watch layout** | The watch's screens and their swipe order, the screen it opens on, its Details rows, what its clock screen shows around the time and glucose ([the clock screen](../remotes/garmin.md#the-clock-screen)), the chart ranges a tap steps through (3, 6, 12, 24 hours), and optional chart bounds of its own. |
+| **Bolusing** | **Allow bolusing from the watch** (off by default, and it asks you to confirm each time you turn it on); **Say when the phone can't hear the watch** (on by default; see below); **Limit remote bolus size**, from 1 to 20 U a dose, for every remote. |
 | **Complications** | Up to three values besides glucose (active insulin, reservoir, pump battery, basal rate), and whether they show names such as "IOB 1.25". Names are off by default. |
 
 Changes reach the watch at once if it's connected, or the next time it connects. See
@@ -148,7 +160,7 @@ Pairing with a Philips Hue bridge, the lights faBolus may color, and what they s
 ## Safety {#safety}
 
 **Read-only mode** makes this phone show the pump and CGM but not bolus: the Bolus tab is hidden.
-Cancelling a bolus and clearing pump alerts still work. The watch has its own switch under **Watch**.
+Cancelling a bolus and clearing pump alerts still work. The watches and the Mac have their own switch under **Watch** and **Mac**.
 
 ## Privacy & data
 

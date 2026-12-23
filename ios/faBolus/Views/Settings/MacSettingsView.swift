@@ -163,18 +163,13 @@ struct MacPairingSteps: View {
 /// The one switch that keeps every remote from changing anything, on each remote's page.
 struct RemotesViewOnlySection: View {
     @Bindable var settings: AppSettings
-    /// On the Pebble's page, where "the watch" alone would leave open which.
-    var namesPebble = false
 
     var body: some View {
         Section {
-            Toggle(
-                namesPebble
-                    ? "Pebble, Garmin, Mac and Live Activity view only" : "Watch, Mac and Live Activity view only",
-                isOn: $settings.remotesReadOnly)
+            Toggle("Watches, Mac and Live Activity view only", isOn: $settings.remotesReadOnly)
         } footer: {
             Text(
-                "Stops \(namesPebble ? "both watches" : "the watch"), the Mac and the Live Activity from bolusing or changing the pump; cancelling a bolus and clearing alerts still work. The phone's own Read-only mode, under Safety & privacy, is a separate switch."
+                "Stops the watches, the Mac and the Live Activity from bolusing or changing the pump; cancelling a bolus and clearing alerts still work. The phone's own Read-only mode, under Safety & privacy, is a separate switch."
             )
         }
     }

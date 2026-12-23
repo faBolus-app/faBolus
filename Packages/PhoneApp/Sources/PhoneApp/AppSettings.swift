@@ -108,6 +108,10 @@ public final class AppSettings {
     public var macBolusEnabled: Bool { didSet { set(macBolusEnabled, .macBolusEnabled) } }
     /// The paired Pebble may send boluses. Off by default, as the watch's is, and under the same limit and switch.
     public var pebbleBolusEnabled: Bool { didSet { set(pebbleBolusEnabled, .pebbleBolusEnabled) } }
+    /// The user has paused the Garmin watch or the Pebble: it stays paired, gets no readings or alerts, and can't bolus.
+    /// Its cancels still work.
+    public var garminPaused: Bool { didSet { set(garminPaused, .garminPaused) } }
+    public var pebblePaused: Bool { didSet { set(pebblePaused, .pebblePaused) } }
     /// The watch doesn't say when the phone can't hear it (its messages stopped reaching the phone while the
     /// phone's still arrive), and doesn't hold its bolus button for it. Off by default: the notice shows.
     public var muteWatchOneWayNotice: Bool { didSet { set(muteWatchOneWayNotice, .muteWatchOneWayNotice) } }
@@ -233,6 +237,8 @@ public final class AppSettings {
         garminBolusEnabled = value(.garminBolusEnabled) ?? false
         macBolusEnabled = value(.macBolusEnabled) ?? false
         pebbleBolusEnabled = value(.pebbleBolusEnabled) ?? false
+        garminPaused = value(.garminPaused) ?? false
+        pebblePaused = value(.pebblePaused) ?? false
         muteWatchOneWayNotice = value(.muteWatchOneWayNotice) ?? false
         remoteBolusLimitUnits = value(.remoteBolusLimitUnits).flatMap { (v: Double) in v.isFinite && v > 0 ? v : nil }
 
@@ -311,7 +317,7 @@ public final class AppSettings {
         case showStats, detailsOrder, pillsOrder
         case glucoseStaleMinutes, glucoseHideDelayMinutes, pumpStatusStaleMinutes
         case phoneReadOnly, remotesReadOnly, garminBolusEnabled, macBolusEnabled, pebbleBolusEnabled
-        case muteWatchOneWayNotice
+        case garminPaused, pebblePaused, muteWatchOneWayNotice
         case remoteBolusLimitUnits = "remoteBolusCeiling"
         case watchDefaultBolusMode
         case watchScreenOrder = "garminScreenOrder"

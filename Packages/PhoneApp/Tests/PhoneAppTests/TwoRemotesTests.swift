@@ -152,6 +152,62 @@ import faBolusCore
         await model.shutdown()
     }
 
+    private func statuses(_ remote: WatchTransportStub) -> Int {
+        remote.sent.filter { if case .status = $0 { true } else { false } }.count
+    }
+
+    /// One watch paused, the other in use: the paused one hears nothing new and is told no, at once and clearly,
+    /// when it asks for a bolus.
+    @Test func aPausedWatchGetsNothingAndCantBolus() async throws {
+        let (phone, model) = await connected(watch: true, mac: false, pebble: true)
+        model.settings.garminPaused = true
+        await model.settingsChanged()
+        await phone.run(model, for: 5)
+        let config = try #require(model.remoteLinks[.watch]?.config)
+        #expect(!config.bolusEnabled && config.muteOneWayNotice, "the phone's silence is no fault to report")
+        #expect(try #require(model.remoteLinks[.pebble]?.config).bolusEnabled, "the other's switch is its own")
+        let before = (statuses(phone.watch), statuses(phone.pebble))
+        await phone.driving(model) {
+            phone.watch.receive(bolus("w1", model))
+            await phone.settle(model)
+        }
+        #expect(outcomes(phone.watch).last?.outcome == .failed && initiated(phone) == 0)
+        await phone.driving(model) {
+            phone.pebble.receive(bolus("p1", model))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 60)
+        #expect(outcomes(phone.pebble).last?.outcome == .delivered)
+        #expect(statuses(phone.watch) == before.0 && statuses(phone.pebble) > before.1)
+        model.settings.garminPaused = false
+        await model.settingsChanged()
+        await phone.settle(model)
+        #expect(statuses(phone.watch) > before.0 && lastStatus(phone.watch)?.bolusBlock == nil)
+        #expect(try #require(model.remoteLinks[.watch]?.config).bolusEnabled, "as it was before")
+        await model.shutdown()
+    }
+
+    /// Paused while its own bolus runs: it can still stop it, and hears how it ended.
+    @Test func aPausedWatchCanStillStopItsBolus() async throws {
+        let (phone, model) = await connected(watch: false, mac: false, pebble: true)
+        await phone.driving(model) {
+            phone.pebble.receive(bolus("p1", model, milliunits: 5000))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 3)
+        #expect(phone.mock.pump.activeBolus != nil)
+        model.settings.pebblePaused = true
+        await model.settingsChanged()
+        await phone.driving(model) {
+            phone.pebble.receive(.cancel(CancelPayload(requestId: "x1", bolusRequestId: "p1")))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 10)
+        #expect(phone.mock.pump.activeBolus == nil)
+        #expect(outcomes(phone.pebble).last?.outcome == .stopped)
+        await model.shutdown()
+    }
+
     /// Forgetting the pump empties every remote's dismiss results, a remote this launch doesn't run included.
     @Test func forgettingThePumpEmptiesEveryRemotesResults() async throws {
         let phone = Phone()

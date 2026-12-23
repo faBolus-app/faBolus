@@ -203,7 +203,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             guard let self else { return nil }
             let remote = PebbleRemote()
             // As with the Mac: allowed to one pairing, never handed on to the next.
-            remote.onPeerChanged = { [weak self] in self?.model?.settings.pebbleBolusEnabled = false }
+            remote.onPeerChanged = { [weak self] in
+                guard let settings = self?.model?.settings else { return }
+                settings.pebbleBolusEnabled = false
+                // One just paired is one to use.
+                settings.pebblePaused = false
+            }
             pebble = remote
             return remote
         }

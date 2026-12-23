@@ -474,7 +474,8 @@ import faBolusCore
             NavigationStack { MissedMealSettingsView(model: model, policy: missedMealOn) },
             height: 1100)
         check("display", NavigationStack { DisplaySettingsView(settings: model.settings) }, height: 1900)
-        check("watch", NavigationStack { RemotesSettingsView(model: model) }, height: 1300)
+        check("watch", NavigationStack { RemotesSettingsView(model: model) }, height: 1100)
+        check("garmin", NavigationStack { GarminSettingsView(model: model) }, height: 1100)
         check("mac", NavigationStack { MacSettingsView(model: model) })
         // Its section is shown only with a Mac paired, which a test has none of.
         model.settings.macBolusEnabled = true
@@ -497,12 +498,7 @@ import faBolusCore
         model.settings.pebbleBolusEnabled = true
         check(
             "pebble-bolus",
-            NavigationStack {
-                Form {
-                    PebbleBolusSection(settings: model.settings) {}
-                    RemotesViewOnlySection(settings: model.settings, namesPebble: true)
-                }
-            })
+            NavigationStack { Form { PebbleBolusSection(settings: model.settings) {} } })
         model.settings.pebbleBolusEnabled = false
         let watch = FoundWatch(id: UUID(), name: "Pebble Round 2")
         check(

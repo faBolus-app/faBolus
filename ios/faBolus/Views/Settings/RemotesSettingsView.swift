@@ -2,9 +2,84 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The Garmin watch: what it may do, its layout, and the watch link's state. Everything here reaches the
-/// watch through the config message the next time it connects or at once if it's connected.
+/// The watches: a page for each, and what they share. Everything here reaches them through the config message the
+/// next time they connect, or at once if they're connected.
 struct RemotesSettingsView: View {
+    @Bindable var model: AppModel
+    @Environment(\.watchSetup) private var garmin
+    @Environment(\.pebbleRemote) private var pebble
+
+    private var settings: AppSettings { model.settings }
+
+    var body: some View {
+        @Bindable var settings = settings
+        Form {
+            Section {
+                NavigationLink {
+                    GarminSettingsView(model: model)
+                } label: {
+                    LabeledContent("Garmin", value: garminText)
+                }
+                if garmin?.deviceName != nil { Toggle("Use the Garmin with faBolus", isOn: used(\.garminPaused)) }
+                NavigationLink {
+                    PebbleSettingsView(model: model)
+                } label: {
+                    LabeledContent("Pebble", value: pebbleText)
+                }
+                if pebble?.isPaired == true { Toggle("Use the Pebble with faBolus", isOn: used(\.pebblePaused)) }
+            } footer: {
+                Text(
+                    "You can use one or both, at the same time. Turning one off here keeps it paired, but it gets no readings or alerts and can't bolus until you turn it on again. A cancel from it still works."
+                )
+            }
+            RemotesViewOnlySection(settings: settings)
+            Section {
+                Picker("Default mode", selection: $settings.watchDefaultBolusMode) {
+                    Text("Carbs").tag(BolusEntryMode.carbs)
+                    Text("Units").tag(BolusEntryMode.units)
+                }
+                LabeledContent(
+                    "Increments", value: "\(unitsText(settings.bolusIncrement)), \(settings.carbIncrement) g")
+            } header: {
+                Text("Bolus screen")
+            } footer: {
+                Text("For both watches. The increments are the phone's, set under Settings › Bolus.")
+            }
+            Section {
+                NavigationLink {
+                    WatchLayoutSettingsView(settings: settings)
+                } label: {
+                    LabeledContent("Screens and chart", value: "\(settings.watchScreenOrder.count) screens")
+                }
+            } header: {
+                Text("Layout")
+            } footer: {
+                Text("For both watches.")
+            }
+        }
+        .navigationTitle("Watch")
+    }
+
+    /// On is the watch in use; the setting stores the pause.
+    private func used(_ paused: ReferenceWritableKeyPath<AppSettings, Bool>) -> Binding<Bool> {
+        Binding(get: { !settings[keyPath: paused] }, set: { settings[keyPath: paused] = !$0 })
+    }
+
+    private var garminText: String {
+        guard let garmin else { return "Not in this build" }
+        if garmin.deviceName != nil, settings.garminPaused { return "Off" }
+        return garmin.deviceName == nil ? "Not chosen" : model.watch?.settingsText ?? "—"
+    }
+
+    private var pebbleText: String {
+        guard let pebble, pebble.watchName != nil else { return "Not paired" }
+        if pebble.isPaired, settings.pebblePaused { return "Off" }
+        return PebbleSettingsView.words(pebble.status)
+    }
+}
+
+/// The Garmin watch: choosing it, its link, what it may do, and its complications.
+struct GarminSettingsView: View {
     @Bindable var model: AppModel
     @Environment(\.watchSetup) private var watch
     @State private var confirmBolus = false
@@ -48,28 +123,10 @@ struct RemotesSettingsView: View {
                 Text("Bolusing")
             } footer: {
                 Text(
-                    "Off until you allow it, and every watch bolus needs the 1 → 2 → 3 confirm on the watch. The size limit applies to the Mac and the Live Activity too, and the pump's own limits always apply."
+                    "Off until you allow it, and every watch bolus needs the 1 → 2 → 3 confirm on the watch. The size limit applies to every remote, and the pump's own limits always apply."
                 )
             }
-            RemotesViewOnlySection(settings: settings)
             Section {
-                Picker("Default mode", selection: $settings.watchDefaultBolusMode) {
-                    Text("Carbs").tag(BolusEntryMode.carbs)
-                    Text("Units").tag(BolusEntryMode.units)
-                }
-                LabeledContent(
-                    "Increments", value: "\(unitsText(settings.bolusIncrement)), \(settings.carbIncrement) g")
-            } header: {
-                Text("Watch bolus screen")
-            } footer: {
-                Text("The increments are the phone's, set under Settings › Bolus.")
-            }
-            Section {
-                NavigationLink {
-                    WatchLayoutSettingsView(settings: settings)
-                } label: {
-                    LabeledContent("Screens and chart", value: "\(settings.watchScreenOrder.count) screens")
-                }
                 NavigationLink {
                     WatchComplicationsSettingsView(settings: settings)
                 } label: {
@@ -77,11 +134,11 @@ struct RemotesSettingsView: View {
                         "Complications",
                         value: settings.complicationSlots.map(Self.complicationLabel).joined(separator: ", "))
                 }
-            } header: {
-                Text("Watch layout")
+            } footer: {
+                Text("What other watch faces can show.")
             }
         }
-        .navigationTitle("Watch")
+        .navigationTitle("Garmin")
         .confirmationDialog("Allow bolusing from the watch?", isPresented: $confirmBolus, titleVisibility: .visible) {
             Button("Allow bolusing") { settings.garminBolusEnabled = true }
             Button("Cancel", role: .cancel) {}
@@ -103,6 +160,7 @@ struct RemotesSettingsView: View {
     }
 
     private var summary: String {
+        if settings.garminPaused { return "The watch is off in faBolus. Turn it on under Watch to use it." }
         if settings.remotesReadOnly { return "The watch can view, not bolus." }
         if !settings.garminBolusEnabled { return "Bolusing from the watch is off." }
         if let limit = settings.remoteBolusLimitUnits {
@@ -237,12 +295,12 @@ struct WatchComplicationsSettingsView: View {
                 NavigationLink {
                     CustomizeListView(
                         title: "Complications", allIDs: AppSettings.complicationFields,
-                        label: RemotesSettingsView.complicationLabel,
+                        label: GarminSettingsView.complicationLabel,
                         order: complicationSlots, footer: "Up to three, besides glucose.")
                 } label: {
                     LabeledContent(
                         "Complication slots",
-                        value: settings.complicationSlots.map(RemotesSettingsView.complicationLabel)
+                        value: settings.complicationSlots.map(GarminSettingsView.complicationLabel)
                             .joined(separator: ", "))
                 }
                 Toggle("Show names (“IOB 1.25”)", isOn: $settings.complicationNames)

@@ -7,7 +7,7 @@ is on the [Garmin watch](../remotes/garmin.md) page.
 ## What you'll need
 
 - The phone app **built with Garmin's SDK**: [Step 3, Garmin's SDK](build-app.md#garmin-sdk). If
-  **Settings → Watch** in the app says Garmin isn't included, add the SDK, make the project again and
+  **Settings → Watch → Garmin** in the app says Garmin isn't included, add the SDK, make the project again and
   run it on the phone.
 - The **Garmin Connect** app on the iPhone, with your Venu 3S paired to it.
 - A free **Garmin account**, to download Garmin's developer tools.
@@ -135,9 +135,9 @@ the phone would lose the watch. More detail is in faBolusGarmin's
 ## Step 7: Connect the watch to the phone
 
 <ol class="cx2-steps">
-<li>In faBolus on the iPhone, open <strong>Settings → Watch</strong>.</li>
+<li>In faBolus on the iPhone, open <strong>Settings → Watch → Garmin</strong>.</li>
 <li>Tap <strong>Choose watch in Garmin Connect</strong>. Garmin Connect opens: choose your Venu 3S, and it returns to faBolus.</li>
-<li>Open faBolus on the watch. In <strong>Settings → Watch</strong> on the phone, <strong>Link</strong> shows <strong>Connected</strong>.</li>
+<li>Open faBolus on the watch. In <strong>Settings → Watch → Garmin</strong> on the phone, <strong>Link</strong> shows <strong>Connected</strong>.</li>
 </ol>
 
 Bolusing from the watch is off until you turn on **Allow bolusing from the watch** on the same screen.
@@ -146,6 +146,6 @@ See [Garmin watch](../remotes/garmin.md).
 The same screen has **How to install the watch app**, which opens this page.
 
 <div class="cx2-check" markdown>
-**Success looks like:** the watch shows your glucose and its age, and **Settings → Watch** on the phone
+**Success looks like:** the watch shows your glucose and its age, and **Settings → Watch → Garmin** on the phone
 names your watch.
 </div>

@@ -45,16 +45,28 @@ extension AppSettings {
     public func access(capabilities: PumpCapabilities) -> AccessPolicy.AccessContext {
         AccessPolicy.AccessContext(
             phoneReadOnly: phoneReadOnly, remotesReadOnly: remotesReadOnly, capabilities: capabilities,
-            garminBolusEnabled: garminBolusEnabled, liveActivityBolusEnabled: liveActivityBolusEnabled,
-            macBolusEnabled: macBolusEnabled, pebbleBolusEnabled: pebbleBolusEnabled)
+            garminBolusEnabled: garminBolusEnabled && !garminPaused, liveActivityBolusEnabled: liveActivityBolusEnabled,
+            macBolusEnabled: macBolusEnabled, pebbleBolusEnabled: pebbleBolusEnabled && !pebblePaused)
+    }
+
+    /// Whether the user has paused this remote.
+    public func isPaused(_ peer: RemotePeer) -> Bool {
+        switch peer {
+        case .watch: return garminPaused
+        case .pebble: return pebblePaused
+        default: return false
+        }
     }
 
     /// What a remote's host needs from the settings.
     public func remoteSettings(
         for peer: RemotePeer, capabilities: PumpCapabilities, freshness: FreshnessThresholds
     ) -> RemoteSettings {
-        RemoteSettings(
+        var preferences = peer == .mac ? macPreferences : watchPreferences
+        // The phone goes quiet on purpose, which the watch would otherwise take for a fault and ask to be restarted.
+        if isPaused(peer) { preferences.muteOneWayNotice = true }
+        return RemoteSettings(
             access: access(capabilities: capabilities), remoteSizeLimitUnits: remoteBolusLimitUnits,
-            preferences: peer == .mac ? macPreferences : watchPreferences, freshness: freshness)
+            preferences: preferences, freshness: freshness, paused: isPaused(peer))
     }
 }

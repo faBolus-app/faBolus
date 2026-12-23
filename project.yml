@@ -222,6 +222,9 @@ targets:
       - package: GlucoseSources
       - package: PumpSession
         product: PumpScript
+      # The pairing screen is drawn with a watch of its type, and its sheet keeps a list of them.
+      - package: PebbleLink
+        product: PebbleLink
       - package: SnapshotTesting
         product: SnapshotTesting
     settings:

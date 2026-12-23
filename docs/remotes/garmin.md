@@ -7,7 +7,7 @@ sends the bolus. To install it, see [Garmin watch (build)](../build/garmin-build
 ## The screens
 
 Swipe up and down to move between them. Choose which appear, their order and the one the app opens on in
-**Settings → Watch → Watch layout** on the phone.
+**Settings → Watch → Screens and chart** on the phone.
 
 | Screen | Shows |
 | --- | --- |
@@ -57,7 +57,7 @@ font can show them.
 ## Bolus from the watch
 
 Bolusing from the watch is **off** until you turn on **Allow bolusing from the watch** in
-**Settings → Watch** on the phone. The phone asks you to confirm each time you turn it on. With
+**Settings → Watch → Garmin** on the phone. The phone asks you to confirm each time you turn it on. With
 **Read-only (view only)** on, the watch can't bolus at all.
 
 <ol class="cx2-steps">

@@ -171,6 +171,7 @@ import faBolusCore
         s.liveActivityBolusEnabled = true
         s.macBolusEnabled = true
         s.pebbleBolusEnabled = true
+        s.garminPaused = true
         s.detailsOrder = ["autoCorrection", "iob"]
         s.complicationNames = true
         s.watchPlotFloor = 50
@@ -206,6 +207,8 @@ import faBolusCore
         #expect(r.macBolusEnabled)
         #expect(r.access(capabilities: .tslimX2).macBolusEnabled)
         #expect(r.pebbleBolusEnabled)
+        #expect(r.garminPaused && !r.pebblePaused)
+        #expect(!r.access(capabilities: .tslimX2).garminBolusEnabled, "though its switch stays on")
         #expect(r.access(capabilities: .tslimX2).pebbleBolusEnabled)
         #expect(r.access(capabilities: .tslimX2).liveActivityBolusEnabled)
         #expect(r.detailsOrder == ["autoCorrection", "iob"])
@@ -320,6 +323,7 @@ import faBolusCore
         #expect(!s.garminBolusEnabled)
         #expect(!s.macBolusEnabled)
         #expect(!s.pebbleBolusEnabled)
+        #expect(!s.garminPaused && !s.pebblePaused)
         #expect(!s.remotesReadOnly && !s.phoneReadOnly)
         #expect(s.remoteBolusLimitUnits == nil)
         #expect(!s.complicationNames)

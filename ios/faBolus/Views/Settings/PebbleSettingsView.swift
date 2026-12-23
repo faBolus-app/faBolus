@@ -31,12 +31,11 @@ struct PebbleSettingsView: View {
                 Text("Pebble")
             } footer: {
                 Text(
-                    "For a Pebble that runs faBolus's own firmware. It talks to this iPhone over Bluetooth, encrypted, beside the Pebble app. It never talks to the pump. Its screens, chart and default mode are set under Watch."
+                    "For a Pebble that runs faBolus's own firmware. It talks to this iPhone over Bluetooth, encrypted, beside the Pebble app. It never talks to the pump. Its screens and chart are the ones on the Watch page."
                 )
             }
             if pebble?.isPaired == true {
                 PebbleBolusSection(settings: settings) { confirmBolus = true }
-                RemotesViewOnlySection(settings: settings, namesPebble: true)
             }
         }
         .navigationTitle("Pebble")
@@ -98,6 +97,7 @@ struct PebbleBolusSection: View {
     }
 
     private var summary: String {
+        if settings.pebblePaused { return "The Pebble is off in faBolus. Turn it on under Watch to use it." }
         if settings.remotesReadOnly { return "The Pebble can view, not bolus." }
         if !settings.pebbleBolusEnabled { return "Bolusing from the Pebble is off." }
         if let limit = settings.remoteBolusLimitUnits {
