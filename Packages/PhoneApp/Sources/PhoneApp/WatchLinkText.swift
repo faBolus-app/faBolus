@@ -17,6 +17,7 @@ extension AppModel {
 extension WatchLinkState {
     /// The link's state in the words Settings shows.
     public var settingsText: String {
+        if sendsStuck { return "Stuck. Close faBolus and open it again." }
         switch phase {
         case .notPaired: return "No watch chosen"
         case .appNotInstalled: return "faBolus not installed on the watch"

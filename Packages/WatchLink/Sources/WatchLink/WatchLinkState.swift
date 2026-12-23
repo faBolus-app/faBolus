@@ -116,6 +116,13 @@ public struct WatchLinkState: Sendable {
     /// A status that went past a wait for a new alert stalled or failed. Until then everything but a result waits for
     /// it: a bolus outcome never waits longer because an alert went ahead.
     public internal(set) var alertHoldUntil: LinkSeconds?
+    /// When the first send of an unbroken run without any completion went out; `nil` once one completes.
+    var silentSince: LinkSeconds?
+    /// Sends in that run that got no completion although the watch was heard from around the time they went, each
+    /// with a message of its own.
+    var silentWhileHeard = 0
+    /// When the message that counted the last of them arrived.
+    var silentHeardAt: LinkSeconds?
 
     /// The alerts the current status asks the watch to announce that a delivered status has carried.
     var deliveredAlerts: Set<String> = []
@@ -143,6 +150,13 @@ public struct WatchLinkState: Sendable {
 
     /// The watch can take a message now.
     public var isReady: Bool { paired && device == .connected && shownReady && appInstalled != false }
+
+    /// The transport takes sends and never completes them, while the watch's own messages arrive: Garmin's iOS
+    /// SDK can get here when Bluetooth drops during a send, and only a new app process is known to clear it
+    /// (docs/UNVERIFIED-GUESSES.md, 89). A watch out of reach isn't this: it isn't heard from. Any completion,
+    /// however late or whatever it says, ends it.
+    public var sendsStuck: Bool { silentWhileHeard >= Self.stuckAfter }
+    static let stuckAfter = 3
 
     /// The alerts the current status asks the watch to announce that it hasn't been given. The phone's intent
     /// decides: a quiet one is only listed, so it travels as any status does.

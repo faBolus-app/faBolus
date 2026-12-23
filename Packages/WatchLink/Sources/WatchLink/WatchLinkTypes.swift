@@ -118,6 +118,8 @@ public struct WatchLinkConfiguration: Sendable {
     /// Stalls in a row (no completion at all) before the registration is rebuilt.
     public var stallsBeforeReregister = 3
     public var minReregisterInterval: LinkSeconds = 30
+    /// A send without a completion counts towards `sendsStuck` when the watch was heard from within this long of it.
+    public var heardNearSend: LinkSeconds = 120
     /// A stalled send counts as still with the SDK for this long after its last sign of life (the hand-over
     /// or its last progress), and the next send waits for it: one handed over on top of it would queue
     /// behind it, so each stall would add to the pile. One stranded by a suspension is past this when the

@@ -235,8 +235,14 @@ extension AppModel {
     }
 
     /// The alert switches settings shows: the Focus and Shortcuts notice only for a pump whose
-    /// activities or sounds they may change.
+    /// activities or sounds they may change, and the watch's only with a watch chosen.
     public var alertSwitches: [NotificationBroker.Category] {
-        switchableAlertCategories.filter { $0 != .controlIQFocus || offersControlIQActivities || offersPumpSounds }
+        switchableAlertCategories.filter {
+            switch $0 {
+            case .controlIQFocus: offersControlIQActivities || offersPumpSounds
+            case .watchStuck: watch?.paired == true
+            default: true
+            }
+        }
     }
 }

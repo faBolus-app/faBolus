@@ -94,9 +94,12 @@ final class Phone {
 final class WatchTransportStub: WatchTransport {
     private var handler: (@MainActor (WatchTransportEvent) -> Void)?
     private(set) var sent: [RemoteMessage] = []
+    /// Off: sends are taken and never completed, as Garmin's SDK does once stuck.
+    var completesSends = true
     func start(_ handler: @escaping @MainActor (WatchTransportEvent) -> Void) { self.handler = handler }
     func transmit(_ message: WireValue, send: Int) {
         if case .message(let m) = RemoteMessage.receive(message) { sent.append(m) }
+        guard completesSends else { return }
         let handler = handler
         Task { @MainActor in handler?(.sendCompleted(send: send, .delivered)) }
     }
