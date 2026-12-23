@@ -326,6 +326,31 @@ import Testing
         #expect(RemoteMessage.receive(RemoteMessage.config(none).wire) == .message(.config(none)))
     }
 
+    /// Where the clock screen shows a bolus, and the watch going there after one, are absent unless chosen, so a config
+    /// without them reads, and digests, as before them.
+    @Test func theBolusOnTheClockScreenIsAbsentUnlessChosen() {
+        guard
+            case .message(.config(let chosen)) = RemoteMessage.receive(
+                message("config", payload(of: "config-clock-bolus"))),
+            case .object(let bolus)? = payload(of: "config")["bolus"],
+            case .object(let clock)? = payload(of: "config-clock-analog")["clock"]
+        else {
+            Issue.record("a golden config didn't read")
+            return
+        }
+        #expect(chosen.clock?.bolus == .left)
+        #expect(chosen.afterSend == .clock)
+        #expect(bolus["afterSend"] == nil && clock["bolus"] == nil)
+        #expect(GoldenFixtures.config.afterSend == nil && GoldenFixtures.configClock.clock?.bolus == nil)
+        for (part, key) in [("clock", "bolus"), ("bolus", "afterSend")] {
+            var p = payload(of: "config-clock-bolus")
+            guard case .object(var o)? = p[part] else { return }
+            o[key] = .string("middle")
+            p[part] = .object(o)
+            #expect(refused(message("config", p)))
+        }
+    }
+
     /// The cartridge's size and low, and the session's end, are absent unless known.
     @Test func theLevelsAreAbsentUnlessKnown() {
         guard case .object(let plain)? = payload(of: "status")["reservoir"],

@@ -906,6 +906,12 @@
                 "down",
                 "up"
               ]
+            },
+            "afterSend": {
+              "type": "string",
+              "enum": [
+                "clock"
+              ]
             }
           }
         },
@@ -1124,6 +1130,19 @@
             "settingsMinutes"
           ],
           "properties": {
+            "bolus": {
+              "type": "string",
+              "enum": [
+                "top",
+                "topLeft",
+                "topRight",
+                "left",
+                "right",
+                "bottomLeft",
+                "bottomRight",
+                "bottom"
+              ]
+            },
             "places": {
               "type": "object",
               "additionalProperties": false,
