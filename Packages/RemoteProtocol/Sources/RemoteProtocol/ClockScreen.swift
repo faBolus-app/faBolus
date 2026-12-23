@@ -29,6 +29,9 @@ public struct ClockScreen: Sendable, Hashable {
 
     /// Hands and a dial in place of the digital time. `nil` (absent on the wire) is digital.
     public var analog: Analog?
+    /// Where a bolus shows while it is going, and for a while how it ended, in place of what that place usually shows.
+    /// `nil` (absent on the wire) is nowhere.
+    public var bolus: ClockPlaceToken?
     /// What each place shows; a place not named shows nothing.
     public var places: [ClockPlaceToken: Shown]
     /// The amount the reservoir's circle is full at, when the user gave one; else the status's `fullMU`, and with
@@ -45,8 +48,9 @@ public struct ClockScreen: Sendable, Hashable {
 
     public init(
         places: [ClockPlaceToken: Shown], reservoirFullMilliunits: Int? = nil, plainColors: Bool = false,
-        settingsStaleMinutes: Int, analog: Analog? = nil
+        settingsStaleMinutes: Int, analog: Analog? = nil, bolus: ClockPlaceToken? = nil
     ) {
+        self.bolus = bolus
         self.analog = analog
         self.places = places
         self.reservoirFullMilliunits = reservoirFullMilliunits
@@ -67,6 +71,7 @@ public struct ClockScreen: Sendable, Hashable {
         w.set("reservoirFullMU", reservoirFullMilliunits)
         w.set("plainColors", plainColors ? true : nil)
         w.set("settingsMinutes", settingsStaleMinutes)
+        w.set("bolus", bolus?.rawValue)
         if let analog {
             var a = FieldWriter()
             a.set("hands", analog.hands.rawValue)
@@ -93,6 +98,7 @@ public struct ClockScreen: Sendable, Hashable {
         reservoirFullMilliunits = try r.optionalInt("reservoirFullMU", in: 1...WireLimits.maxMilliunits)
         plainColors = try r.optionalBool("plainColors") ?? false
         settingsStaleMinutes = try r.int("settingsMinutes", in: 0...240)
+        bolus = try r.optionalToken("bolus", as: ClockPlaceToken.self)
         analog = try r.optionalObject("analog").map { a throws(DecodeError) in
             Analog(
                 hands: try a.token("hands", as: ClockHandsToken.self),
@@ -123,6 +129,11 @@ public enum ClockItemToken: String, Sendable, Hashable, CaseIterable {
     case alerts, link
     case watchBattery, heartRate, steps, floors, activeMinutes, distance, calories, stress, respiration
     case notifications, weather, date, seconds
+}
+
+/// The screen the watch goes to once a bolus request is sent, in place of the one with the bolus button.
+public enum AfterSendToken: String, Sendable, Hashable, CaseIterable {
+    case clock
 }
 
 /// How a place shows it. A value that isn't current shows "--" in every style, and its circle no level.

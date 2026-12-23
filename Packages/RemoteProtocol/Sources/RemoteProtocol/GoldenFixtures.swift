@@ -74,6 +74,15 @@ public enum GoldenFixtures {
         return c
     }()
 
+    /// The same config with a bolus shown at one of the clock screen's places, and the watch going there once one is
+    /// sent.
+    public static let configClockBolus: WatchConfig = {
+        var c = config
+        c.afterSend = .clock
+        c.clock = ClockScreen(places: ClockScreen.usualPlaces, settingsStaleMinutes: 15, bolus: .left)
+        return c
+    }()
+
     /// The same config in Tia mode, rounding even carb amounts up: odd carbs only.
     public static let configOddCarbs: WatchConfig = {
         var c = config
@@ -242,6 +251,7 @@ public enum GoldenFixtures {
         v2("config", .config(config)),
         v2("config-clock", .config(configClock)),
         v2("config-clock-analog", .config(configClockAnalog)),
+        v2("config-clock-bolus", .config(configClockBolus)),
         v2("config-line", .config(configLine)),
         v2("config-detail-rows", .config(configDetailRows)),
         v2("config-auto-correction", .config(configAutoCorrection)),
