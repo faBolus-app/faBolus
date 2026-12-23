@@ -8,7 +8,9 @@ import faBolusDesign
 /// the user above them.
 struct DashboardView: View {
     @Bindable var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var windowHours = 3
+    @State private var chartHold = DashboardChartHold()
     private let windows = [3, 6, 12, 24]
     /// What the cancel line says at first (the snapshot of a cancel waiting).
     private let initialCancelMessage: String?
@@ -23,6 +25,11 @@ struct DashboardView: View {
             TimelineView(.periodic(from: .now, by: 20)) { _ in
                 let now = model.now
                 let display = model.pumpDisplay(now: now)
+                let plotted = chartHold.data(
+                    DashboardChartData(
+                        readings: model.glucoseHistory, iob: model.iobHistory, boluses: model.bolusMarkers,
+                        deliveryChanges: model.deliveryChanges, now: now),
+                    inBackground: scenePhase == .background)
                 ScrollView {
                     VStack(spacing: 14) {
                         StatusRingView(
@@ -31,7 +38,7 @@ struct DashboardView: View {
                         DashboardBanners(model: model, cancelMessage: initialCancelMessage)
                         // The chart right under the reading, as Tandem's app has it, so both fit on the first
                         // screen; then the pills, the one summary.
-                        chart(now: now).padding(.horizontal)
+                        chart(plotted).padding(.horizontal)
                         StatusPillsView(display: display, order: model.settings.pillsOrder).padding(.horizontal)
                         if !model.settings.detailsOrder.isEmpty {
                             PumpDetailsCard(
@@ -42,9 +49,10 @@ struct DashboardView: View {
                         }
                         if model.settings.showStats {
                             StatsCardView(
-                                history: model.glucoseHistory, unit: model.settings.glucoseUnit,
+                                history: plotted.readings, unit: model.settings.glucoseUnit,
                                 showUnitLabels: model.settings.showGlucoseUnitLabels
                             )
+                            .equatable()
                             .padding(.horizontal)
                         }
                     }
@@ -62,18 +70,20 @@ struct DashboardView: View {
         return false
     }
 
-    @ViewBuilder private func chart(now: Date) -> some View {
+    @ViewBuilder private func chart(_ plotted: DashboardChartData) -> some View {
         @Bindable var settings = model.settings
         VStack(spacing: 6) {
             GlucoseChartView(
-                readings: model.glucoseHistory, iob: model.iobHistory, boluses: model.bolusMarkers,
-                deliveryChanges: model.deliveryChanges, windowHours: windowHours,
+                readings: plotted.readings, iob: plotted.iob, boluses: plotted.boluses,
+                deliveryChanges: plotted.deliveryChanges, windowHours: windowHours,
                 showGlucose: settings.showGlucoseAxis, showIOB: settings.showIOBAxis,
                 showBolusBars: settings.showBolusBars, showBasal: settings.showBasal,
                 floor: settings.glucosePlotFloor, ceiling: settings.glucosePlotCeiling,
                 style: settings.glucosePlotStyle, unit: settings.glucoseUnit,
                 showUnitLabel: settings.showGlucoseUnitLabels, alertLevels: model.chartAlertLevels.map(\.mgdl),
-                now: now)
+                now: plotted.now
+            )
+            .equatable()
             Picker("Window", selection: $windowHours) {
                 ForEach(windows, id: \.self) { Text("\($0)h").tag($0) }
             }

@@ -240,42 +240,61 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     // MARK: Notifications
 
+    // Both take iOS's completion handler rather than being `async`: an `async` one calls it on whatever thread its
+    // work ended on, and iOS, which updates the app's snapshot in it, ends the app when that isn't the main one.
+
     /// Apple calls this only in the foreground; the alert shows there too.
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
         // The waiting notice is for a held app: one in the foreground has been built, or is about to be.
-        notification.request.identifier == Self.waitingNotice ? [] : [.banner, .list, .sound]
+        completionHandler(notification.request.identifier == Self.waitingNotice ? [] : [.banner, .list, .sound])
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let answer = NotificationAnswer(
+            action: response.actionIdentifier, category: response.notification.request.content.categoryIdentifier,
+            userInfo: response.notification.request.content.userInfo)
+        // Called once, on the main actor, and used nowhere else.
+        nonisolated(unsafe) let done = completionHandler
+        Task { @MainActor in
+            // Awaited, so iOS keeps a background launch running while a clear waits for the pump and is sent.
+            await self.take(answer)
+            done()
+        }
     }
 
     /// Any response to an alert that repeats until acknowledged (a tap, a swipe-away, an action) acknowledges it.
     /// "Clear" on a pump alert's notification clears it on the pump. The missed-meal notice's "Bolus" (or a tap)
     /// opens the bolus screen and "Dismiss" (or a swipe) sets it aside; either withdraws it from the watch too.
-    nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
-    )
-        async
-    {
-        let action = response.actionIdentifier
-        let info = response.notification.request.content.userInfo
-        let category = response.notification.request.content.categoryIdentifier
-        if let acknowledged = AlertNotificationCategories.alertToAcknowledge(userInfo: info),
-            let model = await readyModel()
-        {
+    private func take(_ answer: NotificationAnswer) async {
+        if let acknowledged = answer.acknowledged, let model = readyModel() {
             await model.acknowledgeAlert(acknowledged)
         }
-        if let answer = AlertNotificationCategories.missedMealResponse(
-            actionIdentifier: action, categoryIdentifier: category)
-        {
-            guard let model = await readyModel() else { return }
-            await model.missedMealAddressed(openBolus: answer == .bolus)
+        if let missedMeal = answer.missedMeal {
+            guard let model = readyModel() else { return }
+            await model.missedMealAddressed(openBolus: missedMeal == .bolus)
             return
         }
-        guard let alert = AlertNotificationCategories.pumpAlertToClear(actionIdentifier: action, userInfo: info) else {
-            return
-        }
-        // Awaited, so iOS keeps a background launch running while the clear waits for the pump and is sent.
-        guard let model = await readyModel() else { return }
+        guard let alert = answer.clears, let model = readyModel() else { return }
         _ = await model.clearFromNotification(alert)
+    }
+}
+
+/// What a response to one of faBolus's notifications asks for.
+private struct NotificationAnswer: Sendable {
+    let acknowledged: String?
+    let missedMeal: AlertNotificationCategories.MissedMealResponse?
+    let clears: PumpAlert?
+
+    init(action: String, category: String, userInfo: [AnyHashable: Any]) {
+        acknowledged = AlertNotificationCategories.alertToAcknowledge(userInfo: userInfo)
+        missedMeal = AlertNotificationCategories.missedMealResponse(
+            actionIdentifier: action, categoryIdentifier: category)
+        clears = AlertNotificationCategories.pumpAlertToClear(actionIdentifier: action, userInfo: userInfo)
     }
 }

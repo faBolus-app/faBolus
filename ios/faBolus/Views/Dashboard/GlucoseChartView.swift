@@ -357,6 +357,17 @@ struct GlucoseChartView: View {
     }
 }
 
+/// Drawn again only when what it draws changed: SwiftUI can't tell by itself, as the points' arrays are new each time.
+extension GlucoseChartView: @MainActor Equatable {
+    static func == (a: Self, b: Self) -> Bool {
+        a.now == b.now && a.windowHours == b.windowHours && a.showGlucose == b.showGlucose && a.showIOB == b.showIOB
+            && a.showBolusBars == b.showBolusBars && a.showBasal == b.showBasal && a.floor == b.floor
+            && a.ceiling == b.ceiling && a.style == b.style && a.unit == b.unit && a.showUnitLabel == b.showUnitLabel
+            && a.alertLevels == b.alertLevels && a.readings == b.readings && a.iob == b.iob
+            && a.boluses == b.boluses && a.deliveryChanges == b.deliveryChanges
+    }
+}
+
 /// The scrub readout: the time, then glucose, IOB and bolus, "—" where nothing is close enough.
 struct ReadoutCard: View {
     let readout: ChartReadout
