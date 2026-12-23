@@ -41,20 +41,23 @@ extension AppSettings {
         return p
     }
 
-    /// The access context every dose and the watch's config are judged by, for a pump with `capabilities`.
+    /// The access context every dose and the watch's config are judged by, for a pump with `capabilities`. It lets a Mac
+    /// bolus when any may; `remoteSettings` judges each Mac's own requests by its own switch, before the session sees one.
     public func access(capabilities: PumpCapabilities) -> AccessPolicy.AccessContext {
         AccessPolicy.AccessContext(
             phoneReadOnly: phoneReadOnly, remotesReadOnly: remotesReadOnly, capabilities: capabilities,
             garminBolusEnabled: garminBolusEnabled, liveActivityBolusEnabled: liveActivityBolusEnabled,
-            macBolusEnabled: macBolusEnabled)
+            macBolusEnabled: !macsMayBolus.isEmpty)
     }
 
     /// What a remote's host needs from the settings.
     public func remoteSettings(
         for peer: RemotePeer, capabilities: PumpCapabilities, freshness: FreshnessThresholds
     ) -> RemoteSettings {
-        RemoteSettings(
-            access: access(capabilities: capabilities), remoteSizeLimitUnits: remoteBolusLimitUnits,
-            preferences: peer == .mac ? macPreferences : watchPreferences, freshness: freshness)
+        var access = access(capabilities: capabilities)
+        access.macBolusEnabled = peer.macSlot.map(macsMayBolus.contains) ?? false
+        return RemoteSettings(
+            access: access, remoteSizeLimitUnits: remoteBolusLimitUnits,
+            preferences: peer.macSlot == nil ? watchPreferences : macPreferences, freshness: freshness)
     }
 }

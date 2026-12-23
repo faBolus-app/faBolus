@@ -476,16 +476,16 @@ import faBolusCore
         check("watch", NavigationStack { RemotesSettingsView(model: model) }, height: 1300)
         check("mac", NavigationStack { MacSettingsView(model: model) })
         // Its section is shown only with a Mac paired, which a test has none of.
-        model.settings.macBolusEnabled = true
+        model.settings.macsMayBolus = [0]
         check(
             "mac-bolus",
             NavigationStack {
                 Form {
-                    MacBolusSection(settings: model.settings) {}
+                    MacBolusSection(settings: model.settings, slot: 0) {}
                     RemotesViewOnlySection(settings: model.settings)
                 }
             })
-        model.settings.macBolusEnabled = false
+        model.settings.macsMayBolus = []
         check(
             "mac-pairing",
             MacPairingSteps(

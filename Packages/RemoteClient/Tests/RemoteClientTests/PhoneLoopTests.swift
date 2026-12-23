@@ -130,11 +130,11 @@ final class Loop {
             historyStoreURL: directory.appendingPathComponent("history.store"),
             watchClock: ScriptLinkClock(mock.clock))
         let wire = wire
-        env.makeMacTransport = { wire }
+        env.makeMacTransports = { [wire] }
         model = AppModel(environment: env)
         mac = Self.client(wire, store, mock.clock)
         await model.launch(appActive: false)
-        model.settings.macBolusEnabled = true
+        model.settings.macsMayBolus = [0]
         await model.settingsChanged()
         mac.start()
         wire.connect()
@@ -398,7 +398,7 @@ final class Loop {
             draft.setUnits(500, facts)
         }
         #expect(loop.mac.arm())
-        loop.model.settings.macBolusEnabled = false
+        loop.model.settings.macsMayBolus = []
         await loop.model.settingsChanged()
         await loop.run(3)
         #expect(loop.mac.startBlock == .off)

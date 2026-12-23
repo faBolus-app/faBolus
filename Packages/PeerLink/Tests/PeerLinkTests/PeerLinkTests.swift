@@ -326,3 +326,40 @@ private struct SessionRun {
         #expect(try asked.receive(PeerSession.reset) == [.resetAsked])
     }
 }
+
+/// Several Macs on one iPhone.
+@Suite struct MacPlaceTests {
+    private func place(_ slot: Int, paired: Bool = true, looksFor: String? = nil, known: UUID? = nil) -> MacPlace {
+        MacPlace(slot: slot, isPaired: paired, looksFor: looksFor, known: known)
+    }
+
+    @Test func eachPlaceKeepsItsOwnPeer() throws {
+        let secrets = MemorySecrets()
+        let one = try paired().phone
+        let two = try paired().phone
+        try PairedPeerStore(secrets: secrets).save(one)
+        try PairedPeerStore(secrets: secrets, slot: 1).save(two)
+        #expect(PairedPeerStore(secrets: secrets, slot: 0).load() == one, "the Mac paired when there was one stays")
+        #expect(PairedPeerStore(secrets: secrets, slot: 1).load() == two)
+        #expect(PairedPeerStore(secrets: secrets, slot: 2).load() == nil)
+        try PairedPeerStore(secrets: secrets, slot: 0).save(nil)
+        #expect(PairedPeerStore(secrets: secrets, slot: 1).load() == two, "forgetting one leaves the other")
+    }
+
+    @Test func aDeviceFoundGoesToThePlaceThatLooksForIt() {
+        let places = [place(0, looksFor: "A"), place(1, looksFor: "B"), place(2), place(3, paired: false)]
+        #expect(MacPlace.finding(["B"], in: places) == 1)
+        #expect(MacPlace.finding(["X", "A"], in: places) == 0)
+        #expect(MacPlace.finding([], in: places) == nil, "either could be it, so it is neither's")
+        #expect(MacPlace.finding([], in: [place(0), place(1, looksFor: "B")]) == 1)
+        #expect(MacPlace.finding(["A"], in: [place(0), place(1)]) == nil)
+    }
+
+    @Test func aMacPairedAgainLeavesItsOldPlace() {
+        let same = UUID()
+        let places = [place(0, known: same), place(1, known: UUID()), place(2, known: same), place(3, paired: false)]
+        #expect(MacPlace.before(2, in: places) == [0])
+        #expect(MacPlace.before(1, in: places).isEmpty)
+        #expect(MacPlace.before(3, in: places).isEmpty, "a device never seen is no other's")
+    }
+}

@@ -55,8 +55,8 @@ If the link drops after a bolus starts, faBolus may not know how much was delive
 
 ## From a Mac
 
-- **Off by default.** Bolusing from the Mac stays off until you turn it on in the app for the Mac you
-  paired, and the app asks you to confirm each time you do. Pairing another Mac turns it off.
+- **Off by default.** Bolusing from the Mac stays off until you turn it on in the app, for each Mac by
+  itself, and the app asks you to confirm each time you do. Forgetting a Mac turns it off for that place.
 - **Anyone at your unlocked Mac could bolus** once you allow it, while your iPhone is near. Every Mac bolus
   shows its dose and needs one click on **Confirm bolus**, but no password or Touch ID. Lock your Mac when you leave it.
 - **The phone checks every request**, as it does the watch's.

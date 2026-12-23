@@ -22,8 +22,8 @@ You need macOS 15 or later, and the project already set up for your iPhone
 <li>Both show the same six digits. If they match, say so on both. If they don't, cancel on both.</li>
 </ol>
 
-An iPhone has one Mac at a time, and a Mac one iPhone. Pairing another replaces it, and **Forget** on
-either device ends it.
+An iPhone can have up to four Macs; pair each one the same way with **Pair another Mac**. A Mac has one iPhone,
+and pairing another replaces it. **Forget** on either device ends a pairing.
 
 ## The menu bar
 
@@ -46,10 +46,12 @@ aging by themselves.
 
 ## Bolus
 
-Bolusing from the Mac is off until you allow it: on the iPhone, open **Settings → Mac** and turn on
-**Allow bolusing from the Mac**. Anyone at your Mac while it's unlocked and your iPhone is near could then
-bolus. The Mac asks you to confirm with one click, not for a password or Touch ID, so lock your Mac when you leave it. Pairing
-another Mac, or forgetting this one, turns it off again.
+Bolusing from the Mac is off until you allow it: on the iPhone, open **Settings → Mac**, tap the Mac, and turn
+on **Allow bolusing from this Mac**. Each Mac has its own switch, and forgetting a Mac or pairing it again
+turns its switch off.
+
+Anyone at your Mac while it's unlocked and your iPhone is near could then bolus. The Mac asks you to confirm
+with one click, not for a password or Touch ID, so lock your Mac when you leave it.
 
 <ol class="cx2-steps">
 <li>Click the menu bar item, then <strong>Bolus</strong>.</li>
@@ -62,8 +64,8 @@ another Mac, or forgetting this one, turns it off again.
   meanwhile, go back and choose it again. Closing the panel drops a dose you haven't sent.
 - The phone works a carb dose out again and checks every request, as it does for the watch. If it asks
   something, such as whether to go on with little insulin left, click **Go on** and confirm again.
-- **Limit remote bolus size** and the view-only switch, on the same iPhone page, cover the watch, the Mac
-  and the Live Activity together.
+- **Limit remote bolus size** and the view-only switch cover every Mac, the watch and the Live Activity
+  together.
 - On a Mobi you can also extend a bolus, and review one whose outcome is unknown.
 - **No answer from the iPhone** means the bolus may or may not have been delivered. Check the pump (or
   faBolus on the iPhone, for a Mobi) before dosing again.

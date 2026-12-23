@@ -135,10 +135,10 @@ turns that notice and the hold off. A watch app older than this setting always s
 
 ## Mac
 
-**Pair a Mac**, the paired Mac and the link's state, and **Forget this Mac**. Once a Mac is paired:
-**Allow bolusing from the Mac** (off by default; it asks you to confirm each time you turn it on, and
-pairing another Mac turns it off), **Limit remote bolus size** and the view-only switch. Those last two are
-the same settings as on the Watch page and cover every remote. See [Mac](../remotes/mac.md).
+Your paired Macs, up to four, each with the link's state, and **Pair another Mac**. Tap a Mac for **Allow bolusing
+from this Mac** (off by default, for that Mac alone; it asks you to confirm each time you turn it on),
+**Limit remote bolus size** and **Forget this Mac**. The size limit and the view-only switch are the same settings
+as on the Watch page and cover every remote. See [Mac](../remotes/mac.md).
 
 ## Hue lights
 
