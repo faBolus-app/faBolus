@@ -87,7 +87,10 @@ final class MacModel {
     /// minute, which ages the menu bar's values.
     private func tick() {
         client.tick()
-        notifier.keepOnly(Set(client.alerts.items.map(\.id)))
+        let open = Set(client.alerts.items.map(\.id))
+        notifier.keepOnly(open)
+        // One that goes and comes back is new again.
+        closedAlerts.formIntersection(open)
         ticker?.invalidate()
         let wait: TimeInterval = client.needsTicks ? 1 : 30
         let timer = Timer(timeInterval: wait, repeats: false) { [weak self] _ in
@@ -124,9 +127,61 @@ final class MacModel {
     private var seenRequest: String?
 
     /// Where a click on the menu bar item leads: to what it marks, and otherwise back to the last tab. The slim panel
-    /// always opens at its smallest.
+    /// has an alert on a screen of its own, which it opens on until the user has closed it.
     func turnToWhatMatters() {
-        if settings.isSlim || menuBar.bolus != nil || !client.alerts.items.isEmpty { tab = .now }
+        let marked = menuBar.bolus != nil
+        if settings.isSlim {
+            let top = BolusWords.topAlert(client.alerts.items)
+            let isNew = top.map { $0.severity != .info && !closedAlerts.contains($0.id) } ?? false
+            tab = isNew && !marked ? .alerts : .now
+        } else if marked || !client.alerts.items.isEmpty {
+            tab = .now
+        }
+    }
+
+    /// The slim panel's alerts the user has closed, and the request whose result they have.
+    @ObservationIgnored private var closedAlerts: Set<String> = []
+    private var closedResult: ClosedResult?
+
+    /// Closing one still going hides it until it ends; how it ended is then shown.
+    private struct ClosedResult: Equatable {
+        let id: String
+        let wasGoing: Bool
+    }
+
+    func closeAlerts() {
+        closedAlerts = Set(client.alerts.items.map(\.id))
+        tab = .now
+    }
+
+    func closeResult() {
+        closedResult = client.sent.map { ClosedResult(id: $0.id, wasGoing: $0.isGoing) }
+        client.forgetSettled()
+    }
+
+    /// What the slim panel has on it: as the iPhone's Live Activity, one screen at a time, all of one size.
+    enum SlimScreen {
+        case review(OutcomeReview), bolus, asked(SentBolus), result(SentBolus), home, alerts, chart, details
+    }
+
+    var slimScreen: SlimScreen {
+        switch shown {
+        case .review(let review): return .review(review)
+        case .bolus: return .bolus
+        case .tab(.alerts): return .alerts
+        case .tab(.chart): return .chart
+        case .tab(.details): return .details
+        case .tab(.now): break
+        }
+        guard let sent = client.sent, closedResult != ClosedResult(id: sent.id, wasGoing: sent.isGoing) else {
+            return .home
+        }
+        if sent.isConfirmable(client.now) { return .asked(sent) }
+        let active = client.status?.payload.activeBolus
+        // An extended one goes on for hours: the first screen says so, beside the glucose.
+        if sent.isGoing { return sent.payload.extended != nil && active != nil ? .home : .result(sent) }
+        // One going from anywhere, with its Cancel, comes before how this one ended.
+        return active == nil && (sent.needsUser || sent.changedRecently(client.now)) ? .result(sent) : .home
     }
 
     func panelChanged(open: Bool) {

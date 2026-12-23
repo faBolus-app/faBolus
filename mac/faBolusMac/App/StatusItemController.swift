@@ -29,7 +29,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         resize()
     }
 
-    /// The slim panel's size goes with what it shows. Its top stays where it is.
+    /// To the other panel's size, when the user picks it. The top stays where it is.
     private func resize() {
         let size = withObservationTracking {
             PanelView.size(for: model)

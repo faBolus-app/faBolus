@@ -47,7 +47,7 @@ stands out on any menu bar:
 Open alerts show as a count, `⚠︎ 2`, red for the most serious and orange for a warning, or `ⓘ 1` when it only
 informs. Take it out, or move it, in **Settings → Menu bar**. Point at the item to read it in words.
 
-With an alert or a bolus there, a click opens the panel on **Now**, where you can answer or cancel it.
+With an alert or a bolus there, a click opens the panel on it, so you can answer or cancel it.
 
 ## The panel
 
@@ -60,13 +60,18 @@ With an alert or a bolus there, a click opens the panel on **Now**, where you ca
 
 ### Slim panel
 
-For a panel less than half the height, choose **Slim** in **Settings → Panel**, or **Slim panel** in the gear menu.
-It does everything the other does:
+For a panel less than half the height, choose **Slim** in **Settings → Panel**, or **Slim Panel** at the top of the gear
+menu. **Full-Size Panel** in the same place changes it back.
 
-- It shows glucose over its chart, reservoir, active insulin, pump battery and the last bolus, and **Bolus** or
-  **Cancel**. The button with the hours changes how far back the chart goes.
-- An alert goes underneath, with its buttons.
-- Alerts, Chart and Details are in the gear menu. They, and the steps of a bolus, are taller while you use them.
+It works like the iPhone's Live Activity: one card that never changes size, with one screen at a time and **✕** to go
+back to the glucose. It does everything the full-size panel does:
+
+- The first screen shows glucose over its chart, reservoir, active insulin, pump battery and the last bolus, with
+  **Bolus** or **Cancel bolus**. The button with the hours changes how far back the chart goes.
+- **Bolus** takes you through the amount, any question about a correction, and the dose with **Confirm bolus**. The bolus
+  is then on the card with **Cancel bolus** until it ends.
+- With a new warning, the panel opens on it, with its buttons. An alert's name on the first screen opens it again.
+- Alerts, Chart and Details are in the gear menu.
 
 ## Bolus
 

@@ -112,7 +112,7 @@ private struct PanelSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Picker("Size", selection: $settings.isSlim) {
-                Text("Regular").tag(false)
+                Text("Full Size").tag(false)
                 Text("Slim").tag(true)
             }
             .pickerStyle(.segmented).fixedSize()

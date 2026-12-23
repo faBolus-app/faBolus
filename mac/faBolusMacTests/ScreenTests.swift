@@ -68,8 +68,13 @@ import Testing
     private func shows(_ rig: Rig, _ name: String) {
         draw(PanelView(model: rig.model), name, size: Self.panel)
         rig.model.settings.isSlim = true
-        draw(PanelView(model: rig.model), "slim-\(name)", size: PanelView.size(for: rig.model))
+        #expect(PanelView.size(for: rig.model) == SlimView.size, "one size, whatever it shows")
+        draw(PanelView(model: rig.model), "slim-\(name)", size: SlimView.size)
         rig.model.settings.isSlim = false
+    }
+
+    private func drawSlim(_ view: some View, _ name: String) {
+        draw(SlimView.card { view }, name, size: SlimView.size)
     }
 
     /// The whole way to a carb bolus: entry, question, confirm, and what was sent is what was shown.
@@ -84,6 +89,7 @@ import Testing
         client.edit { $0.take("45", $1) }
         let question = try #require(client.draft?.question(client.facts))
         shows(rig, "bolus-question")
+        drawSlim(SlimQuestion(client: client, question: question) {}, "slim-bolus-question-asked")
         client.edit { _ = $0.answer(question, yes: true, $1) }
         shows(rig, "bolus-answered")
         #expect(client.arm())
@@ -92,6 +98,13 @@ import Testing
         #expect(rig.confirm())
         #expect(client.draft == nil, "the panel goes back to what the bolus is doing")
         shows(rig, "bolus-sending")
+        if let id = client.sent?.id {
+            rig.link.say(
+                .bolusOutcome(
+                    BolusOutcomePayload(
+                        requestId: id, outcome: .received, requestedMilliunits: dose.milliunits,
+                        deliveredMilliunits: nil, message: nil, sentAt: Rig.now)))
+        }
         let sent = try #require(
             rig.link.sent.compactMap { if case .bolus(let request) = $0 { request } else { nil } }.first)
         #expect(sent.amount == .calculator(carbsGrams: 45, estimateMilliunits: dose.milliunits))
@@ -335,6 +348,7 @@ import Testing
         #expect(rig.model.menuBar.bolus == .check("The outcome isn't known. Check the pump."))
         rig.hear(bolus: true)
         #expect(rig.model.menuBar.mark == nil, "settled there: the phone would take the next one")
+        #expect(client.sent?.isUnresolved == true && !BolusWords.mayHaveGoneIn(client))
     }
 
     /// Any alert is on the first screen, with its buttons, beside whatever else that has to say.
@@ -461,28 +475,96 @@ import Testing
         shows(rig, "details-empty")
     }
 
-    /// The slim panel does all the other does, in under half of its room, and always opens at its smallest.
-    @Test func theSlimPanel() {
+    /// The slim panel is one card of one size, with one screen at a time, as the iPhone's Live Activity.
+    @Test func theSlimPanel() throws {
         let rig = Rig(paired: true)
         let model = rig.model
         #expect(PanelView.size(for: model) == PanelView.size, "until the user asks for it")
         model.settings.isSlim = true
-        rig.hear(bolus: true)
-        let small = PanelView.size(for: model)
-        #expect(small.height < PanelView.size.height / 2)
-        for tab in MacModel.Tab.allCases {
-            model.tab = tab
-            // One width, so the panel never moves sideways, and no screen is larger than the other panel.
-            #expect(PanelView.size(for: model).width == small.width)
-            #expect(PanelView.size(for: model).height <= PanelView.size.height)
-        }
+        #expect(SlimView.size.height < PanelView.size.height / 2)
+        // An alert is what it opens on, until the user has closed it.
+        let low = alert("a", "Urgent low", .critical, [.acknowledge])
+        rig.hear(alerts: [low, alert("b", "Low insulin", .info)], bolus: true)
         model.turnToWhatMatters()
-        #expect(PanelView.size(for: model) == small)
-        // An alert goes under the buttons, which stay where they are.
-        rig.hear(alerts: [alert("a", "Urgent low", .critical, [.acknowledge])], bolus: true)
-        #expect(PanelView.size(for: model).height == SlimView.height + SlimView.alertHeight)
-        model.client.beginBolus()
-        #expect(PanelView.size(for: model).height <= PanelView.size.height)
+        guard case .alerts = model.slimScreen else { return #expect(Bool(false), "the alert") }
+        model.closeAlerts()
+        model.turnToWhatMatters()
+        guard case .home = model.slimScreen else { return #expect(Bool(false), "closed: the glucose") }
+        // With a bolus going, its Cancel comes first.
+        rig.hear(
+            alerts: [alert("c", "Occlusion", .critical)],
+            active: ActiveBolus(requestedMilliunits: 3500, deliveredMilliunits: nil, startedAt: Rig.now - 20),
+            bolus: true, block: .bolusInProgress)
+        model.turnToWhatMatters()
+        guard case .home = model.slimScreen else { return #expect(Bool(false), "the bolus") }
+    }
+
+    /// This Mac's bolus has a screen to itself. Closed while it goes, it is back with how it ended.
+    @Test func theSlimPanelsOwnBolus() throws {
+        let rig = Rig(paired: true)
+        let model = rig.model
+        model.settings.isSlim = true
+        rig.hear(bolus: true)
+        let client = model.client
+        client.beginBolus()
+        client.edit { draft, facts in
+            draft.setMode(.units)
+            draft.take("4", facts)
+        }
+        guard case .bolus = model.slimScreen else { return #expect(Bool(false), "the entry") }
+        #expect(client.arm())
+        #expect((1...ArmedDose.lifetimeSeconds).contains(client.confirmSecondsLeft))
+        #expect(rig.confirm())
+        guard case .result = model.slimScreen else { return #expect(Bool(false), "sending") }
+        model.closeResult()
+        guard case .home = model.slimScreen else { return #expect(Bool(false), "closed") }
+        #expect(client.canCancel)
+        let id = try #require(client.sent?.id)
+        func outcome(_ outcome: OutcomeToken, _ delivered: Int?) {
+            rig.link.say(
+                .bolusOutcome(
+                    BolusOutcomePayload(
+                        requestId: id, outcome: outcome, requestedMilliunits: 4000, deliveredMilliunits: delivered,
+                        message: nil, sentAt: Rig.now)))
+        }
+        outcome(.delivering, nil)
+        guard case .home = model.slimScreen else { return #expect(Bool(false), "still going") }
+        outcome(.stopped, 1500)
+        guard case .result(let sent) = model.slimScreen else { return #expect(Bool(false), "how it ended") }
+        let result = BolusWords.result(sent, client.facts, noPumpScreen: false)
+        #expect(result.headline == "Stopped" && result.detail == "1.50 U delivered" && result.tone == .warning)
+        shows(rig, "result-stopped")
+        model.settings.isSlim = true
+        // A bolus started elsewhere meanwhile has its Cancel before that.
+        rig.hear(
+            active: ActiveBolus(requestedMilliunits: 1000, deliveredMilliunits: nil, startedAt: Rig.now - 2),
+            bolus: true, block: .bolusInProgress)
+        guard case .home = model.slimScreen else { return #expect(Bool(false), "the other bolus") }
+        rig.hear(bolus: true)
+        model.closeResult()
+        guard case .home = model.slimScreen else { return #expect(Bool(false), "done") }
+        #expect(client.sent == nil)
+    }
+
+    /// The gear menu's items, as a list: the other size is first, whichever is on.
+    @Test func theGearMenu() {
+        let rig = Rig(paired: true)
+        rig.hear(alerts: [alert("a", "Low insulin", .info)], bolus: true)
+        for isSlim in [false, true] {
+            rig.model.settings.isSlim = isSlim
+            draw(
+                VStack(alignment: .leading) { PanelMenuItems(model: rig.model) }.padding(8),
+                "menu-\(isSlim ? "slim" : "full")", size: CGSize(width: 180, height: 230))
+        }
+    }
+
+    /// The larger step's label is what it adds, for every increment the phone has.
+    @Test func theLargerStepSaysWhatItAdds() {
+        let grams = [1, 5, 10, 15].map { CoarseStep(step: $0, about: 10) }
+        #expect(grams.map(\.total) == [10, 10, 20, 30])
+        #expect(grams.map(\.count) == [10, 2, 2, 2])
+        #expect([50, 100, 500, 1000].map { CoarseStep(step: $0, about: 1000).total } == [1000, 1000, 1000, 2000])
+        #expect(CoarseStep(step: 0, about: 10).total == 10)
     }
 
     @Test func theChartButtonGoesRound() {
