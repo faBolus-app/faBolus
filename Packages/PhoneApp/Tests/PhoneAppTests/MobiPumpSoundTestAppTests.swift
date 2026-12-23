@@ -122,20 +122,19 @@ import faBolusCore
         await model.shutdown()
     }
 
-    /// iOS doesn't say again which Focus is on, so the test's sounds stay: it doesn't claim they are back.
+    /// The phone turns read-only while the pump beeps, so its own sounds wait: it doesn't claim they are back, and puts
+    /// them back once it may.
     @Test func itDoesntSayTheyAreBackWhileTheyWait() async {
-        let (phone, model) = await connected()
-        model.settings.pumpSoundsFollowFocus = true
-        var focus = NightFocus.saved(phone.settings)
-        focus.pumpSounds = PumpSoundsAsk(sounds: [.alarms: .vibrate])
-        focus.save(phone.settings)
-        #expect(
-            await phone.until(model) {
-                phone.mock.pump.sounds.alarms == 3 && !model.pumpSoundsFocusPlanner.isPending
-            })
-        await phone.run(model, for: ControlIQFocusPlanner.focusReadFor + 60, step: 20)
-        let said = await test(Self.low, phone, model)
-        #expect(said.hasSuffix(PumpSoundTestCopy.notBack) && phone.mock.pump.sounds.alarms == 2)
+        let (phone, model) = await connected { $0.sounds.reminders = 3 }
+        let running = Task { await model.testPumpSound(Self.low) }
+        #expect(await phone.until(model) { phone.mock.pump.soundsPlayed == 1 })
+        model.settings.phoneReadOnly = true
+        #expect(await phone.until(model) { !model.pumpSoundTestStep.isRunning })
+        let said = await phone.value(of: running)
+        #expect(said == "\(PumpSoundTestCopy.played) \(PumpSoundTestCopy.notBack)")
+        #expect(phone.mock.pump.sounds.alarms == 2)
+        model.settings.phoneReadOnly = false
+        #expect(await phone.until(model) { isOwn(phone.mock.pump) && !model.pumpSoundsFocusPlanner.holdsChanges })
         await model.shutdown()
     }
 
