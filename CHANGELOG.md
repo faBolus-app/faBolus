@@ -14,8 +14,8 @@ experimental and demonstration use.
   reservoir, pump battery (with charging), active insulin, basal, Control-IQ, the last bolus, sensor time, alerts and
   the link from the phone, and the watch's own battery, heart rate, steps, date and more, each as an icon, a value or
   both, with a circle that fills with what's left. Settings › Watch › Screens and chart › Clock screen, with a preview.
-  The time can be digital or analog, with a choice of hands and dial, a second hand or none, and the glucose as a
-  number or a dial of its own. The date and a digital time, as before, until you choose. An old value shows as "--" and never as a level. The config carries it
+  The time can be digital or analog, with a choice of hands and dial (or no ticks), a second hand or none, and the
+  glucose as a number or a dial of its own. The date and a digital time, as before, until you choose. An old value shows as "--" and never as a level. The config carries it
   as `clock`, which an earlier watch app ignores, and the status a cartridge's size and low, and when the sensor ends.
 - faBolus for Mac, a menu bar app: glucose and other values you choose in the menu bar, and a panel with the chart,
   details, alerts and a Cancel for any bolus. It pairs with the iPhone over Bluetooth in **Settings → Mac**, encrypted,
@@ -262,6 +262,9 @@ experimental and demonstration use.
 
 ### Fixed
 
+- A Mobi's trend arrow no longer goes missing beside the glucose. It is read with the first readings of each
+  connection, not 20 seconds later; read again when a new reading arrives just behind it; and kept when the same
+  reading is read again. The watch and the Live Activity follow.
 - An Exercise or Sleep Shortcut that has to start faBolus first now works: it asks a Mobi for what it needs as soon as
   it connects. It used to wait for the timed reads, which come 20 seconds into a connection, and gave up just before
   them, sending nothing.

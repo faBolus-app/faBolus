@@ -289,6 +289,8 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
         p.clock.secondHand = true
         #expect(clock()?.places == ClockScreen.usualPlaces)
         #expect(clock()?.analog == .init(hands: .leaf, dial: .marks, secondHand: true, glucoseDial: false))
+        p.clock.dial = "none"
+        #expect(clock()?.analog?.dial == .blank)
     }
 
     /// The pump's max basal goes as milliunits per hour with the time it was read: the golden status's

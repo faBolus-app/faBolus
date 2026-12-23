@@ -159,6 +159,96 @@ import Testing
         #expect(both?.trend != nil)
     }
 
+    /// A Mobi's arrow comes with the number on a new connection, not 20 s later when the timed reads go.
+    @Test func theArrowComesBeforeTheConnectionHolds() async {
+        // The same pump's reads are known to work by the record its first connection left.
+        let first = await heldRig(.mobi)
+        let rig = Rig(model: .mobi, record: first.store.load(), configure: { $0.trendIcon = 3 })
+        await rig.start()
+        await rig.untilConnected()
+        await rig.run(for: 2)
+        let glucose = await rig.session.state.glucose?.value
+        #expect(glucose != nil && glucose?.trend != nil)
+        #expect(await rig.session.state.reservoirUnits == nil, "the timed reads still wait")
+        let mirrors = rig.pump.arrivals(of: HomeScreenMirrorRequest.self).count
+        await rig.run(for: 25)
+        #expect(rig.pump.arrivals(of: HomeScreenMirrorRequest.self).count == mirrors, "asked once")
+    }
+
+    /// A home-screen notice, then a CGM notice before its mirror has gone: the mirror read for the first goes out
+    /// ahead of the new reading, so another follows it.
+    @Test func aMirrorSentAheadOfTheReadingIsReadAgain() async {
+        let rig = await heldRig(.mobi)
+        rig.pump.trendIcon = 2
+        rig.transport.qualifyingEvents([.cgmChange, .homeScreenChange])
+        await rig.settle()
+        let first = await rig.session.state.glucose?.value.trend
+        rig.pump.glucose = (150, 10)
+        rig.pump.trendIcon = 3
+        // One read on the wire keeps the mirror waiting, so the CGM notice finds it queued and asks for no other.
+        rig.transport.qualifyingEvents(.battery)
+        rig.transport.qualifyingEvents(.homeScreenChange)
+        rig.transport.qualifyingEvents(.cgmChange)
+        await rig.settle()
+        let reading = await rig.session.state.glucose?.value
+        #expect(reading?.mgdl == 150)
+        #expect(reading?.trend != nil && reading?.trend != first)
+    }
+
+    /// The same reading read again keeps its arrow, though the pump's clock, read again, places it a moment apart.
+    @Test func theSameReadingKeepsItsArrow() {
+        var state = PumpState()
+        var alerts = PumpAlertLists()
+        var basal = PumpBasalParts()
+        let at = Date(timeIntervalSince1970: 1_790_000_000)
+        state.glucose = Observed(PumpGlucose(mgdl: 140, trend: .up), measuredAt: at, receivedAt: at)
+        for (shift, kept) in [(0.8, true), (-0.8, true), (300, false)] {
+            var next = state
+            _ = PumpReadings.apply(
+                CurrentEGVGuiDataResponse(cargo: [0x00, 0x65, 0xCD, 0x1D, 140, 0, 1, 0]), to: &next, alerts: &alerts,
+                basal: &basal,
+                context: .init(
+                    receivedAt: at,
+                    anchor: PumpClockAnchor(pumpTime: 500_000_000, phoneTime: at.addingTimeInterval(shift)),
+                    plan: .mobi))
+            #expect((next.glucose?.value.trend == .up) == kept, "\(shift) s apart")
+        }
+    }
+
+    /// A reading a dose's inputs bring gets its arrow once they are in.
+    @Test func aReadingFromADosesInputsGetsItsArrowAfter() async {
+        let rig = await heldRig(.mobi)
+        rig.pump.glucose = (150, 10)
+        rig.pump.trendIcon = 3
+        _ = await rig.session.prepareDose()
+        await rig.run(for: 1)
+        let glucose = await rig.session.state.glucose?.value
+        #expect(glucose?.mgdl == 150 && glucose?.trend != nil)
+    }
+
+    /// The phone's clock set back moves the reading and what was asked for it alike, so a later reading placed at the
+    /// old time still gets its arrow.
+    @Test func aPhoneClockSetBackLosesNoArrow() async {
+        let rig = await heldRig(.mobi)
+        rig.clock.setWallClock(by: -300)
+        await rig.run(for: 1)
+        let asked = await rig.session.arrowAskedForReading
+        let reading = await rig.session.state.glucose?.measuredAt
+        #expect(asked != nil && asked == reading)
+    }
+
+    /// No arrow is the pump's answer too: it isn't asked for again and again.
+    @Test func aReadingWithNoArrowIsAskedForOnce() async {
+        let rig = await heldRig(.mobi)
+        rig.pump.glucose = (150, 10)
+        rig.pump.trendIcon = 0
+        let before = rig.pump.arrivals(of: HomeScreenMirrorRequest.self).count
+        rig.transport.qualifyingEvents(.cgmChange)
+        await rig.settle()
+        #expect(await rig.session.state.glucose?.value.trend == nil)
+        #expect(rig.pump.arrivals(of: HomeScreenMirrorRequest.self).count == before + 1)
+    }
+
     /// A resume the pump reports, from faBolus or not, ends a suspension its home-screen icon still shows.
     @Test func aResumeNoticeEndsASuspensionTheIconStillShows() async {
         let rig = await heldRig(.mobi)

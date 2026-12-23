@@ -46,7 +46,9 @@ struct WatchClockSettingsView: View {
                 Text("Face")
             } footer: {
                 if settings.watchClock.analog {
-                    Text("Hands pass over the glucose, and fade there so every digit can be read.")
+                    Text(
+                        "The hands pass over the glucose and the places, so one can hide a value, or a digit of it, for a while. The watch's other screens always show them."
+                    )
                 }
             }
             Section("Places") {
@@ -160,11 +162,11 @@ struct WatchClockPreview: View {
     private func spot(_ place: ClockPlaceToken) -> Spot {
         if clock.analog {
             switch place {
-            case .top: return Spot(x: 0.5, y: 0.155, radius: 0.066)
+            case .top: return Spot(x: 0.5, y: 0.155, radius: 0.080)
             case .topLeft: return Spot(x: 0.25, y: 0.25, radius: 0.064)
             case .topRight: return Spot(x: 0.75, y: 0.25, radius: 0.064)
-            case .left: return Spot(x: 0.157, y: 0.5, radius: 0.076)
-            case .right: return Spot(x: 0.843, y: 0.5, radius: 0.076)
+            case .left: return Spot(x: 0.167, y: 0.5, radius: 0.090)
+            case .right: return Spot(x: 0.833, y: 0.5, radius: 0.090)
             case .bottomLeft: return Spot(x: 0.21, y: 0.74, radius: 0.06)
             case .bottomRight: return Spot(x: 0.79, y: 0.74, radius: 0.06)
             case .bottom: return Spot(x: 0.5, y: 0.887, radius: 0.046)
@@ -203,10 +205,6 @@ struct WatchClockPreview: View {
                         .background(Capsule().fill(.white.opacity(0.15)))
                         .position(x: w / 2, y: w * (clock.analog ? 0.783 : corners ? 0.77 : 0.79))
                 }
-                if clock.analog {
-                    WatchHandsPreview(
-                        style: ClockHandsToken(rawValue: clock.hands) ?? .sword, second: clock.secondHand)
-                }
                 ForEach(ClockPlaceToken.allCases, id: \.self) { place in
                     let s = spot(place)
                     Button {
@@ -218,6 +216,10 @@ struct WatchClockPreview: View {
                     .accessibilityLabel(place.label(analog: clock.analog))
                     .accessibilityValue(clock.item(at: place)?.label ?? "Nothing")
                     .position(x: s.x * w, y: s.y * w)
+                }
+                if clock.analog {
+                    WatchHandsPreview(
+                        style: ClockHandsToken(rawValue: clock.hands) ?? .sword, second: clock.secondHand)
                 }
             }
         }
@@ -369,6 +371,7 @@ private struct WatchDialPreview: View {
                 let hour = i % 5 == 0
                 let quarter = i % 15 == 0
                 switch style {
+                case .blank: break
                 case .track:
                     bar(angle, hour ? 0.90 : 0.925, 0.98, hour ? 0.013 : 0.004, hour ? mark : Color(white: 0.6))
                 case .minimal:

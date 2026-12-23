@@ -144,7 +144,8 @@ public enum ClockHandsToken: String, Sendable, Hashable, CaseIterable {
     case sword, baton, dauphine, leaf, slim
 }
 
-/// The analog face's hour and minute marks.
+/// The analog face's hour and minute marks. `blank` has none: only the hands, the glucose and the places.
 public enum ClockDialToken: String, Sendable, Hashable, CaseIterable {
     case marks, numbers, track, diver, minimal
+    case blank = "none"
 }
