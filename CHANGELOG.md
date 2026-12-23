@@ -21,7 +21,7 @@ experimental and demonstration use.
   as `clock`, which an earlier watch app ignores, and the status a cartridge's size and low, and when the sensor ends.
 - faBolus for Mac, a menu bar app: glucose and other values you choose in the menu bar, and a panel with the chart,
   details, alerts and a Cancel for any bolus. It pairs with the iPhone over Bluetooth in **Settings → Mac**, encrypted,
-  and never talks to the pump. Bolusing from it, in carbs or units with the watch's questions and 1 → 2 → 3, is off
+  and never talks to the pump. Bolusing from it, in carbs or units with the watch's questions and a Confirm button, is off
   until you allow it on the iPhone. Tested against the simulated pump only.
 - A Mobi's pump information screen, with each processor's software (ARM, BLE, MSP) as read on the current
   connection, the licences, a link to Tandem's Mobi user guide, the pump's CGM alert levels on the glucose chart (off

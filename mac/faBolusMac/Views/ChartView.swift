@@ -18,17 +18,31 @@ struct ChartView: View {
                 ForEach(MacSettings.chartHourOptions, id: \.self) { Text("\($0) h").tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden()
-            if points.isEmpty {
-                ContentUnavailableView("No readings", systemImage: "chart.xyaxis.line")
-            } else {
-                chart
-            }
+            GlucoseChart(client: client, hours: settings.chartHours)
             // The phone keeps a chart this long for its remotes.
             if settings.chartHours == 24 {
                 Text("The iPhone sends about the last 12 hours.").font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(12)
+    }
+}
+
+/// The last hours' readings, drawn small on the Now tab and full on the Chart tab.
+struct GlucoseChart: View {
+    let client: RemoteClient
+    let hours: Int
+    var isSmall = false
+
+    var body: some View {
+        if !points.isEmpty {
+            chart
+        } else if isSmall {
+            Text("No readings yet").font(.callout).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ContentUnavailableView("No readings", systemImage: "chart.xyaxis.line")
+        }
     }
 
     private struct Point: Identifiable {
@@ -46,13 +60,20 @@ struct ChartView: View {
     private static let ring = AnyChartSymbolShape(.circle.strokeBorder(lineWidth: 1.5))
 
     private var now: Date { client.now.date }
+    /// The small one spends its height on the readings: from the phone's floor to a little over the highest shown.
+    private var scale: ClosedRange<Int> {
+        guard isSmall else { return bounds }
+        let top = max(GlucoseThresholds.high + 40, (points.map(\.mgdl).max() ?? 0) + 20)
+        return bounds.lowerBound...max(bounds.lowerBound + 1, min(top, bounds.upperBound))
+    }
+
     private var bounds: ClosedRange<Int> {
         guard let config = client.config, config.plotFloorMgdl < config.plotCeilingMgdl else { return 40...400 }
         return config.plotFloorMgdl...config.plotCeilingMgdl
     }
 
     private var points: [Point] {
-        let start = now.addingTimeInterval(-Double(settings.chartHours) * 3600)
+        let start = now.addingTimeInterval(-Double(hours) * 3600)
         var run = 0
         var last: Date?
         return (client.facts.snapshot(readings: client.readings)?.recent ?? []).filter { $0.t >= start }.map {
@@ -83,12 +104,25 @@ struct ChartView: View {
                     .foregroundStyle(point.color)
                     // Off the plot it sits on the edge, hollow, as on the phone.
                     .symbol(point.offPlot ? Self.ring : Self.dot)
-                    .symbolSize(settings.chartHours > 6 ? 10 : 20)
+                    .symbolSize(hours > 6 ? 10 : 20)
             }
         }
-        .chartXScale(domain: now.addingTimeInterval(-Double(settings.chartHours) * 3600)...now)
-        .chartYScale(domain: bounds)
-        .chartXAxis { AxisMarks(format: .dateTime.hour()) }
-        .accessibilityLabel("Glucose over the last \(settings.chartHours) hours")
+        .chartXScale(domain: now.addingTimeInterval(-Double(hours) * 3600)...now)
+        .chartYScale(domain: scale)
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .hour, count: hours <= 3 ? 1 : hours <= 6 ? 2 : hours <= 12 ? 3 : 6)) {
+                value in
+                AxisGridLine()
+                // One too near the right edge would be cut short.
+                if let at = value.as(Date.self), now.timeIntervalSince(at) > Double(hours) * 3600 * 0.1 {
+                    AxisValueLabel(format: .dateTime.hour())
+                }
+            }
+        }
+        .chartYAxis {
+            // The small one marks the range's edges alone.
+            if isSmall { AxisMarks(values: [GlucoseThresholds.low, GlucoseThresholds.high]) } else { AxisMarks() }
+        }
+        .accessibilityLabel("Glucose over the last \(hours) hours")
     }
 }

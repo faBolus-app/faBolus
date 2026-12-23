@@ -40,6 +40,8 @@ public struct ArmedDose: Sendable, Hashable {
         self.confirmed = confirmed
     }
 
+    /// How long a dose has been up before it can be confirmed, so nobody sends one they haven't seen.
+    public static let settleSeconds = 0.8
     /// A confirmation older than this is started again.
     public static let lifetimeSeconds = 120
 

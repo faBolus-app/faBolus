@@ -296,12 +296,14 @@ public final class RemoteClient {
 
     /// Fixes the dose for confirming. False when it isn't ready or a bolus can't start.
     @discardableResult public func arm() -> Bool {
+        now = clock()
         armed = startBlock == nil ? draft?.arm(facts) : nil
         return armed != nil
     }
 
     @discardableResult public func extend(_ choice: ExtendedBolus.Choice?) -> Bool {
-        armed?.extend(choice, facts) ?? false
+        now = clock()
+        return armed?.extend(choice, facts) ?? false
     }
 
     public func disarm() { armed = nil }
@@ -314,10 +316,14 @@ public final class RemoteClient {
         armed = nil
     }
 
-    /// Sends the confirmed dose, once. False, with nothing sent, when it no longer holds.
+    /// Sends the confirmed dose, once. False, with nothing sent, when it no longer holds, or came up only just now: one
+    /// click confirms it, so the second click of a double-click on what led here, or one of a hurried run of clicks on
+    /// Cancel, must not.
     @discardableResult public func deliver() -> Bool {
         now = clock()
-        guard let dose = armed, armBlock == nil, let status else { return false }
+        guard let dose = armed, armBlock == nil, let status,
+            now.uptime - dose.armedAt.uptime >= ArmedDose.settleSeconds
+        else { return false }
         // The entry goes with it: the next bolus is entered again, and this one shows as sent.
         endBolus()
         lastArmed = dose
@@ -336,6 +342,7 @@ public final class RemoteClient {
     /// The phone asked something about the dose just refused, and the user goes on: the same dose is fixed again
     /// for a new confirmation, naming what was asked. False when it can't be.
     @discardableResult public func goOn() -> Bool {
+        now = clock()
         guard let request = sent, request.isConfirmable(now), let last = lastArmed else { return false }
         armed = last.again(confirming: request.confirm, now: now)
         forgetSettled()

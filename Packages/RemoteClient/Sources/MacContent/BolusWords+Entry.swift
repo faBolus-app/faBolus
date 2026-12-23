@@ -17,6 +17,26 @@ extension BolusWords {
         }
     }
 
+    /// What has to be answered before a dose, and the reading that raised it.
+    public static func title(_ question: DoseDraft.Question) -> String {
+        switch question {
+        case .staleReading: return "Use the old reading?"
+        case .correction(let above, _, _): return above ? "Add a correction?" : "Reduce the bolus?"
+        }
+    }
+
+    public static func why(_ question: DoseDraft.Question, _ facts: ClientFacts) -> String? {
+        guard let status = facts.status, let reading = status.payload.glucose else { return nil }
+        switch question {
+        case .staleReading:
+            let at = facts.now.date.addingTimeInterval(-TimeInterval(status.age(reading, now: facts.now)))
+            return "from \(MenuBarContent.age(at, facts.now.date)) ago"
+        case .correction(let above, _, _):
+            guard let target = status.payload.calculator?.value.targetMgdl else { return nil }
+            return "\(above ? "above" : "below") target \(target) mg/dL"
+        }
+    }
+
     public static func block(_ block: ArmedDose.Block, noPumpScreen: Bool) -> String {
         switch block {
         case .expired: return "This was reviewed over 2 minutes ago. Go back and review it again."

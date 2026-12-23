@@ -65,6 +65,20 @@ import Testing
         #expect(d.question(f) != nil)
     }
 
+    /// Going back from the dose an answer led to asks again, with the amount as it was.
+    @Test func goingBackAsksAgain() throws {
+        let f = facts(status(mgdl: 190))
+        var d = draft(.carbs, f)
+        d.take("30", f)
+        let question = try #require(d.question(f))
+        #expect(BolusWords.title(question) == "Add a correction?")
+        #expect(BolusWords.why(question, f) == "above target 110 mg/dL")
+        let answered = d.answer(question, yes: true, f)
+        #expect(answered && d.isReady(f))
+        d.askAgain()
+        #expect(d.question(f) == question && d.carbsGrams == 30)
+    }
+
     /// Grams typed before carbs were turned off on the pump don't become units of food.
     @Test func gramsTypedDontBecomeUnits() {
         let on = facts(status(mgdl: nil))

@@ -50,7 +50,7 @@ struct MacSettingsView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(
-                "This lets you deliver real insulin from your Mac. Anyone at your Mac while it's unlocked and your iPhone is near could bolus: it asks for 1 → 2 → 3, not a password or Touch ID. Lock your Mac when you leave it. You can turn this off any time."
+                "This lets you deliver real insulin from your Mac. Anyone at your Mac while it's unlocked and your iPhone is near could bolus: it asks to confirm with one click, not for a password or Touch ID. Lock your Mac when you leave it. You can turn this off any time."
             )
         }
     }
@@ -75,7 +75,7 @@ struct MacBolusSection: View {
             Text("Bolusing")
         } footer: {
             Text(
-                "Off until you allow it, and every Mac bolus needs the 1 → 2 → 3 confirm on the Mac. Pairing another Mac turns it off. The size limit applies to the watch and the Live Activity too, and the pump's own limits always apply."
+                "Off until you allow it, and every Mac bolus is confirmed on the Mac, with its dose shown. Pairing another Mac turns it off. The size limit applies to the watch and the Live Activity too, and the pump's own limits always apply."
             )
         }
     }
