@@ -78,20 +78,47 @@ import faBolusCore
         #expect(content.snapshot.insulinOnBoardIfFresh(asOf: staleDate.addingTimeInterval(1)) == nil)
     }
 
-    /// The update keeps only the layout's window of points, thinned to the cap, and stays under ActivityKit's
+    /// The update keeps only the layout's window of points, every one of them, and stays under ActivityKit's
     /// size limit with every field filled.
-    @Test func theUpdateStaysUnderActivityKitsLimit() throws {
+    @Test(arguments: LiveActivityLayout.plotRangeOptions)
+    func theUpdateHasEveryReadingUnderActivityKitsLimit(hours: Int) throws {
         var layout = LiveActivityLayout()
-        layout.plotRangeHours = 6
+        layout.plotRangeHours = hours
         layout.fields = LiveActivityField.allCases
         var snapshot = Self.snapshot(points: 288)
         snapshot.plotFloorMgdl = 50
         snapshot.plotCeilingMgdl = 400
         let content = LiveActivityContent.make(from: snapshot, layout: layout, now: Self.now)
-        #expect(content.snapshot.recent.count == LiveActivityContent.maxPoints)
-        #expect(content.snapshot.recent.allSatisfy { $0.t >= Self.now.addingTimeInterval(-6 * 3600) })
-        let size = try JSONEncoder().encode(content).count
-        #expect(size < LiveActivityContent.sizeLimit, "encoded size \(size)")
+        #expect(content.snapshot.recent == Array(snapshot.recent.suffix(hours * 12)))
+        let data = try JSONEncoder().encode(content)
+        #expect(data.count < LiveActivityContent.sizeLimit, "encoded size \(data.count)")
+        #expect(try JSONDecoder().decode(LiveActivityContent.self, from: data) == content)
+    }
+
+    /// Readings between whole seconds come back as they were sent, so an update compares equal after its trip.
+    @Test func anUpdateComesBackAsItWasSent() throws {
+        var snapshot = Self.snapshot(points: 0)
+        for points in [[], [0.7], [0, 299.6, 600.2, 1500.9]] as [[TimeInterval]] {
+            snapshot.recent = points.map { .init(t: Self.now.addingTimeInterval($0 - 3000), mgdl: 100 + Int($0)) }
+            let content = LiveActivityContent.make(from: snapshot, layout: LiveActivityLayout(), now: Self.now)
+            let back = try JSONDecoder().decode(LiveActivityContent.self, from: JSONEncoder().encode(content))
+            #expect(back == content)
+            #expect(back.snapshot.recent.map(\.mgdl) == snapshot.recent.map(\.mgdl))
+            for (sent, kept) in zip(snapshot.recent, back.snapshot.recent) {
+                #expect((0..<1).contains(sent.t.timeIntervalSince(kept.t)))
+            }
+        }
+    }
+
+    /// An update from before the curve was packed, still showing after the app was updated, keeps its points.
+    @Test func anUpdateFromBeforeStillReads() throws {
+        struct Before: Encodable {
+            let snapshot: StatusSnapshot
+            let layout: LiveActivityLayout
+        }
+        let before = Before(snapshot: Self.snapshot(points: 30), layout: LiveActivityLayout())
+        let content = try JSONDecoder().decode(LiveActivityContent.self, from: JSONEncoder().encode(before))
+        #expect(content == LiveActivityContent(snapshot: before.snapshot, layout: before.layout))
     }
 
     @Test func theThirtyMinuteChange() {
