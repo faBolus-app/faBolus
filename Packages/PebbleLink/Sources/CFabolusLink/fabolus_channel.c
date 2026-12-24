@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-enum { UNVERIFIED = 1, HAS_PUMP_TIME = 2, STATE_LEN = 49, ANSWER_LEN = 14, ASK_LEN = 9, HEARD_LEN = 3 };
+enum { UNVERIFIED = 1, HAS_PUMP_TIME = 2, STATE_LEN = 53, ANSWER_LEN = 14, ASK_LEN = 9, HEARD_LEN = 3 };
 
 // Goes along a message, either way: reading fills what it's given, writing writes it.
 typedef struct {
@@ -41,6 +41,7 @@ static void go_along_state(cursor *c, fch_state *s) {
   s->pump_clock = number(c, s->pump_clock, 4);
   s->clock_age_ms = number(c, s->clock_age_ms, 4);
   go_along_bolus(c, &s->last_bolus);
+  s->record = number(c, s->record, 4);
 }
 
 static int32_t signed_number(cursor *c, int32_t v) { return (int32_t)number(c, (uint32_t)v, 4); }

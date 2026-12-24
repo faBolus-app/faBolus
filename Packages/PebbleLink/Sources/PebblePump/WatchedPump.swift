@@ -23,6 +23,7 @@ public final class WatchedPump: WatchHeldPump {
     public private(set) var phase: LinkPhase = .idle
     public private(set) var support = SupportMatrix()
     public private(set) var identity: PumpIdentity?
+    public private(set) var recordID: UInt32?
     public private(set) var lastIdentity: PumpIdentity?
     public private(set) var clockReading: (pumpTime: UInt32, receivedAt: LinkTime)?
     public var now: LinkTime { clock.now }
@@ -81,6 +82,8 @@ public final class WatchedPump: WatchHeldPump {
         // Another session knows nothing of what was asked in the last.
         lose()
         isWatchThere = isUp
+        // It may be another watch.
+        recordID = nil
         for id in askedToLetGo.keys { endLetGo(id, .noAnswer) }
         for id in askedToGive.keys { endGive(id, .noAnswer) }
         for id in askedToCancel.keys { endCancel(id, (.notConnected, nil)) }
@@ -153,6 +156,7 @@ public final class WatchedPump: WatchHeldPump {
         // One this app doesn't know says nothing it could rely on.
         if new.version == UInt8(FCH_VERSION) { sink.yield(.watchHolds(new.holds ? Self.holding(new, model) : nil)) }
         gave(new.last_bolus)
+        recordID = new.version == UInt8(FCH_VERSION) && new.record != 0 ? new.record : nil
         guard target != nil else { return }
         var next = Int(new.phase) < phases.count ? phases[Int(new.phase)] : .failed(Self.failure(new, model: model))
         // A watch without a pump has none to wait for.
@@ -378,8 +382,9 @@ public final class WatchedPump: WatchHeldPump {
         case 7: return .refused(.extendedNotOffered)
         case 8: return .refused(.outdated)
         case 9: return .refused(.pumpBusy)
-        // One from a later watch isn't a yes either.
-        default: return .refused(.notConnected)
+        case 2: return .refused(.notConnected)
+        // Of a later watch, which may have given it. How it went is asked for.
+        default: return .noAnswer
         }
     }
 
@@ -430,7 +435,7 @@ public final class WatchedPump: WatchHeldPump {
         default: return nil
         }
         return WatchedBolus(
-            outcome: outcome, bolus: o.bolus_id == 0 ? nil : (Int(o.bolus_id), o.pump_clock),
+            outcome: outcome, record: o.state == UInt8(FCH_NOT_KNOWN) ? o.pump_clock : nil, bolus: o.bolus_id == 0 ? nil : (Int(o.bolus_id), o.pump_clock),
             nowPartDelivered: o.later_runs ? Double(max(0, o.now_delivered_mu)) / 1000 : nil)
     }
 

@@ -50,7 +50,7 @@ typedef struct {
 } fch_dose;
 
 // A bolus as the watch's record has it. `state` and `why` are ledger/'s; FCH_NOT_KNOWN when the record has none by that ID,
-// and never had.
+// and never had: then `pump_clock` is that record's number, as in the state.
 enum { FCH_NOT_KNOWN = 0xFF };
 typedef struct {
   uint8_t state, why;
@@ -90,6 +90,8 @@ typedef struct {
   // 0 for not read; how long ago, when the message was made.
   uint32_t pump_clock, clock_age_ms;
   fch_bolus last_bolus;
+  // Which record of boluses the watch has, by a number of its own. 0 for none.
+  uint32_t record;
 } fch_state;
 
 typedef struct {

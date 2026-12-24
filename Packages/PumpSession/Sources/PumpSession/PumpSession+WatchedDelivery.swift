@@ -13,6 +13,8 @@ struct WatchedDelivery {
     var awaited: (name: String, continuation: CheckedContinuation<Void, Never>)?
     /// Those that the watch follows. As with one this phone follows, nothing the pump never answered goes meanwhile.
     var going: Set<RemoteBolusLedger.Key> = []
+    /// The one that's being handed to the watch now. Asked about before that, the watch would rightly say it has none.
+    var handing: RemoteBolusLedger.Key?
     /// Goes up with every word on one.
     var heard = 0
     /// Since when the watch hasn't been there, `nil` while it is.
@@ -37,9 +39,11 @@ extension PumpSession {
         let name = Self.watchedName(key)
         // From here a cancel is the watch's, which has it behind this.
         delivery?.initiateQueued = true
+        watchedDelivery.handing = key
         let decision = await watchLink.give(
             dose, name: name, confirmedAgo: uptime().timeIntervalSince(startedAt),
             insulinReadAgo: dose.calculatorIOBReadAt.map { clock().timeIntervalSince($0) })
+        watchedDelivery.handing = nil
         switch decision {
         case .taken: break
         case .notSent: return await settle(key, .failed("The bolus wasn't sent to the watch. Nothing was delivered."))
@@ -93,7 +97,8 @@ extension PumpSession {
         let before = await ledger.ledger.entry(key)
         let outcome: BolusOutcome =
             switch said.outcome {
-            case nil: .failed(reason: "The bolus never reached the watch, so nothing was delivered.")
+            // Whether that's so for certain is the ledger's to say.
+            case nil: .unknown(since: now)
             case .stopped(let delivered, _): .stopped(delivered: delivered, requested: before?.request.totalUnits ?? delivered)
             case .unknown: .unknown(since: now)
             case let known?: known
@@ -102,8 +107,13 @@ extension PumpSession {
             record.pairing?.pumpKey.map { GivenBolus(pumpKey: $0, bolusId: bolus.id, pumpClock: bolus.pumpClock) }
         }
         do {
-            try await ledger.follow(
-                key, outcome, bolus: bolus, nowPartDelivered: said.nowPartDelivered, now: now)
+            if said.outcome == nil {
+                try await ledger.markNotInWatch(
+                    key, watchRecord: said.record,
+                    reason: "The bolus never reached the watch, so nothing was delivered.", now: now)
+            } else {
+                try await ledger.follow(key, outcome, bolus: bolus, nowPartDelivered: said.nowPartDelivered, now: now)
+            }
         } catch {
             sessionLog.error("bolus outcome not saved: \(String(describing: error), privacy: .public)")
         }
@@ -125,7 +135,8 @@ extension PumpSession {
     func watchIsThere(_ isThere: Bool) async {
         watchedDelivery.goneSince = isThere ? nil : watchedDelivery.goneSince ?? uptime()
         if !isThere { return wakeWatchedDelivery() }
-        for entry in await ledger.ledger.allEntries where entry.givenByWatch == true && !entry.outcome.isFinal {
+        for entry in await ledger.ledger.allEntries
+        where entry.givenByWatch == true && !entry.outcome.isFinal && entry.key != watchedDelivery.handing {
             await watchLink?.askAbout(Self.watchedName(entry.key))
         }
     }

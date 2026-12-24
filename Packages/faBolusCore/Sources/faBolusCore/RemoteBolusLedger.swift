@@ -116,6 +116,8 @@ public struct RemoteBolusLedger: Sendable, Codable {
         public fileprivate(set) var nowPartDeliveredUnits: Double?
         /// A watch that holds the pump gives it (`follow`), and only its record says how that went.
         public fileprivate(set) var givenByWatch: Bool?
+        /// Which of the watch's records was there when it was asked, by the watch's number for it. `nil` when it hadn't said.
+        public fileprivate(set) var watchRecord: UInt32?
         /// Something that could deliver insulin may have been sent: the pump granted permission, which
         /// is the only way a bolus ID is recorded.
         public var reachedPump: Bool { bolusId != nil }
@@ -213,7 +215,8 @@ public struct RemoteBolusLedger: Sendable, Codable {
     /// A repeat is answered from its own entry first, so a remote that missed an outcome always gets
     /// it back, even while something else blocks new boluses.
     public mutating func begin(
-        _ request: DoseRequest, usedIncludedStaleBG: Bool = false, byWatch: Bool = false, now: Date = Date()
+        _ request: DoseRequest, usedIncludedStaleBG: Bool = false, byWatch: Bool = false, watchRecord: UInt32? = nil,
+        now: Date = Date()
     ) -> Decision {
         let key = request.ledgerKey
         if let existing = entries[key] {
@@ -224,7 +227,7 @@ public struct RemoteBolusLedger: Sendable, Codable {
         entries[key] = Entry(
             request: request, outcome: .requested, updatedAt: now, bolusId: nil, pumpKey: nil,
             pumpClockAtAcceptance: nil, usedIncludedStaleBG: usedIncludedStaleBG, confirmedOnPumpAt: nil,
-            laterPartSince: nil, nowPartDeliveredUnits: nil, givenByWatch: byWatch ? true : nil)
+            laterPartSince: nil, nowPartDeliveredUnits: nil, givenByWatch: byWatch ? true : nil, watchRecord: byWatch ? watchRecord : nil)
         order.append(key)
         evictIfNeeded()
         return .proceed
@@ -398,6 +401,19 @@ public struct RemoteBolusLedger: Sendable, Codable {
         }
         entries[key] = entry
         return entry != before
+    }
+
+    /// The watch says that its record `watchRecord` never had this bolus. That means it was never given only when it is the
+    /// record that was asked, nothing was ever heard of the bolus, and no newer one was asked for since (an old one makes
+    /// room for new ones). Another watch, or one that lost its record, can't tell: then it's unknown.
+    @discardableResult
+    public mutating func markNotInWatch(_ key: Key, watchRecord: UInt32?, reason: String, now: Date = Date()) -> Bool {
+        guard let entry = entries[key], entry.givenByWatch == true, !entry.outcome.isFinal else { return false }
+        let newest = order.last { entries[$0]?.givenByWatch == true }
+        let isSure =
+            watchRecord != nil && watchRecord != 0 && watchRecord == entry.watchRecord && !entry.reachedPump
+            && entry.outcome != .accepted && entry.outcome != .delivering && newest == key
+        return follow(key, isSure ? .failed(reason: reason) : .unknown(since: now), bolus: nil, now: now)
     }
 
     /// The app lost track after something that could deliver was sent.

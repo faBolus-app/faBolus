@@ -27,6 +27,7 @@ private final class FakeWatch: WatchHeldPump {
     var asked = 0
     var said: [UInt32: LetGoAnswer] = [:]
     var saidBolus: GivenBolus?
+    var recordID: UInt32?
     /// Tried to send.
     var sent: [String] = []
 

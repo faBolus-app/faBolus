@@ -22,6 +22,7 @@ private final class HoldingWatch: WatchHeldPump {
     var lastIdentity: TandemLink.PumpIdentity?
     var holdWindow: Double = 10
     var answer = LetGoAnswer.noAnswer
+    var recordID: UInt32?
 
     init() {
         var sink: AsyncStream<PumpLinkEvent>.Continuation!

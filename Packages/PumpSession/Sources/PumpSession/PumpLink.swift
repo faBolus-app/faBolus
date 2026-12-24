@@ -92,20 +92,25 @@ public enum LetGoAnswer: Sendable, Equatable {
 
 /// A bolus that the watch gives, as its record has it.
 public struct WatchedBolus: Sendable, Equatable {
-    /// `nil`: the watch never had it, so it never went.
+    /// `nil`: the watch's record never had it. `record` says which that is.
     public var outcome: BolusOutcome?
+    public var record: UInt32?
     /// The pump's number for it, that pump's clock then.
     public var bolus: (id: Int, pumpClock: UInt32)?
     /// Only its later part runs, and what the first delivered.
     public var nowPartDelivered: Double?
 
-    public init(outcome: BolusOutcome?, bolus: (id: Int, pumpClock: UInt32)? = nil, nowPartDelivered: Double? = nil) {
+    public init(
+        outcome: BolusOutcome?, record: UInt32? = nil, bolus: (id: Int, pumpClock: UInt32)? = nil,
+        nowPartDelivered: Double? = nil
+    ) {
         self.outcome = outcome
+        self.record = record
         self.bolus = bolus
         self.nowPartDelivered = nowPartDelivered
     }
     public static func == (a: Self, b: Self) -> Bool {
-        a.outcome == b.outcome && a.bolus?.id == b.bolus?.id && a.bolus?.pumpClock == b.bolus?.pumpClock
+        a.outcome == b.outcome && a.record == b.record && a.bolus?.id == b.bolus?.id && a.bolus?.pumpClock == b.bolus?.pumpClock
             && a.nowPartDelivered == b.nowPartDelivered
     }
 }
@@ -133,6 +138,8 @@ public enum WatchedCancel: Sendable, Equatable {
 /// The way to a pump through a watch that can hold its pairing.
 @MainActor
 public protocol WatchHeldPump: PumpLink {
+    /// Which record of boluses the watch keeps, by its own number. `nil` before it has said.
+    var recordID: UInt32? { get }
     /// Asks the watch to let go of its pump.
     func letGo() async -> LetGoAnswer
     /// Says what came of `PumpLinkEvent.watchWantsPump`, and which bolus this phone gave last.

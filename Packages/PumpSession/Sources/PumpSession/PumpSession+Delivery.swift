@@ -165,7 +165,8 @@ extension PumpSession {
         let decision: RemoteBolusLedger.Decision
         do {
             decision = try await ledger.begin(
-                dose.request, usedIncludedStaleBG: dose.usedIncludedStaleGlucose, byWatch: isWatchLed, now: clock())
+                dose.request, usedIncludedStaleBG: dose.usedIncludedStaleGlucose, byWatch: isWatchLed,
+                watchRecord: isWatchLed ? watchLink?.recordID : nil, now: clock())
         } catch {
             return .notStarted(.notRecorded)
         }

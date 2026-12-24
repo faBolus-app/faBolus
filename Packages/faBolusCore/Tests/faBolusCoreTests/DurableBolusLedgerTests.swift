@@ -259,6 +259,31 @@ final class DurableBolusLedgerTests {
 
     // MARK: - Concurrent requests
 
+    /// "Never had it" means that nothing went in only from the record that was asked, for its newest bolus, and when nothing
+    /// was ever heard of it.
+    @Test func onlyTheSameRecordCanSayThatItNeverHadABolus() {
+        func ledger(record: UInt32? = 5) -> RemoteBolusLedger {
+            var ledger = RemoteBolusLedger()
+            _ = ledger.begin(Self.request("phone", "a", 1), byWatch: true, watchRecord: record)
+            return ledger
+        }
+        let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "a"), given = GivenBolus(pumpKey: "p", bolusId: 7, pumpClock: 9)
+        var same = ledger()
+        same.follow(key, .unknown(since: Date()), bolus: nil)
+        #expect(same.markNotInWatch(key, watchRecord: 5, reason: "never") && same.outcome(key) == .failed(reason: "never"))
+        for (record, asked) in [(5, 6), (5, nil), (nil, nil), (0, 0)] as [(UInt32?, UInt32?)] {
+            var other = ledger(record: record)
+            other.markNotInWatch(key, watchRecord: asked, reason: "never")
+            #expect(other.outcome(key)?.isUnknown == true && other.block != nil, "\(String(describing: asked))")
+        }
+        for heard in [BolusOutcome.accepted, .delivering, .unknown(since: Date())] {
+            var known = ledger()
+            known.follow(key, heard, bolus: given)
+            known.markNotInWatch(key, watchRecord: 5, reason: "never")
+            #expect(known.outcome(key)?.isUnknown == true && known.block != nil, "\(heard)")
+        }
+    }
+
     /// A phone request and a watch request arriving together: exactly one proceeds, every time.
     @Test func concurrentPhoneAndWatchRequestsLetExactlyOneThrough() async throws {
         for round in 0..<25 {
