@@ -111,7 +111,12 @@ private struct SlimHome: View {
             HStack(spacing: 8) {
                 Text(age).foregroundStyle(.secondary)
                 if let going, !isLong {
-                    Label(going, systemImage: "drop.fill").foregroundStyle(goingColor).fontWeight(.semibold)
+                    Label {
+                        Text(going)
+                    } icon: {
+                        StatusFigure.bolus.symbol
+                    }
+                    .foregroundStyle(goingColor).fontWeight(.semibold)
                 } else if let said = topAlert == nil ? nil : status {
                     Text(said).foregroundStyle(.orange).help(said)
                 }
@@ -126,9 +131,9 @@ private struct SlimHome: View {
                     .frame(maxHeight: .infinity)
             }
             HStack(spacing: 14) {
-                value(.iob, "Active insulin", "drop.fill")
-                value(.battery, "Pump battery", "battery.75percent")
-                value(.lastBolus, "Last bolus", "syringe.fill")
+                value(.iob, "Active insulin", StatusFigure.activeInsulin.symbol)
+                value(.battery, "Pump battery", Image(systemName: "battery.75percent"))
+                value(.lastBolus, "Last bolus", StatusFigure.bolus.symbol)
             }
             .font(.caption.weight(.semibold)).frame(height: 14)
             bottom.frame(height: 26)
@@ -166,10 +171,10 @@ private struct SlimHome: View {
     }
 
     /// As in the menu bar: one past its time is "--".
-    private func value(_ value: MenuBarValue, _ name: String, _ symbol: String?) -> some View {
+    private func value(_ value: MenuBarValue, _ name: String, _ symbol: Image?) -> some View {
         let piece = MenuBarContent([value], snapshot: client.facts.snapshot(), now: client.now.date).pieces[0]
         return HStack(spacing: 4) {
-            if let symbol { Image(systemName: symbol).imageScale(.small) }
+            if let symbol { symbol.imageScale(.small) }
             Text(piece.text).monospacedDigit()
         }
         .lineLimit(1).foregroundStyle(piece.tone == .old ? .secondary : .primary).help(name)
@@ -219,7 +224,11 @@ private struct SlimHome: View {
                     Button {
                         client.beginBolus()
                     } label: {
-                        Label("Bolus", systemImage: "drop.fill")
+                        Label {
+                            Text("Bolus")
+                        } icon: {
+                            StatusFigure.bolus.symbol
+                        }
                     }
                     // It takes the place of Cancel once a bolus ends.
                     .buttonStyle(SlimPill()).fixedSize().disabled(client.startBlock != nil).held(for: client.sent?.id)
