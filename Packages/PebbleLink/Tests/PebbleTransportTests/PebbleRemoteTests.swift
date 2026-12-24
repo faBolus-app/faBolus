@@ -1,5 +1,11 @@
+import CFabolusLink
 import Foundation
+import PebblePump
+import PumpSession
 import RemoteProtocol
+import TandemBLE
+import TandemLink
+import TandemMessages
 import Testing
 import WatchLink
 import faBolusCore
@@ -83,7 +89,7 @@ import faBolusCore
         #expect(rig.completed.isEmpty)
         rig.run()
         #expect(rig.completed == [3: .delivered])
-        #expect(rig.atWatch.count == 1)
+        #expect(rig.atWatch.filter { !WatchedPump.isOne($0) }.count == 1)
     }
 
     /// One send at a time. One asked for on top of it fails at once, and the first keeps its own answer.
@@ -126,6 +132,35 @@ import faBolusCore
         rig.run()
         #expect(rig.link.connected && rig.link.shownReady)
         #expect(rig.changes == 2, "a reconnection isn't another watch")
+    }
+
+    /// The pump's messages share the link with the remote's, which go first.
+    @Test func thePumpsMessagesGoOverTheSameLink() async throws {
+        let rig = Rig()
+        rig.listen()
+        try rig.pair()
+        #expect(rig.pumpAsks == [FCH_HELLO], "whoever has the pump")
+        rig.remote.pump.connect(to: Rig.target, support: SupportMatrix())
+        rig.run()
+        #expect(rig.pumpAsks == [FCH_HELLO, FCH_HELLO])
+        try rig.pumpState(phase: 6)
+        rig.run()
+        #expect(rig.remote.pump.phase == .ready && rig.received.isEmpty)
+        let asked = (0..<3).map { _ in
+            Task { await rig.remote.pump.send(ApiVersionRequest(), allowing: .read, deadline: 60) }
+        }
+        while rig.radio.frames.isEmpty { await Task.yield() }
+        for _ in 0..<50 { await Task.yield() }
+        rig.remote.transmit(.object(["k": .string("status")]), send: 1)
+        rig.run()
+        #expect(rig.completed == [1: .delivered])
+        #expect(rig.atWatch.count == 6)
+        #expect(rig.atWatch.dropFirst(3).first?.first == UInt8(ascii: "{"), "after the one under way")
+        rig.disconnect()
+        for task in asked { #expect(await task.value == .unknown(.connectionLost)) }
+        #expect(rig.remote.pump.phase == .connecting || rig.remote.pump.phase == .backingOff)
+        rig.connect()
+        #expect(rig.pumpAsks.filter { $0 == FCH_HELLO }.count == 3)
     }
 
     /// iOS relaunches the app for a message that arrives before the watch link listens.
@@ -287,6 +322,29 @@ private final class Rig {
         remote.pair(code: try showCode())
         run()
         try #require(remote.isPaired)
+    }
+
+    static let target = PumpTarget(
+        peripheralID: StoredPairing.watchedPumpID, model: .tslim, credentials: .legacy(code: ""))
+
+    /// The pump's messages that reached the watch.
+    var pumpAsks: [fch_kind] {
+        atWatch.filter(WatchedPump.isOne).compactMap { data in
+            [UInt8](data).withUnsafeBufferPointer {
+                var m = fch_message()
+                return fch_read($0.baseAddress, $0.count, &m) ? m.kind : nil
+            }
+        }
+    }
+
+    func pumpState(phase: UInt8) throws {
+        var m = fch_message()
+        m.kind = FCH_STATE
+        m.state.version = UInt8(FCH_VERSION)
+        (m.state.phase, m.state.model, m.state.connection, m.state.pump_clock) = (phase, 1, 1, 5000)
+        var out = [UInt8](repeating: 0, count: Int(FCH_MAX))
+        let len = fch_write(&m, &out)
+        try far.send(Data(out.prefix(len)), now: clock.now)
     }
 
     func fromWatch(_ message: WireValue) throws {

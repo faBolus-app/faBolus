@@ -13,8 +13,8 @@ Tandem t:slim X2. Companion map: [`llms.txt`](llms.txt). Branches: [`BRANCHES.md
   `WatchLink` (the link to a remote, the host that answers it, and the Connect IQ adapter), `PeerLink`
   (pairing and the encrypted Bluetooth link with the Mac app), `PebbleLink` (the link with a Pebble that runs
   faBolus's firmware; its C and Swift ends are copied from faBolusPebble by `scripts/sync-pebble-link.sh`, so
-  change them there), `RemoteClient` (the Mac app's side of the
-  protocol; it reaches no pump code), `PhoneApp` (the app's model and wiring,
+  change them there; `PebblePump` is the session's way to a pump that the watch holds, for reading only),
+  `RemoteClient` (the Mac app's side of the protocol; it reaches no pump code), `PhoneApp` (the app's model and wiring,
   and `StatusContent`), `HueLights` (Hue lights from glucose and alerts, informational only),
   `GlucoseEffects` (LoopAlgorithm's glucose, insulin and carb effect math, without its dose
   recommendations), `MealDetection` (Loop's missed meal detection on faBolus's inputs; advice only) and
@@ -31,6 +31,8 @@ Tandem t:slim X2. Companion map: [`llms.txt`](llms.txt). Branches: [`BRANCHES.md
 - Every dose goes through one path: `DoseComposer` (which applies `AccessPolicy`), the durable bolus
   ledger, `PumpSession`, then TandemKit's per-call write grant (`PumpConnection.send(_:allowing:)`) and a
   signed message byte-verified against the TandemKit oracle. Never add a delivery path that skips a layer.
+- Only the device that holds the pump's pairing may dose. While a watch holds it, or both say they do
+  (`PumpHolder`), this phone only reads. The pump moves when the user asks: one lets go, then the other pairs.
 - The pump's own limits govern; the app adds no limit of its own beyond the optional remote size limit
   and Tia mode (odd carb amounts only, off by default), both the user's own choice. Some exceptions, on a
   Mobi only, follow Tandem's Mobi app (owner decisions): its 25 U bolus maximum, its extended-bolus

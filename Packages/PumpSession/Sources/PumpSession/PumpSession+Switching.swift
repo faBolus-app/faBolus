@@ -1,0 +1,152 @@
+// Who holds the pump: this phone, or a watch that runs faBolus's firmware. A pump keeps one pairing, so whoever pairs
+// ends the other's, and only the one that holds it may dose. It moves when the user asks, on either: the one that has it
+// lets go first, and only then does the other pair. In between neither has it, and either can pair.
+
+import Foundation
+import TandemLink
+import faBolusCore
+
+/// Which device holds the pump's pairing.
+public enum PumpHolder: Sendable, Equatable {
+    /// This phone, or nobody that it knows of.
+    case phone
+    /// The watch, through which this phone reads the pump. nil when the watch has none: it was to pair and hasn't yet.
+    case watch(WatchHolding?)
+    /// The watch says it has the pump, and this phone has a pairing of its own that nothing has refused. This phone only
+    /// reads until the user chooses.
+    case both(WatchHolding)
+}
+
+extension PumpSession {
+    public var holder: PumpHolder {
+        if isWatchLed { return .watch(watchHolding) }
+        guard let watchHolding, record.pairing != nil, watchHolding.link != .refused else { return .phone }
+        return .both(watchHolding)
+    }
+
+    /// The watch said what it holds.
+    func watchSays(_ holding: WatchHolding?) async {
+        if !watchCanHoldPump {
+            watchCanHoldPump = true
+            emit(.pumpHolderChanged)
+        }
+        if record.watchIsToLetGo {
+            guard holding != nil else { return watchLetGo() }
+            // The user chose this phone while the watch was away. Until it says no, it's as good as done.
+            guard !isAskingWatch else { return }
+            isAskingWatch = true
+            Task { await askWatchToLetGo(orElse: holding) }
+            return
+        }
+        let before = holder
+        watchHolding = holding
+        guard pendingPairing == nil else { return }
+        if let holding {
+            switch (holding.link, record.pairing) {
+            case (.ready, nil):
+                // This phone has none of its own: a new one, or one that lost it.
+                await reachThroughWatch(model: holding.model, serial: holding.serial)
+            case (.ready, let pairing?) where pairing.scheme == .watch:
+                // The watch was paired with another pump since.
+                if holding.serial != nil, pairing.trustedSerial != nil, pairing.trustedSerial != holding.serial {
+                    await reachThroughWatch(model: holding.model, serial: holding.serial)
+                }
+            case (.ready, _?): await followWatchIfRefused()
+            case (.refused, let pairing?) where pairing.scheme != .watch:
+                // What the watch holds is of no more use, and it can't know why.
+                if let watchLink { Task { _ = await watchLink.letGo() } }
+            default: break
+            }
+        }
+        if holder != before { holderChanged() }
+    }
+
+    /// The pump refused this phone's pairing, and the watch is connected to one: the watch has paired with it since.
+    /// Returns whether this phone goes through the watch now.
+    @discardableResult
+    func followWatchIfRefused() async -> Bool {
+        guard !isWatchLed, pendingPairing == nil, let watchHolding, watchHolding.link == .ready,
+            case .failed(.authenticationRejected) = await connection.phase
+        else { return false }
+        await reachThroughWatch(model: watchHolding.model, serial: watchHolding.serial)
+        return true
+    }
+
+    private func watchLetGo() {
+        record.watchIsToLetGo = false
+        saveRecord()
+    }
+
+    private func askWatchToLetGo(orElse holding: WatchHolding?) async {
+        let answer = await watchLink?.letGo() ?? .letGo
+        isAskingWatch = false
+        switch answer {
+        case .letGo: watchLetGo()
+        // Asked again when it's next heard of.
+        case .noAnswer: break
+        case .keptForBolus, .keptForUnknownBolus, .notDeleted:
+            // It has more to it than this phone knew, so the user chooses again.
+            watchLetGo()
+            await watchSays(holding)
+        }
+    }
+
+    func holderChanged() {
+        state.support = currentSupport
+        emit(.pumpHolderChanged)
+    }
+
+    /// Lets go of the pump, so that the watch can pair with it, and reads it through the watch from then on. Refused
+    /// while a bolus goes or its outcome isn't known: whoever comes next couldn't settle it.
+    public func giveToWatch() async -> LetGoAnswer {
+        guard watchLink != nil else { return .noAnswer }
+        if pendingPairing != nil { await endPairingScan() }
+        guard !isWatchLed, let pairing = record.pairing else { return .letGo }
+        guard writesUnderWay.isEmpty else { return .keptForBolus }
+        writesUnderWay.insert(.unpair)
+        // No bolus starts from here until the pump is let go of.
+        bolusHolds += 1
+        defer {
+            bolusHolds -= 1
+            writesUnderWay.remove(.unpair)
+        }
+        if let kept = await keepsPump() { return kept }
+        // A Mobi is told, as when it's unpaired. It pairs again only on its pad, which the watch needs anyway.
+        await tellPumpToUnpair()
+        // One started on the pump, or by another app, meanwhile.
+        if let kept = await keepsPump() { return kept }
+        await reachThroughWatch(model: pairing.model, serial: pairing.trustedSerial)
+        return .letGo
+    }
+
+    private func keepsPump() async -> LetGoAnswer? {
+        if bolusUnderway || preparingDose > 0 { return .keptForBolus }
+        switch await ledger.block {
+        case .bolusInProgress: return .keptForBolus
+        case .unknownOutcome: return .keptForUnknownBolus
+        default: break
+        }
+        return await ledger.ledger.allEntries.contains(where: \.blocksNewBolus) ? .keptForUnknownBolus : nil
+    }
+
+    /// Asks the watch to let go of the pump. After that the user pairs with it here.
+    /// - Parameter withoutAnswer: the user was told that the watch can't be asked, and goes on. If it comes back, its
+    ///   pairing no longer works, or it says that it has one.
+    public func takeFromWatch(withoutAnswer: Bool = false) async -> LetGoAnswer {
+        guard let watchLink else { return .letGo }
+        let answer = await watchLink.letGo()
+        guard answer == .letGo || (answer == .noAnswer && withoutAnswer) else { return answer }
+        watchHolding = nil
+        if isWatchLed { await forgetPairing() }
+        record.watchIsToLetGo = answer == .noAnswer
+        saveRecord()
+        holderChanged()
+        return .letGo
+    }
+
+    /// The watch's user wants the pump there.
+    func watchWantsPump(_ id: UInt32) async {
+        let answer = await giveToWatch()
+        await watchLink?.answer(id, answer)
+    }
+}

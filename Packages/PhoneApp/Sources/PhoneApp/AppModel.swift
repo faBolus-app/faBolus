@@ -124,6 +124,10 @@ public final class AppModel {
     public internal(set) var linkFailure: PumpLinkFailure?
     public internal(set) var lastDisconnect: PumpDisconnectReason?
     public internal(set) var connectionUnstable = false
+    /// Which device holds the pump's pairing.
+    public internal(set) var pumpHolder = PumpHolder.phone
+    /// The connected watch has said that it can hold a pump.
+    public internal(set) var watchCanHoldPump = false
     /// The last temp rate write sent from the phone: until it is answered and a read after it settles what the
     /// pump runs, no other goes.
     public internal(set) var tempBasalWrite: TempBasalWrite?
@@ -298,7 +302,8 @@ public final class AppModel {
             directory.map { FilePumpSessionStore(url: $0.appendingPathComponent("pump-session.json")) }
             ?? MemoryPumpSessionStore()
         session = PumpSession(
-            connection: connection, ledger: ledger, store: sessionStore, secrets: environment.pairingSecrets,
+            connection: connection, watchLink: environment.makeWatchedPump(), ledger: ledger, store: sessionStore,
+            secrets: environment.pairingSecrets,
             historySink: historyStore.map(HistoryStoreSink.init(store:)), freshness: settings.freshness,
             configuration: sessionConfiguration, clock: sessionClock)
         let alertDirectory = directory ?? FileManager.default.temporaryDirectory
@@ -346,6 +351,7 @@ public final class AppModel {
         await session.start(runTicker: environment.runsTimers)
         await session.setAppActive(sceneActive ?? appActive)
         pairing = await session.pairing
+        pumpHolder = await session.holder
         // The session keeps no readings across launches, so until it reads the pump the widgets and the
         // Siri and Shortcuts actions keep what the last process published, aged on its own times, rather
         // than losing it. A launch iOS makes to answer Siri would otherwise answer "no reading".
@@ -535,6 +541,8 @@ public final class AppModel {
             if ordered != pumpsFound { pumpsFound = ordered }
         case .linkFailed(let failure):
             linkFailure = failure
+        case .pumpHolderChanged:
+            await pumpHolderChanged()
         case .historySync(let state):
             historySync = state
             if case .idle(let synced?) = state { lastHistorySyncedAt = synced }

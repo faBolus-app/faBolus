@@ -559,6 +559,12 @@ extension AppModel {
         case .refusedForBolus: return replacing ? PumpWording.pairOtherRefusal : pumpWording.forgetRefusal
         case .alreadyUnderWay: return PumpWording.unpairUnderWay
         }
+        await pumpGone()
+        return nil
+    }
+
+    /// What was kept of a pump that is no longer the paired one goes.
+    func pumpGone() async {
         await alerts.pairingForgotten()
         await forgetDismissResults()
         pairing = nil
@@ -580,7 +586,6 @@ extension AppModel {
         pump = await session.state
         recompute()
         await settingsChanged()
-        return nil
     }
 
     /// Why `forgetPump` refuses now, before anything is sent or forgotten, or nil. `replacing` words a bolus

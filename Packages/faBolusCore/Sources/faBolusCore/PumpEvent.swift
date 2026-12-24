@@ -73,6 +73,8 @@ public enum PumpEvent: Sendable, Hashable {
     case pumpFound(peripheralID: UUID, name: String?, model: PumpModel, rssi: Int, pairingStep: PumpPairingStep? = nil)
     /// The link stopped trying on its own.
     case linkFailed(PumpLinkFailure)
+    /// The pump's pairing went from this phone to a watch or back, or both say they have one.
+    case pumpHolderChanged
     /// Pump history sync moved.
     case historySync(HistorySyncState)
 }

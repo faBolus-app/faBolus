@@ -14,6 +14,21 @@ struct PumpSettingsView: View {
     /// The warning about unpairing a pump that can't be reached is up.
     @State private var leaving = false
 
+    @ViewBuilder private var pairingButtons: some View {
+        // Looking for pumps closes a link that is up; the pump picked is checked in the sheet, where the
+        // paired pump itself (a new code) is never held.
+        Button("Pair a different pump or new code") {
+            Task {
+                if let refusal = await model.pairingScanBlock() {
+                    pairRefusal = refusal
+                } else {
+                    showPairing = true
+                }
+            }
+        }
+        Button(model.pumpWording.forgetButton, role: .destructive) { confirmForget = true }
+    }
+
     var body: some View {
         Form {
             Section {
@@ -31,18 +46,7 @@ struct PumpSettingsView: View {
                     } else if let reason = model.lastDisconnect, model.pump.link != .connected {
                         Text(PumpMessages.text(reason)).font(.footnote).foregroundStyle(.secondary)
                     }
-                    // Looking for pumps closes a link that is up; the pump picked is checked in the sheet, where the
-                    // paired pump itself (a new code) is never held.
-                    Button("Pair a different pump or new code") {
-                        Task {
-                            if let refusal = await model.pairingScanBlock() {
-                                pairRefusal = refusal
-                            } else {
-                                showPairing = true
-                            }
-                        }
-                    }
-                    Button(model.pumpWording.forgetButton, role: .destructive) { confirmForget = true }
+                    if !model.watchHasPump { pairingButtons }
                 } else {
                     Text("No pump paired.").foregroundStyle(.secondary)
                     Button("Connect a pump") { showPairing = true }
@@ -50,6 +54,7 @@ struct PumpSettingsView: View {
             } header: {
                 Text("Paired pump")
             }
+            if model.watchHasPump { PumpHolderSection(model: model) }
             if model.offersFindMyPump {
                 Section {
                     Button(model.findMyPumpLocked ? FindMyPumpCopy.playing : FindMyPumpCopy.title) {

@@ -10,7 +10,7 @@ import faBolusCore
 @MainActor
 public protocol PumpLink: AnyObject, Sendable {
     /// The link's events, in order. One consumer.
-    var events: AsyncStream<LinkEvent> { get }
+    var happenings: AsyncStream<PumpLinkEvent> { get }
     /// The link's clock, which its times are read against.
     var now: LinkTime { get }
     var phase: LinkPhase { get }
@@ -40,7 +40,67 @@ public protocol PumpLink: AnyObject, Sendable {
     func send(_ message: any TandemMessages.Message, allowing: OperationRisk, deadline: Double) async -> RequestResult
 }
 
+/// What a link tells the session.
+public enum PumpLinkEvent: Sendable, Equatable {
+    case link(LinkEvent)
+    /// The connection closed. The phone's own link says so as `LinkEvent.disconnected`, with a span only it can give.
+    case dropped(DisconnectReason)
+    /// The pump that the watch holds the pairing of, or that it holds none.
+    case watchHolds(WatchHolding?)
+    /// The watch's user wants the pump there. `WatchHeldPump.answer` says what came of it.
+    case watchWantsPump(UInt32)
+}
+
+/// The pump a watch holds, as far as it has said.
+public struct WatchHolding: Sendable, Equatable {
+    public enum Link: Sendable, Equatable {
+        case away, ready
+        /// The pump no longer takes the watch's pairing: another device has paired with it since.
+        case refused
+    }
+    public var model: faBolusCore.PumpModel
+    /// Known once the watch has been connected to it.
+    public var serial: UInt32?
+    public var link: Link
+
+    public init(model: faBolusCore.PumpModel, serial: UInt32?, link: Link) {
+        self.model = model
+        self.serial = serial
+        self.link = link
+    }
+}
+
+/// What came of asking the one that holds the pump to let go of it, so that the other can pair with it.
+public enum LetGoAnswer: Sendable, Equatable {
+    /// It holds no pump, now or already before.
+    case letGo
+    /// A bolus is under way.
+    case keptForBolus
+    /// Nobody knows yet whether a bolus was given.
+    case keptForUnknownBolus
+    /// Its pairing couldn't be deleted.
+    case notDeleted
+    /// It didn't answer, or isn't there to ask.
+    case noAnswer
+}
+
+/// The way to a pump through a watch that can hold its pairing.
+@MainActor
+public protocol WatchHeldPump: PumpLink {
+    /// Asks the watch to let go of its pump.
+    func letGo() async -> LetGoAnswer
+    /// Says what came of `PumpLinkEvent.watchWantsPump`.
+    func answer(_ id: UInt32, _ answer: LetGoAnswer)
+}
+
 extension PumpConnection: PumpLink {
+    public var happenings: AsyncStream<PumpLinkEvent> {
+        let events = events
+        return AsyncStream {
+            for await event in events { return .link(event) }
+            return nil
+        }
+    }
     public var phase: LinkPhase { state.phase }
     public var support: SupportMatrix { state.support }
     public var sittingOut: Set<MessageKey> { state.sittingOut }

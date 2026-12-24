@@ -162,6 +162,11 @@ struct DashboardBanners: View {
                     Text("The pump keeps dropping the link. Keep the phone close to the pump.").font(.subheadline)
                 }
             }
+            if model.watchHasPump, let text = PumpHolderCopy.explanation(model.pumpHolder) {
+                Card(icon: "applewatch", tint: .secondary, title: PumpHolderCopy.title(model.pumpHolder)) {
+                    Text(text).font(.subheadline)
+                }
+            }
             #if DEBUG
             // The Debug menu's API window, while it differs from Tandem's: a build that connects where Tandem's app
             // wouldn't says so on the screen the user looks at most.

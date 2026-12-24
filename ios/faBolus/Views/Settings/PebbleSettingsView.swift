@@ -31,12 +31,13 @@ struct PebbleSettingsView: View {
                 Text("Pebble")
             } footer: {
                 Text(
-                    "For a Pebble that runs faBolus's own firmware. It talks to this iPhone over Bluetooth, encrypted, beside the Pebble app. It never talks to the pump. Its screens and chart are the ones on the Watch page."
+                    "For a Pebble that runs faBolus's own firmware. It talks to this iPhone over Bluetooth, encrypted, beside the Pebble app. It talks to the pump itself only while it has the pump, which you decide. Its screens and chart are the ones on the Watch page."
                 )
             }
             if pebble?.isPaired == true {
                 PebbleBolusSection(settings: settings) { confirmBolus = true }
             }
+            if model.watchCanHoldPump || model.watchHasPump { PumpHolderSection(model: model) }
         }
         .navigationTitle("Pebble")
         .sheet(isPresented: $pairing) { if let pebble { PebblePairingSheet(pebble: pebble) } }

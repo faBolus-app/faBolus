@@ -226,6 +226,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             env.makeWatchTransport = makeWatch
             env.makeMacTransports = makeMacs
             env.makePebbleTransport = makePebble
+            env.makeWatchedPump = { [weak self] in self?.pebble?.pump }
             return env
         }
         #endif
@@ -233,6 +234,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             makeWatchTransport: makeWatch, reloadWidgets: reload, liveActivity: liveActivity)
         env.makeMacTransports = makeMacs
         env.makePebbleTransport = makePebble
+        env.makeWatchedPump = { [weak self] in self?.pebble?.pump }
         return env
     }
 

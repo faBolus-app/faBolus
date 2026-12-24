@@ -266,6 +266,7 @@ struct PairingSheet: View {
         case .unknownModel: return PumpWording.connectsOnly()
         case .bolusOnPairedPump: return PumpWording.pairOtherRefusal
         case .unpairUnderWay: return PumpWording.unpairUnderWay
+        case .watchHoldsPump: return "The watch has the pump. Under Settings, Pump, choose Use this iPhone instead."
         }
     }
 }

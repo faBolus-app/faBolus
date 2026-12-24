@@ -1,0 +1,420 @@
+// The pump through the watch that holds its pairing: what the phone's own connection is to the session otherwise. The
+// session's requests go to the watch as they are, and the watch signs them, sends them in its turn and gives back what
+// the pump said. The messages are faBolusPebble's link/PUMP.md, written and read by the C the watch runs too.
+
+import CFabolusLink
+import Foundation
+import PumpSession
+import TandemBLE
+import TandemLink
+import TandemMessages
+import faBolusCore
+
+/// What carries the messages: the link with the watch.
+@MainActor
+public protocol WatchedPumpCarrier: AnyObject {
+    /// Takes a message to send after those before it. False when there's no session with the watch.
+    func carry(_ message: Data) -> Bool
+}
+
+@MainActor
+public final class WatchedPump: WatchHeldPump {
+    public let happenings: AsyncStream<PumpLinkEvent>
+    public private(set) var phase: LinkPhase = .idle
+    public private(set) var support = SupportMatrix()
+    public private(set) var identity: PumpIdentity?
+    public private(set) var lastIdentity: PumpIdentity?
+    public private(set) var clockReading: (pumpTime: UInt32, receivedAt: LinkTime)?
+    public var now: LinkTime { clock.now }
+    /// The watch keeps what the pump doesn't know, and sends nothing of it again.
+    public var sittingOut: Set<MessageKey> { [] }
+    public var holdWindow: Double { LinkConfiguration().policy(for: identity?.model ?? target?.model).holdWindow }
+
+    private struct Asked {
+        let message: any TandemMessages.Message
+        let continuation: CheckedContinuation<RequestResult, Never>
+        let timer: any LinkClockToken
+    }
+
+    private let clock: any LinkClock
+    private let sink: AsyncStream<PumpLinkEvent>.Continuation
+    private weak var carrier: (any WatchedPumpCarrier)?
+    private var target: PumpTarget?
+    private var isWatchThere = false
+    private var state = fch_state()
+    private var asked: [UInt32: Asked] = [:]
+    /// Cancelled once they had gone: their answer still says what the pump did.
+    private var cancelled: [UInt32: any TandemMessages.Message] = [:]
+    private var lastID: UInt32 = 0
+    private var askedToLetGo:
+        [UInt32: (continuation: CheckedContinuation<LetGoAnswer, Never>, timer: any LinkClockToken)] =
+            [:]
+    /// How long the watch may take to let go: it may have to look at its record of boluses first.
+    static let letGoWait: Double = 20
+    /// How long after a request's deadline its answer may still be on its way through the watch.
+    static let answerSlack: Double = 15
+
+    public init(clock: any LinkClock = ContinuousLinkClock()) {
+        self.clock = clock
+        var sink: AsyncStream<PumpLinkEvent>.Continuation!
+        happenings = AsyncStream { sink = $0 }
+        self.sink = sink
+    }
+
+    // MARK: From the link with the watch
+
+    /// Who carries the messages. Set before anything comes.
+    public func use(_ carrier: any WatchedPumpCarrier) { self.carrier = carrier }
+
+    /// A session with the watch began or ended.
+    public func watchSession(isUp: Bool) {
+        // Another session knows nothing of what was asked in the last.
+        lose()
+        isWatchThere = isUp
+        for id in askedToLetGo.keys { endLetGo(id, .noAnswer) }
+        // Whoever has the pump, each is to know what the other holds.
+        if isUp { hello() }
+        if target != nil { set(.connecting) }
+    }
+
+    /// Whether a message is one of these. The others are the remote contract's.
+    public static func isOne(_ message: Data) -> Bool {
+        message.withUnsafeBytes { fch_is($0.bindMemory(to: UInt8.self).baseAddress, $0.count) }
+    }
+
+    public func received(_ message: Data) {
+        let bytes = [UInt8](message)
+        bytes.withUnsafeBufferPointer { buffer in
+            var m = fch_message()
+            guard fch_read(buffer.baseAddress, buffer.count, &m) else { return }
+            let cargo = Array(UnsafeBufferPointer(start: m.cargo, count: Int(m.len)))
+            switch m.kind {
+            case FCH_STATE: take(m.state)
+            case FCH_ANSWER: answered(m, cargo)
+            case FCH_GIVE: sink.yield(.watchWantsPump(m.id))
+            case FCH_GIVEN: given(m)
+            case FCH_EVENTS where phase == .ready:
+                tell(.qualifyingEvents(QualifyingEvent(rawValue: m.events)))
+            case FCH_HEARD where phase == .ready:
+                guard let channel = Self.channel(m.channel),
+                    let reply = Self.reply(opcode: m.opcode, cargo: cargo, on: channel)
+                else { return }
+                tell(.unsolicited(reply))
+            default: break
+            }
+        }
+    }
+
+    private func hello() {
+        var m = fch_message()
+        m.kind = FCH_HELLO
+        m.version = UInt8(FCH_VERSION)
+        _ = send(m)
+    }
+
+    private func send(_ message: fch_message, cargo: [UInt8] = []) -> Bool {
+        guard isWatchThere, let carrier, cargo.count <= Int(FCH_MAX_CARGO) else { return false }
+        var m = message
+        var out = [UInt8](repeating: 0, count: Int(FCH_MAX))
+        let len = cargo.withUnsafeBufferPointer {
+            m.cargo = $0.baseAddress
+            m.len = UInt8(cargo.count)
+            return fch_write(&m, &out)
+        }
+        return len > 0 && carrier.carry(Data(out.prefix(len)))
+    }
+
+    // MARK: How the pump is
+
+    private func take(_ new: fch_state) {
+        let before = state
+        state = new
+        // In the order of pump/'s fp_link_phase. One this app doesn't know isn't a pump that's ready.
+        let phases: [LinkPhase] = [
+            .idle, .waitingForBluetooth, .connecting, .discovering, .authenticating, .handshaking, .ready, .backingOff
+        ]
+        let model = Self.model(new.model)
+        // One this app doesn't know says nothing it could rely on.
+        if new.version == UInt8(FCH_VERSION) { sink.yield(.watchHolds(new.holds ? Self.holding(new, model) : nil)) }
+        guard target != nil else { return }
+        var next = Int(new.phase) < phases.count ? phases[Int(new.phase)] : .failed(Self.failure(new, model: model))
+        // A watch without a pump has none to wait for.
+        if next == .idle { next = .backingOff }
+        if new.version != UInt8(FCH_VERSION) || (next == .ready && (model == nil || new.pump_clock == 0)) {
+            next = .connecting
+        }
+        guard next == .ready else {
+            lose()
+            return set(next)
+        }
+        if phase == .ready, before.connection == new.connection { return }
+        lose()
+        let unit = PumpUnit(
+            serialNumber: new.serial, armSoftwareVersion: new.arm_version, mspSoftwareVersion: new.msp_version)
+        let pump = PumpIdentity(
+            model: model, apiVersion: ApiVersion(major: Int(new.api_major), minor: Int(new.api_minor)), unit: unit,
+            reportedModelNumber: new.model_number)
+        identity = pump
+        lastIdentity = pump
+        clockReading = (new.pump_clock, now - Double(new.clock_age_ms) / 1000)
+        set(.ready)
+        tell(.ready(pump))
+    }
+
+    /// The connection, or the way to it, is gone, and with it whatever was asked.
+    private func lose() {
+        let waiting = asked
+        asked = [:]
+        cancelled = [:]
+        for one in waiting.values {
+            one.timer.cancel()
+            one.continuation.resume(returning: .unknown(.connectionLost))
+        }
+        guard phase == .ready else { return }
+        identity = nil
+        clockReading = nil
+        phase = .backingOff
+        sink.yield(.dropped(.linkLost(nil)))
+        tell(.phase(phase))
+    }
+
+    private func set(_ new: LinkPhase) {
+        guard new != phase else { return }
+        phase = new
+        tell(.phase(new))
+    }
+
+    private func tell(_ event: LinkEvent) { sink.yield(.link(event)) }
+
+    static func model(_ number: UInt8) -> TandemMessages.PumpModel? { [1: .tslim, 2: .mobi][number] }
+
+    /// In the order of pump/'s fp_link_failure.
+    private static func failure(_ state: fch_state, model: TandemMessages.PumpModel?) -> LinkFailure {
+        let model = model ?? .tslim
+        switch state.failure {
+        case 2: return .pairingDropped
+        case 3: return .identityMismatch(stored: model, seen: model)
+        case 4: return .modelNumberMismatch(model: model, reported: state.model_number)
+        case 5:
+            return .unsupportedAPI(
+                model: model, ApiVersion(major: Int(state.api_major), minor: Int(state.api_minor)))
+        case 6: return .pairingSchemeNotAllowed(model)
+        default: return .authenticationRejected
+        }
+    }
+
+    private static func holding(_ state: fch_state, _ model: TandemMessages.PumpModel?) -> WatchHolding {
+        // In the order of pump/'s fp_link_phase and fp_link_failure.
+        let link: WatchHolding.Link =
+            state.phase == 6 ? .ready : state.phase == 8 && state.failure == 1 ? .refused : .away
+        let models: [TandemMessages.PumpModel: faBolusCore.PumpModel] = [.tslim: .tslimX2, .mobi: .mobi]
+        return WatchHolding(
+            model: model.flatMap { models[$0] } ?? .unknown, serial: state.serial == 0 ? nil : state.serial, link: link)
+    }
+
+    // MARK: Who holds the pump
+
+    public func letGo() async -> LetGoAnswer {
+        lastID &+= 1
+        let id = lastID
+        return await withCheckedContinuation { continuation in
+            var m = fch_message()
+            (m.kind, m.id) = (FCH_GIVE, id)
+            let timer = clock.schedule(after: Self.letGoWait) { [weak self] in self?.endLetGo(id, .noAnswer) }
+            askedToLetGo[id] = (continuation, timer)
+            if !send(m) { endLetGo(id, .noAnswer) }
+        }
+    }
+
+    private func endLetGo(_ id: UInt32, _ answer: LetGoAnswer) {
+        guard let one = askedToLetGo.removeValue(forKey: id) else { return }
+        one.timer.cancel()
+        one.continuation.resume(returning: answer)
+    }
+
+    /// In the order of fch_given.
+    private static let answers: [LetGoAnswer] = [.letGo, .keptForBolus, .keptForUnknownBolus, .notDeleted]
+
+    private func given(_ m: fch_message) {
+        // One from a later watch isn't a yes.
+        let answer = Int(m.outcome) < Self.answers.count ? Self.answers[Int(m.outcome)] : .keptForUnknownBolus
+        endLetGo(m.id, answer)
+    }
+
+    public func answer(_ id: UInt32, _ answer: LetGoAnswer) {
+        var m = fch_message()
+        guard let place = Self.answers.firstIndex(of: answer) else { return }
+        (m.kind, m.id, m.outcome) = (FCH_GIVEN, id, UInt8(place))
+        _ = send(m)
+    }
+
+    // MARK: The session's side
+
+    public func pairingStep(of peripheralID: UUID) -> PumpPairingStep? { nil }
+
+    /// The pump is the watch's to connect to. This only starts listening to it.
+    public func connect(to target: PumpTarget, support: SupportMatrix) {
+        self.target = target
+        self.support = support
+        guard phase != .ready else { return }
+        set(.connecting)
+        if isWatchThere { hello() }
+    }
+
+    /// The watch pairs with a pump by itself.
+    public func scanForPairing() {}
+
+    /// Stops listening. The watch keeps its pump.
+    public func stop() {
+        let wasReady = phase == .ready
+        target = nil
+        // Not a connection that was lost: nobody is to be told of one.
+        if wasReady { phase = .idle }
+        lose()
+        identity = nil
+        clockReading = nil
+        if wasReady {
+            sink.yield(.dropped(.requested))
+            tell(.phase(.idle))
+        } else {
+            set(.idle)
+        }
+    }
+
+    public func setAppActive(_ active: Bool) {}
+    public func retest(_ key: MessageKey) {}
+
+    public func send(
+        _ message: any TandemMessages.Message, allowing: OperationRisk, deadline: Double
+    ) async -> RequestResult {
+        if Task.isCancelled { return .notSent(.cancelled) }
+        guard phase == .ready else { return .notSent(.notReady) }
+        guard message.operationRisk <= allowing else { return .notSent(.writeBlocked(message.operationRisk)) }
+        // The watch has nothing that changes more than an alert, and is asked for nothing that does.
+        guard message.operationRisk <= .benign, let channel = Self.number(message.characteristic) else {
+            return .notSent(.unsupported)
+        }
+        lastID &+= 1
+        let id = lastID
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                var m = fch_message()
+                m.kind = FCH_ASK
+                m.id = id
+                m.deadline_sec = UInt16(min(max(deadline.rounded(.up), 1), 600))
+                m.channel = channel
+                m.opcode = message.opCode
+                let timer = clock.schedule(after: deadline + Self.answerSlack) { [weak self] in
+                    self?.end(id, .unknown(.timedOut))
+                }
+                // Noted before it goes: the answer may come before `send` returns.
+                asked[id] = Asked(message: message, continuation: continuation, timer: timer)
+                if !send(m, cargo: message.cargo) { end(id, .notSent(.connectionLost)) }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.cancel(id) }
+        }
+    }
+
+    private func cancel(_ id: UInt32) {
+        guard let one = asked[id] else { return }
+        cancelled[id] = one.message
+        end(id, .unknown(.cancelled))
+    }
+
+    private func end(_ id: UInt32, _ result: RequestResult) {
+        guard let one = asked.removeValue(forKey: id) else { return }
+        one.timer.cancel()
+        one.continuation.resume(returning: result)
+    }
+
+    // MARK: Answers
+
+    private func answered(_ m: fch_message, _ cargo: [UInt8]) {
+        if let message = cancelled.removeValue(forKey: m.id) {
+            tell(.cancelledRequestAnswered(RequestID(m.id), Self.result(m, cargo, to: message)))
+        } else if let one = asked[m.id] {
+            end(m.id, Self.result(m, cargo, to: one.message))
+        }
+    }
+
+    /// In the order of pump/'s fp_outcome_kind and fp_why.
+    static func result(
+        _ m: fch_message, _ cargo: [UInt8], to message: any TandemMessages.Message
+    ) -> RequestResult {
+        switch m.outcome {
+        case 0:
+            guard message.props.responseOpCode.map({ $0 == m.opcode }) ?? true,
+                let reply = reply(
+                    opcode: m.opcode, cargo: cargo, on: message.characteristic,
+                    pumpTime: m.has_pump_time ? m.pump_time : nil, unverified: m.unverified)
+            else { return .unknown(.invalidReply) }
+            return .reply(reply)
+        case 1: return .pumpError(ErrorResponse(cargo: [message.opCode, m.error]))
+        case 2: return .notSent(notSent(m.why))
+        default: return .unknown(unknown(m.why))
+        }
+    }
+
+    private static func notSent(_ why: UInt8) -> NotSentReason {
+        switch why {
+        case 2: return .signedWriteNotAllowed
+        case 3: return .unsupported
+        case 4: return .sittingOut
+        case 5: return .probeStopped
+        case 6: return .characteristicUnavailable
+        case 8: return .cancelled
+        case 9: return .connectionLost
+        // Too much was waiting, or the pump wasn't ready.
+        default: return .notReady
+        }
+    }
+
+    private static func unknown(_ why: UInt8) -> UnknownReason {
+        switch why {
+        case 8: return .cancelled
+        case 10: return .timedOut
+        case 11: return .writeFailed
+        case 12: return .invalidReply
+        case 13: return .unverifiedError(.hmacMismatch)
+        case 14: return .staleSignedReply
+        default: return .connectionLost
+        }
+    }
+
+    /// The reply as TandemKit reads one. The watch has checked its signature and left it off, so a signed one is given
+    /// a stand-in, checked by a key that's only for it: whether the pump's own held is `unverified`.
+    static func reply(
+        opcode: UInt8, cargo: [UInt8], on channel: Characteristic, pumpTime: UInt32? = nil, unverified: Bool = false
+    ) -> LinkReply? {
+        let key = [UInt8](repeating: 1, count: 16)
+        let time = pumpTime ?? 0
+        func frame(signed: Bool) -> [UInt8] {
+            var body = [opcode, 0, UInt8(truncatingIfNeeded: cargo.count + (signed ? 24 : 0))] + cargo
+            if signed {
+                body += (0..<4).map { UInt8(truncatingIfNeeded: time >> (8 * UInt32($0))) }
+                body += Packetize.doHmacSha1(body, key: key)
+            }
+            return body + Bytes.calculateCRC16(body)
+        }
+        let signed = channel == .control
+        guard cargo.count + (signed ? 24 : 0) <= 255,
+            let parsed = try? ResponseParser.parse(
+                frame: frame(signed: signed), characteristic: channel, authenticationKey: signed ? key : [])
+        else { return nil }
+        return LinkReply(
+            characteristic: channel, txId: 0, message: parsed.message, signedPumpTime: unverified ? nil : pumpTime,
+            unverifiedSignature: unverified)
+    }
+
+    /// In the order of pump/'s fp_channel.
+    private static let channels: [Characteristic] = [
+        .currentStatus, .qualifyingEvents, .historyLog, .authorization, .control, .controlStream
+    ]
+    private static func channel(_ number: UInt8) -> Characteristic? {
+        Int(number) < channels.count ? channels[Int(number)] : nil
+    }
+    private static func number(_ channel: Characteristic) -> UInt8? {
+        channel == .authorization ? nil : channels.firstIndex(of: channel).map(UInt8.init)
+    }
+}

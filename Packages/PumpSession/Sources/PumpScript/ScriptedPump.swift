@@ -983,6 +983,8 @@ public final class ScriptedTransport: LinkTransport {
     public let clock: ScriptClock
     public private(set) var commands: [TransportCommand] = []
     private var pendingConnect = false
+    /// The pump's one link is this radio's. Another, a watch's, may have it instead.
+    private var isLinked: Bool
     /// A delayed connect's start: it doesn't complete before then, pump in range or not.
     private var connectNotBefore: Double?
     private var startDelayTimer: (any LinkClockToken)?
@@ -1000,6 +1002,7 @@ public final class ScriptedTransport: LinkTransport {
     public init(pump: ScriptedPump) {
         self.pump = pump
         self.clock = pump.clock
+        isLinked = pump.linked
         pump.transport = self
     }
 
@@ -1042,7 +1045,7 @@ public final class ScriptedTransport: LinkTransport {
         case .cancelConnection:
             pendingConnect = false
             clearStartDelay()
-            if pump.linked {
+            if isLinked {
                 endLink()
                 report?(.disconnected(peripheralID: ScriptedPump.peripheralID, nil))
             }
@@ -1061,6 +1064,8 @@ public final class ScriptedTransport: LinkTransport {
 
     /// The link is gone: the connection's J-PAKE session key and any handshake in progress go with it.
     private func endLink() {
+        guard isLinked else { return }
+        isLinked = false
         pump.linked = false
         sessionKey = nil
         jpake = nil
@@ -1080,6 +1085,8 @@ public final class ScriptedTransport: LinkTransport {
         pendingConnect = false
         clearStartDelay()
         pump.linked = true
+        isLinked = true
+        pump.transport = self
         scanning = false
         report?(.connected(peripheralID: ScriptedPump.peripheralID, name: pump.name))
     }
@@ -1120,7 +1127,7 @@ public final class ScriptedTransport: LinkTransport {
     }
 
     public func drop(code: Int = 7) {
-        guard !ended, pump.linked else { return }
+        guard !ended, isLinked else { return }
         endLink()
         report?(
             .disconnected(peripheralID: ScriptedPump.peripheralID, BluetoothError(domain: "CBErrorDomain", code: code)))
@@ -1173,7 +1180,7 @@ public final class ScriptedTransport: LinkTransport {
     // MARK: Requests
 
     private func receive(_ characteristic: Characteristic, _ packets: [[UInt8]]) {
-        guard pump.linked else { return report?(.writeFailed(characteristic, txId: packets.first?[1])) ?? () }
+        guard isLinked else { return report?(.writeFailed(characteristic, txId: packets.first?[1])) ?? () }
         guard characteristic != .qualifyingEvents else {
             // t:connect writes zero to clear; anything else isn't counted as a clear.
             let bytes = packets.joined()

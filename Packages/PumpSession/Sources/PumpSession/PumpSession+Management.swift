@@ -47,19 +47,23 @@ extension PumpSession {
         }
         let leaving = leavingUnsettledBolus && !state.link.isConnected
         if !leaving, await bolusKeepsThePump() { return .refusedForBolus }
-        var outcome = PumpWriteOutcome.notSent
-        if tellingThePump, connectionCapabilities?.managementActions.contains(.unpairOnPump) == true,
-            state.link.isConnected
-        {
-            outcome = await signedWrite(DisconnectPumpRequest(), deadline: Self.unpairWait) {
-                ($0 as? DisconnectPumpResponse)?.status
-            }
-        }
+        let outcome = tellingThePump ? await tellPumpToUnpair() : .notSent
         // A bolus the pump reported meanwhile (one started on it or from Tandem's app) withdraws a
         // DisconnectPump still waiting: nothing reached the pump, so it isn't forgotten either.
         if outcome == .notSent, !leaving, await bolusKeepsThePump() { return .refusedForBolus }
         await forgetPairing()
         return .forgotten(outcome)
+    }
+
+    /// DisconnectPump, to a connected pump whose capabilities say that it's told.
+    @discardableResult
+    func tellPumpToUnpair() async -> PumpWriteOutcome {
+        guard connectionCapabilities?.managementActions.contains(.unpairOnPump) == true, state.link.isConnected else {
+            return .notSent
+        }
+        return await signedWrite(DisconnectPumpRequest(), deadline: Self.unpairWait) {
+            ($0 as? DisconnectPumpResponse)?.status
+        }
     }
 
     /// On a pump with no screen of its own, a bolus only this app can stop or settle: one being prepared,

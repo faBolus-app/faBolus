@@ -1,9 +1,10 @@
-// The Pebble under the watch link. It converts the link's events and messages, and holds what Settings shows. It
-// decides nothing: connecting, pairing, sealing and sending again are PebbleLink's, and what to send is WatchLink's.
+// The Pebble under the watch link, and under the pump when the watch holds it. It converts the link's events and
+// messages, and holds what Settings shows. It decides nothing: connecting, pairing, sealing and sending again are PebbleLink's, and what to send is WatchLink's.
 
 import Foundation
 import Observation
 import PebbleLink
+import PebblePump
 import RemoteProtocol
 import WatchLink
 import faBolusCore
@@ -30,13 +31,24 @@ public final class PebbleRemote: WatchTransport {
     public private(set) var pairing: Pairing?
     /// Another watch or another pairing: what the user allowed the last one isn't the next one's.
     @ObservationIgnored public var onPeerChanged: () -> Void = {}
+    /// The pump through this watch, for when it's the watch's.
+    @ObservationIgnored public let pump: WatchedPump
 
     @ObservationIgnored private let watch: PebbleWatch
     @ObservationIgnored private let store: PebbleStore
     @ObservationIgnored private var handler: (@MainActor (WatchTransportEvent) -> Void)?
     /// Heard before the watch link started listening, as when iOS relaunched the app for a message.
     @ObservationIgnored private var early: [WatchTransportEvent] = []
-    @ObservationIgnored private var sending: Int?
+    /// The link carries one message at a time.
+    @ObservationIgnored private var sending: Outgoing?
+    @ObservationIgnored private var waiting: [Outgoing] = []
+    /// The session never has this many requests out.
+    private static let maxWaiting = 64
+    private struct Outgoing {
+        let data: Data
+        /// The watch link's number for it; nil for one of the pump's.
+        let send: Int?
+    }
     @ObservationIgnored private var isOpen = false
     @ObservationIgnored private let log = Logger(subsystem: "com.fabolus.app", category: "PebbleRemote")
 
@@ -45,10 +57,13 @@ public final class PebbleRemote: WatchTransport {
     public init(
         radio: any WatchRadio = BluetoothRadio(restorationID: PebbleRemote.restoreIdentifier),
         secrets: any SecretStore = KeychainSecretStore(service: PebbleStore.keychainService),
-        defaults: UserDefaults = .standard, clock: any PebbleWatchClock = SystemPebbleWatchClock()
+        defaults: UserDefaults = .standard, clock: any PebbleWatchClock = SystemPebbleWatchClock(),
+        pump: WatchedPump = WatchedPump()
     ) {
+        self.pump = pump
         store = PebbleStore(secrets: secrets, defaults: defaults)
         watch = PebbleWatch(radio: radio, store: store, clock: clock)
+        pump.use(self)
         refresh()
         if store.watchID != nil { open() }
     }
@@ -140,12 +155,25 @@ public final class PebbleRemote: WatchTransport {
             return report(.sendCompleted(send: send, .undeliverable("not JSON")))
         }
         // The one before may still wait for its answer, which is then still its own.
-        let before = sending
-        sending = send
-        do { try watch.send(data) } catch {
-            sending = before
-            let why = "\(error)"
-            report(.sendCompleted(send: send, error == .badLength ? .undeliverable(why) : .transientFailure(why)))
+        guard sending?.send == nil, !waiting.contains(where: { $0.send != nil }) else {
+            return report(.sendCompleted(send: send, .transientFailure("busy")))
+        }
+        // Ahead of the pump's: those are reads, and this may be about a bolus.
+        waiting.insert(Outgoing(data: data, send: send), at: 0)
+        sendNext()
+    }
+
+    private func sendNext() {
+        while sending == nil, !waiting.isEmpty {
+            let next = waiting.removeFirst()
+            sending = next
+            do { try watch.send(next.data) } catch {
+                sending = nil
+                // The pump's requests end by themselves: with the session, or at their deadline.
+                guard let send = next.send else { continue }
+                let why = "\(error)"
+                report(.sendCompleted(send: send, error == .badLength ? .undeliverable(why) : .transientFailure(why)))
+            }
         }
     }
 
@@ -164,7 +192,15 @@ public final class PebbleRemote: WatchTransport {
             let was = status
             status = new
             log.info("the Pebble: \(String(describing: new), privacy: .public)")
-            if new == .ready { connected() } else if was == .ready { report(.deviceStatus(.notConnected)) }
+            if new == .ready {
+                connected()
+                pump.watchSession(isUp: true)
+            } else if was == .ready {
+                waiting.removeAll { $0.send == nil }
+                pump.watchSession(isUp: false)
+                report(.deviceStatus(.notConnected))
+            }
+        case .message(let data) where WatchedPump.isOne(data): pump.received(data)
         case .message(let data):
             let event = (try? WireValue(json: data)).map(WatchTransportEvent.received) ?? .receivedUnreadable
             if let handler { handler(event) } else { early.append(event) }
@@ -178,15 +214,21 @@ public final class PebbleRemote: WatchTransport {
             // Nothing queued for the last pairing goes to this one.
             report(.paired(false))
             report(.paired(true))
-            if status == .ready { connected() }
+            if status == .ready {
+                connected()
+                // Another session, though nothing was seen to end.
+                waiting.removeAll { $0.send == nil }
+                pump.watchSession(isUp: true)
+            }
         case .pairFailed(let why): pairing = .failed(Self.words(why))
         }
     }
 
     private func finished(_ result: WatchSendResult) {
-        guard let send = sending else { return }
+        guard let done = sending else { return }
         sending = nil
-        report(.sendCompleted(send: send, result))
+        if let send = done.send { report(.sendCompleted(send: send, result)) }
+        sendNext()
     }
 
     private func connected() {
@@ -206,6 +248,15 @@ public final class PebbleRemote: WatchTransport {
         case .notSaved: return "The pairing couldn't be saved on this iPhone. Get a new code on the watch."
         case .broken: return "Pairing went wrong. Get a new code on the watch."
         }
+    }
+}
+
+extension PebbleRemote: WatchedPumpCarrier {
+    public func carry(_ message: Data) -> Bool {
+        guard status == .ready, waiting.count < Self.maxWaiting else { return false }
+        waiting.append(Outgoing(data: message, send: nil))
+        sendNext()
+        return true
     }
 }
 

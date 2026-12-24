@@ -166,7 +166,19 @@ public actor PumpSession {
 
     // MARK: Dependencies
 
-    let connection: any PumpLink
+    /// The phone's own link, and the way through a watch that holds the pump's pairing, if there is one.
+    let phoneLink: any PumpLink
+    let watchLink: (any WatchHeldPump)?
+    /// The one the pairing goes by. Only one of them ever has a pump to connect to.
+    var connection: any PumpLink { isWatchLed ? watchLink ?? phoneLink : phoneLink }
+    /// The watch holds the pump, and this phone reaches it through the watch. As the stored pairing says, but not while
+    /// this phone looks for a pump of its own.
+    public private(set) var isWatchLed = false
+    /// The pump the watch holds, as far as it has said. Kept while the watch is away: it holds it all the same.
+    var watchHolding: WatchHolding?
+    var isAskingWatch = false
+    /// A watch that can hold a pump has been heard of since launch.
+    public internal(set) var watchCanHoldPump = false
     let ledger: DurableBolusLedger
     let store: any PumpSessionPersisting
     let secrets: PairingSecrets
@@ -368,6 +380,7 @@ public actor PumpSession {
     // Events
     var subscribers: [UUID: AsyncStream<PumpEvent>.Continuation] = [:]
     var linkEvents: Task<Void, Never>?
+    private var watchEvents: Task<Void, Never>?
     var ticker: Task<Void, Never>?
 
     struct PendingPairing {
@@ -379,14 +392,17 @@ public actor PumpSession {
 
     /// - Parameters:
     ///   - connection: the app's one link, created at launch with the pump's restore identifier.
+    ///   - watchLink: the way to a pump whose pairing a watch holds.
     ///   - ledger: the app's one durable ledger.
     ///   - clock: the wall clock and the monotonic one. Tests pass the scripted clock's.
     public init(
-        connection: any PumpLink, ledger: DurableBolusLedger, store: any PumpSessionPersisting,
+        connection: any PumpLink, watchLink: (any WatchHeldPump)? = nil, ledger: DurableBolusLedger,
+        store: any PumpSessionPersisting,
         secrets: PairingSecrets, historySink: (any PumpHistorySink)?, freshness: FreshnessThresholds = .standard,
         configuration: Configuration = Configuration(), clock: SessionClock = .system
     ) {
-        self.connection = connection
+        phoneLink = connection
+        self.watchLink = watchLink
         self.ledger = ledger
         self.store = store
         self.secrets = secrets
@@ -397,7 +413,10 @@ public actor PumpSession {
         self.clock = clock.now
         monotonic = clock.uptime
         record = store.load() ?? PumpSessionRecord()
-        state = PumpState(support: configuration.support)
+        isWatchLed = record.pairing?.scheme == .watch
+        var support = configuration.support
+        support.isThroughWatch = isWatchLed
+        state = PumpState(support: support)
         if let pairing = record.pairing { state.model = pairing.model }
         historySync = .idle(lastSynced: record.lastHistorySync)
         #if DEBUG
@@ -413,13 +432,8 @@ public actor PumpSession {
     /// - Parameter runTicker: run the clock-driven work on a timer. Tests drive `tick()` themselves.
     public func start(runTicker: Bool = true) async {
         guard linkEvents == nil else { return }
-        let stream = await connection.events
-        linkEvents = Task { [weak self] in
-            for await event in stream {
-                guard let self else { return }
-                await self.handle(event)
-            }
-        }
+        linkEvents = listen(to: await phoneLink.happenings, throughWatch: false)
+        if let watchLink { watchEvents = listen(to: await watchLink.happenings, throughWatch: true) }
         if runTicker {
             ticker = Task { [weak self] in
                 while !Task.isCancelled {
@@ -432,6 +446,44 @@ public actor PumpSession {
         }
         await loadSavedEvents()
         await connectToStoredPairing()
+    }
+
+    private func listen(to stream: AsyncStream<PumpLinkEvent>, throughWatch: Bool) -> Task<Void, Never> {
+        Task { [weak self] in
+            for await event in stream {
+                guard let self else { return }
+                await self.heard(event, throughWatch: throughWatch)
+            }
+        }
+    }
+
+    /// The one way or the other from now on. The way left is closed, and what it still says isn't heard.
+    private func goThroughWatch(_ goes: Bool) async {
+        guard goes != isWatchLed else { return }
+        let left = connection
+        isWatchLed = goes
+        state.support = currentSupport
+        if identity != nil { disconnected(.requested) }
+        if state.link != .disconnected {
+            state.link = .disconnected
+            emit(.linkChanged(.disconnected))
+        }
+        await left.stop()
+    }
+
+    private func heard(_ event: PumpLinkEvent, throughWatch: Bool) async {
+        switch event {
+        case .watchHolds(let holding): return await watchSays(holding)
+        case .watchWantsPump(let id): return await watchWantsPump(id)
+        case .link, .dropped: break
+        }
+        // What the other link still has to say is of a pump this session no longer reaches that way.
+        guard throughWatch == isWatchLed else { return }
+        switch event {
+        case .link(let event): await handle(event)
+        case .dropped(let reason): disconnected(reason)
+        case .watchHolds, .watchWantsPump: break
+        }
     }
 
     /// Closes the link and stops the session's work. Waiting requests are answered.
@@ -1061,11 +1113,13 @@ public actor PumpSession {
         }
         let support = await connection.support
         await clearLogbook()
+        let watchIsToLetGo = record.watchIsToLetGo
         record = PumpSessionRecord(
             pairing: StoredPairing(
                 peripheralID: pending.peripheralID, model: pending.model, scheme: .jpake,
                 advertisedName: pending.advertisedName, pairedAt: clock()),
             support: support)
+        record.watchIsToLetGo = watchIsToLetGo
         saveRecord()
     }
 
@@ -1077,6 +1131,7 @@ public actor PumpSession {
         }
         switch phase {
         case .failed(let failure):
+            if await followWatchIfRefused() { return }
             emit(.linkFailed(Self.failure(failure)))
             // A pairing that failed leaves the pump that was paired before as it was: go back to it. So does
             // a pairing scan that found nothing.
@@ -1118,7 +1173,7 @@ public actor PumpSession {
         lastScheduled = [:]
         if let pending = pendingPairing {
             pendingPairing = nil
-            let paired = PumpSessionRecord(
+            var paired = PumpSessionRecord(
                 pairing: StoredPairing(
                     peripheralID: pending.peripheralID, model: pending.model,
                     scheme: {
@@ -1136,6 +1191,7 @@ public actor PumpSession {
                 }
             }
             await clearLogbook()
+            paired.watchIsToLetGo = record.watchIsToLetGo
             record = paired
             saveRecord()
             // A new pairing's record starts with no remote-clear trial, so its alerts are decided again.
@@ -1146,7 +1202,7 @@ public actor PumpSession {
             saveRecord()
         }
         retriedRejectedPairing = false
-        identityTrusted = Self.isTrusted(identity, pairing: record.pairing, support: config.support)
+        identityTrusted = Self.isTrusted(identity, pairing: record.pairing, support: currentSupport)
         if let serial = identity.unit?.serialNumber, let trusted = record.pairing?.trustedSerial, serial != trusted {
             // A different pump answers for this pairing: its readings aren't the user's pump, so the link
             // is closed rather than shown or dosed.
@@ -1166,6 +1222,8 @@ public actor PumpSession {
         // The hold window is the identified model's, not the configuration's t:slim default.
         holdWindow = await connection.holdWindow
         emit(.identified(state.model))
+        // Paired just now, with the watch still saying that it holds one.
+        if !isWatchLed, holder != .phone { holderChanged() }
         resumeLinkWaiters()
     }
 
@@ -1248,7 +1306,10 @@ public actor PumpSession {
     /// Scans for pumps to pair with; each one found comes as `.pumpFound`.
     /// Looks for pumps in pairing mode. The scan closes the link to the paired pump; it comes back when
     /// the scan ends without a pairing (`endPairingScan`, or the scan timing out).
+    ///
+    /// Not while the watch holds the pump: it lets go first (`takeFromWatch`).
     public func scanForPairing() async {
+        guard holder == .phone else { return }
         await connection.scanForPairing()
     }
 
@@ -1278,6 +1339,8 @@ public actor PumpSession {
         case bolusOnPairedPump
         /// An unpair is under way: a pairing made now would be forgotten with it.
         case unpairUnderWay
+        /// The watch holds the pump, and lets go of it first (`takeFromWatch`).
+        case watchHoldsPump
     }
 
     /// Pairs with a pump found by `scanForPairing`. The pairing is stored once the pump authenticates
@@ -1291,6 +1354,7 @@ public actor PumpSession {
         peripheralID: UUID, advertisedName: String?, code: String, leavingUnsettledBolus: Bool = false
     ) async throws(PairingRefusal) {
         guard !writesUnderWay.contains(.unpair) else { throw .unpairUnderWay }
+        guard holder == .phone else { throw .watchHoldsPump }
         if peripheralID != record.pairing?.peripheralID, !leavingUnsettledBolus, await bolusKeepsThePump() {
             throw .bolusOnPairedPump
         }
@@ -1396,12 +1460,45 @@ public actor PumpSession {
         for waiter in go { waiter.continuation.resume() }
     }
 
+    /// Reaches the pump through the watch from now on. The watch has paired with it, which ended this phone's own
+    /// pairing, so what's left of that goes; the ledger and, for the same pump, the logbook stay.
+    /// - Parameter serial: the pump's, as far as the watch knows it. Another pump's is refused once it says so.
+    public func reachThroughWatch(model: faBolusCore.PumpModel, serial: UInt32?) async {
+        guard watchLink != nil else { return }
+        pendingPairing = nil
+        await goThroughWatch(true)
+        let isSamePump = serial != nil && serial == record.pairing?.trustedSerial
+        if !isSamePump { await clearLogbook() }
+        do { try secrets.clear() } catch {
+            sessionLog.error("pairing secret not removed: \(String(describing: error), privacy: .public)")
+        }
+        let pairing = StoredPairing(
+            peripheralID: StoredPairing.watchedPumpID, model: model, scheme: .watch, advertisedName: nil,
+            trustedSerial: serial, pairedAt: clock())
+        if isSamePump { record.pairing = pairing } else { record = PumpSessionRecord(pairing: pairing) }
+        // The pump is the watch's by the user's own choice now, whatever they chose before.
+        record.watchIsToLetGo = false
+        saveRecord()
+        identity = nil
+        identityTrusted = false
+        state = freshState()
+        state.model = model
+        alertLists = PumpAlertLists()
+        graceReadAsked = false
+        basalParts = PumpBasalParts()
+        pumpClock = nil
+        emit(.linkChanged(.disconnected))
+        holderChanged()
+        await connectToStoredPairing()
+    }
+
     /// Forgets the pump: closes the link and removes the pairing, its secret, the support evidence,
     /// history coverage and the logbook. The ledger is kept: an unknown outcome stays blocking until the
     /// user confirms on the pump, because the forgotten pump's history can no longer settle it.
     public func forgetPairing() async {
         pendingPairing = nil
         await connection.stop()
+        await goThroughWatch(false)
         // Under the history lock, so a page being saved now can't write the forgotten pump's coverage or
         // events after they're gone.
         await acquireHistory()
@@ -1448,6 +1545,8 @@ public actor PumpSession {
     private func connectToStoredPairing() async {
         guard let pairing = record.pairing, let credentials = secrets.credentials(for: pairing.scheme) else { return }
         guard capabilities(pairing.model).canConnect, let linkModel = Self.linkModel(pairing.model) else { return }
+        await goThroughWatch(pairing.scheme == .watch)
+        if isWatchLed, watchLink == nil { return }
         await connection.connect(
             to: PumpTarget(peripheralID: pairing.peripheralID, model: linkModel, credentials: credentials),
             support: record.support)
@@ -1462,16 +1561,23 @@ public actor PumpSession {
         return PumpCapabilities.derive(
             model: state.model,
             apiVersion: identity.apiVersion.map { PumpAPIVersion(major: $0.major, minor: $0.minor) },
-            features: state.features?.value ?? [], support: config.support)
+            features: state.features?.value ?? [], support: currentSupport)
     }
 
     /// What the app does with a `model` pump before its API version is known, in this session's support.
     func capabilities(_ model: faBolusCore.PumpModel) -> PumpCapabilities {
-        PumpCapabilities.derive(model: model, apiVersion: nil, features: [], support: config.support)
+        PumpCapabilities.derive(model: model, apiVersion: nil, features: [], support: currentSupport)
+    }
+
+    /// This session's support, for the way the pump is reached now.
+    var currentSupport: PumpSupport {
+        var support = support
+        support.isThroughWatch = holder != .phone
+        return support
     }
 
     /// An empty state that applies this session's support.
-    func freshState() -> PumpState { PumpState(support: support) }
+    func freshState() -> PumpState { PumpState(support: currentSupport) }
 
     /// The link's configuration for a build that connects to `support`'s models: TandemKit's defaults, with the
     /// models it may connect to taken from the same value the session's gates read, so turning a model on is

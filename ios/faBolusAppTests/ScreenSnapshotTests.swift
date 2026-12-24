@@ -2,6 +2,7 @@ import Alerts
 import PhoneApp
 import PumpScript
 import PebbleLink
+import PumpSession
 import SnapshotTesting
 import SwiftUI
 import Testing
@@ -500,6 +501,19 @@ import faBolusCore
             "pebble-bolus",
             NavigationStack { Form { PebbleBolusSection(settings: model.settings) {} } })
         model.settings.pebbleBolusEnabled = false
+        let held = WatchHolding(model: .mobi, serial: 693, link: .ready)
+        check(
+            "pump-holder",
+            NavigationStack {
+                Form {
+                    ForEach(
+                        Array([PumpHolder.phone, .watch(nil), .watch(held), .both(held)].enumerated()), id: \.offset
+                    ) {
+                        PumpHolderRows(
+                            holder: $1, paired: true, offersGiving: $0 == 0, working: false, give: {}, take: {})
+                    }
+                }
+            })
         let watch = FoundWatch(id: UUID(), name: "Pebble Round 2")
         check(
             "pebble-pairing",
