@@ -982,6 +982,13 @@ public final class ScriptedTransport: LinkTransport {
     private var pendingConnect = false
     /// The pump's one link is this radio's. Another, a watch's, may have it instead.
     private var isLinked: Bool
+    /// The pump is where it was, and this radio is somewhere else.
+    public var isAway = false {
+        didSet {
+            guard isAway != oldValue else { return }
+            if isAway { drop(code: 6) } else { completeConnectIfPossible() }
+        }
+    }
     /// A delayed connect's start: it doesn't complete before then, pump in range or not.
     private var connectNotBefore: Double?
     private var startDelayTimer: (any LinkClockToken)?
@@ -1077,7 +1084,7 @@ public final class ScriptedTransport: LinkTransport {
     }
 
     private func completeConnectIfPossible() {
-        guard pendingConnect, pump.inRange, pump.poweredOn, !pump.linked else { return }
+        guard pendingConnect, !isAway, pump.inRange, pump.poweredOn, !pump.linked else { return }
         if let start = connectNotBefore, clock.now < start { return }
         pendingConnect = false
         clearStartDelay()
@@ -1093,7 +1100,7 @@ public final class ScriptedTransport: LinkTransport {
 
     /// One sighting of the pump, with its manufacturer data, while a scan runs.
     func advertise() {
-        guard scanning, pump.inRange, pump.poweredOn, !pump.linked else { return }
+        guard scanning, !isAway, pump.inRange, pump.poweredOn, !pump.linked else { return }
         report?(
             .discovered(
                 peripheralID: ScriptedPump.peripheralID, name: pump.name, rssi: -60,

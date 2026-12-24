@@ -208,6 +208,17 @@ private final class Watch: WatchedPumpCarrier {
         }
     }
 
+    /// One number, two meanings: a Mobi's snooze settings, by what was asked.
+    @Test func aSharedNumberIsWhatWasAskedFor() async throws {
+        let watch = await Watch.ready()
+        let (id, task) = await watch.ask(SnoozeSettingsRequest())
+        watch.answer(id, 117, [1, 20])
+        guard case .reply(let reply) = await task.value, let snooze = reply.message as? SnoozeSettingsResponse else {
+            throw Missing()
+        }
+        #expect(snooze.enabled && snooze.minutes == 20)
+    }
+
     @Test func eachWayItMayEndIsToldApart() async {
         let watch = await Watch.ready()
         for (outcome, why, error, result) in [

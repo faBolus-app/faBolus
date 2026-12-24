@@ -347,7 +347,7 @@ public final class WatchedPump: WatchHeldPump {
             guard message.props.responseOpCode.map({ $0 == m.opcode }) ?? true,
                 let reply = reply(
                     opcode: m.opcode, cargo: cargo, on: message.characteristic,
-                    pumpTime: m.has_pump_time ? m.pump_time : nil, unverified: m.unverified)
+                    pumpTime: m.has_pump_time ? m.pump_time : nil, unverified: m.unverified, to: message)
             else { return .unknown(.invalidReply) }
             return .reply(reply)
         case 1: return .pumpError(ErrorResponse(cargo: [message.opCode, m.error]))
@@ -385,7 +385,8 @@ public final class WatchedPump: WatchHeldPump {
     /// The reply as TandemKit reads one. The watch has checked its signature and left it off, so a signed one is given
     /// a stand-in, checked by a key that's only for it: whether the pump's own held is `unverified`.
     static func reply(
-        opcode: UInt8, cargo: [UInt8], on channel: Characteristic, pumpTime: UInt32? = nil, unverified: Bool = false
+        opcode: UInt8, cargo: [UInt8], on channel: Characteristic, pumpTime: UInt32? = nil, unverified: Bool = false,
+        to request: (any TandemMessages.Message)? = nil
     ) -> LinkReply? {
         let key = [UInt8](repeating: 1, count: 16)
         let time = pumpTime ?? 0
@@ -402,8 +403,11 @@ public final class WatchedPump: WatchHeldPump {
             let parsed = try? ResponseParser.parse(
                 frame: frame(signed: signed), characteristic: channel, authenticationKey: signed ? key : [])
         else { return nil }
+        // Two of its messages can have one number: then it's what was asked that says which this is.
+        let shared = request.flatMap { type(of: $0) as? any SharedOpcodeRequest.Type }
         return LinkReply(
-            characteristic: channel, txId: 0, message: parsed.message, signedPumpTime: unverified ? nil : pumpTime,
+            characteristic: channel, txId: 0, message: shared?.ownReply(from: parsed.message) ?? parsed.message,
+            signedPumpTime: unverified ? nil : pumpTime,
             unverifiedSignature: unverified)
     }
 

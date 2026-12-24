@@ -96,7 +96,7 @@ struct fbl_link {
   uint32_t ack_id;
 
   bool sending;
-  uint8_t tx[FBL_MAX_MESSAGE];
+  uint8_t tx[FBL_MAX_SENT];
   size_t tx_len;
   size_t tx_offset;
   uint32_t tx_id;
@@ -807,7 +807,7 @@ fbl_result fbl_send(fbl_link *l, const uint8_t *message, size_t len, uint64_t no
     return leave(l, now, FBL_NO_SESSION);
   }
   if (l->sending) return leave(l, now, FBL_BUSY);
-  if (len == 0 || len > FBL_MAX_MESSAGE) return leave(l, now, FBL_BAD_LENGTH);
+  if (len == 0 || len > FBL_MAX_SENT) return leave(l, now, FBL_BAD_LENGTH);
   memcpy(l->tx, message, len);
   l->tx_len = len;
   l->tx_offset = 0;

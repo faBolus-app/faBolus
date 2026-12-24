@@ -15,6 +15,11 @@ extern "C" {
 
 // The longest message, either way. A day of glucose history as JSON is about 5 KB.
 #define FBL_MAX_MESSAGE 8192
+// The longest this end sends. An end that only ever sends short ones can be built with less, which it then needn't have
+// the memory for. It still takes any.
+#ifndef FBL_MAX_SENT
+#define FBL_MAX_SENT FBL_MAX_MESSAGE
+#endif
 // The longest frame: what the watch's Bluetooth carries in one packet.
 #define FBL_MAX_FRAME 244
 // The shortest frame limit a connection may have. An iPhone offers at least 182.
@@ -33,7 +38,7 @@ typedef enum {
   FBL_NO_SESSION = -2,
   // The message before this one is still going.
   FBL_BUSY = -3,
-  // Empty, or longer than FBL_MAX_MESSAGE.
+  // Empty, or longer than FBL_MAX_SENT.
   FBL_BAD_LENGTH = -4,
   // Not connected, or the code isn't six digits.
   FBL_CANNOT_PAIR = -5,
