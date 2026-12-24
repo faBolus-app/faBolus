@@ -274,6 +274,10 @@ public actor PumpSession {
     var trackedLater: TrackedBolus?
     /// The phone is following a bolus, in either slot.
     var followingBolus: Bool { tracked != nil || trackedLater != nil }
+    /// A followed bolus's own polls read CurrentBolusStatus every second, so the routine reads leave it out. Not so
+    /// for an extended bolus's later part, polled by ExtendedBolusStatus: only a routine read then shows a bolus
+    /// started on the pump itself, which would otherwise go unseen for as long as the later part runs.
+    var pollingBolusStatus: Bool { tracked != nil }
     /// The bolus the latest bolus status reported requesting or delivering, and when that reply arrived.
     var activeBolusSeen: (bolusId: Int, at: Uptime)?
 
@@ -1219,12 +1223,12 @@ public actor PumpSession {
         // What each bit names is read now, rather than waiting for its timed group.
         // The same filters as the timed reads: not one already waiting, not one resting after the pump left
         // it unanswered (each would hold the wire a whole deadline ahead of a cancel or a dose step), and no
-        // routine bolus status while a bolus is followed, whose own polls read it every second.
+        // routine bolus status while a followed bolus's own polls read it every second.
         for (read, priority) in NoticeReads.reads(for: events, plan: readPlan).map({
             (onThisPump($0.0, now: now), $0.1)
         })
         where !queue.contains(where: { MessageKey($0.message) == MessageKey(read) })
-            && !restingAfterNoAnswer(read, now: now) && !(followingBolus && read is CurrentBolusStatusRequest)
+            && !restingAfterNoAnswer(read, now: now) && !(pollingBolusStatus && read is CurrentBolusStatusRequest)
         {
             enqueue([read], priority: isSuspected(read) ? .probe : priority)
         }

@@ -631,7 +631,8 @@ extension PumpSession {
     ///
     /// It cancels by the bolus it already knows: the one it is following or delivering, or else the one this
     /// connection's latest bolus status reported active. Only with none of those does it ask the pump first.
-    /// With a bolus all now running alongside an extended bolus's later part, it is the bolus all now;
+    /// With a bolus all now running alongside an extended bolus's later part (one started on the pump itself
+    /// included, once a status read reported it), it is the bolus all now;
     /// `cancelBolus(onlyIf:)` names either.
     public func cancelBolus() async -> CancelResult { await cancelBolus(onlyIf: nil).result }
 
@@ -718,6 +719,9 @@ extension PumpSession {
 
     static let maxCancelledBeforeDelivery = 16
 
+    /// CancelBolusResponse's reason for a bolus the pump isn't running: invalid, or already delivered.
+    static let cancelReasonAlreadyOver = 2
+
     /// - Parameter expected: the bolus to cancel: the one a tap named (with two running, each has its own
     ///   cancel), or a retry's, as the first try named it. When that bolus isn't found now (it ended, and maybe a
     ///   newer one started), nothing is sent and the answer is `.noBolus`: an old tap never stops a newer bolus.
@@ -745,9 +749,18 @@ extension PumpSession {
         }
         let owner = delivery?.owner
         let priority: Priority = owner == nil ? .cancel : .delivery
-        // The boluses followed or being delivered, the bolus all now first.
-        let known = [tracked?.bolusId, delivery?.bolusId, trackedLater?.bolusId].compactMap { $0 }
-        var bolusId = expected.map { known.contains($0) ? $0 : nil } ?? known.first
+        // With no bolus named: the bolus all now followed or being delivered, else one the pump last reported
+        // running that this phone doesn't follow (started on the pump itself, and shown as the one running), taken
+        // below, and only then an extended bolus's later part.
+        let later = trackedLater?.bolusId
+        let known = [tracked?.bolusId, delivery?.bolusId, later].compactMap { $0 }
+        let anotherReported = activeBolusThisConnection.map { $0 != later } ?? false
+        var bolusId: Int?
+        if let expected {
+            bolusId = known.contains(expected) ? expected : nil
+        } else {
+            bolusId = tracked?.bolusId ?? delivery?.bolusId ?? (anotherReported ? nil : later)
+        }
         // Whether the pump was just seen delivering this ID: the bolus followed, this delivery's own, or the
         // pump's answer below. Otherwise (the last routine status read, or the ledger) it may be a bolus that
         // has ended, so a "not cancelled" can't say the bolus in progress finished.
@@ -794,7 +807,15 @@ extension PumpSession {
         if trackedLater?.bolusId == bolusId { trackedLater?.lastPollAt = nil }
         switch result {
         case .reply(let reply):
-            if (reply.message as? CancelBolusResponse)?.wasCancelled == true { return .cancelled }
+            let answer = reply.message as? CancelBolusResponse
+            if answer?.wasCancelled == true { return .cancelled }
+            // The bolus last reported had ended by now, and an extended bolus's later part runs on: a cancel naming
+            // no bolus is for whatever runs, so it goes on to that.
+            if expected == nil, !confirmedActive, answer?.reasonId == Self.cancelReasonAlreadyOver,
+                let later = trackedLater?.bolusId, later != bolusId
+            {
+                return await runCancel(onlyIf: later, naming: &named)
+            }
             // A refusal for an ID not just seen active may be for a bolus that ended, while another goes on.
             return confirmedActive ? .notCancelled : .unconfirmed
         case .pumpError:
