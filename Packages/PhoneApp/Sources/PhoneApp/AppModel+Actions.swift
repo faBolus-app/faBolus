@@ -758,10 +758,16 @@ extension AppModel {
         return await recorder.sessionRecording()
     }
 
-    /// For the CGM test in settings.
-    public func probeBackupSource() async -> CgmTestCoordinator.Probe? {
-        guard let backupSource else { return nil }
-        return await .of(backupSource)
+    /// Points the CGM test in settings at the running backup source, and at the reason when none runs.
+    public func connect(_ test: CgmTestCoordinator) {
+        test.probe = { [weak self] in
+            guard let source = self?.backupSource else { return nil }
+            return await .of(source)
+        }
+        test.nothingRunning = { [weak self] in
+            guard let self, self.chosenBackupSourceID != nil else { return .noneSelected }
+            return self.backupHeldOffUntil != nil ? .paused : .stopped
+        }
     }
 }
 

@@ -77,7 +77,7 @@ struct CgmSettingsView: View {
             username = registry.account.username ?? ""
             region = registry.account.region
             transmitterID = registry.settings.g6TransmitterID ?? ""
-            test.probe = { [model] in await model.probeBackupSource() }
+            model.connect(test)
             test.onStateChanged = { testState = $0 }
             Task { await model.resumeBackupSourceAfterHold() }
         }
