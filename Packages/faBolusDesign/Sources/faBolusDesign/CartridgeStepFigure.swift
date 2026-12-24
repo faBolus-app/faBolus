@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// What a step of a Mobi's cartridge change looks like, as a short loop. Decoration: the screen's words say the step, and
-/// nothing here follows the real pump, so it shows no amount and no progress.
+/// What a step of a Mobi's cartridge change looks like, as a short loop. The screen's words say the step. Nothing here
+/// follows the real pump, so it shows no amount and no progress.
 public enum CartridgeStepFigure: CaseIterable, Sendable {
     /// The used cartridge turns counterclockwise, seen from the tubing's end, and comes off.
     case removeCartridge
@@ -34,48 +34,35 @@ public enum CartridgeStepFigure: CaseIterable, Sendable {
         switch self {
         case .removeCartridge: 0.4
         case .insertCartridge: 0.42
-        case .connectTubing: 0.34
+        case .connectTubing: 0.5
         case .holdButton: 0.62
         case .checkDrops: 0.6
         case .placeSet, .placeJoinedSet: 0.3
         case .fillCannula: 0.6
         }
     }
+
+    /// What's under the picture where it shows two kinds of set, from left to right.
+    var captions: [String] {
+        self == .checkDrops ? ["From the set’s needle", "From the tubing’s connector"] : []
+    }
+}
+
+extension EnvironmentValues {
+    /// Shows the cartridge steps' still pictures, as Reduce Motion does: for a screen's snapshot test.
+    @Entry public var cartridgeStepsStandStill = false
 }
 
 /// Draws a step in the room it's given, in light and dark, or several in turn where one screen covers them. It stands
 /// still while the app isn't in front. With Reduce Motion it's a still picture, or one for each step, side by side.
-/// VoiceOver passes over it.
+/// VoiceOver passes over the picture and reads its captions.
 public struct CartridgeStepPicture: View {
     let figures: [CartridgeStepFigure]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var start = Date.now
 
     public init(_ figures: CartridgeStepFigure...) { self.figures = figures }
 
-    public var body: some View {
-        Group {
-            if reduceMotion {
-                HStack(spacing: 0) {
-                    ForEach(figures, id: \.self) { picture($0, $0.still) }
-                }
-            } else {
-                TimelineView(.animation(minimumInterval: 1 / 30, paused: scenePhase != .active)) { timeline in
-                    if let now = Self.moment(of: figures, after: timeline.date.timeIntervalSince(start)) {
-                        picture(now.figure, now.time)
-                    }
-                }
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    private func picture(_ figure: CartridgeStepFigure, _ time: Double) -> some View {
-        StepCanvas(figure: figure, time: time, isDark: colorScheme == .dark)
-            .aspectRatio(StepCanvas.size.width / StepCanvas.size.height, contentMode: .fit)
-    }
+    // Another step is another loop, from its beginning.
+    public var body: some View { StepLoop(figures: figures).id(figures) }
 
     /// Which figure shows after so many seconds, and how far through its loop it is.
     nonisolated static func moment(
@@ -90,6 +77,43 @@ public struct CartridgeStepPicture: View {
             left -= figure.seconds
         }
         return figures.first.map { ($0, 0) }
+    }
+}
+
+private struct StepLoop: View {
+    let figures: [CartridgeStepFigure]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.cartridgeStepsStandStill) private var standsStill
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var start = Date.now
+
+    var body: some View {
+        if reduceMotion || standsStill {
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(figures, id: \.self) { picture($0, $0.still) }
+            }
+        } else {
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: scenePhase != .active)) { timeline in
+                let passed = timeline.date.timeIntervalSince(start)
+                if let now = CartridgeStepPicture.moment(of: figures, after: passed) { picture(now.figure, now.time) }
+            }
+        }
+    }
+
+    private func picture(_ figure: CartridgeStepFigure, _ time: Double) -> some View {
+        VStack(spacing: 4) {
+            StepCanvas(figure: figure, time: time, isDark: colorScheme == .dark)
+                .aspectRatio(StepCanvas.size.width / StepCanvas.size.height, contentMode: .fit)
+                .accessibilityHidden(true)
+            if !figure.captions.isEmpty {
+                // Real text, so that it grows with the text size and VoiceOver reads it.
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(figure.captions, id: \.self) { Text($0).frame(maxWidth: .infinity) }
+                }
+                .font(.footnote.weight(.medium)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+        }
     }
 }
 
@@ -131,7 +155,6 @@ private struct StepLook {
     var skinEdge: Color { isDark ? Color(white: 0.42) : Color(white: 0.74) }
     var finger: Color { isDark ? Color(white: 0.52) : Color(white: 0.80) }
     var pad: Color { isDark ? Color(white: 0.78) : .white }
-    var words: Color { isDark ? Color(white: 0.72) : Color(white: 0.38) }
     var shadow: Color { .black.opacity(isDark ? 0.35 : 0.10) }
     var arrow: Color { isDark ? Color(red: 1, green: 0.72, blue: 0.30) : Color(red: 0.93, green: 0.52, blue: 0.05) }
 }
@@ -656,11 +679,6 @@ private struct StepDrawing {
         }
         tip(context, end, scale: 1.9)
         for at in [set, end] { drip(context, at: at, height: 30, fall: 44) }
-        for (at, words) in [(set, "From the set’s needle"), (end, "From the tubing’s connector")] {
-            context.draw(
-                Text(words).font(.system(size: 13, weight: .medium)).foregroundStyle(look.words),
-                at: CGPoint(x: at.x, y: 214))
-        }
     }
 
     /// The next steps' set, not on the body yet, held needle down, `at` being the needle's tip. It has no inserter, as

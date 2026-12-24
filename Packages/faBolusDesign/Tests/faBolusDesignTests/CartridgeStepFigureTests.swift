@@ -22,4 +22,10 @@ struct CartridgeStepFigureTests {
         #expect(CartridgeStepPicture.moment(of: [], after: 1) == nil)
         #expect(try #require(CartridgeStepPicture.moment(of: [.placeSet], after: -3)).time == 0)
     }
+
+    /// Where the drops come out depends on the set, so it's said in words too, for VoiceOver and large text.
+    @Test func onlyTheDropsHaveCaptions() {
+        #expect(CartridgeStepFigure.checkDrops.captions == ["From the set’s needle", "From the tubing’s connector"])
+        #expect(CartridgeStepFigure.allCases.filter { !$0.captions.isEmpty } == [.checkDrops])
+    }
 }
