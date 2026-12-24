@@ -178,7 +178,8 @@ public actor DurableBolusLedger {
             return .blocked(block)
         }
         var next = stored
-        let decision = next.begin(request, usedIncludedStaleBG: usedIncludedStaleBG, byWatch: byWatch,
+        let decision = next.begin(
+            request, usedIncludedStaleBG: usedIncludedStaleBG, byWatch: byWatch,
             watchRecord: watchRecord, now: now)
         guard decision == .proceed else { return decision }
         try save(next, blocksOnFailure: false)

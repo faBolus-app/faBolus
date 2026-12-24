@@ -51,10 +51,12 @@ public final class WatchedPump: WatchHeldPump {
     private var askedToLetGo:
         [UInt32: (continuation: CheckedContinuation<LetGoAnswer, Never>, timer: any LinkClockToken)] =
             [:]
-    private var askedToGive: [UInt32: (continuation: CheckedContinuation<WatchDecision, Never>, timer: any LinkClockToken)] =
-        [:]
-    private var askedToCancel: [UInt32: (continuation: CheckedContinuation<Cancelled, Never>, timer: any LinkClockToken)] =
-        [:]
+    private var askedToGive:
+        [UInt32: (continuation: CheckedContinuation<WatchDecision, Never>, timer: any LinkClockToken)] =
+            [:]
+    private var askedToCancel:
+        [UInt32: (continuation: CheckedContinuation<Cancelled, Never>, timer: any LinkClockToken)] =
+            [:]
     public typealias Cancelled = (result: CancelResult, bolusId: Int?)
     /// How long the watch may take to say whether it took a bolus: it only looks at its record.
     static let giveWait: Double = 20
@@ -315,7 +317,8 @@ public final class WatchedPump: WatchHeldPump {
                 m.cancels = 2
                 Self.set(&m, name)
             }
-            let timer = clock.schedule(after: Self.cancelWait) { [weak self] in self?.endCancel(id, (.unconfirmed, nil)) }
+            let timer = clock.schedule(after: Self.cancelWait) { [weak self] in self?.endCancel(id, (.unconfirmed, nil))
+            }
             askedToCancel[id] = (continuation, timer)
             if !send(m) { endCancel(id, (.notConnected, nil)) }
         }
@@ -359,15 +362,18 @@ public final class WatchedPump: WatchHeldPump {
         // As `BolusCommands` has it: with no carbs there's no part for them, and nothing below none.
         guard let now = whole(shape.now, times: 1000), let later = whole(shape.later, times: 1000),
             let seconds = whole(shape.seconds), let carbs = whole(request.carbsGrams),
-            let food = whole(request.foodInsulinUnits, times: 1000), let glucose = whole(request.bgMgdl.map(Double.init)),
+            let food = whole(request.foodInsulinUnits, times: 1000),
+            let glucose = whole(request.bgMgdl.map(Double.init)),
             let corrected = whole(dose.correctionGlucoseMgdl.map(Double.init)),
             let insulin = whole(dose.calculatorIOBUnits.map { max(0, $0) }, times: 1000),
             let part = whole(dose.calculatorCarbUnits.map { max(0, $0) }, times: 1000)
         else { return nil }
         return fch_dose(
             age_ms: UInt32(clamping: Int64(max(0, confirmedAgo) * 1000)),
-            iob_age_sec: insulinReadAgo.map { UInt32(clamping: Int64(max(0, $0))) } ?? .max, now_mu: now, later_mu: later,
-            duration_sec: seconds, carbs: carbs, food_mu: food, glucose: glucose, iob_mu: insulin, correction: corrected,
+            iob_age_sec: insulinReadAgo.map { UInt32(clamping: Int64(max(0, $0))) } ?? .max, now_mu: now,
+            later_mu: later,
+            duration_sec: seconds, carbs: carbs, food_mu: food, glucose: glucose, iob_mu: insulin,
+            correction: corrected,
             carb_part_mu: part)
     }
 
@@ -435,7 +441,8 @@ public final class WatchedPump: WatchHeldPump {
         default: return nil
         }
         return WatchedBolus(
-            outcome: outcome, record: o.state == UInt8(FCH_NOT_KNOWN) ? o.pump_clock : nil, bolus: o.bolus_id == 0 ? nil : (Int(o.bolus_id), o.pump_clock),
+            outcome: outcome, record: o.state == UInt8(FCH_NOT_KNOWN) ? o.pump_clock : nil,
+            bolus: o.bolus_id == 0 ? nil : (Int(o.bolus_id), o.pump_clock),
             nowPartDelivered: o.later_runs ? Double(max(0, o.now_delivered_mu)) / 1000 : nil)
     }
 
@@ -550,7 +557,8 @@ public final class WatchedPump: WatchHeldPump {
     private func answers(_ message: any TandemMessages.Message) {
         let key = MessageKey(message)
         guard let identity, let unit = identity.unit,
-            support.entry(for: key, unit: unit, model: identity.model, apiVersion: identity.apiVersion).status != .supported
+            support.entry(for: key, unit: unit, model: identity.model, apiVersion: identity.apiVersion).status
+                != .supported
         else { return }
         support.record(.supported, for: key, on: unit, note: "answered through the watch", at: Date())
         tell(.supportMatrixChanged(support))

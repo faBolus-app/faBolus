@@ -36,7 +36,8 @@ public enum BolusBlock: Sendable, Hashable {
         case .unknownOutcome:
             return wording.unknownOutcomeBlock
         case .recordsNotRead:
-            return "The pump was with the watch until now. Bolusing resumes once faBolus has read the pump's last bolus."
+            return
+                "The pump was with the watch until now. Bolusing resumes once faBolus has read the pump's last bolus."
         }
     }
 }
@@ -227,7 +228,8 @@ public struct RemoteBolusLedger: Sendable, Codable {
         entries[key] = Entry(
             request: request, outcome: .requested, updatedAt: now, bolusId: nil, pumpKey: nil,
             pumpClockAtAcceptance: nil, usedIncludedStaleBG: usedIncludedStaleBG, confirmedOnPumpAt: nil,
-            laterPartSince: nil, nowPartDeliveredUnits: nil, givenByWatch: byWatch ? true : nil, watchRecord: byWatch ? watchRecord : nil)
+            laterPartSince: nil, nowPartDeliveredUnits: nil, givenByWatch: byWatch ? true : nil,
+            watchRecord: byWatch ? watchRecord : nil)
         order.append(key)
         evictIfNeeded()
         return .proceed

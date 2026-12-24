@@ -110,7 +110,8 @@ public struct WatchedBolus: Sendable, Equatable {
         self.nowPartDelivered = nowPartDelivered
     }
     public static func == (a: Self, b: Self) -> Bool {
-        a.outcome == b.outcome && a.record == b.record && a.bolus?.id == b.bolus?.id && a.bolus?.pumpClock == b.bolus?.pumpClock
+        a.outcome == b.outcome && a.record == b.record && a.bolus?.id == b.bolus?.id
+            && a.bolus?.pumpClock == b.bolus?.pumpClock
             && a.nowPartDelivered == b.nowPartDelivered
     }
 }

@@ -267,10 +267,12 @@ final class DurableBolusLedgerTests {
             _ = ledger.begin(Self.request("phone", "a", 1), byWatch: true, watchRecord: record)
             return ledger
         }
-        let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "a"), given = GivenBolus(pumpKey: "p", bolusId: 7, pumpClock: 9)
+        let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "a"),
+            given = GivenBolus(pumpKey: "p", bolusId: 7, pumpClock: 9)
         var same = ledger()
         same.follow(key, .unknown(since: Date()), bolus: nil)
-        #expect(same.markNotInWatch(key, watchRecord: 5, reason: "never") && same.outcome(key) == .failed(reason: "never"))
+        #expect(
+            same.markNotInWatch(key, watchRecord: 5, reason: "never") && same.outcome(key) == .failed(reason: "never"))
         for (record, asked) in [(5, 6), (5, nil), (nil, nil), (0, 0)] as [(UInt32?, UInt32?)] {
             var other = ledger(record: record)
             other.markNotInWatch(key, watchRecord: asked, reason: "never")

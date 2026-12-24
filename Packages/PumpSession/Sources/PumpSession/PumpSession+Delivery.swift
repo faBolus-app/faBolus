@@ -179,7 +179,8 @@ extension PumpSession {
         }
         emit(.bolusOutcome(key, .requested))
         if isWatchLed {
-            return .started(key, await runDeliveryThroughWatch(dose, key: key, startedAt: delivery?.startedAt ?? uptime()))
+            return .started(
+                key, await runDeliveryThroughWatch(dose, key: key, startedAt: delivery?.startedAt ?? uptime()))
         }
         exclusiveOwner = owner
         return .started(key, await runDelivery(dose, key: key, owner: owner))
