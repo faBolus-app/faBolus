@@ -4,7 +4,7 @@ import Testing
 @testable import faBolusCore
 
 /// The pump model and its per-model capability set. The model comes from the advertised name,
-/// never the API version, and only a t:slim X2 can receive a dose.
+/// never the API version, and a Mobi can receive a dose only once its API version is known.
 struct PumpModelTests {
 
     /// A decoded support is never wider for delivery than for connecting.
@@ -25,7 +25,8 @@ struct PumpModelTests {
         #expect(PumpModel(advertisedName: "t:slim X2") == .unknown)
     }
 
-    @Test func onlyATslimX2CanReceiveADose() {
+    /// Before the API version is known, only a t:slim X2 can receive a dose.
+    @Test func onlyATslimX2CanReceiveADoseBeforeItsVersionIsKnown() {
         #expect(PumpModel.tslimX2.capabilities.canDeliverBolus)
         #expect(!PumpModel.mobi.capabilities.canDeliverBolus)
         #expect(!PumpModel.unknown.capabilities.canDeliverBolus)

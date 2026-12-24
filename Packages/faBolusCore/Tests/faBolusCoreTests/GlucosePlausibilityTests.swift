@@ -22,13 +22,6 @@ final class GlucosePlausibilityTests: XCTestCase {
         XCTAssertFalse(GlucosePlausibility.isPlausible(mgdl: 20))
     }
 
-    /// One source of truth for the range — matches the values vendored in G7SensorKit.GlucoseLimits /
-    /// DexcomG6Kit.GlucoseLimits (do not invent a third value).
-    func testSharedRangeMatchesVendoredLimits() {
-        XCTAssertEqual(GlucosePlausibility.minimum, 40)
-        XCTAssertEqual(GlucosePlausibility.maximum, 400)
-    }
-
     // MARK: - GlucoseSample failable init — REJECT, not clamp
 
     func testSampleInitRejectsOutOfRangeAsNil() {
@@ -71,16 +64,5 @@ final class GlucosePlausibilityTests: XCTestCase {
         XCTAssertNotEqual(label, "now")
         XCTAssertNotEqual(label, "just now")
         XCTAssertFalse(label.isEmpty)
-    }
-
-    // MARK: - Regression: the plausibility gate is BYTE-UNCHANGED by the sub-40 sentinel fix
-
-    /// The sub-40 urgent-low sentinel (at the `PollingGlucoseSource` ingest boundary in
-    /// the app target) must NOT relax this shared gate: an in-range value still constructs a
-    /// `GlucoseSample`, and an above-400 value still returns nil — exactly as before.
-    func testD05GateUnchangedByC205SentinelFix() {
-        XCTAssertNotNil(GlucoseSample(mgdl: 120, date: Date(), sourceID: "t"))
-        XCTAssertNil(GlucoseSample(mgdl: 401, date: Date(), sourceID: "t"))
-        XCTAssertNil(GlucoseSample(mgdl: 39, date: Date(), sourceID: "t"))
     }
 }

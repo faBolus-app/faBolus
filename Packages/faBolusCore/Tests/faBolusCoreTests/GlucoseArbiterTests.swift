@@ -63,6 +63,7 @@ final class GlucoseArbiterTests: XCTestCase {
             pumpState: pump, pumpHistory: [], source: source(sample(120, ageSec: 10 * 60)), thresholds: .standard,
             now: now)
         XCTAssertEqual(state.glucose?.value.mgdl, 100)  // never promotes a stale source
+        XCTAssertEqual(state.glucose?.source, .pump)
         XCTAssertTrue(state.isGlucoseStale(thresholds: .standard, now: now))  // shown, but flagged stale
         XCTAssertEqual(prov, .pump)  // no failover → still pump
     }

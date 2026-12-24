@@ -103,11 +103,10 @@ struct PumpValueDecayWindowTests {
 
     /// **This test is a DECISION PIN. Do not delete it to "simplify to one staleness window".**
     ///
-    /// By design, the battery decays on the glucose window, while the two DOSE INPUTS decay on their OWN
-    /// windows (`insulinOnBoardStaleAfter` / `therapyStaleAfter`) — the same predicates the bolus
-    /// calculator already gates on, so display and dose gate cannot disagree for any user setting. Three windows
-    /// app-wide are the price of that guarantee. Don't move `therapyStaleAfter` onto
-    /// the CGM window (that would change the dose path).
+    /// By design, the battery decays on the glucose window, while the two DOSE INPUTS decay on their OWN windows
+    /// (`insulinOnBoardStaleAfter` / `therapyStaleAfter`), the ones `DoseComposer` verifies them on, so display and
+    /// dose gate cannot disagree for any user setting. Three windows app-wide are the price of that guarantee. Don't
+    /// move `therapyStaleAfter` onto the CGM window (that would change the dose path).
     ///
     /// This test is the reason the decision cannot be quietly undone: the glucose window may be set on
     /// BOTH sides of the IOB dose gate (down to 4 min, below the
@@ -115,26 +114,48 @@ struct PumpValueDecayWindowTests {
     /// the CGM window creates a span in which the row reads "unknown" while the calculator silently still
     /// uses the value — or the reverse. Anyone consolidating to one window must first answer this test.
     @Test func theCgmWindowCanBeConfiguredEitherSideOfTheIobDoseGate() {
-        let now = Date(timeIntervalSince1970: 1_000_000)
-        let at = now.addingTimeInterval(-270)  // 4.5 min: past a 4-min glucose window, inside the 5-min IOB one
-        var s = PumpState()
-        s.insulinOnBoard = PumpValueDecayTests.read(1.4, at: at)
-
+        // 4.5 min: past a 4-min glucose window, inside the 5-min IOB one.
         let short = FreshnessThresholds(glucoseStaleAfter: 4 * 60)
-        #expect(
-            s.insulinOnBoardIfFresh(thresholds: short, now: now) == 1.4,
-            "IOB keeps its own window, the one the calculator gates on — a shorter glucose window must not hide it")
-        #expect(!s.isInsulinOnBoardStale(thresholds: short, now: now))
+        let iob = DoseInputGate(iobAge: 270, freshness: short)
+        #expect(iob.pump.insulinOnBoardIfFresh(thresholds: short, now: iob.now) == 0.5)
+        #expect(iob.phonePrompt == nil && iob.phoneDelivers && iob.remoteDelivers)
 
-        let calculator = BolusCalculatorSettings(
-            carbRatio: 10, correctionFactor: 40, targetMgdl: 110, maxBolusUnits: 10)
-        s.bolusCalculator = PumpValueDecayTests.read(calculator, at: now.addingTimeInterval(-17 * 60))
+        // 17 min: inside a 20-min glucose window, past the 15-min therapy one.
         let long = FreshnessThresholds(glucoseStaleAfter: 20 * 60)
-        #expect(
-            s.bolusCalculatorIfFresh(thresholds: long, now: now) == nil,
-            "and a longer glucose window must not keep 17-min-old calculator settings current past their 15-min window")
-        #expect(s.isBolusCalculatorStale(thresholds: long, now: now))
+        let therapy = DoseInputGate(settingsAge: 17 * 60, freshness: long)
+        #expect(therapy.pump.bolusCalculatorIfFresh(thresholds: long, now: therapy.now) == nil)
+        #expect(therapy.phonePrompt == .therapy && therapy.remoteRefusesUnverified)
     }
+}
+
+/// What `DoseComposer` does with a 60 g carb dose, from the phone and from a remote, when the pump's IOB and
+/// calculator settings were read these ages ago. The attempt began before both readings, so only their windows decide.
+private struct DoseInputGate {
+    typealias F = DoseFixtures
+    let pump: PumpState
+    let now = F.now
+    private let phone: PhoneDoseDecision
+    private let remote: RemoteDoseDecision
+
+    init(iobAge: TimeInterval = 2, settingsAge: TimeInterval = 2, freshness: FreshnessThresholds = .standard) {
+        var pump = F.pump(glucose: nil)
+        pump.insulinOnBoard = F.observed(0.5, age: iobAge)
+        pump.bolusCalculator = F.observed(F.settings, age: settingsAge)
+        self.pump = pump
+        var context = F.context(pump: pump, freshness: freshness)
+        context.inputsRequestedAt = .distantPast
+        phone = DoseComposer.composePhone(
+            F.phone(.calculator(carbsGrams: 60, glucose: .none, recommendedUnits: 6, enteredUnits: 6)),
+            context: context)
+        remote = DoseComposer.composeRemote(
+            F.remote(F.carbs(60, estimate: 6), glucose: nil), ledger: .init(), context: context)
+    }
+
+    var phoneDelivers: Bool { phone.dose?.units == 6 }
+    var remoteDelivers: Bool { remote.dose?.units == 6 }
+    var remoteRefusesUnverified: Bool { remote.refusal == .pumpSettingsNotVerified }
+    /// The input the phone asks about before it uses a last-known value, if it asks.
+    var phonePrompt: CalcInputGate.Kind? { phone.prompt?.kind }
 }
 
 /// Decay for the two DOSE INPUTS — active insulin and the therapy parameters. By design, each is bound to its OWN pre-existing
@@ -176,19 +197,27 @@ struct DoseInputDecayTests {
             "0 U of active insulin is the common state between boluses — a real reading, not an absence")
     }
 
-    /// The guarantee itself: the display predicate and the dose-gate predicate are the SAME predicate.
-    /// Swept across the whole neighbourhood of the IOB window so an off-by-one in either direction fails.
+    /// Ages across a window's edge, a day, and a clock ahead of the phone's inside and past the skew tolerance.
+    private static func ages(around window: TimeInterval) -> [TimeInterval] {
+        let skew = CalcInputFreshness.futureSkewTolerance
+        return [0, 1, window - 1, window, window + 1, window * 2, 24 * 3600, 1 - skew, -skew - 1]
+    }
+
+    /// The guarantee itself: while the IOB row shows a value the composer uses it, and once the row shows unknown
+    /// the phone asks before using it and a remote's dose is refused. Swept across the IOB window's edge.
     @Test func iobDisplayDecayAndTheIobDoseGateFireTogetherAtEveryAge() {
-        let w = FreshnessThresholds.standard.insulinOnBoardStaleAfter
-        let ages: [TimeInterval] = [0, 1, w - 1, w, w + 1, w * 2, 24 * 3600]
+        let freshness = FreshnessThresholds.standard
+        var shownCount = 0
+        let ages = Self.ages(around: freshness.insulinOnBoardStaleAfter)
         for age in ages {
-            var s = PumpState()
-            s.insulinOnBoard = PumpValueDecayTests.read(1.4, at: Self.now.addingTimeInterval(-age))
-            #expect(
-                (s.insulinOnBoardIfFresh(thresholds: .standard, now: Self.now) == nil)
-                    == s.isInsulinOnBoardStale(thresholds: .standard, now: Self.now),
-                "at age \(age) s the row and the dose gate disagreed — the divergence this binding exists to prevent")
+            let gate = DoseInputGate(iobAge: age)
+            let shown = gate.pump.insulinOnBoardIfFresh(thresholds: freshness, now: gate.now) != nil
+            shownCount += shown ? 1 : 0
+            #expect(gate.phoneDelivers == shown && gate.remoteDelivers == shown, "IOB at age \(age) s")
+            #expect(gate.phonePrompt == (shown ? nil : .iob), "IOB at age \(age) s")
+            #expect(gate.remoteRefusesUnverified == !shown, "IOB at age \(age) s")
         }
+        #expect(shownCount == 5 && ages.count == 9, "both sides of the window were tried")
     }
 
     // MARK: - Therapy parameters
@@ -224,17 +253,20 @@ struct DoseInputDecayTests {
         }
     }
 
+    /// The same guarantee for the calculator settings, across the therapy window's edge.
     @Test func therapyDisplayDecayAndTheTherapyDoseGateFireTogetherAtEveryAge() {
-        let w = FreshnessThresholds.standard.therapyStaleAfter
-        let ages: [TimeInterval] = [0, 1, w - 1, w, w + 1, w * 2, 24 * 3600]
+        let freshness = FreshnessThresholds.standard
+        var shownCount = 0
+        let ages = Self.ages(around: freshness.therapyStaleAfter)
         for age in ages {
-            var s = PumpState()
-            s.bolusCalculator = PumpValueDecayTests.read(Self.calculator, at: Self.now.addingTimeInterval(-age))
-            #expect(
-                (s.bolusCalculatorIfFresh(thresholds: .standard, now: Self.now) == nil)
-                    == s.isBolusCalculatorStale(thresholds: .standard, now: Self.now),
-                "calculator settings at age \(age) s")
+            let gate = DoseInputGate(settingsAge: age)
+            let shown = gate.pump.bolusCalculatorIfFresh(thresholds: freshness, now: gate.now) != nil
+            shownCount += shown ? 1 : 0
+            #expect(gate.phoneDelivers == shown && gate.remoteDelivers == shown, "settings at age \(age) s")
+            #expect(gate.phonePrompt == (shown ? nil : .therapy), "settings at age \(age) s")
+            #expect(gate.remoteRefusesUnverified == !shown, "settings at age \(age) s")
         }
+        #expect(shownCount == 5 && ages.count == 9, "both sides of the window were tried")
     }
 
     // MARK: - The observations stay available to the calculator
