@@ -12,10 +12,13 @@ public struct PersonalProfile: Sendable, Hashable, Codable, Identifiable {
     public var carbEntryEnabled: Bool
     /// In the pump's order: a segment's place here is the index a segment write names.
     public var segments: [InsulinDeliveryProfile.Segment]
+    /// The highest basal, milliunits an hour, the pump sent for a segment it marks as having none; nil when it sent
+    /// none. Never shown: only the basal limit is checked against it (`DeliveryLimits.highestBasalMilliunits`).
+    public var unmarkedBasalMilliunits: Int?
 
     public init(
         profileID: Int, slot: Int, name: String, insulinDurationMinutes: Int, carbEntryEnabled: Bool,
-        segments: [InsulinDeliveryProfile.Segment]
+        segments: [InsulinDeliveryProfile.Segment], unmarkedBasalMilliunits: Int? = nil
     ) {
         self.profileID = profileID
         self.slot = slot
@@ -23,6 +26,7 @@ public struct PersonalProfile: Sendable, Hashable, Codable, Identifiable {
         self.insulinDurationMinutes = insulinDurationMinutes
         self.carbEntryEnabled = carbEntryEnabled
         self.segments = segments
+        self.unmarkedBasalMilliunits = unmarkedBasalMilliunits
     }
 
     public var id: Int { profileID }
@@ -156,9 +160,11 @@ public enum ProfileWrite: Sendable, Hashable {
     case delete(profileID: Int, slot: Int)
     case activate(profileID: Int, slot: Int)
     /// A segment added, changed or deleted. `index` is the pump's for a change or delete, and 0 for an add.
+    /// `original` is the segment a change was made from: its marked fields were worked out against it, so the change
+    /// goes only while the pump still has that segment at `index`.
     case segment(
         profileID: Int, slot: Int, index: Int, operation: ProfileSegmentOperation, values: ProfileSegmentValues,
-        fields: ProfileSegmentFields)
+        fields: ProfileSegmentFields, original: ProfileSegmentValues? = nil)
     case bolusSettings(
         profileID: Int, slot: Int, insulinDurationMinutes: Int, carbEntry: Bool, fields: ProfileBolusSettingsFields)
 
@@ -190,6 +196,10 @@ public enum ProfileWriteHold: Sendable, Hashable {
     case outOfRange
     /// The screens' own limits: six profiles at most, and never the active one deleted or made active again.
     case limit
+    /// Another profile has the name asked for.
+    case nameTaken
+    /// The profile has 16 segments, or one that starts then.
+    case tooManySegments, startTimeTaken
 }
 
 /// How a profile write went: the write's outcome, the pump's reason when it gave one, and for a new profile or a
@@ -465,7 +475,8 @@ public enum PersonalProfiles {
         let original = index.flatMap { profile.segments.indices.contains($0) ? profile.segments[$0] : nil }
         return .segment(
             profileID: profile.profileID, slot: profile.slot, index: original == nil ? 0 : index ?? 0,
-            operation: original == nil ? .add : .modify, values: values, fields: changedFields(values, from: original))
+            operation: original == nil ? .add : .modify, values: values, fields: changedFields(values, from: original),
+            original: original.map(ProfileSegmentValues.init))
     }
 
     /// The write that deletes the segment at `index`: its values as they are, nothing marked changed. Never the
@@ -647,6 +658,9 @@ public enum ProfilesCopy {
     }
 
     public static func activated(_ name: String) -> String { "\(name) is the active profile now." }
+    /// Made active, with no whole read since to say which one the pump reports.
+    public static let activatedNotRead =
+        "The pump took the change. faBolus couldn't read the profiles since, so check here which one is active."
     public static func created(_ name: String) -> String { "\(name) is on the pump." }
     public static func copied(_ name: String) -> String { "The copy, \(name), is on the pump." }
     public static func renamed(_ name: String) -> String { "The profile is called \(name) now." }
@@ -671,6 +685,9 @@ public enum ProfilesCopy {
                 + "again."
         case .outOfRange: return "Nothing was sent: a value is outside what the pump takes."
         case .limit: return "Nothing was sent: the pump keeps six profiles at most and always keeps the active one."
+        case .nameTaken: return "Nothing was sent: another profile on the pump already has that name."
+        case .tooManySegments: return "Nothing was sent: the profile already holds 16 segments, the most it can."
+        case .startTimeTaken: return "Nothing was sent: another segment of the profile already starts then."
         }
     }
     public static let createdNotSeen =

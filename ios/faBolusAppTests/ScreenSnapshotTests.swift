@@ -982,6 +982,13 @@ import faBolusCore
         check(
             "mobi-alarm-screen",
             AlarmScreen(alarm: FullScreenAlarm(identifier: AlertEngine.pumpAlertIdentifier(alarm), alert: alarm)) {})
+        // The same with the pump not read since faBolus was closed.
+        check(
+            "mobi-alarm-screen-old",
+            AlarmScreen(
+                alarm: FullScreenAlarm(identifier: AlertEngine.pumpAlertIdentifier(alarm), alert: alarm),
+                lastReport: .beforeLaunch
+            ) {})
     }
 
     /// A paired Mobi on the FDA's recall list: the warning, and the way on.

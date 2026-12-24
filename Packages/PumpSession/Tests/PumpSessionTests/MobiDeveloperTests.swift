@@ -79,6 +79,34 @@ private let mobiWithWrites: PumpSupport = {
         #expect(rig.pump.arrivals(of: FactoryResetBRequest.self).isEmpty)
     }
 
+    @Test func aDoseBegunDuringTheCheckRefusesIt() async {
+        let rig = await heldRig { $0.suspended = true }
+        let session = rig.session
+        let checks = rig.pump.arrivals(of: PumpStatusRequest.self).count
+        rig.pump.nextAnswers[MessageKey(PumpStatusRequest.self)] = [.late(seconds: 3)]
+        let reset = Task { await session.factoryReset(typedSerial: "1693") }
+        #expect(await rig.until { rig.pump.arrivals(of: PumpStatusRequest.self).count > checks })
+        await session.setPreparingDose(1)
+        let clocks = rig.pump.arrivals(of: TimeSinceResetRequest.self).count
+        await rig.run(for: 5)
+        #expect(await rig.value(of: reset) == .refused(.bolusUnderway))
+        #expect(rig.pump.arrivals(of: TimeSinceResetRequest.self).count == clocks)
+        #expect(rig.pump.factoryResets.isEmpty)
+    }
+
+    /// Insulin isn't resumed between the check that it is stopped and the reset.
+    @Test func noResumeGoesWhileAResetIsOut() async {
+        let rig = await heldRig { $0.suspended = true }
+        let session = rig.session
+        rig.pump.answers[MessageKey(FactoryResetBRequest.self)] = .late(seconds: 5)
+        let reset = Task { await session.factoryReset(typedSerial: "1693") }
+        #expect(await rig.until { !rig.pump.arrivals(of: FactoryResetBRequest.self).isEmpty })
+        #expect(await rig.run(upTo: 5) { await session.resumeInsulin() } == .sent(.notSent))
+        await rig.run(for: 10)
+        #expect(await rig.value(of: reset) == .sent(.accepted))
+        #expect(rig.pump.arrivals(of: ResumePumpingRequest.self).isEmpty)
+    }
+
     @Test func anotherSerialRefusesIt() async {
         let rig = await heldRig { $0.suspended = true }
         #expect(await reset(rig, serial: "1694") == .refused(.serialMismatch))
@@ -180,6 +208,8 @@ private let mobiWithWrites: PumpSupport = {
     @Test(arguments: [(TestPump.mobi, TestPump.mobi.support), (.tslim, mobiWithWrites)])
     func noneGoesUnlessOffered(_ model: TestPump, _ support: PumpSupport) async {
         let rig = await heldRig(model, support: support) { $0.suspended = true }
+        // Refused for what the pump is offered, not for a link that isn't up.
+        #expect(await rig.session.state.link == .connected)
         #expect(await reset(rig) == .refused(.notOffered))
         #expect(await shelf(rig) == .refused(.notOffered))
         #expect(rig.pump.arrivals(of: FactoryResetBRequest.self).isEmpty)

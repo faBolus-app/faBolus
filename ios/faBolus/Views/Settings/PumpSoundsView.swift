@@ -83,6 +83,9 @@ struct PumpSoundsView: View {
         .onChange(of: model.pumpCGMSound) { old, _ in
             if old != nil, !working { cgm = nil }
         }
+        .onChange(of: model.pumpSnooze) { old, _ in
+            if old != nil, !working { snoozeMinutes = nil }
+        }
         // A screen whose reads were lost to a drop fills in once the pump is back.
         .onChange(of: model.pump.link) { _, link in
             if link == .connected { Task { await model.refreshPumpSounds() } }
@@ -147,22 +150,24 @@ struct PumpSoundsView: View {
             let result = await model.savePumpSounds(
                 snoozeMinutes: shownSnooze, sounds: shownSounds, cgm: shownCGM, readSince: since)
             message = result.message
+            working = false
+            // Nothing was sent: the choices stay, to save once what held them back is over.
+            guard let after = result.after else { return }
             // Only reports from the save on count from here.
             readSince = sentAt
-            followPump(result.after)
-            working = false
+            followPump(after)
         }
     }
 
     /// The choices go back to the pump's own: those read after a save where it brought them, which the app's
     /// mirrored copy can lag, otherwise the last reported.
-    private func followPump(_ after: PumpSoundsReport?) {
+    private func followPump(_ after: PumpSoundsReport) {
         chosen = [:]
-        if let sounds = after?.sounds {
+        if let sounds = after.sounds {
             for category in PumpSoundCategory.allCases { chosen[category] = sounds[category] }
         }
-        cgm = after?.cgm
-        snoozeMinutes = after?.snooze?.shownMinutes
+        cgm = after.cgm
+        snoozeMinutes = after.snooze?.shownMinutes
     }
 }
 

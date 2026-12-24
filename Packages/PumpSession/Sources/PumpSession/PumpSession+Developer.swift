@@ -60,7 +60,7 @@ public struct DebugPumpInfo: Sendable, Hashable {
     public var software: [Software] = []
     /// The Bluetooth SoftDevice's version, major.minor.bugfix.
     public var softDevice: String?
-    /// The pump's clock as last read, seconds since 2008-01-01 by its own wall clock.
+    /// The pump's clock as this was read, seconds since 2008-01-01 by its own wall clock, carried on from its last read.
     public var pumpClock: UInt32?
 
     public struct Software: Sendable, Hashable {
@@ -117,8 +117,14 @@ extension PumpSession {
         else { return .refused(.serialMismatch) }
         guard let request = Self.developerRequest(FactoryResetBRequest(serialNumber: serial), "FactoryResetB")
         else { return .refused(.notBuilt) }
+        // Held as a resume and a cartridge step are, so none lands between the check that insulin is stopped and the
+        // reset.
+        guard writesUnderWay.insert(.therapy).inserted else { return .refused(.anotherWriteUnderway) }
         developerWriteUnderway = true
-        defer { developerWriteUnderway = false }
+        defer {
+            developerWriteUnderway = false
+            writesUnderWay.remove(.therapy)
+        }
         guard let status = await freshPumpStatus() else { return .refused(.checkNotRead) }
         if status.isDeliveringTherapy { return .refused(.insulinRunning) }
         // That read awaited the pump: a bolus started or a dose begun meanwhile holds the reset back too. So does
@@ -225,7 +231,7 @@ extension PumpSession {
     /// already: the others have no record on it (BleSoftwareInfo drew an op-77 from one).
     public func readPumpInfo() async -> DebugPumpInfo {
         var info = DebugPumpInfo()
-        info.pumpClock = pumpClock?.pumpTime
+        info.pumpClock = anchor?.pumpTime(at: clock())
         guard state.link.isConnected else { return info }
         if case .reply(let reply) = await exchange(PumpVersionRequest(), priority: .user),
             let version = reply.message as? PumpVersionResponse, version.cargo.count >= PumpVersionResponse.props.size

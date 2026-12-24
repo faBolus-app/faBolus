@@ -15,28 +15,33 @@ public enum CGMCalibration {
     /// - Parameters:
     ///   - sessionRunning: whether the pump reports a session running (`PumpState.cgmSessionRunning`); nil when
     ///     not known.
+    ///   - sessionActive: whether that session has started (`PumpState.cgmSessionActive`), rather than its start being
+    ///     pending; nil when not known.
     ///   - session: the CGM session as last read, and when it was read, for its warm-up.
     ///   - sensorStarted: when the pump says the sensor started, if it said.
     ///   - lastReading: when the pump's latest CGM reading was measured, if it has one.
     public static func isOffered(
-        connected: Bool, sessionRunning: Bool?, session: Observed<PumpCGMSession>?, sensorStarted: Date?,
-        lastReading: Date?, now: Date
+        connected: Bool, sessionRunning: Bool?, sessionActive: Bool?, session: Observed<PumpCGMSession>?,
+        sensorStarted: Date?, lastReading: Date?, now: Date
     ) -> Bool {
         guard connected, sessionRunning == true else { return false }
-        return outOfWarmUp(session: session, sensorStarted: sensorStarted, lastReading: lastReading, now: now)
+        return outOfWarmUp(
+            sessionActive: sessionActive, session: session, sensorStarted: sensorStarted, lastReading: lastReading,
+            now: now)
     }
 
     /// The sensor is out of warm-up. CGM status C says how long its warm-up has left, counted from when it was
     /// read. Status B doesn't say, so there the sensor counts as warmed up once the pump has a CGM reading measured
-    /// since it started: a Dexcom gives none while it warms up. Anything else counts as still warming up, which
-    /// offers no calibration.
+    /// since it started: a Dexcom gives none while it warms up. Not with a start pending: whether the pump moves the
+    /// start time then isn't known, and the last reading may be the old sensor's. Anything else counts as still warming
+    /// up, which offers no calibration.
     public static func outOfWarmUp(
-        session: Observed<PumpCGMSession>?, sensorStarted: Date?, lastReading: Date?, now: Date
+        sessionActive: Bool?, session: Observed<PumpCGMSession>?, sensorStarted: Date?, lastReading: Date?, now: Date
     ) -> Bool {
         if let session, let left = session.value.warmUpSecondsRemaining {
             return left <= 0 || now >= session.agedFrom.addingTimeInterval(TimeInterval(left))
         }
-        guard let sensorStarted, let lastReading else { return false }
+        guard sessionActive == true, let sensorStarted, let lastReading else { return false }
         return lastReading > sensorStarted
     }
 

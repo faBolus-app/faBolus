@@ -383,7 +383,8 @@ extension AppModel {
         }
         defer { if replacing { lettingGoOfPump = false } }
         linkFailure = nil
-        // Pairing the same pump again changes nothing on it: what a Focus set there is still to be put back.
+        // Pairing the same pump again changes nothing on it: what a Focus or a Shortcut started there still runs, to be
+        // stopped as it ends, and the sounds a Focus set are still to be put back.
         let samePump = pairing?.peripheralID == pump.peripheralID
         if replacing {
             if let refusal = await session.pairingRefusal(advertisedName: pump.name, code: code) { throw refusal }
@@ -399,8 +400,10 @@ extension AppModel {
             peripheralID: pump.peripheralID, advertisedName: pump.name, code: code,
             leavingUnsettledBolus: leavingUnsettledBolus)
         pairing = await session.pairing
-        forgetControlIQFocusPump()
-        if !samePump { forgetPumpSoundsFocusPump() }
+        if !samePump {
+            forgetControlIQFocusPump()
+            forgetPumpSoundsFocusPump()
+        }
         return nil
     }
 
@@ -573,10 +576,16 @@ extension AppModel {
         malfunctionAcknowledgements = [:]
         alertClearOutcomes = [:]
         dexcomUnconfirmedAt = nil
+        // Read from that pump: never offered or shown as the next one's.
+        pumpDexcomSensorChoices = nil
+        pumpStoredG7PairingCode = nil
+        maxBolusUnreadSince = nil
+        basalLimitUnreadSince = nil
         closedMalfunctionScreens = []
         findMyPumpResult = nil
         findMyPumpLocked = false
         pumpVersionInfo = nil
+        pumpVersionReadFailed = false
         logbook = []
         pumpsFound = []
         pumpSignal = [:]

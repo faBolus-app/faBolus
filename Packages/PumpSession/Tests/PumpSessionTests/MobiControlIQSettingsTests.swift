@@ -198,8 +198,9 @@ import Testing
         let rename = Task { await session.writeProfile(.rename(profileID: 2, slot: 1, name: "Away")) }
         await rig.run(for: 3)
         #expect(rig.pump.arrivals(of: RenameIDPRequest.self).count == 1)
-        #expect(await session.setControlIQSettings(change(true, .all)) == .notSent(.busy))
-        #expect(await session.setControlIQSettings(change(false, .enabled)) == .notSent(.busy))
+        #expect(await rig.run(upTo: 5) { await session.setControlIQSettings(change(true, .all)) } == .notSent(.busy))
+        #expect(
+            await rig.run(upTo: 5) { await session.setControlIQSettings(change(false, .enabled)) } == .notSent(.busy))
         await rig.run(for: 90, step: 1)
         _ = await rig.value(of: rename)
         #expect(rig.pump.arrivals(of: ChangeControlIQSettingsRequest.self).isEmpty)
@@ -217,8 +218,10 @@ import Testing
         let save = Task { await session.setControlIQSettings(change(true, .weight, weight: 160)) }
         await rig.run(for: 3)
         #expect(rig.pump.arrivals(of: ChangeControlIQSettingsRequest.self).count == 1)
-        let rename = await session.writeProfile(.rename(profileID: 2, slot: 1, name: "Away"))
-        #expect(rename.outcome == .notSent && rename.held == .busy)
+        let rename = await rig.run(upTo: 5) {
+            await session.writeProfile(.rename(profileID: 2, slot: 1, name: "Away"))
+        }
+        #expect(rename?.outcome == .notSent && rename?.held == .busy)
         await rig.run(for: 90, step: 1)
         #expect(await rig.value(of: save)?.outcome == .unconfirmed)
         #expect(rig.pump.arrivals(of: RenameIDPRequest.self).isEmpty)

@@ -55,14 +55,31 @@ struct PumpAlertsView: View {
     }
     private var shownOn: Bool { autoOffOn ?? settings?.autoOffEnabled ?? false }
     private var shownHours: Int {
-        clamp(autoOffHours ?? settings?.autoOffHours ?? 12, PumpAlertRules.autoOffHoursRange)
+        clamp(autoOffHours ?? heldHours ?? 12, PumpAlertRules.autoOffHoursRange)
+    }
+    /// The pump's hours. Off, a time outside the range is one never set, and the default stands in for it.
+    private var heldHours: Int? {
+        guard let settings else { return nil }
+        let set = settings.autoOffEnabled || PumpAlertRules.autoOffHoursRange.contains(settings.autoOffHours)
+        return set ? settings.autoOffHours : nil
     }
 
-    /// Save is offered once the pump's settings are read and something differs from them.
+    /// A value the pump holds that faBolus doesn't offer, untouched: shown as it is, and nothing is saved until one is
+    /// picked, as both go with every save.
+    private var heldLow: Int? {
+        guard lowInsulin == nil, let held = settings?.lowInsulinThresholdUnits else { return nil }
+        return PumpAlertRules.lowInsulinRange.contains(held) ? nil : held
+    }
+    private var heldOddHours: Int? {
+        guard shownOn, autoOffHours == nil, let heldHours else { return nil }
+        return PumpAlertRules.autoOffHoursRange.contains(heldHours) ? nil : heldHours
+    }
+
+    /// Save is offered once the pump's settings are read and the user has changed something from them.
     private var changed: Bool {
-        guard let settings else { return false }
-        return shownLow != settings.lowInsulinThresholdUnits || shownOn != settings.autoOffEnabled
-            || shownHours != settings.autoOffHours
+        guard let settings, heldLow == nil, heldOddHours == nil else { return false }
+        return lowInsulin.map { $0 != settings.lowInsulinThresholdUnits } == true || shownOn != settings.autoOffEnabled
+            || autoOffHours.map { $0 != settings.autoOffHours } == true
     }
 
     private var alarmsSection: some View {
@@ -71,16 +88,17 @@ struct PumpAlertsView: View {
                 Stepper(
                     value: Binding(get: { shownLow }, set: { lowInsulin = $0 }), in: PumpAlertRules.lowInsulinRange
                 ) {
-                    LabeledContent("Low insulin alert", value: "\(shownLow) U")
+                    LabeledContent("Low insulin alert", value: "\(heldLow ?? shownLow) U")
                 }
                 // Either way, the user is asked first.
                 Toggle(PumpAlertsCopy.autoOff, isOn: Binding(get: { shownOn }, set: { askingAutoOff = $0 }))
                 if shownOn {
                     Picker(
                         PumpAlertsCopy.autoOffAfter,
-                        selection: Binding(get: { shownHours }, set: { autoOffHours = $0 })
+                        selection: Binding(get: { heldOddHours ?? shownHours }, set: { autoOffHours = $0 })
                     ) {
                         ForEach(Array(PumpAlertRules.autoOffHoursRange), id: \.self) { Text("\($0) h").tag($0) }
+                        if let heldOddHours { Text("\(heldOddHours) h").tag(heldOddHours) }
                     }
                 }
             }
@@ -91,7 +109,10 @@ struct PumpAlertsView: View {
         } header: {
             Text(PumpAlertsCopy.alertsHeader)
         } footer: {
-            Text(settings == nil ? PumpAlertsCopy.notRead : PumpAlertsCopy.alertsFooter)
+            VStack(alignment: .leading, spacing: 4) {
+                if heldLow != nil || heldOddHours != nil { Text(PumpAlertsCopy.heldValue) }
+                Text(settings == nil ? PumpAlertsCopy.notRead : PumpAlertsCopy.alertsFooter)
+            }
         }
     }
 
@@ -145,13 +166,15 @@ struct PumpAlertsView: View {
         Task {
             let result = await model.savePumpAlarms(
                 lowInsulinUnits: shownLow, autoOffEnabled: shownOn, autoOffHours: shownHours, readSince: since)
+            defer { working = false }
             message = result.message
+            // Nothing was sent: the choices stay, to save once what held them back is over.
+            guard result.sent else { return }
             // What shows next is the pump's own read after the save, whatever it answered.
             lowInsulin = nil
             autoOffOn = nil
             autoOffHours = nil
             await readAfterSave($readSince, model)
-            working = false
         }
     }
 }
@@ -204,7 +227,10 @@ struct GlucoseReminderView: View {
                 Button(PumpAlertsCopy.save) { save() }
                     .disabled(working || !changed || !model.canEditPumpAlerts)
             } footer: {
-                Text(reminders == nil ? PumpAlertsCopy.notRead : PumpAlertsCopy.glucoseFooter(kind))
+                VStack(alignment: .leading, spacing: 4) {
+                    if let heldText { Text(heldText) }
+                    Text(reminders == nil ? PumpAlertsCopy.notRead : PumpAlertsCopy.glucoseFooter(kind))
+                }
             }
             .disabled(reminders == nil)
             if let message {
@@ -228,8 +254,29 @@ struct GlucoseReminderView: View {
         return clamp(minutes ?? read?.frequency ?? range.lowerBound, range)
     }
 
+    /// What the pump holds for a reminder that is on, when faBolus doesn't offer it and the user hasn't picked another:
+    /// said, and nothing is saved until one is picked. One that is off with such a value was never set.
+    private var heldText: String? {
+        guard shownEnabled, let reminders, let read, read.enabled else { return nil }
+        var held: [String] = []
+        if threshold == nil, let range = kind.thresholdRange, let level = reminders.thresholdMgdl(kind),
+            !range.contains(level)
+        {
+            held.append(glucoseText(level, model.settings.glucoseUnit))
+        }
+        if minutes == nil, !kind.minutesRange.contains(read.frequency) {
+            held.append(formatDuration(TimeInterval(read.frequency * 60)))
+        }
+        return held.isEmpty ? nil : "\(PumpAlertsCopy.heldValue) It holds \(held.joined(separator: ", "))."
+    }
+
     private var changed: Bool {
-        guard let reminders else { return false }
+        guard let reminders, let read, heldText == nil else { return false }
+        // Only what the user changed: a reminder never set reads as values outside those offered.
+        let picked =
+            shownEnabled != read.enabled || minutes.map { $0 != read.frequency } == true
+            || threshold.map { $0 != reminders.thresholdMgdl(kind) } == true
+        guard picked else { return false }
         return PumpGlucoseReminderChange(
             kind: kind, enabled: shownEnabled, thresholdMgdl: shownThreshold, minutes: shownMinutes,
             current: reminders) != nil
@@ -242,12 +289,14 @@ struct GlucoseReminderView: View {
         Task {
             let result = await model.saveGlucoseReminder(
                 kind, enabled: shownEnabled, thresholdMgdl: shownThreshold, minutes: shownMinutes, readSince: since)
+            defer { working = false }
             message = result.message
+            // Nothing was sent: the choices stay, to save once what held them back is over.
+            guard result.sent else { return }
             enabled = nil
             threshold = nil
             minutes = nil
             await readAfterSave($readSince, model)
-            working = false
         }
     }
 }
@@ -365,13 +414,15 @@ struct MealReminderView: View {
             let result = await model.saveMealReminder(
                 index: index, enabled: shownEnabled, startMinute: shownStart, minutes: shownMinutes, days: shownDays,
                 readSince: since)
+            defer { working = false }
             message = result.message
+            // Nothing was sent: the choices stay, to save once what held them back is over.
+            guard result.sent else { return }
             enabled = nil
             start = nil
             minutes = nil
             days = nil
             await readAfterSave($readSince, model)
-            working = false
         }
     }
 }
@@ -435,12 +486,14 @@ struct SiteReminderView: View {
         Task {
             let result = await model.saveSiteReminder(
                 enabled: shownEnabled, days: shownDays, minuteOfDay: shownMinute, readSince: since)
+            defer { working = false }
             message = result.message
+            // Nothing was sent: the choices stay, to save once what held them back is over.
+            guard result.sent else { return }
             enabled = nil
             days = nil
             minute = nil
             await readAfterSave($readSince, model)
-            working = false
         }
     }
 }

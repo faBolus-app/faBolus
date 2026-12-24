@@ -62,7 +62,7 @@ extension PumpSession {
     /// Control-IQ's settings from a read now; nil when it doesn't come back whole. The reply is published as any
     /// other read's is, the switch and the activity with it.
     private func readControlIQSettings() async -> ControlIQSettings? {
-        guard case .reply(let reply) = await exchange(ControlIQInfoV2Request(), priority: .user),
+        guard case .reply(let reply) = await readBack(ControlIQInfoV2Request()),
             let m = reply.message as? ControlIQInfoV2Response, m.cargo.count >= ControlIQInfoV2Response.props.size
         else { return nil }
         return PumpReadings.controlIQSettings(m)

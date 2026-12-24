@@ -305,8 +305,8 @@ public struct AlertEngine: Sendable {
         case .missedMeal(let notice):
             state.missedMeal = notice.flatMap { $0.expiresAt > now ? $0 : nil }
         case .acknowledged(let identifier):
-            // Only an alert that is showing, or a pump alarm held for the full-screen alarm whose notification is
-            // turned off; acknowledging its repeat is acknowledging it.
+            // Only an alert that is showing, or one the pump reports whose notification is turned off (the full-screen
+            // alarm shows those too); acknowledging its repeat is acknowledging it.
             let base = Self.repeatedIdentifier(identifier)
             if state.posted[base] != nil || heldPumpAlertIdentifiers.contains(base) { state.acknowledged.insert(base) }
         case .escalationCeiling(let ceiling):

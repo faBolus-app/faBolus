@@ -177,7 +177,7 @@ extension AppModel {
         let start = pumpDisplay(now: now).pumpMinuteOfDay ?? phoneMinuteOfDay
         // A limit read too long ago isn't trusted: Start waits for a fresh one rather than send a percent nothing
         // checked against it.
-        let limit = pump.maxBasalUnitsPerHour?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
+        let limit = currentBasalLimitUnitsPerHour
         let asked = TempBasal.affectedSegments(
             profile.segments, startMinute: start, minutes: minutes, percent: percent)
         let adjusted = TempBasal.adjust(percent: percent, over: asked, basalLimitUnitsPerHour: limit)

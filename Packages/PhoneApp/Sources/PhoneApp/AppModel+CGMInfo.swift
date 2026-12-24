@@ -17,9 +17,14 @@ extension AppModel {
         }
         add(CGMInfoCopy.sensor, session.map { CGMInfoCopy.sensorName($0.value.sensor) })
         let running = pump.cgmSessionRunning?.value
+        // Too old to count as current, it is shown with its age: the session may have ended since.
+        let old = pumpCGMSession == nil ? pump.cgmSessionRunning.map { shown.age($0.receivedAt) } : nil
         add(
             CGMInfoCopy.session,
-            running.map { CGMInfoCopy.sessionState(running: $0, active: pump.cgmSessionActive?.value) })
+            running.map {
+                let state = CGMInfoCopy.sessionState(running: $0, active: pump.cgmSessionActive?.value)
+                return old.map { "\(state), \($0)" } ?? state
+            })
         // Status C's warm-up, counted down from when it was read, while the session runs.
         if let session, running == true, let left = session.value.warmUpSecondsRemaining {
             let remaining = session.agedFrom.addingTimeInterval(TimeInterval(left)).timeIntervalSince(now)

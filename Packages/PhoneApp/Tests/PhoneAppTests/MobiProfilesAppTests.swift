@@ -123,4 +123,15 @@ import faBolusCore
         await phone.driving(model) { _ = await model.saveProfile(.delete(profileID: 2, slot: 1)) }
         #expect(phone.mock.pump.arrivals(of: DeleteIDPRequest.self).isEmpty)
     }
+
+    /// Made active, with the read after it lost: the profile active before isn't named as the active one.
+    @Test func anActivationNotReadSinceNamesNoProfile() async {
+        let (phone, model) = await connected(.mobi()) { $0.controlIQEnabled = false }
+        phone.mock.pump.answers[MessageKey(ProfileStatusRequest.self)] = .silent
+        var result: ProfileResult?
+        Task { @MainActor in result = await model.saveProfile(.activate(profileID: 2, slot: 1)) }
+        #expect(await phone.until(model) { result != nil })
+        #expect(result?.succeeded == true && result?.message == ProfilesCopy.activatedNotRead)
+        await model.shutdown()
+    }
 }

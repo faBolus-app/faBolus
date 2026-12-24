@@ -111,6 +111,9 @@ struct BolusEntryView: View {
                             Text("mg/dL").foregroundStyle(.secondary)
                         }
                         cgmLine(flow).font(.subheadline)
+                        if let note = flow.oldFingerstickNote {
+                            Text(note).font(.subheadline).foregroundStyle(.orange)
+                        }
                     }
                 }
                 // The user's own edits: the choice clears without an alert.
@@ -220,6 +223,13 @@ struct BolusEntryView: View {
         // The units follow a new reading or IOB as they follow typing, so the dose field never shows an
         // older number than the suggestion above it.
         .onChange(of: flow.basis) { _, _ in flow.entryChanged() }
+        // A calibration's fingerstick stops counting by itself, with the screen open or come back to.
+        .task(id: flow.fingerstickCountsUntil) {
+            guard let until = flow.fingerstickCountsUntil else { return }
+            while !flow.clearOldFingerstick(), flow.fingerstickCountsUntil == until {
+                do { try await Task.sleep(for: .seconds(max(1, until.timeIntervalSince(model.now)))) } catch { return }
+            }
+        }
         // The composer's questions, and a dose that changed under the user (said prominently, with a tap of
         // the phone, so it never looks like the screen glitched or the dose went), in a card of our own: a
         // system alert's glass is too see-through to read over the screen.

@@ -150,7 +150,8 @@ import Testing
     /// An empty reply to any of the five writes is never a save: TandemKit fails it closed, so it ends refused or
     /// unconfirmed, and nothing after it is sent as if it had been taken.
     @Test func anEmptyReplyIsRefused() async {
-        let notTaken: Set<PumpWriteOutcome> = [.refused, .unconfirmed]
+        // The link takes an empty reply for no answer, so nothing says the pump refused it either.
+        let notTaken: Set<PumpWriteOutcome> = [.unconfirmed]
         let low = await heldRig { $0.answers[MessageKey(SetLowInsulinAlertRequest.self)] = .cargo([]) }
         let lowSave = await alarms(low, low: 30, autoOff: true, hours: 8)
         #expect(lowSave.map { notTaken.contains($0.lowInsulin) && $0.autoOff == .notSent } == true)
@@ -287,5 +288,32 @@ import Testing
         #expect(rig.pump.arrivals(of: SetLowInsulinAlertRequest.self).isEmpty)
         #expect(rig.pump.arrivals(of: SetSiteChangeReminderRequest.self).isEmpty)
         #expect(rig.pump.arrivals(of: RemindersRequest.self).isEmpty)
+    }
+
+    /// Were an empty reply to reach the session, or one TandemKit doesn't call accepted, it wouldn't count as taken.
+    @Test func aReplyWithNoStatusIsntTaken() {
+        #expect(PumpSession.status(0, cargo: []) == nil)
+        #expect(PumpSession.status(0, accepted: false, cargo: [0]) == nil)
+        #expect(PumpSession.status(0, cargo: [0]) == 0)
+    }
+
+    /// A dose being prepared holds Auto-Off back as a bolus does, before the clock read a write starts with: it isn't
+    /// only withdrawn at its turn.
+    @Test func aDosePreparedAfterTheLevelKeepsAutoOffBack() async {
+        let rig = await heldRig()
+        await rig.settle()
+        let session = rig.session
+        rig.pump.nextAnswers[MessageKey(SetLowInsulinAlertRequest.self)] = [.late(seconds: 3)]
+        guard let change = PumpAlarmsChange(lowInsulinUnits: 30, autoOffEnabled: true, autoOffHours: 8) else { return }
+        let save = Task { await session.savePumpAlarms(change) }
+        #expect(await rig.until { !rig.pump.arrivals(of: SetLowInsulinAlertRequest.self).isEmpty })
+        await session.setPreparingDose(1)
+        let clocks = rig.pump.arrivals(of: TimeSinceResetRequest.self).count
+        await rig.run(for: 5)
+        #expect(await rig.value(of: save) == PumpAlarmsSave(lowInsulin: .accepted, autoOff: .notSent))
+        #expect(rig.pump.arrivals(of: TimeSinceResetRequest.self).count == clocks)
+        await session.setPreparingDose(0)
+        await rig.run(for: 10)
+        #expect(rig.pump.arrivals(of: SetAutoOffAlertRequest.self).isEmpty)
     }
 }

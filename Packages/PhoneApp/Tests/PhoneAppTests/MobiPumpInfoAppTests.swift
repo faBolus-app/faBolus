@@ -38,6 +38,20 @@ import faBolusCore
         #expect(!model.pumpVersionReading)
     }
 
+    /// A read that doesn't come back keeps the last numbers and says they are from an earlier one; the next good read
+    /// clears that.
+    @Test func aFailedReadKeepsTheLastNumbersAndSaysSo() async {
+        let (phone, model) = await connected(.mobi())
+        await phone.driving(model) { await model.refreshPumpInfo() }
+        let read = model.pumpVersionInfo
+        #expect(read != nil && !model.pumpVersionReadFailed)
+        phone.mock.pump.nextAnswers[MessageKey(PumpVersionRequest.self)] = [.silent]
+        await phone.driving(model) { await model.refreshPumpInfo() }
+        #expect(model.pumpVersionInfo == read && model.pumpVersionReadFailed)
+        await phone.driving(model) { await model.refreshPumpInfo() }
+        #expect(!model.pumpVersionReadFailed)
+    }
+
     /// Forgetting the pump forgets its numbers, so another pump's screen never shows them.
     @Test func forgettingThePumpForgetsItsVersion() async {
         let (phone, model) = await connected(.mobi())
@@ -120,6 +134,27 @@ import faBolusCore
         let sent = phone.mock.pump.arrivals(of: DismissNotificationRequest.self).map { Array($0.cargo.prefix(5)) }
         #expect(sent == [[3, 0, 0, 0, 2]])
         #expect(await phone.until(model) { model.pump.alerts?.value.contains { $0.kind == .alarm } == false })
+    }
+
+    /// An alarm still up with the pump out of reach, or from before faBolus was closed, says when the pump last reported
+    /// it; one the pump is reporting says nothing of its age.
+    @Test func anAlarmNotReadNowSaysWhenItWas() async {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.pump.alarmBitmap = 1 << 3
+        #expect(await phone.until(model) { model.alarmScreen != nil })
+        #expect(model.alarmLastReport == nil)
+        phone.mock.transport.pumpWalksAway()
+        #expect(await phone.until(model) { model.pump.link != .connected })
+        let read = model.pump.alerts?.receivedAt
+        #expect(read != nil && model.alarmLastReport == read.map(AlarmLastReport.at))
+        await model.shutdown()
+        let again = await phone.launch()
+        #expect(await phone.until(again) { again.alarmScreen != nil })
+        #expect(again.alarmLastReport == .beforeLaunch)
+        phone.mock.transport.pumpComesBack()
+        #expect(await phone.until(again) { again.alarmLastReport == nil })
+        #expect(again.alarmScreen != nil)
+        await again.shutdown()
     }
 
     /// The pump refuses the dismissal, or never answers it: the alarm stays acknowledged in the app (closed, not

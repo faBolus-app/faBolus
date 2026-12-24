@@ -78,7 +78,7 @@ import faBolusCore
         guard let sounds = model.pumpSounds, let cgm = model.pumpCGMSound else { return }
         var result = PumpSoundsResult(succeeded: true, message: "")
         await phone.driving(model) { result = await model.savePumpSounds(snoozeMinutes: 0, sounds: sounds, cgm: cgm) }
-        #expect(!result.succeeded && result.after == nil)
+        #expect(result == PumpSoundsResult(succeeded: false, message: PumpSoundsCopy.noChange))
         #expect(phone.mock.pump.arrivals(of: SetPumpAlertSnoozeRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: SetPumpSoundsRequest.self).isEmpty)
     }
