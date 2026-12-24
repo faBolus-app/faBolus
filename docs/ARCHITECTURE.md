@@ -73,6 +73,25 @@ Cancel is never gated. One pause applies to everything, a cancel included: when 
 are suspended (qualifying-event bit 19), TandemKit holds what isn't sent yet until the next notice without that bit. On a
 t:slim the bit pauses nothing (`docs/ASSUMPTIONS.md` #22).
 
+### While a watch holds the pump
+
+A Pebble that runs faBolus's firmware can hold the pump's pairing in this phone's place. It then gives every bolus, its own
+and this phone's, with its own checks, its own signing and its own durable record. Steps 1 and 2 above stay as they are for
+a bolus from this phone. In place of steps 3 and 4, `PumpSession` hands the composed dose to the watch
+(`runDeliveryThroughWatch`), under a name that the watch gives only once however often it's asked, and hears from it how it
+went.
+
+- What this phone doesn't hear is unknown and blocks here, until the watch says or, once the pump is back, its records do.
+- The watch's "I never had it" counts only from the record of boluses that was asked, for the newest bolus, with nothing
+  heard of it before (`RemoteBolusLedger.markNotInWatch`).
+- A cancel goes to the watch, which keeps it when the pump is out of reach.
+- When the pump moves, each side says which bolus it gave last, and whoever gets the pump gives none before the pump's own
+  records reach that one.
+
+The watch's code is C, in a repository of its own. It's held to this one by tests: the same checks give the same answers,
+its record follows `DurableBolusLedger`, and this repository's own suites run with it between the session and a scripted
+pump.
+
 ## The pump session
 
 `PumpSession` is an actor and the only code that talks to TandemKit. TandemKit's link is a reducer
