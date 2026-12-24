@@ -569,12 +569,12 @@ extension PumpSession {
         // A clear still being judged is decided by a read of its kind after the settle (`trialCheck`).
         if group == .alerts, let trial = pendingTrial, trial.decideAfter > now { due[group] = trial.decideAfter }
         // A read already waiting isn't queued twice, nor one resting after the pump left it unanswered. While a
-        // bolus is followed its own polls read its status every second, so the routine copy would only take a
-        // poll's turn on the wire. Reads of one opcode that ask for different things (their cargo differs) are
-        // different reads.
+        // followed bolus's own polls read its status every second, the routine copy would only take a poll's turn
+        // on the wire (`pollingBolusStatus`). Reads of one opcode that ask for different things (their cargo
+        // differs) are different reads.
         for read in group.reads(readPlan).map({ onThisPump($0, now: now) })
         where !queue.contains(where: { MessageKey($0.message) == MessageKey(read) && $0.message.cargo == read.cargo })
-            && !restingAfterNoAnswer(read, now: now) && !(followingBolus && read is CurrentBolusStatusRequest)
+            && !restingAfterNoAnswer(read, now: now) && !(pollingBolusStatus && read is CurrentBolusStatusRequest)
         {
             // A read this pump's class is suspected of rejecting goes last, after everything else.
             enqueue([read], priority: isSuspected(read) ? .probe : group.priority)

@@ -133,6 +133,86 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         #expect(rig.pump.activeExtended == nil)
     }
 
+    /// A bolus started on the pump itself during the later part, once a status read has reported it: the one shown
+    /// as running.
+    private func startThePumpsOwnBolus(_ rig: Rig, id: Int = 4300) async {
+        rig.pump.startBolus(id: id, milliunits: 10_000)
+        for _ in 0..<90 where await rig.session.activeBolusThisConnection != id { await rig.run(for: 1, step: 1) }
+        #expect(await rig.session.activeBolusThisConnection == id)
+        #expect(rig.pump.activeBolus?.id == id && rig.pump.activeExtended != nil)
+    }
+
+    /// A bolus started on the pump itself during the later part is shown as running, and then as ended, though the
+    /// phone's own follow of the later part never reads its status.
+    @Test func thePumpsOwnBolusDuringTheLaterPartIsShown() async throws {
+        let rig = await rigInTheLaterPart()
+        await startThePumpsOwnBolus(rig)
+        guard case .inProgress(let shown)? = await rig.session.state.bolusState?.value else {
+            Issue.record("expected the pump's own bolus shown")
+            return
+        }
+        #expect(shown.syncIdentifier == "4300")
+        rig.pump.stopBolus(completionStatus: ScriptedPump.CompletionStatus.cancelled)
+        await rig.run(for: 90, step: 1)
+        #expect(await rig.session.state.bolusState?.value == .noBolus)
+        #expect(await outcome(rig, ext) == .delivering)
+    }
+
+    /// A cancel naming no bolus (a remote's, say) goes to the bolus started on the pump itself, the one shown as
+    /// running, before the later part followed beside it; the next one goes to the later part.
+    @Test func aCancelNamingNoBolusStopsThePumpsOwnBolusBeforeTheLaterPart() async throws {
+        let rig = await rigInTheLaterPart()
+        let extendedId = try #require(await rig.session.ledger.ledger.entry(ext)?.bolusId)
+        await startThePumpsOwnBolus(rig)
+
+        let first = await rig.session.cancelBolus(onlyIf: nil)
+        #expect(first.result == .cancelled && first.bolusId == 4300)
+        #expect(rig.pump.activeBolus == nil)
+        #expect(rig.pump.activeExtended?.id == extendedId)
+        await rig.run(for: 30, step: 1)
+        #expect(await outcome(rig, ext) == .delivering)
+
+        let second = await rig.session.cancelBolus(onlyIf: nil)
+        #expect(second.result == .cancelled && second.bolusId == extendedId)
+        #expect(rig.pump.activeExtended == nil)
+    }
+
+    /// A cancel that names one of the two stops that one, whichever it is.
+    @Test(arguments: [true, false])
+    func aNamedCancelBesideThePumpsOwnBolusStopsTheOneItNames(namesTheLaterPart: Bool) async throws {
+        let rig = await rigInTheLaterPart()
+        let extendedId = try #require(await rig.session.ledger.ledger.entry(ext)?.bolusId)
+        await startThePumpsOwnBolus(rig)
+
+        let named = namesTheLaterPart ? extendedId : 4300
+        let cancel = await rig.session.cancelBolus(onlyIf: named)
+        #expect(cancel.result == .cancelled && cancel.bolusId == named)
+        #expect((rig.pump.activeExtended == nil) == namesTheLaterPart)
+        #expect((rig.pump.activeBolus == nil) == !namesTheLaterPart)
+    }
+
+    /// The last bolus status may still name the extended bolus itself, from its now part: that is the later part's
+    /// own bolus, so one cancel stops it, and a refusal is the pump's word on a bolus known to be running.
+    @Test func aStatusStillNamingTheExtendedBolusLeavesItsLaterPartTheOneCancelled() async throws {
+        let rig = await rigInTheLaterPart()
+        let extendedId = try #require(await rig.session.ledger.ledger.entry(ext)?.bolusId)
+        await rig.session.reportActiveBolus(extendedId)
+        let cancel = await rig.session.cancelBolus(onlyIf: nil)
+        #expect(cancel.result == .cancelled && cancel.bolusId == extendedId)
+        #expect(rig.pump.activeExtended == nil)
+    }
+
+    /// The pump's own bolus has ended since the last status read, so only the later part runs: the pump answers that
+    /// the bolus is over, and the same cancel goes on to the later part.
+    @Test func aCancelForAPumpsOwnBolusThatJustEndedGoesOnToTheLaterPart() async throws {
+        let rig = await rigInTheLaterPart()
+        let extendedId = try #require(await rig.session.ledger.ledger.entry(ext)?.bolusId)
+        await rig.session.reportActiveBolus(4300)
+        let cancel = await rig.session.cancelBolus(onlyIf: nil)
+        #expect(cancel.result == .cancelled && cancel.bolusId == extendedId)
+        #expect(rig.pump.activeExtended == nil)
+    }
+
     /// A cancel naming the extended bolus reaches it while a bolus all now is still starting, even once the later
     /// part has left the session's following (given up as unknown while it may still run): it asks the pump, which
     /// names the later part, and stops it, rather than answering "no bolus" for the bolus that is starting.
@@ -490,4 +570,9 @@ extension PumpSession {
         guard let unit = identity?.unit else { return }
         record.support.record(.droppedAfterError, for: key, on: unit, note: "test strike")
     }
+}
+
+extension PumpSession {
+    /// Stands in for a bolus status read just now that names `bolusId`.
+    fileprivate func reportActiveBolus(_ bolusId: Int) { activeBolusSeen = (bolusId, uptime()) }
 }
