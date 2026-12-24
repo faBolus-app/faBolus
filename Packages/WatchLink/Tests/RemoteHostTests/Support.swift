@@ -22,13 +22,14 @@ actor FakeServices: RemoteHostServices {
     var decision: RemoteDoseDecision = .refused(.noDoseSpecified)
     var delivery: DeliveryResult?
     var dismissOutcome: DismissOutcome = .cleared
-    var composeDelay: Duration = .zero
     var history: [faBolusCore.GlucoseReading] = []
     var autoCorrection: Date?
     var historyBolus: RecordedBolus?
-    /// Delays for successive `pump()` calls, then the states they return, so overlapping refreshes can be
-    /// made to finish out of order.
-    var pumpScript: [(delay: Duration, state: PumpState)] = []
+    /// The states successive `pump()` calls return, each held until its gate opens, so overlapping refreshes
+    /// can be made to finish out of order.
+    var pumpScript: [(gate: Gate?, state: PumpState)] = []
+    /// Calls made so far, of any kind: `HostRig.settle` watches it to see whether the host is still working.
+    var calls = 0
 
     var composed: [RemoteDoseRequest] = []
     /// The Tia mode rule each compose was asked to apply.
@@ -43,28 +44,32 @@ actor FakeServices: RemoteHostServices {
     /// Holds the next compose until the test opens it.
     var composeGate: Gate?
     func set(composeGate: Gate?) { self.composeGate = composeGate }
-    func set(decision: RemoteDoseDecision, delivery: DeliveryResult? = nil, delay: Duration = .zero) {
+    func set(decision: RemoteDoseDecision, delivery: DeliveryResult? = nil) {
         self.decision = decision
         self.delivery = delivery
-        composeDelay = delay
     }
     func set(entry: RemoteBolusLedger.Entry) { entries[entry.key] = entry }
     func set(dismissOutcome: DismissOutcome) { self.dismissOutcome = dismissOutcome }
     func set(block: BolusBlock?) { self.block = block }
     func set(history: [faBolusCore.GlucoseReading]) { self.history = history }
 
-    func set(pumpScript: [(delay: Duration, state: PumpState)]) { self.pumpScript = pumpScript }
+    func set(pumpScript: [(gate: Gate?, state: PumpState)]) { self.pumpScript = pumpScript }
     func pump() async -> (PumpState, GlucoseProvenance) {
+        calls += 1
         guard !pumpScript.isEmpty else { return (state, .pump) }
         let next = pumpScript.removeFirst()
-        try? await Task.sleep(for: next.delay)
+        await next.gate?.wait()
         return (next.state, .pump)
     }
-    func bolusBlock() async -> BolusBlock? { block }
+    func bolusBlock() async -> BolusBlock? {
+        calls += 1
+        return block
+    }
     /// Lookups that find no entry before the set ones show, as when another copy records it meanwhile.
     var entryHiddenLookups = 0
     func set(entryHiddenLookups: Int) { self.entryHiddenLookups = entryHiddenLookups }
     func ledgerEntry(_ key: RemoteBolusLedger.Key) async -> RemoteBolusLedger.Entry? {
+        calls += 1
         guard entryHiddenLookups == 0 else {
             entryHiddenLookups -= 1
             return nil
@@ -75,20 +80,21 @@ actor FakeServices: RemoteHostServices {
         _ request: RemoteDoseRequest, access: AccessPolicy.AccessContext, remoteSizeLimitUnits: Double?,
         oddCarbs: OddCarbs?
     ) async -> RemoteDoseDecision {
+        calls += 1
         composed.append(request)
         composedOddCarbs.append(oddCarbs)
-        if composeDelay != .zero { try? await Task.sleep(for: composeDelay) }
         if let gate = composeGate {
             composeGate = nil
             await gate.wait()
         }
         return decision
     }
-    /// How long a delivery takes to start, and the entry the ledger then holds for it (its bolus ID recorded).
-    var deliverDelay: Duration = .zero
+    /// Holds the next delivery's start until the test opens it, and the entry the ledger then holds for it (its
+    /// bolus ID recorded).
+    var deliverGate: Gate?
     var deliveredEntry: RemoteBolusLedger.Entry?
-    func set(deliverDelay: Duration, entry: RemoteBolusLedger.Entry?) {
-        self.deliverDelay = deliverDelay
+    func set(deliverGate: Gate?, entry: RemoteBolusLedger.Entry?) {
+        self.deliverGate = deliverGate
         deliveredEntry = entry
     }
     /// The delivery with the session, before InitiateBolus: a cancel for its request stops it there, as the
@@ -96,10 +102,14 @@ actor FakeServices: RemoteHostServices {
     var startingKey: RemoteBolusLedger.Key?
     var stoppedBeforeStart: [RemoteBolusLedger.Key] = []
     func deliver(_ dose: ComposedDose) async -> DeliveryResult {
+        calls += 1
         delivered.append(dose)
         let key = dose.request.ledgerKey
         startingKey = key
-        if deliverDelay != .zero { try? await Task.sleep(for: deliverDelay) }
+        if let gate = deliverGate {
+            deliverGate = nil
+            await gate.wait()
+        }
         startingKey = nil
         if stoppedBeforeStart.contains(key) {
             return .started(key, .failed(reason: "Cancelled before the bolus was sent."))
@@ -107,8 +117,14 @@ actor FakeServices: RemoteHostServices {
         if let entry = deliveredEntry { entries[entry.key] = entry }
         return delivery ?? .notStarted(.notConnected)
     }
-    var cancelDelay: Duration = .zero
-    func set(cancelDelay: Duration) { self.cancelDelay = cancelDelay }
+    /// Holds the next cancel with the session until the test opens it.
+    var cancelGate: Gate?
+    func set(cancelGate: Gate?) { self.cancelGate = cancelGate }
+    private func holdCancel() async {
+        guard let gate = cancelGate else { return }
+        cancelGate = nil
+        await gate.wait()
+    }
     /// What successive cancels answer; `.cancelled` once it runs out.
     var cancelResults: [CancelResult] = []
     func set(cancelResults: [CancelResult]) { self.cancelResults = cancelResults }
@@ -118,9 +134,10 @@ actor FakeServices: RemoteHostServices {
     /// The bolus each cancel was asked for, in order.
     var cancelTargets: [Int?] = []
     func cancelBolus(onlyIf expected: Int?) async -> (result: CancelResult, bolusId: Int?) {
+        calls += 1
         cancels += 1
         cancelTargets.append(expected)
-        if cancelDelay != .zero { try? await Task.sleep(for: cancelDelay) }
+        await holdCancel()
         return (cancelResults.isEmpty ? .cancelled : cancelResults.removeFirst(), expected ?? cancelNames)
     }
     /// The requests each keyed cancel was for, in order.
@@ -132,8 +149,12 @@ actor FakeServices: RemoteHostServices {
     /// its bolus ID; one that can't sends nothing, as does one with no bolus ID (the session's answer when the
     /// pump reports no bolus all now); a request not seen yet is stopped when it comes. Never whatever runs.
     func cancelBolus(for key: RemoteBolusLedger.Key) async -> (result: CancelResult, bolusId: Int?) {
+        calls += 1
         keyedCancels.append(key.requestId)
-        if !keyedResults.isEmpty { return (keyedResults.removeFirst(), nil) }
+        if !keyedResults.isEmpty {
+            await holdCancel()
+            return (keyedResults.removeFirst(), nil)
+        }
         if startingKey == key {
             stoppedBeforeStart.append(key)
             return (.stoppedBeforeStart, nil)
@@ -146,25 +167,42 @@ actor FakeServices: RemoteHostServices {
         return await cancelBolus(onlyIf: bolusId)
     }
     func dismiss(_ alert: PumpAlert) async -> DismissOutcome {
+        calls += 1
         dismissed.append(alert)
         return dismissOutcome
     }
     var alertActions: [(id: String, action: AlertActionToken)] = []
     func alertActionTaken(_ alert: ActiveAlert, action: AlertActionToken) async {
+        calls += 1
         alertActions.append((alert.identifier, action))
     }
     var userInteractions = 0
-    func userInteraction() async { userInteractions += 1 }
-    func refreshGlucose() async { glucoseRefreshes += 1 }
-    func glucoseHistory(since: Date) async -> [faBolusCore.GlucoseReading] { history.filter { $0.date >= since } }
+    func userInteraction() async {
+        calls += 1
+        userInteractions += 1
+    }
+    func refreshGlucose() async {
+        calls += 1
+        glucoseRefreshes += 1
+    }
+    func glucoseHistory(since: Date) async -> [faBolusCore.GlucoseReading] {
+        calls += 1
+        return history.filter { $0.date >= since }
+    }
     func set(autoCorrection: Date?) { self.autoCorrection = autoCorrection }
-    func lastAutoCorrection() async -> Date? { autoCorrection }
+    func lastAutoCorrection() async -> Date? {
+        calls += 1
+        return autoCorrection
+    }
     func set(historyBolus: RecordedBolus?) { self.historyBolus = historyBolus }
-    func lastHistoryBolus() async -> RecordedBolus? { historyBolus }
-    func remoteBolusRefused(requestId: String, reason: String) async { refusals.append(requestId) }
-    /// How long a refusal lookup takes, so a request can arrive while one is under way.
-    var refusalLookupDelay: Duration = .zero
-    func set(refusalLookupDelay: Duration) { self.refusalLookupDelay = refusalLookupDelay }
+    func lastHistoryBolus() async -> RecordedBolus? {
+        calls += 1
+        return historyBolus
+    }
+    func remoteBolusRefused(requestId: String, reason: String) async {
+        calls += 1
+        refusals.append(requestId)
+    }
     /// Holds the next refusal lookup until the test opens it.
     var refusalLookupGate: Gate?
     func set(refusalLookupGate: Gate?) { self.refusalLookupGate = refusalLookupGate }
@@ -172,9 +210,9 @@ actor FakeServices: RemoteHostServices {
     var refusalLookups = 0
     var refusalLookupsAnswered = 0
     func ledgerRefusal(_ key: RemoteBolusLedger.Key) async -> RemoteBolusLedger.RemoteRefusal? {
+        calls += 1
         refusalLookups += 1
         defer { refusalLookupsAnswered += 1 }
-        if refusalLookupDelay != .zero { try? await Task.sleep(for: refusalLookupDelay) }
         if let gate = refusalLookupGate {
             refusalLookupGate = nil
             await gate.wait()
@@ -182,21 +220,29 @@ actor FakeServices: RemoteHostServices {
         return await refusalLedger.ledger.remoteRefusal(key)
     }
     func recordRefusal(_ key: RemoteBolusLedger.Key, reason: String, confirmations: [DoseConfirmation.Kind]) async {
+        calls += 1
         _ = try? await refusalLedger.recordRemoteRefusal(
             key, reason: reason, confirmations: confirmations, now: HostRig.now)
     }
     var extended: RemoteBolusLedger.Entry?
     func set(extended: RemoteBolusLedger.Entry?) { self.extended = extended }
-    func extendedInFlight() async -> RemoteBolusLedger.Entry? { extended }
+    func extendedInFlight() async -> RemoteBolusLedger.Entry? {
+        calls += 1
+        return extended
+    }
     /// Whether an extended bolus may still be running; by default, whether one is in flight.
     var mayRun: Bool?
     func set(mayRun: Bool?) { self.mayRun = mayRun }
-    func extendedBolusMayBeRunning() async -> Bool { mayRun ?? (extended != nil) }
+    func extendedBolusMayBeRunning() async -> Bool {
+        calls += 1
+        return mayRun ?? (extended != nil)
+    }
     /// What successive reviews read; none once it runs out.
     var reviewReads: [UnknownOutcomeReview?] = []
     var reviewsRead = 0
     func set(reviewReads: [UnknownOutcomeReview?]) { self.reviewReads = reviewReads }
     func reviewUnknownOutcomes() async -> UnknownOutcomeReview? {
+        calls += 1
         reviewsRead += 1
         return reviewReads.isEmpty ? nil : reviewReads.removeFirst()
     }
@@ -205,6 +251,7 @@ actor FakeServices: RemoteHostServices {
     var cleared: [UnknownOutcomeReview] = []
     func set(clearAnswer: Bool) { self.clearAnswer = clearAnswer }
     func clearUnknownOutcomes(_ review: UnknownOutcomeReview) async -> Bool {
+        calls += 1
         cleared.append(review)
         return clearAnswer
     }
@@ -214,6 +261,8 @@ actor FakeServices: RemoteHostServices {
 final class Transport: WatchTransport {
     var handler: (@MainActor (WatchTransportEvent) -> Void)?
     var sent: [WireValue] = []
+    /// Sends reported complete.
+    private(set) var completed = 0
     /// Records each dismiss result as it goes, for tests that check what came first.
     var log: OrderLog?
     func start(_ handler: @escaping @MainActor (WatchTransportEvent) -> Void) { self.handler = handler }
@@ -224,7 +273,10 @@ final class Transport: WatchTransport {
         }
         // A watch that takes everything at once.
         let handler = handler
-        Task { @MainActor in handler?(.sendCompleted(send: send, .delivered)) }
+        Task { @MainActor in
+            completed += 1
+            handler?(.sendCompleted(send: send, .delivered))
+        }
     }
     func probeAppStatus(probe: Int) {}
     func reregister() {}
@@ -303,9 +355,37 @@ struct HostRig {
         await settle()
     }
 
-    /// Lets the host's tasks and the link's completions run.
-    func settle() async {
-        for _ in 0..<200 { await Task.yield() }
+    /// Lets the host, the link and the services finish what they're doing, up to anything a gate or a timer
+    /// holds: returns once many turns in a row have moved nothing.
+    ///
+    /// A turn isn't a count of yields, which a loaded machine can spend while a thread doing the host's work
+    /// waits for a processor. It goes through each actor the work runs on, behind what that one has queued, so
+    /// a slow machine only makes it take longer.
+    func settle(sourceLocation: SourceLocation = #_sourceLocation) async {
+        var last: Steps?
+        var still = 0
+        for _ in 0..<20_000 {
+            await Task.yield()
+            let steps = await steps()
+            still = steps == last ? still + 1 : 0
+            if still == 50 { return }
+            last = steps
+        }
+        Issue.record("never settled", sourceLocation: sourceLocation)
+    }
+
+    /// What changes with each step of the host's work: a service call, a message sent, a send completed.
+    private struct Steps: Equatable {
+        var calls: Int
+        var sent: Int
+        var completed: Int
+    }
+
+    private func steps() async -> Steps {
+        _ = await host.cancelRetries
+        _ = await services.refusalLedger.ledger
+        let calls = await services.calls
+        return Steps(calls: calls, sent: transport.sent.count, completed: transport.completed)
     }
 
     /// Waits until `condition` holds, up to 5 s, for a step the test can see the end of only by its effect.
@@ -323,10 +403,13 @@ struct HostRig {
 }
 
 /// Holds a scripted service call until the test opens it, so a test sets the order of overlapping requests
-/// rather than racing timers.
-actor Gate {
+/// rather than racing timers. On the main actor, so opening one queues the held call before the test goes on.
+@MainActor
+final class Gate {
     private var isOpen = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    nonisolated init() {}
 
     func wait() async {
         guard !isOpen else { return }
