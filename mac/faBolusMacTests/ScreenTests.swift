@@ -605,6 +605,21 @@ import Testing
         shows(rig, "first")
     }
 
+    /// The Live Activity thins its dots to fit iOS's limit on its size. The Mac has none, so both panels draw them all.
+    @Test func theSlimChartDrawsEveryReading() {
+        let rig = Rig(paired: true)
+        rig.hear(bolus: true)
+        rig.history(hours: 12)
+        // One every five minutes, and the newest, which comes with the status.
+        for (hours, count) in [(3, 37), (6, 73), (8, 97), (12, 145), (24, 145)] {
+            rig.model.settings.chartHours = hours
+            let card = GlucoseChart(client: rig.model.client, hours: hours, isCard: true).shown
+            #expect(card.count == count, "\(hours) h")
+            #expect(card == GlucoseChart(client: rig.model.client, hours: hours).shown)
+            shows(rig, "first-\(hours)h")
+        }
+    }
+
     @Test func theChartButtonGoesRound() {
         let settings = Rig().model.settings
         #expect(settings.chartHours == 3)

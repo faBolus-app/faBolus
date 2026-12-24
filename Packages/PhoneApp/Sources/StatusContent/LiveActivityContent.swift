@@ -165,9 +165,7 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
     /// The points in the window, at most `cap`, oldest first: the newest `wholeRecent` whole (thinned only
     /// when readings come more often than every few minutes, always keeping the one 30 minutes before the
     /// newest), and the older ones thinned evenly into the room left.
-    public static func window(
-        _ points: [StatusSnapshot.Point], hours: Int, now: Date, cap: Int
-    ) -> [StatusSnapshot.Point] {
+    static func window(_ points: [StatusSnapshot.Point], hours: Int, now: Date, cap: Int) -> [StatusSnapshot.Point] {
         let start = now.addingTimeInterval(-Double(max(hours, 1)) * 3600)
         let windowed = points.filter { $0.t >= start && $0.t <= now }
         guard windowed.count > cap, cap > 1 else { return windowed }
