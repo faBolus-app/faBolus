@@ -84,7 +84,7 @@ private final class Watch: WatchedPumpCarrier {
 
     func state(
         phase: UInt8 = 6, connection: UInt32 = 1, model: UInt8 = 1, failure: UInt8 = 0, clock: UInt32 = 5000,
-        holds: Bool = true, serial: UInt32 = 1693, lastBolus: UInt32 = 0
+        holds: Bool = true, serial: UInt32 = 1693, lastBolus: UInt32 = 0, record: UInt32 = 5
     ) {
         var m = fch_message()
         m.kind = FCH_STATE
@@ -92,7 +92,8 @@ private final class Watch: WatchedPumpCarrier {
             version: 1, phase: phase, failure: failure, model: model, holds: holds, connection: connection,
             api_major: 2,
             api_minor: 5, serial: serial, arm_version: 8, msp_version: 9, model_number: 1_000_354, pump_clock: clock,
-            clock_age_ms: 1500, last_bolus: fch_bolus(id: lastBolus, serial: serial, pump_clock: 4000))
+            clock_age_ms: 1500, last_bolus: fch_bolus(id: lastBolus, serial: serial, pump_clock: 4000),
+            record: record)
         say(m)
     }
 
@@ -248,7 +249,8 @@ private final class Watch: WatchedPumpCarrier {
 
     private static func glucose(calibrating: Bool, bolusId: Int) -> RemoteBgEntryRequest? {
         RemoteBgEntryRequest(
-            bg: 120, useForCgmCalibration: calibrating, isAutopopBg: false, pumpTimeSecondsSinceBoot: 1, bolusId: bolusId)
+            bg: 120, useForCgmCalibration: calibrating, isAutopopBg: false, pumpTimeSecondsSinceBoot: 1,
+            bolusId: bolusId)
     }
 
     /// Changes go to a Mobi, as on a connection of this phone's own. A bolus's own messages never do, nor what would end
@@ -435,6 +437,29 @@ private final class Watch: WatchedPumpCarrier {
                 .watchGave(GivenBolus(pumpKey: "tandem|1693", bolusId: 10650, pumpClock: 4000)),
                 .watchGave(GivenBolus(pumpKey: "tandem|1693", bolusId: 10651, pumpClock: 5000))
             ])
+    }
+
+    /// Which record the watch has is known as long as this watch is there, and "never had it" says which one never did.
+    @Test func whichRecordNeverHadABolus() async {
+        let watch = Watch()
+        #expect(watch.pump.recordID == nil)
+        watch.pump.watchSession(isUp: true)
+        watch.state()
+        #expect(watch.pump.recordID == 5)
+        watch.state(record: 0)
+        #expect(watch.pump.recordID == nil)
+        watch.state(record: 6)
+        var never = fch_message()
+        never.kind = FCH_OUTCOME
+        never.bolus.state = UInt8(FCH_NOT_KNOWN)
+        never.bolus.pump_clock = 6
+        withUnsafeMutableBytes(of: &never.request) { $0.copyBytes(from: "phone/1".utf8) }
+        watch.say(never)
+        #expect(await watch.told(1) == [.watchedBolus("phone/1", WatchedBolus(outcome: nil, record: 6))])
+        // The next may be another watch.
+        watch.pump.watchSession(isUp: false)
+        watch.pump.watchSession(isUp: true)
+        #expect(watch.pump.recordID == nil)
     }
 
     @Test func theWatchIsAskedToLetGo() async {
