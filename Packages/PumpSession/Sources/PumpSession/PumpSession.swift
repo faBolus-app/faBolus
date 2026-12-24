@@ -175,6 +175,8 @@ public actor PumpSession {
     public private(set) var isWatchLed = false
     /// The pump the watch holds, as far as it has said. Kept while the watch is away: it holds it all the same.
     var watchHolding: WatchHolding?
+    /// Who held the pump by the last `pumpHolderChanged`, or at launch.
+    var toldHolder = PumpHolder.phone
     var isAskingWatch = false
     /// A watch that can hold a pump has been heard of since launch.
     public internal(set) var watchCanHoldPump = false
@@ -413,6 +415,7 @@ public actor PumpSession {
         monotonic = clock.uptime
         record = store.load() ?? PumpSessionRecord()
         isWatchLed = record.pairing?.scheme == .watch
+        if isWatchLed { toldHolder = .watch(nil) }
         var support = configuration.support
         support.isThroughWatch = isWatchLed
         state = PumpState(support: support)
@@ -1137,6 +1140,7 @@ public actor PumpSession {
                 pendingPairing = nil
                 state.model = record.pairing?.model ?? .unknown
                 await connectToStoredPairing()
+                await pairingGivenUp()
             } else if case .pumpNotFound = failure {
                 await connectToStoredPairing()
             }
@@ -1318,6 +1322,7 @@ public actor PumpSession {
             state.model = record.pairing?.model ?? .unknown
             await connection.stop()
             await connectToStoredPairing()
+            await pairingGivenUp()
             return
         }
         guard case .scanning(forPairing: true) = await connection.phase else { return }
@@ -1526,6 +1531,7 @@ public actor PumpSession {
         emit(.linkFailed(.pairingRejected))
         await connection.stop()
         await connectToStoredPairing()
+        await pairingGivenUp()
     }
 
     #if DEBUG

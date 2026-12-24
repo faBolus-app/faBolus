@@ -191,6 +191,53 @@ private final class FakeWatch: WatchHeldPump {
         #expect(await (session.holder == .phone) == agrees)
     }
 
+    /// It was paired again since, with this phone away: connected to the pump, its pairing is the later one.
+    @Test func aWatchThatPairedAgainIsntAsked() async throws {
+        let (rig, watch) = await rigs(record: PumpSessionRecord(pairing: Self.watched))
+        let session = rig.session
+        #expect(await session.takeFromWatch(withoutAnswer: true) == .letGo)
+        try await session.pair(
+            peripheralID: ScriptedPump.peripheralID, advertisedName: "tslim X2 ***693", code: ScriptedPump.code)
+        await rig.settle()
+        rig.pump.rejectsPairing = true
+        rig.transport.drop()
+        let before = watch.asked
+        await says(watch, FakeWatch.holding(), rig)
+        #expect(watch.asked == before && rig.store.load()?.watchIsToLetGo == false)
+        #expect(await !session.state.capabilities.canDeliverBolus)
+        await rig.run(for: 30, step: 1)
+        #expect(await session.isWatchLed, "the pump refused this phone")
+    }
+
+    /// The watch says that it has the pump while this phone pairs, which comes to nothing. The app is told all the same.
+    @Test(arguments: [true, false]) func aClaimDuringAPairingIsTold(leaves: Bool) async throws {
+        let (rig, watch) = await rigs()
+        let session = rig.session
+        rig.pump.inRange = false
+        rig.transport.drop()
+        try await session.pair(
+            peripheralID: ScriptedPump.peripheralID, advertisedName: "tslim X2 ***693", code: ScriptedPump.code)
+        await says(watch, FakeWatch.holding(.away), rig)
+        let told = { await rig.log.events.filter { $0 == .pumpHolderChanged }.count }
+        let before = await told()
+        if leaves {
+            await session.endPairingScan()
+        } else {
+            rig.pump.rejectsPairing = true
+            rig.transport.pumpComesBack()
+            await rig.run(for: 60, step: 1)
+        }
+        await rig.settle()
+        #expect(await told() == before + 1)
+        #expect(await session.holder == .both(WatchHolding(model: .tslimX2, serial: 1693, link: .away)))
+        #expect(await !session.state.capabilities.canDeliverBolus)
+        // Said again, it's nothing new. And it can stay with the watch.
+        await says(watch, FakeWatch.holding(.away), rig)
+        #expect(await told() == before + 1)
+        #expect(await rig.run(upTo: 20) { await session.giveToWatch() } == .letGo)
+        #expect(await session.isWatchLed)
+    }
+
     /// The user took the pump from a watch that wasn't there, then gave it to that watch after all: it keeps it.
     @Test func theLastChoiceCounts() async throws {
         let (rig, watch) = await rigs(record: PumpSessionRecord(pairing: Self.watched))

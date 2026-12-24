@@ -510,7 +510,8 @@ import faBolusCore
                         Array([PumpHolder.phone, .watch(nil), .watch(held), .both(held)].enumerated()), id: \.offset
                     ) {
                         PumpHolderRows(
-                            holder: $1, paired: true, offersGiving: $0 == 0, working: false, give: {}, take: {})
+                            holder: $1, paired: true, offersGiving: $0 == 0 || $0 == 3, working: false, give: {},
+                            take: {})
                     }
                 }
             })

@@ -8,8 +8,15 @@ extension AppModel {
     /// The pump is read through the watch, or both say they have it: this phone doesn't dose.
     public var watchHasPump: Bool { pumpHolder != .phone }
 
-    /// There's a pump here to give, and a connected watch has said that it can hold one.
-    public var offersGivingToWatch: Bool { watchCanHoldPump && pumpHolder == .phone && pairing != nil }
+    /// There's a pump here to give, and a connected watch has said that it can hold one. Or both say they have it, and
+    /// it may stay the watch's.
+    public var offersGivingToWatch: Bool {
+        guard pairing != nil, watchCanHoldPump else { return false }
+        switch pumpHolder {
+        case .phone, .both: return true
+        case .watch: return false
+        }
+    }
 
     func pumpHolderChanged() async {
         let was = pairing
@@ -59,9 +66,16 @@ extension AppModel {
 
     // MARK: What the screens say
 
-    public static let giveTitle = "Give the pump to the watch?"
+    public var giveTitle: String {
+        if case .both = pumpHolder { return "Leave the pump with the watch?" }
+        return "Give the pump to the watch?"
+    }
     /// What giving it away means, and what the watch needs next.
     public var giveBody: String {
+        if case .both = pumpHolder {
+            return "This iPhone deletes its own pairing and shows the pump through the watch. Nothing can bolus from "
+                + "it or the watch while the watch has the pump. To bolus, use the pump."
+        }
         let model = pairing?.model ?? .unknown
         let how =
             model.capabilities.repairNeedsChargingPad
@@ -81,6 +95,11 @@ extension AppModel {
 
 /// Who holds the pump, in words.
 public enum PumpHolderCopy {
+    public static func give(_ holder: PumpHolder) -> String {
+        if case .both = holder { return "Leave it with the watch" }
+        return "Give the pump to the watch"
+    }
+
     public static func held(_ holder: PumpHolder, paired: Bool) -> String {
         switch holder {
         case .phone: return paired ? "This iPhone" : "Nobody"

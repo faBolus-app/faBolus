@@ -91,8 +91,14 @@ private final class HoldingWatch: WatchHeldPump {
         watch.says(WatchHolding(model: .tslimX2, serial: 1693, link: .away))
         await phone.settle(model)
         #expect(!model.showsBolusTab && model.watchHasPump && model.pump.link == .connected)
+        #expect(model.offersGivingToWatch, "it may stay with the watch")
         watch.says(nil)
         await phone.settle(model)
         #expect(model.showsBolusTab && !model.watchHasPump)
+        watch.says(Self.held)
+        await phone.settle(model)
+        #expect(await model.giveToWatch() == nil)
+        await phone.settle(model)
+        #expect(model.pumpHolder == .watch(Self.held) && !model.offersGivingToWatch && model.pairing?.scheme == .watch)
     }
 }

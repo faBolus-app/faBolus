@@ -30,6 +30,9 @@ extension PumpSession {
             watchCanHoldPump = true
             emit(.pumpHolderChanged)
         }
+        // Connected to the pump while this phone has a pairing of its own: the watch paired again since, by its user's
+        // later choice. Asked to let go now, it would leave the pump with neither.
+        if holding?.link == .ready, let scheme = record.pairing?.scheme, scheme != .watch { watchLetGo() }
         if record.watchIsToLetGo {
             guard holding != nil else { return watchLetGo() }
             // The user chose this phone while the watch was away. Until it says no, it's as good as done.
@@ -38,8 +41,8 @@ extension PumpSession {
             Task { await askWatchToLetGo(orElse: holding) }
             return
         }
-        let before = holder
         watchHolding = holding
+        // Looked at again once that is over (`pairingGivenUp`).
         guard pendingPairing == nil else { return }
         if let holding {
             switch (holding.link, record.pairing) {
@@ -58,7 +61,7 @@ extension PumpSession {
             default: break
             }
         }
-        if holder != before { holderChanged() }
+        if holder != toldHolder { holderChanged() }
     }
 
     /// The pump refused this phone's pairing, and the watch is connected to one: the watch has paired with it since.
@@ -72,7 +75,13 @@ extension PumpSession {
         return true
     }
 
+    /// A pairing under way came to nothing. What the watch said meanwhile counts now.
+    func pairingGivenUp() async {
+        if let watchHolding { await watchSays(watchHolding) }
+    }
+
     private func watchLetGo() {
+        guard record.watchIsToLetGo else { return }
         record.watchIsToLetGo = false
         saveRecord()
     }
@@ -92,6 +101,7 @@ extension PumpSession {
     }
 
     func holderChanged() {
+        toldHolder = holder
         state.support = currentSupport
         emit(.pumpHolderChanged)
     }

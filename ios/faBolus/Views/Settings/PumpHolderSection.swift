@@ -17,7 +17,7 @@ struct PumpHolderSection: View {
             holder: model.pumpHolder, paired: model.pairing != nil, offersGiving: model.offersGivingToWatch,
             working: working, give: { confirmGive = true }, take: { confirmTake = true }
         )
-        .confirmationDialog(AppModel.giveTitle, isPresented: $confirmGive, titleVisibility: .visible) {
+        .confirmationDialog(model.giveTitle, isPresented: $confirmGive, titleVisibility: .visible) {
             Button("Let go of the pump", role: .destructive) { run { refusal = await model.giveToWatch() } }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -81,7 +81,7 @@ struct PumpHolderRows: View {
             if let more = PumpHolderCopy.explanation(holder) {
                 Text(more).font(.footnote).foregroundStyle(.secondary)
             }
-            if offersGiving { Button("Give the pump to the watch", action: give).disabled(working) }
+            if offersGiving { Button(PumpHolderCopy.give(holder), action: give).disabled(working) }
             if holder != .phone { Button("Use this iPhone instead", action: take).disabled(working) }
         } header: {
             Text("Who has the pump")
