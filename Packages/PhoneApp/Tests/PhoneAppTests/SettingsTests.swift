@@ -486,6 +486,27 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// The CGM test says a held-off source is paused, not that none is selected, and tests it once it runs.
+    @Test func theCGMTestSaysWhyNothingRuns() async throws {
+        let phone = Phone()
+        phone.settings.set(GlucoseSourceRegistry.shareID, forKey: "cgm.selectedSource")
+        let held = GlucoseSourceRecoveryState(
+            uncleanStartCount: 3, lastUncleanStartAt: phone.mock.clock.date,
+            disabledUntil: phone.mock.clock.date.addingTimeInterval(30 * 60))
+        phone.settings.set(try JSONEncoder().encode(held), forKey: "cgm.recoveryState")
+        let model = await phone.launch()
+        let test = CgmTestCoordinator()
+        model.connect(test)
+        #expect(await test.probe() == nil)
+        #expect(test.nothingRunning() == .paused)
+        // The way out the message gives: none, then the source again.
+        await model.backupSourcePicked(nil)
+        #expect(test.nothingRunning() == .noneSelected)
+        await model.backupSourcePicked(GlucoseSourceRegistry.shareID)
+        #expect(await test.probe()?.id == GlucoseSourceRegistry.shareID)
+        await model.shutdown()
+    }
+
     /// The hold ends while the app keeps running: the next resume (the app becoming active, the settings
     /// screen opening) starts the chosen source, and the hold is gone.
     @Test func aHeldOffSourceStartsOnceItsHoldEnds() async throws {

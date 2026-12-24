@@ -110,15 +110,18 @@ struct CgmTestTests {
         #expect(!coordinator.state.inProgress)
     }
 
-    @Test("start with no source selected ends at once and says so")
+    @Test("start with no source running ends at once and says why")
     func startWithoutSource() async {
         let coordinator = CgmTestCoordinator()
         await coordinator.start()
         #expect(coordinator.state.outcome == .timeout(detail: "No backup source is selected."))
         #expect(!coordinator.state.inProgress)
-        coordinator.failoverAutoDisabled = { true }
+        coordinator.nothingRunning = { .paused }
         await coordinator.start()
         #expect(coordinator.state.outcome?.isPausedTimeout == true)
+        coordinator.nothingRunning = { .stopped }
+        await coordinator.start()
+        #expect(coordinator.state.outcome == .timeout(detail: "The backup source isn't running."))
     }
 
     @Test("the test runs against a real source's state")
