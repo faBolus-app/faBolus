@@ -104,6 +104,8 @@ extension PumpSession {
         let alert = try #require(await rig.session.state.alerts?.value.first)
         rig.pump.answers[MessageKey(AlertStatusRequest.self)] = .silent
         rig.transport.drop()
+        // The session knows of the drop before the clears start; one started on the old link wouldn't wait.
+        await rig.settle()
         let session = rig.session
         let early = Task { await session.dismiss(alert, waitingForLinkUpTo: 20) }
         let dismiss = Task { await session.dismiss(alert, waitingForLinkUpTo: 150) }

@@ -14,6 +14,8 @@ public final class ScriptClock: LinkClock {
     private let origin: Date
     /// The link time, and how far the wall clock has been set away from it.
     private let shared: OSAllocatedUnfairLock<(time: LinkTime, wallOffset: TimeInterval)>
+    /// How many timers have been set so far: a sign, for the tests, that something is still going on.
+    public private(set) var timersSet = 0
     private var scheduled: [(due: LinkTime, token: Token, action: @MainActor () -> Void)] = []
 
     public final class Token: LinkClockToken {
@@ -44,6 +46,7 @@ public final class ScriptClock: LinkClock {
     public func schedule(after seconds: Double, _ action: @escaping @MainActor () -> Void) -> any LinkClockToken {
         let token = Token()
         scheduled.append((now + seconds, token, action))
+        timersSet += 1
         return token
     }
 
