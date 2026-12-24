@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-enum { UNVERIFIED = 1, HAS_PUMP_TIME = 2, STATE_LEN = 37, ANSWER_LEN = 14, ASK_LEN = 9, HEARD_LEN = 3 };
+enum { UNVERIFIED = 1, HAS_PUMP_TIME = 2, STATE_LEN = 49, ANSWER_LEN = 14, ASK_LEN = 9, HEARD_LEN = 3 };
 
 // Goes along a message, either way: reading fills what it's given, writing writes it.
 typedef struct {
@@ -17,6 +17,12 @@ static uint32_t number(cursor *c, uint32_t v, int bytes) {
     if (c->in) read |= (uint32_t)*c->in++ << (8 * i);
   }
   return c->in ? read : v;
+}
+
+static void go_along_bolus(cursor *c, fch_bolus *b) {
+  b->id = number(c, b->id, 4);
+  b->serial = number(c, b->serial, 4);
+  b->pump_clock = number(c, b->pump_clock, 4);
 }
 
 static void go_along_state(cursor *c, fch_state *s) {
@@ -34,6 +40,7 @@ static void go_along_state(cursor *c, fch_state *s) {
   s->model_number = number(c, s->model_number, 4);
   s->pump_clock = number(c, s->pump_clock, 4);
   s->clock_age_ms = number(c, s->clock_age_ms, 4);
+  go_along_bolus(c, &s->last_bolus);
 }
 
 static void go_along(cursor *c, fch_message *m) {
@@ -68,6 +75,7 @@ static void go_along(cursor *c, fch_message *m) {
     case FCH_GIVEN:
       m->id = number(c, m->id, 4);
       m->outcome = (uint8_t)number(c, m->outcome, 1);
+      go_along_bolus(c, &m->last_bolus);
       break;
     case FCH_NOTHING: break;
   }
@@ -84,7 +92,7 @@ static size_t length_of(uint8_t kind, bool *carries) {
     case FCH_EVENTS: return 5;
     case FCH_HEARD: return HEARD_LEN;
     case FCH_GIVE: return 5;
-    case FCH_GIVEN: return 6;
+    case FCH_GIVEN: return 18;
     default: return 0;
   }
 }

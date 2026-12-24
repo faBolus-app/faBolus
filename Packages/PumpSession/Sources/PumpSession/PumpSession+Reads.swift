@@ -487,6 +487,11 @@ extension PumpSession {
             reconciling = true
             Task { await self.reconcileUnknownOutcomes() }
         }
+        if let at = nextTakeoverReadAt, now >= at, !readingTakeover, identityTrusted, !isWatchLed {
+            nextTakeoverReadAt = nil
+            readingTakeover = true
+            Task { await self.readRecordsOfTakenPump() }
+        }
     }
 
     /// The read groups the tick schedules as they come due, in this order.

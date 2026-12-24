@@ -4,6 +4,7 @@
 
 import Foundation
 import TandemLink
+import TandemMessages
 import faBolusCore
 
 /// Which device holds the pump's pairing.
@@ -147,7 +148,7 @@ extension PumpSession {
         let answer = await watchLink.letGo()
         guard answer == .letGo || (answer == .noAnswer && withoutAnswer) else { return answer }
         watchHolding = nil
-        if isWatchLed { await forgetPairing() }
+        if isWatchLed { await forgetPairing() } else { await tookPump() }
         record.watchIsToLetGo = answer == .noAnswer
         saveRecord()
         holderChanged()
@@ -157,6 +158,69 @@ extension PumpSession {
     /// The watch's user wants the pump there.
     func watchWantsPump(_ id: UInt32) async {
         let answer = await giveToWatch()
-        await watchLink?.answer(id, answer)
+        await watchLink?.answer(id, answer, lastBolus: ledger.ledger.ownLastGiven())
+    }
+
+    // MARK: What the watch gave
+
+    /// The watch's last bolus, kept in case it's gone when its pump comes here.
+    func watchGave(_ bolus: GivenBolus) async {
+        do { try await ledger.otherDeviceGave(bolus) } catch {
+            sessionLog.error("the watch's last bolus not saved: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// The pump was the watch's until now. Nothing boluses here before the pump's own records are read.
+    func tookPump() async {
+        do { try await ledger.tookPump() } catch {
+            // It blocks all the same, until it's saved.
+            sessionLog.error("taking the pump not saved: \(String(describing: error), privacy: .public)")
+        }
+        takeoverReads = 0
+        nextTakeoverReadAt = uptime()
+        emit(.bolusBlockChanged)
+    }
+
+    /// Reads the pump's records up to the last bolus that either device is known to have given, so that a bolus the
+    /// watch gave counts here before the next one: none runs now, and the pump's last-bolus record or its history has
+    /// got that far. The insulin on board of every dose is read from the pump each time, whoever bolused.
+    func readRecordsOfTakenPump() async {
+        defer { readingTakeover = false }
+        guard await ledger.ledger.awaitsPumpRecords else { return }
+        guard state.link.isConnected, identityTrusted, let pumpKey = record.pairing?.pumpKey else { return }
+        guard case .reply(let reply) = await exchange(CurrentBolusStatusRequest(), priority: .reconcile),
+            let status = reply.message as? CurrentBolusStatusResponse, status.statusId == 0
+        else { return readTakeoverAgain(after: config.reconcileWhileDelivering) }
+        if let mark = await ledger.ledger.lastGiven(pumpKey: pumpKey), await !recordsReach(mark) {
+            guard state.link.isConnected else { return }
+            takeoverReads += 1
+            // How that bolus ended was known when the pump was let go of. A log that's read and says nothing of it (one
+            // that restarted, or a clock that was set since) will say no more the next time.
+            guard takeoverReads >= Self.takeoverReadsEnough else {
+                return readTakeoverAgain(after: config.reconcileWhileDelivering)
+            }
+        }
+        do { try await ledger.pumpRecordsRead() } catch {
+            return readTakeoverAgain(after: config.reconcileInterval)
+        }
+        emit(.bolusBlockChanged)
+    }
+
+    static let takeoverReadsEnough = 3
+
+    private func readTakeoverAgain(after delay: TimeInterval) {
+        nextTakeoverReadAt = uptime().addingTimeInterval(delay)
+    }
+
+    private func recordsReach(_ mark: GivenBolus) async -> Bool {
+        if let last = await lastRecordedBolusId(), last == mark.bolusId || Self.precedes(mark.bolusId, last) {
+            return true
+        }
+        let margin = config.reconcileMargin
+        let earliest = mark.pumpClock > margin ? mark.pumpClock - margin : 0
+        switch await searchHistory(for: mark.bolusId, acceptedAt: mark.pumpClock, notBefore: earliest) {
+        case .completed, .present, .absent: return true
+        case .delivering, .inconclusive: return false
+        }
     }
 }

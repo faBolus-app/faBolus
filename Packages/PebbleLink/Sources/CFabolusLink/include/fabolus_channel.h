@@ -41,6 +41,12 @@ typedef enum {
   FCH_KEEPS_UNDELETED,
 } fch_given;
 
+// The last bolus that the one who says it gave, or may have: the pump's number for it, that pump, and its clock when it
+// gave its permission. An `id` of 0 is none.
+typedef struct {
+  uint32_t id, serial, pump_clock;
+} fch_bolus;
+
 typedef struct {
   uint8_t version, phase, failure, model;
   // The pairing is the watch's. Without it, a phase is of a pairing that's being made.
@@ -50,6 +56,7 @@ typedef struct {
   uint32_t serial, arm_version, msp_version, model_number;
   // 0 for not read; how long ago, when the message was made.
   uint32_t pump_clock, clock_age_ms;
+  fch_bolus last_bolus;
 } fch_state;
 
 typedef struct {
@@ -64,6 +71,8 @@ typedef struct {
   bool unverified, has_pump_time;
   uint32_t pump_time;
   uint32_t events;
+  // FCH_GIVEN.
+  fch_bolus last_bolus;
   // FCH_HELLO.
   uint8_t version;
   fch_state state;

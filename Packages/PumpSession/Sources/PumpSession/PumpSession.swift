@@ -373,6 +373,11 @@ public actor PumpSession {
     var developerWriteUnderway = false
     #endif
     var nextReconcileAt: Uptime?
+    /// When to read the pump's records after it came from the watch (`readRecordsOfTakenPump`), and how many reads on
+    /// this connection said nothing more.
+    var nextTakeoverReadAt: Uptime?
+    var takeoverReads = 0
+    var readingTakeover = false
     var nextLedgerSaveAt: Uptime?
     var savingLedger = false
     /// The last retry failed too; logged once, not every retry.
@@ -477,6 +482,7 @@ public actor PumpSession {
         switch event {
         case .watchHolds(let holding): return await watchSays(holding)
         case .watchWantsPump(let id): return await watchWantsPump(id)
+        case .watchGave(let bolus): return await watchGave(bolus)
         case .link, .dropped: break
         }
         // What the other link still has to say is of a pump this session no longer reaches that way.
@@ -484,7 +490,7 @@ public actor PumpSession {
         switch event {
         case .link(let event): await handle(event)
         case .dropped(let reason): disconnected(reason)
-        case .watchHolds, .watchWantsPump: break
+        case .watchHolds, .watchWantsPump, .watchGave: break
         }
     }
 
@@ -1171,6 +1177,8 @@ public actor PumpSession {
         emptySyncRetries = 0
         reconcileAttempts = 0
         nextReconcileAt = started
+        nextTakeoverReadAt = started
+        takeoverReads = 0
         for group in ReadGroup.allCases { due[group] = started }
         lastScheduled = [:]
         if let pending = pendingPairing {
@@ -1499,6 +1507,8 @@ public actor PumpSession {
     /// user confirms on the pump, because the forgotten pump's history can no longer settle it.
     public func forgetPairing() async {
         pendingPairing = nil
+        // Before anything of the watch's is forgotten: whoever pairs here next takes the pump from it.
+        if isWatchLed { await tookPump() }
         await connection.stop()
         await goThroughWatch(false)
         // Under the history lock, so a page being saved now can't write the forgotten pump's coverage or

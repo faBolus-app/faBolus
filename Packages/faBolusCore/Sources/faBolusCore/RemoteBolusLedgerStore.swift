@@ -280,6 +280,27 @@ public actor DurableBolusLedger {
         return true
     }
 
+    /// The pump comes from another device (`RemoteBolusLedger.tookPump`). It blocks at once, saved or not.
+    public func tookPump() throws {
+        stored.tookPump()
+        try save(stored)
+    }
+
+    /// `RemoteBolusLedger.pumpRecordsRead`, saved.
+    public func pumpRecordsRead() throws {
+        guard stored.awaitsPumpRecords else { return }
+        var next = stored
+        next.pumpRecordsRead()
+        try save(next, blocksOnFailure: false)
+        stored = next
+    }
+
+    /// `RemoteBolusLedger.otherDeviceGave`, saved. It blocks nothing, so neither does failing to save it.
+    public func otherDeviceGave(_ bolus: GivenBolus) throws {
+        guard stored.otherDeviceGave(bolus) else { return }
+        try save(stored, blocksOnFailure: false)
+    }
+
     /// The user checked the pump and confirms one unknown outcome.
     @discardableResult
     public func confirmOnPump(_ key: RemoteBolusLedger.Key, now: Date = Date()) throws -> Bool {
@@ -338,6 +359,7 @@ public actor DurableBolusLedger {
         var adopted = loaded.ledger
         let recovered = adopted.recoverAfterRestart(now: clock?.now() ?? Date())
         adopted.keepRemoteRefusals(from: stored)
+        adopted.keepPumpMoves(from: stored)
         stored = adopted
         ledgerUnreadable = false
         if recovered { try? save(adopted) }

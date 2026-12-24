@@ -362,6 +362,8 @@ public enum StatusComposer {
             switch block {
             case .bolusInProgress: return .bolusInProgress
             case .unknownOutcome: return .outcomeUnknown
+            // Until the pump is read, as while it isn't connected: a moment.
+            case .recordsNotRead: return .pumpNotConnected
             case .noDurableStore, .ledgerUnreadable, .outcomeNotSaved: return .deliveryLocked
             }
         default:

@@ -42,7 +42,13 @@ public struct StoredPairing: Sendable, Equatable, Codable {
 
     /// The ledger's name for this pump: its serial, once known. Bolus IDs are per pump, so history is
     /// used to settle a bolus only when it comes from the pump that assigned the ID.
-    public var pumpKey: String? { trustedSerial.map { "tandem|\($0)" } }
+    public var pumpKey: String? { trustedSerial.map(Self.pumpKey(serial:)) }
+
+    private static let pumpKeyPrefix = "tandem|"
+    public static func pumpKey(serial: UInt32) -> String { pumpKeyPrefix + String(serial) }
+    public static func serial(pumpKey: String) -> UInt32? {
+        pumpKey.hasPrefix(pumpKeyPrefix) ? UInt32(pumpKey.dropFirst(pumpKeyPrefix.count)) : nil
+    }
 }
 
 /// Whether a pump acts on a remote clear (DismissNotification, op-184). Answering the request isn't enough:

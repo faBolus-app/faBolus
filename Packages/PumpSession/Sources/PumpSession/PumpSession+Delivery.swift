@@ -592,6 +592,26 @@ extension PumpSession {
         return last.deliveredUnits
     }
 
+    /// The newest bolus all now that the pump's last-bolus record names, finished. `nil` when the record can't be read
+    /// or names none.
+    func lastRecordedBolusId() async -> Int? {
+        guard let form = connectionCapabilities?.lastBolusForm else { return nil }
+        if form == .c {
+            let read = LastBolusStatusV3Request()
+            guard case .reply(let reply) = await exchange(read, priority: isSuspected(read) ? .probe : .reconcile),
+                let last = reply.message as? LastBolusStatusV3Response,
+                last.cargo.count >= LastBolusStatusV3Response.props.size, last.standardBolusStatus == .finished,
+                last.standardBolusId > 0
+            else { return nil }
+            return last.standardBolusId
+        }
+        guard !isUntested(LastBolusStatusV2Request()),
+            case .reply(let reply) = await exchange(LastBolusStatusV2Request(), priority: .reconcile),
+            let last = reply.message as? LastBolusStatusV2Response, last.isValid, last.bolusId > 0
+        else { return nil }
+        return last.bolusId
+    }
+
     /// The units an extended bolus delivered, from LastBolusStatus C: its extended half finished and naming
     /// it, and, when it had a now part, its standard half too, or else the now part's amount recorded when it
     /// ended (`recordedNow`: a bolus all now during the later part takes the standard half's place). `nil` when

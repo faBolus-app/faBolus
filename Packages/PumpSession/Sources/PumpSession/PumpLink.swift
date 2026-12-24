@@ -47,6 +47,8 @@ public enum PumpLinkEvent: Sendable, Equatable {
     case dropped(DisconnectReason)
     /// The pump that the watch holds the pairing of, or that it holds none.
     case watchHolds(WatchHolding?)
+    /// The watch's last bolus. Told once for each.
+    case watchGave(GivenBolus)
     /// The watch's user wants the pump there. `WatchHeldPump.answer` says what came of it.
     case watchWantsPump(UInt32)
 }
@@ -89,8 +91,8 @@ public enum LetGoAnswer: Sendable, Equatable {
 public protocol WatchHeldPump: PumpLink {
     /// Asks the watch to let go of its pump.
     func letGo() async -> LetGoAnswer
-    /// Says what came of `PumpLinkEvent.watchWantsPump`.
-    func answer(_ id: UInt32, _ answer: LetGoAnswer)
+    /// Says what came of `PumpLinkEvent.watchWantsPump`, and which bolus this phone gave last.
+    func answer(_ id: UInt32, _ answer: LetGoAnswer, lastBolus: GivenBolus?)
 }
 
 extension PumpConnection: PumpLink {

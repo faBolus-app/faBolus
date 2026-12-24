@@ -46,6 +46,7 @@ public final class WatchedPump: WatchHeldPump {
     /// Cancelled once they had gone: their answer still says what the pump did.
     private var cancelled: [UInt32: any TandemMessages.Message] = [:]
     private var lastID: UInt32 = 0
+    private var toldBolus: GivenBolus?
     private var askedToLetGo:
         [UInt32: (continuation: CheckedContinuation<LetGoAnswer, Never>, timer: any LinkClockToken)] =
             [:]
@@ -136,6 +137,7 @@ public final class WatchedPump: WatchHeldPump {
         let model = Self.model(new.model)
         // One this app doesn't know says nothing it could rely on.
         if new.version == UInt8(FCH_VERSION) { sink.yield(.watchHolds(new.holds ? Self.holding(new, model) : nil)) }
+        gave(new.last_bolus)
         guard target != nil else { return }
         var next = Int(new.phase) < phases.count ? phases[Int(new.phase)] : .failed(Self.failure(new, model: model))
         // A watch without a pump has none to wait for.
@@ -238,13 +240,27 @@ public final class WatchedPump: WatchHeldPump {
     private func given(_ m: fch_message) {
         // One from a later watch isn't a yes.
         let answer = Int(m.outcome) < Self.answers.count ? Self.answers[Int(m.outcome)] : .keptForUnknownBolus
+        gave(m.last_bolus)
         endLetGo(m.id, answer)
     }
 
-    public func answer(_ id: UInt32, _ answer: LetGoAnswer) {
+    /// The watch's last bolus, told on once.
+    private func gave(_ bolus: fch_bolus) {
+        guard bolus.id != 0, bolus.serial != 0 else { return }
+        let given = GivenBolus(
+            pumpKey: StoredPairing.pumpKey(serial: bolus.serial), bolusId: Int(bolus.id), pumpClock: bolus.pump_clock)
+        guard given != toldBolus else { return }
+        toldBolus = given
+        sink.yield(.watchGave(given))
+    }
+
+    public func answer(_ id: UInt32, _ answer: LetGoAnswer, lastBolus: GivenBolus?) {
         var m = fch_message()
         guard let place = Self.answers.firstIndex(of: answer) else { return }
         (m.kind, m.id, m.outcome) = (FCH_GIVEN, id, UInt8(place))
+        if let lastBolus, let serial = StoredPairing.serial(pumpKey: lastBolus.pumpKey) {
+            m.last_bolus = fch_bolus(id: UInt32(lastBolus.bolusId), serial: serial, pump_clock: lastBolus.pumpClock)
+        }
         _ = send(m)
     }
 

@@ -26,6 +26,7 @@ private final class FakeWatch: WatchHeldPump {
     var answers: [LetGoAnswer] = []
     var asked = 0
     var said: [UInt32: LetGoAnswer] = [:]
+    var saidBolus: GivenBolus?
     /// Tried to send.
     var sent: [String] = []
 
@@ -49,7 +50,10 @@ private final class FakeWatch: WatchHeldPump {
         asked += 1
         return answers.isEmpty ? .noAnswer : answers.removeFirst()
     }
-    func answer(_ id: UInt32, _ answer: LetGoAnswer) { said[id] = answer }
+    func answer(_ id: UInt32, _ answer: LetGoAnswer, lastBolus: GivenBolus?) {
+        said[id] = answer
+        saidBolus = lastBolus
+    }
 
     func says(_ event: PumpLinkEvent) { sink.yield(event) }
     static func holding(
@@ -304,6 +308,8 @@ private final class FakeWatch: WatchHeldPump {
         await says(watch, FakeWatch.holding(.away), rig)
         await says(watch, .watchHolds(nil), rig)
         #expect(await session.state.capabilities.canDeliverBolus)
+        #expect(await session.deliver(composed(1)) == .notStarted(.blocked(.recordsNotRead)), "the watch may have bolused")
+        await rig.run(for: 20, step: 1)
         guard case .started = await session.deliver(composed(1)) else {
             Issue.record("it's this phone's again")
             return
@@ -344,5 +350,85 @@ private final class FakeWatch: WatchHeldPump {
         #expect(!rig.pump.linked)
         #expect(!rig.transport.commands.contains { if case .connect = $0 { true } else { false } })
         #expect(await !rig.session.state.capabilities.canDeliverBolus)
+    }
+    // MARK: The last bolus before the switch
+
+    private func take(_ rig: Rig) async throws {
+        #expect(await rig.session.takeFromWatch(withoutAnswer: true) == .letGo)
+        try await rig.session.pair(
+            peripheralID: ScriptedPump.peripheralID, advertisedName: rig.model.advertisedName, code: rig.model.code)
+    }
+
+    /// The watch gave a bolus that this phone never saw. Nothing goes here until the pump's own records have it.
+    @Test func aBolusOfTheWatchsIsReadFromThePumpFirst() async throws {
+        let (rig, watch) = await rigs(record: PumpSessionRecord(pairing: Self.watched))
+        let session = rig.session
+        await says(watch, FakeWatch.holding(), rig)
+        await says(watch, .watchGave(GivenBolus(pumpKey: "tandem|1693", bolusId: 10650, pumpClock: 512_442_842)), rig)
+        #expect(rig.ledgerStore.saved?.otherGave?.bolusId == 10650, "kept, in case the watch is gone later")
+        #expect(await rig.ledger.block == nil, "it's the watch's pump")
+        rig.pump.startBolus(id: 10650, milliunits: 1000)
+        try await take(rig)
+        #expect(rig.ledgerStore.saved?.awaitsPumpRecords == true)
+        await rig.run(for: 5, step: 0.5)
+        #expect(await session.state.link == .connected)
+        #expect(await rig.ledger.block == .recordsNotRead, "it still runs")
+        #expect(await session.deliver(composed(1)) == .notStarted(.blocked(.recordsNotRead)))
+        #expect(rig.pump.arrivals(of: BolusPermissionRequest.self).isEmpty)
+        await rig.run(for: 120, step: 1)
+        #expect(await rig.ledger.block == nil)
+        #expect(rig.ledgerStore.saved?.awaitsPumpRecords == false)
+        #expect(await rig.log.events.filter { $0 == .bolusBlockChanged }.count == 2)
+        guard case .started = await rig.run(upTo: 20, finishing: { await session.deliver(composed(1)) }) else {
+            Issue.record("the pump's record was read")
+            return
+        }
+    }
+
+    /// A pump whose records can't be read this once is asked again; one whose log never says more doesn't block for good.
+    @Test(arguments: [true, false]) func aTakenPumpIsAskedAgain(answersLater: Bool) async throws {
+        let (rig, watch) = await rigs(record: PumpSessionRecord(pairing: Self.watched))
+        await says(watch, FakeWatch.holding(), rig)
+        await says(watch, .watchGave(GivenBolus(pumpKey: "tandem|1693", bolusId: 10700, pumpClock: 512_442_842)), rig)
+        rig.pump.answers[MessageKey(CurrentBolusStatusRequest.self)] = answersLater ? .silent : nil
+        try await take(rig)
+        await rig.run(for: 20, step: 1)
+        #expect(await rig.ledger.block == .recordsNotRead)
+        rig.pump.answers[MessageKey(CurrentBolusStatusRequest.self)] = nil
+        await rig.run(for: 300, step: 2)
+        #expect(await rig.ledger.block == nil)
+    }
+
+    /// Another pump's bolus says nothing of this one.
+    @Test func anotherPumpsBolusIsntLookedFor() async throws {
+        let (rig, watch) = await rigs(record: PumpSessionRecord(pairing: Self.watched))
+        await says(watch, .watchGave(GivenBolus(pumpKey: "tandem|77", bolusId: 10700, pumpClock: 512_442_842)), rig)
+        try await take(rig)
+        await rig.run(for: 20, step: 0.5)
+        #expect(await rig.ledger.block == nil)
+    }
+
+    /// The other way round, the watch is told which bolus this phone gave last.
+    @Test func theWatchIsToldOfThisPhonesLastBolus() async throws {
+        let (rig, watch) = await rigs()
+        let session = rig.session
+        guard case .started = await rig.run(upTo: 20, finishing: { await session.deliver(composed(1)) }) else {
+            Issue.record("not started")
+            return
+        }
+        await rig.run(for: 120, step: 1)
+        await says(watch, .watchWantsPump(3), rig)
+        await rig.run(for: 5, step: 0.5)
+        #expect(watch.said == [3: .letGo])
+        let told = try #require(watch.saidBolus)
+        #expect(told.pumpKey == "tandem|1693" && told.bolusId == 10650 && told.pumpClock > 0)
+    }
+
+    /// Saved as an outcome that couldn't be: a restart mustn't forget it.
+    @Test func takingAPumpBlocksEvenUnsaved() async throws {
+        let (rig, _) = await rigs(record: PumpSessionRecord(pairing: Self.watched))
+        rig.ledgerStore.failFromSave = 0
+        #expect(await rig.session.takeFromWatch(withoutAnswer: true) == .letGo)
+        #expect(await rig.ledger.block == .outcomeNotSaved)
     }
 }

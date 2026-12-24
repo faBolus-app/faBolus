@@ -84,7 +84,7 @@ private final class Watch: WatchedPumpCarrier {
 
     func state(
         phase: UInt8 = 6, connection: UInt32 = 1, model: UInt8 = 1, failure: UInt8 = 0, clock: UInt32 = 5000,
-        holds: Bool = true, serial: UInt32 = 1693
+        holds: Bool = true, serial: UInt32 = 1693, lastBolus: UInt32 = 0
     ) {
         var m = fch_message()
         m.kind = FCH_STATE
@@ -92,7 +92,7 @@ private final class Watch: WatchedPumpCarrier {
             version: 1, phase: phase, failure: failure, model: model, holds: holds, connection: connection,
             api_major: 2,
             api_minor: 5, serial: serial, arm_version: 8, msp_version: 9, model_number: 1_000_354, pump_clock: clock,
-            clock_age_ms: 1500)
+            clock_age_ms: 1500, last_bolus: fch_bolus(id: lastBolus, serial: serial, pump_clock: 4000))
         say(m)
     }
 
@@ -354,10 +354,30 @@ private final class Watch: WatchedPumpCarrier {
         for (answer, outcome) in [
             (.letGo, 0), (.keptForBolus, 1), (.keptForUnknownBolus, 2), (.notDeleted, 3)
         ] as [(LetGoAnswer, UInt8)] {
-            watch.pump.answer(77, answer)
+            let last = GivenBolus(pumpKey: "tandem|1693", bolusId: 10650, pumpClock: 4000)
+            watch.pump.answer(77, answer, lastBolus: outcome == 0 ? last : nil)
             #expect(watch.heard.last?.message.kind == FCH_GIVEN && watch.heard.last?.message.id == 77)
             #expect(watch.heard.last?.message.outcome == outcome)
+            #expect(watch.heard.last?.message.last_bolus.id == (outcome == 0 ? 10650 : 0))
+            #expect(watch.heard.last?.message.last_bolus.serial == (outcome == 0 ? 1693 : 0))
         }
+    }
+
+    /// The watch's last bolus is told once, whichever message brings it, and also with the pump let go of.
+    @Test func theWatchsLastBolusIsTold() async {
+        let watch = Watch()
+        watch.pump.watchSession(isUp: true)
+        watch.state(lastBolus: 0)
+        watch.state(lastBolus: 10650)
+        watch.state(phase: 0, holds: false, lastBolus: 10650)
+        var given = fch_message()
+        (given.kind, given.last_bolus) = (FCH_GIVEN, fch_bolus(id: 10651, serial: 1693, pump_clock: 5000))
+        watch.say(given)
+        #expect(
+            await watch.told(2) == [
+                .watchGave(GivenBolus(pumpKey: "tandem|1693", bolusId: 10650, pumpClock: 4000)),
+                .watchGave(GivenBolus(pumpKey: "tandem|1693", bolusId: 10651, pumpClock: 5000))
+            ])
     }
 
     @Test func theWatchIsAskedToLetGo() async {

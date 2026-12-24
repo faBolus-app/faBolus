@@ -526,7 +526,7 @@ public final class AppModel {
             latestOutcome = BolusStatus(key: key, outcome: outcome, requestedUnits: entry?.request.totalUnits, at: now)
             await refreshBolusBlock()
             liveActivityFlowStorage?.outcomeChanged(key, outcome)
-        case .bolusOutcomesSaved, .bolusLaterPart:
+        case .bolusOutcomesSaved, .bolusLaterPart, .bolusBlockChanged:
             await refreshBolusBlock()
         case .pumpFound(let id, let name, let model, let rssi, let step):
             // 127 is CoreBluetooth's "unknown": listed, after every pump with a reading.

@@ -206,6 +206,45 @@ final class DurableBolusLedgerTests {
         #expect(await second.ledger.outcome(Self.key("garmin", "r1"))?.isUnknown == true)
     }
 
+    // MARK: - A pump that moves between devices
+
+    @Test func aPumpFromAnotherDeviceBlocksUntilItsRecordsAreRead() async throws {
+        let url = temporaryURL()
+        let first = DurableBolusLedger(store: RemoteBolusLedgerStore(url: url))
+        let given = GivenBolus(pumpKey: "tandem|7", bolusId: 90, pumpClock: 5000)
+        try await first.otherDeviceGave(given)
+        #expect(await first.block == nil)
+        try await first.tookPump()
+        #expect(await first.block == .recordsNotRead)
+        let second = DurableBolusLedger(store: RemoteBolusLedgerStore(url: url))
+        #expect(try await second.begin(Self.request("phone", "p1")) == .blocked(.recordsNotRead))
+        #expect(await second.ledger.lastGiven(pumpKey: "tandem|7") == given)
+        #expect(await second.ledger.lastGiven(pumpKey: "tandem|8") == nil)
+        try await second.pumpRecordsRead()
+        #expect(await second.block == nil)
+        #expect(await DurableBolusLedger(store: RemoteBolusLedgerStore(url: url)).block == nil)
+    }
+
+    /// The later of the two devices' last boluses with this pump, by the pump's clock. One that never went in isn't one.
+    @Test func theLastBolusGivenIsTheLaterOfTheTwo() {
+        var ledger = RemoteBolusLedger()
+        func give(_ id: String, bolusId: Int, clock: UInt32, _ end: (inout RemoteBolusLedger) -> Bool) {
+            _ = ledger.begin(Self.request("phone", id))
+            ledger.markAccepted(Self.key("phone", id), bolusId: bolusId, pumpKey: "tandem|7", pumpClock: clock)
+            let ended = end(&ledger)
+            #expect(ended)
+        }
+        give("a", bolusId: 90, clock: 5000) { $0.markDelivered(Self.key("phone", "a"), units: 2) }
+        give("b", bolusId: 91, clock: 6000) { $0.markFailed(Self.key("phone", "b"), reason: "") }
+        #expect(ledger.ownLastGiven()?.bolusId == 90)
+        for (id, clock, last) in [(80, 4000, 90), (95, 5500, 95)] {
+            let isNews = ledger.otherDeviceGave(GivenBolus(pumpKey: "tandem|7", bolusId: id, pumpClock: UInt32(clock)))
+            #expect(isNews)
+            #expect(ledger.lastGiven(pumpKey: "tandem|7")?.bolusId == last)
+        }
+        #expect(ledger.ownLastGiven()?.bolusId == 90)
+    }
+
     @Test func aRequestThatNeverReachedThePumpFailsOnRestartWithoutBlocking() async throws {
         let url = temporaryURL()
         let first = DurableBolusLedger(store: RemoteBolusLedgerStore(url: url))

@@ -47,6 +47,8 @@ extension AppModel {
         if !cancellableBoluses.isEmpty { return true }
         switch bolusBlock {
         case .unknownOutcome?, .bolusInProgress?, .ledgerUnreadable?, .outcomeNotSaved?: return true
+        // The other device's last bolus may still be going in.
+        case .recordsNotRead?: return true
         case .noDurableStore?, nil: return false
         }
     }

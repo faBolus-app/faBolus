@@ -98,7 +98,7 @@ public enum StatusPublisher {
     static func bolusOutcomeUnconfirmed(_ block: BolusBlock?) -> Bool {
         switch block {
         case .unknownOutcome, .ledgerUnreadable, .outcomeNotSaved: return true
-        case .noDurableStore, .bolusInProgress, nil: return false
+        case .noDurableStore, .bolusInProgress, .recordsNotRead, nil: return false
         }
     }
 
