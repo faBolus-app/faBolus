@@ -68,7 +68,9 @@ mode, which takes carbs only in odd grams. On a Mobi only, it also keeps these f
 - for a temp rate, no 100 % and, apart from 0 %, no rate under 0.1 U/hr in any stretch it covers (`TempBasal`);
 - the sleep-schedule checks, which carry a Sunday night into Monday when looking for an overlap (`SleepSchedules`).
 
-Cancel is never gated.
+Cancel is never gated. One pause applies to everything, a cancel included: when a Mobi's notice says its communications
+are suspended (qualifying-event bit 19), TandemKit holds what isn't sent yet until the next notice without that bit. On a
+t:slim the bit pauses nothing (`docs/ASSUMPTIONS.md` #22).
 
 ## The pump session
 

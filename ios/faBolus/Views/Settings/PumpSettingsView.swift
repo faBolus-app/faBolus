@@ -74,7 +74,7 @@ struct PumpSettingsView: View {
             } header: {
                 Text("Pump history")
             } footer: {
-                Text("faBolus reads the pump's history every 15 minutes and keeps it on this phone.")
+                Text("While connected, faBolus checks for new pump history every minute and keeps it on this phone.")
             }
         }
         .navigationTitle("Pump")

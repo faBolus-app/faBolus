@@ -238,20 +238,63 @@ final class Rig {
         }
     }
 
-    /// Lets the session and the link finish what they're doing: link events handled, the queue drained.
+    /// Lets the session and the link finish what they're doing: link events handled, the queue drained, or
+    /// only the clock left to wait for.
     ///
-    /// Bounded by quiet rounds, then by a little real time (about 0.2 s), so a loaded machine that gives
-    /// the actors fewer turns waits longer instead of asserting too early. Work waiting on the clock (a
-    /// request held for the hold window, a silent pump) never goes quiet, and costs that bound.
+    /// A request the pump leaves unanswered never lets the session go quiet, so this also returns once nothing
+    /// moves: for many turns, and then across `drainExecutor`, which waits for work already handed to the
+    /// other threads. It counts turns, not time, so a loaded machine gets there later instead of asserting too
+    /// early. The rounds are bounded, the last ones with a little real time, so a session that never stops
+    /// moving doesn't hang the suite.
     func settle() async {
         var quietRounds = 0
+        var stillRounds = 0
+        var drains = 0
+        var last: Progress?
         for round in 0..<2200 {
             if round < 2000 { await Task.yield() } else { try? await Task.sleep(nanoseconds: 1_000_000) }
-            if await session.isQuiet {
+            let progress = await progress()
+            if progress.isQuiet {
                 quietRounds += 1
                 if quietRounds > 20 { return }
             } else {
                 quietRounds = 0
+            }
+            guard progress == last else {
+                last = progress
+                stillRounds = 0
+                drains = 0
+                continue
+            }
+            stillRounds += 1
+            if stillRounds >= 40 {
+                await Self.drainExecutor()
+                drains += 1
+                if drains > 3 { return }
+                stillRounds = 30
+            }
+        }
+    }
+
+    /// What changes whenever the session, the link or the pump does something: a request queued or taken, a
+    /// command to the transport, a timer set.
+    private struct Progress: Equatable {
+        var session: PumpSession.Activity
+        var commands: Int
+        var timersSet: Int
+        var isQuiet: Bool { session.isQuiet }
+    }
+
+    private func progress() async -> Progress {
+        let session = await session.activity
+        return Progress(session: session, commands: transport.commands.count, timersSet: clock.timersSet)
+    }
+
+    /// Returns once every thread of the concurrency pool has taken new work, so work queued before has started.
+    private static func drainExecutor() async {
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<ProcessInfo.processInfo.activeProcessorCount {
+                group.addTask { await Task.yield() }
             }
         }
     }
@@ -357,6 +400,18 @@ extension PumpSession {
     /// Nothing can happen until time moves: nothing in flight, and nothing queued that may be sent (an
     /// untested command waits for the hold; a history page waits for its frames or its quiet timeout).
     var isQuiet: Bool { !sending && nextJobIndex() == nil }
+
+    /// `isQuiet`, with what moves as requests are queued, sent and answered.
+    struct Activity: Equatable, Sendable {
+        var isQuiet: Bool
+        var isSending: Bool
+        var queued: Int
+        var lastJobID: UInt64
+    }
+
+    var activity: Activity {
+        Activity(isQuiet: isQuiet, isSending: sending, queued: queue.count, lastJobID: nextJobID)
+    }
 }
 
 /// A dose as the composer would produce it.

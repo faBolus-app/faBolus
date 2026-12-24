@@ -255,8 +255,8 @@ that worked.
 ## 22. The pump's comms-suspended notice (qualifying-event bit 19)
 
 - **The guess:** the bit needs no action from the phone. pumpx2 names it `PUMP_COMMUNICATIONS_SUSPENDED` (524288)
-  and gives it no handler. faBolus pauses nothing on it. controlX2 pauses every send for 5 s per notice; faBolus
-  did too, and no longer does.
+  and gives it no handler. On a t:slim faBolus pauses nothing on it. On a Mobi, TandemKit holds every request not yet
+  sent, a cancel included, until the next notice without the bit. controlX2 pauses every send for 5 s per notice.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpSession.swift` (`qualifyingEvents`).
 - **Risk:** if the pump really stops answering while the bit is set, a request sent meanwhile waits for its
   60 s deadline (guess #15), and an InitiateBolus that times out is an unknown outcome, which blocks new
@@ -811,7 +811,7 @@ more.
   a success acknowledges an Auto-Off alert that is showing (alert 5, `AUTO_OFF_ALERT` in pumpX2's table, taken to
   be the Mobi's too). A deliberate action on the watch (opening the app, a tap, a swipe or a button press,
   reported with its next poll) sends one too, at most once a minute, and never acknowledges Auto-Off: the watch
-  clears that alert only when the user dismisses it there (owner decision). UserInteraction is on no Mobi record;
+  clears that alert only when the user dismisses it there. UserInteraction is on no Mobi record;
   it goes as an untested write.
 - **Where:** `foregroundInteraction`, `remoteUserInteraction` and `sendUserInteraction` in
   `Packages/PumpSession/Sources/PumpSession/PumpSession+Reads.swift`; `Link.userActed` and `FaDelegate` in
