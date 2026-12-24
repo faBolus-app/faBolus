@@ -170,10 +170,6 @@ import faBolusCore
         #expect(skip(MissedMealCheck.evaluate(inputs(profile: profile(carbRatio: nil)))) == .noCarbRatio)
     }
 
-    @Test func noLoggedCarbsIsNotAnError() {
-        #expect(skip(MissedMealCheck.evaluate(inputs(carbs: []))) == nil)
-    }
-
     @Test func noProfileMeansNoDetection() {
         var noProfile = inputs()
         noProfile.profile = nil

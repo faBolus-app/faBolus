@@ -130,7 +130,6 @@ public struct GlucoseSample: Sendable, Equatable {
 public enum GlucoseConnectionKind: Sendable, Equatable {
     case localBLE  // Dexcom G6 / G7 — CoreBluetooth passive read
     case cloudPoll  // Dexcom Share / Nightscout / LibreLinkUp — polled over the network
-    case localOnDevice  // HealthKit / xDrip App Group — on-device, no BLE, no network
 }
 
 /// Health of a `GlucoseSource`, so the UI can show what the failover feed is doing.

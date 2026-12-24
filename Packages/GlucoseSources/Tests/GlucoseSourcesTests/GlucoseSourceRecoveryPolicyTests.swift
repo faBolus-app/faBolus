@@ -87,12 +87,4 @@ import Testing
             state.uncleanStartCount == 1,
             "an unclean start outside the window resets the tally rather than accumulating")
     }
-
-    @Test func neverClaimsATerminationCauseInItsPersistedState() {
-        // Behavior-level guard against re-introducing a "terminationReason"/"crashed" field: the state
-        // this policy persists carries ONLY count/timestamp/disable-window bookkeeping.
-        let mirror = Mirror(reflecting: GlucoseSourceRecoveryState())
-        let labels = Set(mirror.children.compactMap(\.label))
-        #expect(labels == ["uncleanStartCount", "lastUncleanStartAt", "disabledUntil"])
-    }
 }

@@ -29,9 +29,6 @@ public enum PumpModel: String, Sendable, Hashable, Codable, CaseIterable {
         }
     }
 
-    /// Manufacturer legal name, kept here so a future non-Tandem model overrides it in one place.
-    public var manufacturer: String { "Tandem Diabetes Care" }
-
     /// What the app does with this model before its API version is known: when choosing a pump to pair
     /// with, or reconnecting to a stored pairing. Read forms and anything else that needs the version
     /// come from `PumpCapabilities.derive` once the pump has said it.

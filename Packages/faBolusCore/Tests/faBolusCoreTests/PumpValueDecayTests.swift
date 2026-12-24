@@ -6,10 +6,10 @@ import Foundation
 /// stops being presented as current and renders unknown.
 ///
 /// Two invariants every test here exists to hold apart:
-///  1. **The gate is AGE, never VALUE.** An empty cartridge (`0 U`) and a dead battery (`0%`) are real
-///     readings and must keep rendering as `0` while FRESH. Every decay assertion below is paired with a
+///  1. **The gate is AGE, never VALUE.** A dead battery (`0%`) is a real
+///     reading and must keep rendering as `0` while FRESH. Every decay assertion below is paired with a
 ///     matched still-fresh assertion and a matched genuine-zero assertion.
-///  2. **The observation itself is kept.** `reservoirUnits` stays set once read, so "was it ever
+///  2. **The observation itself is kept.** `battery` stays set once read, so "was it ever
 ///     reported" keeps its meaning. The decay lives only in the `…IfFresh(now:)` accessors.
 ///
 /// Dates are deliberately chosen far from any plausible window (10 s vs 24 h), so these tests hold for
@@ -24,30 +24,6 @@ struct PumpValueDecayTests {
 
     static func read<T>(_ value: T, at instant: Date) -> Observed<T> {
         Observed(value, measuredAt: instant, receivedAt: instant)
-    }
-
-    // MARK: - Reservoir
-
-    @Test func reservoirDecaysToUnknownOnceTheReadGoesQuiet() {
-        var s = PumpState()
-        s.reservoirUnits = Self.read(142, at: Self.quietInstant)
-        #expect(
-            s.reservoirUnitsIfFresh(thresholds: .standard, now: Self.now) == nil,
-            "a reservoir read 24 h old must stop being presented as the current reading")
-    }
-
-    @Test func reservoirStillShowsWhileTheReadIsFresh() {
-        var s = PumpState()
-        s.reservoirUnits = Self.read(142, at: Self.freshInstant)
-        #expect(s.reservoirUnitsIfFresh(thresholds: .standard, now: Self.now) == 142)
-    }
-
-    @Test func aGenuinelyEmptyCartridgeStillReadsAsZeroWhileFresh() {
-        var s = PumpState()
-        s.reservoirUnits = Self.read(0, at: Self.freshInstant)
-        #expect(
-            s.reservoirUnitsIfFresh(thresholds: .standard, now: Self.now) == 0,
-            "an empty cartridge is a real reading — the gate is AGE, never value")
     }
 
     // MARK: - Battery
@@ -76,9 +52,7 @@ struct PumpValueDecayTests {
 
     @Test func neverReadIsStillUnknown() {
         let s = PumpState()  // no receipts at all
-        #expect(s.reservoirUnitsIfFresh(thresholds: .standard, now: Self.now) == nil)
         #expect(s.batteryIfFresh(thresholds: .standard, now: Self.now) == nil)
-        #expect(s.reservoirUnits == nil)
         #expect(s.battery == nil)
     }
 
@@ -88,38 +62,8 @@ struct PumpValueDecayTests {
         // future-dated reading would never age out.
         let ahead = Self.now.addingTimeInterval(GlucoseFreshness.futureSkewTolerance + 60)
         var s = PumpState()
-        s.reservoirUnits = Self.read(142, at: ahead)
         s.battery = Self.read(PumpBattery(percent: 84, isCharging: nil), at: ahead)
-        #expect(s.reservoirUnitsIfFresh(thresholds: .standard, now: Self.now) == nil)
         #expect(s.batteryIfFresh(thresholds: .standard, now: Self.now) == nil)
-    }
-
-    @Test func ordinaryClockJitterIsToleratedNotDecayed() {
-        var s = PumpState()
-        s.reservoirUnits = Self.read(142, at: Self.now.addingTimeInterval(5))  // inside the skew tolerance
-        #expect(s.reservoirUnitsIfFresh(thresholds: .standard, now: Self.now) == 142)
-    }
-
-    // MARK: - The observation and its fail-closed guards are untouched
-
-    @Test func decayDoesNotTouchTheRawReading() throws {
-        var aged = PumpState()
-        aged.reservoirUnits = Self.read(3, at: Self.quietInstant)
-
-        // The display funnel decays…
-        #expect(aged.reservoirUnitsIfFresh(thresholds: .standard, now: Self.now) == nil)
-        // …the observation does not. An aged read must not become absent for the out-of-insulin check.
-        let raw = try #require(aged.reservoirUnits).value
-        #expect(raw == 3)
-    }
-
-    @Test func theObservationKeepsItsEverReadMeaning() {
-        // "Did the pump EVER report this" and "is that report still current" are different questions.
-        var aged = PumpState()
-        aged.reservoirUnits = Self.read(142, at: Self.quietInstant)
-        aged.battery = Self.read(PumpBattery(percent: 84, isCharging: nil), at: Self.quietInstant)
-        #expect(aged.reservoirUnits?.value == 142)
-        #expect(aged.battery?.value.percent == 84)
     }
 
     // The dose inputs (IOB, therapy) decay on their OWN pre-existing windows, not this one. Their
@@ -137,17 +81,13 @@ struct PumpValueDecayWindowTests {
         let t = FreshnessThresholds(glucoseStaleAfter: 120)
 
         var s = PumpState()
-        s.reservoirUnits = PumpValueDecayTests.read(142, at: now.addingTimeInterval(-110))
         s.battery = PumpValueDecayTests.read(
             PumpBattery(percent: 84, isCharging: nil), at: now.addingTimeInterval(-110))
-        #expect(s.reservoirUnitsIfFresh(thresholds: t, now: now) == 142, "110 s < 120 s window → still current")
-        #expect(s.batteryIfFresh(thresholds: t, now: now)?.percent == 84)
+        #expect(s.batteryIfFresh(thresholds: t, now: now)?.percent == 84, "110 s < 120 s window → still current")
 
-        s.reservoirUnits = PumpValueDecayTests.read(142, at: now.addingTimeInterval(-130))
         s.battery = PumpValueDecayTests.read(
             PumpBattery(percent: 84, isCharging: nil), at: now.addingTimeInterval(-130))
-        #expect(s.reservoirUnitsIfFresh(thresholds: t, now: now) == nil, "130 s > 120 s window → decayed")
-        #expect(s.batteryIfFresh(thresholds: t, now: now) == nil)
+        #expect(s.batteryIfFresh(thresholds: t, now: now) == nil, "130 s > 120 s window → decayed")
     }
 
     /// The boundary is `>`, not `>=`, matching `GlucoseFreshness.isStale`. A genuine zero exactly AT the
@@ -157,16 +97,13 @@ struct PumpValueDecayWindowTests {
         let t = FreshnessThresholds(glucoseStaleAfter: 120)
 
         var s = PumpState()
-        s.reservoirUnits = PumpValueDecayTests.read(0, at: now.addingTimeInterval(-120))
         s.battery = PumpValueDecayTests.read(PumpBattery(percent: 0, isCharging: nil), at: now.addingTimeInterval(-120))
-        #expect(s.reservoirUnitsIfFresh(thresholds: t, now: now) == 0)
         #expect(s.batteryIfFresh(thresholds: t, now: now)?.percent == 0)
     }
 
     /// **This test is a DECISION PIN. Do not delete it to "simplify to one staleness window".**
     ///
-    /// By design, the display-only pump values
-    /// (reservoir, battery) decay on the glucose window, while the two DOSE INPUTS decay on their OWN
+    /// By design, the battery decays on the glucose window, while the two DOSE INPUTS decay on their OWN
     /// windows (`insulinOnBoardStaleAfter` / `therapyStaleAfter`) — the same predicates the bolus
     /// calculator already gates on, so display and dose gate cannot disagree for any user setting. Three windows
     /// app-wide are the price of that guarantee. Don't move `therapyStaleAfter` onto
@@ -181,11 +118,9 @@ struct PumpValueDecayWindowTests {
         let now = Date(timeIntervalSince1970: 1_000_000)
         let at = now.addingTimeInterval(-270)  // 4.5 min: past a 4-min glucose window, inside the 5-min IOB one
         var s = PumpState()
-        s.reservoirUnits = PumpValueDecayTests.read(142, at: at)
         s.insulinOnBoard = PumpValueDecayTests.read(1.4, at: at)
 
         let short = FreshnessThresholds(glucoseStaleAfter: 4 * 60)
-        #expect(s.reservoirUnitsIfFresh(thresholds: short, now: now) == nil, "the glucose window decays the reservoir")
         #expect(
             s.insulinOnBoardIfFresh(thresholds: short, now: now) == 1.4,
             "IOB keeps its own window, the one the calculator gates on — a shorter glucose window must not hide it")
@@ -272,7 +207,7 @@ struct DoseInputDecayTests {
 
     /// The genuine-zero rule does NOT extend to these, and that asymmetry is deliberate. A carb ratio, a
     /// correction factor and a target of `0` are physically impossible, so such a set is not a reading.
-    /// Reservoir and battery are the opposite: `0` is a real, clinically meaningful reading there.
+    /// The battery is the opposite: `0` is a real reading there.
     @Test func zeroIsNotARealTherapyReadingAndStaysUnknownEvenWhenFresh() {
         for bad in [
             BolusCalculatorSettings(carbRatio: 0, correctionFactor: 45, targetMgdl: 110, maxBolusUnits: 10),

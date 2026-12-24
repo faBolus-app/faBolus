@@ -59,11 +59,6 @@ struct PumpModelTests {
         #expect(PumpModel.unknown.displayName.isEmpty)
     }
 
-    @Test func bothCurrentModelsAreTandem() {
-        #expect(PumpModel.mobi.manufacturer == "Tandem Diabetes Care")
-        #expect(PumpModel.tslimX2.manufacturer == "Tandem Diabetes Care")
-    }
-
     @Test func rawValuesAreStable() {
         // Stored with the pairing, so a rename must not change them.
         #expect(PumpModel.tslimX2.rawValue == "tslimX2")

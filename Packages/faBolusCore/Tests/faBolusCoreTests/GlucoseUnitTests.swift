@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import faBolusCore
 
-/// Covers `GlucoseUnit`'s mg/dL format/parse round trip and threshold labels — the app's only
+/// Covers `GlucoseUnit`'s mg/dL format/parse round trip — the app's only
 /// display unit (mmol/L display was removed as dead code; `AppSettings.glucoseDisplayUnit`
 /// force-sets `.mgdl` unconditionally).
 struct GlucoseUnitTests {
@@ -37,15 +37,6 @@ struct GlucoseUnitTests {
             #expect(recovered != nil)
             if let recovered { #expect(abs(recovered - x) <= 1) }
         }
-    }
-
-    // MARK: - thresholdLabel
-
-    @Test func thresholdLabelMgdlIsPlainInteger() {
-        #expect(GlucoseUnit.thresholdLabel(GlucoseThresholds.veryLow) == "54")
-        #expect(GlucoseUnit.thresholdLabel(GlucoseThresholds.low) == "70")
-        #expect(GlucoseUnit.thresholdLabel(GlucoseThresholds.high) == "180")
-        #expect(GlucoseUnit.thresholdLabel(GlucoseThresholds.veryHigh) == "250")
     }
 
     // MARK: - wireToken

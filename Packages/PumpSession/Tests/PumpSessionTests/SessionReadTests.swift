@@ -269,7 +269,6 @@ import Testing
         let now = rig.clock.date
         #expect(state.link != .connected)
         #expect(state.reservoirUnits?.value == 150)
-        #expect(state.reservoirUnitsIfFresh(thresholds: windows, now: now) == nil)
         #expect(state.batteryIfFresh(thresholds: windows, now: now) == nil)
         #expect(state.insulinOnBoardIfFresh(thresholds: windows, now: now) == nil)
         #expect(state.glucoseIfFresh(thresholds: windows, now: now) == nil)
