@@ -55,10 +55,29 @@ public final class CgmTestCoordinator {
         public var outcome: CgmTestOutcome?
     }
 
-    /// The running source, or `nil` when none is selected.
+    /// Why there is no running source to test.
+    public enum NothingRunning: Sendable {
+        case noneSelected
+        /// Held off after repeated unclean starts.
+        case paused
+        /// Chosen, but not running.
+        case stopped
+
+        var message: String {
+            switch self {
+            case .noneSelected: return "No backup source is selected."
+            case .paused:
+                return "The backup source is paused after repeated restarts. It starts again on its own. "
+                    + "To start it now, choose None, then choose it again."
+            case .stopped: return "The backup source isn't running."
+            }
+        }
+    }
+
+    /// The running source, or `nil` when none runs.
     public var probe: @MainActor () async -> Probe? = { nil }
-    /// Whether the selected source is held off after repeated unclean starts.
-    public var failoverAutoDisabled: @MainActor () -> Bool = { false }
+    /// Asked when `probe` finds no running source.
+    public var nothingRunning: @MainActor () -> NothingRunning = { .noneSelected }
     public var now: @MainActor () -> Date = { Date() }
     public var scheduleTick: @MainActor () async -> Void = { try? await Task.sleep(for: .seconds(1)) }
     public var onStateChanged: @MainActor (State) -> Void = { _ in }
@@ -107,15 +126,11 @@ public final class CgmTestCoordinator {
         return true
     }
 
-    /// Starts (or restarts) the test. With no source selected it ends at once.
+    /// Starts (or restarts) the test. With no source running it ends at once and says why.
     public func start() async {
         pollTask?.cancel()
         guard let probe = await probe() else {
-            state = State(
-                outcome: .timeout(
-                    detail: failoverAutoDisabled()
-                        ? "The backup source was paused after repeated unclean starts. It retries on its own, or select it again in Settings."
-                        : "No backup source is selected."))
+            state = State(outcome: .timeout(detail: nothingRunning().message))
             return
         }
         let timeout = Self.timeout(for: probe.connectionKind)
