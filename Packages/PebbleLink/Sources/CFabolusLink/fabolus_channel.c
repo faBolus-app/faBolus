@@ -179,15 +179,16 @@ size_t fch_write(const fch_message *m, uint8_t out[FCH_MAX]) {
   bool carries;
   const size_t least = length_of((uint8_t)m->kind, &carries);
   if (least == 0) return 0;
+  const bool names = names_request((uint8_t)m->kind);
+  const size_t named = names ? strnlen(m->request, FCH_ID_SIZE) : 0;
+  if (named == FCH_ID_SIZE || (names && named == 0 && m->kind != FCH_CANCEL)) return 0;
   fch_message copy = *m;
   cursor c = {.out = out + 1};
   out[0] = (uint8_t)m->kind;
   go_along(&c, &copy);
-  if (names_request(out[0])) {
-    const size_t len = strnlen(m->request, FCH_ID_SIZE);
-    if (len == FCH_ID_SIZE || (len == 0 && m->kind != FCH_CANCEL)) return 0;
-    memcpy(out + least, m->request, len);
-    return least + len;
+  if (names) {
+    memcpy(out + least, m->request, named);
+    return least + named;
   }
   if (!carries || m->len == 0) return least;
   memcpy(out + least, m->cargo, m->len);

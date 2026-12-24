@@ -318,11 +318,14 @@ public struct PumpCapabilities: Sendable, Hashable {
         case .unknown: return unidentified
         }
         if support.isThroughWatch {
-            if !support.watchGivesBoluses {
+            if support.watchGivesBoluses {
+                // The pairing is the watch's to end, and it passes on nothing of the developer menu's.
+                derived.managementActions.subtract([.unpairOnPump, .developerWrites])
+            } else {
                 derived.canDeliverBolus = false
                 derived.offersRemoteBolus = false
+                derived.managementActions = []
             }
-            derived.managementActions = []
         }
         return derived
     }

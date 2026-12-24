@@ -354,7 +354,9 @@ private final class FakeWatch: WatchHeldPump {
         await says(watch, FakeWatch.holding(serial: 78, model: .mobi), rig)
         #expect(await session.pairing?.trustedSerial == 78)
         #expect(await session.pairing?.model == .mobi)
-        #expect(await session.state.capabilities.managementActions.isEmpty)
+        // The watch passes on what faBolus changes on a Mobi, but the pairing is its own to end.
+        let actions = await session.state.capabilities.managementActions
+        #expect(actions.contains(.tempBasal) && !actions.contains(.unpairOnPump))
     }
 
     /// Relaunched, it's as it was: no connection of this phone's own.

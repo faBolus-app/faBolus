@@ -377,6 +377,7 @@ public final class WatchedPump: WatchHeldPump {
         case 6: return .refused(.invalidDose)
         case 7: return .refused(.extendedNotOffered)
         case 8: return .refused(.outdated)
+        case 9: return .refused(.pumpBusy)
         // One from a later watch isn't a yes either.
         default: return .refused(.notConnected)
         }
@@ -475,8 +476,7 @@ public final class WatchedPump: WatchHeldPump {
         if Task.isCancelled { return .notSent(.cancelled) }
         guard phase == .ready else { return .notSent(.notReady) }
         guard message.operationRisk <= allowing else { return .notSent(.writeBlocked(message.operationRisk)) }
-        // The watch has nothing that changes more than an alert, and is asked for nothing that does.
-        guard message.operationRisk <= .benign, let channel = Self.number(message.characteristic) else {
+        guard Self.passes(message, to: identity?.model), let channel = Self.number(message.characteristic) else {
             return .notSent(.unsupported)
         }
         lastID &+= 1
@@ -501,6 +501,21 @@ public final class WatchedPump: WatchHeldPump {
         }
     }
 
+    /// What the watch passes on: reads, and the changes that TandemKit sends a pump of this model. Not a bolus's own
+    /// messages, which only the watch sends (`give`), nor the ending of a pairing, which is the watch's.
+    static func passes(_ message: any TandemMessages.Message, to model: TandemMessages.PumpModel?) -> Bool {
+        guard message.signed else { return true }
+        let key = MessageKey(message)
+        if key == MessageKey(RemoteBgEntryRequest.self) { return message.operationRisk == .settings }
+        return !bolusMessages.contains(key) && message.operationRisk != .destructive
+            && SupportMatrix.isAllowedSignedWrite(message, on: model)
+    }
+    private static let bolusMessages: Set<MessageKey> = [
+        MessageKey(BolusPermissionRequest.self), MessageKey(RemoteCarbEntryRequest.self),
+        MessageKey(InitiateBolusRequest.self), MessageKey(BolusPermissionReleaseRequest.self),
+        MessageKey(CancelBolusRequest.self)
+    ]
+
     private func cancel(_ id: UInt32) {
         guard let one = asked[id] else { return }
         cancelled[id] = one.message
@@ -519,8 +534,21 @@ public final class WatchedPump: WatchHeldPump {
         if let message = cancelled.removeValue(forKey: m.id) {
             tell(.cancelledRequestAnswered(RequestID(m.id), Self.result(m, cargo, to: message)))
         } else if let one = asked[m.id] {
-            end(m.id, Self.result(m, cargo, to: one.message))
+            let result = Self.result(m, cargo, to: one.message)
+            if case .reply = result { answers(one.message) }
+            end(m.id, result)
         }
+    }
+
+    /// The pump answers this, which is worth as much through the watch as on a connection of this phone's own: what it
+    /// has never answered waits while a bolus is followed.
+    private func answers(_ message: any TandemMessages.Message) {
+        let key = MessageKey(message)
+        guard let identity, let unit = identity.unit,
+            support.entry(for: key, unit: unit, model: identity.model, apiVersion: identity.apiVersion).status != .supported
+        else { return }
+        support.record(.supported, for: key, on: unit, note: "answered through the watch", at: Date())
+        tell(.supportMatrixChanged(support))
     }
 
     /// In the order of pump/'s fp_outcome_kind and fp_why.
@@ -583,7 +611,7 @@ public final class WatchedPump: WatchHeldPump {
             }
             return body + Bytes.calculateCRC16(body)
         }
-        let signed = channel == .control
+        let signed = channel == .control || channel == .controlStream
         guard cargo.count + (signed ? 24 : 0) <= 255,
             let parsed = try? ResponseParser.parse(
                 frame: frame(signed: signed), characteristic: channel, authenticationKey: signed ? key : [])

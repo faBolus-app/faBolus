@@ -288,7 +288,7 @@ public actor PumpSession {
     /// Kept apart from `tracked` so a bolus all now can be followed alongside it.
     var trackedLater: TrackedBolus?
     /// The phone is following a bolus, in either slot.
-    var followingBolus: Bool { tracked != nil || trackedLater != nil }
+    var followingBolus: Bool { tracked != nil || trackedLater != nil || !watchedDelivery.going.isEmpty }
     /// The bolus the latest bolus status reported requesting or delivering, and when that reply arrived.
     var activeBolusSeen: (bolusId: Int, at: Uptime)?
 

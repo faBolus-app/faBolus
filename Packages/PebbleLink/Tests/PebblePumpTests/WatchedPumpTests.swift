@@ -108,10 +108,15 @@ private final class Watch: WatchedPumpCarrier {
     }
 
     private func hear(_ event: PumpLinkEvent) {
-        if case .watchHolds(let holding) = event { holdings.append(holding) } else { heardOf.append(event) }
+        switch event {
+        case .watchHolds(let holding): holdings.append(holding)
+        case .watchIsThere(let isThere): comings.append(isThere)
+        default: heardOf.append(event)
+        }
     }
 
-    /// The next of what the session has been told, which holds only so many: what the watch holds is kept apart.
+    /// The next of what the session has been told, which holds only so many: what the watch holds, and whether it is there,
+    /// are kept apart.
     func told(_ count: Int) async -> [PumpLinkEvent] {
         for _ in 0..<10000 where heardOf.count < numTold + count { await Task.yield() }
         let new = heardOf.dropFirst(numTold).prefix(count)
@@ -120,6 +125,7 @@ private final class Watch: WatchedPumpCarrier {
     }
     /// What the watch held, as told among the others.
     var holdings: [WatchHolding?] = []
+    var comings: [Bool] = []
 
     /// Asks as the session does, up to where it waits for the answer.
     func ask(
@@ -157,6 +163,7 @@ private final class Watch: WatchedPumpCarrier {
         watch.state()
         let told = await watch.told(4)
         guard case .link(.ready(let identity))? = told.last else { throw Missing() }
+        #expect(watch.comings == [true])
         #expect(told.prefix(3) == [.link(.phase(.connecting)), .link(.phase(.authenticating)), .link(.phase(.ready))])
         #expect(identity.model == .tslim && identity.apiVersion == ApiVersion(major: 2, minor: 5))
         #expect(identity.unit?.serialNumber == 1693 && identity.reportedModelNumber == 1_000_354)
@@ -239,8 +246,58 @@ private final class Watch: WatchedPumpCarrier {
         }
     }
 
-    /// Nothing that changes more than an alert is ever passed to the watch.
-    @Test func whatChangesThePumpStaysHere() async {
+    private static func glucose(calibrating: Bool, bolusId: Int) -> RemoteBgEntryRequest? {
+        RemoteBgEntryRequest(
+            bg: 120, useForCgmCalibration: calibrating, isAutopopBg: false, pumpTimeSecondsSinceBoot: 1, bolusId: bolusId)
+    }
+
+    /// Changes go to a Mobi, as on a connection of this phone's own. A bolus's own messages never do, nor what would end
+    /// the pairing.
+    @Test func changesGoToAMobi() async throws {
+        let watch = await Watch.ready(model: 2)
+        let tempRate = try SetTempRateRequest(minutes: 30, percent: 50)
+        let (id, task) = await watch.ask(tempRate, allowing: .delivery)
+        #expect(watch.heard.last?.cargo == tempRate.cargo && watch.heard.last?.message.opcode == 0xA4)
+        watch.answer(id, 0xA5, [0, 1, 0, 0], time: 777)
+        guard case .reply(let reply) = await task.value else { throw Missing() }
+        #expect((reply.message as? SetTempRateResponse)?.status == 0)
+        let calibrates = try #require(Self.glucose(calibrating: true, bolusId: 0))
+        let (other, entry) = await watch.ask(calibrates, allowing: .settings)
+        watch.answer(other, 0xB7, [0], time: 777)
+        guard case .reply = await entry.value else { throw Missing() }
+
+        let before = watch.heard.count
+        let ofABolus = try #require(Self.glucose(calibrating: false, bolusId: 5))
+        for message in [
+            BolusPermissionRequest(), InitiateBolusRequest(), CancelBolusRequest(), ofABolus, DisconnectPumpRequest(),
+            ActivateShelfModeRequest()
+        ] as [any TandemMessages.Message] {
+            #expect(await watch.pump.send(message, allowing: .delivery, deadline: 5) == .notSent(.unsupported))
+        }
+        #expect(watch.heard.count == before)
+    }
+
+    /// What the pump answers is known to work from then on, so it doesn't wait while a bolus is followed.
+    @Test func whatIsAnsweredIsKnownToWork() async throws {
+        let watch = await Watch.ready(model: 2)
+        let read = LoadStatusRequest()
+        func status() -> SupportStatus? {
+            watch.pump.identity.map {
+                watch.pump.support.entry(
+                    for: MessageKey(read), unit: $0.unit, model: $0.model, apiVersion: $0.apiVersion
+                ).status
+            }
+        }
+        #expect(status() == .untested)
+        let (id, task) = await watch.ask(read)
+        watch.answer(id, 21, [1, 5, 0])
+        guard case .reply = await task.value else { throw Missing() }
+        #expect(status() == .supported)
+        #expect(await watch.told(1) == [.link(.supportMatrixChanged(watch.pump.support))])
+    }
+
+    /// A t:slim is changed on its own screen.
+    @Test func noChangeGoesToATslim() async {
         let watch = await Watch.ready()
         let before = watch.heard.count
         #expect(

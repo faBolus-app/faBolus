@@ -11,6 +11,8 @@ import faBolusCore
 struct WatchedDelivery {
     /// The request whose first word is waited for by `deliver`.
     var awaited: (name: String, continuation: CheckedContinuation<Void, Never>)?
+    /// Those that the watch follows. As with one this phone follows, nothing the pump never answered goes meanwhile.
+    var going: Set<RemoteBolusLedger.Key> = []
     /// Goes up with every word on one.
     var heard = 0
     /// Since when the watch hasn't been there, `nil` while it is.
@@ -106,6 +108,11 @@ extension PumpSession {
             sessionLog.error("bolus outcome not saved: \(String(describing: error), privacy: .public)")
         }
         guard let entry = await ledger.ledger.entry(key) else { return outcome }
+        if entry.outcome == .delivering {
+            watchedDelivery.going.insert(key)
+        } else {
+            watchedDelivery.going.remove(key)
+        }
         if entry.outcome != before?.outcome {
             if entry.outcome == .delivering { lastDelivery = (uptime(), key.peerId) }
             emit(.bolusOutcome(key, entry.outcome))

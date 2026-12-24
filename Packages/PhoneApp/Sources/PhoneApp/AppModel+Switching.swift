@@ -73,17 +73,16 @@ extension AppModel {
     /// What giving it away means, and what the watch needs next.
     public var giveBody: String {
         if case .both = pumpHolder {
-            return "This iPhone deletes its own pairing and shows the pump through the watch. Nothing can bolus from "
-                + "it or the watch while the watch has the pump. To bolus, use the pump."
+            return "This iPhone deletes its own pairing and reaches the pump through the watch. It can "
+                + "bolus only with the watch nearby. The watch can bolus by itself."
         }
         let model = pairing?.model ?? .unknown
         let how =
             model.capabilities.repairNeedsChargingPad
             ? "The pump has to be on its charging pad, and the watch asks for its pairing code."
             : "The watch asks for a new pairing code: on the pump, Options → Device Settings → Bluetooth → Pair Device."
-        return "faBolus lets go of the pump, and then the watch pairs with it. \(how) This iPhone goes on showing the "
-            + "pump through the watch, but nothing can bolus from it or the watch while the watch has the pump. To bolus, "
-            + "use the pump."
+        return "faBolus lets go of the pump, and then the watch pairs with it. \(how) This iPhone then reaches the "
+            + "pump through the watch. It can bolus only with the watch nearby. The watch can bolus by itself."
     }
     public static let takeTitle = "Use this iPhone with the pump?"
     public static let takeBody =
@@ -132,7 +131,7 @@ public enum PumpHolderCopy {
             case .away: link = "It isn't connected to the pump now."
             case .refused: link = "The pump no longer takes its pairing. Pair one of the two again."
             }
-            return "\(link) This iPhone shows the pump through the watch, and can't bolus or change anything on it."
+            return "\(link) This iPhone reaches the pump through the watch, so it can bolus only with the watch nearby."
         case .both:
             return "The watch paired with the pump, and this iPhone has a pairing of its own. Until you choose one, "
                 + "this iPhone only shows the pump."

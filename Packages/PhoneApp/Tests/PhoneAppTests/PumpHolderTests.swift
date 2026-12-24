@@ -39,7 +39,12 @@ private final class HoldingWatch: WatchHeldPump {
         .notSent(.notReady)
     }
     func letGo() async -> LetGoAnswer { answer }
-    func answer(_ id: UInt32, _ answer: LetGoAnswer) {}
+    func answer(_ id: UInt32, _ answer: LetGoAnswer, lastBolus: GivenBolus?) {}
+    func give(
+        _ dose: ComposedDose, name: String, confirmedAgo: TimeInterval, insulinReadAgo: TimeInterval?
+    ) async -> WatchDecision { .notSent }
+    func cancel(_ which: WatchedCancel) async -> (result: CancelResult, bolusId: Int?) { (.notConnected, nil) }
+    func askAbout(_ name: String) {}
 }
 
 /// Giving the pump to the Pebble and taking it back, as the app shows it.
