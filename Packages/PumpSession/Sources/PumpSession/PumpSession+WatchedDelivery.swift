@@ -58,7 +58,9 @@ extension PumpSession {
             guard outcome == .requested || outcome == .accepted else { return outcome }
             // The word may have come while the ledger was read.
             guard heard == watchedDelivery.heard else { continue }
-            guard watchedDelivery.goneSince == nil else { return await watched(key, .init(outcome: .unknown(since: clock()))) }
+            guard watchedDelivery.goneSince == nil else {
+                return await watched(key, .init(outcome: .unknown(since: clock())))
+            }
             await withCheckedContinuation { watchedDelivery.awaited = (name, $0) }
         }
     }
@@ -77,9 +79,11 @@ extension PumpSession {
 
     /// The watch's word on a bolus this phone asked for.
     func watchedBolus(_ name: String, _ said: WatchedBolus) async {
-        guard let entry = await ledger.ledger.allEntries.last(where: {
-            $0.givenByWatch == true && Self.watchedName($0.key) == name
-        }) else { return }
+        guard
+            let entry = await ledger.ledger.allEntries.last(where: {
+                $0.givenByWatch == true && Self.watchedName($0.key) == name
+            })
+        else { return }
         await watched(entry.key, said)
         if let awaited = watchedDelivery.awaited, awaited.name == name { wakeWatchedDelivery() }
     }
@@ -99,7 +103,8 @@ extension PumpSession {
             switch said.outcome {
             // Whether that's so for certain is the ledger's to say.
             case nil: .unknown(since: now)
-            case .stopped(let delivered, _): .stopped(delivered: delivered, requested: before?.request.totalUnits ?? delivered)
+            case .stopped(let delivered, _):
+                .stopped(delivered: delivered, requested: before?.request.totalUnits ?? delivered)
             case .unknown: .unknown(since: now)
             case let known?: known
             }
@@ -135,8 +140,10 @@ extension PumpSession {
     func watchIsThere(_ isThere: Bool) async {
         watchedDelivery.goneSince = isThere ? nil : watchedDelivery.goneSince ?? uptime()
         if !isThere { return wakeWatchedDelivery() }
-        for entry in await ledger.ledger.allEntries
-        where entry.givenByWatch == true && !entry.outcome.isFinal && entry.key != watchedDelivery.handing {
+        for entry in await ledger.ledger.allEntries where entry.givenByWatch == true && !entry.outcome.isFinal {
+            // One that's recorded here and not handed over yet.
+            let isNew = delivery?.key == entry.key && delivery?.initiateQueued == false
+            guard !isNew, entry.key != watchedDelivery.handing else { continue }
             await watchLink?.askAbout(Self.watchedName(entry.key))
         }
     }
@@ -144,11 +151,14 @@ extension PumpSession {
     /// A bolus goes on without its phone. With no word from the watch for as long as a followed bolus may be silent, it's
     /// unknown here.
     func watchedDeliveryTick(now: Uptime) {
-        guard let gone = watchedDelivery.goneSince, now.timeIntervalSince(gone) > config.deliveryStatusSilence else { return }
+        guard let gone = watchedDelivery.goneSince, now.timeIntervalSince(gone) > config.deliveryStatusSilence else {
+            return
+        }
         // Once.
         watchedDelivery.goneSince = .init(seconds: .greatestFiniteMagnitude)
         Task {
-            for entry in await self.ledger.ledger.allEntries where entry.givenByWatch == true && entry.outcome.isInFlight {
+            for entry in await self.ledger.ledger.allEntries
+            where entry.givenByWatch == true && entry.outcome.isInFlight {
                 await self.watched(entry.key, .init(outcome: .unknown(since: self.clock())))
             }
         }
