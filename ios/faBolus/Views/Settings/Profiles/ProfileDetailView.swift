@@ -46,7 +46,12 @@ struct ProfileDetailView: View {
             } else if draft != nil {
                 draftSections
             } else {
-                Section { Text(ProfilesCopy.deleted).foregroundStyle(.secondary) }
+                // Gone only when a whole list is in and lacks it; with the list dropped, or not read yet, it isn't
+                // known to be.
+                Section {
+                    Text(model.personalProfiles == nil ? ProfilesCopy.notRead : ProfilesCopy.deleted)
+                        .foregroundStyle(.secondary)
+                }
             }
             if let message {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }

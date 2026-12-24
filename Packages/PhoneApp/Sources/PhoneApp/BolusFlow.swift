@@ -34,6 +34,14 @@ public final class BolusFlow {
     public private(set) var carbsTextIsInsulin = false
     /// A glucose the user typed; empty corrects from the current CGM reading.
     public var glucoseText = ""
+    /// The fingerstick `prefill` put in the glucose field, as it reads there, and when it was entered. An edit of the
+    /// field makes it the user's own.
+    private var prefilledGlucose: (text: String, measuredAt: Date)?
+    private var oldFingerstickCleared = false
+    /// The prefilled fingerstick got too old to correct from and was cleared: said until another glucose is typed.
+    public var oldFingerstickNote: String? {
+        oldFingerstickCleared && glucoseText.isEmpty ? Self.oldFingerstickText : nil
+    }
     /// Units to deliver. In carbs mode it follows the suggestion until the user changes it.
     public var unitsText = ""
     public private(set) var unitsEdited = false
@@ -120,11 +128,12 @@ public final class BolusFlow {
     /// types. The units the calculator filled in (a screen that has followed a reading) don't keep it out.
     @discardableResult
     public func prefill(_ prefill: BolusPrefill) -> Bool {
-        if case .glucose(let mgdl) = prefill {
+        if case .glucose(let mgdl, let measuredAt) = prefill {
             guard phase == .editing, glucoseText.trimmingCharacters(in: .whitespaces).isEmpty, !unitsEdited,
-                CalculatorGlucose.isValid(mgdl: mgdl)
+                CalculatorGlucose.isValid(mgdl: mgdl), countsAsCurrent(measuredAt)
             else { return false }
             glucoseText = model.settings.glucoseUnit.format(mgdl: mgdl)
+            prefilledGlucose = (glucoseText, measuredAt)
             mode = .carbs
             entryEdited()
             return true
@@ -144,6 +153,51 @@ public final class BolusFlow {
         carbsEdited()
         return true
     }
+
+    /// A fingerstick faBolus filled in counts as long as a CGM reading does, from when it was entered: one left in the
+    /// field would otherwise correct a dose from a glucose of long ago.
+    private func countsAsCurrent(_ measuredAt: Date) -> Bool {
+        model.now.timeIntervalSince(measuredAt) <= model.freshness.glucoseStaleAfter
+    }
+
+    /// When the prefilled fingerstick still in the field stops counting, for the screen to look again then.
+    public var fingerstickCountsUntil: Date? {
+        guard let prefilledGlucose, prefilledGlucose.text == glucoseText else { return nil }
+        return prefilledGlucose.measuredAt.addingTimeInterval(model.freshness.glucoseStaleAfter)
+    }
+
+    /// Clears a prefilled fingerstick that has got too old, while editing: the dose follows the CGM reading again, and
+    /// the screen says why. Called as the screen shows, as what the suggestion comes from changes, and at Confirm.
+    @discardableResult
+    public func clearOldFingerstick() -> Bool {
+        guard phase == .editing, let filled = prefilledGlucose else { return false }
+        // Edited since: the user's own now, as current as any they type.
+        guard filled.text == glucoseText else {
+            prefilledGlucose = nil
+            return false
+        }
+        guard !countsAsCurrent(filled.measuredAt) else { return false }
+        prefilledGlucose = nil
+        glucoseText = ""
+        entryEdited()
+        oldFingerstickCleared = true
+        return true
+    }
+
+    /// `clearOldFingerstick` past Confirm: an attempt whose glucose is the prefilled fingerstick, too old by now, is
+    /// dropped with nothing sent, and the screen goes back to editing without it. A review or a question may be left
+    /// open for long, and the composer takes the attempt's glucose as just typed.
+    private func dropAttemptFromOldFingerstick() -> Bool {
+        guard case .calculator(_, .typed, _, _)? = attempt?.amount, let filled = prefilledGlucose,
+            filled.text == glucoseText, !countsAsCurrent(filled.measuredAt)
+        else { return false }
+        cancel()
+        return clearOldFingerstick()
+    }
+
+    static let oldFingerstickText =
+        "The fingerstick from the calibration is too old to correct from now, so it was cleared. Enter a new one, or "
+        + "use the CGM reading."
 
     public var typedGlucose: Int? { model.settings.glucoseUnit.parse(glucoseText.trimmingCharacters(in: .whitespaces)) }
     /// Something is typed in the glucose field that isn't a glucose: the dose waits for it to be fixed or
@@ -180,6 +234,7 @@ public final class BolusFlow {
     /// follow the suggestion, or the card chosen, until edited by hand. With a question and no card chosen
     /// there's no dose yet.
     public func entryChanged() {
+        if clearOldFingerstick() { return }
         if fillHeld {
             let blank = { (t: String) in t.trimmingCharacters(in: .whitespaces).isEmpty }
             guard !blank(carbsText) || !blank(glucoseText) else { return }
@@ -451,6 +506,8 @@ public final class BolusFlow {
 
     /// Confirm pressed: a fresh attempt.
     public func confirm() async {
+        // The dose shown was corrected from it: the user sees the one without it first.
+        guard !clearOldFingerstick() else { return }
         guard !glucoseTextInvalid else {
             phase = .refused(Self.invalidGlucoseText)
             return
@@ -498,7 +555,7 @@ public final class BolusFlow {
     }
 
     private func compose() async {
-        guard let attempt else { return }
+        guard !dropAttemptFromOldFingerstick(), let attempt else { return }
         phase = .composing
         show(await model.composePhoneDose(attempt))
     }
@@ -622,13 +679,15 @@ public final class BolusFlow {
     /// The reviewed dose, sent. The inputs are read from the pump again first, as the review may have
     /// sat open (a bolus from the watch meanwhile, a new glucose): the dose sent is the one reviewed only
     /// while that reading still gives the same dose for the same reasons; otherwise the new one is shown
-    /// for review, or the composer's question asked. The phase leaves the review before the first
+    /// for review, or the composer's question asked. Nothing goes from a calibration's fingerstick that has got too old,
+    /// here or while the pump is read. The phase leaves the review before the first
     /// suspension, so the review sheet can't be read as cancelled meanwhile.
     public func deliver() async {
-        guard case .review(let reviewed) = phase, let attempt else { return }
+        guard case .review(let reviewed) = phase, !dropAttemptFromOldFingerstick(), let attempt else { return }
         phase = .delivering
         switch await model.composePhoneDose(attempt) {
         case .deliver(let fresh) where Self.sameDose(fresh, reviewed):
+            guard !dropAttemptFromOldFingerstick() else { return }
             finish(await model.deliver(fresh))
         case let other: show(other)
         }
@@ -709,6 +768,8 @@ public final class BolusFlow {
         fillHeld = true
         carbsText = ""
         glucoseText = ""
+        prefilledGlucose = nil
+        oldFingerstickCleared = false
         unitsText = ""
         unitsEdited = false
         correctionAnswer = nil

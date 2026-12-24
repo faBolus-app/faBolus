@@ -23,7 +23,9 @@ struct PumpInfoView: View {
                     Text(PumpInfoCopy.notRead).foregroundStyle(.secondary)
                 }
             } footer: {
-                if model.pumpVersionInfo != nil { Text(PumpInfoCopy.footer) }
+                if model.pumpVersionInfo != nil {
+                    Text(model.pumpVersionReadFailed ? PumpInfoCopy.notReadAgain : PumpInfoCopy.footer)
+                }
             }
             if let software = model.pumpSoftwareVersions {
                 Section {

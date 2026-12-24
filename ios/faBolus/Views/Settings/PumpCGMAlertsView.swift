@@ -153,13 +153,15 @@ struct CGMGlucoseAlertView: View {
             let result = await model.saveCGMGlucoseAlert(
                 kind, enabled: shownEnabled, thresholdMgdl: shownThreshold, repeatMinutes: shownRepeat,
                 readSince: since)
+            defer { working = false }
             message = result.message
+            // Nothing was sent: the choices stay, to save once what held them back is over.
+            guard result.sent else { return }
             // What shows next is the pump's own read after the save, whatever it answered.
             enabled = nil
             threshold = nil
             repeatMinutes = nil
             await readCGMAlertsAfterSave($readSince, model)
-            working = false
         }
     }
 }
@@ -223,11 +225,13 @@ struct CGMRateAlertView: View {
         Task {
             let result = await model.saveCGMRateAlert(
                 kind, enabled: shownEnabled, mgdlPerMinute: shownRate, readSince: since)
+            defer { working = false }
             message = result.message
+            // Nothing was sent: the choices stay, to save once what held them back is over.
+            guard result.sent else { return }
             enabled = nil
             rate = nil
             await readCGMAlertsAfterSave($readSince, model)
-            working = false
         }
     }
 }
@@ -312,12 +316,14 @@ struct CGMOutOfRangeAlertView: View {
         Task {
             let result = await model.saveCGMOutOfRangeAlert(
                 enabled: shownEnabled, minutes: shownMinutes, confirmedOff: confirmedOff, readSince: since)
+            defer { working = false }
             message = result.message
+            // Nothing was sent: the choices stay, to save once what held them back is over.
+            guard result.sent else { return }
             enabled = nil
             minutes = nil
             confirmedOff = false
             await readCGMAlertsAfterSave($readSince, model)
-            working = false
         }
     }
 }

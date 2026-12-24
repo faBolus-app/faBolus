@@ -183,8 +183,8 @@ import Testing
         let activation = Task { await session.writeProfile(.activate(profileID: 3, slot: 1)) }
         await rig.run(for: 3)
         #expect(rig.pump.arrivals(of: SetActiveIDPRequest.self).count == 1)
-        #expect(await session.deliver(composed(1.0)) == .notStarted(.pumpBusy))
-        #expect(await session.setTempBasal(percent: 120, minutes: 60).outcome == .notSent)
+        #expect(await rig.run(upTo: 5) { await session.deliver(composed(1.0)) } == .notStarted(.pumpBusy))
+        #expect(await rig.run(upTo: 5) { await session.setTempBasal(percent: 120, minutes: 60).outcome } == .notSent)
         await rig.run(for: 90, step: 1)
         _ = await rig.value(of: activation)
         #expect(rig.pump.arrivals(of: SetTempRateRequest.self).isEmpty)
@@ -382,5 +382,109 @@ import Testing
         #expect(await write(rig, .rename(profileID: 3, slot: 1, name: "Away"))?.outcome == .notSent)
         #expect(rig.pump.arrivals(of: RenameIDPRequest.self).isEmpty)
         #expect(await rig.session.state.personalProfiles == nil)
+    }
+
+    /// A name another profile on the pump has is sent nowhere, though the caller's list didn't have it: a copy asked
+    /// for again after a lost answer would leave two of one name.
+    @Test func aNameThePumpAlreadyHasIsntSent() async {
+        let rig = await heldRig()
+        _ = await read(rig)
+        #expect(await write(rig, .duplicate(sourceID: 1, name: "Weekend"))?.held == .nameTaken)
+        #expect(await write(rig, .rename(profileID: 1, slot: 0, name: "Weekend"))?.held == .nameTaken)
+        let first = ProfileSegmentValues(startMinute: 0, basalMilliunits: 700)
+        #expect(
+            await write(
+                rig, .create(name: "Weekend", firstSegment: first, insulinDurationMinutes: 300, carbEntry: false))?
+                .held == .nameTaken)
+        #expect(rig.pump.arrivals(of: CreateIDPRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: RenameIDPRequest.self).isEmpty)
+    }
+
+    /// A segment write is checked against the profile as just read: 16 segments at most, no two starting together, and
+    /// a change only over the segment it was made from.
+    @Test func aSegmentWriteIsCheckedAgainstTheRead() async {
+        let rig = await heldRig {
+            $0.profiles[1].segments = (0..<16).map {
+                ScriptedProfile.Segment(startMinute: $0 * 60, basalMilliunitsPerHour: 650)
+            }
+        }
+        _ = await read(rig)
+        func add(_ id: Int, _ slot: Int, _ minute: Int) -> ProfileWrite {
+            .segment(
+                profileID: id, slot: slot, index: 0, operation: .add,
+                values: ProfileSegmentValues(startMinute: minute, basalMilliunits: 700), fields: [.basal, .startTime])
+        }
+        #expect(await write(rig, add(3, 1, 20 * 60))?.held == .tooManySegments)
+        #expect(await write(rig, add(1, 0, 0))?.held == .startTimeTaken)
+        // Moved onto another segment's start.
+        let read = await profiles(rig).last?.segments ?? []
+        var moved = ProfileSegmentValues(read[1])
+        moved.startMinute = 120
+        func change(_ original: ProfileSegmentValues, to values: ProfileSegmentValues) -> ProfileWrite {
+            .segment(
+                profileID: 3, slot: 1, index: 1, operation: .modify, values: values, fields: [.basal, .startTime],
+                original: original)
+        }
+        #expect(await write(rig, change(ProfileSegmentValues(read[1]), to: moved))?.held == .startTimeTaken)
+        // Made from a segment that isn't the one at that index now.
+        var other = ProfileSegmentValues(read[1])
+        other.basalMilliunits = 500
+        moved.startMinute = 61
+        #expect(await write(rig, change(other, to: moved))?.held == .notRead)
+        #expect(rig.pump.arrivals(of: SetIDPSegmentRequest.self).isEmpty)
+        #expect(await write(rig, change(ProfileSegmentValues(read[1]), to: moved))?.outcome == .accepted)
+    }
+
+    /// A dose prepared while an activation is on its way to the pump reads nothing until that has ended: its inputs
+    /// would be the profile's of before it.
+    @Test func aDosePreparedWhileAnActivationIsInFlightWaitsForIt() async {
+        let rig = await heldRig { $0.answers[MessageKey(SetActiveIDPRequest.self)] = .late(seconds: 10) }
+        _ = await read(rig)
+        let session = rig.session
+        let activation = Task { await session.writeProfile(.activate(profileID: 3, slot: 1)) }
+        #expect(await rig.until { !rig.pump.arrivals(of: SetActiveIDPRequest.self).isEmpty })
+        let snapshots = rig.pump.arrivals(of: BolusCalcDataSnapshotRequest.self).count
+        let preparation = Task { await session.prepareDose() }
+        await rig.run(for: 5)
+        #expect(rig.pump.arrivals(of: BolusCalcDataSnapshotRequest.self).count == snapshots)
+        await rig.run(for: 60, step: 1)
+        #expect(await rig.value(of: preparation) != nil)
+        #expect(await rig.value(of: activation)?.outcome == .accepted)
+        #expect(rig.pump.arrivals(of: BolusCalcDataSnapshotRequest.self).count > snapshots)
+    }
+
+    /// A dose begun between the clock read and the write withdraws the write for good: it never goes once the dose is
+    /// done, long after the press.
+    @Test func anActivationWithdrawnForADoseNeverGoes() async {
+        let rig = await heldRig()
+        _ = await read(rig)
+        let session = rig.session
+        let clocks = rig.pump.arrivals(of: TimeSinceResetRequest.self).count
+        rig.pump.nextAnswers[MessageKey(TimeSinceResetRequest.self)] = [.late(seconds: 5)]
+        let activation = Task { await session.writeProfile(.activate(profileID: 3, slot: 1)) }
+        #expect(await rig.until { rig.pump.arrivals(of: TimeSinceResetRequest.self).count > clocks })
+        await session.setPreparingDose(1)
+        await rig.run(for: 10)
+        #expect(await rig.value(of: activation)?.outcome == .notSent)
+        await session.setPreparingDose(0)
+        await rig.run(for: 120, step: 1)
+        #expect(rig.pump.arrivals(of: SetActiveIDPRequest.self).isEmpty)
+    }
+
+    /// A temp rate can be ended while a profile write is out: ending one checks nothing against the profile.
+    @Test func aTempRateEndsWhileAProfileWriteIsOut() async {
+        let rig = await heldRig {
+            $0.tempRatePercent = 150
+            $0.answers[MessageKey(RenameIDPRequest.self)] = .late(seconds: 10)
+        }
+        _ = await read(rig)
+        let session = rig.session
+        let rename = Task { await session.writeProfile(.rename(profileID: 3, slot: 1, name: "Away")) }
+        await rig.run(for: 3)
+        #expect(rig.pump.arrivals(of: RenameIDPRequest.self).count == 1)
+        #expect(await rig.run(upTo: 90) { await session.stopTempBasal() } == .accepted)
+        await rig.run(for: 90, step: 1)
+        _ = await rig.value(of: rename)
+        #expect(rig.pump.tempRatesStopped == 1)
     }
 }

@@ -37,6 +37,16 @@ import Testing
         #expect(DeliveryLimits.check(DeliveryLimitsChange(basalLimitMilliunits: 2_350), profiles: profiles) == nil)
     }
 
+    /// A rate the pump sent for a segment it marks as having none counts too: what it does with one isn't known.
+    @Test func aRateMarkedUnsetCountsForTheFloor() {
+        var profiles = [profile(1, slot: 0, basals: [0.8, nil])]
+        profiles[0].unmarkedBasalMilliunits = 2_500
+        #expect(DeliveryLimits.highestBasalMilliunits(in: profiles) == 2_500)
+        #expect(
+            DeliveryLimits.check(DeliveryLimitsChange(basalLimitMilliunits: 1_000), profiles: profiles)
+                == .basalLimitBelowProfiles(highestMilliunits: 2_500))
+    }
+
     /// A basal limit is never checked against profiles that weren't read; a max bolus alone doesn't need them.
     @Test func aBasalLimitNeedsTheProfilesRead() {
         let basal = DeliveryLimitsChange(basalLimitMilliunits: 3_000)

@@ -8,6 +8,14 @@ import faBolusCore
 public struct ControlIQShortcutStart: Codable, Sendable, Hashable {
     public let activity: ControlIQActivity
     public let at: Date
+    /// The last report that still showed it.
+    public var seenAt: Date?
+
+    public init(activity: ControlIQActivity, at: Date, seenAt: Date? = nil) {
+        self.activity = activity
+        self.at = at
+        self.seenAt = seenAt
+    }
 }
 
 extension AppModel {
@@ -21,6 +29,7 @@ extension AppModel {
 
     func setControlIQShortcutStarted(_ start: ControlIQShortcutStart?) {
         guard start != controlIQShortcutStarted else { return }
+        let shownBefore = controlIQShortcutStarted?.activity
         controlIQShortcutStarted = start
         let defaults = environment.settingsDefaults
         if let start, let data = try? JSONEncoder().encode(start) {
@@ -28,25 +37,39 @@ extension AppModel {
         } else {
             defaults.removeObject(forKey: Self.controlIQShortcutStartKey)
         }
-        publishSurfaces()
+        // A later report of the same one changes nothing shown.
+        if start?.activity != shownBefore { publishSurfaces() }
     }
 
-    /// What a Shortcut started ends once a report after its answer shows another activity, or when the user turns
-    /// Focus and Shortcuts off, as what a Focus started stops counting as faBolus's then. Called after every pump
-    /// event and settings change.
+    /// How long the pump may go unread with what a Shortcut started still counted as its own: with the phone away it
+    /// may have ended, and a sleep schedule started the next, unseen. Control-IQ is read every 10 minutes while
+    /// connected.
+    static let controlIQShortcutUnseen: TimeInterval = 60 * 60
+
+    /// What a Shortcut started ends once a report after its answer shows another activity, or comes after so long with
+    /// none (`controlIQShortcutUnseen`) that it may be another start of the same one, or when the user turns Focus and
+    /// Shortcuts off, as what a Focus started stops counting as faBolus's then. Called after every pump event and
+    /// settings change.
     func settleControlIQShortcutStart() {
-        guard let start = controlIQShortcutStarted else { return }
-        let ended = pump.controlIQ.map { $0.receivedAt > start.at && $0.value.activity != start.activity } ?? false
-        if ended || !settings.controlIQFollowsFocus { setControlIQShortcutStarted(nil) }
+        guard var start = controlIQShortcutStarted else { return }
+        guard settings.controlIQFollowsFocus else { return setControlIQShortcutStarted(nil) }
+        let seen = start.seenAt ?? start.at
+        guard let report = pump.controlIQ, report.receivedAt > seen else { return }
+        guard report.value.activity == start.activity,
+            report.receivedAt.timeIntervalSince(seen) <= Self.controlIQShortcutUnseen
+        else { return setControlIQShortcutStarted(nil) }
+        start.seenAt = report.receivedAt
+        setControlIQShortcutStarted(start)
     }
 
     /// How long a run may wait for the pump: a run that launched faBolus, or one while the link is coming back. iOS
     /// ends a run after about 30 s, so this leaves time to send and read back.
     public static let controlIQShortcutWait: TimeInterval = 20
 
-    /// How long after a run begins its write may still go: past this it is not sent, whatever held it (the wait,
-    /// the pump's clock read, the session's queue). An ask sent late, after a workout ended say, would be wrong.
-    /// The write itself then waits at most `PumpSession`'s management-write limit for its turn.
+    /// How long after a run begins its write may still go: past this it is not sent, whatever held it (the wait, the
+    /// pump's clock read). An ask sent late, after a workout ended say, would be wrong. The write itself then waits at
+    /// most `PumpSession`'s management-write limit (30 s) for its turn, so it goes within a minute and a half or not
+    /// at all.
     public static let controlIQShortcutSendBy: TimeInterval = 60
 
     /// A Shortcuts action should wait a little before judging: faBolus has just started, or the link is on its way
@@ -118,7 +141,8 @@ extension AppModel {
             || (controlIQWrite != nil && !controlIQWriteSettled)
         if !busy { controlIQShortcutRunning = true }
         defer { if !busy { controlIQShortcutRunning = false } }
-        let before = pump.controlIQ?.value.activity
+        // What ran before, from the read the run makes: the last timed one may be from before a schedule changed it.
+        var before: ControlIQActivity?
         let outcome: ControlIQShortcut.Outcome
         let allowed = AccessPolicy.evaluate(.setControlIQActivity, surface: .phoneUI, context: access).allowed
         if cancelled {
@@ -133,7 +157,7 @@ extension AppModel {
         } else if busy {
             outcome = .notSent(.busy)
         } else {
-            outcome = await sendControlIQShortcut(activity, on: on, startedAt: startedAt)
+            (outcome, before) = await sendControlIQShortcut(activity, on: on, startedAt: startedAt)
         }
         tellControlIQActivity(
             identifier: "controlIQFocus-\(activity.rawValue)",
@@ -147,13 +171,22 @@ extension AppModel {
 
     /// A run past its checks: decides from a read of Control-IQ made now, not the last timed one, which may be
     /// minutes old with a sleep schedule having started or ended Sleep since. Without that read nothing is sent:
-    /// whether the pump takes a second "on" for an activity already on is unverified.
+    /// whether the pump takes a second "on" for an activity already on is unverified. Returns what that read showed
+    /// beside the outcome, for the words.
     private func sendControlIQShortcut(
         _ activity: ControlIQSwitch, on: Bool, startedAt: Date
+    ) async -> (outcome: ControlIQShortcut.Outcome, before: ControlIQActivity?) {
+        guard let read = await session.readControlIQ() else {
+            return (.notSent(Task.isCancelled ? .cancelled : .notRead), nil)
+        }
+        let outcome = await sendControlIQShortcut(activity, on: on, startedAt: startedAt, over: read)
+        return (outcome, read.activity)
+    }
+
+    private func sendControlIQShortcut(
+        _ activity: ControlIQSwitch, on: Bool, startedAt: Date, over read: ControlIQStatus
     ) async -> ControlIQShortcut.Outcome {
-        let read = await session.readControlIQ()
         if Task.isCancelled { return .notSent(.cancelled) }
-        guard let read else { return .notSent(.notRead) }
         if !read.isEnabled { return .notSent(.closed(.controlIQOff)) }
         if ControlIQShortcut.already(activity, on: on, reported: read.activity) { return .already }
         if now.timeIntervalSince(startedAt) > Self.controlIQShortcutSendBy { return .notSent(.late) }
@@ -169,6 +202,9 @@ extension AppModel {
         if change.outcome == .accepted || change.outcome == .unconfirmed { controlIQChangedByUser(activity, on: on) }
         if change.outcome == .notSent, Task.isCancelled { return .notSent(.cancelled) }
         if change.outcome == .notSent, now > sendBy { return .notSent(.late) }
+        // Held back here or by the session: a bolus that began, a Focus's write out, or a switch that closed. Nothing
+        // reached the pump, so it is never said as the pump not starting or stopping it.
+        if change.outcome == .notSent { return .notSent(controlIQShortcutHeldBack) }
         let outcome = ControlIQShortcut.outcome(activity, on: on, change: change)
         if case .done = outcome {
             if on {
@@ -178,5 +214,18 @@ extension AppModel {
             }
         }
         return outcome
+    }
+
+    /// Why a run's write was held back after its checks had passed: what has changed since.
+    private var controlIQShortcutHeldBack: ControlIQShortcut.NotSent {
+        let allowed = AccessPolicy.evaluate(.setControlIQActivity, surface: .phoneUI, context: access).allowed
+        if let why = ControlIQShortcut.notSent(
+            enabled: settings.controlIQFollowsFocus, connected: pump.link == .connected,
+            closed: controlIQActivitiesClosed, allowed: allowed)
+        {
+            return why
+        }
+        if bolusHoldsTempBasal { return .bolus }
+        return controlIQFocusPlanner.isSending || !controlIQWriteSettled ? .busy : .heldBack
     }
 }

@@ -132,7 +132,8 @@ struct DeliveryLimitsView: View {
             working = false
             // Once a write reached the pump, whatever it answered, the fields go back to what the pump reports,
             // read after each write (the app's own copy can lag them), so a value it didn't take isn't left
-            // looking saved. A save stopped before sending keeps the entry to correct.
+            // looking saved. One whose read didn't come back shows as not read until it does. A save stopped before
+            // sending keeps the entry to correct.
             guard result.sent else { return }
             maxBolusEdited = false
             basalLimitEdited = false

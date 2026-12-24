@@ -63,6 +63,7 @@ public enum PumpInfoCopy {
     public static let mspSoftware = "Software (MSP)"
     public static let footer = "As the pump last reported them. Read again each time this screen opens."
     public static let notRead = "The pump didn't answer. Its details show once it's connected."
+    public static let notReadAgain = "The pump didn't answer just now. These are as it last reported them."
     public static let reading = "Reading the pump…"
     public static let processorSoftware = "Processor software"
     public static let armProcessor = "ARM"

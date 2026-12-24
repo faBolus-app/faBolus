@@ -222,6 +222,9 @@ import Testing
         let rig = await heldRig { $0.answers[MessageKey(SnoozeSettingsRequest.self)] = .error(code: 0, drops: false) }
         guard let snooze = PumpSnoozeChange(minutes: 30, current: nil) else { return }
         let session = rig.session
+        // The connection's own snooze read gets the same answer, which holds the link until its deadline: a save asked
+        // for meanwhile would wait too long and not be sent.
+        await rig.run(for: 70, step: 1)
         let save = await rig.run(upTo: 300) { await session.savePumpSounds(snooze: snooze, sounds: nil) }
         #expect(save?.snooze == .unconfirmed && save?.after?.snooze == nil)
         #expect(rig.pump.snooze.enabled && rig.pump.snooze.minutes == 30, "the pump took it")

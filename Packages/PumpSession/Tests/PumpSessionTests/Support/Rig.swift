@@ -397,6 +397,9 @@ final class Rig {
 }
 
 extension PumpSession {
+    /// Counts a dose as being prepared, or not any more, as `prepareDose` does while it reads its inputs.
+    func setPreparingDose(_ count: Int) { preparingDose = count }
+
     /// Nothing can happen until time moves: nothing in flight, and nothing queued that may be sent (an
     /// untested command waits for the hold; a history page waits for its frames or its quiet timeout).
     var isQuiet: Bool { !sending && nextJobIndex() == nil }

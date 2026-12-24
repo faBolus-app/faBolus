@@ -197,10 +197,16 @@ public final class AppModel {
     /// When the last Dexcom write whose answer didn't come ended: the buttons stay off until the pump's sensor
     /// status is read after it.
     var dexcomUnconfirmedAt: Date?
+    /// When a max bolus or basal limit write the pump took, refused or left unanswered ended with no read after it:
+    /// what was read before it may not be what the pump has, so it counts as not read until a later read.
+    var maxBolusUnreadSince: Date?
+    var basalLimitUnreadSince: Date?
     /// The pump's version as its information screen last read it; nil until read, and after the pump is forgotten.
     public internal(set) var pumpVersionInfo: PumpVersionInfo?
     /// The information screen's read is out.
     public internal(set) var pumpVersionReading = false
+    /// Its last read didn't come back: what shows is from an earlier one.
+    public internal(set) var pumpVersionReadFailed = false
     /// Set by a widget or Live Activity link to the bolus screen; the tab view clears it.
     public var openBolusRequested = false
     /// A food entry for the bolus screen to take once (the missed-meal alert's estimate, with pre-fill on).

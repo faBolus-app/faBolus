@@ -383,6 +383,58 @@ import faBolusCore
         await again.shutdown()
     }
 
+    /// Pairing the same pump again keeps what faBolus started on it for the Focus, to stop when the Focus ends.
+    @Test func pairingTheSamePumpAgainStillStopsSleep() async throws {
+        let (phone, model) = await connected(.mobi())
+        await focus(sleep: true, phone, model)
+        #expect(await phone.until(model) { model.controlIQFocusPlanner.startedByFocus(.sleep) })
+        let pairing = try #require(model.pairing)
+        let same = AppModel.FoundPump(
+            peripheralID: pairing.peripheralID, name: pairing.advertisedName, model: pairing.model)
+        // As the pairing sheet does: its scan closes the link first.
+        await model.scanForPumps()
+        _ = await phone.until(model) { model.pump.link != .connected }
+        await phone.driving(model) {
+            _ = try? await model.pair(same, code: ScriptedPump.mobiCode, chargingPadWarned: true)
+        }
+        #expect(await phone.until(model) { model.pump.link == .connected })
+        #expect(model.controlIQFocusPlanner.startedByFocus(.sleep))
+        await focus(phone, model)
+        #expect(await phone.until(model) { phone.mock.pump.modesSet == [1, 2] })
+        await model.shutdown()
+    }
+
+    /// Focus and Shortcuts turned off while a start is out: the logbook says Sleep was started and is left on.
+    @Test func aStartOutAsItIsTurnedOffIsLogged() async {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.pump.nextAnswers[MessageKey(SetModesRequest.self)] = [.actedWithoutReply]
+        await focus(sleep: true, phone, model)
+        #expect(await phone.until(model) { phone.mock.pump.modesSet == [1] })
+        #expect(model.controlIQFocusPlanner.isSending)
+        model.settings.controlIQFollowsFocus = false
+        #expect(await phone.until(model) { model.logbook.contains { $0.detail.contains("faBolus won't stop it") } })
+        #expect(await notices(phone).isEmpty)
+        #expect(!model.controlIQFocusPlanner.startedByFocus(.sleep))
+        await model.shutdown()
+    }
+
+    /// An extended bolus's later part holds a start back, which says so in the logbook and sends nothing.
+    @Test func aBolusHoldsAStartBack() async {
+        let (phone, model) = await connected(.mobi())
+        let flow = BolusFlow(model: model)
+        flow.mode = .units
+        flow.unitsTyped("2")
+        await phone.driving(model) { await flow.confirm() }
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.driving(model) { await flow.deliver(extended: .initial) }
+        await phone.run(model, for: phone.mock.pump.deliverySeconds(milliunits: 1000) + 60, step: 1)
+        #expect(model.controlIQWriteHeld == ControlIQActivityCopy.bolusGoing)
+        await focus(sleep: true, phone, model)
+        #expect(await phone.until(model) { logged("Control-IQ Sleep waiting", model) })
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
     /// Unpairing forgets what faBolus started for the Focus: nothing is stopped on whatever pump comes next.
     @Test func unpairingForgetsWhatWasStarted() async {
         let (phone, model) = await connected(.mobi())

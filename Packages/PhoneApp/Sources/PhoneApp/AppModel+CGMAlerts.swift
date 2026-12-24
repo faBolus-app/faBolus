@@ -111,7 +111,7 @@ extension AppModel {
     }
 
     private static func cgmAlertNotSent(_ why: String) -> PumpAlertsResult {
-        PumpAlertsResult(succeeded: false, message: why)
+        PumpAlertsResult(succeeded: false, message: why, sent: false)
     }
 
     /// Why no change was made: it matches the pump's read, or else a changed value is one faBolus doesn't offer.

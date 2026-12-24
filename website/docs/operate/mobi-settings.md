@@ -79,7 +79,8 @@ t:slim's sensor is managed on the pump.
   its code, while the pump still holds it.
 - **Stop the sensor**, after two questions.
 - **Calibrate CGM** sends a fingerstick to the sensor. It needs a sensor session that has finished warming up. After
-  a calibration, faBolus offers to bolus from that fingerstick.
+  a calibration, faBolus may offer to bolus from that fingerstick. In the bolus screen it counts only as long as a
+  CGM reading would, then it's cleared.
 - **CGM details** and **CGM history**.
 - **Change sensor type**, while no sensor session is running.
 

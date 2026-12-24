@@ -302,15 +302,17 @@ public enum PumpAlertsCopy {
     public static let alarmsNotSaved = "The pump didn't take the alert settings."
     public static let autoOffNotSaved = "The pump took the low insulin level, but not the Auto-Off setting."
     public static let autoOffNotSent =
-        "The pump took the low insulin level. Auto-Off wasn't sent: a bolus began, or the pump disconnected, before "
-        + "it could go. Save again once that's over."
+        "The pump took the low insulin level. Auto-Off wasn't sent: a bolus was under way or being set up, or the pump "
+        + "was busy or disconnected, before it could go. Save again once that's over."
 
     // Why faBolus sent nothing itself: never worded as the pump saying no.
     public static let notSent = "Nothing was sent to the pump."
     public static let notSentHeld =
         "Nothing was sent: faBolus holds these changes while a bolus is under way or being set up, while another "
         + "save is still going, or while the pump isn't connected. Try again once that's over."
-    public static let notSentOutOfRange = "Nothing was sent: a value is outside what the pump takes."
+    public static let notSentOutOfRange = "Nothing was sent: a value isn't one faBolus offers for the pump."
+    /// The pump holds a value outside what faBolus offers, which the screen shows as it is.
+    public static let heldValue = "The pump holds a value faBolus doesn't offer. Pick one to change it."
     public static let notSentUnchanged = "Nothing was sent: it already matches what the pump has."
     public static let notSentNotRead =
         "Nothing was sent: faBolus is still reading what the pump has. Try again once it shows."

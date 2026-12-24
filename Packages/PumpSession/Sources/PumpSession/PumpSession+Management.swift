@@ -102,8 +102,24 @@ extension PumpSession {
     }
 
     /// How long a management write may wait for its turn before it is answered as not sent: one that goes
-    /// later than this would act well after the press.
+    /// later than this would act well after the press. The clock read before it may wait as long for its own turn.
     static let managementWriteWait: TimeInterval = 30
+
+    /// A read made right after a management write, waited on. It waits for its turn no longer than the write did:
+    /// one held behind a bolus that started meanwhile would otherwise keep the write out, and the next one closed,
+    /// for as long as that bolus runs. The routine reads bring the value in then.
+    func readBack(_ read: any TandemMessages.Message) async -> RequestResult {
+        await exchange(read, priority: isSuspected(read) ? .probe : .user, longestWait: Self.managementWriteWait)
+    }
+
+    /// The pump's clock read before a signed write. For a write that mustn't go during a bolus it is held to the
+    /// write's own rules: waiting out a bolus here, unbounded, would send the write after that bolus, long after the
+    /// press. Stopping insulin waits for nothing: a read that didn't get its turn never holds it back.
+    private func clockBeforeWrite(deadline: TimeInterval?, notDuringBolus: Bool) async -> RequestResult {
+        await exchange(
+            TimeSinceResetRequest(), priority: .user, deadline: deadline, notDuringBolus: notDuringBolus,
+            longestWait: Self.managementWriteWait)
+    }
 
     /// Sends one signed management write with the grant its own risk needs, after reading the pump's clock
     /// (a signed request is checked against it), and reads its status: 0 is the pump taking it. It is never
@@ -115,7 +131,10 @@ extension PumpSession {
         _ request: any TandemMessages.Message, deadline: TimeInterval? = nil, notDuringBolus: Bool = true,
         status: (any TandemMessages.Message) -> Int?, stillWanted: (@Sendable () async -> Bool)? = nil
     ) async -> PumpWriteOutcome {
-        _ = await exchange(TimeSinceResetRequest(), priority: .user, deadline: deadline)
+        let clockRead = await clockBeforeWrite(deadline: deadline, notDuringBolus: notDuringBolus)
+        // Withdrawn while it waited its turn, so the write would be too. One the pump left unanswered still lets the
+        // write go.
+        if notDuringBolus, case .notSent(.cancelled) = clockRead { return .notSent }
         // A write made with no tap may have waited its turn behind others: asked again whether it is still wanted
         // just before it goes, so it never reaches the pump after what asked for it has ended.
         if let stillWanted, !(await stillWanted()) { return .notSent }
@@ -135,7 +154,7 @@ extension PumpSession {
         stampedWith build: (UInt32) -> (any TandemMessages.Message)?, deadline: TimeInterval? = nil,
         status: (any TandemMessages.Message) -> Int?
     ) async -> PumpWriteOutcome {
-        guard case .reply(let reply) = await exchange(TimeSinceResetRequest(), priority: .user, deadline: deadline),
+        guard case .reply(let reply) = await clockBeforeWrite(deadline: deadline, notDuringBolus: true),
             let time = reply.message as? TimeSinceResetResponse,
             let request = built(build(time.pumpTimeSinceReset), "stamped write")
         else { return .notSent }

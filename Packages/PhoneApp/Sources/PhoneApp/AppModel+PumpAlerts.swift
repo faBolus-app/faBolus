@@ -5,6 +5,15 @@ import faBolusCore
 public struct PumpAlertsResult: Sendable, Hashable {
     public let succeeded: Bool
     public let message: String
+    /// Something went to the pump, whatever it answered: the screen goes back to what the pump reports. Nothing sent
+    /// leaves the user's choices, to save once what held them back is over.
+    public let sent: Bool
+
+    public init(succeeded: Bool, message: String, sent: Bool = true) {
+        self.succeeded = succeeded
+        self.message = message
+        self.sent = sent
+    }
 }
 
 // MARK: - The pump's alerts and reminders
@@ -65,7 +74,7 @@ extension AppModel {
         case (.accepted, .accepted): return PumpAlertsResult(succeeded: true, message: PumpAlertsCopy.alarmsSaved)
         case (.unconfirmed, _), (.accepted, .unconfirmed):
             return PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.unconfirmed)
-        case (.accepted, .notSent): return Self.alertsNotSent(PumpAlertsCopy.autoOffNotSent)
+        case (.accepted, .notSent): return PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.autoOffNotSent)
         case (.accepted, .refused): return PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.autoOffNotSaved)
         case (.notSent, _): return Self.alertsNotSent(PumpAlertsCopy.notSentHeld)
         case (.refused, _): return PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.alarmsNotSaved)
@@ -159,6 +168,6 @@ extension AppModel {
     }
 
     private static func alertsNotSent(_ why: String) -> PumpAlertsResult {
-        PumpAlertsResult(succeeded: false, message: why)
+        PumpAlertsResult(succeeded: false, message: why, sent: false)
     }
 }

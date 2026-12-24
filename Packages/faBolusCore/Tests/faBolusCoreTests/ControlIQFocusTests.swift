@@ -91,6 +91,42 @@ import Testing
         #expect(goes.send == P.Send(.sleep, on: true))
     }
 
+    /// A bolus holds a wish back, said once; a change not settled yet holds it back unsaid, as the next read settles it.
+    @Test func aBolusOrAnUnsettledChangeHoldsAWish() {
+        var p = P()
+        #expect(p.update(asks: sleepOn, conditions: ready(waiting: .busy), now: at(1)) == P.Step())
+        let bolus = p.update(asks: sleepOn, conditions: ready(waiting: .bolus), now: at(2))
+        #expect(bolus.send == nil && kinds(bolus) == [.waiting(.bolus)])
+        #expect(p.update(asks: sleepOn, conditions: ready(waiting: .bolus), now: at(3)) == P.Step())
+        #expect(p.update(asks: sleepOn, conditions: ready(), now: at(4)).send == P.Send(.sleep, on: true))
+    }
+
+    /// Turned off in faBolus with a start out: how it ended is told, as a logbook entry alone, and nothing follows it.
+    @Test(arguments: [PumpWriteOutcome.accepted, .unconfirmed, .refused])
+    func aWriteOutAsItIsTurnedOffIsStillTold(_ outcome: PumpWriteOutcome) {
+        var p = P()
+        #expect(p.update(asks: sleepOn, conditions: ready(), now: at(1)).send == P.Send(.sleep, on: true))
+        #expect(p.update(asks: sleepOn, conditions: ready(enabled: false), now: at(2)) == P.Step())
+        #expect(p.update(asks: sleepOn, conditions: ready(enabled: false), now: at(3)) == P.Step())
+        let told = p.sent(
+            .init(.sleep, on: true), change: change(outcome, nil), conditions: ready(enabled: false), now: at(4))
+        #expect(kinds(told) == [.turnedOffMeanwhile(outcome)] && told.send == nil)
+        #expect(told.reports.allSatisfy { !$0.isFailure })
+        #expect(!p.startedByFocus(.sleep) && p.pending(.sleep) == nil)
+        #expect(p.update(asks: none, conditions: ready(.sleep, readAt: 5), now: at(6)) == P.Step())
+    }
+
+    /// One that never reached the pump has nothing to tell.
+    @Test func aWriteNotSentAsItIsTurnedOffIsntTold() {
+        var p = P()
+        _ = p.update(asks: sleepOn, conditions: ready(), now: at(1))
+        _ = p.update(asks: sleepOn, conditions: ready(enabled: false), now: at(2))
+        #expect(
+            p.sent(
+                .init(.sleep, on: true), change: change(.notSent, nil), conditions: ready(enabled: false), now: at(3))
+                == P.Step())
+    }
+
     /// A start still waiting when the Focus ends is dropped, and said so; nothing is sent afterwards.
     @Test func neverAfterTheFocusEnded() {
         var p = P()

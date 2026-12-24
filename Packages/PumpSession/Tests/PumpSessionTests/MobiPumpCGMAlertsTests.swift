@@ -273,4 +273,17 @@ import Testing
         #expect(rig.pump.arrivals(of: CgmHighLowAlertRequest.self).isEmpty)
         #expect(rig.pump.arrivals(of: CGMGlucoseAlertSettingsRequest.self).isEmpty)
     }
+
+    /// While a dose is being prepared none goes, refused before the clock read a write starts with.
+    @Test func nothingIsSentWhileADoseIsPrepared() async {
+        let rig = await heldRig()
+        let session = rig.session
+        await session.setPreparingDose(1)
+        let clocks = rig.pump.arrivals(of: TimeSinceResetRequest.self).count
+        if let change = PumpCGMOutOfRangeChange(enabled: false, minutes: 20, current: nil) {
+            #expect(await rig.run(upTo: 5) { await session.saveCGMOutOfRangeAlert(change) } == .notSent)
+        }
+        #expect(rig.pump.arrivals(of: TimeSinceResetRequest.self).count == clocks)
+        #expect(rig.pump.arrivals(of: CgmOutOfRangeAlertRequest.self).isEmpty)
+    }
 }

@@ -119,12 +119,12 @@ import Testing
         #expect(rig.pump.arrivals(of: SetSensorTypeRequest.self).count == 1)
     }
 
-    /// Not sent while the pump reports a session running.
+    /// Not sent while the pump reports a session running, and said as that.
     @Test func notWhileASessionRuns() async {
         let rig = await heldRig { $0.cgmSessionState = 2 }
         await rig.run(for: 20, step: 2)
         #expect(await rig.session.state.cgmSessionActive?.value == true)
-        #expect(await set(rig, .g6) == CGMSensorTypeChange(outcome: .notSent))
+        #expect(await set(rig, .g6) == CGMSensorTypeChange(outcome: .notSent, refusal: .sessionRunning))
         #expect(rig.pump.arrivals(of: SetSensorTypeRequest.self).isEmpty)
     }
 
@@ -133,7 +133,8 @@ import Testing
     @Test(arguments: [UInt8(1), 4])
     func notWhileAStartIsPendingOrTheStateIsUnknown(_ state: UInt8) async {
         let rig = await heldRig { $0.cgmSessionState = state }
-        #expect(await set(rig, .g6) == CGMSensorTypeChange(outcome: .notSent))
+        let refusal: CGMSensorTypeRefusal? = state == 1 ? .sessionRunning : nil
+        #expect(await set(rig, .g6) == CGMSensorTypeChange(outcome: .notSent, refusal: refusal))
         #expect(rig.pump.arrivals(of: SetSensorTypeRequest.self).isEmpty)
     }
 

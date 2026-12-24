@@ -78,6 +78,7 @@ public struct CGMSensorReadBack: Sendable, Hashable {
 /// How a sensor type change went: the write's outcome, the pump's reason when it gave one, and the read after it.
 public struct CGMSensorTypeChange: Sendable, Hashable {
     public let outcome: PumpWriteOutcome
+    /// The pump's reason; or, with nothing sent, a session the read just before the write found running.
     public let refusal: CGMSensorTypeRefusal?
     /// The sensor and session as the read after the write found them; nil when nothing was sent or that read
     /// didn't come in whole. The words come from this, not from the app's copy, which hears of the read a moment
