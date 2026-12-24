@@ -231,12 +231,15 @@ public final class RemoteClient {
         if !fresh.isEmpty { onAlerts(fresh) }
     }
 
-    /// One reading per time, a day of them.
+    /// A day of readings, each once. The phone may place one reading seconds apart each time it reads the pump's
+    /// clock, and its history may hold the sensor's own time for it: the last word on it stands.
     private func merge(_ points: [HistoryPayload.Point]) {
-        var byTime = Dictionary(readings.map { ($0.at, $0) }) { $1 }
-        for point in points { byTime[point.at] = point }
-        guard let newest = byTime.keys.max() else { return }
-        readings = byTime.values.filter { $0.at > newest - Self.readingsSpan }.sorted { $0.at < $1.at }
+        let held = readings.filter { reading in
+            !points.contains { abs(TimeInterval($0.at - reading.at)) < PumpState.sameReadingSlack }
+        }
+        let all = (held + points).sorted { $0.at < $1.at }
+        guard let newest = all.last?.at else { return }
+        readings = all.filter { $0.at > newest - Self.readingsSpan }
     }
 
     private func keep(_ request: SentBolus) {
