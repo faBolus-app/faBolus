@@ -112,6 +112,8 @@ private struct StepLoop: View {
                     ForEach(figure.captions, id: \.self) { Text($0).frame(maxWidth: .infinity) }
                 }
                 .font(.footnote.weight(.medium)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                // Never cut short: the picture gives way first. Past this size "connector" is wider than its half.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
