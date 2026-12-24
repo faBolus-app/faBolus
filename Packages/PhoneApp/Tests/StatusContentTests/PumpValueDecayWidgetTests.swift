@@ -33,28 +33,35 @@ import faBolusCore
                 glucoseStaleAfter: 360, insulinOnBoardStaleAfter: iobWindow, pumpStatusStaleAfter: pumpStatusWindow))
     }
 
-    @Test func reservoirDecaysPastThePublishedWindow() {
-        #expect(Self.snap(reservoirAge: 130).reservoirIfFresh(asOf: Self.now) == nil)
+    /// Past each value's window, inside it, and zero inside it: reservoir and battery on the published
+    /// pump-status window (120 s), IOB on its own (300 s).
+    static let decays: [(StatusSnapshot, Value, Double?)] = [
+        (snap(reservoirAge: 130), .reservoir, nil),
+        (snap(reservoirAge: 110), .reservoir, 142),
+        (snap(reservoir: 0, reservoirAge: 110), .reservoir, 0),
+        (snap(batteryAge: 130), .battery, nil),
+        (snap(batteryAge: 110), .battery, 84),
+        (snap(battery: 0, batteryAge: 110), .battery, 0),
+        (snap(iobAge: 310), .insulinOnBoard, nil),
+        (snap(iobAge: 290), .insulinOnBoard, 1.4),
+        (snap(iob: 0, iobAge: 290), .insulinOnBoard, 0)
+    ]
+
+    @Test(arguments: decays)
+    func aValueShowsOnlyInsideItsWindow(_ snapshot: StatusSnapshot, _ value: Value, _ shown: Double?) {
+        #expect(value.shown(in: snapshot) == shown)
     }
 
-    @Test func reservoirStillShowsInsideThePublishedWindow() {
-        #expect(Self.snap(reservoirAge: 110).reservoirIfFresh(asOf: Self.now) == 142)
-    }
+    enum Value {
+        case reservoir, battery, insulinOnBoard
 
-    @Test func aGenuineEmptyCartridgeStillReadsZero() {
-        #expect(Self.snap(reservoir: 0, reservoirAge: 110).reservoirIfFresh(asOf: Self.now) == 0)
-    }
-
-    @Test func batteryDecaysPastThePublishedWindow() {
-        #expect(Self.snap(batteryAge: 130).batteryIfFresh(asOf: Self.now) == nil)
-    }
-
-    @Test func batteryStillShowsInsideThePublishedWindow() {
-        #expect(Self.snap(batteryAge: 110).batteryIfFresh(asOf: Self.now)?.percent == 84)
-    }
-
-    @Test func aGenuineDeadBatteryStillReadsZero() {
-        #expect(Self.snap(battery: 0, batteryAge: 110).batteryIfFresh(asOf: Self.now)?.percent == 0)
+        func shown(in snapshot: StatusSnapshot) -> Double? {
+            switch self {
+            case .reservoir: snapshot.reservoirIfFresh(asOf: now)
+            case .battery: snapshot.batteryIfFresh(asOf: now).map { Double($0.percent) }
+            case .insulinOnBoard: snapshot.insulinOnBoardIfFresh(asOf: now)
+            }
+        }
     }
 
     @Test func aValueNeverReadStaysUnknown() {
@@ -114,18 +121,6 @@ import faBolusCore
     }
 
     // MARK: Active insulin on its own window
-
-    @Test func iobDecaysPastTheIobWindow() {
-        #expect(Self.snap(iobAge: 310).insulinOnBoardIfFresh(asOf: Self.now) == nil)
-    }
-
-    @Test func iobStillShowsInsideTheIobWindow() {
-        #expect(Self.snap(iobAge: 290).insulinOnBoardIfFresh(asOf: Self.now) == 1.4)
-    }
-
-    @Test func aGenuineZeroIobStillReadsZero() {
-        #expect(Self.snap(iob: 0, iobAge: 290).insulinOnBoardIfFresh(asOf: Self.now) == 0)
-    }
 
     /// 300 s old with a 120 s pump-status window and a 600 s IOB window: IOB is current, the reservoir isn't.
     @Test func iobUsesTheIobWindowNotThePumpStatusWindow() {

@@ -7,20 +7,9 @@ import Testing
 /// actor, where the view's static method is isolated.
 @MainActor
 struct CustomizeListViewGuardTests {
-    @Test func blockAtFloorWhenDeletingTheLastItem() {
-        #expect(CustomizeListView.canDelete(currentCount: 1, removingCount: 1) == false)
-    }
-
-    @Test func allowDownToOneItem() {
-        #expect(CustomizeListView.canDelete(currentCount: 2, removingCount: 1) == true)
-    }
-
-    @Test func allowMultiDeleteDownToOneItem() {
-        #expect(CustomizeListView.canDelete(currentCount: 7, removingCount: 6) == true)
-    }
-
-    @Test func blockMultiDeleteThatWouldReachZero() {
-        #expect(CustomizeListView.canDelete(currentCount: 7, removingCount: 7) == false)
+    @Test(arguments: [(1, 1, false), (2, 1, true), (7, 6, true), (7, 7, false)])
+    func aDeleteMustLeaveAnItem(count: Int, removing: Int, allowed: Bool) {
+        #expect(CustomizeListView.canDelete(currentCount: count, removingCount: removing) == allowed)
     }
 
     /// Adding an item already shown leaves one of it: the fields screen added "Last bolus" on every tap.

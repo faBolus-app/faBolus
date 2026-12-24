@@ -25,7 +25,7 @@ import Foundation
 /// send NOTHING (no pump write, no ledger entry, no `bolusStatus`).
 ///
 /// **Host-owner only.** The HOST (iPhone) is the authoritative gate. A remote (Apple Watch / Mac / Garmin /
-/// remote-iPhone) uses `shouldWarn` + the `CalcInputFreshness` age labels to grey/age its rows and PRE-WARN,
+/// remote-iPhone) uses the `CalcInputFreshness` age labels to grey/age its rows and PRE-WARN,
 /// but NEVER offers the include-last-known overrides and NEVER sends an override — it fails closed via
 /// `DoseComposer.composeRemote`, which refuses a carb request whose inputs weren't read fresh.
 public enum StaleIobPrompt {

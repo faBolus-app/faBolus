@@ -712,12 +712,6 @@ public struct PumpState: Sendable, Hashable, Codable {
         return bolusCalculator.isStale(after: thresholds.therapyStaleAfter, now: now)
     }
 
-    /// Reservoir units while the reading is no older than the glucose window, else `nil`, so a value that
-    /// has gone quiet shows as unknown rather than as current.
-    public func reservoirUnitsIfFresh(thresholds: FreshnessThresholds, now: Date = Date()) -> Double? {
-        reservoirUnits?.valueIfFresh(within: thresholds.glucoseStaleAfter, now: now)
-    }
-
     /// Battery while the reading is no older than the glucose window, else `nil`.
     public func batteryIfFresh(thresholds: FreshnessThresholds, now: Date = Date()) -> PumpBattery? {
         battery?.valueIfFresh(within: thresholds.glucoseStaleAfter, now: now)

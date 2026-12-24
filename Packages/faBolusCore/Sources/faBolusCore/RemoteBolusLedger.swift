@@ -549,15 +549,9 @@ public struct RemoteBolusLedger: Sendable, Codable {
     public static let reconciliationDedupeKeyPrefix = "reconcile-"
 
     /// The dedupe key of the notification that announces this request's settled outcome. One per
-    /// request, so a withdrawal can find it by `isReconciliationDedupeKey`.
+    /// request, so a later notice about the same request replaces it.
     public static func reconciliationDedupeKey(peerId: String, requestId: String) -> String {
         "\(reconciliationDedupeKeyPrefix)\(peerId)-\(requestId)"
-    }
-
-    /// Whether `dedupeKey` belongs to the reconciliation family. A plain prefix test, because peer and
-    /// request IDs may contain `-`; prefer the notification category when deciding what to prune.
-    public static func isReconciliationDedupeKey(_ dedupeKey: String) -> Bool {
-        dedupeKey.hasPrefix(reconciliationDedupeKeyPrefix)
     }
 
     /// The fixed key for the notice shown when the ledger can't be read, which has no request to name.

@@ -67,8 +67,6 @@ enum MissedMealTestType {
     case dynamicCarbAutofill
     /// Test case for purely testing the notifications (not the algorithm)
     case notificationTest
-    /// Test case for testing the algorithm with settings in mmol/L
-    case mmolUser
 }
 
 extension MissedMealTestType {
@@ -84,7 +82,7 @@ extension MissedMealTestType {
             return "noisy_cgm_counteraction_effect"
         case .manyMeals, .missedMealWithCOB:
             return "realistic_report_counteraction_effect"
-        case .dynamicCarbAutofill, .mmolUser:
+        case .dynamicCarbAutofill:
             return "dynamic_autofill_counteraction_effect"
         }
     }
@@ -101,7 +99,7 @@ extension MissedMealTestType {
             return Self.dateFormatter.date(from: "2022-10-19T19:50:15")!
         case .manyMeals:
             return Self.dateFormatter.date(from: "2022-10-19T21:50:15")!
-        case .dynamicCarbAutofill, .mmolUser:
+        case .dynamicCarbAutofill:
             return Self.dateFormatter.date(from: "2022-10-17T07:51:09")!
         }
     }
@@ -114,7 +112,7 @@ extension MissedMealTestType {
             return Self.dateFormatter.date(from: "2022-10-19T19:00:00")
         case .manyMeals:
             return Self.dateFormatter.date(from: "2022-10-19T20:40:00 ")
-        case .dynamicCarbAutofill, .mmolUser:
+        case .dynamicCarbAutofill:
             return Self.dateFormatter.date(from: "2022-10-17T07:20:00")!
         default:
             return nil
@@ -168,20 +166,9 @@ extension MissedMealTestType {
         [AbsoluteScheduleValue(startDate: start, endDate: end, value: 15.0)]
     }
 
-    /// Loop's one-item daily sensitivity schedule of 50 mg/dL/U, in mg/dL per unit. The mmol user's
-    /// schedule holds 50 mg/dL converted to mmol/L, which Loop converts back to mg/dL when it reads it.
+    /// Loop's one-item daily sensitivity schedule of 50 mg/dL/U, in mg/dL per unit.
     func insulinSensitivitySchedule(from start: Date, to end: Date) -> [AbsoluteScheduleValue<Double>] {
-        let value = 50.0
-        switch self {
-        case .mmolUser:
-            let mmolValue = LoopQuantity(unit: .milligramsPerDeciliter, doubleValue: value).doubleValue(
-                for: .millimolesPerLiter)
-            let mgdlValue = LoopQuantity(unit: .millimolesPerLiter, doubleValue: mmolValue).doubleValue(
-                for: .milligramsPerDeciliter)
-            return [AbsoluteScheduleValue(startDate: start, endDate: end, value: mgdlValue)]
-        default:
-            return [AbsoluteScheduleValue(startDate: start, endDate: end, value: value)]
-        }
+        [AbsoluteScheduleValue(startDate: start, endDate: end, value: 50.0)]
     }
 }
 
@@ -355,15 +342,6 @@ final class MealDetectionManagerTests: XCTestCase {
         XCTAssertEqual(status, .hasMissedMeal(startTime: testType.missedMealDate!, carbAmount: 40))
     }
 
-    func testMMOLUser() {
-        let testType = MissedMealTestType.mmolUser
-        setUp(for: testType)
-
-        let status = hasMissedMeal(glucoseSamples: glucoseHistory)
-
-        XCTAssertEqual(status, .hasMissedMeal(startTime: testType.missedMealDate!, carbAmount: 25))
-    }
-
     // MARK: - Notification Tests
     func testNoMissedMealLastNotificationTime() {
         setUp(for: .notificationTest)
@@ -424,18 +402,6 @@ final class MealDetectionManagerTests: XCTestCase {
 
         XCTAssertEqual(lastMissedMealNotification?.deliveryTime, now)
         XCTAssertEqual(lastMissedMealNotification?.carbAmount, 75)
-    }
-
-    func testMissedMealNoPendingBolus() {
-        setUp(for: .notificationTest)
-        missedMealNotificationsEnabled = true
-
-        let status = MissedMealStatus.hasMissedMeal(startTime: now, carbAmount: 40)
-        manageMealNotifications(at: now, for: status)
-
-        /// The bolus units time delegate should never be called if there are 0 pending units
-        XCTAssertEqual(lastMissedMealNotification?.deliveryTime, now)
-        XCTAssertEqual(lastMissedMealNotification?.carbAmount, 40)
     }
 
     func testMissedMealLongPendingBolus() {

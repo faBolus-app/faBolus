@@ -99,17 +99,4 @@ public enum GlucosePlotScale {
     public static func boundLabel(_ mgdl: Int, unit: GlucoseUnit) -> String {
         unit.format(mgdl: mgdl)
     }
-
-    /// True exactly when the band edges (70/180) AND all four threshold marks (veryLow/low/high/
-    /// veryHigh) fall within `[floor, ceiling]` inclusive. Used by the drift-guard test (every
-    /// preset combo keeps the clinical marks on-chart) and available to any render-time check.
-    public static func allBandMarksWithinDomain(floor: Int, ceiling: Int) -> Bool {
-        let marks = [
-            GlucoseThresholds.veryLow,
-            GlucoseThresholds.low,
-            GlucoseThresholds.high,
-            GlucoseThresholds.veryHigh
-        ]
-        return marks.allSatisfy { floor <= $0 && $0 <= ceiling }
-    }
 }

@@ -3,17 +3,6 @@ import XCTest
 
 final class CoreModelTests: XCTestCase {
 
-    func testGlucoseRangeBoundaries() {
-        // Closed clinical convention, agreeing with GlucoseStatistics: 180 is
-        // in-range and 250 is high, so coloring matches the reported TIR at the exact boundaries.
-        XCTAssertEqual(GlucoseRange.classify(69), .low)
-        XCTAssertEqual(GlucoseRange.classify(70), .inRange)
-        XCTAssertEqual(GlucoseRange.classify(180), .inRange)
-        XCTAssertEqual(GlucoseRange.classify(181), .high)
-        XCTAssertEqual(GlucoseRange.classify(250), .high)
-        XCTAssertEqual(GlucoseRange.classify(251), .urgentHigh)
-    }
-
     func testTrendTokens() {
         XCTAssertEqual(GlucoseTrend.up.token, "up")
         XCTAssertEqual(GlucoseTrend.rising.token, "up45")

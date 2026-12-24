@@ -8,27 +8,6 @@ import Foundation
 /// or gate a dose.
 struct LowPowerAdvisoryTests {
 
-    /// On only for lpm + connected + not-dismissed.
-    @Test func warnsOnlyWhenLpmAndConnectedAndNotDismissed() {
-        #expect(LowPowerAdvisory.shouldWarn(lpmActive: true, sourceConnected: true, dismissedEpisode: false))
-    }
-
-    /// Off when idle (no source connected), even with Low Power Mode on.
-    @Test func silentWhenIdle() {
-        #expect(!LowPowerAdvisory.shouldWarn(lpmActive: true, sourceConnected: false, dismissedEpisode: false))
-    }
-
-    /// Off once dismissed for this episode.
-    @Test func silentWhenDismissedThisEpisode() {
-        #expect(!LowPowerAdvisory.shouldWarn(lpmActive: true, sourceConnected: true, dismissedEpisode: true))
-    }
-
-    /// Off whenever Low Power Mode is off, regardless of connection/dismissal.
-    @Test func silentWhenLowPowerModeOff() {
-        #expect(!LowPowerAdvisory.shouldWarn(lpmActive: false, sourceConnected: true, dismissedEpisode: false))
-        #expect(!LowPowerAdvisory.shouldWarn(lpmActive: false, sourceConnected: false, dismissedEpisode: true))
-    }
-
     /// Exhaustive truth table — the predicate is exactly the AND of (lpm, connected, not-dismissed).
     @Test func fullTruthTable() {
         for lpm in [false, true] {

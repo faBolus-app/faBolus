@@ -76,7 +76,6 @@ public final class CgmTestCoordinator {
         switch kind {
         case .localBLE: return 6 * 60
         case .cloudPoll: return 20
-        case .localOnDevice: return 10
         }
     }
 
@@ -134,35 +133,5 @@ public final class CgmTestCoordinator {
     /// Waits for the running test to end. For tests.
     func waitForPollTask() async {
         await pollTask?.value
-    }
-
-    // MARK: - Copy, by connection kind (Bluetooth copy never leaks into cloud or on-device copy)
-
-    public nonisolated static func waitingHeadline(kind: GlucoseConnectionKind, sourceName: String) -> String {
-        switch kind {
-        case .localBLE:
-            return
-                "Waiting for the next Dexcom reading, up to about 5 min. Keep the Dexcom app running; you can leave this screen and we'll keep listening."
-        case .cloudPoll:
-            return "Checking your sign-in and connection to \(sourceName). This usually takes a few seconds."
-        case .localOnDevice:
-            return "Checking whether \(sourceName) is syncing readings on this device. This is usually near-instant."
-        }
-    }
-
-    public nonisolated static func timeoutHeadline(kind: GlucoseConnectionKind, sourceName: String, elapsedSeconds: Int)
-        -> String
-    {
-        switch kind {
-        case .localBLE:
-            return
-                "No reading yet after \(max(1, elapsedSeconds / 60)) min. Make sure the Dexcom app is running and showing readings."
-        case .cloudPoll:
-            return
-                "No reading after \(max(1, elapsedSeconds)) s from \(sourceName). Check your username, password and internet connection."
-        case .localOnDevice:
-            return
-                "No reading yet from \(sourceName). Make sure the app that provides it is installed and syncing glucose on this device."
-        }
     }
 }

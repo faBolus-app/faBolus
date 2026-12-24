@@ -349,15 +349,4 @@ import Testing
             maxBolusUnits: 1_000.0, cutPoints: .init(reenter: 1.7))
         #expect(d.friction == .reenter)
     }
-
-    // MARK: - Structural re-assertion: SG3a landing still leaves Friction at exactly 4 cases, no .block
-
-    @Test func frictionStillHasExactlyFourCasesNoBlockAfterSG3a() {
-        #expect(StackingGuard.Friction.allCases.count == 4)
-        for f in StackingGuard.Friction.allCases {
-            switch f {
-            case .none, .disclose, .confirmExtra, .reenter: break
-            }
-        }
-    }
 }

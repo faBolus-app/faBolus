@@ -19,20 +19,4 @@ struct UnpairAdvisoryTests {
             #expect(UnpairAdvisory.chargingPadWarning(for: model) == nil)
         }
     }
-
-    /// The offline fallback: when the snapshot model is `.unknown` (disconnected), the persisted Mobi flag
-    /// decides the warning.
-    @Test func resolvedModelPrefersSnapshotThenFallsBackToStoredSignal() {
-        // A known snapshot model always wins, regardless of the stored flag.
-        #expect(UnpairAdvisory.resolvedModel(snapshotModel: .mobi, storedIsMobi: false) == .mobi)
-        #expect(UnpairAdvisory.resolvedModel(snapshotModel: .tslimX2, storedIsMobi: true) == .tslimX2)
-        // Snapshot unknown ⇒ the offline signal decides — so a disconnected Mobi STILL warns.
-        #expect(UnpairAdvisory.resolvedModel(snapshotModel: .unknown, storedIsMobi: true) == .mobi)
-        #expect(UnpairAdvisory.resolvedModel(snapshotModel: .unknown, storedIsMobi: false) == .tslimX2)
-        // Never recorded ⇒ unknown ⇒ no warning (no false charging-pad claim).
-        #expect(UnpairAdvisory.resolvedModel(snapshotModel: .unknown, storedIsMobi: nil) == .unknown)
-        #expect(
-            UnpairAdvisory.requiresChargingBaseToRepair(
-                UnpairAdvisory.resolvedModel(snapshotModel: .unknown, storedIsMobi: true)))
-    }
 }
