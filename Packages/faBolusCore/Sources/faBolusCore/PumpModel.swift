@@ -47,9 +47,11 @@ public struct PumpSupport: Sendable, Hashable, Codable {
     /// The models a remote (the watch, the Live Activity) may bolus in this build. Never wider than
     /// `delivers`, so a model a remote may bolus still takes no dose until the build delivers to it.
     public var remoteDelivers: Set<PumpModel>
-    /// A watch holds the pump, and this phone reads it through the watch: nothing that changes insulin or the pump's
-    /// settings goes that way. Never saved with the value.
+    /// A watch holds the pump, and this phone reads it through the watch: nothing that changes the pump's settings goes
+    /// that way. Never saved with the value.
     public var isThroughWatch = false
+    /// The watch gives the boluses this phone asks for. Not while both say that they hold the pump.
+    public var watchGivesBoluses = false
 
     public init(connects: Set<PumpModel>, delivers: Set<PumpModel>, remoteDelivers: Set<PumpModel> = [.tslimX2]) {
         self.connects = connects
@@ -316,8 +318,10 @@ public struct PumpCapabilities: Sendable, Hashable {
         case .unknown: return unidentified
         }
         if support.isThroughWatch {
-            derived.canDeliverBolus = false
-            derived.offersRemoteBolus = false
+            if !support.watchGivesBoluses {
+                derived.canDeliverBolus = false
+                derived.offersRemoteBolus = false
+            }
             derived.managementActions = []
         }
         return derived

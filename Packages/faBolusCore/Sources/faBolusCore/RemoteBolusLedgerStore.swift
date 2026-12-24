@@ -166,7 +166,7 @@ public actor DurableBolusLedger {
     /// - Throws: `LedgerNotSaved` when the request couldn't be saved. It was not recorded and nothing
     ///   may be sent.
     public func begin(
-        _ request: DoseRequest, usedIncludedStaleBG: Bool = false, now: Date = Date()
+        _ request: DoseRequest, usedIncludedStaleBG: Bool = false, byWatch: Bool = false, now: Date = Date()
     ) throws -> RemoteBolusLedger.Decision {
         // A repeat of a recorded request is answered from its own entry, so a remote always gets its
         // outcome back, even while storage problems block new requests. A file unreadable until now is
@@ -177,7 +177,7 @@ public actor DurableBolusLedger {
             return .blocked(block)
         }
         var next = stored
-        let decision = next.begin(request, usedIncludedStaleBG: usedIncludedStaleBG, now: now)
+        let decision = next.begin(request, usedIncludedStaleBG: usedIncludedStaleBG, byWatch: byWatch, now: now)
         guard decision == .proceed else { return decision }
         try save(next, blocksOnFailure: false)
         stored = next
@@ -221,6 +221,15 @@ public actor DurableBolusLedger {
         try save(next, blocksOnFailure: false)
         stored = next
         return true
+    }
+
+    /// `RemoteBolusLedger.follow`, saved.
+    @discardableResult
+    public func follow(
+        _ key: RemoteBolusLedger.Key, _ outcome: BolusOutcome, bolus: GivenBolus?, nowPartDelivered: Double? = nil,
+        now: Date = Date()
+    ) throws -> Bool {
+        try apply({ $0.follow(key, outcome, bolus: bolus, nowPartDelivered: nowPartDelivered, now: $1) }, at: now)
     }
 
     @discardableResult

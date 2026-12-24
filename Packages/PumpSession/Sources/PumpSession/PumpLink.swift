@@ -47,6 +47,10 @@ public enum PumpLinkEvent: Sendable, Equatable {
     case dropped(DisconnectReason)
     /// The pump that the watch holds the pairing of, or that it holds none.
     case watchHolds(WatchHolding?)
+    /// How a bolus goes that this phone asked the watch for, by the request's name (`WatchHeldPump.give`).
+    case watchedBolus(String, WatchedBolus)
+    /// The phone and the watch found each other again, or lost each other.
+    case watchIsThere(Bool)
     /// The watch's last bolus. Told once for each.
     case watchGave(GivenBolus)
     /// The watch's user wants the pump there. `WatchHeldPump.answer` says what came of it.
@@ -86,6 +90,46 @@ public enum LetGoAnswer: Sendable, Equatable {
     case noAnswer
 }
 
+/// A bolus that the watch gives, as its record has it.
+public struct WatchedBolus: Sendable, Equatable {
+    /// `nil`: the watch never had it, so it never went.
+    public var outcome: BolusOutcome?
+    /// The pump's number for it, that pump's clock then.
+    public var bolus: (id: Int, pumpClock: UInt32)?
+    /// Only its later part runs, and what the first delivered.
+    public var nowPartDelivered: Double?
+
+    public init(outcome: BolusOutcome?, bolus: (id: Int, pumpClock: UInt32)? = nil, nowPartDelivered: Double? = nil) {
+        self.outcome = outcome
+        self.bolus = bolus
+        self.nowPartDelivered = nowPartDelivered
+    }
+    public static func == (a: Self, b: Self) -> Bool {
+        a.outcome == b.outcome && a.bolus?.id == b.bolus?.id && a.bolus?.pumpClock == b.bolus?.pumpClock
+            && a.nowPartDelivered == b.nowPartDelivered
+    }
+}
+
+/// What the watch made of a bolus it was asked for.
+public enum WatchDecision: Sendable, Equatable {
+    /// It's in the watch's record, now or already before. How it goes comes as `PumpLinkEvent.watchedBolus`.
+    case taken
+    /// The watch recorded and sent nothing.
+    case refused(DeliveryRefusal)
+    /// It never reached the watch.
+    case notSent
+    /// It went to the watch, and nobody knows whether it got there.
+    case noAnswer
+}
+
+/// Which bolus a cancel is for.
+public enum WatchedCancel: Sendable, Equatable {
+    case whateverRuns
+    case bolus(Int)
+    /// By the request's name.
+    case request(String)
+}
+
 /// The way to a pump through a watch that can hold its pairing.
 @MainActor
 public protocol WatchHeldPump: PumpLink {
@@ -93,6 +137,17 @@ public protocol WatchHeldPump: PumpLink {
     func letGo() async -> LetGoAnswer
     /// Says what came of `PumpLinkEvent.watchWantsPump`, and which bolus this phone gave last.
     func answer(_ id: UInt32, _ answer: LetGoAnswer, lastBolus: GivenBolus?)
+    /// Asks the watch to give a bolus. The watch checks, records and gives it itself, once for each `name`.
+    /// - Parameters:
+    ///   - confirmedAgo: how long ago the user confirmed it, in seconds.
+    ///   - insulinReadAgo: how long ago the insulin on board that the calculator took off was read.
+    func give(
+        _ dose: ComposedDose, name: String, confirmedAgo: TimeInterval, insulinReadAgo: TimeInterval?
+    ) async -> WatchDecision
+    /// Stops a bolus, and names the one that was to stop.
+    func cancel(_ which: WatchedCancel) async -> (result: CancelResult, bolusId: Int?)
+    /// Asks how a bolus went; `PumpLinkEvent.watchedBolus` says.
+    func askAbout(_ name: String)
 }
 
 extension PumpConnection: PumpLink {

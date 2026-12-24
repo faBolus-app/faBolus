@@ -50,6 +50,15 @@ public final class WatchedPump: WatchHeldPump {
     private var askedToLetGo:
         [UInt32: (continuation: CheckedContinuation<LetGoAnswer, Never>, timer: any LinkClockToken)] =
             [:]
+    private var askedToGive: [UInt32: (continuation: CheckedContinuation<WatchDecision, Never>, timer: any LinkClockToken)] =
+        [:]
+    private var askedToCancel: [UInt32: (continuation: CheckedContinuation<Cancelled, Never>, timer: any LinkClockToken)] =
+        [:]
+    public typealias Cancelled = (result: CancelResult, bolusId: Int?)
+    /// How long the watch may take to say whether it took a bolus: it only looks at its record.
+    static let giveWait: Double = 20
+    /// And to stop one: each of its tries may wait for the pump's answer, and for one before it.
+    static let cancelWait: Double = 600
     /// How long the watch may take to let go: it may have to look at its record of boluses first.
     static let letGoWait: Double = 20
     /// How long after a request's deadline its answer may still be on its way through the watch.
@@ -73,6 +82,9 @@ public final class WatchedPump: WatchHeldPump {
         lose()
         isWatchThere = isUp
         for id in askedToLetGo.keys { endLetGo(id, .noAnswer) }
+        for id in askedToGive.keys { endGive(id, .noAnswer) }
+        for id in askedToCancel.keys { endCancel(id, (.notConnected, nil)) }
+        sink.yield(.watchIsThere(isUp))
         // Whoever has the pump, each is to know what the other holds.
         if isUp { hello() }
         if target != nil { set(.connecting) }
@@ -94,6 +106,9 @@ public final class WatchedPump: WatchHeldPump {
             case FCH_ANSWER: answered(m, cargo)
             case FCH_GIVE: sink.yield(.watchWantsPump(m.id))
             case FCH_GIVEN: given(m)
+            case FCH_DECIDED: endGive(m.id, Self.decision(m))
+            case FCH_OUTCOME: heardOf(m)
+            case FCH_CANCELLED: endCancel(m.id, (Self.cancelled(m.outcome), m.bolus_id == 0 ? nil : Int(m.bolus_id)))
             case FCH_EVENTS where phase == .ready:
                 tell(.qualifyingEvents(QualifyingEvent(rawValue: m.events)))
             case FCH_HEARD where phase == .ready:
@@ -262,6 +277,160 @@ public final class WatchedPump: WatchHeldPump {
             m.last_bolus = fch_bolus(id: UInt32(lastBolus.bolusId), serial: serial, pump_clock: lastBolus.pumpClock)
         }
         _ = send(m)
+    }
+
+    // MARK: Boluses
+
+    public func give(
+        _ dose: ComposedDose, name: String, confirmedAgo: TimeInterval, insulinReadAgo: TimeInterval?
+    ) async -> WatchDecision {
+        guard phase == .ready, let told = Self.message(dose, confirmedAgo: confirmedAgo, insulinReadAgo: insulinReadAgo)
+        else { return .notSent }
+        lastID &+= 1
+        let id = lastID
+        return await withCheckedContinuation { continuation in
+            var m = fch_message()
+            (m.kind, m.id, m.dose) = (FCH_BOLUS, id, told)
+            Self.set(&m, name)
+            let timer = clock.schedule(after: Self.giveWait) { [weak self] in self?.endGive(id, .noAnswer) }
+            askedToGive[id] = (continuation, timer)
+            if !send(m) { endGive(id, .notSent) }
+        }
+    }
+
+    public func cancel(_ which: WatchedCancel) async -> Cancelled {
+        lastID &+= 1
+        let id = lastID
+        return await withCheckedContinuation { continuation in
+            var m = fch_message()
+            (m.kind, m.id) = (FCH_CANCEL, id)
+            switch which {
+            case .whateverRuns: m.cancels = 0
+            case .bolus(let bolus): (m.cancels, m.bolus_id) = (1, UInt32(clamping: bolus))
+            case .request(let name):
+                m.cancels = 2
+                Self.set(&m, name)
+            }
+            let timer = clock.schedule(after: Self.cancelWait) { [weak self] in self?.endCancel(id, (.unconfirmed, nil)) }
+            askedToCancel[id] = (continuation, timer)
+            if !send(m) { endCancel(id, (.notConnected, nil)) }
+        }
+    }
+
+    public func askAbout(_ name: String) {
+        var m = fch_message()
+        m.kind = FCH_HOW
+        Self.set(&m, name)
+        _ = send(m)
+    }
+
+    private func endGive(_ id: UInt32, _ decision: WatchDecision) {
+        guard let one = askedToGive.removeValue(forKey: id) else { return }
+        one.timer.cancel()
+        one.continuation.resume(returning: decision)
+    }
+
+    private func endCancel(_ id: UInt32, _ ended: Cancelled) {
+        guard let one = askedToCancel.removeValue(forKey: id) else { return }
+        one.timer.cancel()
+        one.continuation.resume(returning: ended)
+    }
+
+    private static func set(_ m: inout fch_message, _ name: String) {
+        withUnsafeMutableBytes(of: &m.request) { $0.copyBytes(from: name.utf8.prefix(Int(FCH_ID_SIZE) - 1)) }
+    }
+
+    /// A dose in whole milliunits, grams and mg/dL. `nil` for one that can't be told whole.
+    static func message(_ dose: ComposedDose, confirmedAgo: TimeInterval, insulinReadAgo: TimeInterval?) -> fch_dose? {
+        func whole(_ value: Double?, times: Double = 1) -> Int32? {
+            guard let value else { return Int32(FCH_NONE) }
+            return Int32(exactly: (value * times).rounded()).flatMap { $0 >= 0 ? $0 : nil }
+        }
+        let request = dose.request
+        var shape: (now: Double, later: Double?, seconds: Double?)
+        switch request.shape {
+        case .now(let units): shape = (units, nil, nil)
+        case .extended(let now, let later, let duration): shape = (now, later, duration)
+        }
+        // As `BolusCommands` has it: with no carbs there's no part for them, and nothing below none.
+        guard let now = whole(shape.now, times: 1000), let later = whole(shape.later, times: 1000),
+            let seconds = whole(shape.seconds), let carbs = whole(request.carbsGrams),
+            let food = whole(request.foodInsulinUnits, times: 1000), let glucose = whole(request.bgMgdl.map(Double.init)),
+            let corrected = whole(dose.correctionGlucoseMgdl.map(Double.init)),
+            let insulin = whole(dose.calculatorIOBUnits.map { max(0, $0) }, times: 1000),
+            let part = whole(dose.calculatorCarbUnits.map { max(0, $0) }, times: 1000)
+        else { return nil }
+        return fch_dose(
+            age_ms: UInt32(clamping: Int64(max(0, confirmedAgo) * 1000)),
+            iob_age_sec: insulinReadAgo.map { UInt32(clamping: Int64(max(0, $0))) } ?? .max, now_mu: now, later_mu: later,
+            duration_sec: seconds, carbs: carbs, food_mu: food, glucose: glucose, iob_mu: insulin, correction: corrected,
+            carb_part_mu: part)
+    }
+
+    /// In the order of lead/'s lb_start and ledger/'s fl_block.
+    static func decision(_ m: fch_message) -> WatchDecision {
+        switch m.outcome {
+        case 0, 1: return .taken
+        case 3: return .refused(.blocked(block(m.why)))
+        case 4: return .refused(.requestIdReused)
+        case 5: return .refused(.notRecorded)
+        case 6: return .refused(.invalidDose)
+        case 7: return .refused(.extendedNotOffered)
+        case 8: return .refused(.outdated)
+        // One from a later watch isn't a yes either.
+        default: return .refused(.notConnected)
+        }
+    }
+
+    private static func block(_ why: UInt8) -> BolusBlock {
+        switch why {
+        case 1: return .ledgerUnreadable
+        case 2: return .outcomeNotSaved
+        case 3: return .bolusInProgress
+        case 4: return .unknownOutcome(since: Date(timeIntervalSince1970: 0))
+        case 6: return .recordsNotRead
+        default: return .bolusInProgress
+        }
+    }
+
+    /// In the order of lb_cancel_end.
+    static func cancelled(_ end: UInt8) -> CancelResult {
+        switch end {
+        case 1: return .cancelled
+        case 2: return .stoppedBeforeStart
+        case 3: return .notCancelled
+        case 4: return .noBolus
+        case 5: return .notConnected
+        default: return .unconfirmed
+        }
+    }
+
+    private func heardOf(_ m: fch_message) {
+        let name = withUnsafeBytes(of: m.request) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        guard let heard = Self.heard(m.bolus) else { return }
+        sink.yield(.watchedBolus(name, heard))
+    }
+
+    /// In the order of ledger/'s fl_state. `nil` for a word this app doesn't know.
+    static func heard(_ o: fch_outcome) -> WatchedBolus? {
+        let delivered = Double(max(0, o.delivered_mu)) / 1000
+        let outcome: BolusOutcome?
+        switch o.state {
+        case 0: outcome = .requested
+        case 1: outcome = .accepted
+        case 2: outcome = .delivering
+        case 3: outcome = .delivered(units: delivered)
+        // How much was asked for is this phone's to know.
+        case 4: outcome = .stopped(delivered: delivered, requested: .infinity)
+        case 5: outcome = .refused(reason: WatchedBolusReason.text(o.why))
+        case 6: outcome = .failed(reason: WatchedBolusReason.text(o.why))
+        case 7: outcome = .unknown(since: .distantPast)
+        case UInt8(FCH_NOT_KNOWN): outcome = nil
+        default: return nil
+        }
+        return WatchedBolus(
+            outcome: outcome, bolus: o.bolus_id == 0 ? nil : (Int(o.bolus_id), o.pump_clock),
+            nowPartDelivered: o.later_runs ? Double(max(0, o.now_delivered_mu)) / 1000 : nil)
     }
 
     // MARK: The session's side

@@ -12,6 +12,10 @@ extern "C" {
 enum {
   FCH_VERSION = 1,
   FCH_MAX_CARGO = 255,
+  // A request's ID, a text with its end.
+  FCH_ID_SIZE = 65,
+  // For a number that isn't there.
+  FCH_NONE = -1,
   // The longest message: an answer, all of it.
   FCH_MAX = 14 + FCH_MAX_CARGO,
 };
@@ -27,7 +31,36 @@ typedef enum {
   // Either way: the other is to let go of the pump, so that this one can pair with it; and what came of that.
   FCH_GIVE = 'G',
   FCH_GIVEN = 'Y',
+  // A bolus that faBolus asks for, what the watch made of that, and how the bolus goes; asking how one went.
+  FCH_BOLUS = 'B',
+  FCH_DECIDED = 'D',
+  FCH_OUTCOME = 'O',
+  FCH_HOW = 'Q',
+  // Stopping one, and how that went.
+  FCH_CANCEL = 'X',
+  FCH_CANCELLED = 'Z',
 } fch_kind;
+
+// A dose as faBolus composed it: fl_dose and lb_dose (ledger/, lead/) with how long ago each time was. FCH_NONE for what
+// it doesn't have.
+typedef struct {
+  // Since the user confirmed it, and since the insulin on board in it was read.
+  uint32_t age_ms, iob_age_sec;
+  int32_t now_mu, later_mu, duration_sec, carbs, food_mu, glucose, iob_mu, correction, carb_part_mu;
+} fch_dose;
+
+// A bolus as the watch's record has it. `state` and `why` are ledger/'s; FCH_NOT_KNOWN when the record has none by that ID,
+// and never had.
+enum { FCH_NOT_KNOWN = 0xFF };
+typedef struct {
+  uint8_t state, why;
+  int32_t delivered_mu;
+  // 0 before the pump gave one, and the pump's clock then.
+  uint32_t bolus_id, pump_clock;
+  // An extended one whose later part alone is left, and what the first delivered.
+  bool later_runs;
+  int32_t now_delivered_mu;
+} fch_outcome;
 
 // What came of asking the other to let go.
 typedef enum {
@@ -76,6 +109,14 @@ typedef struct {
   // FCH_HELLO.
   uint8_t version;
   fch_state state;
+  // FCH_BOLUS, FCH_OUTCOME, FCH_HOW, and FCH_CANCEL of a request: whose it is.
+  char request[FCH_ID_SIZE];
+  fch_dose dose;
+  fch_outcome bolus;
+  // FCH_CANCEL: which, an lb_cancel_kind, and a bolus's number. FCH_CANCELLED: how it ended, an lb_cancel_end, in
+  // `outcome`, and which bolus was asked to stop. FCH_DECIDED: an lb_start in `outcome`, and an fl_block in `why`.
+  uint8_t cancels;
+  uint32_t bolus_id;
   const uint8_t *cargo;
   uint8_t len;
 } fch_message;

@@ -114,6 +114,8 @@ public struct RemoteBolusLedger: Sendable, Codable {
         /// part ended. Kept because that record holds one bolus all now at a time: a bolus started during the
         /// later part takes its place, and then only this says what the now part delivered.
         public fileprivate(set) var nowPartDeliveredUnits: Double?
+        /// A watch that holds the pump gives it (`follow`), and only its record says how that went.
+        public fileprivate(set) var givenByWatch: Bool?
         /// Something that could deliver insulin may have been sent: the pump granted permission, which
         /// is the only way a bolus ID is recorded.
         public var reachedPump: Bool { bolusId != nil }
@@ -211,7 +213,7 @@ public struct RemoteBolusLedger: Sendable, Codable {
     /// A repeat is answered from its own entry first, so a remote that missed an outcome always gets
     /// it back, even while something else blocks new boluses.
     public mutating func begin(
-        _ request: DoseRequest, usedIncludedStaleBG: Bool = false, now: Date = Date()
+        _ request: DoseRequest, usedIncludedStaleBG: Bool = false, byWatch: Bool = false, now: Date = Date()
     ) -> Decision {
         let key = request.ledgerKey
         if let existing = entries[key] {
@@ -222,7 +224,7 @@ public struct RemoteBolusLedger: Sendable, Codable {
         entries[key] = Entry(
             request: request, outcome: .requested, updatedAt: now, bolusId: nil, pumpKey: nil,
             pumpClockAtAcceptance: nil, usedIncludedStaleBG: usedIncludedStaleBG, confirmedOnPumpAt: nil,
-            laterPartSince: nil, nowPartDeliveredUnits: nil)
+            laterPartSince: nil, nowPartDeliveredUnits: nil, givenByWatch: byWatch ? true : nil)
         order.append(key)
         evictIfNeeded()
         return .proceed
@@ -367,6 +369,37 @@ public struct RemoteBolusLedger: Sendable, Codable {
         return true
     }
 
+    /// How a bolus that the watch gives goes, by the watch's own record, which counts whatever this phone had made of
+    /// it. An outcome that's final stays, and so does an unknown one until the watch knows.
+    /// - Parameter bolus: the pump's number for it and the pump's clock then, once there is one.
+    @discardableResult
+    public mutating func follow(
+        _ key: Key, _ outcome: BolusOutcome, bolus: GivenBolus?, nowPartDelivered: Double? = nil, now: Date = Date()
+    ) -> Bool {
+        guard var entry = entries[key], entry.givenByWatch == true, !entry.outcome.isFinal else { return false }
+        let before = entry
+        if let bolus, entry.bolusId == nil {
+            entry.bolusId = bolus.bolusId
+            entry.pumpKey = bolus.pumpKey
+            entry.pumpClockAtAcceptance = bolus.pumpClock
+        }
+        if let nowPartDelivered, entry.laterPartSince == nil, case .extended = entry.request.shape {
+            entry.laterPartSince = now
+            entry.nowPartDeliveredUnits = nowPartDelivered
+        }
+        let steps: [BolusOutcome] = [.requested, .accepted, .delivering]
+        let goesOn = steps.firstIndex(of: outcome).map { $0 > steps.firstIndex(of: entry.outcome) ?? steps.count }
+        if goesOn ?? !(outcome.isUnknown && entry.outcome.isUnknown) {
+            if Self.initiateWent(from: entry.outcome, to: outcome) {
+                recentDeliveries[recencyKey(key.peerId, entry.request.doseKey)] = now
+            }
+            entry.outcome = outcome
+            entry.updatedAt = now
+        }
+        entries[key] = entry
+        return entry != before
+    }
+
     /// The app lost track after something that could deliver was sent.
     @discardableResult
     public mutating func markUnknown(_ key: Key, now: Date = Date()) -> Bool {
@@ -464,7 +497,8 @@ public struct RemoteBolusLedger: Sendable, Codable {
         var changed = false
         for key in order {
             guard let entry = entries[key], entry.outcome.isInFlight else { continue }
-            if entry.outcome == .requested {
+            // One that a watch was asked for may have reached it.
+            if entry.outcome == .requested, entry.givenByWatch != true {
                 move(key, to: .failed(reason: "The app stopped before sending the bolus to the pump."), now: now)
             } else {
                 move(key, to: .unknown(since: entry.updatedAt), now: now)

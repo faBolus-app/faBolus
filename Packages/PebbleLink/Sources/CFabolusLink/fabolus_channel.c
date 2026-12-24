@@ -43,6 +43,26 @@ static void go_along_state(cursor *c, fch_state *s) {
   go_along_bolus(c, &s->last_bolus);
 }
 
+static int32_t signed_number(cursor *c, int32_t v) { return (int32_t)number(c, (uint32_t)v, 4); }
+
+static void go_along_dose(cursor *c, fch_dose *d) {
+  d->age_ms = number(c, d->age_ms, 4);
+  d->iob_age_sec = number(c, d->iob_age_sec, 4);
+  int32_t *const all[] = {&d->now_mu,  &d->later_mu, &d->duration_sec, &d->carbs,       &d->food_mu,
+                          &d->glucose, &d->iob_mu,   &d->correction,   &d->carb_part_mu};
+  for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++) *all[i] = signed_number(c, *all[i]);
+}
+
+static void go_along_outcome(cursor *c, fch_outcome *o) {
+  o->state = (uint8_t)number(c, o->state, 1);
+  o->why = (uint8_t)number(c, o->why, 1);
+  o->delivered_mu = signed_number(c, o->delivered_mu);
+  o->bolus_id = number(c, o->bolus_id, 4);
+  o->pump_clock = number(c, o->pump_clock, 4);
+  o->later_runs = number(c, o->later_runs, 1) != 0;
+  o->now_delivered_mu = signed_number(c, o->now_delivered_mu);
+}
+
 static void go_along(cursor *c, fch_message *m) {
   switch (m->kind) {
     case FCH_HELLO: m->version = (uint8_t)number(c, m->version, 1); break;
@@ -77,13 +97,39 @@ static void go_along(cursor *c, fch_message *m) {
       m->outcome = (uint8_t)number(c, m->outcome, 1);
       go_along_bolus(c, &m->last_bolus);
       break;
+    case FCH_BOLUS:
+      m->id = number(c, m->id, 4);
+      go_along_dose(c, &m->dose);
+      break;
+    case FCH_DECIDED:
+      m->id = number(c, m->id, 4);
+      m->outcome = (uint8_t)number(c, m->outcome, 1);
+      m->why = (uint8_t)number(c, m->why, 1);
+      break;
+    case FCH_OUTCOME: go_along_outcome(c, &m->bolus); break;
+    case FCH_HOW: break;
+    case FCH_CANCEL:
+      m->id = number(c, m->id, 4);
+      m->cancels = (uint8_t)number(c, m->cancels, 1);
+      m->bolus_id = number(c, m->bolus_id, 4);
+      break;
+    case FCH_CANCELLED:
+      m->id = number(c, m->id, 4);
+      m->outcome = (uint8_t)number(c, m->outcome, 1);
+      m->bolus_id = number(c, m->bolus_id, 4);
+      break;
     case FCH_NOTHING: break;
   }
 }
 
+// Whether it ends in a request's ID.
+static bool names_request(uint8_t kind) {
+  return kind == FCH_BOLUS || kind == FCH_OUTCOME || kind == FCH_HOW || kind == FCH_CANCEL;
+}
+
 // How long each is without its cargo, and whether it has any. 0 for one that isn't known.
 static size_t length_of(uint8_t kind, bool *carries) {
-  *carries = kind == FCH_ASK || kind == FCH_ANSWER || kind == FCH_HEARD;
+  *carries = kind == FCH_ASK || kind == FCH_ANSWER || kind == FCH_HEARD || names_request(kind);
   switch (kind) {
     case FCH_HELLO: return 2;
     case FCH_ASK: return ASK_LEN;
@@ -93,6 +139,12 @@ static size_t length_of(uint8_t kind, bool *carries) {
     case FCH_HEARD: return HEARD_LEN;
     case FCH_GIVE: return 5;
     case FCH_GIVEN: return 18;
+    case FCH_BOLUS: return 49;
+    case FCH_DECIDED: return 7;
+    case FCH_OUTCOME: return 20;
+    case FCH_HOW: return 1;
+    case FCH_CANCEL: return 10;
+    case FCH_CANCELLED: return 10;
     default: return 0;
   }
 }
@@ -111,7 +163,12 @@ bool fch_read(const uint8_t *data, size_t len, fch_message *out) {
   cursor c = {.in = data + 1};
   out->kind = (fch_kind)data[0];
   go_along(&c, out);
-  if (carries) {
+  if (names_request(data[0])) {
+    // Only a cancel may name none. Text with an end in it isn't an ID.
+    if (len - least >= FCH_ID_SIZE || (len == least && data[0] != FCH_CANCEL)) return false;
+    memcpy(out->request, data + least, len - least);
+    if (strlen(out->request) != len - least) return false;
+  } else if (carries) {
     out->cargo = data + least;
     out->len = (uint8_t)(len - least);
   }
@@ -126,6 +183,12 @@ size_t fch_write(const fch_message *m, uint8_t out[FCH_MAX]) {
   cursor c = {.out = out + 1};
   out[0] = (uint8_t)m->kind;
   go_along(&c, &copy);
+  if (names_request(out[0])) {
+    const size_t len = strnlen(m->request, FCH_ID_SIZE);
+    if (len == FCH_ID_SIZE || (len == 0 && m->kind != FCH_CANCEL)) return 0;
+    memcpy(out + least, m->request, len);
+    return least + len;
+  }
   if (!carries || m->len == 0) return least;
   memcpy(out + least, m->cargo, m->len);
   return least + m->len;

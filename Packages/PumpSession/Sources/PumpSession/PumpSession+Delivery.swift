@@ -33,6 +33,8 @@ public enum DeliveryRefusal: Sendable, Equatable {
     /// A change no bolus may start during is under way (an unpair, or a profile write with its read after).
     /// Nothing was recorded or sent.
     case pumpBusy
+    /// Another bolus was given since the dose was confirmed, by the watch that holds the pump.
+    case outdated
 }
 
 /// How a request to cancel ended.
@@ -163,7 +165,7 @@ extension PumpSession {
         let decision: RemoteBolusLedger.Decision
         do {
             decision = try await ledger.begin(
-                dose.request, usedIncludedStaleBG: dose.usedIncludedStaleGlucose, now: clock())
+                dose.request, usedIncludedStaleBG: dose.usedIncludedStaleGlucose, byWatch: isWatchLed, now: clock())
         } catch {
             return .notStarted(.notRecorded)
         }
@@ -175,6 +177,9 @@ extension PumpSession {
         case .blocked(let block): return .notStarted(.blocked(block))
         }
         emit(.bolusOutcome(key, .requested))
+        if isWatchLed {
+            return .started(key, await runDeliveryThroughWatch(dose, key: key, startedAt: delivery?.startedAt ?? uptime()))
+        }
         exclusiveOwner = owner
         return .started(key, await runDelivery(dose, key: key, owner: owner))
     }
@@ -350,6 +355,7 @@ extension PumpSession {
     }
 
     func deliveryTick(now: Uptime) {
+        watchedDeliveryTick(now: now)
         if var bolus = tracked {
             // Checked on every tick, not only when a poll ends: a poll can wait behind another silent request
             // (one is on the wire at a time), and the bolus mustn't stay "delivering" past the silence.
@@ -681,6 +687,10 @@ extension PumpSession {
     public func cancelBolus(for key: RemoteBolusLedger.Key) async -> (result: CancelResult, bolusId: Int?) {
         if let going = await cancelGoing(key) { return going }
         let entry = await ledger.ledger.entry(key)
+        if isWatchLed, let entry, entry.givenByWatch == true {
+            guard entry.mayStillRun(now: clock()) else { return (.noBolus, nil) }
+            return await cancelThroughWatch(.request(Self.watchedName(key)))
+        }
         // The delivery may have claimed the session, or moved on, while the ledger was read.
         if let going = await cancelGoing(key) { return going }
         guard let entry else {
@@ -728,6 +738,7 @@ extension PumpSession {
                 delivery = d
                 return (.stoppedBeforeStart, nil)
             }
+            if isWatchLed { return await cancelThroughWatch(.request(Self.watchedName(key))) }
             if let bolusId = d.bolusId { return await cancelBolus(onlyIf: bolusId) }
         }
         for followed in [tracked, trackedLater].compactMap({ $0 }) where followed.key == key {
@@ -754,6 +765,11 @@ extension PumpSession {
             d.cancelRequested = true
             delivery = d
             return .stoppedBeforeStart
+        }
+        if isWatchLed {
+            let ended = await cancelThroughWatch(expected.map(WatchedCancel.bolus) ?? .whateverRuns)
+            named = ended.bolusId
+            return ended.result
         }
         guard state.link.isConnected else { return .notConnected }
         // Between the cancel's own requests the wire stays free for it: a routine read that went out in

@@ -165,6 +165,10 @@ extension PumpSession {
 
     /// The watch's last bolus, kept in case it's gone when its pump comes here.
     func watchGave(_ bolus: GivenBolus) async {
+        // Whatever another remote composed before it was built on the state before that bolus.
+        if isWatchLed, await ledger.ledger.lastGiven(pumpKey: bolus.pumpKey) != bolus {
+            lastDelivery = (uptime(), StoredPairing.Scheme.watch.rawValue)
+        }
         do { try await ledger.otherDeviceGave(bolus) } catch {
             sessionLog.error("the watch's last bolus not saved: \(String(describing: error), privacy: .public)")
         }

@@ -175,6 +175,7 @@ public actor PumpSession {
     public private(set) var isWatchLed = false
     /// The pump the watch holds, as far as it has said. Kept while the watch is away: it holds it all the same.
     var watchHolding: WatchHolding?
+    var watchedDelivery = WatchedDelivery()
     /// Who held the pump by the last `pumpHolderChanged`, or at launch.
     var toldHolder = PumpHolder.phone
     var isAskingWatch = false
@@ -483,6 +484,8 @@ public actor PumpSession {
         case .watchHolds(let holding): return await watchSays(holding)
         case .watchWantsPump(let id): return await watchWantsPump(id)
         case .watchGave(let bolus): return await watchGave(bolus)
+        case .watchedBolus(let name, let said): return await watchedBolus(name, said)
+        case .watchIsThere(let isThere): return await watchIsThere(isThere)
         case .link, .dropped: break
         }
         // What the other link still has to say is of a pump this session no longer reaches that way.
@@ -490,7 +493,7 @@ public actor PumpSession {
         switch event {
         case .link(let event): await handle(event)
         case .dropped(let reason): disconnected(reason)
-        case .watchHolds, .watchWantsPump, .watchGave: break
+        case .watchHolds, .watchWantsPump, .watchGave, .watchedBolus, .watchIsThere: break
         }
     }
 
@@ -1585,6 +1588,7 @@ public actor PumpSession {
     var currentSupport: PumpSupport {
         var support = support
         support.isThroughWatch = holder != .phone
+        if case .watch(.some) = holder { support.watchGivesBoluses = true }
         return support
     }
 

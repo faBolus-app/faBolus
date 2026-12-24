@@ -54,6 +54,22 @@ private final class FakeWatch: WatchHeldPump {
         said[id] = answer
         saidBolus = lastBolus
     }
+    var decisions: [WatchDecision] = []
+    var given: [(name: String, dose: ComposedDose)] = []
+    var cancels: [WatchedCancel] = []
+    var askedAbout: [String] = []
+    var cancelEnds: (result: CancelResult, bolusId: Int?) = (.cancelled, 7)
+    func give(
+        _ dose: ComposedDose, name: String, confirmedAgo: TimeInterval, insulinReadAgo: TimeInterval?
+    ) async -> WatchDecision {
+        given.append((name, dose))
+        return decisions.isEmpty ? .taken : decisions.removeFirst()
+    }
+    func cancel(_ which: WatchedCancel) async -> (result: CancelResult, bolusId: Int?) {
+        cancels.append(which)
+        return cancelEnds
+    }
+    func askAbout(_ name: String) { askedAbout.append(name) }
 
     func says(_ event: PumpLinkEvent) { sink.yield(event) }
     static func holding(
