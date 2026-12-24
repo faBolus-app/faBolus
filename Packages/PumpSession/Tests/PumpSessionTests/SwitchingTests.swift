@@ -57,6 +57,9 @@ private final class FakeWatch: WatchHeldPump {
     }
     var decisions: [WatchDecision] = []
     var given: [(name: String, dose: ComposedDose)] = []
+    /// It takes its time over a bolus, until the test answers for it.
+    var waits = false
+    var decision: CheckedContinuation<WatchDecision, Never>?
     var cancels: [WatchedCancel] = []
     var askedAbout: [String] = []
     var cancelEnds: (result: CancelResult, bolusId: Int?) = (.cancelled, 7)
@@ -64,6 +67,7 @@ private final class FakeWatch: WatchHeldPump {
         _ dose: ComposedDose, name: String, confirmedAgo: TimeInterval, insulinReadAgo: TimeInterval?
     ) async -> WatchDecision {
         given.append((name, dose))
+        if waits { return await withCheckedContinuation { decision = $0 } }
         return decisions.isEmpty ? .taken : decisions.removeFirst()
     }
     func cancel(_ which: WatchedCancel) async -> (result: CancelResult, bolusId: Int?) {
@@ -325,7 +329,8 @@ private final class FakeWatch: WatchHeldPump {
         await says(watch, FakeWatch.holding(.away), rig)
         await says(watch, .watchHolds(nil), rig)
         #expect(await session.state.capabilities.canDeliverBolus)
-        #expect(await session.deliver(composed(1)) == .notStarted(.blocked(.recordsNotRead)), "the watch may have bolused")
+        #expect(
+            await session.deliver(composed(1)) == .notStarted(.blocked(.recordsNotRead)), "the watch may have bolused")
         await rig.run(for: 20, step: 1)
         guard case .started = await session.deliver(composed(1)) else {
             Issue.record("it's this phone's again")
@@ -419,6 +424,36 @@ private final class FakeWatch: WatchHeldPump {
     }
 
     /// Another pump's bolus says nothing of this one.
+    /// The watch comes back while it's being handed a bolus. Asked about that one then, it would rightly say that it has
+    /// none, and this phone would take a bolus that's about to go for one that never went.
+    @Test func aBolusThatsBeingHandedOverIsntAskedAbout() async throws {
+        let (rig, watch) = await rigs(record: PumpSessionRecord(pairing: Self.watched))
+        let session = rig.session
+        await says(watch, FakeWatch.holding(), rig)
+        let dose = composed(1), key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
+        let begun = try await rig.ledger.begin(
+            dose.request, usedIncludedStaleBG: false, byWatch: true, watchRecord: 5, now: rig.clock.date)
+        #expect(begun == .proceed)
+        watch.waits = true
+        let startedAt = await session.uptime()
+        let delivery = Task { await session.runDeliveryThroughWatch(dose, key: key, startedAt: startedAt) }
+        for _ in 0..<200 where watch.decision == nil { await Task.yield() }
+        let name = try #require(watch.given.first?.name)
+        await says(watch, .watchIsThere(false), rig)
+        await says(watch, .watchIsThere(true), rig)
+        #expect(watch.askedAbout.isEmpty)
+        // Once it's the watch's, that's how this phone learns what it missed.
+        try #require(watch.decision).resume(returning: .taken)
+        await rig.settle()
+        await says(watch, .watchIsThere(false), rig)
+        #expect(await delivery.value.isUnknown)
+        await says(watch, .watchIsThere(true), rig)
+        #expect(watch.askedAbout == [name])
+        await says(watch, .watchedBolus(name, WatchedBolus(outcome: .delivered(units: 1))), rig)
+        #expect(await rig.ledger.ledger.outcome(key) == .delivered(units: 1))
+        #expect(watch.given.count == 1)
+    }
+
     @Test func anotherPumpsBolusIsntLookedFor() async throws {
         let (rig, watch) = await rigs(record: PumpSessionRecord(pairing: Self.watched))
         await says(watch, .watchGave(GivenBolus(pumpKey: "tandem|77", bolusId: 10700, pumpClock: 512_442_842)), rig)
