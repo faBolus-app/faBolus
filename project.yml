@@ -55,6 +55,8 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - path: ios/faBolus
+      # The app icon, one Icon Composer file for the iPhone and the Mac: Xcode draws every look and size from it.
+      - path: icon/AppIcon.icon
       # The Live Activity's intents: iOS runs them in the app, and the widget extension draws their buttons.
       - path: ios/Shared
       # >>> GARMIN
@@ -246,6 +248,7 @@ targets:
     deploymentTarget: "15.0"
     sources:
       - path: mac/faBolusMac
+      - path: icon/AppIcon.icon
     dependencies:
       - package: RemoteClient
         product: RemoteClient
