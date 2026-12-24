@@ -30,8 +30,7 @@ import Foundation
             ])
     }
 
-    /// Changed: pump-mirrored notifications are two categories now, the two switches Tandem's app has,
-    /// not one.
+    /// Changed: pump-mirrored notifications are two categories now, not one.
     @Test func pumpAndCgmAlertsAreThePumpMirrorCategories() {
         let mirror = Set(C.allCases.filter { $0.notificationSource == .pumpMirror }.map(\.rawValue))
         #expect(mirror == ["pumpAlert", "pumpCgmAlert"])

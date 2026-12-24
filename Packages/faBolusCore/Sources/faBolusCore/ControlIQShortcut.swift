@@ -1,11 +1,10 @@
 import Foundation
 
-/// Control-IQ's Exercise and Sleep started and stopped by a Shortcuts action (Siri, or an automation such as an
-/// Apple Watch workout starting) on a pump whose activities are switched from the phone. Tandem's Mobi app has
-/// nothing like it. A run is one write through the Actions switch's path and checks (`AppModel.setControlIQActivity`)
-/// or none, and always ends in a logbook entry and a spoken answer: an automation runs out of sight, so it must say
-/// what it did. Only a run that didn't do what it asked posts a notice too, so a daily automation that finds nothing
-/// to do stays quiet.
+/// Control-IQ's Exercise and Sleep started and stopped by a Shortcuts action (Siri, or an automation such as an Apple
+/// Watch workout starting) on a pump whose activities are switched from the phone. A run is one write through the
+/// Actions switch's path and checks (`AppModel.setControlIQActivity`) or none, and always ends in a logbook entry and a
+/// spoken answer: an automation runs out of sight, so it must say what it did. Only a run that didn't do what it asked
+/// posts a notice too, so a daily automation that finds nothing to do stays quiet.
 ///
 /// The rules:
 /// - Nothing is sent until the user turns on the Focus and Shortcuts switch in faBolus's Actions tab, the same

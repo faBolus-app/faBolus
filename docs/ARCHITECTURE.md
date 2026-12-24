@@ -53,20 +53,22 @@ Every bolus, from the phone's bolus screen or a remote, goes through one path:
    delivery per request ID and the unknown-outcome block, which survives a restart until pump history settles it
    or the user confirms on the pump (on a Mobi, which has no screen, until the pump's records settle it or the
    user clears it beside a fresh read). A bolus runs alone, except that a Mobi takes a bolus all now during an
-   extended bolus's later part, as Tandem's Mobi app does.
+   extended bolus's later part.
 3. **`PumpSession`** sends the bolus permission, the carb and BG entries and the initiate, follows the
    delivery, and settles an unknown outcome from history.
 4. **TandemKit** grants write risk per call (`PumpConnection.send(_:allowing:)`), refuses any signed write
    outside its short allowed list, and signs the message. Every message's bytes are tested against the
    pumpX2 oracle.
 
-The pump's own limits govern. The app adds none of its own beyond two the user chooses (the optional remote
-size limit, and Tia mode, which takes carbs only in odd grams) and, on a Mobi only, the limits Tandem's Mobi app
-applies: its 25 U bolus maximum, its extended-bolus limits (`ExtendedBolus`), and for a temp rate its refusal of
-100 % and its 0.1 U/hr floor over every covered stretch, except for 0 % (`TempBasal`), and its sleep-schedule checks, which faBolus
-extends by carrying a Sunday night into Monday (`SleepSchedules`). Cancel is never
-gated. Like every send, it waits out the 5 s after the pump reports its communications suspended
-(qualifying-event bit 19, as controlX2 does; `docs/ASSUMPTIONS.md` #22).
+The pump's own limits govern. The app adds two of its own that the user chooses: the optional remote size limit, and Tia
+mode, which takes carbs only in odd grams. On a Mobi only, it also keeps these fixed limits:
+
+- a 25 U bolus maximum;
+- the extended-bolus limits (`ExtendedBolus`);
+- for a temp rate, no 100 % and, apart from 0 %, no rate under 0.1 U/hr in any stretch it covers (`TempBasal`);
+- the sleep-schedule checks, which carry a Sunday night into Monday when looking for an overlap (`SleepSchedules`).
+
+Cancel is never gated.
 
 ## The pump session
 

@@ -2,9 +2,9 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The pump's personal profiles, for a pump with no screen of its own, following Tandem's Mobi app's Personal
-/// Profiles list: every profile, the active one marked, and a new one while there is room. Every slot is read
-/// while these screens are open; what shows is what the pump last reported.
+/// The pump's personal profiles, for a pump with no screen of its own: every profile, the active one marked, and a
+/// new one while there is room. Every slot is read while these screens are open; what shows is what the pump last
+/// reported.
 struct ProfilesView: View {
     @Bindable var model: AppModel
     @State private var retrying = false
@@ -96,7 +96,7 @@ func profileClock(_ minute: Int) -> String {
         Date.FormatStyle(date: .omitted, time: .shortened, timeZone: utc))
 }
 
-/// Hours and minutes in a range of minutes, as Tandem's Mobi app's wheels offer them.
+/// Hours and minutes in a range of minutes.
 struct MinutesPicker: View {
     let title: String
     @Binding var minutes: Int

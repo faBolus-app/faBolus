@@ -246,14 +246,14 @@ public struct BedtimeReport: Sendable, Hashable {
 ///
 /// It warns rather than stays quiet when unsure: the overnight insulin rate is the higher of the rate the
 /// pump delivers now and what it delivered over the same hours last night, plus a margin; the battery is
-/// taken to drain faster than Tandem's figures. A value not read within the pump-status window isn't
-/// projected: the check says it couldn't read it.
+/// taken to drain faster than the advertised battery life implies. A value not read within the pump-status
+/// window isn't projected: the check says it couldn't read it.
 public enum BedtimeCheck {
     /// Added to the overnight insulin rate: Control-IQ can deliver more than last night or the rate now.
     public static let insulinMargin = 0.25
-    /// The battery drain assumed overnight when faBolus hasn't recorded enough to measure it, percent an
-    /// hour (ASSUMPTIONS #46): about 2.8 days from full, faster than Tandem's "up to 7 days", because
-    /// a phone holding the link and a CGM add to it.
+    /// The battery drain assumed overnight when faBolus hasn't recorded enough to measure it, percent an hour
+    /// (ASSUMPTIONS #46): about 2.8 days from full, faster than the advertised "up to 7 days", because a
+    /// phone holding the link and a CGM add to it.
     public static let batteryDrainPercentPerHour = 1.5
     /// Added to a measured drain, as to the insulin rate: a night can drain faster than the hours measured.
     public static let batteryMargin = 0.25
@@ -328,9 +328,9 @@ public enum BedtimeCheck {
             // 0 when the gauge read with the level says empty (a Mobi), as every screen shows it.
             let units = CartridgeShown.levelAsRead(
                 reservoir, gauge: pump.cartridgeGauge, lowFrom: pump.capabilities.readPlan.cartridgeLow)
-            // The pump's low-insulin alert level from its settings, else the level InsulinStatus reports, which
-            // t:connect marks the cartridge low below (ASSUMPTIONS #35 and #46). A setting, so its age
-            // doesn't matter; without either only running out is checked.
+            // The pump's low-insulin alert level from its settings, else the level InsulinStatus reports, below
+            // which the cartridge counts as low (ASSUMPTIONS #35 and #46). A setting, so its age doesn't
+            // matter; without either only running out is checked.
             let lowLevel =
                 pump.pumpSettings.map { Double($0.value.lowInsulinThresholdUnits) }?.nonZeroPositive
                 ?? pump.insulinLowThresholdUnits?.value.nonZeroPositive
@@ -389,7 +389,7 @@ public enum BedtimeCheck {
             if let ending {
                 issues.append(.sensorEnding(alertTitle: ending.title))
             } else if let ends = reportedEnd {
-                // The time left the pump reports, for a sensor t:connect shows it for.
+                // The time left the pump reports, for a sensor it is shown for (`shownSecondsRemaining`).
                 if ends > now, ends < wake { issues.append(.sensorEnds(at: ends, known: true)) }
             } else if session.map({ $0.sensor == .g6 || $0.sensor == .none || $0.sensor.isUnknown }) ?? true,
                 sessionActive?.value == true, let started = freshSession(pump.cgmSessionTimes)?.value.sensorStarted

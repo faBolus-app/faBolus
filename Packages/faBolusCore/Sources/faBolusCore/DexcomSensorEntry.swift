@@ -1,7 +1,7 @@
 import Foundation
 
-/// What the user types to manage a Dexcom sensor on a pump with no screen of its own, checked as Tandem's
-/// Mobi app checks it: a G6 transmitter ID, a G6 sensor code and a G7 pairing code.
+/// What the user types to manage a Dexcom sensor on a pump with no screen of its own, checked before it is
+/// sent: a G6 transmitter ID, a G6 sensor code and a G7 pairing code.
 public enum DexcomSensorEntry {
     /// The characters a G6 transmitter ID may hold: no I, O, V or Z.
     static let transmitterCharacters = Set("ABCDEFGHJKLMNPQRSTUWXY0123456789")
@@ -10,7 +10,7 @@ public enum DexcomSensorEntry {
     public static let unsetTransmitterID = "000001"
 
     /// Whether `text`, upper-cased, can still become a transmitter ID: at most 6 characters, each allowed,
-    /// starting with 8. Tandem's app refuses any other key press.
+    /// starting with 8. Any other key press is refused.
     public static func acceptsTransmitterIDInput(_ text: String) -> Bool {
         let id = text.uppercased()
         return id.count <= 6 && id.allSatisfy(transmitterCharacters.contains) && (id.first.map { $0 == "8" } ?? true)
@@ -21,31 +21,31 @@ public enum DexcomSensorEntry {
         acceptsTransmitterIDInput(text) && text.count == 6
     }
 
-    /// A transmitter is set on the pump: its ID isn't empty or the unset one. Tandem's app offers Start Sensor
-    /// for a G6 only then.
+    /// A transmitter is set on the pump: its ID isn't empty or the unset one. Start Sensor is offered for a G6
+    /// only then.
     public static func transmitterIsSet(_ reported: String?) -> Bool {
         guard let id = reported?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else { return false }
         return id != unsetTransmitterID
     }
 
-    /// The G6 sensor code to send: blank (skipped, or no code) is 0, as Tandem's app sends it; four digits are
-    /// that number. Anything else is nil: Tandem's app goes on only with four digits or none.
+    /// The G6 sensor code to send: blank (skipped, or no code) is 0; four digits are that number. Anything
+    /// else is nil: only four digits or none can go on.
     public static func sensorCode(_ text: String) -> Int? {
         if text.isEmpty { return 0 }
         guard text.count == 4, text.allSatisfy(\.isASCII), text.allSatisfy(\.isNumber) else { return nil }
         return Int(text)
     }
 
-    /// A G7 pairing code: four digits, not one of the codes Tandem's Mobi app refuses.
+    /// A G7 pairing code: four digits, not one of the refused codes (`invalidG7PairingCodes`).
     public static func isG7PairingCode(_ text: String) -> Bool {
         text.count == 4 && text.allSatisfy(\.isASCII) && text.allSatisfy(\.isNumber)
             && !invalidG7PairingCodes.contains(text)
     }
 
-    /// The pairing codes refused because they read as a different code upside down, so a code on an applicator
-    /// held the wrong way up can't be mistaken for another: four digits drawn only from 0, 6, 8 and 9 (the digits
-    /// that read as digits when turned over: 6 and 9 swap) that aren't the same turned over. All 240 of them,
-    /// which is the set Tandem's Mobi app refuses.
+    /// The pairing codes refused because they read as a different code upside down, so a code on an applicator held the
+    /// wrong way up can't be mistaken for another: four digits drawn only from 0, 6, 8 and 9 (the digits that read as
+    /// digits when turned over: 6 and 9 swap) that aren't the same turned over, 240 of them. Whether the pump refuses
+    /// the same codes isn't confirmed.
     public static let invalidG7PairingCodes: Set<String> = {
         let turned: [Character: Character] = ["0": "0", "6": "9", "8": "8", "9": "6"]
         let digits = Array(turned.keys)
@@ -65,7 +65,7 @@ public enum DexcomSensorEntry {
     }()
 }
 
-/// The words for managing a Dexcom sensor from the phone: what Tandem's Mobi app says, in faBolus's own words.
+/// The words for managing a Dexcom sensor from the phone.
 public enum DexcomCopy {
     public static let transmitterTitle = "Transmitter ID"
     public static let transmitterVerify = "Transmitter ID again"

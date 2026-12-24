@@ -2,9 +2,9 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// A profile's bolus settings, following Tandem's Mobi app's: the insulin duration (2 to 8 hours) and carbs on or
-/// off; the max bolus is the pump's delivery limit, not the profile's. While Control-IQ is on both are fixed and
-/// nothing is saved. A draft's settings stay on the phone until its first segment creates the profile.
+/// A profile's bolus settings: the insulin duration (2 to 8 hours) and carbs on or off; the max bolus is the pump's
+/// delivery limit, not the profile's. While Control-IQ is on both are fixed and nothing is saved. A draft's settings
+/// stay on the phone until its first segment creates the profile.
 struct ProfileBolusSettingsView: View {
     @Bindable var model: AppModel
     private let profileID: Int?

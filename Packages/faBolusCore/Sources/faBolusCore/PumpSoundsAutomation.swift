@@ -82,8 +82,8 @@ public struct PumpSoundsAsk: Sendable, Hashable, Codable {
     }
 }
 
-/// The pump's sounds following an iPhone Focus, on a pump whose sounds are set from the phone. Tandem's Mobi app has
-/// nothing like it. The write is the sounds screen's own; this decides when one goes and what it puts back.
+/// The pump's sounds following an iPhone Focus, on a pump whose sounds are set from the phone. The write is the sounds
+/// screen's own; this decides when one goes and what it puts back.
 ///
 /// The rules:
 /// - A Focus turning on sets the kinds of sound its filter names, once, and leaves the rest.

@@ -4,8 +4,9 @@ A Tandem Mobi has no screen of its own, so faBolus gives it an **Actions** tab f
 pump's screen: stop and resume insulin, a temporary basal rate, Control-IQ's Exercise and Sleep, the sleep schedules,
 and loading a cartridge. A t:slim X2 has none of this in faBolus: you do it on the pump.
 
-!!! warning "Built against a simulated Mobi"
-    The Mobi support was built and tested against a simulated pump. It hasn't been tested on a real Mobi yet. Check the pump's state after every change.
+!!! warning "Partly tested on a real Mobi"
+    The Mobi support was built mostly against a simulated pump and has been only partly tested on a real Mobi.
+    Check the pump's state after every change.
 
 <figure class="cx2-shot phone" markdown="span">
   ![The Actions tab](../assets/screenshots/mobi-actions.png)
@@ -38,8 +39,8 @@ A temporary basal rate is a percent of your profile's basal for a set time.
 - **Duration:** 15 minutes to 72 hours.
 - **Basal over this time** lists each stretch of your profile the temp rate covers, with the rate before and after.
 
-faBolus checks every stretch the temp rate covers, not only the first. No stretch may fall below 0.1 U/hr (Tandem's
-Mobi app's floor) or go above your [basal limit](mobi-settings.md#pump-settings). If the percent you chose would do
+faBolus checks every stretch the temp rate covers, not only the first. No stretch may fall below 0.1 U/hr
+or go above your [basal limit](mobi-settings.md#pump-settings). If the percent you chose would do
 that, faBolus moves it to the nearest percent that fits and tells you. It never turns a cut into a rise or the other
 way round: when only the other side of 100 % fits, it leaves your percent and says so. 0 % (no basal at all) is
 allowed, with a warning.
@@ -50,7 +51,7 @@ A temp rate needs insulin running and the pump's active profile and basal limit 
 ## Exercise and Sleep
 
 The **Exercise** and **Sleep** switches start and stop Control-IQ's activities. They work only while Control-IQ is on,
-a CGM session is running and the pump reports no malfunction, as in Tandem's Mobi app. After each change faBolus says
+a CGM session is running and the pump reports no malfunction. After each change faBolus says
 what the pump reports is now running.
 
 They can also follow an iPhone Focus or a Shortcut: see [Focus and Shortcuts](#focus-and-shortcuts).

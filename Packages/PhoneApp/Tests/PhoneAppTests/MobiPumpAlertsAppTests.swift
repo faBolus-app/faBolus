@@ -69,7 +69,7 @@ import faBolusCore
         #expect(model.pump.pumpSettings?.value.autoOffEnabled == false)
     }
 
-    /// A value Tandem's Mobi app wouldn't offer is never sent.
+    /// A value faBolus doesn't offer is never sent.
     @Test func anOutOfRangeLevelSendsNothing() async {
         let (phone, model) = await connected(.mobi())
         let since = await opened(phone, model)

@@ -114,8 +114,7 @@ extension AppModel {
         PumpAlertsResult(succeeded: false, message: why)
     }
 
-    /// Why no change was made: it matches the pump's read, or else a changed value is one Tandem's app doesn't
-    /// offer.
+    /// Why no change was made: it matches the pump's read, or else a changed value is one faBolus doesn't offer.
     private static func cgmAlertNotSent(unchanged: Bool) -> PumpAlertsResult {
         cgmAlertNotSent(unchanged ? PumpAlertsCopy.notSentUnchanged : PumpAlertsCopy.notSentOutOfRange)
     }

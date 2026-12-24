@@ -1,9 +1,9 @@
 import Foundation
 
-/// Why resuming insulin is refused before anything is sent, as Tandem's Mobi app refuses it from the pump's
-/// status (PumpStatus bits 14 and 15). Its other refusals (no profile, the battery, temperature, a stuck
-/// button, an invalid date) come from alarm bits whose numbering faBolus can't confirm, so those are left to
-/// the pump, which refuses the resume itself.
+/// Why resuming insulin is refused before anything is sent, from the pump's status (PumpStatus bits 14 and
+/// 15). Other reasons to refuse (no profile, the battery, temperature, a stuck button, an invalid date) come
+/// from alarm bits whose numbering faBolus can't confirm, so those are left to the pump, which refuses the
+/// resume itself.
 public enum ResumeRefusal: Sendable, Hashable {
     case cartridgeNotInstalled
     case tubingNotFilled
@@ -24,8 +24,7 @@ public enum ResumeRefusal: Sendable, Hashable {
     }
 }
 
-/// What the pump reports while a cartridge is changed or filled, from its control-stream messages, as Tandem's
-/// Mobi app follows them.
+/// What the pump reports while a cartridge is changed or filled, from its control-stream messages.
 public enum CartridgeProgress: Sendable, Hashable {
     /// The pump is ready for the old cartridge to come out (stream 225, state 2).
     case readyForCartridge
@@ -37,7 +36,7 @@ public enum CartridgeProgress: Sendable, Hashable {
     case cannulaFilled
 }
 
-/// The cannula fill Tandem's Mobi app offers: 0.1 to 1.0 U, 0.3 U unless the pump's own setting says otherwise.
+/// The cannula fill offered: 0.1 to 1.0 U, 0.3 U unless the pump's own setting says otherwise.
 public enum CannulaFill {
     public static let range: ClosedRange<Double> = 0.1...1.0
     public static let defaultUnits = 0.3
@@ -51,8 +50,7 @@ public enum CannulaFill {
     }
 }
 
-/// The words for stopping and resuming insulin and loading a cartridge: the steps and warnings Tandem's Mobi app
-/// gives, in faBolus's own words.
+/// The words for stopping and resuming insulin and loading a cartridge: the steps and warnings.
 public enum PumpTherapyCopy {
     public static let stopInsulin = "Stop insulin delivery"
     public static let stopInsulinMessage =
@@ -125,8 +123,8 @@ public enum PumpTherapyCopy {
     public static let leave = "Leave"
 }
 
-/// The two pump alerts Tandem's Mobi app answers with a modal during a tubing fill, each acknowledged by its OK:
-/// an ordinary alert dismissal of the alert's id.
+/// The two pump alerts answered with a modal during a tubing fill, each acknowledged by its OK: an ordinary alert
+/// dismissal of the alert's id.
 public enum FillAlert: Sendable, Hashable, CaseIterable {
     /// The pump paused the fill so the user can check for drops (AlertStatus bit 49).
     case primeLimit
@@ -149,7 +147,7 @@ public enum FillAlert: Sendable, Hashable, CaseIterable {
         self = match
     }
 
-    /// The modal's title and text: what Tandem's app says, in faBolus's own words.
+    /// The modal's title and text.
     public var title: String {
         switch self {
         case .primeLimit: return "Let go of the button"
@@ -168,17 +166,17 @@ public enum FillAlert: Sendable, Hashable, CaseIterable {
 }
 
 /// Where a pump is in a cartridge procedure, from its LoadStatus: the load state, and for a tubing fill the fill's
-/// status. Tandem's Mobi app carries a procedure left part way on from here: a change under way at swapping the
-/// cartridge, a loaded cartridge at attaching the tubing, a tubing fill at its button (let go: "is insulin
-/// dripping?"). Its other states start the procedure from the beginning.
+/// status. A procedure left part way carries on from here: a change under way at swapping the cartridge, a loaded
+/// cartridge at attaching the tubing, a tubing fill at its button (let go: "is insulin dripping?"). Any other state
+/// starts the procedure from the beginning.
 public enum LoadProcedure: Sendable, Hashable {
     case changingCartridge
     case cartridgeLoaded
     case fillingTubing(stopped: Bool)
     case none
 
-    /// From LoadStatus's load state (0 change cartridge, 1 load cartridge, 2 prime tubing, in Tandem's Mobi app's
-    /// numbering) and fill status (0 stopped).
+    /// From LoadStatus's load state (0 change cartridge, 1 load cartridge, 2 prime tubing; the numbering isn't
+    /// confirmed on a Mobi) and fill status (0 stopped).
     public init(loadState: Int, primeStatus: Int) {
         switch loadState {
         case 0: self = .changingCartridge

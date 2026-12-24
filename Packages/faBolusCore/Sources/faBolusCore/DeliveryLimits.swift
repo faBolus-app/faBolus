@@ -1,9 +1,8 @@
 import Foundation
 
-/// The pump's delivery limits set from the phone, following Tandem's Mobi app's Delivery Limits screen: its max
-/// bolus, in whole units, and its basal limit, to the thousandth of a unit an hour. They are the pump's own limits,
-/// which govern every bolus and basal rate, not limits of faBolus's. The ranges are the app's; the pump enforces
-/// its own as well.
+/// The pump's delivery limits set from the phone: its max bolus, in whole units, and its basal limit, to the thousandth
+/// of a unit an hour. They are the pump's own limits, which govern every bolus and basal rate, not limits of faBolus's.
+/// The ranges are what the screen offers; the pump enforces its own as well.
 public enum DeliveryLimits {
     /// Whole units: 1 to 25. The top is the Mobi's own bolus ceiling.
     public static let maxBolusUnitsRange: ClosedRange<Int> = 1...25
@@ -32,14 +31,14 @@ public enum DeliveryLimits {
         case basalLimitOutOfRange
         /// A basal limit change needs every profile read first, to check it against their rates.
         case profilesNotRead
-        /// The basal limit is below a profile's basal rate. Equal is allowed, as in Tandem's Mobi app.
+        /// The basal limit is below a profile's basal rate. Equal is allowed.
         case basalLimitBelowProfiles(highestMilliunits: Int)
         /// Another limits save, or a profile write with its read after, is out.
         case busy
     }
 
-    /// Checks a change before it is sent, as Tandem's Mobi app checks it. `profiles` is every profile on the pump,
-    /// nil while they haven't all been read; only a basal limit change needs them.
+    /// Checks a change before it is sent. `profiles` is every profile on the pump, nil while they haven't all been
+    /// read; only a basal limit change needs them.
     public static func check(_ change: DeliveryLimitsChange, profiles: [PersonalProfile]?) -> Refusal? {
         if change.isEmpty { return .unchanged }
         if let units = change.maxBolusUnits, !maxBolusUnitsRange.contains(units) { return .maxBolusOutOfRange }
@@ -77,9 +76,8 @@ public struct DeliveryLimitsChange: Sendable, Hashable {
     public var isEmpty: Bool { maxBolusUnits == nil && basalLimitMilliunits == nil }
 }
 
-/// How a save of the delivery limits went: each write's outcome, nil for a limit that wasn't changed. The max bolus
-/// is sent only after the basal limit is taken, as Tandem's Mobi app sends them, so it is `.notSent` when that
-/// failed.
+/// How a save of the delivery limits went: each write's outcome, nil for a limit that wasn't changed. The max bolus is
+/// sent only after the basal limit is taken, so it is `.notSent` when that failed.
 public struct DeliveryLimitsWrite: Sendable, Hashable {
     public var basalLimit: PumpWriteOutcome?
     public var maxBolus: PumpWriteOutcome?

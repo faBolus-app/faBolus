@@ -95,7 +95,7 @@ import faBolusCore
                     message: CGMSensorTypeCopy.notChanged(.malfunction), next: nil))
     }
 
-    /// Not offered or sent while a session runs, as Tandem's Mobi app opens the screen only then.
+    /// Not offered or sent while a session runs: the screen opens only without one.
     @Test func notWhileASessionRuns() async {
         let (phone, model) = await connected(.mobi()) { $0.cgmSensorType = 1 }
         #expect(model.pumpCGMSessionRunning && !model.canChangeCGMSensorType)
@@ -138,8 +138,7 @@ import faBolusCore
         #expect(phone.mock.pump.arrivals(of: SetSensorTypeRequest.self).isEmpty)
     }
 
-    /// A stopped G7 whose code the pump holds is paired again with that code, never a typed one, as Tandem's Mobi
-    /// app's Rejoin G7 sends it.
+    /// A stopped G7 whose code the pump holds is paired again with that code, never a typed one.
     @Test func aStoppedG7WithAStoredCodeIsPairedAgain() async {
         let (phone, model) = await connected(.mobi()) {
             $0.cgmSensorType = 3

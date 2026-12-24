@@ -39,8 +39,7 @@ struct PumpModelTests {
         // Mobi has no screen of its own, so the app must be able to show everything for it.
         #expect(PumpModel.tslimX2.capabilities.hasOwnScreen)
         #expect(!PumpModel.mobi.capabilities.hasOwnScreen)
-        // Only a Mobi offers an extended bolus, as Tandem's Mobi app does. Only a pump with no screen of its own
-        // escalates its alerts.
+        // Only a Mobi offers an extended bolus. Only a pump with no screen of its own escalates its alerts.
         for model in PumpModel.allCases {
             #expect(model.capabilities.supportsExtendedBolus == (model == .mobi))
             #expect(model.capabilities.maxAlertEscalation == (model == .mobi ? .critical : .none))

@@ -14,8 +14,8 @@ public struct CGMSensorTypeResult: Sendable, Hashable {
 // MARK: - The pump's sensor type, and Rejoin G7
 
 extension AppModel {
-    /// The sensor types offered, as Tandem's Mobi app offers a card for each its pump's Dexcom feature bits
-    /// name: none until that read comes back whole.
+    /// The sensor types offered, one for each the pump's Dexcom feature bits name: none until that read comes back
+    /// whole.
     public var cgmSensorChoices: [CGMSensorChoice] { pumpDexcomSensorChoices ?? [] }
 
     /// Reads what the sensor type screens offer from the pump: its Dexcom feature set. Never a t:slim.
@@ -27,15 +27,13 @@ extension AppModel {
         pumpDexcomSensorChoices = await session.readDexcomSensorChoices()
     }
 
-    /// The sensor type may be changed, as Tandem's Mobi app opens Select Sensor: a pump whose sensor is managed
-    /// from the phone, connected, no bolus going and no other Dexcom write out, and a recent read saying no
-    /// session runs. A pending start counts as running, and a state not read or unknown offers nothing. Never a
-    /// t:slim.
+    /// The sensor type may be changed: a pump whose sensor is managed from the phone, connected, no bolus going and
+    /// no other Dexcom write out, and a recent read saying no session runs. A pending start counts as running, and a
+    /// state not read or unknown offers nothing. Never a t:slim.
     public var canChangeCGMSensorType: Bool { dexcomWriteMayGo && pumpCGMSession == false }
 
-    /// Sets the pump's sensor type, sent at once on a tap as Tandem's Mobi app sends it. The words and where the
-    /// screen goes come from the pump's answer and the CGM status read after it, never from the app's mirrored
-    /// pump state, which can lag that read.
+    /// Sets the pump's sensor type, sent at once on a tap. The words and where the screen goes come from the pump's
+    /// answer and the CGM status read after it, never from the app's mirrored pump state, which can lag that read.
     public func setCGMSensorType(_ choice: CGMSensorChoice) async -> CGMSensorTypeResult {
         guard canChangeCGMSensorType,
             AccessPolicy.evaluate(.manageCGMSession, surface: .phoneUI, context: access).allowed
@@ -83,9 +81,9 @@ extension AppModel {
         }
     }
 
-    /// Rejoin G7 is offered as Tandem's Mobi app offers it: the pump's sensor a G7, a recent read saying no session
-    /// runs (a pending start counts as running, and an unknown state offers nothing), the pump holding a G7 pairing
-    /// code, and a Dexcom write free to go. Tandem's app never offers it while a session runs.
+    /// Rejoin G7 is offered: the pump's sensor a G7, a recent read saying no session runs (a pending start counts as
+    /// running, and an unknown state offers nothing), the pump holding a G7 pairing code, and a Dexcom write free to
+    /// go.
     public var canRejoinG7: Bool {
         canStartPumpCGMSession && pumpCGMSensor == .g7 && pumpStoredG7PairingCode != nil
     }

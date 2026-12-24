@@ -4,14 +4,14 @@ import Foundation
 
 /// PumpSession mirrors the pump's own alerts (`PumpReadings.alert`) — no new faBolus advisory is added.
 /// This is a copy overlay for specific pump alert ids whose decoded name the protocol layer doesn't yet
-/// carry, so the mirror still surfaces them with clean, neutral, Tandem-sourced copy instead of a generic
+/// carry, so the mirror still surfaces them with clean, neutral, pump-sourced copy instead of a generic
 /// `"Alert N"` fallback.
 ///
-/// **Control-IQ High Alert (#50)** — Tandem's own "CIQ increased delivery but glucose is still high"
-/// alert: "test your blood glucose and treat as necessary, and check your infusion site." Never
-/// upgraded to "give a bolus" (neutral, non-directive copy). Compare **Control-IQ Low Alert (#51)**,
-/// which the decode layer already names cleanly — this overlay leaves that one untouched (`resolve`
-/// never overrides a real decoded name).
+/// **Control-IQ High Alert (#50)** — the pump's "CIQ increased delivery but glucose is still high" alert:
+/// "test your blood glucose and treat as necessary, and check your infusion site." Never upgraded to "give a
+/// bolus" (neutral, non-directive copy). Compare **Control-IQ Low Alert (#51)**, which the decode layer
+/// already names cleanly — this overlay leaves that one untouched (`resolve` never overrides a real decoded
+/// name).
 public enum PumpAlertCopyOverlay {
     /// id → (title, detail) for alerts this overlay improves. Pure data; applied only when the caller's
     /// own decoded copy looks like a generic placeholder (see `resolve`).
@@ -27,7 +27,7 @@ public enum PumpAlertCopyOverlay {
     /// for `id` AND `decodedDetail == nil` (the pump-protocol layer's own signal for "this id has no
     /// named entry, rendered as a generic fallback" — see TandemKit's `NotificationBitmap.decode`, which
     /// leaves `detail` `nil` on an unnamed bit); otherwise the decoded copy passes through UNCHANGED, so
-    /// a real Tandem-sourced name the decode layer already supplies (e.g. id 51 "Control-IQ low") is
+    /// a real pump-sourced name the decode layer already supplies (e.g. id 51 "Control-IQ low") is
     /// never overridden.
     public static func resolve(id: Int, decodedTitle: String, decodedDetail: String?) -> (title: String, detail: String)
     {
@@ -51,7 +51,7 @@ public enum PumpAlertCopyOverlay {
 }
 
 /// Neutral, non-directive copy: true when `text` contains an imperative dosing verb that would
-/// upgrade a Tandem-sourced alert into directive dosing advice (e.g. "give a bolus").
+/// upgrade a pump-sourced alert into directive dosing advice (e.g. "give a bolus").
 /// Case-insensitive substring check.
 public enum AlertCopyAudit {
     public static let imperativeDosingVerbs = ["bolus", "give insulin", "deliver insulin", "inject", "dose now"]

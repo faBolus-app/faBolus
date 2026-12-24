@@ -6,9 +6,8 @@ import Testing
 @testable import PumpSession
 @testable import faBolusCore
 
-/// The delivery limits on a pump with no screen, as Tandem's Mobi app's Delivery Limits screen saves them: the basal
-/// limit first and the max bolus only once it's taken, a basal limit never below a profile's rate, each in Tandem's
-/// bytes, and each setting read back after its write. A t:slim is sent none.
+/// The delivery limits on a pump with no screen: the basal limit first and the max bolus only once it's taken, a
+/// basal limit never below a profile's rate, and each setting read back after its write. A t:slim is sent none.
 @MainActor
 @Suite struct MobiDeliveryLimitsTests {
     func heldRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in }) async
@@ -63,7 +62,7 @@ import Testing
         #expect(rig.pump.arrivals(of: SetMaxBasalLimitRequest.self).isEmpty)
     }
 
-    /// A refused basal limit stops the max bolus: it isn't sent, as Tandem's app doesn't send it.
+    /// A refused basal limit stops the max bolus: it isn't sent.
     @Test func aRefusedBasalLimitSendsNoMaxBolus() async {
         let rig = await heldRig { $0.basalLimitWriteStatus = 1 }
         let result = await save(rig, DeliveryLimitsChange(maxBolusUnits: 12, basalLimitMilliunits: 2_500))
@@ -95,7 +94,7 @@ import Testing
         #expect(equal == DeliveryLimitsWrite(basalLimit: .accepted, reportedBasalLimitMilliunits: 2_250))
     }
 
-    /// Outside Tandem's ranges nothing is sent.
+    /// Outside the allowed ranges nothing is sent.
     @Test(arguments: [
         DeliveryLimitsChange(maxBolusUnits: 26), DeliveryLimitsChange(maxBolusUnits: 0),
         DeliveryLimitsChange(basalLimitMilliunits: 199), DeliveryLimitsChange(basalLimitMilliunits: 15_001)

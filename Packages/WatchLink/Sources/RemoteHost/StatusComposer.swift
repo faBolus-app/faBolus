@@ -326,7 +326,7 @@ public enum StatusComposer {
     }
 
     /// What the watch may offer on `alert`, answered with `alertAction`. The missed-meal alert is answered on
-    /// the watch as on the phone (owner: every prompt answerable from the watch): Bolus opens the watch's own
+    /// the watch as on the phone (every prompt can be answered from the watch): Bolus opens the watch's own
     /// bolus entry, Dismiss sets it aside. An alert repeating until acknowledged offers Acknowledge, and the
     /// watch's card for it closes only by its button: Clear on pump where the watch may clear it (which
     /// acknowledges it too), else Acknowledge.

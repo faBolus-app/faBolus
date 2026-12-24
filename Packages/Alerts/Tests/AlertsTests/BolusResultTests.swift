@@ -4,7 +4,7 @@ import faBolusCore
 
 @testable import Alerts
 
-/// The bolus result (R11): an unknown outcome is announced right away and how it settles is announced
+/// The bolus result: an unknown outcome is announced right away and how it settles is announced
 /// once, both time-sensitive, and the app never suppresses either. Driven the way the session drives it:
 /// the ledger records, then the session emits `.bolusOutcome`.
 @Suite struct BolusResultTests {

@@ -36,9 +36,9 @@ public final class ScriptedPump {
 
     /// Which pump the script plays, at which API version.
     public enum Profile: Sendable, Hashable {
-        /// A t:slim X2: API 2.5 unless given, as P1.
+        /// A t:slim X2: API 2.5 unless given.
         case tslimX2(api: ApiVersion = .v2_5)
-        /// A Mobi: API 3.8 unless given, firmware 7.9.0.1 and 7.9.0.2 as captured, inside Tandem's window.
+        /// A Mobi: API 3.8 unless given, firmware 7.9.0.1 and 7.9.0.2 as captured, inside the API window.
         case mobi(api: ApiVersion = ApiVersion(major: 3, minor: 8))
 
         public var api: ApiVersion {
@@ -79,7 +79,7 @@ public final class ScriptedPump {
     public var linked = false
     /// The pump rejects the pairing code.
     public var rejectsPairing = false
-    /// A 6-digit pump, as P2 is: it pairs with J-PAKE on this code. Nil for a legacy pump.
+    /// A 6-digit pump: it pairs with J-PAKE on this code. Nil for a legacy pump.
     public var jpakeCode: String?
     /// The secret the pump keeps from its last J-PAKE pairing. A reconnect (rounds 3 and 4 only) must
     /// confirm with it, and any other is refused.
@@ -130,8 +130,8 @@ public final class ScriptedPump {
     /// The calculator snapshot lets the CGM reading fill in a correction (byte 37). Which pump states clear
     /// it is unconfirmed.
     public var glucoseAutoFillAllowed = true
-    /// The calculator snapshot's carb entry (byte 13): carbs on for the active profile. The byte is t:connect's
-    /// parser's; what a t:slim reports in the carb ratio with carbs off is unconfirmed (this one keeps its
+    /// The calculator snapshot's carb entry (byte 13): carbs on for the active profile. That meaning is
+    /// assumed, and what a t:slim reports in the carb ratio with carbs off is unconfirmed (this one keeps its
     /// ratio).
     public var carbEntryEnabled = true
     /// The calculator snapshot's insulin bolused in the last hour (byte 20).
@@ -151,12 +151,12 @@ public final class ScriptedPump {
     /// InsulinStatus's low-insulin level (byte 3), units, and the home screen's "+" (mirror byte 7).
     public var insulinLowThreshold = 20
     public var insulinPlusIcon = false
-    /// InsulinStatus's fill status (byte 2): 0 normal, 1 plus, 2 low, 3 empty, as Tandem's Mobi app reads it.
+    /// InsulinStatus's fill status (byte 2): assumed to be 0 normal, 1 plus, 2 low, 3 empty.
     /// What a Mobi sends at each level isn't on record.
     public var cartridgeFillStatus: UInt8 = 0
     /// CurrentBasalStatus's modified bits (byte 8): suspended by the user (bit 0), from `suspended`; a temp
-    /// rate (bit 1), from `tempRatePercent`; the algorithm (bit 2), from `algorithmAdjusting`. The bits are
-    /// Tandem's Mobi app's; which a pump sets when isn't on record.
+    /// rate (bit 1), from `tempRatePercent`; the algorithm (bit 2), from `algorithmAdjusting`. The bits'
+    /// meanings are assumed; which a pump sets when isn't on record.
     public var suspended = false
     public var algorithmAdjusting = false
     /// When the running temp rate ends, seconds from its start, for TempRateStatus (byte 12).
@@ -167,7 +167,7 @@ public final class ScriptedPump {
     /// The Dexcom feature set's bits (PumpFeaturesV2 index 4): G6 0x02 and G7 0x04, as pumpX2 names them. What a
     /// Mobi reports there isn't on record; both by default.
     public var dexcomFeatures: UInt32 = 0x06
-    /// The control feature set's bits (PumpFeaturesV2 index 2). Bit 30 marks Tandem's test-firmware request; a
+    /// The control feature set's bits (PumpFeaturesV2 index 2). Bit 30 marks the test-firmware request; a
     /// production Mobi presumably leaves it clear, so none by default.
     public var controlFeatures: UInt32 = 0
     /// The pump's max bolus setting (GlobalMaxBolusSettings), milliunits.
@@ -176,7 +176,7 @@ public final class ScriptedPump {
     public var basalLimitMilliunits: UInt32 = 3000
     /// HighestAAM's id and fault id, for a malfunction's code. Not on record from a Mobi.
     public var highestAam: (id: UInt32, fault: UInt32) = (0, 0)
-    /// HighestAAM's byte 8, the kind of the highest (Tandem's Mobi app's AAMType: 4 a malfunction).
+    /// HighestAAM's byte 8, the kind of the highest (4 assumed to be a malfunction).
     public var highestAamKind: UInt8 = 4
     /// A Mobi's unacknowledged malfunctions (ActiveAamBits for kind 4, its first eight bytes): each new
     /// malfunction bit is set here until its acknowledgement (DismissNotification kind 4) clears it. Not on
@@ -253,7 +253,7 @@ public final class ScriptedPump {
     public var clockSetTo: [UInt32] = []
     public var changeTimeDateStatus: UInt8 = 0
     /// A Mobi's Dexcom writes: each status it answers, the codes it took, and a G7 join's pairing status
-    /// (byte 1: 0 succeeded, 3 an invalid code, by Tandem's Mobi app's numbering). Not on record beyond status 0.
+    /// (byte 1: 0 succeeded, 3 an invalid code). Not on record beyond status 0.
     public var cgmWriteStatus: UInt8 = 0
     /// A Mobi's cartridge procedure: the change completed (PumpStatus bit 4) and the tubing filled (with a
     /// cartridge in, bit 15), the status its suspend, resume and cartridge writes answer, and the fills it took.
@@ -278,7 +278,7 @@ public final class ScriptedPump {
     /// paired here stores its code. Answered only on a Mobi. What a Mobi holds there, and when it clears it, isn't
     /// on record.
     public var storedG7PairingCode: String?
-    /// A Mobi's sensor type writes: SetSensorType's acknowledgement (byte 1, by Tandem's Mobi app's numbering: 1 a
+    /// A Mobi's sensor type writes: SetSensorType's acknowledgement (byte 1, its meanings assumed: 1 a
     /// session running, 2 an invalid type, 3 a malfunction, 4 no support package, 5 the wrong screen state), and
     /// each type taken (1 G6, 3 G7). The status is `cgmWriteStatus`. Not on record from a Mobi.
     public var sensorTypeAcknowledgement: UInt8 = 0
@@ -288,8 +288,8 @@ public final class ScriptedPump {
     /// Every BG entry sent (RemoteBgEntry's 11 bytes: BG, calibrate flag, entry type, source, pump time, bolus).
     public var bgEntries: [[UInt8]] = []
     /// A Mobi's calibrations (a BG entry with its calibrate flag on): the status it answers, and each fingerstick it
-    /// took (mg/dL), each moving the CGM status's last calibration to now. A real Mobi's history log has one from
-    /// Tandem's app; its reply isn't on record.
+    /// took (mg/dL), each moving the CGM status's last calibration to now. A real Mobi's history log has one; its
+    /// reply isn't on record.
     public var calibrationStatus: UInt8 = 0
     public var calibrations: [Int] = []
     /// CGM status C's warm-up time left (bytes 22-23), seconds.
@@ -303,8 +303,8 @@ public final class ScriptedPump {
     public var tempRatesSet: [(minutes: Int, percent: Int)] = []
     public var tempRatesStopped = 0
     /// A Mobi's Control-IQ activity writes: the status SetModes answers, and each mode command it took (1 sleep on,
-    /// 2 sleep off, 3 exercise on, 4 exercise off). A taken start ends the other activity, as Tandem's Mobi app
-    /// expects (unverified on a pump); a taken stop of an activity that isn't on changes nothing.
+    /// 2 sleep off, 3 exercise on, 4 exercise off). A taken start ends the other activity (assumed, unverified on a
+    /// pump); a taken stop of an activity that isn't on changes nothing.
     public var setModesStatus: UInt8 = 0
     public var modesSet: [Int] = []
     /// A Mobi's sleep schedule writes: the status SetSleepSchedule answers, and each one it took as (slot, the
@@ -313,7 +313,7 @@ public final class ScriptedPump {
     public var sleepScheduleWriteStatus: UInt8 = 0
     public var sleepSchedulesSet: [(slot: Int, mask: Int)] = []
     /// A Mobi's profile writes: the status each one answers, the status type (byte 1) the IDP writes add to it
-    /// (2 done, 1 a value out of range, 0 an invalid operation, as Tandem's Mobi app names them), and the opcode
+    /// (assumed to be 2 done, 1 a value out of range, 0 an invalid operation), and the opcode
     /// of each one taken. A write is taken only when both say so; activating answers the status alone.
     public var profileWriteStatus: UInt8 = 0
     public var profileWriteStatusType: UInt8 = 2
@@ -337,7 +337,7 @@ public final class ScriptedPump {
     public var autoOffWriteStatus: UInt8?
     /// The pump's CGM alerts as its settings replies give them (ops 91, 93 and 95): high and low glucose (on, the
     /// level in mg/dL, the repeat in minutes, 0 for never), rise and fall (on, mg/dL a minute), and out of range
-    /// (on, minutes). The values Tandem's Mobi app falls back to; not on record from a Mobi.
+    /// (on, minutes). Placeholder values, not on record from a Mobi.
     public var cgmHighAlert: (enabled: Bool, mgdl: Int, repeatMinutes: Int) = (true, 200, 0)
     public var cgmLowAlert: (enabled: Bool, mgdl: Int, repeatMinutes: Int) = (true, 80, 0)
     public var cgmRiseAlert: (enabled: Bool, rate: Int) = (false, 3)
@@ -383,14 +383,14 @@ public final class ScriptedPump {
     /// What the snooze and sounds writes answer in place of `alertWriteStatus`, when set.
     public var snoozeWriteStatus: UInt8?
     public var soundsWriteStatus: UInt8?
-    /// A Mobi's developer-menu writes (FactoryResetB, ActivateShelfMode): the cargo each reply carries (a status
-    /// byte, as Tandem's Mobi app reads it, 0 taking it; pumpX2's layout has none, and an empty reply takes it too),
+    /// A Mobi's developer-menu writes (FactoryResetB, ActivateShelfMode): the cargo each reply carries (assumed to
+    /// be a status byte, 0 taking it; pumpX2's layout has none, and an empty reply takes it too),
     /// and what it took: each reset's serial, and the shelf mode starts. None is on record from a Mobi.
     public var developerWriteReply: [UInt8] = [0]
     public var factoryResets: [UInt32] = []
     public var shelfModeStarts = 0
-    /// A Mobi's test-firmware request (TipsControlGenericTest): the status it answers (1 an unknown test, 2 an
-    /// unknown command, by Tandem's Mobi app's numbering), and each one's six parameters taken.
+    /// A Mobi's test-firmware request (TipsControlGenericTest): the status it answers (assumed to be 1 an
+    /// unknown test, 2 an unknown command), and each one's six parameters taken.
     public var testRequestStatus: UInt8 = 0
     public var testRequests: [[UInt32]] = []
 
@@ -433,8 +433,8 @@ public final class ScriptedPump {
     /// Answers by request, overriding the scripted one each time it arrives.
     public var answers: [MessageKey: Answer] = [:]
 
-    /// The Debug menu's fake answers, as Tandem's developer menu fakes them: a sensor-type change answered with this
-    /// acknowledgement (byte 1, its status 0) in place of the pump's own, or nil for the pump's own.
+    /// The Debug menu's fake answers: a sensor-type change answered with this acknowledgement (byte 1, its status 0)
+    /// in place of the pump's own, or nil for the pump's own.
     public func fakeSensorTypeAcknowledgement(_ acknowledgement: Int?) {
         answers[MessageKey(SetSensorTypeRequest.self)] = acknowledgement.map {
             .reply(SetSensorTypeResponse(cargo: [0, UInt8(truncatingIfNeeded: $0)]))
@@ -447,7 +447,7 @@ public final class ScriptedPump {
     }
     /// Answers for the next arrival only, consumed in order.
     public var nextAnswers: [MessageKey: [Answer]] = [:]
-    /// Reads this pump doesn't support, answered as P1 does: op-77 with cargo `00 00`, then a drop.
+    /// Reads this pump doesn't support, answered as a t:slim at API 2.5 does: op-77 with cargo `00 00`, then a drop.
     public var unsupportedReads: Set<MessageKey> = [
         MessageKey(LoadStatusRequest.self), MessageKey(CurrentEgvGuiDataV2Request.self)
     ]
@@ -465,8 +465,8 @@ public final class ScriptedPump {
     public var pairingStep: PairingStep = .readyForCode {
         didSet { if pairingStep != oldValue { transport?.advertise() } }
     }
-    /// The bytes before the pairing step, in Tandem's layout: company 0x059D, format 0, then the
-    /// authentication method. Only the last byte is on record from a Mobi, so the method byte is a placeholder.
+    /// The bytes before the pairing step: company 0x059D, format 0, then the authentication method. Only the
+    /// last byte is on record from a Mobi, so the method byte is a placeholder.
     public var manufacturerDataPrefix: [UInt8] = [0x9D, 0x05, 0x00, 0x01]
     /// The manufacturer data a Mobi advertises with each sighting during a scan (nil for a t:slim).
     public var manufacturerData: [UInt8]? { isMobi ? manufacturerDataPrefix + [pairingStep.rawValue] : nil }
@@ -501,12 +501,11 @@ public final class ScriptedPump {
     /// raised). Not on record; the scripted reply unless a test says otherwise.
     public var answerWhileSuspended: Answer = .normal
 
-    /// Reads Tandem's Mobi app never sends, which a Mobi's read plan mustn't send either: TempRate (op 43), and
-    /// the first forms of the CGM status and the last bolus, where the Mobi app asks only B or C. (It does read
-    /// the home-screen mirror, which a Mobi answers here as a t:slim does.) How a Mobi answers one isn't on
-    /// record (nor is any Mobi op-77); the Mobi profile answers them as P1 does (op-77, then a drop) by
-    /// default, so a suite fails if the read plan sends one. Take them out of `unsupportedReads` to answer them
-    /// as written.
+    /// Reads a Mobi's read plan mustn't send: TempRate (op 43), and the first forms of the CGM status and the
+    /// last bolus, where it asks only B or C. (It does read the home-screen mirror, which a Mobi answers here
+    /// as a t:slim does.) How a Mobi answers one isn't on record (nor is any Mobi op-77); the Mobi profile
+    /// answers them as that t:slim does (op-77, then a drop) by default, so a suite fails if the read plan sends one.
+    /// Take them out of `unsupportedReads` to answer them as written.
     public nonisolated static let readsNotOnRecordForMobi: Set<MessageKey> = [
         MessageKey(TempRateRequest.self), MessageKey(CGMStatusRequest.self), MessageKey(LastBolusStatusV2Request.self)
     ]
@@ -518,7 +517,7 @@ public final class ScriptedPump {
     /// or ending (bolus change), a new reading (CGM change), the battery (battery) and the reservoir
     /// (remaining insulin). Off by default: which bit a t:slim raises for which change is unconfirmed, and
     /// a pump that raises none is the worst case. The session's timed reads cover it for status, not for
-    /// alerts, which, as in Tandem's apps, are read only on connecting, a notice, a dismiss and a bolus. A change made while
+    /// alerts, which are read only on connecting, a notice, a dismiss and a bolus. A change made while
     /// answering a request (a cancel, a dismiss) sends its notice before that reply; that order is
     /// unconfirmed too. A bolus's start and end are timed at its acceptance, at the rate then.
     public var raisesNotices = false
@@ -528,8 +527,7 @@ public final class ScriptedPump {
     public private(set) var noticesMissed: [QualifyingEvent] = []
     /// Keep each notice's bits set until the phone clears them (writes the qualifying-events
     /// characteristic), and send no notice for a bit that is still set. Off by default: whether a t:slim
-    /// holds its bits until cleared is unconfirmed, though t:connect's clear after authenticating and after
-    /// every notice suggests it might (guess #30).
+    /// holds its bits until cleared is unconfirmed (guess #30).
     public var holdsNoticesUntilCleared = false
     /// The bits set and not yet cleared, kept across connections. Set it to start with bits left over from
     /// an earlier connection.
@@ -596,7 +594,7 @@ public final class ScriptedPump {
     }
 
     /// The completion status in a bolus's completed record. `delivered` and `cancelled` are what a t:slim
-    /// at API 4.0 records (P3): `cancelled` for a cancel from the phone or the pump's screen alike. The
+    /// at API 4.0 records: `cancelled` for a cancel from the phone or the pump's screen alike. The
     /// others are unconfirmed (docs/ASSUMPTIONS.md #19), so a test that depends on them tests a guess.
     public enum CompletionStatus {
         public static let delivered = 3
@@ -648,7 +646,7 @@ public final class ScriptedPump {
     /// Boluses a Mobi dropped on a cancel during `requesting`: it keeps no record of them.
     public internal(set) var cancelledWhileRequesting: [Bolus] = []
 
-    /// An extended bolus's later part. Tandem's Mobi app has delivered and cancelled one on record, but how
+    /// An extended bolus's later part. One has been delivered and cancelled on record, but how
     /// the pump runs it isn't: here it starts when the now part's full time is up (with no now part, after
     /// the pending phase), delivers evenly over its duration, is reported by ExtendedBolusStatus as status 1
     /// from acceptance to its end, and a cancel naming the bolus stops both parts. All of it is a guess
@@ -707,7 +705,7 @@ public final class ScriptedPump {
 
     public var firstSequence: UInt32 = 1000
     public private(set) var historyRecords: [[UInt8]] = []
-    /// Records per stream frame: t:connect's capture never shows more than 3.
+    /// Records per stream frame: the capture on record never shows more than 3.
     public var recordsPerFrame = 3
     /// The most records one history request is answered with: past it the stream ends, as a page cut short
     /// does, without its oldest records. Nil answers every record asked for.
@@ -742,8 +740,8 @@ public final class ScriptedPump {
             name = "Tandem Mobi 693"
             modelNumber = 1_004_000
             jpakeCode = Self.mobiCode
-            // P1's unsupported reads are a t:slim's; a Mobi's answers to them aren't on record. Strict about
-            // what Tandem's Mobi app never sends, so a read plan that sends one draws a drop in the suites.
+            // The unsupported reads are a t:slim's; a Mobi's answers to them aren't on record. Strict about
+            // them, so a read plan that sends one draws a drop in the suites.
             unsupportedReads = Self.readsNotOnRecordForMobi
             deliveryMilliunitsPerSecond = 1000 / 28.745858684009523
             largeBolusMilliunitsPerSecond = 1000 / 11.200233479381131
@@ -832,9 +830,8 @@ public final class ScriptedPump {
         settleBolus()
     }
 
-    /// Stops every bolus running, an extended bolus's later part too, as a suspend is taken here to do: Tandem's
-    /// Mobi app sends one without checking for a bolus, and its alarm after a long one says every delivery has
-    /// stopped. What a real Mobi does to a running bolus on a suspend is a guess (docs/ASSUMPTIONS.md).
+    /// Stops every bolus running, an extended bolus's later part too, as a suspend is taken here to do. What a
+    /// real Mobi does to a running bolus on a suspend is a guess (docs/ASSUMPTIONS.md).
     func stopDeliveries() {
         if var part = activeExtended {
             part.stop = Stop(at: clock.now, completionStatus: CompletionStatus.cancelled)
@@ -1175,7 +1172,7 @@ public final class ScriptedTransport: LinkTransport {
     private func receive(_ characteristic: Characteristic, _ packets: [[UInt8]]) {
         guard pump.linked else { return report?(.writeFailed(characteristic, txId: packets.first?[1])) ?? () }
         guard characteristic != .qualifyingEvents else {
-            // t:connect writes zero to clear; anything else isn't counted as a clear.
+            // A write of zero is taken as the clear; anything else isn't counted as a clear.
             let bytes = packets.joined()
             guard !bytes.isEmpty, bytes.allSatisfy({ $0 == 0 }) else { return }
             pump.noticeClears += 1
@@ -1384,9 +1381,9 @@ public final class ScriptedTransport: LinkTransport {
         case (.currentStatus, GlobalMaxBolusSettingsRequest.props.opCode):
             return GlobalMaxBolusSettingsResponse(cargo: le16(pump.maxBolusSettingMilliunits) + le16(25_000))
         case (.currentStatus, PumpStatusRequest.props.opCode) where pump.isMobi:
-            // Tandem's Mobi app's bits: delivering therapy (0), bolus allowed (3), delivering basal (5) and a bolus
-            // (6), cartridge installed (14), ready for therapy (15). Which a Mobi sets when isn't on record beyond
-            // the captures with 14 and 15 set.
+            // The bits, their meanings assumed: delivering therapy (0), bolus allowed (3), delivering basal (5) and
+            // a bolus (6), cartridge installed (14), ready for therapy (15). Which a Mobi sets when isn't on record
+            // beyond the captures with 14 and 15 set.
             let delivering = !pump.suspended
             var bits: UInt32 = 0
             if delivering { bits |= 1 | (1 << 5) }
@@ -1394,8 +1391,8 @@ public final class ScriptedTransport: LinkTransport {
             if pump.cartridgeLoaded && delivering && pump.activeBolus == nil { bits |= 1 << 3 }
             if pump.cartridgeChangeCompleted { bits |= 1 << 4 }
             if pump.cartridgeLoaded { bits |= 1 << 14 }
-            // Ready for therapy: a cartridge in and its tubing filled, delivering or stopped by the user (taken to
-            // mean what Tandem's Mobi app reads it as when it refuses a resume).
+            // Ready for therapy: a cartridge in and its tubing filled, delivering or stopped by the user (its
+            // assumed meaning, which a resume is refused by).
             if pump.cartridgeLoaded && pump.tubingFilled { bits |= 1 << 15 }
             return PumpStatusResponse(cargo: le32(bits))
         case (.currentStatus, PumpGlobalsRequest.props.opCode) where pump.isMobi:
@@ -1735,7 +1732,7 @@ public final class ScriptedTransport: LinkTransport {
             return SetDexcomG7PairingCodeResponse(cargo: [pump.cgmWriteStatus, pump.g7PairingStatus])
         case (.control, SetSensorTypeRequest.props.opCode) where pump.isMobi:
             if pump.sensorTypeEmptyReply { return SetSensorTypeResponse(cargo: []) }
-            // A session starting or running is refused as Tandem's Mobi app numbers it, unless another answer is
+            // A session starting or running is refused with acknowledgement 1, unless another answer is
             // scripted.
             var acknowledgement = pump.sensorTypeAcknowledgement
             if acknowledgement == 0, [1, 2].contains(pump.cgmSessionState) { acknowledgement = 1 }
@@ -1882,7 +1879,7 @@ public final class ScriptedTransport: LinkTransport {
             if pump.alertWriteStatus == 0, cargo.count >= 1 { pump.lowInsulinAlertUnits = Int(cargo[0]) }
             return SetLowInsulinAlertResponse(cargo: [pump.alertWriteStatus])
         case (.control, SetAutoOffAlertRequest.props.opCode) where pump.isMobi:
-            // Hours, as Tandem's Mobi app writes them; bit 0 marks on or off, bit 1 the hours.
+            // Hours; bit 0 marks on or off, bit 1 the hours.
             let status = pump.autoOffWriteStatus ?? pump.alertWriteStatus
             if status == 0, cargo.count >= 4 {
                 let mask = Int(cargo[3])
@@ -1918,7 +1915,7 @@ public final class ScriptedTransport: LinkTransport {
             }
             return SetMissedMealBolusReminderResponse(cargo: [pump.alertWriteStatus])
         case (.control, SetSiteChangeReminderRequest.props.opCode) where pump.isMobi:
-            // The time of day goes in the reminder's frequency field, as Tandem's Mobi app reads it back.
+            // The time of day is assumed to go in the reminder's frequency field.
             if pump.alertWriteStatus == 0, cargo.count >= 7 {
                 let mask = Int(cargo[6])
                 pump.alertWriteMasks.append(mask)
@@ -2097,8 +2094,7 @@ public final class ScriptedTransport: LinkTransport {
         _ = clock.schedule(after: seconds) { [weak self] in self?.controlStream(message) }
     }
 
-    /// The request names the newest record wanted: the pump streams from it down, newest first, as in
-    /// t:connect's capture.
+    /// The request names the newest record wanted: the pump streams from it down, newest first, as captured.
     private func streamHistory(start: UInt32, count: Int) {
         let lowest = Int64(start) - Int64(count) + 1
         let records = Array(

@@ -5,9 +5,9 @@ import UIKit
 import faBolusCore
 import faBolusDesign
 
-/// The glucose chart: readings coloured by range, IOB and boluses on a second scale, and below them the
-/// basal rate in a lane of its own, with suspended spans shaded across both, as t:connect draws them.
-/// Press and drag (or swipe up and down with VoiceOver) to read the glucose, IOB and any bolus at a time.
+/// The glucose chart: readings coloured by range, IOB and boluses on a second scale, and below them the basal rate in
+/// a lane of its own, with suspended spans shaded across both. Press and drag (or swipe up and down with VoiceOver)
+/// to read the glucose, IOB and any bolus at a time.
 struct GlucoseChartView: View {
     let readings: [GlucoseReading]
     var iob: [IOBSample] = []

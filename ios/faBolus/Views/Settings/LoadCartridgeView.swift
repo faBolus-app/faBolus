@@ -2,8 +2,7 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// Stop and resume insulin, as the first row of Tandem's Mobi app's Actions tab, for a pump with no screen of its
-/// own.
+/// Stop and resume insulin, the first row of the Actions tab, for a pump with no screen of its own.
 struct InsulinSection: View {
     @Bindable var model: AppModel
     /// What the dialog asks, fixed when it opens: true to restart, false to stop. A read that lands while it
@@ -54,14 +53,14 @@ struct InsulinSection: View {
     }
 }
 
-/// The Actions tab's names for stopping and resuming insulin, as Tandem's Mobi app words them.
+/// The Actions tab's names for stopping and resuming insulin.
 enum InsulinCopy {
     static let stop = "Stop insulin"
     static let resume = "Resume insulin"
 }
 
-/// The cartridge menu and its steps, as Tandem's Mobi app runs them: change the cartridge, fill the tubing, fill the cannula,
-/// each only with insulin stopped, then the offer to resume.
+/// The cartridge menu and its steps: change the cartridge, fill the tubing, fill the cannula, each only with insulin
+/// stopped, then the offer to resume.
 struct LoadCartridgeView: View {
     @Bindable var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -75,7 +74,7 @@ struct LoadCartridgeView: View {
     enum Flow: String, Identifiable {
         case change, tubing, cannula
         var id: String { rawValue }
-        /// Tandem's Mobi app's name for the step.
+        /// The step's name.
         var title: String {
             switch self {
             case .change: return "Change cartridge"
@@ -105,8 +104,8 @@ struct LoadCartridgeView: View {
                         LabeledContent(which.title, value: PumpTherapyCopy.start)
                     }
                 }
-                // After the fills, as Tandem's Mobi app lists it: the site change reminder is set where a site
-                // change happens. The same setting as on the pump alerts screen.
+                // After the fills: the site change reminder is set where a site change happens. The same setting as
+                // on the pump alerts screen.
                 if model.offersPumpAlerts {
                     NavigationLink("Site reminder") { SiteReminderView(model: model) }
                 }
@@ -118,8 +117,8 @@ struct LoadCartridgeView: View {
         .modifier(FillAlertModal(model: model, active: flow == nil))
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                // As Tandem's: with insulin stopped, Done offers to resume it; otherwise it leaves. Asked of the pump
-                // now: a reading from before the procedure, or none, would leave insulin stopped unawares.
+                // With insulin stopped, Done offers to resume it; otherwise it leaves. Asked of the pump now: a
+                // reading from before the procedure, or none, would leave insulin stopped unawares.
                 Button("Done") {
                     Task {
                         switch await model.readInsulinStopped() {
@@ -169,8 +168,8 @@ struct LoadCartridgeView: View {
         }
     }
 
-    /// As Tandem's: a procedure the pump is part way through carries on from where it is, whichever was tapped;
-    /// otherwise a step opens at once with insulin stopped, and asks to stop it first while it delivers.
+    /// A procedure the pump is part way through carries on from where it is, whichever was tapped; otherwise a step
+    /// opens at once with insulin stopped, and asks to stop it first while it delivers.
     private func open(_ which: Flow) async {
         if let procedure = await model.readLoadProcedure(),
             let resume = CartridgeStepsView.resume(procedure)
@@ -215,7 +214,7 @@ private struct CartridgeStepsView: View {
     /// The pump has been moved from where it was (or was part way already): leaving asks first.
     @State private var moved = false
 
-    /// The procedure and step to carry on from, for where the pump is, as Tandem's Mobi app maps it.
+    /// The procedure and step to carry on from, for where the pump is.
     static func resume(_ procedure: LoadProcedure) -> (flow: LoadCartridgeView.Flow, step: Step)? {
         switch procedure {
         case .changingCartridge: return (.change, .removeInstall)
@@ -297,7 +296,7 @@ private struct CartridgeStepsView: View {
             Button("Start") { send(.fillCannula(units: cannulaUnits), then: .cannulaFilling) }
                 .buttonStyle(.borderedProminent)
         case .cannulaFilled:
-            // Tandem's Mobi app offers the site change reminder here.
+            // The site change reminder is offered here.
             if model.offersPumpAlerts { NavigationLink(PumpAlertsCopy.siteOffer) { SiteReminderView(model: model) } }
             Button("Finish") { done(PumpTherapyCopy.cannulaFilledResume) }.buttonStyle(.borderedProminent)
         case .preparing, .detecting, .pressAndHold, .filling, .cannulaFilling: EmptyView()
@@ -357,8 +356,7 @@ private struct CartridgeStepsView: View {
         step = resume.step
     }
 
-    /// The pump's reports move the step on, as Tandem's Mobi app's do. One that follows a step whose answer
-    /// didn't come shows the pump took it.
+    /// The pump's reports move the step on. One that follows a step whose answer didn't come shows the pump took it.
     private func follow(_ reports: [CartridgeProgress], at current: Step) {
         guard let last = reports.last else { return }
         let next: Step? =
@@ -408,9 +406,8 @@ private struct CartridgeStepsView: View {
     }
 }
 
-/// The fill's two modals, as Tandem's app has them: the pump's prime-limit pause and an incomplete tubing
-/// fill, each acknowledged on the phone by its OK. One the pump doesn't take says so and comes back, as Tandem's
-/// does.
+/// The fill's two modals: the pump's prime-limit pause and an incomplete tubing fill, each acknowledged on the phone
+/// by its OK. One the pump doesn't take says so and comes back.
 private struct FillAlertModal: ViewModifier {
     @Bindable var model: AppModel
     let active: Bool

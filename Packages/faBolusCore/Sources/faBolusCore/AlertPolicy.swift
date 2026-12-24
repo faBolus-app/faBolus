@@ -69,7 +69,7 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
     /// The alarm channels the user turned off.
     private var channelsOff: Set<AlarmChannel> = []
 
-    /// Categories that start off: advice rather than safety, which the user asks for (owner, 2026-12-10).
+    /// Categories that start off: advice rather than safety, which the user asks for.
     public static let offByDefault: Set<NotificationBroker.Category> = [.missedMeal]
 
     /// What alerts while quiet until the user changes it: the bedtime check, which comes as the user goes to

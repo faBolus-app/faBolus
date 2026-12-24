@@ -4,10 +4,9 @@ import faBolusCore
 // MARK: - The pump's CGM details and history
 
 extension AppModel {
-    /// The CGM details Tandem's Mobi app shows on its CGM info screen that faBolus already reads from the pump, on a
-    /// pump whose sensor is managed from the phone: the sensor, its session and warm-up, when it started, its time
-    /// left, its last calibration, and a G6's transmitter ID and battery. A row the pump hasn't reported is left out;
-    /// nothing new is read for it. None for a t:slim.
+    /// The CGM details faBolus already reads from the pump, on a pump whose sensor is managed from the phone: the
+    /// sensor, its session and warm-up, when it started, its time left, its last calibration, and a G6's transmitter
+    /// ID and battery. A row the pump hasn't reported is left out; nothing new is read for it. None for a t:slim.
     public var cgmInfoRows: [CGMInfoRow] {
         guard managesPumpCGM else { return [] }
         let shown = pumpDisplay(now: now)
@@ -36,9 +35,9 @@ extension AppModel {
         return rows
     }
 
-    /// The CGM history, as Tandem's Mobi app's CGM History lists it: the pump's CGM alerts, sensor sessions and
-    /// calibrations from the pump history faBolus already keeps, newest first, on a pump whose sensor is managed from
-    /// the phone. Read only, and nothing more is read from the pump for it. None for a t:slim.
+    /// The CGM history: the pump's CGM alerts, sensor sessions and calibrations from the pump history faBolus already
+    /// keeps, newest first, on a pump whose sensor is managed from the phone. Read only, and nothing more is read
+    /// from the pump for it. None for a t:slim.
     public var cgmHistory: [HistoryEvent] {
         guard managesPumpCGM else { return [] }
         return logbook.filter { HistoryEvent.Category.cgmCases.contains($0.category) }

@@ -1,31 +1,30 @@
 import Foundation
 
-/// The pump's own sounds and its alert snooze, set from the phone on a pump with no screen of its own, following
-/// Tandem's Mobi app's Pump Sounds screen: a beep or vibrate for each kind of sound the pump makes, the sound of its
-/// CGM alerts, and the snooze. These are the pump's sounds only; faBolus's own alerts on the phone keep their own
-/// sounds whatever the pump is set to. None of these changes delivery.
+/// The pump's own sounds and its alert snooze, set from the phone on a pump with no screen of its own: a beep or
+/// vibrate for each kind of sound the pump makes, the sound of its CGM alerts, and the snooze. These are the pump's
+/// sounds only; faBolus's own alerts on the phone keep their own sounds whatever the pump is set to. None of these
+/// changes delivery.
 public enum PumpSoundRules {
-    /// The sounds offered for every kind, loudest first. Tandem's Mobi app offers only the loudest beep or vibrate; the
-    /// medium and low beeps are the pump's own volumes, offered here by design though no Mobi is on
-    /// record taking them, so the screen says they are untested.
+    /// The sounds offered for every kind, loudest first. The medium and low beeps are the pump's own volumes,
+    /// offered here by design though no Mobi is on record taking them, so the screen says they are untested.
     public static let soundChoices = PumpSoundOption.allCases.map(\.rawValue)
-    /// The CGM alerts' sounds Tandem's Mobi app offers, in its order, then the pump's soft profile, its only quieter
-    /// beep for them, offered as the medium and low beeps are.
+    /// The CGM alerts' sounds offered. The last is the pump's soft profile, its only quieter beep for them, offered
+    /// as the medium and low beeps are.
     public static let cgmChoices: [PumpCGMSound] = [.normal, .vibrate, .repeatingLows, .soft]
-    /// The snooze lengths Tandem's Mobi app offers, minutes, 0 for off.
+    /// The snooze lengths offered, minutes, 0 for off.
     public static let snoozeChoices = [0, 10, 20, 30]
-    /// The CGM sound's bit in the sounds write's mask, as Tandem's Mobi app sets it (bit 7). pumpX2's enum gives 0x40,
+    /// The CGM sound's bit in the sounds write's mask: bit 7, not confirmed on a Mobi. pumpX2's enum gives 0x40,
     /// which is the fill-tubing sound's bit.
     static let cgmChangeBit = 0x80
     /// What the sounds write sends for the button and fill-tubing sounds, which faBolus doesn't offer, with their
-    /// bits clear so the pump keeps its own: 4, the unknown option Tandem's Mobi app sends there. pumpX2's captures
-    /// with a status-0 reply send 0 instead, and whether a Mobi takes 4 is on no record; if it refuses, this is the
-    /// one value to change.
+    /// bits clear so the pump keeps its own: 4, which stands for an unknown option. pumpX2's captures with a
+    /// status-0 reply send 0 instead, and whether a Mobi takes 4 is on no record; if it refuses, this is the one
+    /// value to change.
     public static let unofferedSound = 4
 }
 
 /// One sound as the pump keeps it (its PumpGlobals reply, bytes 7-13, and the sounds write): the raw values are the
-/// pump's. A value past `vibrate` is one Tandem's Mobi app calls unknown.
+/// pump's. A value past `vibrate` is unknown.
 public enum PumpSoundOption: Int, Sendable, Hashable, Codable, CaseIterable {
     case beep = 0
     case mediumBeep = 1
@@ -33,17 +32,17 @@ public enum PumpSoundOption: Int, Sendable, Hashable, Codable, CaseIterable {
     case vibrate = 3
 }
 
-/// The kinds of sound faBolus sets, in the order Tandem's Mobi app lists them. The button and fill-tubing sounds
-/// the pump also keeps aren't offered by the app, and are sent back marked unchanged.
+/// The kinds of sound faBolus sets, in the order the screen lists them. The button and fill-tubing sounds the pump
+/// also keeps aren't offered, and are sent back marked unchanged.
 public enum PumpSoundCategory: String, Sendable, Hashable, Codable, CaseIterable {
-    /// The app's General row: the bolus sound.
+    /// The bolus sound.
     case bolus
     case quickBolus
     case alarms
     case alerts
     case reminders
 
-    /// The category's bit in the sounds write's mask (Tandem's Mobi app's `AnnunciationSettingsModifiedBitmask`).
+    /// The category's bit in the sounds write's mask.
     var changeBit: Int {
         switch self {
         case .quickBolus: return 0x02
@@ -105,18 +104,17 @@ public struct PumpSounds: Sendable, Hashable, Codable {
 
 extension PumpAlertSnooze {
     /// The snooze as the screen shows it, minutes, 0 for off: a snooze that is off shows off whatever length it
-    /// keeps, as Tandem's Mobi app shows it.
+    /// keeps.
     public var shownMinutes: Int { enabled ? minutes : 0 }
 }
 
-/// The snooze to be saved (SetPumpAlertSnooze): on with its minutes, or off, sent with 0 minutes as Tandem's Mobi app
-/// sends it.
+/// The snooze to be saved (SetPumpAlertSnooze): on with its minutes, or off, sent with 0 minutes.
 public struct PumpSnoozeChange: Sendable, Hashable {
     public let enabled: Bool
     public let minutes: Int
 
-    /// Nil when nothing changed from the pump's last report, or for a length Tandem's Mobi app wouldn't offer. The
-    /// write carries no mask, so with nothing read the choice is simply sent.
+    /// Nil when nothing changed from the pump's last report, or for a length that isn't offered. The write carries
+    /// no mask, so with nothing read the choice is simply sent.
     public init?(minutes: Int, current: PumpAlertSnooze?) {
         guard current?.shownMinutes != minutes, PumpSoundRules.snoozeChoices.contains(minutes) else { return nil }
         self.enabled = minutes != 0
@@ -124,8 +122,7 @@ public struct PumpSnoozeChange: Sendable, Hashable {
     }
 }
 
-/// The sounds to be saved (SetPumpSounds), with the mask of what changed from the pump's last report, as Tandem's
-/// Mobi app marks it.
+/// The sounds to be saved (SetPumpSounds), with the mask of what changed from the pump's last report.
 public struct PumpSoundsChange: Sendable, Hashable {
     /// Every category's sound: the changed ones as chosen, the rest as the pump reported them.
     public let sounds: PumpSounds
@@ -168,8 +165,8 @@ public struct PumpSoundsReport: Sendable, Hashable {
 }
 
 /// How saving the snooze and the sounds went: `nil` for a write not asked for. The sounds go only once the snooze,
-/// when it changed, is taken, as Tandem's Mobi app sends them. A write the pump took counts as accepted only when
-/// what it changed was read back whole after it; otherwise it is unconfirmed.
+/// when it changed, is taken. A write the pump took counts as accepted only when what it changed was read back
+/// whole after it; otherwise it is unconfirmed.
 public struct PumpSoundsSave: Sendable, Hashable {
     public let snooze: PumpWriteOutcome?
     public let sounds: PumpWriteOutcome?
@@ -209,7 +206,7 @@ public enum PumpSoundsCopy {
         + "their own sounds even when the pump is set to vibrate."
     /// Said on the screen because a level the pump keeps isn't proof of what it plays.
     public static let volumeFooter =
-        "The medium, low and soft beeps aren't in Tandem's app and haven't been tested on a real Mobi: after choosing "
+        "The medium, low and soft beeps haven't been tested on a real Mobi: after choosing "
         + "one, make sure you hear it. The pump has one quieter beep for its CGM alerts, which include urgent low."
 
     public static func categoryTitle(_ category: PumpSoundCategory) -> String {
@@ -224,8 +221,7 @@ public enum PumpSoundsCopy {
     public static let cgmTitle = "CGM alerts"
     public static let snoozeTitle = "Snooze"
 
-    /// A sound as the pump keeps it. Each beep is named by its volume, though Tandem's Mobi app shows every beep
-    /// alike, so a value the pump holds shows as it is.
+    /// A sound as the pump keeps it. Each beep is named by its volume, so a value the pump holds shows as it is.
     public static func soundText(_ raw: Int) -> String {
         switch PumpSoundOption(rawValue: raw) {
         case .beep: return "Loud beep"

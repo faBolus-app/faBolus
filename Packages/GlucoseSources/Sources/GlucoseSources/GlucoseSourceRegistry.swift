@@ -5,7 +5,7 @@ import Foundation
 import faBolusCore
 
 /// The backup CGM sources this build can run, and the one selected in settings. One source runs at a
-/// time (owner, 2026-10-31). Each Bluetooth source has its own central and restore identifier, never
+/// time. Each Bluetooth source has its own central and restore identifier, never
 /// the pump's (`com.fabolus.app.pump`).
 public struct GlucoseSourceRegistry: Sendable {
     public static let shareID = DexcomShareSource.id

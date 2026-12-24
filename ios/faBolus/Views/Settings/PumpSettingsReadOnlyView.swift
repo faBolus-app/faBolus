@@ -20,10 +20,10 @@ struct PumpSettingsReadOnlyView: View {
     }
 }
 
-/// The pump's own settings, read from it and shown as they are, in the order Tandem's Mobi app lists them under
-/// Settings › Pump. For a pump with no screen, the phone is the only place to see them. A row opens an editor only
-/// when the pump offers one; otherwise it shows the value read-only. Nothing here changes the pump by itself.
-/// The quick bolus row's value needs `AppModel.refreshQuickBolusSettings()` as the containing screen opens.
+/// The pump's own settings, read from it and shown as they are. For a pump with no screen, the phone is the only
+/// place to see them. A row opens an editor only when the pump offers one; otherwise it shows the value read-only.
+/// Nothing here changes the pump by itself. The quick bolus row's value needs `AppModel.refreshQuickBolusSettings()`
+/// as the containing screen opens.
 struct PumpSettingsSection: View {
     let display: PumpDisplay
     var model: AppModel?

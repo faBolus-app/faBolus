@@ -2,9 +2,8 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// Control-IQ's sleep schedules, following Tandem's Mobi app's Sleep Schedules screen: its two slots, each as
-/// the pump last reported it, opening a slot's details. Adding one is turning an off slot on; removing one is
-/// turning it off.
+/// Control-IQ's sleep schedules: its two slots, each as the pump last reported it, opening a slot's details. Adding
+/// one is turning an off slot on; removing one is turning it off.
 struct SleepSchedulesView: View {
     @Bindable var model: AppModel
 

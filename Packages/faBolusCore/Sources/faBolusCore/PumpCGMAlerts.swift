@@ -1,31 +1,30 @@
 import Foundation
 
-/// The pump's own CGM alerts, set from the phone on a pump with no screen of its own, following Tandem's Mobi app's
-/// CGM Alerts screens: high and low glucose, rise and fall, and out of range. The pump raises these from the
-/// readings it gets from the sensor, and the phone's notification for each is the pump's alert, mirrored under "CGM
-/// alerts & errors": apart from the backup CGM's urgent low, faBolus has no glucose alert of its own, so one turned
-/// off here is off on the phone too. The ranges and choices are the app's; the pump enforces its own as well. None
-/// of these changes delivery.
+/// The pump's own CGM alerts, set from the phone on a pump with no screen of its own: high and low glucose, rise
+/// and fall, and out of range. The pump raises these from the readings it gets from the sensor, and the phone's
+/// notification for each is the pump's alert, mirrored under "CGM alerts & errors": apart from the backup CGM's
+/// urgent low, faBolus has no glucose alert of its own, so one turned off here is off on the phone too. The ranges
+/// and choices here are the ones a Mobi is expected to take, not confirmed on one; the pump enforces its own as
+/// well. None of these changes delivery.
 public enum PumpCGMAlertRules {
-    /// The repeat times Tandem's Mobi app offers, minutes, 0 for never. The pump's own list also has 90, which the
-    /// app never offers, so faBolus doesn't either. A 90 the pump already holds is shown as 90 and kept, where
-    /// Tandem's app shows it as an hour: picking an hour from it is a change, sent marked.
+    /// The repeat times offered, minutes, 0 for never. The pump's own list also has 90, which faBolus doesn't
+    /// offer. A 90 the pump already holds is shown as 90 and kept: picking an hour from it is a change, sent
+    /// marked.
     public static let repeatChoices = [0, 15, 30, 60, 120, 180, 240, 300]
-    /// The rates Tandem's Mobi app offers for the rise and fall alerts, mg/dL a minute.
+    /// The rates offered for the rise and fall alerts, mg/dL a minute.
     public static let rateChoices = [2, 3]
     /// The out-of-range alert's waits, minutes.
     public static let outOfRangeMinutesRange: ClosedRange<Int> = 20...200
-    /// The wait the out-of-range screen starts at before a read, as Tandem's Mobi app starts it.
+    /// The wait the out-of-range screen starts at before a read.
     public static let defaultOutOfRangeMinutes = 20
 }
 
-/// The high or low glucose alert. The raw values are the alert type Tandem's Mobi app sends (byte 4 of
-/// CGMHighLowAlert).
+/// The high or low glucose alert. The raw values are the alert type sent (byte 4 of CGMHighLowAlert).
 public enum PumpCGMGlucoseAlertKind: Int, Sendable, Hashable, CaseIterable {
     case high = 0
     case low = 1
 
-    /// The levels Tandem's Mobi app takes, mg/dL, every whole value.
+    /// The levels offered, mg/dL, every whole value.
     public var thresholdRange: ClosedRange<Int> {
         switch self {
         case .high: return 120...400
@@ -33,7 +32,7 @@ public enum PumpCGMGlucoseAlertKind: Int, Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The level the screen starts at before a read, as Tandem's Mobi app falls back to it.
+    /// The level the screen starts at before a read.
     public var defaultMgdl: Int {
         switch self {
         case .high: return 200
@@ -42,7 +41,7 @@ public enum PumpCGMGlucoseAlertKind: Int, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// The rise or fall alert. The raw values are the alert type Tandem's Mobi app sends (byte 0 of CGMRiseFallAlert).
+/// The rise or fall alert. The raw values are the alert type sent (byte 0 of CGMRiseFallAlert).
 public enum PumpCGMRateAlertKind: Int, Sendable, Hashable, CaseIterable {
     case rise = 0
     case fall = 1
@@ -122,7 +121,7 @@ public struct PumpCGMOutOfRangeAlert: Sendable, Hashable, Codable {
 }
 
 /// A high or low glucose alert to be saved (CGMHighLowAlert), with the mask of the fields that changed from the
-/// pump's last report, as Tandem's Mobi app marks them.
+/// pump's last report.
 public struct PumpCGMGlucoseAlertChange: Sendable, Hashable {
     public let kind: PumpCGMGlucoseAlertKind
     public let enabled: Bool
@@ -131,9 +130,9 @@ public struct PumpCGMGlucoseAlertChange: Sendable, Hashable {
     /// Bit 0 on or off, bit 1 the level, bit 2 the repeat.
     public let changes: Int
 
-    /// Nil for a value Tandem's Mobi app wouldn't offer, or when nothing changed. Marks what differs from `current`
-    /// (everything when the alerts haven't been read). A level or repeat the pump already holds may go back
-    /// unchanged even off Tandem's list, unmarked, so a change to another field never moves it.
+    /// Nil for a value that isn't offered, or when nothing changed. Marks what differs from `current` (everything
+    /// when the alerts haven't been read). A level or repeat the pump already holds may go back unchanged even when
+    /// it isn't one offered, unmarked, so a change to another field never moves it.
     public init?(
         kind: PumpCGMGlucoseAlertKind, enabled: Bool, thresholdMgdl: Int, repeatMinutes: Int,
         current: PumpCGMGlucoseAlerts?
@@ -166,8 +165,8 @@ public struct PumpCGMRateAlertChange: Sendable, Hashable {
     /// Bit 0 on or off, bit 1 the rate.
     public let changes: Int
 
-    /// Nil for a rate Tandem's Mobi app wouldn't offer, or when nothing changed. A rate the pump already holds may go
-    /// back unchanged, unmarked.
+    /// Nil for a rate that isn't offered, or when nothing changed. A rate the pump already holds may go back
+    /// unchanged, unmarked.
     public init?(kind: PumpCGMRateAlertKind, enabled: Bool, mgdlPerMinute: Int, current: PumpCGMRateAlerts?) {
         let read = current?.alert(kind)
         var changes = 0
@@ -191,8 +190,8 @@ public struct PumpCGMOutOfRangeChange: Sendable, Hashable {
     /// Bit 0 on or off, bit 1 the wait.
     public let changes: Int
 
-    /// Nil for a wait Tandem's Mobi app wouldn't offer, or when nothing changed. A wait the pump already holds may
-    /// go back unchanged, unmarked.
+    /// Nil for a wait that isn't offered, or when nothing changed. A wait the pump already holds may go back
+    /// unchanged, unmarked.
     public init?(enabled: Bool, minutes: Int, current: PumpCGMOutOfRangeAlert?) {
         var changes = 0
         if current?.enabled != enabled { changes |= 0x01 }
@@ -206,8 +205,8 @@ public struct PumpCGMOutOfRangeChange: Sendable, Hashable {
         self.changes = changes
     }
 
-    /// The change turns the alert off, which the user is asked about first, as Tandem's Mobi app asks: with it off,
-    /// nothing says the sensor's readings have stopped reaching the pump.
+    /// The change turns the alert off, which the user is asked about first: with it off, nothing says the sensor's
+    /// readings have stopped reaching the pump.
     public var turnsOff: Bool { !enabled && changes & 0x01 != 0 }
 }
 

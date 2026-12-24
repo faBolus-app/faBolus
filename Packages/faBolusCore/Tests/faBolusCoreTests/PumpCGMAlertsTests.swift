@@ -2,8 +2,7 @@ import Foundation
 import Testing
 @testable import faBolusCore
 
-/// The pump CGM alert screens' rules: the ranges and choices Tandem's Mobi app offers, and the masks it marks for
-/// what changed.
+/// The pump CGM alert screens' rules: the ranges and choices offered, and the masks that mark what changed.
 @Suite struct PumpCGMAlertsTests {
     private static let glucose = PumpCGMGlucoseAlerts(
         high: PumpCGMGlucoseAlert(enabled: true, thresholdMgdl: 200, repeatMinutes: 0),
@@ -20,8 +19,8 @@ import Testing
             kind: kind, enabled: enabled, thresholdMgdl: mgdl, repeatMinutes: repeatMinutes, current: current)
     }
 
-    /// Every repeat Tandem's Mobi app offers can be sent, and 90 minutes, which it never offers, can't be chosen;
-    /// the same for the rates. The levels' and the wait's ends are checked below.
+    /// Every repeat offered can be sent, and 90 minutes, which isn't offered, can't be chosen; the same for the
+    /// rates. The levels' and the wait's ends are checked below.
     @Test func everyOfferedChoiceIsTakenAndNoOther() {
         for minutes in PumpCGMAlertRules.repeatChoices {
             #expect(glucose(.high, true, 200, minutes, nil) != nil, "repeat \(minutes)")
@@ -43,7 +42,7 @@ import Testing
         #expect(glucose(.low, true, 70, 15, nil)?.changes == 0x07)
     }
 
-    @Test func aGlucoseAlertStaysInTandemsRangesAndChoices() {
+    @Test func aGlucoseAlertStaysInItsRangesAndChoices() {
         #expect(glucose(.high, true, 119, 0) == nil)
         #expect(glucose(.high, true, 401, 0) == nil)
         #expect(glucose(.low, true, 59, 30) == nil)
@@ -54,8 +53,8 @@ import Testing
         #expect(glucose(.high, true, 200, 45) == nil)
     }
 
-    /// A level or repeat the pump already holds off Tandem's lists goes back as it is, unmarked, so turning the alert
-    /// off doesn't move it.
+    /// A level or repeat the pump already holds off the offered lists goes back as it is, unmarked, so turning the
+    /// alert off doesn't move it.
     @Test func aHeldValueOffTheListGoesBackUnmarked() {
         let held = PumpCGMGlucoseAlerts(
             high: PumpCGMGlucoseAlert(enabled: true, thresholdMgdl: 200, repeatMinutes: 90), low: Self.glucose.low)

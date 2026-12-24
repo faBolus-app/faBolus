@@ -2,7 +2,7 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// Settings, grouped as Tandem's app groups them: the devices, then the app, then safety and help.
+/// Settings, in groups: the devices, then the app, then safety and help.
 struct SettingsView: View {
     @Bindable var model: AppModel
 

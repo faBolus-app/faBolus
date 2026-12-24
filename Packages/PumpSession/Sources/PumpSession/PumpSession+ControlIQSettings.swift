@@ -8,11 +8,10 @@ extension PumpSession {
         connectionCapabilities?.managementActions.contains(.controlIQSettings) == true && state.link.isConnected
     }
 
-    /// Saves Control-IQ's settings as Tandem's Mobi app's Control-IQ screen does (ChangeControlIQSettings): every
-    /// value sent, in pounds, with the mask naming only those that changed. Turning it on is never sent unless the
-    /// active profile is complete, checked against the profiles read again now. It counts as saved when the reply's
-    /// status is 0, as Tandem's app judges it, whatever bytes 1 and 2 say; those are read only to say why the pump
-    /// refused a save whose status isn't 0.
+    /// Saves Control-IQ's settings (ChangeControlIQSettings): every value sent, in pounds, with the mask naming
+    /// only those that changed. Turning it on is never sent unless the active profile is complete, checked against
+    /// the profiles read again now. It counts as saved when the reply's status is 0, whatever bytes 1 and 2 say;
+    /// those are read only to say why the pump refused a save whose status isn't 0.
     /// Whatever the answer, ControlIQInfo is read again and waited for, so the screen shows what the pump has
     /// rather than what was asked.
     public func setControlIQSettings(_ change: ControlIQSettingsChange) async -> ControlIQSettingsWrite {
@@ -42,7 +41,7 @@ extension PumpSession {
         var pumpRefusal: ControlIQPumpRefusal = []
         let outcome = await signedWrite(request) { message in
             guard let reply = message as? ChangeControlIQSettingsResponse else { return nil }
-            // The status alone decides, as in Tandem's app, not TandemKit's `accepted` (which also needs bytes 1
+            // The status alone decides, not TandemKit's `accepted` (which also needs bytes 1
             // and 2 empty). A short or empty reply never counts as saved: TandemKit fails it closed.
             if reply.status != 0 { pumpRefusal = ControlIQPumpRefusal(rawValue: reply.refusal.rawValue) }
             return reply.status

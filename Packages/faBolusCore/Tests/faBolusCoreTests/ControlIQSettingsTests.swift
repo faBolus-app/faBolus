@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import faBolusCore
 
-/// Control-IQ settings' rules: Tandem's Mobi app's ranges (weight 20 to 440 whole pounds, total daily insulin 5 to
-/// 200 whole units), its change mask from what differs from the pump's read, and its rule that turning Control-IQ on
-/// needs a complete active profile. The pump's own refusal reasons are put in words, which Tandem's app never does.
+/// Control-IQ settings' rules: the ranges (weight 20 to 440 whole pounds, total daily insulin 5 to 200 whole
+/// units), the change mask from what differs from the pump's read, and the rule that turning Control-IQ on needs a
+/// complete active profile. The pump's own refusal reasons are put in words.
 @Suite struct ControlIQSettingsTests {
     private func profile(slot: Int, carbs: Bool = true, carbRatio: Double? = 10) -> PersonalProfile {
         PersonalProfile(

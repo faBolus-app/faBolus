@@ -1,12 +1,12 @@
 import Foundation
 
-/// Why the calculator's dose is what it is when the glucose lowered it or IOB took the correction away, as
-/// Tandem's apps explain it. Text only: the dose doesn't change.
+/// Why the calculator's dose is what it is when the glucose lowered it or IOB took the correction away. Text
+/// only: the dose doesn't change.
 public enum CalculatorMessage: Sendable, Equatable {
     /// Under 70 mg/dL: eat carbs and re-test. `dose` says what the low did to the dose.
     case lowGlucose(LowDose)
-    /// From 70 mg/dL up to the target, the correction took the dose to zero; `iob` when the IOB may also
-    /// take the glucose low. A reduction that leaves a dose isn't explained, as in Tandem's app.
+    /// From 70 mg/dL up to the target, the correction took the dose to zero; `iob` when the IOB may also take
+    /// the glucose low. A reduction that leaves a dose isn't explained.
     case reducedToZero(iob: Bool)
     /// On target with IOB on board, or above it with IOB that may take the glucose under 70: it may drop low.
     case iobMayDropLow
@@ -26,8 +26,8 @@ public enum CalculatorMessage: Sendable, Equatable {
     /// Under this the reduction always applies and the screen says to eat carbs.
     public static let lowGlucoseMgdl = 70
 
-    /// The message for a calculation, as Tandem's app chooses it, or `nil` when there's nothing to say: no
-    /// glucose, a correction that only adds, or a reduction that leaves a dose.
+    /// The message for a calculation, or `nil` when there's nothing to say: no glucose, a correction that
+    /// only adds, or a reduction that leaves a dose.
     public static func of(
         _ result: BolusMath.Result, food: CalculatorFood, glucoseMgdl: Int?, targetMgdl: Int, isfMgdlPerUnit: Int,
         iobUnits: Double

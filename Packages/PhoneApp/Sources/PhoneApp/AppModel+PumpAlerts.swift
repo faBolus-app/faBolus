@@ -16,7 +16,7 @@ extension AppModel {
         pairing != nil && display.capabilities.managementActions.contains(.pumpAlerts)
     }
 
-    /// They may be changed now: Tandem's Mobi app enables its Alerts & Sounds cards only while connected.
+    /// They may be changed now: only while connected.
     public var canEditPumpAlerts: Bool { offersPumpAlerts && pump.link == .connected }
 
     /// The pump's reminders, as it last reported them.
@@ -37,7 +37,7 @@ extension AppModel {
         return read.value
     }
 
-    /// Reads the pump's alert settings and reminders again, as Tandem's Mobi app does when its screens open.
+    /// Reads the pump's alert settings and reminders again, when their screens open.
     public func refreshPumpAlerts() async {
         guard offersPumpAlerts else { return }
         await session.readPumpAlerts()
@@ -47,8 +47,8 @@ extension AppModel {
         AccessPolicy.evaluate(.editPumpAlerts, surface: .phoneUI, context: access).allowed
     }
 
-    /// Saves the low-insulin alert and Auto-Off together, as Tandem's Mobi app's Save does. Nothing is sent unless
-    /// the pump's settings were read at or after `readSince`.
+    /// Saves the low-insulin alert and Auto-Off together. Nothing is sent unless the pump's settings were read at or
+    /// after `readSince`.
     public func savePumpAlarms(lowInsulinUnits: Int, autoOffEnabled: Bool, autoOffHours: Int, readSince: Date) async
         -> PumpAlertsResult
     {
@@ -131,7 +131,7 @@ extension AppModel {
     }
 
     /// The time the site change reminder's screen starts at: the pump's, when it holds one, else the pump's clock
-    /// (the phone's until it is read) rounded up to the half hour, as Tandem's Mobi app starts it.
+    /// (the phone's until it is read) rounded up to the half hour.
     public var siteReminderStartMinute: Int {
         // A reminder never set reads 0, which is also midnight: only one that is on, or set to another time, is
         // taken as the pump's.

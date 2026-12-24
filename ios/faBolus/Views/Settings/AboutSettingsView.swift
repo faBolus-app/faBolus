@@ -109,8 +109,8 @@ struct ShareSheet: UIViewControllerRepresentable {
 }
 
 #if DEBUG
-/// Debug builds only: the scripted pump instead of a real one, retesting a command the pump rejected, and what
-/// Tandem's Mobi app keeps in its hidden developer menu that means something here (`DebugMenuSections`).
+/// Debug builds only: the scripted pump instead of a real one, retesting a command the pump rejected, and the
+/// developer tools for the pump (`DebugMenuSections`).
 struct DebugMenuView: View {
     @Bindable var model: AppModel
     @AppStorage(DebugMock.key) private var mockPump = false

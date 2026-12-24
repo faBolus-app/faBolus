@@ -18,11 +18,11 @@ public struct DeliveryChange: Sendable, Equatable {
     }
 }
 
-/// The basal the pump delivered over a window, from its history: the rate steps at each rate change and is
-/// 0 while pumping is suspended, and each suspend runs to the next resume, or to now when none has come. The
-/// chart draws its basal line and suspended spans from it, as t:connect draws them, and glucose models
-/// integrate its steps as delivered insulin. Unlike t:connect, a long gap between records isn't taken as a
-/// suspension: a gap is history not yet read, not a pump that stopped.
+/// The basal the pump delivered over a window, from its history: the rate steps at each rate change and is 0
+/// while pumping is suspended, and each suspend runs to the next resume, or to now when none has come. The
+/// chart draws its basal line and suspended spans from it, and glucose models integrate its steps as
+/// delivered insulin. A long gap between records isn't taken as a suspension: a gap is history not yet read,
+/// not a pump that stopped.
 public struct DeliveredBasal: Sendable, Equatable {
     public struct Step: Sendable, Equatable {
         public let start: Date

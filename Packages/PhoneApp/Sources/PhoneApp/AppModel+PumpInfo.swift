@@ -71,10 +71,10 @@ extension AppModel {
 
     /// The user acknowledged the full-screen alarm: the alert pipeline takes it as acknowledged, as from its
     /// notification or its alarm's Stop, and then the pump is sent its dismissal the way the Alerts tab's Dismiss
-    /// sends it (`PumpSession.dismiss`), as Tandem's Mobi app's alarm sheet does, so a pump with no screen isn't
-    /// left holding an alarm the user has seen. The local acknowledgement stands whatever the pump answers: an
-    /// alarm it keeps stays in the Alerts tab, its row saying so as after the tab's own Dismiss, to clear from
-    /// there. Nil when nothing was sent: the pump no longer reports the alarm, or a clear of it is under way.
+    /// sends it (`PumpSession.dismiss`), so a pump with no screen isn't left holding an alarm the user has seen. The
+    /// local acknowledgement stands whatever the pump answers: an alarm it keeps stays in the Alerts tab, its row
+    /// saying so as after the tab's own Dismiss, to clear from there. Nil when nothing was sent: the pump no longer
+    /// reports the alarm, or a clear of it is under way.
     @discardableResult
     public func acknowledgeAlarmScreen(_ alarm: FullScreenAlarm) async -> DismissOutcome? {
         await alerts.acknowledge(alarm.identifier)

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Which category a pump notification belongs to, and what each surface does with a category: the phone
-/// posts at the category's fixed level, and the watch follows the phone (R12). One function answers for
+/// posts at the category's fixed level, and the watch follows the phone. One function answers for
 /// both surfaces, so the phone and the watch can't disagree about whether something alerts.
 ///
 /// A surface intent is abstract, never a platform mechanism: iOS maps it to an interruption level, the
@@ -49,10 +49,10 @@ public enum NotificationRules {
     /// (ASSUMPTIONS #17); getting one wrong only moves it to the other switch, both on by default.
     static let cgmAlertBits: Set<Int> = [19, 20, 22, 25, 27, 28, 29, 39, 40, 41, 42, 44, 45, 46, 48]
 
-    /// The category a pump notification is posted under, the same two switches Tandem's app has. A CGM
-    /// alert, or an alert bit pumpx2 names as a CGM alert or error, is "CGM alerts & errors"; every alarm,
-    /// malfunction, other alert and reminder is "Pump alerts & alarms". An alarm or malfunction is always
-    /// the pump's, whatever its bit, because it stops delivery.
+    /// The category a pump notification is posted under, one of two switches. A CGM alert, or an alert bit
+    /// pumpx2 names as a CGM alert or error, is "CGM alerts & errors"; every alarm, malfunction, other alert
+    /// and reminder is "Pump alerts & alarms". An alarm or malfunction is always the pump's, whatever its
+    /// bit, because it stops delivery.
     public static func category(for alert: PumpAlert) -> NotificationBroker.Category {
         if alert.isMalfunction { return .pumpAlert }
         switch alert.kind {

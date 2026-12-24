@@ -112,7 +112,7 @@ extension AppModel {
     }
 
 
-    /// Never gated (R10).
+    /// Never gated.
     public func cancelBolus() async -> CancelResult { await session.cancelBolus() }
 
     /// Cancels the one bolus `bolusId` names, never another (`cancellableBoluses`). Never gated either.
@@ -132,11 +132,11 @@ extension AppModel {
         await session.cancelBolus(for: key)
     }
 
-    /// The phone's bolus screen opened: the session tells the pump the user is interacting, as t:connect does.
+    /// The phone's bolus screen opened: the session tells the pump the user is interacting.
     public func bolusScreenOpened() async { await session.bolusScreenOpened() }
 
     /// The user checked the pump: the unknown outcomes they were shown (`shown`, from `unresolvedOutcomes()`
-    /// when they asked to confirm) stop blocking. They stay unknown, and history can still settle them (R11).
+    /// when they asked to confirm) stop blocking. They stay unknown, and history can still settle them.
     /// One that became unknown since, or came from a record adopted since, still blocks, to be seen in turn.
     public func confirmUnknownOutcomesOnPump(_ shown: [RemoteBolusLedger.Key]) async {
         do { try await ledger.confirmOnPump(shown, now: now) } catch {
@@ -316,9 +316,9 @@ extension AppModel {
     /// sounding. `identifier` may be the alert's or its repeat's.
     public func acknowledgeAlert(_ identifier: String) async { await alerts.acknowledge(identifier) }
 
-    /// Acknowledge in the app's list of alerts that repeat. On a pump acknowledged on Dismiss (one with no
-    /// screen of its own), acknowledging a pump alert there is dismissing it, as Tandem's Mobi app's one
-    /// Dismiss does: the pump is sent its acknowledgement too. Anything else is acknowledged in the app only.
+    /// Acknowledge in the app's list of alerts that repeat. On a pump acknowledged on Dismiss (one with no screen of
+    /// its own), acknowledging a pump alert there is dismissing it: the pump is sent its acknowledgement too.
+    /// Anything else is acknowledged in the app only.
     public func acknowledgeFromApp(_ identifier: String) async -> DismissOutcome? {
         let base = AlertEngine.repeatedIdentifier(identifier)
         if pump.capabilities.acknowledgesAlertsOnDismiss,
@@ -443,9 +443,9 @@ extension AppModel {
             replacing: true)
     }
 
-    /// How long pairing another pump waits for the paired one to come back so it can be told to unpair: Tandem's
-    /// Mobi app's budget for a connection and its authentication, so a pump in range has one
-    /// whole attempt, and no longer, so the pairing sheet isn't held for a pump that has gone.
+    /// How long pairing another pump waits for the paired one to come back so it can be told to unpair: the time
+    /// allowed for a connection and its authentication, so a pump in range has one whole attempt, and no longer, so
+    /// the pairing sheet isn't held for a pump that has gone.
     static let replaceReconnectWait: TimeInterval = 35
 
     /// What stands in the way of leaving the paired pump, by unpairing it or pairing another.
@@ -598,7 +598,7 @@ extension AppModel {
         case .bolusOnUnreachablePump?, nil: break
         }
         // Checked here, before anything is sent or forgotten, so no caller can unpair a Mobi without the warning:
-        // away from its charging pad it couldn't be paired again, to faBolus or to Tandem's app.
+        // away from its charging pad it couldn't be paired again, to faBolus or to another app.
         return chargingPadWarned ? nil : unpairWarning
     }
 

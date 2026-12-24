@@ -13,8 +13,8 @@ import Testing
         PumpCapabilities.derive(model: .mobi, apiVersion: api, features: [], support: support)
     }
 
-    /// Off by default: Tandem's window, 3.8 up to below 4.0.
-    @Test func noOverrideKeepsTandemsWindow() {
+    /// Off by default: the usual window, 3.8 up to below 4.0.
+    @Test func noOverrideKeepsTheUsualWindow() {
         let support = PumpSupport.thisBuild
         #expect(support.mobiAPIWindowOverride == nil && !support.allowsDeveloperWrites)
         #expect(support.mobiAPIWindow == Self.api(3, 8)..<Self.api(4, 0))
@@ -22,8 +22,8 @@ import Testing
         #expect(MobiAPIWindowOverride().window == Self.api(3, 8)..<Self.api(4, 0))
     }
 
-    /// The highest version is included; either end left alone stays Tandem's; a highest below the lowest connects
-    /// nothing.
+    /// The highest version is included; either end left alone stays the usual one; a highest below the lowest
+    /// connects nothing.
     @Test func theWindowFollowsTheOverride() {
         #expect(MobiAPIWindowOverride(minimum: Self.api(3, 5)).window == Self.api(3, 5)..<Self.api(4, 0))
         #expect(MobiAPIWindowOverride(maximum: Self.api(4, 0)).window == Self.api(3, 8)..<Self.api(4, 1))
@@ -56,8 +56,8 @@ import Testing
         #expect(!GatedPumpWrite.debugPumpWrite.hasRequiredCapability(in: tslim))
     }
 
-    /// Tandem's floors, compared as versions: a factory reset at 3.3 or later (4.0 too, which Tandem's own check
-    /// refuses), shelf mode at 3.0 or later; an unknown version meets neither.
+    /// The API floors, compared as versions: a factory reset at 3.3 or later (4.0 too), shelf mode at 3.0 or later;
+    /// an unknown version meets neither.
     @Test func theAPIFloors() {
         #expect(!DeveloperWrite.factoryReset.meetsMinimumAPI(Self.api(3, 2)))
         #expect(DeveloperWrite.factoryReset.meetsMinimumAPI(Self.api(3, 3)))
@@ -68,8 +68,8 @@ import Testing
         #expect(DeveloperWrite.testRequest.meetsMinimumAPI(nil))
     }
 
-    /// The battery override is test 1, the percent and the delay, then zeros, inside Tandem's slider ranges; any
-    /// other test is one Tandem's app names.
+    /// The battery override is test 1, the percent and the delay, then zeros, inside the allowed ranges; any other
+    /// test is one of the known ones.
     @Test func theTestRequests() {
         #expect(
             DeveloperTestRequest.batteryOverride(percent: 101, delaySeconds: 180)?.parameters == [1, 101, 180, 0, 0, 0])
@@ -77,7 +77,7 @@ import Testing
         #expect(DeveloperTestRequest.batteryOverride(percent: 50, delaySeconds: 181) == nil)
         #expect(DeveloperTestRequest(parameters: [1, 2, 3]) == nil)
         #expect(DeveloperTestRequest(parameters: [4, 0, 0, 0, 0, 0])?.parameters.first == 4)
-        // Only the tests Tandem's app names, 1 to 4, and a battery override no higher than its slider goes.
+        // Only the known tests, 1 to 4, and a battery override no higher than its range goes.
         #expect(DeveloperTestRequest(parameters: [0, 0, 0, 0, 0, 0]) == nil)
         #expect(DeveloperTestRequest(parameters: [5, 0, 0, 0, 0, 0]) == nil)
         #expect(DeveloperTestRequest(parameters: [1, 102, 0, 0, 0, 0]) == nil)

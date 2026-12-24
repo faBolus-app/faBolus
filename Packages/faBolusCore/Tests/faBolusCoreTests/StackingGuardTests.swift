@@ -73,7 +73,7 @@ import Testing
         #expect(d.friction == .none)
     }
 
-    // MARK: - displaysNumericDose == false always suppresses (mirrors carbOverrideWarning's §13 Rule-1 guard)
+    // MARK: - displaysNumericDose == false always suppresses (mirrors carbOverrideWarning's guard)
 
     @Test func hardcodedGuessSuppressesSG1Regardless() {
         for recommended in [0.0, 1.0] {

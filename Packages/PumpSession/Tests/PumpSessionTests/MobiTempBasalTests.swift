@@ -6,9 +6,8 @@ import Testing
 @testable import PumpSession
 @testable import faBolusCore
 
-/// A temp rate set and stopped from the phone, on a pump with no screen, as Tandem's Mobi app's Temp Rate screen
-/// does it: the pump's own answer decides how it went, and the basal is read again after each write. A t:slim is
-/// sent none.
+/// A temp rate set and stopped from the phone, on a pump with no screen: the pump's own answer decides how it went,
+/// and the basal is read again after each write. A t:slim is sent none.
 @MainActor
 @Suite struct MobiTempBasalTests {
     func heldRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in }) async
@@ -34,8 +33,8 @@ import Testing
         return await rig.run(upTo: 30) { await session.stopTempBasal() }
     }
 
-    /// The bytes are Tandem's (duration in milliseconds, then the percent), the pump takes it, and the session
-    /// reads the temp rate back.
+    /// The bytes are the duration in milliseconds, then the percent; the pump takes it, and the session reads the
+    /// temp rate back.
     @Test func aTempRateStartsAndIsReadBack() async {
         let rig = await heldRig()
         let before = rig.pump.arrivals(of: TempRateStatusRequest.self).count
@@ -48,8 +47,7 @@ import Testing
         #expect((await rig.session.state.tempRate?.value ?? nil)?.percent == 50)
     }
 
-    /// A status-0 reply whose result isn't 0 is a refusal with its reason: Tandem's app would have called it
-    /// started.
+    /// A status-0 reply whose result isn't 0 is a refusal with its reason, never a start.
     @Test(arguments: [(UInt8(1), TempBasalRefusal.invalidValues), (2, .pumpCannotStartNow), (3, .alreadyRunning)])
     func theResultByteRefusesIt(_ code: UInt8, _ reason: TempBasalRefusal) async {
         let rig = await heldRig { $0.tempRateResult = code }
@@ -62,7 +60,7 @@ import Testing
         #expect(rig.pump.tempRatesSet.isEmpty)
     }
 
-    /// Nothing is sent for a value the screen wouldn't offer: 100 % changes nothing, and the ranges are Tandem's.
+    /// Nothing is sent for a value the screen wouldn't offer: 100 % changes nothing, and the rest are out of range.
     @Test(arguments: [(100, 30), (251, 30), (50, 14), (50, 72 * 60 + 1)])
     func outOfRangeSendsNothing(_ percent: Int, _ minutes: Int) async {
         let rig = await heldRig()
@@ -78,8 +76,8 @@ import Testing
         #expect((await rig.session.state.tempRate?.value ?? nil) == nil)
     }
 
-    /// Status 0 with no result byte, or one Tandem's app doesn't name, says nothing sure: unconfirmed, not
-    /// "didn't start".
+    /// Status 0 with no result byte, or one faBolus doesn't know, says nothing sure: unconfirmed, not "didn't
+    /// start".
     @Test func aShortOrUnknownResultIsUnconfirmed() async {
         let short = await heldRig { $0.tempRateReplyShort = true }
         #expect(await start(short, percent: 120, minutes: 30) == TempBasalStart(outcome: .unconfirmed))

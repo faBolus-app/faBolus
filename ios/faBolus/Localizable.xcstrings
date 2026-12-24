@@ -95,7 +95,7 @@
 
     },
     "mmol/L" : {
-      "comment" : "Phase 04-02 (D-10) — mmol/L sibling of the bare \"mg/dL\" unit label, selected by the display-unit setting."
+      "comment" : "The mmol/L sibling of the bare \"mg/dL\" unit label, selected by the display-unit setting."
     },
     "Mode" : {
       "comment" : "P16 F6 (N13) seed — mode section header and navigation title.",

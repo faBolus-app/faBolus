@@ -2,11 +2,11 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The pump's own alerts and reminders, for a pump with no screen of its own, following Tandem's Mobi app's Alerts
-/// & Sounds screens: the low insulin alert and Auto-Off, saved together, and a screen per reminder. The pump's sounds
-/// and CGM alerts open from Alerts & sounds beside this screen. What shows is what the pump reports, read when the
-/// screen opens and again after each save. Each screen edits only what the pump reported since it opened or since its
-/// last save (`readSince`), never a reading kept from before.
+/// The pump's own alerts and reminders, for a pump with no screen of its own: the low insulin alert and Auto-Off,
+/// saved together, and a screen per reminder. The pump's sounds and CGM alerts open from Alerts & sounds beside this
+/// screen. What shows is what the pump reports, read when the screen opens and again after each save. Each screen
+/// edits only what the pump reported since it opened or since its last save (`readSince`), never a reading kept from
+/// before.
 struct PumpAlertsView: View {
     @Bindable var model: AppModel
     @State private var readSince: Date?
@@ -49,7 +49,7 @@ struct PumpAlertsView: View {
     private var settings: PumpUserSettings? { readSince.flatMap { model.pumpAlertSettings(readSince: $0) } }
     private var reminders: PumpReminders? { readSince.flatMap { model.pumpReminders(readSince: $0) } }
 
-    // Before the read, Tandem's Mobi app's own defaults: 20 U and 12 hours.
+    // Before the read, the defaults: 20 U and 12 hours.
     private var shownLow: Int {
         clamp(lowInsulin ?? settings?.lowInsulinThresholdUnits ?? 20, PumpAlertRules.lowInsulinRange)
     }
@@ -73,7 +73,7 @@ struct PumpAlertsView: View {
                 ) {
                     LabeledContent("Low insulin alert", value: "\(shownLow) U")
                 }
-                // Either way, the user is asked first, as Tandem's Mobi app asks.
+                // Either way, the user is asked first.
                 Toggle(PumpAlertsCopy.autoOff, isOn: Binding(get: { shownOn }, set: { askingAutoOff = $0 }))
                 if shownOn {
                     Picker(
@@ -182,13 +182,12 @@ struct GlucoseReminderView: View {
                         PumpAlertsCopy.glucoseThresholdLabel(kind),
                         selection: Binding(get: { shownThreshold ?? range.lowerBound }, set: { threshold = $0 })
                     ) {
-                        // Tandem's mg/dL values, each shown in the user's unit, so every choice is one its app
-                        // could send.
+                        // The offered values are in mg/dL, each shown in the user's unit.
                         ForEach(Array(range), id: \.self) { Text(glucoseText($0, model.settings.glucoseUnit)).tag($0) }
                     }
                 }
                 if kind == .low {
-                    // Tandem's Mobi app lists the low reminder's 10 to 20 minutes, every minute.
+                    // The low reminder offers 10 to 20 minutes, every minute.
                     Picker(
                         PumpAlertsCopy.glucoseMinutesLabel(kind),
                         selection: Binding(get: { shownMinutes }, set: { minutes = $0 })
@@ -403,7 +402,7 @@ struct SiteReminderView: View {
                 }
                 MinuteOfDayPicker(
                     title: PumpAlertsCopy.siteTime, minute: Binding(get: { shownMinute }, set: { minute = $0 }))
-                // Every field is sent each time, as Tandem's Mobi app sends them, so Save needs only the read.
+                // Every field is sent each time, so Save needs only the read.
                 Button(PumpAlertsCopy.save) { save() }
                     .disabled(working || !model.canEditPumpAlerts)
             } footer: {
@@ -421,7 +420,7 @@ struct SiteReminderView: View {
 
     private var reminders: PumpReminders? { readSince.flatMap { model.pumpReminders(readSince: $0) } }
     private var shownEnabled: Bool { enabled ?? reminders?.siteChange.enabled ?? false }
-    /// A day count outside 1 to 3 shows as 3, as Tandem's Mobi app shows it.
+    /// A day count outside 1 to 3 shows as 3.
     private var shownDays: Int {
         let range = PumpAlertRules.siteChangeDaysRange
         let held = reminders?.siteChangeDays ?? range.upperBound
@@ -524,5 +523,5 @@ extension Array {
     fileprivate subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
-/// Tandem's name for the site change reminder, used by its screen and the row that opens it.
+/// The site change reminder's name, used by its screen and the row that opens it.
 private let siteReminderTitle = "Site reminder"

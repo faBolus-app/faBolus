@@ -45,7 +45,7 @@ Common problems, by where you hit them. If yours isn't here, see the [FAQ](faq.m
     - t:slim X2: put the pump in pairing mode: **Options → Device Settings → Bluetooth Settings**, **Mobile
       Connection** on, then **Pair Device**.
     - Make sure faBolus may use Bluetooth: iPhone **Settings → faBolus → Bluetooth**.
-    - Disconnect or unpair Tandem's own app: the pump connects to one app at a time.
+    - Disconnect or unpair any other pump app: the pump connects to one app at a time.
     - Hold the phone next to the pump: faBolus lists only pumps close by.
     - Wait for **Search again** (after 2 minutes), then try once more.
 

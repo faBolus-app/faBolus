@@ -1,10 +1,10 @@
-// Frames captured from Tandem's own app talking to real t:slim X2 pumps, from pumpx2's tests and its
-// `scripts/discord-switchkill/2023/btsnoop_hci.csv` capture (pumpx2 `456018a5`, vendored in TandemKit).
-// Each is a message cargo: header, signed trailer and CRC removed. Every frame's CRC was checked when it
-// was extracted; the signed 6VeDeRAL frames also verify with that capture's pairing key.
+// pumpX2's captures from real t:slim X2 pumps, from its tests and its
+// `scripts/discord-switchkill/2023/btsnoop_hci.csv` capture (pumpx2 `456018a5`, vendored in TandemKit). Each is a
+// message cargo: header, signed trailer and CRC removed. Every frame's CRC was checked when it was extracted; the
+// signed 6VeDeRAL frames also verify with that capture's pairing key.
 
-/// What Tandem's app sent, `request/control/*RequestTest.java`.
-enum TandemAppRequests {
+/// The requests sent to the pump, `request/control/*RequestTest.java`.
+enum CapturedRequests {
     /// A 1 U bolus typed in units, no carbs (ID10650): type bits 8, nothing for food or correction.
     static let initiate10650: [UInt8] = [
         0xe8, 0x03, 0x00, 0x00, 0x9a, 0x29, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,

@@ -2,10 +2,9 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The pump's sensor type and Rejoin G7, on a pump whose Dexcom sensor is managed from the phone, following
-/// Tandem's Mobi app: Change sensor type opens a screen with a card per sensor while no session runs, and with no
-/// session running a G7 whose pairing code the pump still holds can be paired again with that code. A t:slim never
-/// shows it.
+/// The pump's sensor type and Rejoin G7, on a pump whose Dexcom sensor is managed from the phone: Change sensor type
+/// opens a screen with a card per sensor while no session runs, and with no session running a G7 whose pairing code
+/// the pump still holds can be paired again with that code. A t:slim never shows it.
 struct PumpCGMSensorTypeSection: View {
     @Bindable var model: AppModel
     @State private var rejoining = false
@@ -46,8 +45,7 @@ struct PumpCGMSensorTypeSection: View {
     }
 }
 
-/// Rejoin G7: the pairing code the pump holds, sent back to it on Pair, as Tandem's Mobi app's Rejoin G7 sends it.
-/// The user never types it.
+/// Rejoin G7: the pairing code the pump holds, sent back to it on Pair. The user never types it.
 struct RejoinG7View: View {
     @Bindable var model: AppModel
     let done: (DexcomResult?) -> Void
@@ -78,9 +76,8 @@ struct RejoinG7View: View {
     }
 }
 
-/// Select Sensor: a card per sensor type the pump's Dexcom feature set offers, each sent to the pump as soon as it
-/// is tapped, as Tandem's Mobi app sends it. Once the pump takes a G7 with no session running, its pairing code is
-/// asked for next.
+/// Select Sensor: a card per sensor type the pump's Dexcom feature set offers, each sent to the pump as soon as it is
+/// tapped. Once the pump takes a G7 with no session running, its pairing code is asked for next.
 struct SelectCGMSensorView: View {
     @Bindable var model: AppModel
     @Environment(\.dismiss) private var dismiss

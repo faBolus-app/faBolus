@@ -48,8 +48,7 @@ public struct SoftwareComponent: Sendable, Hashable, Identifiable {
     }
 }
 
-/// faBolus's own third-party components and their licences. Not the pump maker's: faBolus ships none of Tandem's
-/// software.
+/// faBolus's own third-party components and their licences.
 public enum SoftwareLicences {
     public static let title = "Software licences"
     public static let footer =

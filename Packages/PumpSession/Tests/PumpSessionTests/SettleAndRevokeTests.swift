@@ -9,7 +9,7 @@ import Testing
 
 private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
 
-/// The last-bolus record by t:connect's version table: form C at API 3.1 or later, B below.
+/// The last-bolus record's form by API version: C at API 3.1 or later, B below.
 @MainActor
 @Suite struct LastBolusFormTests {
     @Test func atAPI4AFinishedBolusIsSettledFromFormC() async {
@@ -44,7 +44,7 @@ private let key = RemoteBolusLedger.Key(peerId: "phone", requestId: "phone-1")
         #expect(await rig.session.ledger.ledger.outcome(key) == .delivered(units: 1.0))
     }
 
-    /// A cancel that lands before delivery starts leaves C naming the bolus before (P3's bench): a finished
+    /// A cancel that lands before delivery starts leaves C naming the bolus before (seen on the bench): a finished
     /// record for another bolus settles nothing, and history does.
     @Test func aRecordNamingTheBolusBeforeIsLeftToHistory() async {
         let rig = Rig(configure: {

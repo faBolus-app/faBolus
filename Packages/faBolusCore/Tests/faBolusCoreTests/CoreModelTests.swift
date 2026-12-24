@@ -4,7 +4,7 @@ import XCTest
 final class CoreModelTests: XCTestCase {
 
     func testGlucoseRangeBoundaries() {
-        // Closed clinical convention (owner 2026-08-06), agreeing with GlucoseStatistics: 180 is
+        // Closed clinical convention, agreeing with GlucoseStatistics: 180 is
         // in-range and 250 is high, so coloring matches the reported TIR at the exact boundaries.
         XCTAssertEqual(GlucoseRange.classify(69), .low)
         XCTAssertEqual(GlucoseRange.classify(70), .inRange)

@@ -6,9 +6,8 @@ import Testing
 @testable import PumpSession
 @testable import faBolusCore
 
-/// A Mobi's Dexcom sensor managed from the phone, as Tandem's Mobi app manages it: the G6 transmitter ID, a G6
-/// session started with or without a code, a G7 paired with its code, a session stopped. A t:slim gets none of
-/// these writes.
+/// A Mobi's Dexcom sensor managed from the phone: the G6 transmitter ID, a G6 session started with or without a
+/// code, a G7 paired with its code, a session stopped. A t:slim gets none of these writes.
 @MainActor
 @Suite struct MobiDexcomTests {
     func heldRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in }) async
@@ -34,7 +33,7 @@ import Testing
         #expect(await rig.session.state.cgmHardwareInfo?.value == "8ABC12")
     }
 
-    /// An ID Tandem's app wouldn't take is never sent: not starting with 8, an I, O, V or Z, or not 6 long.
+    /// An invalid ID is never sent: not starting with 8, an I, O, V or Z, or not 6 long.
     @Test func anInvalidTransmitterIDIsNeverSent() async {
         let rig = await heldRig()
         let session = rig.session
@@ -67,13 +66,13 @@ import Testing
         rig.pump.g7PairingStatus = 0
         #expect(await rig.run(upTo: 30) { await session.joinG7(pairingCode: "1234") } == .accepted)
         #expect(rig.pump.g7PairingCodes == [1234])
-        // One of the codes Tandem's app refuses is never sent.
+        // One of the codes faBolus refuses is never sent.
         #expect(await session.joinG7(pairingCode: "6666") == .notSent)
         #expect(rig.pump.arrivals(of: SetDexcomG7PairingCodeRequest.self).count == 2)
     }
 
-    /// As Tandem's Mobi app's Dexcom screen offers Start: not while a start is pending, which it treats as a
-    /// session running, but once a stop is pending.
+    /// When Start is offered: not while a start is pending, which counts as a session running, but once a stop is
+    /// pending.
     @Test func aPendingStartCountsAsASessionAndAPendingStopDoesNot() async {
         let rig = await heldRig { $0.cgmSessionState = 1 }
         let session = rig.session

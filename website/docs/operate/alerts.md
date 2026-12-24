@@ -1,7 +1,8 @@
 # Alerts and notifications
 
-Your pump alarms and alerts on its own screen, with or without a phone. faBolus mirrors the pump's alerts
-on the phone and the watch as a convenience, and adds its own notices for a few things only it can see.
+Your pump sounds its own alarms and alerts, with or without a phone. A t:slim also shows them on its screen. faBolus
+mirrors the pump's alerts on the phone and the watch but doesn't replace them, and adds its own notices for a few things
+only it can see.
 
 ## The Alerts tab
 
@@ -53,7 +54,7 @@ possible missed meal.
 ## Turning all alerts off
 
 **Settings → Alerts & sounds → Notifications → faBolus alerts** turns off every faBolus notification and alarm at once
-but the bolus result, for when another app (Dexcom's, Tandem's) already alerts you and you don't want
+but the bolus result, for when another app (Dexcom's, for example) already alerts you and you don't want
 each alert twice. With it off:
 
 - faBolus sounds no alarm and sends no notification for a pump alarm, a disconnect or an urgent low.

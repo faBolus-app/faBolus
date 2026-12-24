@@ -225,10 +225,9 @@ public final class BolusFlow {
 
     // MARK: The correction question
 
-    /// Whether to correct from the glucose, asked on the screen before Confirm, as Tandem's app asks at
-    /// glucose entry: from 70 mg/dL up, when correcting changes the dose to another dose. Each answer is
-    /// the whole dose it gives. The composer asks the same at Confirm from the pump's fresh read; an answer
-    /// that no longer matches it is asked again here.
+    /// Whether to correct from the glucose, asked on the screen before Confirm: from 70 mg/dL up, when correcting
+    /// changes the dose to another dose. Each answer is the whole dose it gives. The composer asks the same at
+    /// Confirm from the pump's fresh read; an answer that no longer matches it is asked again here.
     public struct CorrectionQuestion: Sendable, Equatable {
         public let mgdl: Int
         public let targetMgdl: Int
@@ -555,15 +554,15 @@ public final class BolusFlow {
     private var chosenFrom: ExtendedOffer?
 
     /// An extended bolus is being delivered: the review says the dose goes alongside it, and offers no second
-    /// extended one, as Tandem's Mobi app says and doesn't.
+    /// extended one.
     public var alongsideExtended: Bool { model.extendedBolusRunning }
 
     /// The extended choice of the dose under review, or `nil` for all now.
     public var extendedChoice: ExtendedBolus.Choice? { attempt?.extended }
 
-    /// Deliver pressed with `extended` chosen on the review (`nil`: all now). A choice other than the
-    /// reviewed dose's is composed from fresh pump reads first and shown for review again, so an extended
-    /// bolus is confirmed twice, as Tandem's Mobi app confirms it, and what goes is exactly what was shown.
+    /// Deliver pressed with `extended` chosen on the review (`nil`: all now). A choice other than the reviewed dose's
+    /// is composed from fresh pump reads first and shown for review again, so an extended bolus is confirmed twice,
+    /// and what goes is exactly what was shown.
     public func deliver(extended choice: ExtendedBolus.Choice?) async {
         guard case .review = phase, var entry = attempt else { return }
         guard entry.extended != choice else {

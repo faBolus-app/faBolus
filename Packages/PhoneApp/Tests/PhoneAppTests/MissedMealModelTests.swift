@@ -70,7 +70,7 @@ import faBolusCore
         await model.shutdown()
     }
 
-    /// Bolus opens an empty bolus screen by default (owner, 2026-12-10).
+    /// Bolus opens an empty bolus screen by default.
     @Test func bolusOpensAnEmptyBolusScreenByDefault() async {
         let (phone, model) = await launched()
         await turnOn(model)

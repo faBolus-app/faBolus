@@ -48,8 +48,7 @@ extension AppModel {
         pairing != nil && display.capabilities.managementActions.contains(.sleepSchedule)
     }
 
-    /// Why Exercise and Sleep can't be switched now, as Tandem's Mobi app closes its switches, on recent reads;
-    /// nil when they can.
+    /// Why Exercise and Sleep can't be switched now, on recent reads; nil when they can.
     public var controlIQActivitiesClosed: ControlIQActivities.Closed? {
         ControlIQActivities.closed(
             controlIQ: freshControlIQ,
@@ -109,11 +108,10 @@ extension AppModel {
         return byFocus ? running : nil
     }
 
-    /// A switch shows on only while the pump's rule leaves it open and a recent read reports its activity, as
-    /// Tandem's app shows it. A switch held for a bolus or a write still shows the pump's report. With only an
-    /// old read, it shows that read's activity, marked as old by the screen, and stays closed, but only where that
-    /// read would have shown it on while recent (the same rule on its own values), so it never claims more than a
-    /// current read showed.
+    /// A switch shows on only while the pump's rule leaves it open and a recent read reports its activity. A switch
+    /// held for a bolus or a write still shows the pump's report. With only an old read, it shows that read's
+    /// activity, marked as old by the screen, and stays closed, but only where that read would have shown it on while
+    /// recent (the same rule on its own values), so it never claims more than a current read showed.
     public func controlIQSwitchIsOn(_ activity: ControlIQSwitch) -> Bool {
         if let old = oldControlIQActivity {
             let wouldShow =
@@ -166,8 +164,7 @@ extension AppModel {
         return change
     }
 
-    /// Why the sleep schedules can't be changed now, as Tandem's Mobi app closes its card, on a recent read of
-    /// Control-IQ; nil when they can.
+    /// Why the sleep schedules can't be changed now, on a recent read of Control-IQ; nil when they can.
     public var sleepSchedulesClosed: ControlIQActivities.Closed? {
         ControlIQActivities.schedulesClosed(controlIQ: freshControlIQ, malfunction: pumpMalfunctioning)
     }
@@ -180,7 +177,7 @@ extension AppModel {
     /// A schedule may be saved now: the entry is open and nothing holds the write.
     public var canSaveSleepSchedule: Bool { canOpenSleepSchedules && controlIQWriteHeld == nil }
 
-    /// The two slots Tandem's Mobi app offers, as the pump last reported them.
+    /// The two slots offered, as the pump last reported them.
     public var sleepScheduleSlots: [ControlIQSleepSchedule]? {
         guard let read = pump.sleepSchedules?.value, read.count > SleepSchedules.slots.upperBound else { return nil }
         return Array(read[SleepSchedules.slots])

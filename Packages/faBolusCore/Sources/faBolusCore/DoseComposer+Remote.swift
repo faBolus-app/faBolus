@@ -190,7 +190,7 @@ extension DoseComposer {
                 return .refused(.doseChanged(estimateUnits: estimate, doseUnits: dose))
             }
             units = dose
-            // With carbs off no carb amount goes with the bolus, as in Tandem's apps.
+            // With carbs off no carb amount goes with the bolus.
             carbsGrams = food.isInsulin ? nil : food.carbsGrams
             foodInsulin = food.isInsulin ? food.amount : nil
             iob = inputs.calculatorInsulinOnBoardUnits

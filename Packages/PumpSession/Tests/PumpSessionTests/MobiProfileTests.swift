@@ -206,7 +206,7 @@ private func isRefused(_ outcome: BolusOutcome) -> Bool {
         #expect(Rig(model: .tslim).pump.manufacturerData == nil)
     }
 
-    /// Outside Tandem's window (3.8 up to below 4.0) a Mobi is refused, and the user is told why.
+    /// Outside the API window (3.8 up to below 4.0) a Mobi is refused, and the user is told why.
     @Test func aMobiOutsideTheAPIWindowIsRefused() async {
         let rig = Rig(model: .mobi, configure: { $0.apiVersion = (3, 6) })
         await rig.start()
@@ -254,10 +254,10 @@ private func isRefused(_ outcome: BolusOutcome) -> Bool {
         #expect(!rig.pump.noticesSent.contains(.alert))
     }
 
-    /// The scripted Mobi is strict by default about the reads Tandem's Mobi app never sends (each draws an op-77
-    /// and a drop), and the Mobi read plan sends none of them: not on connecting, not over a quarter hour of
-    /// timed reads and notices, and not when the glucose is refreshed or a dose's inputs are read.
-    @Test func theMobiReadPlanSendsNoReadTheMobiAppNeverSends() async {
+    /// The scripted Mobi is strict by default about the reads not on record for a Mobi (each draws an op-77 and a
+    /// drop), and the Mobi read plan sends none of them: not on connecting, not over a quarter hour of timed reads
+    /// and notices, and not when the glucose is refreshed or a dose's inputs are read.
+    @Test func theMobiReadPlanSendsNoUnexpectedRead() async {
         let rig = Rig(model: .mobi, configure: { $0.raisesNotices = true })
         #expect(rig.pump.unsupportedReads == ScriptedPump.readsNotOnRecordForMobi)
         await rig.startHeld()

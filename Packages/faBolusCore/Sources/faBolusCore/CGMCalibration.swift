@@ -1,17 +1,16 @@
 import Foundation
 
-/// A fingerstick sent to the pump's Dexcom as a calibration, following Tandem's Mobi app's Calibrate CGM screen
-/// (RemoteBgEntry with its calibrate flag on), and what may follow it. On the dose path: a calibration shifts every
-/// later reading the sensor gives, which Control-IQ and the bolus calculator dose from.
+/// A fingerstick sent to the pump's Dexcom as a calibration (RemoteBgEntry with its calibrate flag on), and what may
+/// follow it. On the dose path: a calibration shifts every later reading the sensor gives, which Control-IQ and the
+/// bolus calculator dose from.
 public enum CGMCalibration {
-    /// The fingersticks faBolus sends: the range a typed BG takes (`CalculatorGlucose`). Tandem's own limits for
-    /// this entry aren't on record; the sensor's own range still applies, and the pump says no past it.
+    /// The fingersticks faBolus sends: the range a typed BG takes (`CalculatorGlucose`). No limits for this entry alone
+    /// are on record; the sensor's own range still applies, and the pump says no past it.
     public static func isValid(mgdl: Int) -> Bool { CalculatorGlucose.isValid(mgdl: mgdl) }
 
-    /// Calibrate is offered as Tandem's Mobi app enables it: the pump connected, a session running, and the sensor
-    /// out of warm-up. Running is the pump's `cgmSessionRunning`, as every Dexcom offer takes it: active, or a
-    /// start pending, as that app counts it on its Dexcom screen. A state faBolus doesn't know, or hasn't read,
-    /// offers nothing.
+    /// Calibrate is offered with the pump connected, a session running, and the sensor out of warm-up. Running is the
+    /// pump's `cgmSessionRunning`, as every Dexcom offer takes it: active, or a start pending. A state faBolus doesn't
+    /// know, or hasn't read, offers nothing.
     ///
     /// - Parameters:
     ///   - sessionRunning: whether the pump reports a session running (`PumpState.cgmSessionRunning`); nil when
@@ -41,17 +40,16 @@ public enum CGMCalibration {
         return lastReading > sensorStarted
     }
 
-    /// Under this a fingerstick is low: Tandem's Mobi app shows a low notice after the calibration rather than
-    /// offering a correction.
+    /// Under this a fingerstick is low: a low notice is shown after the calibration rather than a correction
+    /// offered.
     public static let lowMgdl = 70
 
-    /// How long the correction offer stays open, as in Tandem's Mobi app: it closes by itself after 3 minutes.
+    /// How long the correction offer stays open: it closes by itself after 3 minutes.
     public static let offerLifetime: TimeInterval = 3 * 60
 
-    /// The pump's CGM alerts that ask for the first and second start-up calibrations (pumpX2's
-    /// FIRST_START_CALIBRATION and SECOND_START_CALIBRATION). While either shows, the calibration is one the
-    /// sensor asked for to start, and nothing is offered after it, as Tandem's Mobi app offers nothing after its
-    /// start-up calibration.
+    /// The pump's CGM alerts that ask for the first and second start-up calibrations (pumpX2's FIRST_START_CALIBRATION
+    /// and SECOND_START_CALIBRATION). While either shows, the calibration is one the sensor asked for to start, and
+    /// nothing is offered after it.
     public static let startUpCalibrationAlertIds: Set<Int> = [16, 17]
 
     /// Whether `alerts` show a start-up calibration request; nil when the pump's alerts haven't been read.
@@ -59,12 +57,12 @@ public enum CGMCalibration {
         alerts.map { $0.contains { $0.kind == .cgmAlert && startUpCalibrationAlertIds.contains($0.id) } }
     }
 
-    /// What follows a calibration the pump took, by Tandem's Mobi app's rules. Below 70 mg/dL: a low notice,
-    /// unless it was the start-up calibration. At 70 or more: a correction offered only when every one of
-    /// these holds: the target, correction factor and active insulin are known; the BG is above the target;
-    /// Control-IQ is off; no bolus is running or waiting; insulin is being delivered; it wasn't the start-up
-    /// calibration; and (BG − target) / correction factor − active insulin is above zero. Anything not known
-    /// offers nothing. The offer sends nothing: its Yes only opens the bolus screen with the BG filled in.
+    /// What follows a calibration the pump took. Below 70 mg/dL: a low notice, unless it was the start-up
+    /// calibration. At 70 or more: a correction offered only when every one of these holds: the target,
+    /// correction factor and active insulin are known; the BG is above the target; Control-IQ is off; no
+    /// bolus is running or waiting; insulin is being delivered; it wasn't the start-up calibration; and (BG −
+    /// target) / correction factor − active insulin is above zero. Anything not known offers nothing. The
+    /// offer sends nothing: its Yes only opens the bolus screen with the BG filled in.
     public static func followUp(_ inputs: FollowUpInputs, now: Date) -> CalibrationFollowUp? {
         if inputs.bgMgdl < lowMgdl {
             return inputs.startUpCalibration == true ? nil : .lowNotice

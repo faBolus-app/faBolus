@@ -8,8 +8,7 @@ extension PumpSession {
         connectionCapabilities?.managementActions.contains(.pumpAlerts) == true && state.link.isConnected
     }
 
-    /// Reads the pump's sounds, its snooze and its CGM alerts' sound, as Tandem's Mobi app does when its Pump Sounds
-    /// screen opens.
+    /// Reads the pump's sounds, its snooze and its CGM alerts' sound, for the Pump Sounds screen.
     public func readPumpSounds() {
         guard offersPumpSounds else { return }
         let reads: [any TandemMessages.Message] = [
@@ -20,10 +19,9 @@ extension PumpSession {
         }
     }
 
-    /// Saves the snooze and the sounds as Tandem's Mobi app's Save does: the snooze (SetPumpAlertSnooze) first, when
-    /// it changed, then, only once the pump takes it, the sounds (SetPumpSounds), when they changed. Tandem's app
-    /// reads nothing back; faBolus reads all three again either way and returns that read, so the screen and its
-    /// words show what the pump holds rather than what was asked.
+    /// Saves the snooze and the sounds: the snooze (SetPumpAlertSnooze) first, when it changed, then, only once the
+    /// pump takes it, the sounds (SetPumpSounds), when they changed. All three are read again either way and that
+    /// read is returned, so the screen and its words show what the pump holds rather than what was asked.
     public func savePumpSounds(snooze: PumpSnoozeChange?, sounds: PumpSoundsChange?) async -> PumpSoundsSave {
         // Not while a bolus goes or a dose is being prepared, as the pump's other alert writes aren't: a save would
         // wait behind the bolus, and its reads would compete with the dose's. Nor beside another sounds save, whose
@@ -136,7 +134,7 @@ extension PumpSession {
             changes: SetPumpSoundsRequest.ChangeMask(rawValue: UInt8(truncatingIfNeeded: change.changes)))
     }
 
-    /// The snooze, the sounds and the CGM sound from reads now, in the order Tandem's Mobi app reads them; each
+    /// The snooze, the sounds and the CGM sound from reads now, in that order; each
     /// reply is published as any other read's is.
     private func readPumpSoundsNow() async -> PumpSoundsReport {
         let snooze = await soundsReply(SnoozeSettingsRequest(), as: SnoozeSettingsResponse.self)

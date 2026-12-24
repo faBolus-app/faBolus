@@ -14,9 +14,9 @@ public enum PumpPairingStep: UInt8, Sendable, Hashable, Codable {
     }
 }
 
-/// The steps of pairing a pump with no screen, as Tandem's Mobi app walks through them: the pump on its
-/// charging pad, then picked up and its button pressed twice, then the code. Which step shows comes from the
-/// step the pump advertises, when the link passes it on; without it every step is shown in order.
+/// The steps of pairing a pump with no screen: the pump on its charging pad, then picked up and its button
+/// pressed twice, then the code. Which step shows comes from the step the pump advertises, when the link
+/// passes it on; without it every step is shown in order.
 public enum MobiPairingPhase: Sendable, Hashable, CaseIterable {
     case placeOnChargingPad
     case pressButtonTwice

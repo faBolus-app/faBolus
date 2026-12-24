@@ -121,7 +121,7 @@ extension AppModel {
             pumpSoundTestStep = .playing
             if await session.findMyPump() == .accepted {
                 said = PumpSoundTestCopy.played
-                // Tandem's app keeps its button locked this long for the beep.
+                // The button stays locked this long for the beep.
                 await environment.wait(Self.findMyPumpLock)
             } else {
                 said = PumpSoundTestCopy.notPlayed

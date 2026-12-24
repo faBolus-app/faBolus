@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import faBolusCore
 
-/// The Temp Rate screen's rules: the ranges Tandem's Mobi app offers, the stretches of the profile a temp rate
-/// covers, and the percent kept between the pump's lowest basal and the basal limit over all of them.
+/// The Temp Rate screen's rules: the ranges offered, the stretches of the profile a temp rate covers, and the
+/// percent kept between the pump's lowest basal and the basal limit over all of them.
 @Suite struct TempBasalTests {
     private func segment(_ minute: Int, _ basal: Double?) -> InsulinDeliveryProfile.Segment {
         .init(startMinute: minute, basalUnitsPerHour: basal, carbRatio: nil, targetMgdl: nil, insulinSensitivity: nil)
@@ -43,7 +43,7 @@ import Testing
         #expect(TempBasal.adjust(percent: 0, over: stretches, basalLimitUnitsPerHour: 3).adjustment == .zero)
     }
 
-    /// Every covered stretch counts, not only the first, as Tandem's app checks it.
+    /// Every covered stretch counts, not only the first.
     @Test func everyStretchIsKeptAboveThePumpsLowest() {
         let profile = [segment(0, 2.0), segment(60, 0.2)]
         let stretches = TempBasal.affectedSegments(profile, startMinute: 0, minutes: 120, percent: 10)
@@ -111,7 +111,7 @@ import Testing
         #expect(TempBasalCopy.notStarted(.alreadyRunning) == "A temporary basal is already running.")
         #expect(TempBasalCopy.notStarted(nil) == "The temporary basal didn't start.")
         #expect(TempBasalCopy.stopDetail(percent: 80, timeLeft: "25 min left") == "80% now, 25 min left.")
-        // The floor is Tandem's app's, applied by faBolus to every part, not a fact stated about the pump.
-        #expect(TempBasalCopy.raised(to: 20).hasPrefix("faBolus keeps every part of a temporary basal at Tandem's"))
+        // The floor is said to be faBolus's, applied to every part, not a fact about the pump.
+        #expect(TempBasalCopy.raised(to: 20).hasPrefix("faBolus keeps every part of a temporary basal at 0.1 U/hr"))
     }
 }

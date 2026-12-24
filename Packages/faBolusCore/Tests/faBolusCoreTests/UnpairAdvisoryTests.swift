@@ -10,7 +10,7 @@ struct UnpairAdvisoryTests {
         let warning = try #require(UnpairAdvisory.chargingPadWarning(for: .mobi))
         #expect(warning.localizedCaseInsensitiveContains("charging pad"))
         #expect(warning.localizedCaseInsensitiveContains("pairing mode"))
-        #expect(warning.contains("Tandem's app"))
+        #expect(warning.contains("another app"))
     }
 
     @Test func tslimAndUnknownDoNotRequireThePad() {

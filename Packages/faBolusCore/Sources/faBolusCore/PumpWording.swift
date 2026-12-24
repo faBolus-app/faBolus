@@ -57,7 +57,7 @@ public struct PumpWording: Sendable, Hashable {
     /// The ledger can't be read.
     public var ledgerUnreadable: String {
         pick(
-            "Delivery is locked: the safety ledger is unreadable. Check the pump/t:connect for any unconfirmed "
+            "Delivery is locked: the safety ledger is unreadable. Check the pump for any unconfirmed "
                 + "bolus before dosing again.",
             phone: "Delivery is locked: the safety ledger is unreadable. Check the pump's recent boluses before "
                 + "dosing again.")
@@ -66,7 +66,7 @@ public struct PumpWording: Sendable, Hashable {
     /// The ledger can't be read, as a notification says it.
     public var ledgerUnreadableNotification: String {
         pick(
-            "A previous bolus can’t be reconciled — the safety record is unreadable. Verify on the pump/t:connect "
+            "A previous bolus can’t be reconciled — the safety record is unreadable. Verify on the pump "
                 + "before dosing again.",
             phone: "A previous bolus can’t be reconciled — the safety record is unreadable. Check the pump's recent "
                 + "boluses in faBolus before dosing again.")
@@ -75,7 +75,7 @@ public struct PumpWording: Sendable, Hashable {
     /// An outcome couldn't be written to the ledger.
     public var outcomeNotSaved: String {
         pick(
-            "Delivery is locked: the last bolus outcome could not be saved. Check the pump/t:connect; delivery "
+            "Delivery is locked: the last bolus outcome could not be saved. Check the pump; delivery "
                 + "resumes once the safety ledger is written.",
             phone: "Delivery is locked: the last bolus outcome could not be saved. Delivery resumes once the "
                 + "safety ledger is written.")
@@ -172,8 +172,7 @@ public struct PumpWording: Sendable, Hashable {
     /// The same, as a button-sized label.
     public var clearOnPumpLabel: String { pick("Clear on pump", phone: "Can't clear") }
 
-    /// The button that clears an alert from the phone. A pump with no screen is acknowledged on Dismiss, as
-    /// Tandem's Mobi app words it.
+    /// The button that clears an alert from the phone. A pump with no screen is acknowledged on Dismiss.
     public var clearButton: String { pick("Clear", phone: "Dismiss") }
 
     /// The pump didn't clear it.
@@ -296,7 +295,7 @@ public struct PumpWording: Sendable, Hashable {
     /// Where the pump shows its code, and the one-app rule.
     public var pairingInstructions: String {
         pick(
-            "On the pump: Options → Device Settings → Bluetooth → Pair Device. Unpair the official t:connect app "
+            "On the pump: Options → Device Settings → Bluetooth → Pair Device. Unpair the pump from any other app "
                 + "first — only one connection at a time.\n\nMost pumps show a 6-digit code. Older pumps (firmware "
                 + "before v7.7) show a longer 16-character code with letters and numbers — enter it exactly as "
                 + "shown (it is case-sensitive); faBolus pairs either way automatically.",
@@ -304,10 +303,10 @@ public struct PumpWording: Sendable, Hashable {
                 + "from any other app first — only one connection at a time.")
     }
 
-    /// The steps of pairing, in order, for a pump that walks the user through them (no screen of its own), as
-    /// Tandem's Mobi app does: on the charging pad, then picked up and its button pressed twice, then the
-    /// code. `nil` for a pump with its own screen, whose pairing screen shows the code. Nothing more about the
-    /// button is said than the records show.
+    /// The steps of pairing, in order, for a pump that walks the user through them (no screen of its own): on
+    /// the charging pad, then picked up and its button pressed twice, then the code. `nil` for a pump with its
+    /// own screen, whose pairing screen shows the code. Nothing more about the button is said than the records
+    /// show.
     public var pairingSteps: [MobiPairingPhase: String]? {
         guard !ownScreen else { return nil }
         return [
@@ -321,7 +320,7 @@ public struct PumpWording: Sendable, Hashable {
     /// pad. `nil` for a pump with its own screen.
     public var pumpNotFoundHelp: String? {
         guard !ownScreen else { return nil }
-        return "Can't find the pump? Unpair it from any other app, such as Tandem's Mobi app, and close that app. "
+        return "Can't find the pump? Unpair it from any other app, and close that app. "
             + "Then in the iPhone's Settings → Bluetooth, tap ⓘ beside the pump and choose Forget This Device. Put "
             + "the pump back on its charging pad and search again."
     }
@@ -353,9 +352,8 @@ public struct PumpWording: Sendable, Hashable {
         pick(
             "The pump closed the connection while pairing. The code may be wrong, or the pump may not be on its "
                 + "Pair Device screen: open Pair Device on the pump and pair again with the code it shows.",
-            // A Mobi drops the link at key confirmation on a wrong code (on record), and Tandem's Mobi app takes
-            // the drop as a wrong code.
-            // Another app still on the pump shows as a drop just after the key exchange too, so it is named.
+            // A Mobi drops the link at key confirmation on a wrong code (on record), so the drop is taken as a wrong
+            // code. Another app still on the pump shows as a drop just after the key exchange too, so it is named.
             phone: "Incorrect pairing code, or another app is still connected to the pump. Check the 6-digit code "
                 + "from inside the pump's cartridge area, unpair the pump from any other app, and try again.")
     }
@@ -365,8 +363,8 @@ public struct PumpWording: Sendable, Hashable {
         pick("To use the pump again you pair with a new code.", phone: "To use the pump again you pair it again.")
     }
 
-    /// The button that forgets the pump. A pump with no screen is told to unpair first, as Tandem's Mobi app
-    /// does, and asked about twice, as it is there (in faBolus's own words).
+    /// The button that forgets the pump. A pump with no screen is told to unpair first, and the user is asked
+    /// twice.
     public var forgetButton: String { pick("Forget this pump", phone: "Unpair this pump") }
 
     /// The question before forgetting `name` (the pump's advertised name, when known).
@@ -415,7 +413,7 @@ public struct PumpWording: Sendable, Hashable {
     public static let unpairAnyway = "Unpair anyway"
     public static let pairAnotherAnyway = "Pair another pump anyway"
 
-    /// The second question Tandem's Mobi app asks before unpairing, or nil where the first is the only one.
+    /// The second question asked before unpairing, or nil where the first is the only one.
     public var forgetSecondQuestion: (title: String, body: String, confirm: String)? {
         ownScreen
             ? nil

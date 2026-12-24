@@ -28,13 +28,12 @@ let sessionLog = Logger(subsystem: "com.fabolus.app", category: "session")
 /// adapter stays possible.
 public actor PumpSession {
     public struct Configuration: Sendable {
-        /// Timed reads. The pump's notices bring each change's reads as it happens, and Mobi and t:connect
-        /// read alerts and status on no timer; every read is one more exchange the pump's battery pays for.
-        /// Alerts are read on connecting, on a notice, while a bolus goes, on coming to the foreground and
-        /// when the pump's log shows a notification raised or cleared; those showing are read with the
-        /// status too, which faBolus adds because whether the pump raises a notice when a notification clears
-        /// is unconfirmed (`readShowingAlerts`). Status is read every 4 minutes, which faBolus adds so a value
-        /// that hasn't changed stays inside the shortest stale window (5 minutes: IOB, and the shortest
+        /// Timed reads. The pump's notices bring each change's reads as it happens, and every read is one more
+        /// exchange the pump's battery pays for. Alerts are read on connecting, on a notice, while a bolus
+        /// goes, on coming to the foreground and when the pump's log shows a notification raised or cleared;
+        /// those showing are read with the status too, because whether the pump raises a notice when a
+        /// notification clears is unconfirmed (`readShowingAlerts`). Status is read every 4 minutes, so a
+        /// value that hasn't changed stays inside the shortest stale window (5 minutes: IOB, and the shortest
         /// pump-status choice). Settings every 10 min, and what they bring that's shown (Control-IQ, the CGM
         /// session) is judged on a window at least that long (`FreshnessThresholds.settingsStatusStaleAfter`).
         public var statusInterval: TimeInterval = 4 * 60
@@ -46,7 +45,7 @@ public actor PumpSession {
         public var settingsInterval: TimeInterval = FreshnessThresholds.settingsReadInterval
         /// How often the user's pump settings and Sleep schedules are read again within a connection.
         public var userSettingsInterval: TimeInterval = 60 * 60
-        /// Mobi's refresh: the pump's clock every minute, with the history sync below.
+        /// How often the pump's clock is read: every minute, with the history sync below.
         public var clockInterval: TimeInterval = 60
         /// How often a delivering bolus's status is read.
         public var deliveryPollInterval: TimeInterval = 1
@@ -59,16 +58,16 @@ public actor PumpSession {
         /// How often an extended bolus's later part is polled once its now part has ended. It runs up to 8
         /// hours, so not every second; the cancel button doesn't wait for a poll.
         public var extendedPollInterval: TimeInterval = 30
-        /// Routine history sync, every minute as Mobi's refresh reads the log's status. A sync with nothing
-        /// new is that one read. A sync runs until the phone holds the pump's whole log, as Mobi's does.
+        /// Routine history sync, every minute. A sync with nothing new is one read, of the log's status. A
+        /// sync runs until the phone holds the pump's whole log.
         public var historySyncInterval: TimeInterval = 60
-        /// Records each sync request asks for, as Mobi asks.
+        /// Records each sync request asks for.
         public var historySyncBatch = 30
-        /// Records each page of a search that settles a bolus asks for: t:connect asks for at most 250,
-        /// though the request's count is a byte.
+        /// Records each page of a search that settles a bolus asks for: 250, though the request's count is a
+        /// byte.
         public var historyPageSize = 250
         /// In the background, history syncs stop once the pump's battery is at this percent or below, and
-        /// start again once it is above `lowBatteryResumeAbove` (Mobi's low-power mode). A sync in the
+        /// start again once it is above `lowBatteryResumeAbove`. A sync in the
         /// foreground, and a search that settles a bolus, still run.
         public var lowBatteryPauseAt = 20
         public var lowBatteryResumeAbove = 30
@@ -96,7 +95,7 @@ public actor PumpSession {
         public var busyTick: TimeInterval = 0.5
         /// Whether each class of pump acts on a remote clear (`RemoteClearing.knownClasses`; tests set rows).
         public var remoteClearClasses = RemoteClearing.knownClasses
-        /// How long the pump has to answer a request, any request: t:connect's one 60 s timer. One request
+        /// How long the pump has to answer a request, any request: one 60 s timer. One request
         /// is on the wire at a time, so a cancel queued behind a request the pump doesn't answer waits up to
         /// this long.
         public var requestDeadline: TimeInterval = 60
@@ -106,7 +105,7 @@ public actor PumpSession {
         /// streams the records after, so this is a few times the time to an answer.
         public var searchPageDeadlineWhileFollowing: TimeInterval = 5
         /// The pump's clock is set to the phone's local time once it is this far off, on a pump whose
-        /// capabilities have the app follow the phone's clock. Tandem's Mobi app compares the two to the minute.
+        /// capabilities have the app follow the phone's clock.
         public var clockTolerance: TimeInterval = 60
         /// After a clock change held back (a bolus, an unsettled outcome, history not all held) or refused, how
         /// long before it is tried again.
@@ -271,7 +270,7 @@ public actor PumpSession {
     /// The bolus followed by CurrentBolusStatus: one all now, or an extended bolus's now part.
     var tracked: TrackedBolus?
     /// An extended bolus whose now part has ended, followed by ExtendedBolusStatus while its later part runs.
-    /// Kept apart from `tracked` so a bolus all now can be followed alongside it, as Tandem's Mobi app allows.
+    /// Kept apart from `tracked` so a bolus all now can be followed alongside it.
     var trackedLater: TrackedBolus?
     /// The phone is following a bolus, in either slot.
     var followingBolus: Bool { tracked != nil || trackedLater != nil }
@@ -533,7 +532,7 @@ public actor PumpSession {
     /// Every command the session sends, by name.
     static let commandNames: [MessageKey: String] = {
         var names: [MessageKey: String] = [:]
-        for plan in [PumpReadPlan.tconnect, .mobi] {
+        for plan in [PumpReadPlan.tslim, .mobi] {
             for read in ReadGroup.allCases.flatMap({ $0.reads(plan) }) + NoticeReads.table(plan).flatMap(\.1) {
                 names[MessageKey(read)] = String(describing: type(of: read))
             }
@@ -727,9 +726,9 @@ public actor PumpSession {
         Task {
             #if DEBUG
             // Before the request goes, holding the queue as a slow link would. The hold counts against the
-            // request's own deadline, as Tandem's developer menu holds one: what is left of it goes with the send,
-            // and a hold as long as the deadline ends the request as timed out with nothing sent, so the path
-            // after an unanswered request can be tried.
+            // request's own deadline: what is left of it goes with the send, and a hold as long as the deadline
+            // ends the request as timed out with nothing sent, so the path after an unanswered request can be
+            // tried.
             if let delay {
                 try? await Task.sleep(for: .seconds(min(delay, job.deadline)))
                 guard delay < job.deadline else {
@@ -806,7 +805,7 @@ public actor PumpSession {
     ///
     /// Until the connection has held, only what's needed now goes out: a cancel, a delivery, a dose's
     /// inputs, the user's own actions and the essential reads. The rest waits for the hold, so a new
-    /// connection never starts with a burst (P1 drops 2 s after pairing, cause unknown), and an untested
+    /// connection never starts with a burst (one t:slim drops 2 s after pairing, cause unknown), and an untested
     /// command waits for it here rather than in the link, where it would hold up everything behind it, a
     /// cancel included. While a bolus is being followed no untested read goes out either: a probe's op-77
     /// can drop the link. Stop Insulin goes whatever is recorded against it, as the link sends it: held, it would
@@ -841,13 +840,12 @@ public actor PumpSession {
     }
 
     /// A history page asked for by a search settling a bolus (`searchHistory`, at `.reconcile`), which goes while
-    /// a bolus is followed even before this pump has answered one: it is the request Tandem's Mobi app and
-    /// t:connect send for the log, and held, it would leave a bolus that ended (a bolus all now cancelled during
-    /// an extended bolus's later part, whose last-bolus record doesn't settle it) in flight until the bolus
-    /// followed ends, blocking the next bolus. A sync's pages, and every other untested request, are still held,
-    /// and so is a search's page this pump's class is suspected of rejecting, which goes as a probe. One that goes
-    /// has a short deadline (`searchPageDeadlineWhileFollowing`). What it risks on a pump that can't page its log
-    /// is in docs/ASSUMPTIONS.md.
+    /// a bolus is followed even before this pump has answered one: held, it would leave a bolus that ended (a
+    /// bolus all now cancelled during an extended bolus's later part, whose last-bolus record doesn't settle it)
+    /// in flight until the bolus followed ends, blocking the next bolus. A sync's pages, and every other untested
+    /// request, are still held, and so is a search's page this pump's class is suspected of rejecting, which goes
+    /// as a probe. One that goes has a short deadline (`searchPageDeadlineWhileFollowing`). What it risks on a
+    /// pump that can't page its log is in docs/ASSUMPTIONS.md.
     static func isSettlingSearchPage(_ job: Job) -> Bool {
         job.priority == .reconcile && job.message is HistoryLogRequest
     }
@@ -920,7 +918,7 @@ public actor PumpSession {
         readMalfunctionsAfterAClear()
         readListsForPendingMalfunctions()
         readMalfunctionCode()
-        // t:connect reads TempRate when the home screen shows a temp rate: its percent is shown with it. Only
+        // TempRate is read when the home screen shows a temp rate: its percent is shown with it. Only
         // after a mirror: a TempRate the pump refuses would otherwise go again after every other reply.
         if plan.basal == .homeScreenMirror, message is HomeScreenMirrorResponse, basalParts.needsTempPercent,
             !isQueued(TempRateRequest.self),
@@ -990,8 +988,8 @@ public actor PumpSession {
         return known.allSatisfy { glucose.measuredAt.timeIntervalSince($0) > Self.snapshotReadingSlack }
     }
 
-    /// When CGM alert 32 (the G7 grace period ending) is raised, t:connect reads the CGM status for the time
-    /// left, in the form the capabilities name. faBolus reads only B, so where they name C the alert keeps its
+    /// When CGM alert 32 (the G7 grace period ending) is raised, the CGM status is read for the time left.
+    /// faBolus reads only form B, so where the capabilities name C the alert keeps its
     /// own text. Once per raising.
     private func readGracePeriodIfRaised(after message: any TandemMessages.Message) {
         guard let m = message as? CGMAlertStatusResponse else { return }
@@ -1207,7 +1205,7 @@ public actor PumpSession {
 
     private func qualifyingEvents(_ events: QualifyingEvent) {
         let now = uptime()
-        // The comms-suspended bit (19) pauses nothing: t:connect only logs it (ASSUMPTIONS #22).
+        // The comms-suspended bit (19) pauses nothing, which is assumed right (ASSUMPTIONS #22).
         // Bit 31 says the pump revoked the bolus permission: a delivery it granted that hasn't queued
         // InitiateBolus stops there, sending nothing more.
         if events.contains(.bolusPermissionRevoked), var d = delivery, d.bolusId != nil, !d.initiateQueued {
@@ -1218,7 +1216,7 @@ public actor PumpSession {
         guard identity != nil else { return }
         // A resume the pump reports, whoever made it: the home screen's icon was from before it.
         if events.contains(.pumpResume) { deliveryChanged() }
-        // What each bit names is read now, as t:connect does, rather than waiting for its timed group.
+        // What each bit names is read now, rather than waiting for its timed group.
         // The same filters as the timed reads: not one already waiting, not one resting after the pump left
         // it unanswered (each would hold the wire a whole deadline ahead of a cancel or a dose step), and no
         // routine bolus status while a bolus is followed, whose own polls read it every second.
@@ -1239,10 +1237,9 @@ public actor PumpSession {
         }
         if events.contains(.activeProfileSegmentChange) { profileReading.ask(.status, notBefore: now) }
         if !events.isDisjoint(with: [.profileChange, .activeProfileSegmentChange]) { profileNoticeForSlots() }
-        // And a history sync after a notice that may add to the pump's log (Mobi's list; t:connect syncs after
-        // every notice), one at a time: a sync under way reads the pump's log again before its next request,
-        // and one asked for after its last request runs after it. The routine sync each minute picks up what
-        // no listed notice names.
+        // And a history sync after a notice that may add to the pump's log, one at a time: a sync under way
+        // reads the pump's log again before its next request, and one asked for after its last request runs
+        // after it. The routine sync each minute picks up what no listed notice names.
         if !events.isDisjoint(with: NoticeReads.historyBits) { due[.history] = now }
     }
 
@@ -1341,8 +1338,8 @@ public actor PumpSession {
     /// connect and identify: a pump that is told to unpair (DisconnectPump) can only be told over that link before
     /// another pump is paired in its place. A pairing under way is abandoned first, as `endPairingScan` does.
     ///
-    /// Says what this connection read (`bolusOnPump`): until that read, the session knows of no bolus started on
-    /// the pump or from Tandem's app, so the unpair button's check, made on a link that has been reading, isn't
+    /// Says what this connection read (`bolusOnPump`): until that read, the session knows of no bolus started
+    /// outside faBolus, so the unpair button's check, made on a link that has been reading, isn't
     /// enough here. Past `wait` the link is left trying.
     public func reconnectToPairedPump(waitingUpTo wait: TimeInterval) async -> ReconnectReading {
         guard record.pairing != nil, !stopped else { return .notRead }
@@ -1438,8 +1435,7 @@ public actor PumpSession {
     }
 
     #if DEBUG
-    /// DEBUG builds only: drops the link and connects again to the stored pairing, as Tandem's developer menu's
-    /// Force Disconnect does. No pump message.
+    /// DEBUG builds only: drops the link and connects again to the stored pairing. No pump message.
     public func forceDisconnect() async {
         await connection.stop()
         await connectToStoredPairing()
@@ -1556,7 +1552,7 @@ public actor PumpSession {
     /// A connection is trusted only for a model this build connects to, that identified itself as the model
     /// the pairing was made with, at an API version the model takes, with the serial the pairing trusts.
     /// Until then nothing that could deliver is sent, and delivery also needs the model to take a dose. A Mobi
-    /// also needs its version known: one outside Tandem's window is never sent the writes that need trust but
+    /// also needs its version known: one outside the API window is never sent the writes that need trust but
     /// no dose (the clock, acknowledgements, stopping insulin, the cartridge), and an unknown version could be.
     static func isTrusted(
         _ identity: TandemLink.PumpIdentity, pairing: StoredPairing?, support: PumpSupport = .thisBuild

@@ -27,7 +27,7 @@ struct GlucoseThresholdsTests {
         #expect(GlucoseRange.classify(0) == .low)
         #expect(GlucoseRange.classify(53) == .low)
         #expect(GlucoseRange.classify(69) == .low)
-        // 70…180 (closed) → in-range; exactly 180 is IN range, matching the TIR stat (owner 2026-08-06).
+        // 70…180 (closed) → in-range; exactly 180 is IN range, matching the TIR stat.
         #expect(GlucoseRange.classify(70) == .inRange)
         #expect(GlucoseRange.classify(179) == .inRange)
         #expect(GlucoseRange.classify(180) == .inRange)

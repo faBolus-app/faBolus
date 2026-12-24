@@ -25,7 +25,7 @@ struct BolusEntryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             guard flow == nil else { return }
-            // Once per opening of the screen, as t:connect sends it on the bolus tab's tap.
+            // Once per opening of the screen.
             Task { await model.bolusScreenOpened() }
             let made = initialFlow ?? BolusFlow(model: model)
             flow = made
@@ -55,10 +55,8 @@ struct BolusEntryView: View {
             .onChange(of: flow.mode) { _, _ in flow.entryEdited() }
             if flow.mode == .carbs {
                 Section {
-                    // Each entry row the same way: its name, then the value with its unit right after it, then
-                    // the stepper.
-                    // With carbs off on the pump the field takes the food insulin in units, as Tandem's app
-                    // relabels it.
+                    // Each entry row the same way: its name, then the value with its unit right after it, then the
+                    // stepper. With carbs off on the pump the field takes the food insulin in units.
                     let insulin = flow.carbsOff
                     HStack(spacing: 6) {
                         Text(insulin ? "Insulin" : "Carbs")
@@ -583,7 +581,7 @@ struct BolusReviewSheet: View {
                 }
                 if let offer = extendedOffer { extendedSection(offer) }
                 if alongsideExtended {
-                    // As Tandem's Mobi app notes it on its calculator, where its extended switch is then off.
+                    // Said here because the extended switch is then off.
                     Label(Self.alongsideExtendedNote, systemImage: "info.circle").font(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -673,8 +671,8 @@ struct BolusReviewSheet: View {
         choice = .init(nowPercent: percent, duration: duration)
     }
 
-    /// A row of the split: what it is, a detail, and its share of the dose, the shares adding up to the
-    /// dose (as Tandem's confirm screen shows food and correction). No shares for a dose the user entered.
+    /// A row of the split: what it is, a detail, and its share of the dose, the shares adding up to the dose. No
+    /// shares for a dose the user entered.
     private struct Detail {
         let label: String
         let detail: Text

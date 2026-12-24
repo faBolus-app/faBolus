@@ -63,7 +63,7 @@ struct MobiMonitorCoreTests {
 
     // MARK: Malfunctions
 
-    @Test func aMalfunctionGetsTandemsNameCodeAndNumber() {
+    @Test func aMalfunctionGetsItsNameCodeAndNumber() {
         #expect(PumpMalfunctionCopy.code(id: 9, fault: 0x1234) == "9-0x1234")
         let detail = PumpMalfunctionCopy.detail(bit: 9)
         #expect(detail.contains("Motor malfunction"))
@@ -83,8 +83,8 @@ struct MobiMonitorCoreTests {
         #expect(timing.pendingSeconds == 15)
         #expect(abs(timing.deliverySeconds(units: 2) - 57.49) < 0.01)
         #expect(abs(timing.deliverySeconds(units: 10) - 112.0) < 0.01)
-        #expect(PumpReadPlan.tconnect.bolusTiming == nil)
-        #expect(PumpReadPlan.tconnect.bolusRereadAfterExpectedEnd == nil)
+        #expect(PumpReadPlan.tslim.bolusTiming == nil)
+        #expect(PumpReadPlan.tslim.bolusRereadAfterExpectedEnd == nil)
     }
 
     // MARK: Support

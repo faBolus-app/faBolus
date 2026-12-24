@@ -18,9 +18,9 @@ public struct CGMCalibrationResult: Sendable, Hashable {
 // MARK: - Calibrating the pump's CGM
 
 extension AppModel {
-    /// The pump's CGM may be calibrated from the phone, as Tandem's Mobi app enables Calibrate CGM: a pump whose
-    /// sensor is managed from the phone, connected, a session running in a recent read (`pumpCGMSession`, where a
-    /// pending start counts, as for Stop) and out of warm-up. Never a t:slim, whose sensor is calibrated on the pump.
+    /// The pump's CGM may be calibrated from the phone: a pump whose sensor is managed from the phone, connected, a
+    /// session running in a recent read (`pumpCGMSession`, where a pending start counts, as for Stop) and out of
+    /// warm-up. Never a t:slim, whose sensor is calibrated on the pump.
     public var canCalibrateCGM: Bool {
         managesPumpCGM
             && CGMCalibration.isOffered(
@@ -32,7 +32,7 @@ extension AppModel {
     /// Sends a fingerstick as a calibration through the policy, then says how it went from the pump's answer and the
     /// read after it, never from the app's mirrored pump state, which can lag that read. On the dose path: a
     /// calibration shifts every later reading. A calibration the pump took may be followed by a low notice or a
-    /// correction offer, by Tandem's Mobi app's rules; the offer sends nothing.
+    /// correction offer (`CGMCalibration`); the offer sends nothing.
     public func calibrateCGM(mgdl: Int) async -> CGMCalibrationResult {
         let unit = settings.glucoseUnit
         guard CGMCalibration.isValid(mgdl: mgdl) else {

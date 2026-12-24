@@ -6,7 +6,7 @@ import faBolusCore
 
 @testable import PhoneApp
 
-/// A Mobi's CGM calibrated, its details and its history, through the app: Calibrate offered in Tandem's states and
+/// A Mobi's CGM calibrated, its details and its history, through the app: Calibrate offered in the right states and
 /// sent through the policy, worded from the pump's answer and the read after it, then a low notice or a correction
 /// offer whose Yes only opens the bolus screen with the fingerstick. A t:slim is offered none of it.
 @MainActor
@@ -47,7 +47,7 @@ import faBolusCore
         #expect(await calibrate(phone, model, 60)?.followUp == .lowNotice)
     }
 
-    /// No correction is offered while Control-IQ is on, as Tandem's Mobi app offers none then.
+    /// No correction is offered while Control-IQ is on.
     @Test func noCorrectionWhileControlIQIsOn() async {
         let (phone, model) = await connected(.mobi()) { $0.controlIQEnabled = true }
         let result = await calibrate(phone, model, 300)

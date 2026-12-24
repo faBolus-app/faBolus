@@ -11,8 +11,8 @@ extension PumpSession {
         managementAccess = access
     }
 
-    /// The phone's local time on the pump's scale: seconds since 2008-01-01 00:00 in the phone's time zone, as
-    /// Tandem's Mobi app's "Set to Now" builds it (UTC plus the zone's offset).
+    /// The phone's local time on the pump's scale: seconds since 2008-01-01 00:00 in the phone's time zone
+    /// (UTC plus the zone's offset).
     func phoneLocalPumpTime(at date: Date) -> Int64 {
         let local =
             date.timeIntervalSince(InsulinDeliveryProfile.pumpEpoch)
@@ -20,7 +20,7 @@ extension PumpSession {
         return Int64(local.rounded(.down))
     }
 
-    /// Tandem's Mobi app offers "Set to Now" only while the phone's clock is between 2010 and the end of 2066.
+    /// The pump's clock is set only while the phone's clock is between 2010 and the end of 2066.
     static let settablePhoneTimes =
         Date(timeIntervalSince1970: 1_262_304_000)...Date(timeIntervalSince1970: 3_061_065_599)
 
@@ -63,8 +63,8 @@ extension PumpSession {
     }
 
     /// Sets the pump's clock to the phone's local time (ChangeTimeDate) on a pump with no screen of its own:
-    /// automatically, time zone changes included. Tandem's Mobi app sets it only when the user saves it; a Mobi
-    /// observes no daylight saving, so the phone's change moves it too.
+    /// automatically, time zone changes included. A Mobi observes no daylight saving, so the phone's change
+    /// moves it too.
     ///
     /// Guards, each because a clock write has misdated records elsewhere: never while a bolus goes or an
     /// outcome is unsettled; the pump's whole log synced first, so no record written before the change is
@@ -94,7 +94,7 @@ extension PumpSession {
         defer { release() }
         // The awaits above let a bolus start, or the settings change.
         guard followsPhoneClock, await clockMayChange() else { return later() }
-        // The pump says, on this pass, that it runs no bolus: one started on it or from Tandem's app is in no
+        // The pump says, on this pass, that it runs no bolus: one started outside faBolus is in no
         // ledger, and the last status read can be minutes old, or not of this connection.
         guard await pumpRunsNoBolus(), let anchor else { return later() }
         let now = clock()

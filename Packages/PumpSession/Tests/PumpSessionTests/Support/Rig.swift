@@ -215,8 +215,8 @@ final class Rig {
         await settle()
     }
 
-    /// `start`, then 11 s so the connection has held: the link sends untested commands (InitiateBolus on
-    /// P1 is one) only after the hold. A read the pump drops the link for at the hold (P1's unsupported
+    /// `start`, then 11 s so the connection has held: the link sends untested commands (InitiateBolus
+    /// at API 2.5 is one) only after the hold. A read the pump drops the link for at the hold (its unsupported
     /// reads) costs a cooldown and a reconnect, which this waits out.
     func startHeld() async {
         await start()

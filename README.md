@@ -9,11 +9,11 @@ An iPhone app for the **Tandem t:slim X2** and **Tandem Mobi** insulin pumps. It
 status, delivers a bolus from the phone, and puts glucose on the Lock Screen, in widgets, in a Live Activity, in Siri
 and Shortcuts, on a **Garmin Venu 3S** watch and in a **Mac** menu bar app.
 
-A Mobi has no screen of its own, so for a Mobi faBolus also does what Tandem's Mobi app does: temporary basal rates,
+A Mobi has no screen of its own, so for a Mobi faBolus also manages the pump: temporary basal rates,
 stopping and resuming insulin, loading a cartridge, Control-IQ's Exercise and Sleep and the sleep schedules,
 personal profiles, delivery limits, Control-IQ settings, quick bolus, the pump's alerts, reminders and sounds, the
-Dexcom sensor, and alarms that repeat on the phone until you acknowledge them. The Mobi support was built against a
-simulated pump and hasn't been tested on a real Mobi yet.
+Dexcom sensor, and alarms that repeat on the phone until you acknowledge them. The Mobi support was built mostly against a
+simulated pump and has been only partly tested on a real Mobi.
 
 The iPhone is the only thing that talks to the pump. The watch, the Mac and the Live Activity are remotes: they ask,
 and the phone checks every request against the same rules as its own bolus screen. Bolusing from a remote is off
@@ -79,11 +79,11 @@ A bug, something confusing or an idea: see [Send feedback](https://fabolus.org/f
 or email [feedback@fabolus.org](mailto:feedback@fabolus.org). For anything urgent about your therapy,
 contact your healthcare provider.
 
-## Using it alongside the official Tandem app
+## One app at a time
 
-The pump pairs with one controller at a time. faBolus and Tandem's own app (t:connect, or the Mobi app) can both be
-installed, but switching between them is a full pairing, with a new code on a t:slim X2 or the charging pad on a
-Mobi. See [Pair your pump](https://fabolus.org/setup/pairing/#fabolus-and-tconnect).
+The pump pairs with one controller at a time. Switching between faBolus and another
+app is a full pairing, with a new code on a t:slim X2 or the charging pad on a
+Mobi. See [Pair your pump](https://fabolus.org/setup/pairing/#using-another-app).
 
 ## Acknowledgments
 

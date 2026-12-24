@@ -25,9 +25,9 @@ import Testing
         // If the decode layer ever does supply a real name for id 50, the overlay must not clobber it —
         // and this is exactly how id 51 (already named) is left untouched today.
         let resolved = PumpAlertCopyOverlay.resolve(
-            id: 50, decodedTitle: "Some real Tandem name", decodedDetail: "Some real Tandem detail.")
-        #expect(resolved.title == "Some real Tandem name")
-        #expect(resolved.detail == "Some real Tandem detail.")
+            id: 50, decodedTitle: "Some real pump name", decodedDetail: "Some real pump detail.")
+        #expect(resolved.title == "Some real pump name")
+        #expect(resolved.detail == "Some real pump detail.")
     }
 
     @Test func controlIQAlertsFiftyAndFiftyOneAreDistinctIdsWithNonEmptyCleanCopy() {

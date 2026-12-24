@@ -7,9 +7,9 @@ import Testing
 @testable import PumpSession
 @testable import faBolusCore
 
-/// CGM alert 32, the G7 grace period ending soon: t:connect reads CGM status B for the time left (below API
-/// 4.1) and says about 2 hours or about 30 minutes in two steps. Changed: from API 3.2 status B is also the
-/// routine CGM status read, so the counts are of the reads the alert brings, from a baseline.
+/// CGM alert 32, the G7 grace period ending soon: CGM status B is read for the time left (below API 4.1), and the
+/// alert says about 2 hours or about 30 minutes in two steps. Changed: from API 3.2 status B is also the routine
+/// CGM status read, so the counts are of the reads the alert brings, from a baseline.
 @MainActor
 @Suite struct GracePeriodTests {
     private func rig(api: (major: Int, minor: Int) = (4, 0)) async -> Rig {
@@ -85,7 +85,7 @@ import Testing
         #expect(reads(rig) == before + 2)
     }
 
-    /// Outside both of t:connect's windows, or with no grace period in the reply, the alert keeps its text.
+    /// Outside both steps' windows, or with no grace period in the reply, the alert keeps its text.
     @Test func noTimeLeftKeepsTheAlertsOwnText() async {
         let rig = await rig()
         rig.pump.graceSecondsLeft = nil
@@ -127,7 +127,8 @@ import Testing
         #expect(await graceAlert(rig)?.detail == "The sensor's grace period ends soon.")
     }
 
-    /// At API 4.1 or later t:connect asks form C, which TandemKit doesn't have: nothing is read.
+    /// At API 4.1 or later the time left is expected from form C, which faBolus doesn't ask for on this alert:
+    /// nothing is read.
     @Test func atAPI4Point1NothingIsRead() async {
         let rig = await rig(api: (4, 1))
         rig.pump.cgmAlertBitmap = 1 << 32
@@ -137,7 +138,7 @@ import Testing
     }
 }
 
-/// UserInteraction when the phone's bolus screen opens, at API 3.0 or later, as t:connect sends it.
+/// UserInteraction is sent when the phone's bolus screen opens, at API 3.0 or later.
 @MainActor
 @Suite struct BolusScreenUserInteractionTests {
     @Test func atAPI4ItGoesWhenTheBolusScreenOpens() async {

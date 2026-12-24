@@ -1,10 +1,10 @@
 import Foundation
 
-/// The warning before faBolus lets go of a pump that goes into pairing mode only on its charging pad (a Mobi,
-/// which has no screen to start pairing from). Unpairing it, forgetting it in a reset, or pairing a different
-/// pump in its place all leave it unpaired, and it can be paired again, to faBolus or to Tandem's app, only with
-/// the pad at hand. Every one of those paths shows these words before anything is sent or forgotten. A pump
-/// that pairs from its own screen gets none of them. Pure, so the words live in one place.
+/// The warning before faBolus lets go of a pump that goes into pairing mode only on its charging pad (a Mobi, which has
+/// no screen to start pairing from). Unpairing it, forgetting it in a reset, or pairing a different pump in its place
+/// all leave it unpaired, and it can be paired again, to faBolus or to another app, only with the pad at hand. Every
+/// one of those paths shows these words before anything is sent or forgotten. A pump that pairs from its own screen
+/// gets none of them. Pure, so the words live in one place.
 public enum UnpairAdvisory {
     /// Whether pairing this model again needs its charging pad.
     public static func requiresChargingBaseToRepair(_ model: PumpModel) -> Bool {
@@ -27,7 +27,7 @@ public enum UnpairAdvisory {
     /// screen, whose confirmations stay as they were.
     public static func chargingPadWarning(for model: PumpModel) -> String? {
         guard requiresChargingBaseToRepair(model) else { return nil }
-        return "Pairing this pump again, to faBolus or to Tandem's app, needs its charging pad: only the pad puts "
+        return "Pairing this pump again, to faBolus or to another app, needs its charging pad: only the pad puts "
             + "it into pairing mode. If the pad isn't with you, nothing can pair with the pump until you're back "
             + "with it."
     }

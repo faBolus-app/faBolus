@@ -58,17 +58,17 @@ public struct PumpSupport: Sendable, Hashable, Codable {
     }
 
     #if DEBUG
-    /// DEBUG builds only, off by default: the Debug menu's own API window for a Mobi, for connecting and
-    /// delivering alike, as Tandem's developer menu offers one. Never saved with the value.
+    /// DEBUG builds only, off by default: the Debug menu's own API window for a Mobi, for connecting and delivering
+    /// alike. Never saved with the value.
     public var mobiAPIWindowOverride: MobiAPIWindowOverride?
-    /// DEBUG builds only, off by default: the Debug menu may send Tandem's Mobi app's developer-menu writes. The
-    /// one place both TandemKit's switch for them and faBolus's capability (`PumpManagementAction.developerWrites`)
-    /// are taken from. Never saved with the value.
+    /// DEBUG builds only, off by default: the Debug menu may send the developer writes (`DeveloperWrite`). The one
+    /// place both TandemKit's switch for them and faBolus's capability (`PumpManagementAction.developerWrites`) are
+    /// taken from. Never saved with the value.
     public var allowsDeveloperWrites = false
     #endif
 
-    /// The API versions a Mobi is connected to and delivered to: Tandem's window, or in a DEBUG build the Debug
-    /// menu's override of it; nil for no limit.
+    /// The API versions a Mobi is connected to and delivered to: `PumpCapabilities.mobiAPIWindow`, or in a DEBUG
+    /// build the Debug menu's override of it; nil for no limit.
     public var mobiAPIWindow: Range<PumpAPIVersion>? {
         #if DEBUG
         if let mobiAPIWindowOverride { return mobiAPIWindowOverride.window }
@@ -91,7 +91,7 @@ public struct PumpSupport: Sendable, Hashable, Codable {
         }
     }
 
-    /// This build: a t:slim X2 and a Mobi, each connected to and delivered to (the Mobi not yet
+    /// This build: a t:slim X2 and a Mobi, each connected to and delivered to (the Mobi only partly
     /// tested on a real pump), from the phone and from the remotes: a Mobi's watch flow (its
     /// words, its CGM caution, the extended bolus, clearing an unknown outcome from the watch) is built.
     public static let thisBuild = PumpSupport(
@@ -108,8 +108,7 @@ public struct PumpFeatures: OptionSet, Sendable, Hashable, Codable {
     public let rawValue: Int
     public init(rawValue: Int) { self.rawValue = rawValue }
 
-    /// Dynamic CGM warm-up (the secondary features' bit 9). Tandem's Mobi app reads CGM status C, not B,
-    /// when it is set.
+    /// Dynamic CGM warm-up (the secondary features' bit 9). On a Mobi, CGM status C is read, not B, when it is set.
     public static let dynamicCGMWarmUp = PumpFeatures(rawValue: 1 << 0)
 }
 
@@ -145,7 +144,7 @@ public enum CGMStatusForm: Sendable, Hashable {
     case a
     /// CgmStatusV2 (B).
     case b
-    /// CGMStatusC: B with the sensor warm-up appended. Read only where Tandem's Mobi app reads it.
+    /// CGMStatusC: B with the sensor warm-up appended. Read only where `PumpCapabilities.derive` names it.
     case c
 }
 
@@ -160,7 +159,7 @@ public enum UnknownOutcomeRule: Sendable, Hashable {
     case pumpRecordsThenClearInApp
 }
 
-/// A pump-management action the app could own (rather than leaving it to the pump or Tandem's app).
+/// A pump-management action the app could own (rather than leaving it to the pump).
 public enum PumpManagementAction: String, Sendable, Hashable, CaseIterable {
     /// The pump's clock follows the phone's local time, time zone changes included.
     case setClock
@@ -193,8 +192,8 @@ public enum PumpManagementAction: String, Sendable, Hashable, CaseIterable {
     case controlIQSettings
     /// The pump's quick bolus turned on or off from the phone, with the step each press of its button adds.
     case quickBolus
-    /// Tandem's Mobi app's developer-menu writes from faBolus's Debug menu: a Mobi has it only in a DEBUG build
-    /// whose Debug menu turned them on (`PumpSupport.allowsDeveloperWrites`), never in a release build.
+    /// The developer writes from faBolus's Debug menu: a Mobi has it only in a DEBUG build whose Debug menu turned
+    /// them on (`PumpSupport.allowsDeveloperWrites`), never in a release build.
     case developerWrites
 }
 
@@ -207,8 +206,8 @@ public enum PumpManagementAction: String, Sendable, Hashable, CaseIterable {
 public struct PumpCapabilities: Sendable, Hashable {
     /// This build pairs with and connects to the pump.
     public var canConnect: Bool
-    /// The app may deliver a bolus to the pump: a model the build delivers to, and for a Mobi an API version
-    /// inside Tandem's window. An unknown pump never receives a dose.
+    /// The app may deliver a bolus to the pump: a model the build delivers to, and for a Mobi an API version inside
+    /// the API window. An unknown pump never receives a dose.
     public var canDeliverBolus: Bool
     /// The pump's smallest bolus, units.
     public var bolusMinimumUnits: Double
@@ -217,9 +216,9 @@ public struct PumpCapabilities: Sendable, Hashable {
     /// The largest bolus the model takes, units, when it is fixed by the model rather than set on the
     /// pump. `nil`: only the pump's own max bolus applies.
     public var bolusMaximumUnits: Double?
-    /// An extended (combo) bolus is offered: part now, the rest spread over a duration, by
-    /// `ExtendedBolus`'s rules. Only on a Mobi, as Tandem's Mobi app offers it; never on a t:slim, which
-    /// t:connect never sends one. Delivery still needs `canDeliverBolus`.
+    /// An extended (combo) bolus is offered: part now, the rest spread over a duration, by `ExtendedBolus`'s rules.
+    /// Only on a Mobi, where it isn't confirmed on hardware yet, and never on a t:slim. Delivery still needs
+    /// `canDeliverBolus`.
     public var supportsExtendedBolus: Bool
     /// The last-bolus record the app reads to settle a bolus, or `nil` when it reads none (the API
     /// version isn't known: history settles it).
@@ -277,7 +276,7 @@ public struct PumpCapabilities: Sendable, Hashable {
         sendsUserInteractionOnForeground: Bool = false, acknowledgesAlertsOnDismiss: Bool = false,
         pairingCodes: Set<PairingCodeKind>, hasReusablePairingCode: Bool, repairNeedsChargingPad: Bool,
         controls: PumpControls, maxAlertEscalation: AlertEscalation, managementActions: Set<PumpManagementAction>,
-        readPlan: PumpReadPlan = .tconnect, cartridgeFullScaleUnits: Double? = nil, checksRecallList: Bool = false,
+        readPlan: PumpReadPlan = .tslim, cartridgeFullScaleUnits: Double? = nil, checksRecallList: Bool = false,
         unknownOutcome: UnknownOutcomeRule = .historyOrCheckOnPump, offersRemoteBolus: Bool = true
     ) {
         self.canConnect = canConnect
@@ -317,20 +316,20 @@ public struct PumpCapabilities: Sendable, Hashable {
         }
     }
 
-    /// The t:slim X2, as t:connect treats it. No API check: every version connects and delivers.
+    /// The t:slim X2. No API check: every version connects and delivers.
     private static func tslimX2(apiVersion api: PumpAPIVersion?, support: PumpSupport) -> PumpCapabilities {
         let connects = support.connects.contains(.tslimX2)
         return PumpCapabilities(
             canConnect: connects, canDeliverBolus: connects && support.delivers.contains(.tslimX2),
             bolusMinimumUnits: BolusVolume.minimumUnits, bolusStepUnits: BolusVolume.stepUnits,
             bolusMaximumUnits: nil, supportsExtendedBolus: false,
-            // C at 3.1 or later, else B, as t:connect asks a t:slim. (It asks A when the version is
-            // unknown; faBolus reads none then, and history settles the bolus.)
+            // C at 3.1 or later, else B. With the version unknown faBolus reads none, and history settles the
+            // bolus.
             lastBolusForm: api.map { $0 >= .v3_1 ? .c : .b },
-            // B in place of A from 3.2, as t:connect does. At 4.1 or later it reads C on a pump with dynamic
-            // CGM warm-up, which faBolus doesn't read yet, so A stays there.
+            // B in place of A from 3.2. At 4.1 or later a pump with dynamic CGM warm-up is expected to need C,
+            // which faBolus doesn't read yet, so A stays there.
             cgmStatusForm: api.map { $0 >= .v3_2 && $0 < .v4_1 ? .b : .a } ?? .a,
-            // After a G7 grace-period alert t:connect reads B below 4.1 with no floor, and C from 4.1.
+            // After a G7 grace-period alert, B is read below 4.1 with no floor, and C from 4.1.
             gracePeriodStatusForm: api.map { $0 < .v4_1 ? .b : .c },
             sendsUserInteractionOnBolusScreen: api.map { $0 >= .v3_0 } ?? false,
             pairingCodes: [.legacy16, .jpake6], hasReusablePairingCode: false, repairNeedsChargingPad: false,
@@ -338,11 +337,10 @@ public struct PumpCapabilities: Sendable, Hashable {
             offersRemoteBolus: connects && support.remoteDelivers.contains(.tslimX2))
     }
 
-    /// Tandem's window for a Mobi: API 3.8 up to below 4.0, for connecting and bolusing, as Tandem's
-    /// Mobi app has it.
+    /// The API window for a Mobi: 3.8 up to below 4.0, for connecting and bolusing.
     public static let mobiAPIWindow = PumpAPIVersion(major: 3, minor: 8)..<PumpAPIVersion(major: 4, minor: 0)
 
-    /// The Mobi, as Tandem's Mobi app treats it.
+    /// The Mobi.
     private static func mobi(
         apiVersion api: PumpAPIVersion?, features: PumpFeatures, support: PumpSupport
     ) -> PumpCapabilities {
@@ -361,27 +359,25 @@ public struct PumpCapabilities: Sendable, Hashable {
         #endif
         return PumpCapabilities(
             canConnect: connects, canDeliverBolus: connects && support.delivers.contains(.mobi) && inWindow == true,
-            // The 25 U maximum and the extended bolus's limits (`ExtendedBolus`) are Tandem's Mobi app's, kept as
+            // The 25 U maximum and the extended bolus's limits (`ExtendedBolus`) are the Mobi's only, kept as
             // named exceptions to "the app adds no limit of its own".
             bolusMinimumUnits: 0.05, bolusStepUnits: 0.05, bolusMaximumUnits: 25,
-            // As Tandem's Mobi app offers it, behind the same checks as any bolus.
+            // Behind the same checks as any bolus.
             supportsExtendedBolus: true, lastBolusForm: api.map { _ in .c }, cgmStatusForm: cgm,
-            // Which form Tandem's Mobi app reads after the grace-period alert isn't known, so none is read for
-            // it: the alert's time left comes from the routine CGM status read (B or C), as Tandem's Mobi app
-            // takes its grace text from the status it last read.
+            // Which form to read after the grace-period alert isn't known, so none is read for it: the alert's time
+            // left comes from the routine CGM status read (B or C).
             gracePeriodStatusForm: nil,
-            // Tandem's Mobi app sends UserInteraction on each move to the foreground instead, and acknowledges
-            // each alert, alarm, reminder and CGM alert to the pump when the user dismisses it.
+            // UserInteraction is sent on each move to the foreground instead, and each alert, alarm, reminder and
+            // CGM alert is acknowledged to the pump when the user dismisses it.
             sendsUserInteractionOnBolusScreen: false, sendsUserInteractionOnForeground: true,
             acknowledgesAlertsOnDismiss: true,
             pairingCodes: [.jpake6], hasReusablePairingCode: true, repairNeedsChargingPad: true,
             // No screen: its alarms repeat until acknowledged and may sound through silent mode.
-            // Unpairing tells the pump, and Find My Pump shows on every Mobi, as in Tandem's Mobi app (which
-            // reads no feature bit for it). Its clock, its Dexcom sensor, stopping and resuming insulin and its
-            // cartridge are managed from the phone: it has no screen to do any of them on. So are a temp rate,
-            // Control-IQ's Exercise and Sleep and its sleep schedules, as Tandem's Mobi app sets them from its
-            // Actions screen, its personal profiles, its alerts and reminders, its delivery limits, its
-            // Control-IQ settings and its quick bolus.
+            // Unpairing tells the pump, and Find My Pump shows on every Mobi, with no feature bit read for it. Its
+            // clock, its Dexcom sensor, stopping and resuming insulin and its cartridge are managed from the phone:
+            // it has no screen to do any of them on. So are a temp rate, Control-IQ's Exercise and Sleep and its
+            // sleep schedules, its personal profiles, its alerts and reminders, its delivery limits, its Control-IQ
+            // settings and its quick bolus.
             controls: .phoneIsDisplay, maxAlertEscalation: .critical, managementActions: managementActions,
             readPlan: .mobi,
             // A Mobi cartridge holds 200 U (an assumption: no Tandem document we have states it).

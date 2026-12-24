@@ -6,9 +6,9 @@ import Testing
 @testable import PumpSession
 @testable import faBolusCore
 
-/// The personal profiles on a pump with no screen, as Tandem's Mobi app's profiles screens read and write them:
-/// every slot read whole, each write in Tandem's bytes, the reply's status and status type deciding how it went,
-/// and the slots read again after each write. A t:slim is read and sent none of it.
+/// The personal profiles on a pump with no screen: every slot read whole, the bytes of each write, the reply's
+/// status and status type deciding how it went, and the slots read again after each write. A t:slim is read and
+/// sent none of it.
 @MainActor
 @Suite struct MobiProfilesTests {
     static let weekend = ScriptedProfile(
@@ -79,8 +79,8 @@ import Testing
         #expect(rig.pump.arrivals(of: ProfileStatusRequest.self).count <= before + 1)
     }
 
-    /// A new profile is one CreateIDP in Tandem's 35 bytes, with its first segment and both bolus settings
-    /// marked; the read after it finds the profile the pump made.
+    /// A new profile is one CreateIDP of 35 bytes, with its first segment and both bolus settings marked; the read
+    /// after it finds the profile the pump made.
     @Test func aNewProfileIsCreatedAndFound() async {
         let rig = await heldRig()
         _ = await read(rig)

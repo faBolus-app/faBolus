@@ -185,8 +185,8 @@ import Testing
         // 1.00 - 70/40 (1.75) - 0.50 is under zero.
         #expect(Self.message(carbs: 10, bg: 40) == .lowGlucose(.noBolus))
         #expect(Self.message(carbs: 60, bg: 60) == .lowGlucose(.reduced))
-        // Below target, as Tandem's app: only a dose the reduction took to zero is explained, with the IOB
-        // when it may take the glucose under 70 (70 - 0.50 x 40 is 50).
+        // Below target only a dose the reduction took to zero is explained, with the IOB when it may take the
+        // glucose under 70 (70 - 0.50 x 40 is 50).
         #expect(Self.message(carbs: 60, bg: 90) == nil)
         #expect(Self.message(carbs: 10, bg: 70) == .reducedToZero(iob: true))
         #expect(Self.message(carbs: 0, bg: 100, iob: 0) == .reducedToZero(iob: false))

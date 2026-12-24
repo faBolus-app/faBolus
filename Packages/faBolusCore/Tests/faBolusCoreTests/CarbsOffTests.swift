@@ -3,8 +3,8 @@ import Testing
 
 @testable import faBolusCore
 
-/// Carbs off on the pump (the calculator snapshot's carb entry, byte 13): as in Tandem's apps, the
-/// calculator's food entry is insulin units, the glucose still corrects, and no carbs go with the bolus.
+/// Carbs off on the pump (the calculator snapshot's carb entry, byte 13): the calculator's food entry is insulin
+/// units, the glucose still corrects, and no carbs go with the bolus.
 @Suite struct CarbsOffTests {
     typealias F = DoseFixtures
 

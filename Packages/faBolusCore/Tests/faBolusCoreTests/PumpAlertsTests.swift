@@ -2,8 +2,7 @@ import Foundation
 import Testing
 @testable import faBolusCore
 
-/// The pump alert and reminder screens' rules: the ranges Tandem's Mobi app offers, and the masks it marks for
-/// what changed.
+/// The pump alert and reminder screens' rules: the ranges offered, and the masks that mark what changed.
 @Suite struct PumpAlertsTests {
     private static let off = reminder(enabled: false)
 
@@ -36,14 +35,14 @@ import Testing
             highGlucoseMgdl: 200, siteChangeDays: 3)
     }
 
-    @Test func theLowInsulinLevelAndAutoOffStayInTandemsRanges() {
+    @Test func theLowInsulinLevelAndAutoOffStayInRange() {
         #expect(PumpAlarmsChange(lowInsulinUnits: 15, autoOffEnabled: true, autoOffHours: 5) != nil)
         #expect(PumpAlarmsChange(lowInsulinUnits: 40, autoOffEnabled: false, autoOffHours: 24) != nil)
         #expect(PumpAlarmsChange(lowInsulinUnits: 14, autoOffEnabled: false, autoOffHours: 12) == nil)
         #expect(PumpAlarmsChange(lowInsulinUnits: 41, autoOffEnabled: false, autoOffHours: 12) == nil)
         #expect(PumpAlarmsChange(lowInsulinUnits: 20, autoOffEnabled: true, autoOffHours: 4) == nil)
         #expect(PumpAlarmsChange(lowInsulinUnits: 20, autoOffEnabled: true, autoOffHours: 25) == nil)
-        // Both of Auto-Off's fields are always marked changed, as Tandem's Mobi app sends them.
+        // Both of Auto-Off's fields are always marked changed.
         #expect(PumpAlarmsChange(lowInsulinUnits: 20, autoOffEnabled: true, autoOffHours: 12)?.autoOffChanges == 3)
     }
 
@@ -54,7 +53,7 @@ import Testing
         #expect(PumpGlucoseReminderKind.low.minutesRange == 10...20)
         #expect(PumpGlucoseReminderKind.high.minutesRange == 60...180)
         #expect(PumpGlucoseReminderKind.afterBolus.minutesRange == 60...180)
-        // The type byte Tandem's Mobi app sends.
+        // The type byte sent.
         #expect(PumpGlucoseReminderKind.allCases.map(\.rawValue) == [0, 1, 2])
     }
 
@@ -79,7 +78,7 @@ import Testing
     }
 
     /// A meal-bolus window's end is its start plus its length, past midnight into the next day, and a change to the
-    /// start or the length marks both the start and the end, as Tandem's Mobi app marks them.
+    /// start or the length marks both the start and the end.
     @Test func aMealReminderWindowWrapsMidnight() {
         let late = meal(3, start: 23 * 60, minutes: 120, days: 0x7F)
         #expect(late?.endMinute == 60 && late?.changes == 0x0F)
@@ -91,7 +90,7 @@ import Testing
         #expect(meal(start: 720, minutes: 120, days: 0x1F, read) == nil, "nothing changed")
     }
 
-    @Test func aMealReminderStaysInTandemsRangesAndRunsOnSomeDay() {
+    @Test func aMealReminderStaysInRangeAndRunsOnSomeDay() {
         #expect(meal(4, start: 0, minutes: 60, days: 1) == nil)
         #expect(meal(start: 0, minutes: 4, days: 1) == nil)
         #expect(meal(start: 0, minutes: 241, days: 1) == nil)
