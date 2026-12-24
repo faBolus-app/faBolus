@@ -29,6 +29,10 @@ extension AppModel {
             waiting = .closed(closed)
         } else if !AccessPolicy.evaluate(.setControlIQActivity, surface: .phoneUI, context: access).allowed {
             waiting = .notAllowed
+        } else if bolusHoldsTempBasal {
+            waiting = .bolus
+        } else if !controlIQWriteSettled {
+            waiting = .busy
         } else {
             waiting = nil
         }

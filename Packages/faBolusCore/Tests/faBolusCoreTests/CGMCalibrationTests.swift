@@ -18,14 +18,19 @@ import Testing
     let started = Date(timeIntervalSince1970: 1_800_000_000 - 86_400)
     var reading: Date { now.addingTimeInterval(-300) }
 
-    func offered(_ running: Bool?, connected: Bool = true, session: Observed<PumpCGMSession>? = nil) -> Bool {
+    func offered(
+        _ running: Bool?, active: Bool? = true, connected: Bool = true, session: Observed<PumpCGMSession>? = nil
+    ) -> Bool {
         CGMCalibration.isOffered(
-            connected: connected, sessionRunning: running, session: session ?? self.session(), sensorStarted: started,
-            lastReading: reading, now: now)
+            connected: connected, sessionRunning: running, sessionActive: active, session: session ?? self.session(),
+            sensorStarted: started, lastReading: reading, now: now)
     }
 
-    func warmedUp(_ session: Observed<PumpCGMSession>?, started: Date?, reading: Date?) -> Bool {
-        CGMCalibration.outOfWarmUp(session: session, sensorStarted: started, lastReading: reading, now: now)
+    func warmedUp(
+        _ session: Observed<PumpCGMSession>?, active: Bool? = true, started: Date?, reading: Date?
+    ) -> Bool {
+        CGMCalibration.outOfWarmUp(
+            sessionActive: active, session: session, sensorStarted: started, lastReading: reading, now: now)
     }
 
     /// A session running as the pump's `cgmSessionRunning` counts it (active or a pending start), connected, out of
@@ -58,6 +63,15 @@ import Testing
         #expect(!warmedUp(session(), started: started, reading: nil))
         #expect(warmedUp(nil, started: started, reading: reading))
         #expect(!warmedUp(nil, started: started, reading: nil))
+    }
+
+    /// With a start pending, the pump may still hold the old sensor's start time and last reading: status B's fields
+    /// then say nothing about the new sensor's warm-up, and only status C's time left does.
+    @Test func aPendingStartIsWarmingUpUnlessStatusCSaysOtherwise() {
+        #expect(!offered(true, active: false))
+        #expect(!offered(true, active: nil))
+        #expect(offered(true, active: false, session: session(warmUp: 0)))
+        #expect(!offered(true, active: false, session: session(warmUp: 600)))
     }
 
     /// Every input known and favourable: 200 mg/dL, target 110, factor 30, 1 U on board, a 2 U correction.

@@ -52,6 +52,8 @@ extension AppModel {
     public func savePumpSounds(
         snoozeMinutes: Int, sounds: PumpSounds, cgm: PumpCGMSound, readSince: Date = .distantPast
     ) async -> PumpSoundsResult {
+        // Never a t:slim, whose sounds are on its own screen.
+        guard offersPumpSounds else { return PumpSoundsResult(succeeded: false, message: PumpSoundsCopy.notSent) }
         let readSounds = pumpSounds(readSince: readSince)
         let readCGM = pumpCGMSound(readSince: readSince)
         let readSnooze = pumpSnooze(readSince: readSince)
@@ -64,9 +66,12 @@ extension AppModel {
         // rather than half of what the user asked for.
         let snoozeAsked = snoozeMinutes != readSnooze?.shownMinutes
         let soundsAsked = sounds != readSounds || cgm != readCGM
-        guard offersPumpSounds, snooze != nil || soundsChange != nil, !snoozeAsked || snooze != nil,
-            !soundsAsked || soundsChange != nil
-        else { return PumpSoundsResult(succeeded: false, message: PumpSoundsCopy.notSentChoice) }
+        guard snoozeAsked || soundsAsked else {
+            return PumpSoundsResult(succeeded: false, message: PumpSoundsCopy.noChange)
+        }
+        guard !snoozeAsked || snooze != nil, !soundsAsked || soundsChange != nil else {
+            return PumpSoundsResult(succeeded: false, message: PumpSoundsCopy.notSentChoice)
+        }
         guard AccessPolicy.evaluate(.editPumpAlerts, surface: .phoneUI, context: access).allowed else {
             return PumpSoundsResult(succeeded: false, message: PumpSoundsCopy.notSent)
         }

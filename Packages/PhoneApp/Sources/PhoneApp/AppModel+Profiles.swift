@@ -48,8 +48,7 @@ extension AppModel {
     /// The pump's basal limit, milliunits an hour, which no segment's basal may pass; nil when not read recently
     /// enough to check against, and then no segment is saved.
     public var basalLimitMilliunits: Int? {
-        pump.maxBasalUnitsPerHour?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
-            .map { Int(($0 * 1000).rounded()) }
+        currentBasalLimitUnitsPerHour.map { Int(($0 * 1000).rounded()) }
     }
 
     /// The profiles screens opened or closed: the slots are read while they are open.
@@ -101,7 +100,7 @@ extension AppModel {
             guard controlIQKnown else { return ProfilesCopy.settingsNotRead }
             return controlIQOn ? ProfilesCopy.fixedBolusSettings : nil
         case .create(_, let values, _, _): return segmentRefusal(values)
-        case .segment(_, _, _, let operation, let values, _):
+        case .segment(_, _, _, let operation, let values, _, _):
             return operation == .delete ? nil : segmentRefusal(values)
         case .duplicate, .rename, .delete: return nil
         }
@@ -116,10 +115,10 @@ extension AppModel {
         return nil
     }
 
-    /// The words for a write the pump took, naming what the read after it shows.
+    /// The words for a write the pump took, naming what the session's read after it shows. The app's copy may still
+    /// be from before the write, so without that read nothing is named from it.
     private func doneMessage(_ write: ProfileWrite, _ result: ProfileWriteResult) -> String {
-        // The session's read after the write: the app's copy may not have heard of it yet.
-        let read = result.after ?? personalProfiles ?? []
+        let read = result.after ?? []
         switch write {
         case .create:
             return result.created.map { ProfilesCopy.created($0.name) } ?? ProfilesCopy.createdNotSeen
@@ -128,10 +127,10 @@ extension AppModel {
         case .rename(let id, _, let name):
             return ProfilesCopy.renamed(read.first { $0.profileID == id }?.name ?? name)
         case .delete: return ProfilesCopy.deleted
-        case .activate(let id, _):
-            let active = read.first(where: \.isActive)
-            return ProfilesCopy.activated(active?.name ?? read.first { $0.profileID == id }?.name ?? "")
-        case .segment(_, _, _, let operation, _, _):
+        case .activate:
+            return read.first(where: \.isActive).map { ProfilesCopy.activated($0.name) }
+                ?? ProfilesCopy.activatedNotRead
+        case .segment(_, _, _, let operation, _, _, _):
             return operation == .delete ? ProfilesCopy.segmentDeleted : ProfilesCopy.segmentSaved
         case .bolusSettings: return ProfilesCopy.bolusSettingsSaved
         }

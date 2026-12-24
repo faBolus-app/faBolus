@@ -65,18 +65,9 @@ extension PumpSession {
             SleepSchedules.canSave(edit, read: read[slot]),
             SleepSchedules.problem(edit, other: read[1 - slot]) == nil
         else { return SleepScheduleSave(outcome: .notSent) }
-        let changes = SleepSchedules.changes(from: read[slot], to: edit)
-        var mask: SetSleepScheduleRequest.ChangeMask = []
-        if changes.contains(.enabled) { mask.insert(.enabled) }
-        if changes.contains(.days) { mask.insert(.activeDays) }
-        if changes.contains(.start) { mask.insert(.startTime) }
-        if changes.contains(.end) { mask.insert(.endTime) }
         guard
             let request = built(
-                SetSleepScheduleRequest(
-                    slot: slot, enabled: edit.enabled, activeDays: edit.days, startMinutes: edit.startMinutes,
-                    endMinutes: edit.endMinutes, changes: mask),
-                "SetSleepScheduleRequest")
+                Self.sleepScheduleRequest(slot: slot, from: read[slot], to: edit), "SetSleepScheduleRequest")
         else { return SleepScheduleSave(outcome: .notSent) }
         writesUnderWay.insert(.controlIQ)
         defer { writesUnderWay.remove(.controlIQ) }
@@ -89,17 +80,26 @@ extension PumpSession {
         return SleepScheduleSave(outcome: outcome, after: after?[slot])
     }
 
+    /// The schedule write for `edit` over the slot as last read, marking what differs; nil when TandemKit won't build it.
+    static func sleepScheduleRequest(
+        slot: Int, from read: ControlIQSleepSchedule, to edit: ControlIQSleepSchedule
+    ) -> SetSleepScheduleRequest? {
+        let changes = SleepSchedules.changes(from: read, to: edit)
+        var mask: SetSleepScheduleRequest.ChangeMask = []
+        if changes.contains(.enabled) { mask.insert(.enabled) }
+        if changes.contains(.days) { mask.insert(.activeDays) }
+        if changes.contains(.start) { mask.insert(.startTime) }
+        if changes.contains(.end) { mask.insert(.endTime) }
+        return SetSleepScheduleRequest(
+            slot: slot, enabled: edit.enabled, activeDays: edit.days, startMinutes: edit.startMinutes,
+            endMinutes: edit.endMinutes, changes: mask)
+    }
+
     /// Queues a read nobody waits on, unless one is queued already: after a write whose own read-back was lost,
     /// so what the screen shows catches up with the pump without waiting for the timed reads (Control-IQ every
     /// 10 minutes, the schedules every hour).
     private func readAgain<Read: TandemMessages.Message>(_ read: Read) {
         if !isQueued(Read.self) { enqueue([read], priority: .status) }
-    }
-
-    /// Each read-back waits for its turn no longer than a management write does: one held behind a bolus that
-    /// started meanwhile would otherwise keep the next write closed for as long as that bolus runs.
-    private func controlIQReadBack(_ read: any TandemMessages.Message) async -> RequestResult {
-        await exchange(read, priority: isSuspected(read) ? .probe : .user, longestWait: Self.managementWriteWait)
     }
 
     /// Control-IQ read straight after a write, waited on; nil when it doesn't come back whole. The reply also
@@ -121,6 +121,15 @@ extension PumpSession {
         return await readControlIQStatus()
     }
 
+    /// The sleep schedules read now, for their screen opening. Nothing is read when the pump isn't managed that way or
+    /// isn't connected, or while an Exercise, Sleep or schedule write is out, which reads them itself.
+    public func readSleepSchedules() async {
+        guard connectionCapabilities?.managementActions.contains(.sleepSchedule) == true, state.link.isConnected,
+            !writesUnderWay.contains(.controlIQ)
+        else { return }
+        _ = await readBack(ControlIQSleepScheduleRequest())
+    }
+
     /// Reads now, for a Shortcut's run on a connection that hasn't read them yet, what decides whether Exercise and
     /// Sleep may be switched. The timed reads wait for the connection to hold, 20 s on a Mobi, which is most of the
     /// time iOS gives the run; these go one after another, as the user's own action. The malfunctions go first, then
@@ -136,7 +145,7 @@ extension PumpSession {
         else { return false }
         let lists = PumpAlertKind.allCases.map(Self.statusRead(for:))
         for read in [MalfunctionStatusRequest()] + lists + [CGMStatusRequest(), ControlIQInfoV2Request()] {
-            guard state.link.isConnected, case .reply = await controlIQReadBack(onThisPump(read, now: uptime())) else {
+            guard state.link.isConnected, case .reply = await readBack(onThisPump(read, now: uptime())) else {
                 return true
             }
         }
@@ -144,7 +153,7 @@ extension PumpSession {
     }
 
     private func readControlIQStatus() async -> ControlIQStatus? {
-        guard case .reply(let reply) = await controlIQReadBack(ControlIQInfoV2Request()),
+        guard case .reply(let reply) = await readBack(ControlIQInfoV2Request()),
             let info = reply.message as? ControlIQInfoV2Response,
             info.cargo.count >= ControlIQInfoV2Response.props.size
         else { return nil }
@@ -154,7 +163,7 @@ extension PumpSession {
 
     /// The sleep schedules read straight after a write, waited on; nil when they don't come back whole.
     private func readSleepSchedulesAfterWrite() async -> [ControlIQSleepSchedule]? {
-        guard case .reply(let reply) = await controlIQReadBack(ControlIQSleepScheduleRequest()),
+        guard case .reply(let reply) = await readBack(ControlIQSleepScheduleRequest()),
             let read = reply.message as? ControlIQSleepScheduleResponse, read.schedules.count == 4
         else { return nil }
         sleepSchedulesReadBackAt = state.sleepSchedules?.receivedAt

@@ -7,7 +7,7 @@ import faBolusCore
 /// does these on its own screen and gets no tab.
 struct ActionsView: View {
     @Bindable var model: AppModel
-    @State private var activityMessage: String?
+    @State private var lastPress: ControlIQActivityPress?
     @State private var switching = false
 
     var body: some View {
@@ -75,18 +75,15 @@ struct ActionsView: View {
                 .disabled(switching || !model.canSwitchControlIQActivity)
             }
         } footer: {
-            if model.pump.link == .connected, let closed = model.controlIQActivitiesClosed {
-                Text(ControlIQActivityCopy.closed(closed))
-            } else if let activityMessage {
-                Text(activityMessage)
-            } else if model.pump.link == .connected, let held = model.controlIQWriteHeld {
-                Text(held)
-            }
+            if let note = model.controlIQActivitiesNote(after: lastPress) { Text(note) }
         }
         // A reason the switches closed for replaces the last result, unless that result is a change the pump
         // may not have made and no read has settled yet: that warning stays until one has.
         .onChange(of: model.controlIQActivitiesClosed) { _, closed in
-            if closed != nil, model.controlIQWriteSettled { activityMessage = nil }
+            if closed != nil, model.controlIQWriteSettled { lastPress = nil }
+        }
+        .onChange(of: model.controlIQWriteSettled) { _, settled in
+            if settled, !switching, model.controlIQActivitiesClosed != nil { lastPress = nil }
         }
     }
 
@@ -129,9 +126,10 @@ struct ActionsView: View {
             get: { model.controlIQSwitchIsOn(activity) },
             set: { on in
                 switching = true
-                activityMessage = nil
+                lastPress = nil
                 Task {
-                    activityMessage = await model.setControlIQActivity(activity, on: on).message
+                    let result = await model.setControlIQActivity(activity, on: on)
+                    lastPress = ControlIQActivityPress(activity, on: on, result: result)
                     switching = false
                 }
             })

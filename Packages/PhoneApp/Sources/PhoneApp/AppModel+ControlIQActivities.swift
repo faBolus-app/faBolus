@@ -15,6 +15,19 @@ public struct ControlIQActivityResult: Sendable, Hashable {
     }
 }
 
+/// The last Exercise or Sleep switch the user pressed and how it went, for the Actions tab.
+public struct ControlIQActivityPress: Sendable, Hashable {
+    public let activity: ControlIQSwitch
+    public let on: Bool
+    public let result: ControlIQActivityResult
+
+    public init(_ activity: ControlIQSwitch, on: Bool, result: ControlIQActivityResult) {
+        self.activity = activity
+        self.on = on
+        self.result = result
+    }
+}
+
 /// An Exercise, Sleep or sleep schedule write sent from the phone: what it changed, when it went, and once
 /// answered, when, and when the session's read-back after it came in (nil when it didn't).
 public struct ControlIQWrite: Sendable, Hashable {
@@ -74,6 +87,24 @@ extension AppModel {
         if !controlIQWriteSettled { return ControlIQActivityCopy.waitingForPump }
         if bolusHoldsTempBasal { return ControlIQActivityCopy.bolusGoing }
         return nil
+    }
+
+    /// What the Actions tab says under the switches. A change that may not have happened comes first, until a read
+    /// settles it: a switch closed meanwhile must not hide it. Then why they are closed, how the last press went (a
+    /// success only while the pump still reports it: an Exercise that has ended since isn't "started"), and what
+    /// holds the next.
+    public func controlIQActivitiesNote(after press: ControlIQActivityPress?) -> String? {
+        if let press, press.result.wasSent, !press.result.succeeded, !controlIQWriteSettled {
+            return press.result.message
+        }
+        let connected = pump.link == .connected
+        if connected, let closed = controlIQActivitiesClosed { return ControlIQActivityCopy.closed(closed) }
+        if let press {
+            let ended =
+                press.result.succeeded && controlIQWriteSettled && controlIQSwitchIsOn(press.activity) != press.on
+            if !ended { return press.result.message }
+        }
+        return connected ? controlIQWriteHeld : nil
     }
 
     /// Exercise and Sleep may be switched: offered, connected, open, and nothing holding the write.
@@ -194,6 +225,13 @@ extension AppModel {
         guard !on.isEmpty else { return SleepScheduleCopy.off }
         return on.map { "\(SleepScheduleCopy.slot($0.offset)) \(SleepScheduleCopy.on.lowercased())" }
             .joined(separator: "\n")
+    }
+
+    /// Reads the schedules again, when their screen opens: they are otherwise read hourly, and one changed elsewhere
+    /// since would be checked, and saved over, from the old copy.
+    public func refreshSleepSchedules() async {
+        guard offersSleepSchedules else { return }
+        await session.readSleepSchedules()
     }
 
     /// Why `edit` can't be saved into `slot`, checked against the other slot as last read; nil when it can.

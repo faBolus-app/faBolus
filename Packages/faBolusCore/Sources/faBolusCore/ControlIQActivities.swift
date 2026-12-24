@@ -33,7 +33,7 @@ public enum ControlIQActivities {
 }
 
 /// One of the two switches. faBolus offers no Eating Soon.
-public enum ControlIQSwitch: String, Sendable, Hashable, CaseIterable {
+public enum ControlIQSwitch: String, Sendable, Hashable, Codable, CaseIterable {
     case exercise, sleep
 
     /// The activity the pump reports while this one is on.
@@ -83,7 +83,6 @@ public enum ControlIQActivityCopy {
     /// The last change sent hasn't been settled by a read after it yet.
     public static let waitingForPump = TempBasalCopy.waitingForPump
     public static let bolusGoing = TempBasalCopy.bolusGoing
-    /// The session held the write back: a bolus began, or another change is out.
     /// The session held it back for a reason the screen didn't already show: it names them all, rather than say
     /// the pump is busy when no bolus is.
     public static let notSentBusy =

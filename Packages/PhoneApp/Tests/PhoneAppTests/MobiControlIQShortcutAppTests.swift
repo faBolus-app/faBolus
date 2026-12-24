@@ -301,6 +301,55 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// Starts a run and calls `then` the moment the pump is asked `Request`, before its answer is back.
+    func runInterrupted<Request: Message>(
+        at request: Request.Type, _ phone: Phone, _ model: AppModel, _ then: @MainActor () -> Void
+    ) async -> ControlIQActivityResult? {
+        let asked = phone.mock.pump.arrivals(of: request).count
+        var result: ControlIQActivityResult?
+        Task { @MainActor in result = await model.runControlIQShortcut(.exercise, on: true) }
+        for _ in 0..<100_000 where phone.mock.pump.arrivals(of: request).count == asked { await Task.yield() }
+        #expect(phone.mock.pump.arrivals(of: request).count > asked && result == nil)
+        then()
+        for _ in 0..<60 where result == nil { await phone.run(model, for: 1) }
+        return result
+    }
+
+    /// One whose minute runs out after its checks, while the pump's clock is read for the write, sends nothing either:
+    /// it is asked again just before the write goes.
+    @Test func aRunThatTurnsTooOldBeforeItsWriteSendsNothing() async {
+        let (phone, model) = await connected(.mobi())
+        let result = await runInterrupted(at: TimeSinceResetRequest.self, phone, model) {
+            phone.mock.clock.advance(by: AppModel.controlIQShortcutSendBy + 1)
+        }
+        #expect(result?.message.hasPrefix("Nothing was sent: the pump wasn't ready within a minute") == true)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
+    /// A write held back after the run's checks passed (the phone turned read-only while Control-IQ was read) says what
+    /// held it, never that the pump didn't start it.
+    @Test func aWriteHeldBackSaysWhy() async {
+        let (phone, model) = await connected(.mobi())
+        let result = await runInterrupted(at: ControlIQInfoV2Request.self, phone, model) {
+            model.settings.phoneReadOnly = true
+        }
+        #expect(result?.message == "Nothing was sent: faBolus is read-only on this phone.")
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
+    /// The words name what the read just before the write showed, not an older report: a Sleep that had ended since
+    /// isn't said to be off now.
+    @Test func theWordsComeFromTheReadBeforeTheWrite() async {
+        let (phone, model) = await connected(.mobi()) { $0.controlIQUserMode = 1 }
+        #expect(await phone.until(model) { model.controlIQSwitchIsOn(.sleep) })
+        phone.mock.pump.controlIQUserMode = 0
+        let result = await run(.exercise, on: true, phone, model)
+        #expect(result == ControlIQActivityResult(succeeded: true, message: "Exercise started."))
+        await model.shutdown()
+    }
+
     /// Two runs at once: the second waits for the first and its read after, then finds Sleep on and sends nothing.
     @Test func twoRunsAtOnceSendOnce() async {
         let (phone, model) = await connected(.mobi())
@@ -347,6 +396,22 @@ import faBolusCore
         #expect(model.controlIQRunning == nil && model.controlIQAutomated == nil)
         #expect(model.statusSnapshot.controlIQActivityIfFresh(asOf: model.now) == nil)
         #expect(model.controlIQShortcutStarted == nil)
+        await model.shutdown()
+    }
+
+    /// The pump out of reach for hours after a Shortcut started Sleep: a Sleep it reports on coming back may be another
+    /// one (a schedule's), so it gets the plain mark. While the pump keeps reporting it, the wand stays.
+    @Test func aSleepFoundOnLongAfterIsNotTheShortcuts() async {
+        let (phone, model) = await connected(.mobi())
+        _ = await run(.sleep, on: true, phone, model)
+        await phone.run(model, for: AppModel.controlIQShortcutUnseen + 15 * 60, step: 30)
+        #expect(model.controlIQAutomated == .sleep)
+        phone.mock.transport.pumpWalksAway()
+        #expect(await phone.until(model) { model.pump.link != .connected })
+        await phone.run(model, for: AppModel.controlIQShortcutUnseen + 15 * 60, step: 60)
+        phone.mock.transport.pumpComesBack()
+        #expect(await phone.until(model) { model.controlIQRunning == .sleep })
+        #expect(model.controlIQAutomated == nil && model.controlIQShortcutStarted == nil)
         await model.shutdown()
     }
 

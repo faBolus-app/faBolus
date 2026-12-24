@@ -60,21 +60,24 @@ struct PumpBasalParts: Sendable, Equatable {
             // the suspended bit first, then the icon (a suspension, Basal-IQ's, or a zero temp rate), then a temp
             // rate. The algorithm's bit changes only the rate, which the rate already shows.
             let bits = PumpBasalFlags(flags.value)
-            if bits.suspended {
-                return Observed(.suspended, measuredAt: rate.measuredAt, receivedAt: rate.receivedAt)
-            }
+            // The flags come with the rate, but a reply too short to carry them brings the rate alone: the state is
+            // then as old as the flags it is decided from, never as fresh as that rate.
+            let old = flags.measuredAt < rate.measuredAt
+            let measuredAt = old ? flags.measuredAt : rate.measuredAt
+            let receivedAt = old ? flags.receivedAt : rate.receivedAt
+            if bits.suspended { return Observed(.suspended, measuredAt: measuredAt, receivedAt: receivedAt) }
             if let icon, let byIcon {
                 // It rests on the flags too, so it is as old as the older of the two.
-                let older = icon.measuredAt < rate.measuredAt
+                let older = icon.measuredAt < measuredAt
                 return Observed(
-                    byIcon, measuredAt: older ? icon.measuredAt : rate.measuredAt,
-                    receivedAt: older ? icon.receivedAt : rate.receivedAt)
+                    byIcon, measuredAt: older ? icon.measuredAt : measuredAt,
+                    receivedAt: older ? icon.receivedAt : receivedAt)
             }
             let value: BasalDeliveryState =
                 bits.tempRate
                 ? .tempRate(unitsPerHour: rate.value, percent: tempPercent?.value ?? nil)
                 : .active(unitsPerHour: rate.value)
-            return Observed(value, measuredAt: rate.measuredAt, receivedAt: rate.receivedAt)
+            return Observed(value, measuredAt: measuredAt, receivedAt: receivedAt)
         }
         if let icon, let byIcon { return Observed(byIcon, measuredAt: icon.measuredAt, receivedAt: icon.receivedAt) }
         guard let rate else { return nil }
@@ -415,14 +418,13 @@ enum PumpReadings {
             return [.maxBasalUnitsPerHour]
 
         case let m as ControlIQInfoV2Response:
-            // Too short a reply decodes as zeros: Control-IQ off with no activity, which closes the Exercise and
-            // Sleep switches and the schedules on a value the pump never sent.
+            // Too short a reply decodes as zeros: Control-IQ off with no activity, no weight and no total. Taken as
+            // read, it would close the Exercise and Sleep switches and the schedules, and fill the Control-IQ screen,
+            // with values the pump never sent.
             guard m.cargo.count >= ControlIQInfoV2Response.props.size else { return [] }
             state.controlIQ = observed(
                 ControlIQStatus(
                     isEnabled: m.closedLoopEnabled, activity: ControlIQActivity(rawMode: m.currentUserModeType)))
-            // A short reply reads as no weight and no total, which the Control-IQ screen would show as the pump's.
-            guard m.cargo.count >= ControlIQInfoV2Response.props.size else { return [.controlIQ] }
             state.controlIQSettings = observed(controlIQSettings(m))
             return [.controlIQ, .controlIQSettings]
 

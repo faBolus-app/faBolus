@@ -148,9 +148,14 @@ import Testing
         let rename = Task { await session.writeProfile(.rename(profileID: 2, slot: 1, name: "Away")) }
         await rig.run(for: 3)
         #expect(rig.pump.arrivals(of: RenameIDPRequest.self).count == 1)
-        #expect(await session.setDeliveryLimits(DeliveryLimitsChange(maxBolusUnits: 12)) == .notSent(.busy))
         #expect(
-            await session.setDeliveryLimits(DeliveryLimitsChange(basalLimitMilliunits: 2_500)) == .notSent(.busy))
+            await rig.run(upTo: 5) { await session.setDeliveryLimits(DeliveryLimitsChange(maxBolusUnits: 12)) }
+                == .notSent(.busy))
+        #expect(
+            await rig.run(upTo: 5) {
+                await session.setDeliveryLimits(DeliveryLimitsChange(basalLimitMilliunits: 2_500))
+            }
+                == .notSent(.busy))
         await rig.run(for: 90, step: 1)
         _ = await rig.value(of: rename)
         #expect(rig.pump.arrivals(of: SetMaxBolusLimitRequest.self).isEmpty)
@@ -165,8 +170,10 @@ import Testing
         let save = Task { await session.setDeliveryLimits(DeliveryLimitsChange(maxBolusUnits: 12)) }
         await rig.run(for: 3)
         #expect(rig.pump.arrivals(of: SetMaxBolusLimitRequest.self).count == 1)
-        let rename = await session.writeProfile(.rename(profileID: 2, slot: 1, name: "Away"))
-        #expect(rename.outcome == .notSent && rename.held == .busy)
+        let rename = await rig.run(upTo: 5) {
+            await session.writeProfile(.rename(profileID: 2, slot: 1, name: "Away"))
+        }
+        #expect(rename?.outcome == .notSent && rename?.held == .busy)
         await rig.run(for: 90, step: 1)
         #expect(await rig.value(of: save)?.maxBolus == .unconfirmed)
         #expect(rig.pump.arrivals(of: RenameIDPRequest.self).isEmpty)
@@ -179,5 +186,47 @@ import Testing
         #expect(result == .notSent())
         #expect(rig.pump.arrivals(of: SetMaxBasalLimitRequest.self).isEmpty)
         #expect(rig.pump.arrivals(of: SetMaxBolusLimitRequest.self).isEmpty)
+    }
+
+    /// An unanswered basal limit holds the max bolus back as a refused one does: it goes only after a success.
+    @Test func anUnansweredBasalLimitSendsNoMaxBolus() async {
+        let rig = await heldRig { $0.answers[MessageKey(SetMaxBasalLimitRequest.self)] = .silent }
+        let result = await save(rig, DeliveryLimitsChange(maxBolusUnits: 12, basalLimitMilliunits: 2_500))
+        #expect(result?.basalLimit == .unconfirmed && result?.maxBolus == .notSent)
+        #expect(result?.reportedBasalLimitMilliunits == 3_000)
+        #expect(rig.pump.arrivals(of: SetMaxBolusLimitRequest.self).isEmpty)
+    }
+
+    /// A dose that begins while every profile is read for the check holds the save back.
+    @Test func aDoseBegunDuringTheProfileReadHoldsItBack() async {
+        let rig = await heldRig()
+        let session = rig.session
+        let segments = rig.pump.arrivals(of: IDPSegmentRequest.self).count
+        rig.pump.nextAnswers[MessageKey(IDPSegmentRequest.self)] = [.late(seconds: 5)]
+        let save = Task { await session.setDeliveryLimits(DeliveryLimitsChange(basalLimitMilliunits: 2_500)) }
+        #expect(await rig.until { rig.pump.arrivals(of: IDPSegmentRequest.self).count > segments })
+        await session.setPreparingDose(1)
+        await rig.run(for: 10)
+        #expect(await rig.value(of: save) == .notSent())
+        await session.setPreparingDose(0)
+        #expect(rig.pump.arrivals(of: SetMaxBasalLimitRequest.self).isEmpty)
+    }
+
+    /// The read after a write waits for its turn no longer than the write did: with the link held up, the save ends
+    /// and says the limit wasn't read, rather than stay out.
+    @Test func aReadAfterItHeldUpEndsTheSave() async {
+        let rig = await heldRig()
+        let session = rig.session
+        rig.pump.nextAnswers[MessageKey(SetMaxBolusLimitRequest.self)] = [.late(seconds: 3)]
+        rig.pump.answers[MessageKey(PumpVersionRequest.self)] = .silent
+        let save = Task { await session.setDeliveryLimits(DeliveryLimitsChange(maxBolusUnits: 12)) }
+        #expect(await rig.until { !rig.pump.arrivals(of: SetMaxBolusLimitRequest.self).isEmpty })
+        // Ahead of the read after the write, one the pump leaves unanswered for a minute.
+        let ahead = Task { await session.exchange(PumpVersionRequest(), priority: .user) }
+        await rig.run(for: 40, step: 1)
+        #expect(await !session.deliveryLimitsWriteUnderway)
+        await rig.run(for: 60, step: 1)
+        #expect(await rig.value(of: save) == DeliveryLimitsWrite(maxBolus: .accepted))
+        _ = await rig.value(of: ahead)
     }
 }

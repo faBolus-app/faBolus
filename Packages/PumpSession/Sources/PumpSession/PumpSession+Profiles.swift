@@ -116,6 +116,7 @@ extension PumpSession {
             (0...PersonalProfiles.maxSegments).contains(settings.numberOfProfileSegments)
         else { return nil }
         var segments: [InsulinDeliveryProfile.Segment] = []
+        var unmarkedBasal: Int?
         // 0 to count - 1: an index past the last drops the link.
         for index in 0..<settings.numberOfProfileSegments {
             guard
@@ -125,10 +126,14 @@ extension PumpSession {
                 segment.segmentIndex == index
             else { return nil }
             segments.append(ProfileReading.segment(segment))
+            if segments.last?.basalUnitsPerHour == nil, segment.basalRateUnitsPerHour > 0 {
+                let rate = Int((segment.basalRateUnitsPerHour * 1000).rounded())
+                unmarkedBasal = max(unmarkedBasal ?? 0, rate)
+            }
         }
         return PersonalProfile(
             profileID: id, slot: slot, name: settings.name, insulinDurationMinutes: settings.insulinDuration,
-            carbEntryEnabled: settings.carbEntry, segments: segments)
+            carbEntryEnabled: settings.carbEntry, segments: segments, unmarkedBasalMilliunits: unmarkedBasal)
     }
 
     /// One read of the chain. A bolus that started, or began being prepared, since the chain began ends it here,
@@ -163,7 +168,7 @@ extension PumpSession {
         guard profileSlots.current, !profileSlots.reading, let profiles = state.personalProfiles?.value,
             Self.names(write, rightIn: profiles)
         else { return ProfileWriteResult(outcome: .notSent, held: .notRead) }
-        guard Self.mayWrite(write, over: profiles) else { return ProfileWriteResult(outcome: .notSent, held: .limit) }
+        if let hold = Self.limitHold(write, over: profiles) { return ProfileWriteResult(outcome: .notSent, held: hold) }
         // TandemKit builds a request only from values in its ranges; faBolus checked them first, so a nil here is
         // the two disagreeing, and nothing goes.
         guard let request = built(Self.request(for: write), Self.requestName(write)) else {
@@ -186,6 +191,9 @@ extension PumpSession {
         guard outcome != .notSent else {
             return ProfileWriteResult(outcome: .notSent, held: bolusUnderway || preparingDose > 0 ? .bolus : nil)
         }
+        // A read that began after the one above, while the write still waited, may have come back before the write
+        // landed: it isn't one to write against either.
+        profileSlots.invalidate()
         let readWhole = await readProfiles()
         if outcome != .refused {
             activeProfileAfterWrite(readWhole ? state.personalProfiles?.value.first(where: \.isActive) : nil)
@@ -231,7 +239,8 @@ extension PumpSession {
     }
 
     /// The profile a write names is where the read puts it: the ID in the slot named, a copy's source in the
-    /// list, and a segment changed or deleted at an index the profile has, a deletion's at the start it names.
+    /// list, a segment deleted at the index and start it names, and one changed still as it was when the change was
+    /// made: the change marks only the fields that differ from it, so over another segment they'd be the wrong ones.
     static func names(_ write: ProfileWrite, rightIn profiles: [PersonalProfile]) -> Bool {
         func profile(_ id: Int, _ slot: Int) -> PersonalProfile? {
             profiles.first { $0.slot == slot && $0.profileID == id }
@@ -242,11 +251,13 @@ extension PumpSession {
         case .rename(let id, let slot, _), .delete(let id, let slot), .activate(let id, let slot),
             .bolusSettings(let id, let slot, _, _, _):
             return profile(id, slot) != nil
-        case .segment(let id, let slot, let index, let operation, let values, _):
+        case .segment(let id, let slot, let index, let operation, let values, _, let original):
             guard let segments = profile(id, slot)?.segments else { return false }
             switch operation {
             case .add: return true
-            case .modify: return segments.indices.contains(index)
+            case .modify:
+                return segments.indices.contains(index)
+                    && original.map { $0 == ProfileSegmentValues(segments[index]) } != false
             case .delete:
                 return segments.indices.contains(index) && segments[index].startMinute == values.startMinute
             }
@@ -285,7 +296,7 @@ extension PumpSession {
         switch write {
         case .create(_, let segment, let duration, _):
             return PersonalProfiles.isSendable(segment) && PersonalProfiles.insulinDurationRange.contains(duration)
-        case .segment(_, _, _, let operation, let values, _):
+        case .segment(_, _, _, let operation, let values, _, _):
             return operation == .delete || PersonalProfiles.isSendable(values)
         case .bolusSettings(_, _, let duration, _, _):
             return PersonalProfiles.insulinDurationRange.contains(duration)
@@ -294,14 +305,26 @@ extension PumpSession {
         }
     }
 
-    /// The screens' own limits, checked again here so no caller sends past them: six profiles, and never the
-    /// active one deleted.
-    static func mayWrite(_ write: ProfileWrite, over profiles: [PersonalProfile]) -> Bool {
+    /// The screens' own limits, checked again here against the pump's profiles as just read, which the screen's list
+    /// may lag, so no caller sends past them: six profiles, no two of one name, never the active one deleted or made
+    /// active again, and 16 segments, no two starting together. Nil when the write is within them.
+    static func limitHold(_ write: ProfileWrite, over profiles: [PersonalProfile]) -> ProfileWriteHold? {
+        func named(_ name: String, except id: Int? = nil) -> Bool {
+            profiles.contains { $0.name == name && $0.profileID != id }
+        }
         switch write {
-        case .create, .duplicate: return PersonalProfiles.canAddProfile(count: profiles.count)
-        case .delete(_, let slot): return slot != 0
-        case .activate(_, let slot): return slot != 0
-        case .rename, .segment, .bolusSettings: return true
+        case .create(let name, _, _, _), .duplicate(_, let name):
+            guard PersonalProfiles.canAddProfile(count: profiles.count) else { return .limit }
+            return named(name) ? .nameTaken : nil
+        case .rename(let id, _, let name): return named(name, except: id) ? .nameTaken : nil
+        case .delete(_, let slot), .activate(_, let slot): return slot == 0 ? .limit : nil
+        case .segment(let id, let slot, let index, let operation, let values, _, _):
+            guard operation != .delete, let profile = profiles.first(where: { $0.slot == slot && $0.profileID == id })
+            else { return nil }
+            if operation == .add, !PersonalProfiles.canAddSegment(to: profile) { return .tooManySegments }
+            let others = profile.segments.enumerated().filter { operation == .add || $0.offset != index }
+            return others.contains { $0.element.startMinute == values.startMinute } ? .startTimeTaken : nil
+        case .bolusSettings: return nil
         }
     }
 
@@ -346,7 +369,7 @@ extension PumpSession {
             return DeleteIDPRequest(idpId: id, profileIndex: slot)
         case .activate(let id, let slot):
             return SetActiveIDPRequest(idpId: id, profileIndex: slot)
-        case .segment(let id, let slot, let index, let operation, let values, let fields):
+        case .segment(let id, let slot, let index, let operation, let values, let fields, _):
             return SetIDPSegmentRequest(
                 idpId: id, profileIndex: slot, segmentIndex: index, operationId: operation.rawValue,
                 profileStartTime: values.startMinute, profileBasalRate: values.basalMilliunits ?? 0,

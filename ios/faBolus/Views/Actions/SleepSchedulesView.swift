@@ -27,6 +27,7 @@ struct SleepSchedulesView: View {
             }
         }
         .navigationTitle("Sleep schedules")
+        .task { await model.refreshSleepSchedules() }
     }
 
     private func summary(_ slot: Int) -> String {

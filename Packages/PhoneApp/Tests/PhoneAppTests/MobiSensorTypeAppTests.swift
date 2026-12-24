@@ -170,8 +170,8 @@ import faBolusCore
         #expect(phone.mock.pump.arrivals(of: SetDexcomG7PairingCodeRequest.self).isEmpty)
     }
 
-    /// Never while a G7 session runs, nor for a G6: the code isn't even read then.
-    @Test func noRejoinWhileASessionRunsOrForAG6() async {
+    /// Never while a G7 session runs: the code isn't even read then.
+    @Test func noRejoinWhileASessionRuns() async {
         let (phone, model) = await connected(.mobi()) {
             $0.cgmSensorType = 3
             $0.storedG7PairingCode = "1234"
@@ -182,6 +182,35 @@ import faBolusCore
         await phone.driving(model) { _ = await model.rejoinG7() }
         #expect(phone.mock.pump.arrivals(of: GetG6TransmitterHardwareInfoRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: SetDexcomG7PairingCodeRequest.self).isEmpty)
+    }
+
+    /// A stopped G6, though the pump holds a G7's code: there is no G7 to pair again.
+    @Test func noRejoinForAStoppedG6() async {
+        let (phone, model) = await connected(.mobi()) {
+            stopped($0)
+            $0.storedG7PairingCode = "1234"
+        }
+        #expect(model.pumpCGMSession == false && model.pumpCGMSensor == .g6)
+        await phone.driving(model) { await model.refreshStoredG7PairingCode() }
+        #expect(model.pumpStoredG7PairingCode == nil && !model.canRejoinG7)
+        await phone.driving(model) { _ = await model.rejoinG7() }
+        #expect(phone.mock.pump.arrivals(of: GetG6TransmitterHardwareInfoRequest.self).isEmpty)
+        #expect(phone.mock.pump.arrivals(of: SetDexcomG7PairingCodeRequest.self).isEmpty)
+    }
+
+    /// What one pump offers and holds goes with it: the next one's screen never shows them.
+    @Test func theCardsAndTheCodeGoWithTheirPump() async {
+        let (phone, model) = await connected(.mobi()) {
+            $0.cgmSensorType = 3
+            $0.cgmSessionState = 0
+            $0.dexcomFeatures = 0x06
+            $0.storedG7PairingCode = "1234"
+        }
+        await phone.driving(model) { await model.refreshPumpSensorOptions() }
+        await phone.driving(model) { await model.refreshStoredG7PairingCode() }
+        #expect(model.cgmSensorChoices == [.g6, .g7] && model.pumpStoredG7PairingCode == "1234")
+        await phone.driving(model) { _ = await model.forgetPump(chargingPadWarned: true) }
+        #expect(model.pairing == nil && model.cgmSensorChoices.isEmpty && model.pumpStoredG7PairingCode == nil)
     }
 
     @Test func aTslimIsOfferedNeither() async {

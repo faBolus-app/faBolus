@@ -34,8 +34,21 @@ extension AppModel {
         pairing != nil && display.capabilities.managementActions.contains(.deliveryLimits)
     }
 
-    /// The pump's max bolus setting, milliunits, as it last reported it.
-    public var maxBolusLimitMilliunits: Int? { pump.maxBolusUnits.map { Int(($0.value * 1000).rounded()) } }
+    /// The pump's max bolus setting, milliunits; nil when it wasn't read recently enough to show as what the pump has,
+    /// or not since a write of it whose read after didn't come back.
+    public var maxBolusLimitMilliunits: Int? {
+        currentLimit(pump.maxBolusUnits, unreadSince: maxBolusUnreadSince).map { Int(($0 * 1000).rounded()) }
+    }
+
+    /// The pump's basal limit, units an hour, by the same rule: what a segment's basal and a temp rate are kept under.
+    var currentBasalLimitUnitsPerHour: Double? {
+        currentLimit(pump.maxBasalUnitsPerHour, unreadSince: basalLimitUnreadSince)
+    }
+
+    private func currentLimit(_ read: Observed<Double>?, unreadSince: Date?) -> Double? {
+        if let unreadSince, let read, read.receivedAt < unreadSince { return nil }
+        return read?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
+    }
 
     /// The highest basal of any segment of any profile, from the last read of every profile: the lowest basal limit
     /// the screen takes. Nil before the profiles are read, or when no segment has a basal.
@@ -50,6 +63,12 @@ extension AppModel {
             AccessPolicy.evaluate(.editDeliveryLimits, surface: .phoneUI, context: access).allowed
         else { return DeliveryLimitsResult(succeeded: false, message: DeliveryLimitsCopy.notSent, sent: false) }
         let write = await session.setDeliveryLimits(change)
+        if let outcome = write.basalLimit, outcome != .notSent, write.reportedBasalLimitMilliunits == nil {
+            basalLimitUnreadSince = now
+        }
+        if let outcome = write.maxBolus, outcome != .notSent, write.reportedMaxBolusMilliunits == nil {
+            maxBolusUnreadSince = now
+        }
         if let refusal = write.refusal {
             return DeliveryLimitsResult(
                 succeeded: false, message: DeliveryLimitsCopy.refusal(refusal) ?? DeliveryLimitsCopy.notSent,
@@ -77,7 +96,15 @@ extension AppModel {
         }
         let message: String
         switch (write.basalLimit, write.maxBolus) {
-        case (.unconfirmed, _), (_, .unconfirmed): message = DeliveryLimitsCopy.unconfirmed
+        case (.unconfirmed, _):
+            message =
+                write.reportedBasalLimitMilliunits == nil
+                ? DeliveryLimitsCopy.unconfirmedNotRead : DeliveryLimitsCopy.unconfirmed
+        case (_, .unconfirmed):
+            message =
+                write.reportedMaxBolusMilliunits == nil
+                ? DeliveryLimitsCopy.unconfirmedNotRead : DeliveryLimitsCopy.unconfirmed
+        case (.accepted, .notSent): message = DeliveryLimitsCopy.basalSavedMaxBolusNotSent
         case (.accepted, _): message = DeliveryLimitsCopy.basalSavedMaxBolusNot
         case (.refused, .some(_)): message = DeliveryLimitsCopy.basalNotSaved
         case (.refused, nil), (nil, .refused): message = DeliveryLimitsCopy.notSaved

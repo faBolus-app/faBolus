@@ -24,7 +24,10 @@ extension AppModel {
             pumpDexcomSensorChoices = nil
             return
         }
-        pumpDexcomSensorChoices = await session.readDexcomSensorChoices()
+        let asked = pairing?.peripheralID
+        let choices = await session.readDexcomSensorChoices()
+        guard pairing?.peripheralID == asked else { return }
+        pumpDexcomSensorChoices = choices
     }
 
     /// The sensor type may be changed: a pump whose sensor is managed from the phone, connected, no bolus going and
@@ -70,10 +73,12 @@ extension AppModel {
                 succeeded: false, title: nil, message: CGMSensorTypeCopy.unconfirmed, next: nil)
         case .notSent:
             // Nothing went: TandemKit wouldn't build it, or the session held it back.
+            let message =
+                change.notBuilt
+                ? CGMSensorTypeCopy.notSentChoice
+                : change.refusal.map(CGMSensorTypeCopy.notChanged) ?? CGMSensorTypeCopy.notSentBusy
             return CGMSensorTypeResult(
-                succeeded: false, title: CGMSensorTypeCopy.notChangedTitle,
-                message: change.notBuilt ? CGMSensorTypeCopy.notSentChoice : CGMSensorTypeCopy.notSentBusy,
-                next: nil)
+                succeeded: false, title: CGMSensorTypeCopy.notChangedTitle, message: message, next: nil)
         case .refused:
             return CGMSensorTypeResult(
                 succeeded: false, title: CGMSensorTypeCopy.notChangedTitle,
@@ -104,7 +109,10 @@ extension AppModel {
             pumpStoredG7PairingCode = nil
             return
         }
-        pumpStoredG7PairingCode = await session.readStoredG7PairingCode()
+        let asked = pairing?.peripheralID
+        let code = await session.readStoredG7PairingCode()
+        guard pairing?.peripheralID == asked else { return }
+        pumpStoredG7PairingCode = code
     }
 
     /// Pairs the G7 again with the code the pump holds, the one the user was shown: the same write and words as

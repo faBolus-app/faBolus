@@ -167,8 +167,9 @@ struct QuickBolusView: View {
             working = false
             // Once the write reached the pump, whatever it answered, the screen goes back to what the pump reports,
             // read after the write, so a value it didn't take isn't left looking saved. A save stopped before
-            // sending keeps the choice to correct.
-            guard result.sent else { return }
+            // sending keeps the choice to correct, over whatever the pump reported while it was held: a value the user
+            // hasn't touched must not go back to the pump as it was before that.
+            guard result.sent else { return followPump(keeping: touched) }
             touched = []
             // Only a report from the save on counts from here; with no read after it, one is asked for.
             readSince = sentAt

@@ -270,6 +270,27 @@ import Testing
 
     // MARK: - A t:slim is unchanged
 
+    /// A write whose clock read waits its turn too long is answered as not sent and never goes: it would act long after
+    /// the press. Stopping insulin goes all the same.
+    @Test func aWriteWhoseClockReadWaitsTooLongNeverGoes() async {
+        let rig = Rig(model: .mobi)
+        await rig.startHeld()
+        await rig.run(for: 5)
+        let session = rig.session
+        // A read the pump leaves unanswered holds the link for a minute.
+        rig.pump.nextAnswers[MessageKey(PumpVersionRequest.self)] = [.silent]
+        let held = Task { await session.exchange(PumpVersionRequest(), priority: .user) }
+        await rig.settle()
+        let press = Task { await session.findMyPump() }
+        let stop = Task { await session.suspendInsulin() }
+        await rig.run(for: 90, step: 1)
+        _ = await rig.value(of: held)
+        #expect(await rig.value(of: press) == .notSent)
+        #expect(await rig.value(of: stop) == .accepted)
+        #expect(rig.pump.arrivals(of: FindMyPumpRequest.self).isEmpty)
+        #expect(rig.pump.arrivals(of: SuspendPumpingRequest.self).count == 1)
+    }
+
     /// A t:slim is sent neither Find My Pump nor DisconnectPump, and unpairing forgets it as before.
     @Test func aTslimGetsNoManagementWrite() async {
         let rig = await heldRig(.tslim)

@@ -270,9 +270,10 @@ import Testing
         #expect(await session.state.sleepSchedules?.value[1] == edit)
     }
 
-    /// A ControlIQInfo reply too short to hold its fields leaves Control-IQ as last read, never off.
-    @Test func aShortControlIQReplyChangesNothing() async {
-        let rig = await heldRig()
+    /// A ControlIQInfo reply too short to hold its fields leaves Control-IQ as last read, never off, on either pump.
+    @Test(arguments: [TestPump.mobi, .tslim])
+    func aShortControlIQReplyChangesNothing(_ model: TestPump) async {
+        let rig = await heldRig(model)
         #expect(await rig.session.state.controlIQ?.value.isEnabled == true)
         rig.pump.answers[MessageKey(ControlIQInfoV2Request.self)] = .cargo([0, 0, 0])
         let reads = rig.pump.arrivals(of: ControlIQInfoV2Request.self).count

@@ -196,6 +196,53 @@ import faBolusCore
         #expect(await phone.until(model) { model.controlIQSwitchIsOn(.exercise) && model.canSwitchControlIQActivity })
     }
 
+    /// Under the switches: how a press went, a success only while the pump still reports it, and a reason they closed
+    /// in its place.
+    @Test func theNoteFollowsThePump() async {
+        let (phone, model) = await connected(.mobi())
+        #expect(model.controlIQActivitiesNote(after: nil) == nil)
+        var result = ControlIQActivityResult(succeeded: false, message: "")
+        await phone.driving(model) { result = await model.setControlIQActivity(.exercise, on: true) }
+        let press = ControlIQActivityPress(.exercise, on: true, result: result)
+        #expect(model.controlIQActivitiesNote(after: press) == "Exercise started.")
+        #expect(await phone.until(model) { model.controlIQSwitchIsOn(.exercise) })
+        #expect(model.controlIQActivitiesNote(after: press) == "Exercise started.")
+        phone.mock.pump.controlIQUserMode = 0
+        await phone.run(model, for: 11 * 60, step: 10)
+        #expect(!model.controlIQSwitchIsOn(.exercise))
+        #expect(model.controlIQActivitiesNote(after: press) == nil)
+        phone.mock.pump.cgmSessionState = 0
+        await phone.run(model, for: 11 * 60, step: 10)
+        #expect(model.controlIQActivitiesNote(after: press) == ControlIQActivityCopy.closed(.noCGMSession))
+        await model.shutdown()
+    }
+
+    /// A change no read has confirmed stays said while the switches close, until a read settles it.
+    @Test func anUnsettledChangeIsSaidBeforeAClosedReason() async {
+        let (phone, model) = await connected(.mobi())
+        phone.mock.pump.answers[MessageKey(ControlIQInfoV2Request.self)] = .silent
+        var result = ControlIQActivityResult(succeeded: true, message: "")
+        await phone.driving(model) { result = await model.setControlIQActivity(.exercise, on: true) }
+        #expect(!result.succeeded && result.wasSent)
+        let press = ControlIQActivityPress(.exercise, on: true, result: result)
+        phone.mock.pump.cgmSessionState = 0
+        for _ in 0..<80 where model.controlIQActivitiesClosed == nil { await phone.run(model, for: 10, step: 10) }
+        #expect(model.controlIQActivitiesClosed == .noCGMSession)
+        #expect(!model.controlIQWriteSettled)
+        #expect(model.controlIQActivitiesNote(after: press) == result.message)
+        await model.shutdown()
+    }
+
+    /// Opening the schedules' screen reads them again: one changed elsewhere shows, and is what an edit is checked with.
+    @Test func openingTheSchedulesReadsThemAgain() async {
+        let (phone, model) = await connected(.mobi())
+        #expect(model.sleepScheduleSlots?[1].enabled == false)
+        phone.mock.pump.sleepSchedules[1] = (true, 0x60, 13 * 60, 15 * 60)
+        await phone.driving(model) { await model.refreshSleepSchedules() }
+        #expect(await phone.until(model) { model.sleepScheduleSlots?[1].enabled == true })
+        await model.shutdown()
+    }
+
     /// A taken switch whose read straight after is lost holds the next write, saying why, until a read shows what
     /// the pump runs. The read queued again is lost too here, so the hold is seen, and a second switch meanwhile
     /// sends nothing.
@@ -231,8 +278,9 @@ import faBolusCore
         #expect(!model.canSaveSleepSchedule && model.controlIQWriteHeld == ControlIQActivityCopy.waitingForPump)
         // A second save meanwhile, which would be checked against a slot the pump may no longer have, isn't sent.
         let other = ControlIQSleepSchedule(enabled: true, days: 0x60, startMinutes: 14 * 60, endMinutes: 16 * 60)
-        await phone.driving(model) { result = await model.saveSleepSchedule(slot: 2, other) }
-        #expect(!result.succeeded && !result.wasSent)
+        #expect(model.sleepScheduleProblem(slot: 0, other) == nil)
+        await phone.driving(model) { result = await model.saveSleepSchedule(slot: 0, other) }
+        #expect(!result.succeeded && !result.wasSent && result.message == ControlIQActivityCopy.waitingForPump)
         #expect(phone.mock.pump.arrivals(of: SetSleepScheduleRequest.self).count == 1)
         // The hourly settings read brings the schedules in and lifts the hold.
         await phone.run(model, for: 61 * 60, step: 30)
@@ -260,6 +308,9 @@ import faBolusCore
         await phone.driving(model) { _ = await model.setControlIQActivity(.sleep, on: true) }
         let edit = ControlIQSleepSchedule(enabled: true, days: 0x60, startMinutes: 13 * 60, endMinutes: 15 * 60)
         await phone.driving(model) { _ = await model.saveSleepSchedule(slot: 1, edit) }
+        let reads = phone.mock.pump.arrivals(of: ControlIQSleepScheduleRequest.self).count
+        await phone.driving(model) { await model.refreshSleepSchedules() }
+        #expect(phone.mock.pump.arrivals(of: ControlIQSleepScheduleRequest.self).count == reads)
         #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: SetSleepScheduleRequest.self).isEmpty)
     }

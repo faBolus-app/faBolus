@@ -35,10 +35,13 @@ public enum ControlIQShortcut {
         case late
         /// A bolus is going or being prepared, which a write would wait behind.
         case bolus
-        /// Another change to Exercise or Sleep was still out when the wait ended.
+        /// Another change to Exercise or Sleep was still out when the wait ended, or took this one's turn.
         case busy
         /// The pump didn't answer the read of Control-IQ made just before the write.
         case notRead
+        /// It was held back when its turn came, for no reason the app can still see: the pump was busy or out of
+        /// reach for a moment.
+        case heldBack
     }
 
     /// How a run ended.
@@ -81,8 +84,7 @@ public enum ControlIQShortcut {
         return (reported == activity.activity) == on
     }
 
-    /// The outcome of a write: done only when the pump took it and its read after shows what was asked. A write the
-    /// session declined (its own reads closed the switch since the app's check) is not done, as the switch says.
+    /// The outcome of a write that went: done only when the pump took it and its read after shows what was asked.
     public static func outcome(_ activity: ControlIQSwitch, on: Bool, change: ControlIQActivityChange) -> Outcome {
         let reached = change.after.map { ($0.activity == activity.activity) == on } ?? false
         return change.outcome == .accepted && reached ? .done(change) : .notDone(change)
@@ -145,6 +147,7 @@ public enum ControlIQShortcutCopy {
         case .bolus: return "a bolus is going or being prepared"
         case .busy: return "another change to Exercise or Sleep hadn't been settled by the pump yet"
         case .late: return "the pump wasn't ready within a minute of the run, and a later change could come too late"
+        case .heldBack: return "the pump was busy or out of reach when it was due to go"
         }
     }
 }

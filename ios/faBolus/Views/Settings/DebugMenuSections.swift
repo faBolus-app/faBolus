@@ -98,11 +98,12 @@ struct DebugLinkSection: View {
                     working = false
                 }
             }
-            .disabled(working || model.pairing == nil)
+            // Mid-bolus it would only turn an outcome faBolus is about to hear into an unknown one.
+            .disabled(working || model.pairing == nil || model.bolusGoingForDebugMenu)
         } header: {
             Text("Pump link")
         } footer: {
-            Text("Dropping the link sends the pump nothing: faBolus closes it and connects again.")
+            Text("Dropping the link sends the pump nothing: faBolus closes it and connects again. Not during a bolus.")
         }
     }
 }

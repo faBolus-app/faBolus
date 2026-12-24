@@ -127,7 +127,11 @@ extension PumpSession {
             if outcome != .notSent { after = await readCGMSensorNow() }
             return outcome
         }
-        guard outcome != .notSent else { return CGMSensorTypeChange(outcome: .notSent) }
+        guard outcome != .notSent else {
+            // The read made just before the write found a session running: said as that, not as one of many reasons.
+            let running = cgmWriteMayGo && state.cgmSessionRunning?.value == true
+            return CGMSensorTypeChange(outcome: .notSent, refusal: running ? .sessionRunning : nil)
+        }
         // A type the pump took counts only once the read after it names that type.
         if outcome == .accepted, after?.sensor != PumpCGMSession.Sensor(id: choice.rawValue) {
             outcome = .unconfirmed
@@ -184,7 +188,7 @@ extension PumpSession {
     /// read's is. Nil when the reply doesn't come back whole, or comes in a form that doesn't name the type.
     private func readCGMSensorNow() async -> CGMSensorReadBack? {
         let read = onThisPump(CGMStatusRequest(), now: uptime())
-        guard case .reply(let reply) = await exchange(read, priority: .user) else { return nil }
+        guard case .reply(let reply) = await readBack(read) else { return nil }
         switch reply.message {
         case let m as CGMStatusCResponse where m.cargo.count >= CGMStatusCResponse.props.size:
             return CGMSensorReadBack(
@@ -207,16 +211,14 @@ extension PumpSession {
         // A calibration shifts every later reading Control-IQ and the bolus calculator dose from, so, as for the
         // writes that change how the pump doses, nothing goes while a bolus is under way or being prepared
         // (`cgmWriteMayGo`, checked again when its turn comes), nor beside another Dexcom write, whose read after
-        // it this one would race. Nor in any of these states: no session running (a pending
-        // start counts as running, as `sessionRuns` has it), a state not known, or a sensor still warming up.
-        guard cgmWriteMayGo, CGMCalibration.isValid(mgdl: mgdl),
-            CGMCalibration.isOffered(
-                connected: true, sessionRunning: state.cgmSessionRunning?.value, session: state.cgmSession,
-                sensorStarted: state.cgmSessionTimes?.value.sensorStarted, lastReading: state.glucose?.measuredAt,
-                now: clock())
-        else { return CGMCalibrationWrite(outcome: .notSent) }
+        // it this one would race. Nor unless a CGM status read made now says a session runs (a pending start counts as
+        // running, as `sessionRuns` has it) and its sensor is out of warm-up; a state not known sends nothing.
+        guard cgmWriteMayGo, CGMCalibration.isValid(mgdl: mgdl), calibrationIsOffered else {
+            return CGMCalibrationWrite(outcome: .notSent)
+        }
         var after: PumpCGMSessionTimes?
         let outcome = await oneAtATime(.cgm) {
+            guard await readCGMSessionRunning() == true, cgmWriteMayGo, calibrationIsOffered else { return .notSent }
             let outcome = await signedWrite(stampedWith: { Self.calibrationRequest(mgdl: mgdl, uptime: $0) }) {
                 ($0 as? RemoteBgEntryResponse)?.status
             }
@@ -226,6 +228,15 @@ extension PumpSession {
         }
         guard outcome != .notSent else { return CGMCalibrationWrite(outcome: .notSent) }
         return CGMCalibrationWrite(outcome: outcome, after: after)
+    }
+
+    /// A calibration is offered by the CGM status as last read.
+    private var calibrationIsOffered: Bool {
+        CGMCalibration.isOffered(
+            connected: state.link.isConnected, sessionRunning: state.cgmSessionRunning?.value,
+            sessionActive: state.cgmSessionActive?.value, session: state.cgmSession,
+            sensorStarted: state.cgmSessionTimes?.value.sensorStarted, lastReading: state.glucose?.measuredAt,
+            now: clock())
     }
 
     /// The calibration: the BG entry a bolus sends, with the calibrate flag on and no bolus named. Nil when TandemKit
@@ -238,7 +249,7 @@ extension PumpSession {
     /// calibrated; published as any other read's is. Nil when the reply doesn't come back whole.
     private func readCGMSessionTimesNow() async -> PumpCGMSessionTimes? {
         let read = onThisPump(CGMStatusRequest(), now: uptime())
-        guard case .reply(let reply) = await exchange(read, priority: .user) else { return nil }
+        guard case .reply(let reply) = await readBack(read) else { return nil }
         let context = PumpReadings.Context(receivedAt: clock(), anchor: anchor)
         switch reply.message {
         case let m as CGMStatusCResponse where m.cargo.count >= CGMStatusCResponse.props.size:

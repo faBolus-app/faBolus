@@ -205,4 +205,17 @@ import faBolusCore
         #expect(!model.isAwaitingFirstPumpRead)
         await model.shutdown()
     }
+
+    /// After a relaunch the last Control-IQ read is kept with who started its activity, and a newer read brings its own.
+    @Test func whoStartedAnActivityIsKeptWithItsRead() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func read(_ activity: ControlIQActivity) -> Observed<ControlIQStatus> {
+            Observed(ControlIQStatus(isEnabled: true, activity: activity), measuredAt: now, receivedAt: now)
+        }
+        let before = StatusSnapshot(controlIQ: read(.sleep), publishedAt: now, controlIQAutomated: .sleep)
+        let relaunched = StatusPublisher.carrying(before, into: StatusSnapshot(publishedAt: now))
+        #expect(relaunched.controlIQ?.value.activity == .sleep && relaunched.controlIQAutomated == .sleep)
+        let newer = StatusPublisher.carrying(before, into: StatusSnapshot(controlIQ: read(.sleep), publishedAt: now))
+        #expect(newer.controlIQAutomated == nil)
+    }
 }

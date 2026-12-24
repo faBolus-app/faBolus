@@ -51,6 +51,10 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
         case closed(ControlIQActivities.Closed)
         /// The phone is read-only.
         case notAllowed
+        /// A bolus is going or may be, which the write would wait behind.
+        case bolus
+        /// The last change to Exercise, Sleep or a sleep schedule isn't settled by a read yet.
+        case busy
         /// iOS hasn't told this process which Focus is on lately (`focusReadFor`): a start saved by an earlier
         /// process, or one that waited long for the pump, may be for a Focus that has ended since. Not told: the
         /// app asks iOS again (`Step.needsFocusRead`), and it passes as soon as the filter is read.
@@ -136,6 +140,8 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             /// The stop still waits `stopNoticeAfter` after the Focus ended, for this reason when one is known: what
             /// faBolus started runs on past the Focus, and nothing else would tell the user.
             case stopOverdue(Waiting?)
+            /// How a write ended that was out as the user turned Focus and Shortcuts off: nothing follows it.
+            case turnedOffMeanwhile(PumpWriteOutcome)
         }
 
         /// What the Focus asked for didn't happen, or won't: the only reports that post a notice. Everything else
@@ -145,7 +151,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             case .refused, .notConfirmed, .dropped, .bothAsked, .otherOn, .focusUnanswered, .leftForSchedule,
                 .stopOverdue:
                 return true
-            case .started, .stopped, .alreadyOn, .alreadyOff, .waiting: return false
+            case .started, .stopped, .alreadyOn, .alreadyOff, .waiting, .turnedOffMeanwhile: return false
             }
         }
 
@@ -249,6 +255,8 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
     var exercise = Track()
     /// The Focus asks for both, as last seen: refused once per Focus.
     var bothAsked = false
+    /// The activity whose write was out as the user turned Focus and Shortcuts off, until its answer comes.
+    var lastOut: ControlIQSwitch?
 
     public init() {}
 
@@ -333,6 +341,7 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
     /// The next report settles it, as for a write the pump didn't answer.
     public func relaunched() -> ControlIQFocusPlanner {
         var next = self
+        next.lastOut = nil
         for activity in ControlIQSwitch.allCases where next.track(activity).sending {
             next.modify(activity) {
                 $0.sending = false
@@ -346,8 +355,10 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
     public mutating func update(asks: Asks, conditions: Conditions, now: Date) -> Step {
         guard conditions.enabled else {
             // Off in faBolus: everything is forgotten, but the Focus is still followed, so turning it on during a
-            // Focus doesn't act on an edge from before. Only a Focus turning on afterwards starts anything.
+            // Focus doesn't act on an edge from before. Only a Focus turning on afterwards starts anything. A write out
+            // may still reach the pump: how it went is told when its answer comes (`sent`), and nothing more follows it.
             var next = ControlIQFocusPlanner()
+            next.lastOut = lastOut ?? ControlIQSwitch.allCases.first { track($0).sending }
             for activity in ControlIQSwitch.allCases { next.modify(activity) { $0.asked = asks.asks(activity) } }
             next.bothAsked = asks.both
             self = next
@@ -368,7 +379,12 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
     public mutating func sent(
         _ send: Send, change: ControlIQActivityChange, conditions: Conditions, now: Date
     ) -> Step {
-        // Turned off, or the pump changed, since it went: what it did is no longer faBolus's to follow.
+        // Turned off since it went: how it ended is told, and it is no longer faBolus's to follow. Or the pump changed.
+        if lastOut == send.activity {
+            lastOut = nil
+            guard change.outcome != .notSent else { return Step() }
+            return Step(reports: [Report(send.activity, on: send.on, kind: .turnedOffMeanwhile(change.outcome))])
+        }
         guard conditions.enabled, track(send.activity).sending else { return Step() }
         var reports: [Report] = []
         let wanted = track(send.activity).wish == send.on
@@ -529,7 +545,8 @@ public struct ControlIQFocusPlanner: Sendable, Hashable, Codable {
             let waiting = conditions.waiting ?? (wish && !focusRecent ? .focusUnknown : nil)
             if let waiting {
                 if waiting == .focusUnknown { needsFocusRead = true }
-                if waiting != .focusUnknown, !t.toldWaiting {
+                // The last change is settled by the next read, moments later: nothing to say.
+                if waiting != .focusUnknown, waiting != .busy, !t.toldWaiting {
                     modify(activity) { $0.toldWaiting = true }
                     reports.append(Report(activity, on: wish, kind: .waiting(waiting)))
                 }
@@ -667,6 +684,9 @@ public enum ControlIQFocusCopy {
         case .otherOn: return "\(name) not started"
         case .focusUnanswered: return "\(name): Focus unknown"
         case .stopOverdue: return "\(name) not stopped yet"
+        case .turnedOffMeanwhile(.accepted): return report.on ? "\(name) on" : "\(name) off"
+        case .turnedOffMeanwhile(.unconfirmed): return "\(name) not confirmed"
+        case .turnedOffMeanwhile: return report.on ? "\(name) not started" : "\(name) not stopped"
         }
     }
 
@@ -713,6 +733,18 @@ public enum ControlIQFocusCopy {
             let ended = "Your Focus ended \(minutes) minutes ago, and faBolus hasn't been able to stop \(name) yet."
             guard let why else { return ended + " It keeps trying. Check Actions." }
             return ended + " It will once \(condition(why))."
+        case .turnedOffMeanwhile(let outcome):
+            let doing = report.on ? "starting" : "stopping"
+            let sent = "Focus and Shortcuts was turned off while faBolus was \(doing) \(name) for your Focus. "
+            switch (outcome, report.on) {
+            case (.accepted, true):
+                return sent + "The pump took it, and faBolus won't stop it. Stop it in Actions if you want it off."
+            case (.accepted, false): return sent + "The pump took it."
+            case (.unconfirmed, true):
+                return sent + "The pump didn't answer, so it may be on. faBolus won't stop it. Check Actions."
+            case (.unconfirmed, false): return sent + "The pump didn't answer, so it may still be on. Check Actions."
+            case (.refused, _), (.notSent, _): return sent + "The pump didn't take it."
+            }
         case .bothAsked:
             return "Your Focus has both Control-IQ Sleep and Control-IQ Exercise turned on. The pump runs one at a "
                 + "time, so faBolus started neither. Turn one off in the Focus's faBolus filter."
@@ -743,6 +775,8 @@ public enum ControlIQFocusCopy {
         case .closed(.malfunction): return "the pump no longer reports a malfunction"
         case .notAllowed: return "the phone is no longer read-only"
         case .focusUnknown: return "iOS says which Focus is on"
+        case .bolus: return "the bolus is done"
+        case .busy: return "the last change is settled"
         }
     }
 

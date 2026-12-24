@@ -8,6 +8,8 @@ import Testing
 /// value faBolus's own checks let through must build, or a save the screen allowed would quietly not be sent. The
 /// alert and reminder ranges are small, so every value is tried, and the bytes are checked too: a request that
 /// builds but carries another value (minutes for hours, a clamped level) would pass a check that it merely exists.
+/// Sampled only: a meal reminder's start, a temp rate's duration and a sleep schedule's times, at their ends and
+/// between, as every pair of them would be over a million builds.
 @Suite struct TandemKitBuildEdgeTests {
     private static func le16(_ value: Int) -> [UInt8] { [UInt8(value & 0xFF), UInt8((value >> 8) & 0xFF)] }
     private static func le32(_ value: Int) -> [UInt8] { le16(value) + le16(value >> 16) }
@@ -50,6 +52,12 @@ import Testing
                     request?.cargo == [enabled ? 1 : 0] + Self.le16(hours) + [0x03],
                     "Auto-Off \(hours) h, on \(enabled)")
             }
+        }
+        // Past either end faBolus refuses, and so does TandemKit.
+        for hours in [PumpAlertRules.autoOffHoursRange.lowerBound - 1, PumpAlertRules.autoOffHoursRange.upperBound + 1]
+        {
+            #expect(PumpAlarmsChange(lowInsulinUnits: 20, autoOffEnabled: true, autoOffHours: hours) == nil)
+            #expect(SetAutoOffAlertRequest(enableAutoOff: true, autoOffDuration: hours, bitmask: 3) == nil)
         }
     }
 
@@ -110,7 +118,7 @@ import Testing
 
     @Test func everySiteReminderBuildsAsItself() {
         for days in PumpAlertRules.siteChangeDaysRange {
-            for minute in Array(stride(from: 0, to: 1440, by: 30)) + [1439] {
+            for minute in 0..<1440 {
                 for enabled in [true, false] {
                     guard let change = PumpSiteReminderChange(enabled: enabled, days: days, minuteOfDay: minute)
                     else {
@@ -162,6 +170,33 @@ import Testing
                             slot: slot, enabled: enabled, activeDays: days, startMinutes: start, endMinutes: end,
                             changes: mask)
                         #expect(request != nil, "sleep schedule \(slot) \(start)-\(end), days \(days)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Each edit of a slot as the session sends it: only what differs from the slot read is marked, a slot turned off
+    /// keeping its days, and the bytes carry the edit whole.
+    @Test func everySleepScheduleEditBuildsWithItsOwnMask() {
+        let read = ControlIQSleepSchedule(enabled: true, days: 0x1F, startMinutes: 22 * 60, endMinutes: 7 * 60)
+        for enabled in [true, false] {
+            for days in [0x1F, SleepSchedules.everyDay, 1] {
+                for start in [22 * 60, 0, 1439] {
+                    for end in [7 * 60, 1] {
+                        let edit = ControlIQSleepSchedule(
+                            enabled: enabled, days: days, startMinutes: start, endMinutes: end)
+                        let changes = SleepSchedules.changes(from: read, to: edit)
+                        guard !changes.isEmpty else { continue }
+                        var mask: UInt8 = 0x01
+                        if changes.contains(.enabled) { mask |= 0x02 }
+                        if changes.contains(.days) { mask |= 0x04 }
+                        if changes.contains(.start) { mask |= 0x08 }
+                        if changes.contains(.end) { mask |= 0x10 }
+                        let request = PumpSession.sleepScheduleRequest(slot: 1, from: read, to: edit)
+                        let expected: [UInt8] =
+                            [1, enabled ? 1 : 0, UInt8(days)] + Self.le16(start) + Self.le16(end) + [mask]
+                        #expect(request?.cargo == expected, "\(edit)")
                     }
                 }
             }
@@ -482,6 +517,27 @@ import Testing
         }
     }
 
+    /// A segment write marks only what it sets: a target changed over a segment read with a carb ratio marks no carb
+    /// ratio, and a basal-only segment marks its basal and start alone.
+    @Test func aSegmentWriteMarksOnlyWhatChanged() {
+        let segments = [
+            InsulinDeliveryProfile.Segment(
+                startMinute: 0, basalUnitsPerHour: 0.8, carbRatio: 10, targetMgdl: 110, insulinSensitivity: 40)
+        ]
+        let profile = PersonalProfile(
+            profileID: 1, slot: 1, name: "A", insulinDurationMinutes: 300, carbEntryEnabled: true, segments: segments)
+        func fields(_ write: ProfileWrite?) -> ProfileSegmentFields? {
+            guard case .segment(_, _, _, _, _, let fields, _)? = write else { return nil }
+            return fields
+        }
+        var target = ProfileSegmentValues(segments[0])
+        target.targetMgdl = 120
+        #expect(fields(PersonalProfiles.segmentWrite(target, index: 0, in: profile, draft: nil)) == [.target])
+        let added = ProfileSegmentValues(startMinute: 60, basalMilliunits: 900)
+        #expect(
+            fields(PersonalProfiles.segmentWrite(added, index: nil, in: profile, draft: nil)) == [.basal, .startTime])
+    }
+
     /// TandemKit builds no CreateIDP or SetIDPSegment with a basal over 15 U/hr. faBolus refuses it first, so the
     /// edge is the same on both sides: 15000 mU/hr builds and is allowed, 15001 is neither.
     @Test func aBasalOver15UnitsAnHourBuildsNothing() {
@@ -521,7 +577,8 @@ import Testing
     /// Every sound faBolus offers for each kind, over every sound a pump can hold for the rest (sent back as it is),
     /// with every CGM sound offered or held, as the session builds it with the button and fill-tubing sounds.
     @Test func everySoundChoiceBuilds() {
-        let held = PumpSoundOption.allCases.map(\.rawValue)
+        // 4 is a sound the pump calls unknown: it goes back as it is, unmarked.
+        let held = PumpSoundOption.allCases.map(\.rawValue) + [4]
         for kept in held {
             let current = PumpSounds(quickBolus: kept, bolus: kept, reminders: kept, alerts: kept, alarms: kept)
             for category in PumpSoundCategory.allCases {
@@ -542,6 +599,15 @@ import Testing
                 }
             }
         }
+    }
+
+    /// A held sound past the ones TandemKit knows builds nothing: the save fails closed rather than send it back.
+    @Test func aHeldSoundPastTheKnownOnesBuildsNothing() throws {
+        let current = PumpSounds(quickBolus: 5, bolus: 0, reminders: 0, alerts: 0, alarms: 0)
+        var chosen = current
+        chosen[.alarms] = PumpSoundOption.vibrate.rawValue
+        let change = PumpSoundsChange(sounds: chosen, cgm: .normal, current: current, currentCGM: .normal)
+        #expect(change.map { PumpSession.soundsRequest($0) == nil } != false)
     }
 
     /// Every sensor type faBolus offers, as the session builds it.
