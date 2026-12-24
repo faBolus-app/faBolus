@@ -38,7 +38,7 @@ struct PanelView: View {
                     ForEach(MacModel.Tab.allCases, id: \.self) { Text(model.title($0)).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden()
-                PanelMenu(model: model)
+                PanelMenu(model: model).menuStyle(.borderlessButton)
             }
             .padding(12)
             Divider()
@@ -59,14 +59,21 @@ struct PanelView: View {
 /// The other size first, then the settings; from the slim panel also what the full-size one has as tabs.
 struct PanelMenu: View {
     let model: MacModel
+    /// On a pill of its own, among the slim panel's.
+    var isPill = false
 
     var body: some View {
         Menu {
             PanelMenuItems(model: model)
         } label: {
-            Image(systemName: "gearshape")
+            if isPill {
+                Image(systemName: "gearshape").frame(width: 20, height: 20)
+                    .background(.secondary.opacity(0.15), in: .circle).contentShape(.circle)
+            } else {
+                Image(systemName: "gearshape")
+            }
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Settings and more")
+        .menuIndicator(.hidden).fixedSize().accessibilityLabel("Settings and more")
     }
 }
 

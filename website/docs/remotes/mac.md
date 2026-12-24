@@ -55,15 +55,15 @@ With an alert or a bolus there, a click opens the panel on it, so you can answer
 | --- | --- |
 | **Now** | The most serious alert with its buttons, glucose with its trend, age and last 3 hours, active insulin, reservoir and pump battery, the connection, the **Bolus** button, and a bolus under way with **Cancel** |
 | **Alerts** | The alerts the phone shows, with **Clear on pump**, **Dismiss**, **Acknowledge** or **Bolus** as the phone offers |
-| **Chart** | The last 3, 6, 12 or 24 hours. The phone sends about the last 12 |
+| **Chart** | The last 3, 6, 8, 12 or 24 hours. The phone sends about the last 12 |
 | **Details** | Rows you choose in **Settings → Panel** |
 
 ### Slim panel
 
-For a panel less than half the height, choose **Slim** in **Settings → Panel**, or **Slim Panel** at the top of the gear
+For a panel the size of the iPhone's Live Activity, choose **Slim** in **Settings → Panel**, or **Slim Panel** at the top of the gear
 menu. **Full-Size Panel** in the same place changes it back.
 
-It works like the iPhone's Live Activity: one card that never changes size, with one screen at a time and **✕** to go
+It looks and works like the Live Activity: one card that never changes size, with one screen at a time and **✕** to go
 back to the glucose. It does everything the full-size panel does:
 
 - The first screen shows glucose over its chart, reservoir, active insulin, pump battery and the last bolus, with

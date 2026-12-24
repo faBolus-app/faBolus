@@ -375,8 +375,11 @@ public final class RemoteClient {
 
     /// Never gated and never asked about. It names this remote's request only while that is going: named, the phone
     /// aims at that bolus alone.
-    public func cancelBolus() {
+    /// - Parameter clicks: which click of a run this is, as the system counts them. Cancel comes up where Confirm was, so
+    ///   the rest of a double-click on Confirm isn't one to cancel; a click of its own always is.
+    public func cancelBolus(clicks: Int = 1) {
         now = clock()
+        if clicks > 1, cancel == nil, let sent, sent.isGoing, sent.isJustSent(now) { return }
         acted()
         armed = nil
         let going = sent.flatMap { $0.isGoing ? $0.id : nil }

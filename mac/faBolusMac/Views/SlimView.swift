@@ -5,10 +5,34 @@ import SwiftUI
 import faBolusCore
 import faBolusDesign
 
-/// The small panel, laid out as the iPhone's Live Activity: one card of one size, whose screens take each other's place.
+/// The iPhone's Live Activity as macOS draws it from the menu bar: its 371-point card at 292 points. Every size on the
+/// slim panel is the Live Activity's own, brought to that scale.
+private enum LiveActivitySize {
+    static let scale: CGFloat = 292 / 371
+    static func points(_ size: CGFloat) -> CGFloat { size * scale }
+}
+
+extension Font {
+    /// The iPhone's text styles, by their sizes there.
+    fileprivate enum PhoneStyle: CGFloat {
+        case caption2 = 11, caption = 12, subheadline = 15, headline = 17, title3 = 20, title2 = 22
+    }
+
+    fileprivate static func phone(_ style: PhoneStyle, _ weight: Weight = .regular, _ design: Design = .default) -> Font
+    {
+        .system(size: LiveActivitySize.points(style.rawValue), weight: weight, design: design)
+    }
+
+    fileprivate static func phone(size: CGFloat) -> Font {
+        .system(size: LiveActivitySize.points(size), weight: .bold, design: .rounded)
+    }
+}
+
+/// The small panel, the size and the look of the iPhone's Live Activity: one card, whose screens take each other's place.
 /// It has everything the full-size one has, and sends through the same client and the same Confirm.
 struct SlimView: View {
-    static let size = CGSize(width: 340, height: 168)
+    static let size = CGSize(width: 292, height: 124)
+    static let radius: CGFloat = 24
     let model: MacModel
     private var client: RemoteClient { model.client }
 
@@ -28,22 +52,29 @@ struct SlimView: View {
     }
 
     static func card(@ViewBuilder _ content: () -> some View) -> some View {
-        content().padding(.horizontal, 14).padding(.vertical, 10).frame(width: size.width, height: size.height)
+        content().padding(.horizontal, 10).padding(.vertical, 8).frame(width: size.width, height: size.height)
+            // White, or near black, as the Live Activity: the panel's own material is grey.
+            .background(Color(nsColor: .controlBackgroundColor).opacity(0.92))
     }
 }
 
 /// The Live Activity's buttons: a capsule, filled across the card for a step's one way on, tinted otherwise.
 struct SlimPill: ButtonStyle {
     var color = AppTheme.insulin
+    /// The words', where they aren't the tint's.
+    var text: Color?
     var isProminent = false
+    /// The chart's hours, a little smaller than the rest.
+    var isSmall = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font((isProminent ? Font.body : .callout).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-            .foregroundStyle(isEnabled ? (isProminent ? .white : color) : .secondary)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: isProminent ? .infinity : nil, minHeight: isProminent ? 32 : 24)
+            .font(.phone(isProminent ? .subheadline : isSmall ? .caption2 : .caption, .semibold)).lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .foregroundStyle(isEnabled ? (isProminent ? .white : text ?? color) : .secondary)
+            .padding(.horizontal, isSmall ? 6 : 8)
+            .frame(maxWidth: isProminent ? .infinity : nil, minHeight: isProminent ? 27 : 20)
             .background(
                 isEnabled ? (isProminent ? color : color.opacity(0.22)) : .secondary.opacity(0.15), in: .capsule
             )
@@ -57,8 +88,8 @@ private struct CloseButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                .frame(width: 24, height: 24).background(.secondary.opacity(0.15), in: .circle).contentShape(.circle)
+            Image(systemName: "xmark").font(.phone(.caption, .bold)).foregroundStyle(.secondary)
+                .frame(width: 21, height: 21).background(.secondary.opacity(0.15), in: .circle).contentShape(.circle)
         }
         .buttonStyle(.plain).accessibilityLabel("Close")
     }
@@ -70,13 +101,14 @@ private struct SlimCancel: View {
     var isProminent = true
 
     var body: some View {
-        Button(client.cancel == nil ? "Cancel bolus" : "Cancel again") { client.cancelBolus() }
+        CancelAction(client: client)
             .buttonStyle(SlimPill(color: isProminent ? BolusColor.cancel : .red, isProminent: isProminent))
     }
 }
 
 private struct SlimGlucose: View {
     let client: RemoteClient
+    /// On the iPhone.
     let size: CGFloat
 
     var body: some View {
@@ -84,7 +116,7 @@ private struct SlimGlucose: View {
             [.glucose, .trend], snapshot: client.facts.snapshot(), now: client.now.date, ageBeside: true)
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             ForEach(Array(content.pieces.enumerated()), id: \.offset) { index, piece in
-                Text(piece.text).font(.system(size: index == 0 ? size : size * 0.65, weight: .bold, design: .rounded))
+                Text(piece.text).font(index == 0 ? .phone(size: size) : .phone(.title3))
                     .foregroundStyle(piece.tone.color)
             }
         }
@@ -94,54 +126,97 @@ private struct SlimGlucose: View {
 
 // MARK: The first screen
 
+/// Where the text over the chart is, so the chart can fade behind it.
+private struct TextOverChart: PreferenceKey {
+    static let defaultValue: [Anchor<CGRect>] = []
+    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) {
+        value.append(contentsOf: nextValue())
+    }
+}
+
+extension View {
+    fileprivate func overChart() -> some View { anchorPreference(key: TextOverChart.self, value: .bounds) { [$0] } }
+}
+
 /// Glucose over its chart, what the pump has, and the way to a bolus or to stop one.
 private struct SlimHome: View {
     let model: MacModel
     private var client: RemoteClient { model.client }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 8) {
-                SlimGlucose(client: client, size: 32)
-                Spacer(minLength: 0)
-                value(.reservoir, "Reservoir", nil).font(.headline)
-                PanelMenu(model: model)
-            }
-            .frame(height: 32)
-            HStack(spacing: 8) {
-                Text(age).foregroundStyle(.secondary)
-                if let going, !isLong {
-                    Label(going, systemImage: "drop.fill").foregroundStyle(goingColor).fontWeight(.semibold)
-                } else if let said = topAlert == nil ? nil : status {
-                    Text(said).foregroundStyle(.orange).help(said)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 0) {
+                    SlimGlucose(client: client, size: 34).overChart()
+                    Text(age).font(.phone(.caption2)).foregroundStyle(
+                        client.facts.glucoseIsStale ? .orange : .secondary
+                    )
+                    .overChart()
                 }
+                Spacer()
+                value(.reservoir, "Reservoir", nil).font(.phone(size: 15)).padding(.top, 2).overChart()
             }
-            .font(.caption).lineLimit(1).minimumScaleFactor(0.7).frame(height: 13)
+            // Across the whole card, so neither is cut short.
+            if let going, !isLong {
+                Label(going, systemImage: "drop.fill").font(.phone(.caption, .semibold)).foregroundStyle(goingColor)
+                    .lineLimit(1).minimumScaleFactor(0.8).overChart()
+            }
+            // Said only when something is wrong or there can't be a bolus; the Live Activity has nothing here.
+            if let status, !isLong {
+                Text(status).font(.phone(.caption2)).foregroundStyle(model.isLinked ? .secondary : Color.orange)
+                    .lineLimit(1).minimumScaleFactor(0.8).help(status).overChart()
+            }
             if let going, isLong {
                 // What has to be read about a bolus takes the chart's place.
-                Text(going).font(.callout.weight(.medium)).foregroundStyle(goingColor).multilineTextAlignment(.center)
+                Text(going).font(.phone(.caption, .medium)).foregroundStyle(goingColor).multilineTextAlignment(.center)
                     .minimumScaleFactor(0.7).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                GlucoseChart(client: client, hours: model.settings.chartHours, isSmall: true, hasAxes: false)
-                    .frame(maxHeight: .infinity)
+                Spacer(minLength: 0)
             }
-            HStack(spacing: 14) {
-                value(.iob, "Active insulin", "drop.fill")
-                value(.battery, "Pump battery", "battery.75percent")
-                value(.lastBolus, "Last bolus", "syringe.fill")
+            HStack(spacing: 8) {
+                value(.iob, "Active insulin", "drop.fill").overChart()
+                value(.battery, "Pump battery", "battery.75percent").overChart()
+                value(.lastBolus, "Last bolus", "syringe.fill").overChart()
             }
-            .font(.caption.weight(.semibold)).frame(height: 14)
-            bottom.frame(height: 26)
+            .font(.phone(.caption2, .semibold)).padding(.bottom, 4)
+            bottom.frame(height: 21)
         }
+        .padding(.horizontal, -0.5).padding(.vertical, 1.5)
+        .backgroundPreferenceValue(TextOverChart.self) { frames in
+            GeometryReader { space in
+                if !isLong {
+                    GlucoseChart(client: client, hours: model.settings.chartHours, isCard: true)
+                        .padding(.top, 24).padding(.bottom, 24)
+                        .mask { fading(frames, space) }
+                }
+            }
+        }
+        .opacity(client.facts.glucoseIsStale ? 0.7 : 1)
+    }
+
+    /// Three quarters gone, softly, around each piece of text, as on the iPhone: a low there still shows.
+    private func fading(_ frames: [Anchor<CGRect>], _ space: GeometryProxy) -> some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle()
+            ForEach(frames.indices, id: \.self) { index in
+                let frame = space[frames[index]].insetBy(dx: -2, dy: -2)
+                RoundedRectangle(cornerRadius: 5).frame(width: frame.width, height: frame.height)
+                    .position(x: frame.midX, y: frame.midY)
+            }
+            .opacity(0.75).blur(radius: 3).blendMode(.destinationOut)
+        }
+        .compositingGroup()
     }
 
     private var topAlert: AlertItem? { BolusWords.topAlert(client.alerts.items) }
 
+    /// "4 minutes ago", as the Live Activity has it.
     private var age: String {
         guard let reading = client.status?.payload.glucose, let status = client.status else { return "No reading" }
-        let now = client.now.date
-        let age = MenuBarContent.age(now.addingTimeInterval(-TimeInterval(status.age(reading, now: client.now))), now)
-        return reading.value.backup ? "\(age) ago · backup CGM" : "\(age) ago"
+        let minutes = max(0, status.age(reading, now: client.now)) / 60
+        let (count, unit) =
+            minutes < 60 ? (minutes, "minute") : minutes < 1440 ? (minutes / 60, "hour") : (minutes / 1440, "day")
+        return "\(count) \(unit)\(count == 1 ? "" : "s") ago" + (reading.value.backup ? " · backup CGM" : "")
     }
 
     /// A bolus going, from anywhere, after how its cancel is doing: that it didn't work must never be cut short.
@@ -151,7 +226,7 @@ private struct SlimHome: View {
         return parts.isEmpty ? nil : parts.reduce("") { $0 + ($0.isEmpty ? "" : $0.last == "." ? " " : " · ") + $1 }
     }
 
-    private var isLong: Bool { (going?.count ?? 0) > 36 }
+    private var isLong: Bool { (going?.count ?? 0) > 44 }
 
     private var goingColor: Color {
         client.cancel == nil ? BolusWords.line(client)?.tone.color ?? .orange : .orange
@@ -165,14 +240,16 @@ private struct SlimHome: View {
         return BolusButtons.why(client) ?? (model.isLinked ? nil : model.linkText)
     }
 
-    /// As in the menu bar: one past its time is "--".
+    /// As in the menu bar: one past its time is "--". How long ago the last bolus was is in its tip.
     private func value(_ value: MenuBarValue, _ name: String, _ symbol: String?) -> some View {
         let piece = MenuBarContent([value], snapshot: client.facts.snapshot(), now: client.now.date).pieces[0]
-        return HStack(spacing: 4) {
-            if let symbol { Image(systemName: symbol).imageScale(.small) }
-            Text(piece.text).monospacedDigit()
+        let last = client.status?.payload.lastBolusMilliunits.map { formatUnits(Double($0.value) / 1000) }
+        return HStack(spacing: 6) {
+            if let symbol { Image(systemName: symbol) }
+            Text(value == .lastBolus ? last ?? piece.text : piece.text).monospacedDigit()
         }
-        .lineLimit(1).foregroundStyle(piece.tone == .old ? .secondary : .primary).help(name)
+        .lineLimit(1).foregroundStyle(piece.tone == .old ? .secondary : .primary)
+        .help(value == .lastBolus ? piece.spoken : name)
         .accessibilityElement(children: .ignore).accessibilityLabel(piece.spoken)
     }
 
@@ -180,31 +257,26 @@ private struct SlimHome: View {
         let offered = BolusButtons.offered(client)
         // Two buttons about a bolus take the chart button's room.
         let isCrowded = client.canCancel && offered != .none
-        return HStack(spacing: 8) {
+        return HStack(spacing: 6) {
             if let topAlert {
                 Button {
                     model.tab = .alerts
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 3) {
                         Image(systemName: topAlert.severity.symbol)
                         Text(topAlert.title)
                         if client.alerts.items.count > 1 {
                             Text("+\(client.alerts.items.count - 1)").foregroundStyle(.secondary)
                         }
                     }
-                    .font(.callout.weight(.semibold)).foregroundStyle(topAlert.severity.color)
-                    .lineLimit(1).minimumScaleFactor(0.7).contentShape(.rect)
+                    .font(.phone(.caption2, .semibold)).foregroundStyle(topAlert.severity.color)
+                    .lineLimit(1).minimumScaleFactor(0.8).contentShape(.rect)
                 }
                 .buttonStyle(.plain).help(topAlert.body)
-            } else {
-                HStack(spacing: 5) {
-                    Circle().fill(model.isLinked ? AppTheme.inRange : .orange).frame(width: 7, height: 7)
-                    Text(status ?? model.linkText).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                        .minimumScaleFactor(0.7)
-                }
-                .help(status ?? model.linkText).accessibilityElement(children: .combine)
             }
             Spacer(minLength: 0)
+            PanelMenu(model: model, isPill: true).menuStyle(.button).buttonStyle(.plain)
+                .font(.phone(.caption, .semibold)).foregroundStyle(.secondary)
             if !isCrowded { SpanButton(settings: model.settings) }
             if !model.isPaired {
                 Button("Pair an iPhone…") { model.showSettings(.iPhone) }.buttonStyle(SlimPill()).fixedSize()
@@ -213,7 +285,7 @@ private struct SlimHome: View {
                 switch offered {
                 case .none: EmptyView()
                 case .review:
-                    Button("Review bolus") { client.beginReview() }.buttonStyle(SlimPill()).fixedSize()
+                    Button("Review bolus") { client.beginReview() }.buttonStyle(SlimPill(text: .primary)).fixedSize()
                         .held(for: client.sent?.id)
                 case .bolus, .goOn:
                     Button {
@@ -222,7 +294,8 @@ private struct SlimHome: View {
                         Label("Bolus", systemImage: "drop.fill")
                     }
                     // It takes the place of Cancel once a bolus ends.
-                    .buttonStyle(SlimPill()).fixedSize().disabled(client.startBlock != nil).held(for: client.sent?.id)
+                    .buttonStyle(SlimPill(text: .primary)).fixedSize().disabled(client.startBlock != nil)
+                    .held(for: client.sent?.id)
                 }
             }
         }
@@ -239,7 +312,7 @@ private struct SpanButton: View {
         } label: {
             Label("\(settings.chartHours) h", systemImage: "chart.xyaxis.line")
         }
-        .buttonStyle(SlimPill(color: .secondary)).fixedSize().help("Hours on the chart")
+        .buttonStyle(SlimPill(color: .secondary, isSmall: true)).fixedSize().help("Hours on the chart")
         .accessibilityLabel("Chart: \(settings.chartHours) hours")
     }
 }
@@ -288,7 +361,7 @@ private struct SlimEntry: View {
     private var color: Color { inGrams ? AppTheme.carbs : AppTheme.insulin }
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 2) {
             HStack {
                 Button(draft.mode == .units ? "Units" : facts.carbsOff ? "Food" : "Carbs") {
                     client.edit { draft, _ in draft.setMode(draft.mode == .units ? .carbs : .units) }
@@ -298,19 +371,19 @@ private struct SlimEntry: View {
                 CloseButton { client.endBolus() }
             }
             .overlay { SlimGlucose(client: client, size: 17) }
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 step(up: false, coarse: true)
                 step(up: false, coarse: false)
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    AmountField(client: client, draft: draft, typed: $typed, size: 28, isTight: true)
-                    Text(inGrams ? "g" : "U").font(.system(size: 18, weight: .bold, design: .rounded))
+                    AmountField(client: client, draft: draft, typed: $typed, size: 22, isTight: true)
+                    Text(inGrams ? "g" : "U").font(.phone(size: 20))
                 }
                 .foregroundStyle(color).frame(maxWidth: .infinity)
                 step(up: true, coarse: false)
                 step(up: true, coarse: true)
             }
-            .frame(height: 42)
-            words.lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
+            .frame(height: 34)
+            words.lineLimit(2).minimumScaleFactor(0.75).multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack(spacing: 8) {
                 if client.canCancel { SlimCancel(client: client) }
@@ -340,8 +413,8 @@ private struct SlimEntry: View {
             typed = client.draft?.typedText(facts) ?? ""
         } label: {
             Text((up ? "+" : "−") + (isCoarse ? coarseLabel : ""))
-                .font((isCoarse ? Font.callout : .title2).weight(.bold)).foregroundStyle(AppTheme.insulin)
-                .frame(width: 36, height: 36).background(AppTheme.insulin.opacity(0.18), in: .circle)
+                .font(.phone(isCoarse ? .caption : .title3, .bold)).foregroundStyle(AppTheme.insulin)
+                .frame(width: 31, height: 31).background(AppTheme.insulin.opacity(0.18), in: .circle)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain).buttonRepeatBehavior(isCoarse ? .disabled : .enabled)
@@ -355,21 +428,21 @@ private struct SlimEntry: View {
         if let wrong = draft.typedNote(typed, facts) ?? client.startBlock?.text(noPumpScreen: noPumpScreen)
             ?? draft.problem(facts).map(BolusWords.problem)
         {
-            Text(wrong).font(.callout).foregroundStyle(.orange)
+            Text(wrong).font(.phone(.caption)).foregroundStyle(.orange)
         } else if draft.isOverLimit(facts) {
-            Text("Over the limit of \(formatUnits(Double(facts.dialMaxMilliunits) / 1000))").font(.callout)
+            Text("Over the limit of \(formatUnits(Double(facts.dialMaxMilliunits) / 1000))").font(.phone(.caption))
                 .foregroundStyle(.orange)
         } else if draft.typedText(facts).isEmpty, client.sent?.isUnresolved == true {
             // One that may have gone in is said before the next.
-            Text(BolusWords.unresolved(noPumpScreen: noPumpScreen)).font(.callout).foregroundStyle(.orange)
+            Text(BolusWords.unresolved(noPumpScreen: noPumpScreen)).font(.phone(.caption)).foregroundStyle(.orange)
         } else if let question = state.question {
-            Text(doses(question)).font(.callout.weight(.semibold))
-                + Text("  \(asks(question))").font(.callout).foregroundStyle(AppTheme.high)
+            Text(doses(question)).font(.phone(.caption, .semibold))
+                + Text("  \(asks(question))").font(.phone(.caption)).foregroundStyle(AppTheme.high)
         } else if draft.mode == .carbs, let dose = draft.dose(facts), dose > 0 || !draft.typedText(facts).isEmpty {
-            Text(formatUnits(Double(dose) / 1000)).font(.callout.weight(.semibold))
-                + Text(draft.message(facts).map { "  \($0)" } ?? "").font(.callout).foregroundStyle(.secondary)
+            Text(formatUnits(Double(dose) / 1000)).font(.phone(.caption, .semibold))
+                + Text(draft.message(facts).map { "  \($0)" } ?? "").font(.phone(.caption)).foregroundStyle(.secondary)
         } else {
-            Text("Type the amount, or use − and +").font(.callout).foregroundStyle(.secondary)
+            Text("Type the amount, or use − and +").font(.phone(.caption)).foregroundStyle(.secondary)
         }
     }
 
@@ -414,18 +487,18 @@ struct SlimQuestion: View {
         let facts = client.facts
         let carbsOnly = facts.carbsOff ? "No correction" : "Carbs only"
         let (first, second) = Self.doses(question)
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if let reading = facts.glucose?.value.mgdl {
-                    Text("\(reading) mg/dL").font(.headline)
+                    Text("\(reading) mg/dL").font(.phone(.subheadline, .bold))
                         .foregroundStyle(AppTheme.glucoseColor(reading, stale: facts.glucoseIsStale))
                 }
-                Text(BolusWords.why(question, facts) ?? "").font(.caption).foregroundStyle(.secondary)
+                Text(BolusWords.why(question, facts) ?? "").font(.phone(.caption)).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 CloseButton { client.endBolus() }
             }
             .lineLimit(1)
-            Text(BolusWords.title(question)).font(.title3.weight(.semibold))
+            Text(BolusWords.title(question)).font(.phone(.headline, .semibold))
             HStack(spacing: 8) {
                 switch question {
                 case .staleReading:
@@ -438,7 +511,7 @@ struct SlimQuestion: View {
             }
             // It comes up under the click that led here.
             .held(for: question)
-            Button("Back", action: back).buttonStyle(.plain).font(.callout).foregroundStyle(.secondary)
+            Button("Back", action: back).buttonStyle(.plain).font(.phone(.caption)).foregroundStyle(.secondary)
         }
     }
 
@@ -450,12 +523,12 @@ struct SlimQuestion: View {
             client.arm()
         } label: {
             VStack(spacing: 1) {
-                Text(title).font(.callout.weight(.semibold))
+                Text(title).font(.phone(.caption, .semibold))
                 Text(over ? "Over limit" : milliunits.map { formatUnits(Double($0) / 1000) } ?? "--")
-                    .font(.system(.title2, design: .rounded).weight(.bold))
+                    .font(.phone(.title3, .bold, .rounded))
             }
-            .foregroundStyle(yes ? .white : .primary).frame(maxWidth: .infinity).frame(height: 50)
-            .background(yes ? AppTheme.insulin : .secondary.opacity(0.25), in: .rect(cornerRadius: 12))
+            .foregroundStyle(yes ? .white : .primary).frame(maxWidth: .infinity).frame(height: 40)
+            .background(yes ? AppTheme.insulin : .secondary.opacity(0.25), in: .rect(cornerRadius: 9))
             .contentShape(.rect)
         }
         .buttonStyle(.plain).disabled(over)
@@ -471,32 +544,36 @@ private struct SlimConfirm: View {
     var body: some View {
         let choices = !dose.extendChoices(client.facts).isEmpty
         let left = client.confirmSecondsLeft
-        VStack(spacing: 3) {
+        // With more than the dose to say, the dose goes up beside the time.
+        let isFull = choices || warning != nil
+        VStack(spacing: 2) {
             HStack {
-                Button("Change", action: change).buttonStyle(.plain).font(.callout.weight(.semibold))
+                Button("Change", action: change).buttonStyle(.plain).font(.phone(.caption, .semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text(String(format: "%d:%02d", left / 60, left % 60)).font(.callout).monospacedDigit()
+                Text(String(format: "%d:%02d", left / 60, left % 60)).font(.phone(.caption)).monospacedDigit()
                     .foregroundStyle(.secondary).accessibilityLabel("\(left) seconds to confirm")
                 CloseButton { client.endBolus() }
             }
-            .overlay { if choices { amount(24) } }
-            if !choices { amount(34) }
-            Text(BolusWords.parts(dose).joined(separator: " · ")).font(.callout).foregroundStyle(.secondary)
-                .lineLimit(1).minimumScaleFactor(0.7)
-            if choices {
-                ExtendView(client: client, dose: dose, isRow: true).controlSize(.small)
-                if let part = dose.extended {
-                    Text(ExtendView.words(part)).font(.callout.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
+            .overlay { if isFull { amount(26) } }
+            // It fits as it is; what doesn't scrolls rather than lose a line of what is being confirmed.
+            GeometryReader { space in
+                ScrollView {
+                    VStack(spacing: 2) {
+                        if !isFull { amount(34) }
+                        Text(BolusWords.parts(dose).joined(separator: " · ")).foregroundStyle(.secondary).lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        if choices {
+                            ExtendView(client: client, dose: dose, isRow: true).controlSize(.mini)
+                            if let part = dose.extended { Text(ExtendView.words(part)).fontWeight(.semibold) }
+                        }
+                        if let warning { Text(warning).foregroundStyle(.orange).multilineTextAlignment(.center) }
+                    }
+                    .font(.phone(.caption)).frame(maxWidth: .infinity, minHeight: space.size.height)
                 }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            Spacer(minLength: 0)
-            if let warning {
-                Text(warning).font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center).lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 if client.canCancel { SlimCancel(client: client) }
                 ConfirmButton(client: client, dose: dose)
                     .buttonStyle(SlimPill(color: BolusColor.go, isProminent: true))
@@ -505,7 +582,7 @@ private struct SlimConfirm: View {
     }
 
     private func amount(_ size: CGFloat) -> some View {
-        Text(formatUnits(Double(dose.milliunits) / 1000)).font(.system(size: size, weight: .bold, design: .rounded))
+        Text(formatUnits(Double(dose.milliunits) / 1000)).font(.phone(size: size))
             .foregroundStyle(AppTheme.insulin)
     }
 
@@ -513,9 +590,7 @@ private struct SlimConfirm: View {
     private var warning: String? {
         let noPumpScreen = BolusWords.noPumpScreen(client)
         if let block = client.armBlock { return BolusWords.block(block, noPumpScreen: noPumpScreen) }
-        if !dose.confirmed.isEmpty {
-            return "You chose to go on: \(dose.confirmed.map(BolusWords.asked).joined(separator: ", "))"
-        }
+        if !dose.confirmed.isEmpty { return BolusWords.wentOn(dose.confirmed) }
         return client.sent?.isUnresolved == true ? BolusWords.unresolved(noPumpScreen: noPumpScreen) : nil
     }
 }
@@ -526,13 +601,13 @@ private struct SlimAsked: View {
     let sent: SentBolus
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             HStack {
-                Text("Not sent yet").font(.headline).foregroundStyle(.orange)
+                Text("Not sent yet").font(.phone(.headline, .semibold)).foregroundStyle(.orange)
                 Spacer()
                 CloseButton { client.forgetSettled() }
             }
-            Text(sent.message ?? "The iPhone asks you to confirm this bolus.").font(.callout)
+            Text(sent.message ?? "The iPhone asks you to confirm this bolus.").font(.phone(.caption))
                 .multilineTextAlignment(.center).lineLimit(4).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack(spacing: 8) {
@@ -542,8 +617,10 @@ private struct SlimAsked: View {
                 }
                 .buttonStyle(SlimPill(color: BolusColor.go, isProminent: true)).held(for: sent.id)
             }
-            Button("New bolus") { client.beginBolus() }.buttonStyle(.plain).font(.callout).foregroundStyle(.secondary)
-                .disabled(client.startBlock != nil)
+            Button("New bolus") { client.beginBolus() }.buttonStyle(.plain).font(.phone(.caption)).foregroundStyle(
+                .secondary
+            )
+            .disabled(client.startBlock != nil)
         }
     }
 }
@@ -554,16 +631,23 @@ private struct SlimResult: View {
     let sent: SentBolus
     private var client: RemoteClient { model.client }
 
+    /// What is wrong with its cancel or with the link; that a cancel is on its way is on its button.
+    private var note: String? {
+        if !BolusWords.isCancelling(client), let note = BolusWords.cancelNote(client) { return note }
+        return model.isLinked ? nil : model.linkText
+    }
+
     var body: some View {
         let result = BolusWords.result(sent, client.facts, noPumpScreen: BolusWords.noPumpScreen(client))
         VStack(spacing: 4) {
             Spacer(minLength: 0)
-            Text(result.headline).font(.title2.weight(.bold)).foregroundStyle(result.tone.color)
+            Text(result.headline).font(.phone(.title2, .bold)).foregroundStyle(result.tone.color)
             if let detail = result.detail {
-                Text(detail).font(.callout).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.8)
+                Text(detail).font(.phone(detail.count > 40 ? .caption : .subheadline)).multilineTextAlignment(.center)
+                    .lineLimit(3).minimumScaleFactor(0.8)
             }
-            if let note = BolusWords.cancelNote(client) ?? (model.isLinked ? nil : model.linkText) {
-                Text(note).font(.callout.weight(.medium)).foregroundStyle(.orange).multilineTextAlignment(.center)
+            if let note {
+                Text(note).font(.phone(.caption, .medium)).foregroundStyle(.orange).multilineTextAlignment(.center)
                     .lineLimit(2).minimumScaleFactor(0.8).layoutPriority(1)
             }
             Spacer(minLength: 0)
@@ -594,7 +678,7 @@ private struct SlimReview: View {
     var body: some View {
         VStack(spacing: 4) {
             HStack {
-                Text(title).font(.headline)
+                Text(title).font(.phone(.subheadline, .semibold))
                 Spacer()
                 CloseButton { client.endReview() }
             }
@@ -626,6 +710,11 @@ private struct SlimReview: View {
         }
     }
 
+    /// More lines than there is room for.
+    private func isMore(_ shown: UnknownReviewPayload.Review) -> Bool {
+        BolusWords.review(shown, client.facts).count > 3
+    }
+
     @ViewBuilder private var content: some View {
         switch review.stage {
         case .reading: ProgressView("Reading the pump").controlSize(.small)
@@ -636,7 +725,7 @@ private struct SlimReview: View {
                     VStack(spacing: 2) {
                         // By position: two boluses of one size and age read the same.
                         ForEach(Array(BolusWords.review(shown, client.facts).enumerated()), id: \.offset) { _, line in
-                            Text(line).font(.callout)
+                            Text(line).font(.phone(.caption))
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -644,14 +733,16 @@ private struct SlimReview: View {
                 .scrollBounceBehavior(.basedOnSize).scrollIndicators(.visible)
                 Text(
                     review.canClear(client.facts)
-                        ? "Clear it only if you know what was delivered." : "This reading is too old to clear from."
+                        ? "\(isMore(shown) ? "Scroll for all. " : "")Clear it only if you know what was delivered."
+                        : "This reading is too old to clear from."
                 )
-                .font(.caption).foregroundStyle(.orange)
+                .font(.phone(.caption2)).foregroundStyle(.orange)
             }
-        case .none(let problem): Text(BolusWords.problem(problem)).multilineTextAlignment(.center)
+        case .none(let problem):
+            Text(BolusWords.problem(problem)).multilineTextAlignment(.center).font(.phone(.subheadline))
         case .answered(let result): Text(BolusWords.cleared(result)).multilineTextAlignment(.center)
         // A clear may have gone through with only its answer lost.
-        case .noAnswer: Text("No answer from the iPhone").multilineTextAlignment(.center)
+        case .noAnswer: Text("No answer from the iPhone").font(.phone(.subheadline))
         }
     }
 }
@@ -673,16 +764,16 @@ private struct SlimAlerts: View {
                     Spacer()
                     CloseButton { model.closeAlerts() }
                 }
-                Text("No alerts").font(.title3).foregroundStyle(.secondary)
+                Text("No alerts").font(.phone(.title3)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 let alert = alerts[index]
                 HStack(alignment: .firstTextBaseline) {
-                    Label(alert.title, systemImage: alert.severity.symbol).font(.headline)
+                    Label(alert.title, systemImage: alert.severity.symbol).font(.phone(.headline, .semibold))
                         .foregroundStyle(alert.severity.color).lineLimit(2).minimumScaleFactor(0.8)
                     Spacer()
                     if alerts.count > 1 {
-                        Text("\(index + 1) of \(alerts.count)").font(.caption).foregroundStyle(.secondary)
+                        Text("\(index + 1) of \(alerts.count)").font(.phone(.caption2)).foregroundStyle(.secondary)
                     }
                     CloseButton { model.closeAlerts() }
                 }
@@ -696,7 +787,7 @@ private struct SlimAlerts: View {
                             Text(block.text(noPumpScreen: BolusWords.noPumpScreen(client))).foregroundStyle(.secondary)
                         }
                     }
-                    .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.phone(.caption)).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 HStack(spacing: 8) {
@@ -724,10 +815,11 @@ private struct SlimChart: View {
                 SpanButton(settings: model.settings)
                 // The phone keeps a chart this long for its remotes.
                 if model.settings.chartHours == 24 {
-                    Text("The iPhone sends about the last 12 hours.").font(.caption).foregroundStyle(.secondary)
+                    Text("The iPhone sends about the last 12 hours.").font(.phone(.caption2)).foregroundStyle(
+                        .secondary)
                 }
                 Spacer()
-                PanelMenu(model: model)
+                PanelMenu(model: model).menuStyle(.borderlessButton)
                 CloseButton { model.tab = .now }
             }
             GlucoseChart(client: model.client, hours: model.settings.chartHours)
@@ -741,12 +833,30 @@ private struct SlimDetails: View {
     var body: some View {
         VStack(spacing: 4) {
             HStack(spacing: 8) {
-                Text("Details").font(.headline)
+                Text("Details").font(.phone(.headline, .semibold))
                 Spacer()
-                PanelMenu(model: model)
+                PanelMenu(model: model).menuStyle(.borderlessButton)
                 CloseButton { model.tab = .now }
             }
-            DetailsView(model: model).padding(.horizontal, -10)
+            let rows = DetailRow.rows(
+                model.settings.details, facts: model.client.facts, alerts: model.client.alerts.items.count,
+                appVersion: MacModel.version)
+            ScrollView {
+                VStack(spacing: 3) {
+                    if rows.isEmpty { Text("Choose rows in Settings.").foregroundStyle(.secondary) }
+                    ForEach(rows) { row in
+                        HStack {
+                            Text(row.label).foregroundStyle(.secondary)
+                            Spacer()
+                            Text(row.isOld ? "\(row.value) (old)" : row.value).fontWeight(.semibold)
+                                .foregroundStyle(row.isOld ? .secondary : .primary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        Divider()
+                    }
+                }
+                .font(.phone(.caption))
+            }
         }
     }
 }
