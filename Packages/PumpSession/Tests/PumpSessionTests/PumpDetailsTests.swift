@@ -6,9 +6,8 @@ import faBolusCore
 
 @testable import PumpSession
 
-/// Display-only details t:connect's dashboard shows: the home screen's status and bolus icons, the time left
-/// of insulin action, and the CGM session's times. The icons' bytes are pumpX2's and their meaning in each pump
-/// state is unconfirmed.
+/// Display-only details: the home screen's status and bolus icons, the time left of insulin action, and the CGM
+/// session's times. The icons' bytes are pumpX2's and their meaning in each pump state is unconfirmed.
 @Suite struct PumpDetailsReadingTests {
     private var state = PumpState()
     private var alerts = PumpAlertLists()
@@ -42,7 +41,7 @@ import faBolusCore
         ControlIQIOBResponse(cargo: le32(1500) + le32(secondsLeft) + le32(3000) + le32(1500) + [type])
     }
 
-    /// Only the Mudaliar model's time left is the pump's, as t:connect shows it.
+    /// Only the Mudaliar model's time left is shown as the pump's.
     @Test mutating func theTimeLeftOfInsulinIsReadForTheMudaliarModelOnly() {
         apply(iob(type: 0, secondsLeft: 5400))
         #expect(state.insulinActionTimeLeft?.value == 5400)
@@ -51,7 +50,7 @@ import faBolusCore
         #expect(state.insulinOnBoard?.value == 1.5)
     }
 
-    /// Session state 2 is SESSION_ACTIVE (pumpX2's and t:connect's numbering); 1 is start pending.
+    /// Session state 2 is SESSION_ACTIVE (pumpX2's numbering); 1 is start pending.
     private func cgmStatus(state: UInt8 = 2, calibratedAt: UInt32, startedAt: UInt32) -> CGMStatusResponse {
         CGMStatusResponse(cargo: [state] + le32(calibratedAt) + le32(startedAt) + [0])
     }
@@ -99,8 +98,8 @@ import faBolusCore
     }
 }
 
-/// The reads t:connect makes that the bedtime check and the Details rows use: CGM status B, the pump's
-/// settings and its Control-IQ Sleep schedules, at pumpX2's offsets.
+/// The reads the bedtime check and the Details rows use: CGM status B, the pump's settings and its Control-IQ Sleep
+/// schedules, at pumpX2's offsets.
 @Suite struct PumpSettingsReadingTests {
     private var state = PumpState()
     private var alerts = PumpAlertLists()
@@ -128,11 +127,11 @@ import faBolusCore
         let session = state.cgmSession?.value
         #expect(session?.sensor == .g7 && session?.secondsRemaining == 2 * 86400 && session?.durationSeconds == 864_000)
         #expect(session?.transmitterBattery == .ok)
-        // A G7 outside its grace period: the time left less the grace period, as t:connect shows it.
+        // A G7 outside its grace period: the time left less the grace period.
         #expect(state.cgmSessionEnd == now.addingTimeInterval(2 * 86400 - 12 * 3600))
         apply(statusB(type: 3, left: 3600, grace: true), anchor: anchor)
         #expect(state.cgmSessionEnd == now.addingTimeInterval(3600))
-        // t:connect shows no time left for a G6.
+        // No time left is shown for a G6.
         apply(statusB(type: 1, left: 3600), anchor: anchor)
         #expect(state.cgmSessionEnd == nil && state.cgmSession?.value.sensor == .g6)
         // State 1 is a session still starting, not a running one.
@@ -175,8 +174,8 @@ import faBolusCore
     }
 }
 
-/// When they are read: t:connect reads form B in place of A at API 3.2 or later; the settings and the
-/// schedules come after the settings group.
+/// When they are read: form B is read in place of A at API 3.2 or later; the settings and the schedules come after
+/// the settings group.
 @MainActor
 @Suite struct PumpSettingsSessionTests {
     @Test func formBReplacesFormAFromAPI3_2() async {

@@ -1,7 +1,6 @@
 # CodeQL — semantic security analysis (taint, injection, unsafe API, cleartext handling).
 #
-# This is a SECURITY layer, not a style or slop gate. CodeQL does not find phase-ticket comments or
-# vacuous tests; Semgrep and SwiftLint cover those in ci.yml.
+# This is a SECURITY layer, not a style gate: SwiftLint and swift-format cover style in ci.yml.
 #
 # Triage rules for this repo:
 #   - Do NOT "clean up" a fail-closed path, a clamp, a confirm gesture, or a frozen accessor because a

@@ -8,11 +8,11 @@ extension PumpSession {
         connectionCapabilities?.managementActions.contains(.deliveryLimits) == true && state.link.isConnected
     }
 
-    /// Saves the pump's delivery limits as Tandem's Mobi app's Delivery Limits screen does: the basal limit first
-    /// (SetMaxBasalLimit), then the max bolus (SetMaxBolusLimit) only once the pump has taken the basal limit. A
-    /// basal limit below the highest basal of any segment of any profile is never sent, checked against every
-    /// profile read again now. After each write its setting is read again whatever the answer (BasalLimitSettings,
-    /// GlobalMaxBolusSettings), and waited for, so the screen shows what the pump has rather than what was asked.
+    /// Saves the pump's delivery limits: the basal limit first (SetMaxBasalLimit), then the max bolus
+    /// (SetMaxBolusLimit) only once the pump has taken the basal limit. A basal limit below the highest basal of
+    /// any segment of any profile is never sent, checked against every profile read again now. After each write
+    /// its setting is read again whatever the answer (BasalLimitSettings, GlobalMaxBolusSettings), and waited for,
+    /// so the screen shows what the pump has rather than what was asked.
     public func setDeliveryLimits(_ change: DeliveryLimitsChange) async -> DeliveryLimitsWrite {
         // The limits bound every later bolus and basal rate, so, as for a temp rate or a profile, nothing goes
         // while a bolus is under way or being prepared.
@@ -50,7 +50,7 @@ extension PumpSession {
             }
             result.basalLimit = outcome
             result.reportedBasalLimitMilliunits = await readBasalLimit()
-            // An unconfirmed basal limit stops the max bolus too: Tandem's app sends it only after a success.
+            // An unconfirmed basal limit stops the max bolus too: it goes only after a success.
             guard outcome == .accepted else {
                 if maxBolusRequest != nil { result.maxBolus = .notSent }
                 return result

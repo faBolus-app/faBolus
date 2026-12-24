@@ -32,7 +32,7 @@ extension AppModel {
         return RecallWarning(model: pairing.model, serial: serial)
     }
 
-    /// The user read the recall warning and goes on with the pump (owner decision: warn, and let them).
+    /// The user read the recall warning and goes on with the pump (by design: warn, and let them).
     public func acknowledgeRecall() {
         guard let serial = pairing?.trustedSerial else { return }
         recallAcknowledgedSerial = serial
@@ -64,18 +64,17 @@ extension AppModel {
     /// shows its malfunction there, and the app keeps it in the Alerts tab.
     public var malfunctionScreen: PumpAlert? {
         guard display.capabilities.controls == .phoneIsDisplay else { return nil }
-        // One the pump has taken the acknowledgement of stays closed, as Tandem's shows its screen only while
-        // the malfunction is unacknowledged.
+        // One the pump has taken the acknowledgement of stays closed; the screen shows only while the malfunction is
+        // unacknowledged.
         return (display.alerts?.value ?? []).first {
             $0.isMalfunction && !closedMalfunctionScreens.contains(Self.malfunctionScreenKey($0))
                 && malfunctionAcknowledgements[Self.malfunctionScreenKey($0)] != .cleared
         }
     }
 
-    /// The user closed the malfunction's message: its alarm stops repeating and sounding, it stays in the Alerts
-    /// tab while the pump reports it, and the pump is sent its acknowledgement, as Tandem's Mobi app sends it
-    /// from its malfunction screen's Dismiss. The message closes whatever the pump answers, as Tandem's does;
-    /// the Alerts tab shows how the acknowledgement went and offers it again until the pump has taken it.
+    /// The user closed the malfunction's message: its alarm stops repeating and sounding, it stays in the Alerts tab
+    /// while the pump reports it, and the pump is sent its acknowledgement. The message closes whatever the pump
+    /// answers; the Alerts tab shows how the acknowledgement went and offers it again until the pump has taken it.
     public func closeMalfunctionScreen(_ alert: PumpAlert) async {
         closedMalfunctionScreens.insert(Self.malfunctionScreenKey(alert))
         await alerts.acknowledge(AlertEngine.pumpAlertIdentifier(alert))
@@ -138,7 +137,7 @@ extension AppModel {
 /// How a Dexcom write from the phone went.
 public struct DexcomResult: Sendable, Equatable {
     public let succeeded: Bool
-    /// A title when Tandem's app shows a modal rather than a one-line message.
+    /// A title when it shows as a modal rather than a one-line message.
     public let title: String?
     public let message: String
     /// The pump's answer didn't come: neither done nor refused, until its sensor status is read again.
@@ -146,8 +145,8 @@ public struct DexcomResult: Sendable, Equatable {
 }
 
 extension AppModel {
-    /// The pump's Dexcom sensor is managed from the phone: a pump with no screen of its own, as in Tandem's Mobi
-    /// app. Never a t:slim, whose sensor is managed on the pump.
+    /// The pump's Dexcom sensor is managed from the phone: a pump with no screen of its own. Never a t:slim, whose
+    /// sensor is managed on the pump.
     public var managesPumpCGM: Bool {
         pairing != nil && display.capabilities.managementActions.contains(.cgmSession)
     }
@@ -157,9 +156,9 @@ extension AppModel {
         pump.cgmSession?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)?.sensor
     }
 
-    /// Whether the pump reports a sensor session running, read recently enough to act on; nil when it hasn't
-    /// been, or the state isn't one Tandem's app lists, which counts as neither. Running as Tandem's Mobi app's
-    /// Dexcom screen counts it: a pending start too, where it offers Stop and holds Start and the transmitter ID.
+    /// Whether the pump reports a sensor session running, read recently enough to act on; nil when it hasn't been, or
+    /// the state isn't a known one, which counts as neither. A pending start counts as running: Stop is offered, and
+    /// Start and the transmitter ID are held.
     public var pumpCGMSession: Bool? {
         pump.cgmSessionRunning?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
     }
@@ -188,11 +187,10 @@ extension AppModel {
         return (pump.cgmSessionActive?.receivedAt ?? .distantPast) > after
     }
 
-    /// The G6 transmitter ID may be changed: no session running in a recent read, as Tandem's Mobi app offers it.
+    /// The G6 transmitter ID may be changed: no session running in a recent read.
     public var canSetG6TransmitterID: Bool { dexcomWriteMayGo && pumpCGMSession == false }
 
-    /// Start Sensor is offered, as Tandem's Mobi app offers it: no session running in a recent read, and for a
-    /// G6 a transmitter set.
+    /// Start Sensor is offered: no session running in a recent read, and for a G6 a transmitter set.
     public var canStartPumpCGMSession: Bool {
         guard dexcomWriteMayGo, pumpCGMSession == false else { return false }
         switch pumpCGMSensor {
@@ -230,7 +228,7 @@ extension AppModel {
         }
     }
 
-    /// A write Tandem's Mobi app sends only with no session running, while one runs.
+    /// A write sent only with no session running, while one runs.
     private var sessionRunningResult: DexcomResult {
         DexcomResult(succeeded: false, title: nil, message: DexcomCopy.sessionRunning)
     }
@@ -244,8 +242,8 @@ extension AppModel {
         return result(DexcomCopy.notSent)
     }
 
-    /// Sets the G6 transmitter ID, entered twice. Only an ID entered the same both times, and one Tandem's app
-    /// would take, is sent.
+    /// Sets the G6 transmitter ID, entered twice. Only an ID entered the same both times, and of a valid form, is
+    /// sent.
     public func setG6TransmitterID(_ id: String, verify: String) async -> DexcomResult {
         guard id.uppercased() == verify.uppercased() else {
             return DexcomResult(succeeded: false, title: nil, message: DexcomCopy.transmitterMismatch)
@@ -281,7 +279,7 @@ extension AppModel {
         ) { await session.joinG7(pairingCode: code) }
     }
 
-    /// Stops the sensor session, after the two questions Tandem's app asks.
+    /// Stops the sensor session, after two questions.
     public func stopPumpCGMSession() async -> DexcomResult {
         guard canStopPumpCGMSession else { return notSentResult() }
         return await dexcomWrite(done: DexcomCopy.stopped, refused: (nil, DexcomCopy.notStopped)) {
@@ -340,8 +338,8 @@ extension AppModel {
         }
     }
 
-    /// Resumes insulin, refused first as Tandem's Mobi app refuses it. `afterCartridge` uses the cartridge
-    /// flow's words, which add the BG check.
+    /// Resumes insulin, refused first without a cartridge or with its tubing unprimed. `afterCartridge` uses the
+    /// cartridge flow's words, which add the BG check.
     public func resumeInsulin(afterCartridge: Bool = false) async -> (title: String?, message: String) {
         guard AccessPolicy.evaluate(.resumeInsulin, surface: .phoneUI, context: access).allowed else {
             return (nil, PumpTherapyCopy.notResumed)
@@ -376,7 +374,7 @@ extension AppModel {
         } ?? .notSent
     }
 
-    /// The fill alert the pump shows now, which Tandem's Mobi app answers with a modal: the prime limit first.
+    /// The fill alert the pump shows now, answered with a modal: the prime limit first.
     public var fillAlert: PumpAlert? {
         guard managesCartridge else { return nil }
         let showing = (display.alerts?.value ?? []).filter { FillAlert($0) != nil }
@@ -396,17 +394,16 @@ public enum CartridgeStep: Sendable, Hashable {
 // MARK: - Find My Pump
 
 extension AppModel {
-    /// The Find My Pump button shows: a pump the app manages that way, as Tandem's Mobi app shows it on every
-    /// Mobi. Never on a t:slim.
+    /// The Find My Pump button shows: a pump the app manages that way, which is every Mobi. Never on a t:slim.
     public var offersFindMyPump: Bool {
         pairing != nil && display.capabilities.managementActions.contains(.findMyPump)
     }
 
-    /// How long the button stays locked after the pump takes a press, as in Tandem's Mobi app.
+    /// How long the button stays locked after the pump takes a press.
     static let findMyPumpLock: Double = 10
 
-    /// Makes the pump beep and vibrate (`PumpSession.findMyPump`). Once the pump has taken it the button locks
-    /// for 10 s, as in Tandem's Mobi app; a refusal or no answer shows the error and leaves it unlocked.
+    /// Makes the pump beep and vibrate (`PumpSession.findMyPump`). Once the pump has taken it the button locks for 10
+    /// s; a refusal or no answer shows the error and leaves it unlocked.
     public func findMyPump() async {
         guard !findMyPumpLocked, !findMyPumpSending else { return }
         guard AccessPolicy.evaluate(.findMyPump, surface: .phoneUI, context: access).allowed else {
@@ -430,7 +427,7 @@ extension AppModel {
     }
 }
 
-/// What Find My Pump's button says after a press: what Tandem's Mobi app says, in faBolus's own words.
+/// What Find My Pump's button says after a press.
 public enum FindMyPumpCopy {
     public static let title = "Beep the pump"
     /// The button while it is locked.

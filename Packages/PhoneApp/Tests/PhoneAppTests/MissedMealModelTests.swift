@@ -70,7 +70,7 @@ import faBolusCore
         await model.shutdown()
     }
 
-    /// Bolus opens an empty bolus screen by default (owner, 2026-12-10).
+    /// Bolus opens an empty bolus screen by default.
     @Test func bolusOpensAnEmptyBolusScreenByDefault() async {
         let (phone, model) = await launched()
         await turnOn(model)
@@ -106,7 +106,7 @@ import faBolusCore
         await phone.settle(model)
     }
 
-    /// The owner's rule: bolusing without touching the alert addresses it on the phone and the watch.
+    /// Bolusing without touching the alert addresses it on the phone and the watch.
     @Test func aBolusGivenWhileItShowsWithdrawsIt() async throws {
         let (phone, model) = await launched()
         try await bolusAfterTheNotice(model, phone, automatic: false)

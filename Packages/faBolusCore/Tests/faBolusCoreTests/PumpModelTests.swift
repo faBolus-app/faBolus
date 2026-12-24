@@ -4,7 +4,7 @@ import Testing
 @testable import faBolusCore
 
 /// The pump model and its per-model capability set. The model comes from the advertised name,
-/// never the API version, and only a t:slim X2 can receive a dose.
+/// never the API version, and a Mobi can receive a dose only once its API version is known.
 struct PumpModelTests {
 
     /// A decoded support is never wider for delivery than for connecting.
@@ -25,7 +25,8 @@ struct PumpModelTests {
         #expect(PumpModel(advertisedName: "t:slim X2") == .unknown)
     }
 
-    @Test func onlyATslimX2CanReceiveADose() {
+    /// Before the API version is known, only a t:slim X2 can receive a dose.
+    @Test func onlyATslimX2CanReceiveADoseBeforeItsVersionIsKnown() {
         #expect(PumpModel.tslimX2.capabilities.canDeliverBolus)
         #expect(!PumpModel.mobi.capabilities.canDeliverBolus)
         #expect(!PumpModel.unknown.capabilities.canDeliverBolus)
@@ -39,8 +40,7 @@ struct PumpModelTests {
         // Mobi has no screen of its own, so the app must be able to show everything for it.
         #expect(PumpModel.tslimX2.capabilities.hasOwnScreen)
         #expect(!PumpModel.mobi.capabilities.hasOwnScreen)
-        // Only a Mobi offers an extended bolus, as Tandem's Mobi app does. Only a pump with no screen of its own
-        // escalates its alerts.
+        // Only a Mobi offers an extended bolus. Only a pump with no screen of its own escalates its alerts.
         for model in PumpModel.allCases {
             #expect(model.capabilities.supportsExtendedBolus == (model == .mobi))
             #expect(model.capabilities.maxAlertEscalation == (model == .mobi ? .critical : .none))
@@ -58,11 +58,6 @@ struct PumpModelTests {
         #expect(PumpModel.mobi.displayName == "Mobi")
         #expect(PumpModel.tslimX2.displayName == "t:slim X2")
         #expect(PumpModel.unknown.displayName.isEmpty)
-    }
-
-    @Test func bothCurrentModelsAreTandem() {
-        #expect(PumpModel.mobi.manufacturer == "Tandem Diabetes Care")
-        #expect(PumpModel.tslimX2.manufacturer == "Tandem Diabetes Care")
     }
 
     @Test func rawValuesAreStable() {

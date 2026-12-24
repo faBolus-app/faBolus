@@ -143,8 +143,8 @@ public struct PumpCGMSessionTimes: Sendable, Hashable, Codable {
     }
 }
 
-/// The CGM session as the pump's CGM status B reports it (pumpX2's CgmStatusV2), which t:connect reads at
-/// API 3.2 or later. Display, the bedtime check and whether a calibration is offered: no dose reads it.
+/// The CGM session as the pump's CGM status B reports it (pumpX2's CgmStatusV2), read at API 3.2 or later. Display,
+/// the bedtime check and whether a calibration is offered: no dose reads it.
 public struct PumpCGMSession: Sendable, Hashable, Codable {
     /// The sensor type (byte 18, pumpX2's ids).
     public enum Sensor: Sendable, Hashable, Codable {
@@ -161,7 +161,7 @@ public struct PumpCGMSession: Sendable, Hashable, Codable {
         }
     }
 
-    /// The transmitter's battery (byte 9, pumpX2's ids), which Tandem's apps show for a G6 only.
+    /// The transmitter's battery (byte 9, pumpX2's ids), shown for a G6 only.
     public enum TransmitterBattery: String, Sendable, Hashable, Codable {
         case unavailable, error, expired, ok, outOfRange
         public init?(id: Int) {
@@ -203,9 +203,8 @@ public struct PumpCGMSession: Sendable, Hashable, Codable {
     /// A G7's grace period, which its time left includes until the grace period starts.
     public static let g7GracePeriod: TimeInterval = 12 * 3600
 
-    /// The time left as t:connect shows it ("Sensor Time Remaining"): for a G7 or a Libre 2 only (it
-    /// hides the row for a G6), and for a G7 outside its grace period less the grace period, so it ends
-    /// when the sensor expires. `nil` where t:connect shows none.
+    /// The time left to show: for a G7 or a Libre 2 only (none for a G6), and for a G7 outside its grace period
+    /// less the grace period, so it ends when the sensor expires. `nil` where none is shown.
     public var shownSecondsRemaining: TimeInterval? {
         switch sensor {
         case .g7: return max(0, TimeInterval(secondsRemaining) - (gracePeriod ? 0 : Self.g7GracePeriod))
@@ -286,8 +285,8 @@ public struct BolusCalculatorSettings: Sendable, Hashable, Codable {
     public var bolusedLastHourUnits: Double?
     /// The pump's own word that too many boluses were asked for in a short time, when it said.
     public var tooManyBoluses: TooManyBoluses?
-    /// Whether the active profile takes carbs (the reply's carb entry, byte 13), when it said. With carbs
-    /// off, Tandem's apps take the calculator's food entry as insulin units, not grams, and send no carbs.
+    /// Whether the active profile takes carbs (the reply's carb entry, byte 13), when it said. With carbs off, the
+    /// calculator's food entry is insulin units, not grams, and no carbs are sent.
     public var carbEntryEnabled: Bool?
 
     /// Carbs are off on the pump: the calculator's food entry is units, and no carb amount goes.
@@ -366,9 +365,9 @@ public struct CartridgeLoadState: Sendable, Hashable, Codable {
     public var rawValue: Int
     public init(rawValue: Int) { self.rawValue = rawValue }
 
-    /// Change cartridge (0), load cartridge (1) and prime tubing (2): Tandem's own loading-state
-    /// triad, during which a bolus is impossible. Prime cannula (3) and prime nudge (4) aren't included,
-    /// because whether the pump refuses a bolus then hasn't been checked.
+    /// Change cartridge (0), load cartridge (1) and prime tubing (2): the loading states, during which a bolus is
+    /// impossible. Prime cannula (3) and prime nudge (4) aren't included, because whether the pump refuses a bolus
+    /// then hasn't been checked.
     public var isLoading: Bool { (0...2).contains(rawValue) }
 }
 
@@ -383,8 +382,8 @@ public enum CartridgeReadiness: Sendable, Hashable {
     case unknown
 }
 
-/// The cartridge gauge's own fill status (InsulinStatus byte 2), as Tandem's Mobi app reads it: its "low"
-/// and "empty" come from here rather than from comparing the level with a threshold.
+/// The cartridge gauge's own fill status (InsulinStatus byte 2): on a Mobi, "low" and "empty" come from here rather
+/// than from comparing the level with a threshold.
 public enum CartridgeGauge: String, Sendable, Hashable, Codable {
     case normal
     /// More insulin than the gauge shows.
@@ -409,7 +408,7 @@ public struct PumpTempRate: Sendable, Hashable, Codable {
 /// The pump's alert snooze setting, as a Mobi reports it (its snooze settings, op 116 on a Mobi).
 public struct PumpAlertSnooze: Sendable, Hashable, Codable {
     public var enabled: Bool
-    /// The snooze's length, minutes (Tandem's Mobi app offers 10, 20 and 30).
+    /// The snooze's length, minutes (10, 20 and 30 are offered).
     public var minutes: Int
 
     public init(enabled: Bool, minutes: Int) {
@@ -469,9 +468,9 @@ public struct PumpState: Sendable, Hashable, Codable {
     public var cartridge: Observed<CartridgeLoadState>?
     /// A CGM sensor session is running on the pump. A warming-up session has no glucose yet.
     public var cgmSessionActive: Observed<Bool>?
-    /// A sensor session counts as running for the Dexcom writes Tandem's Mobi app offers only without one: active
-    /// or with its start pending (where it offers Stop), not stopped or stopping (where it offers Start). Set
-    /// with `cgmSessionActive`; nil when the pump reported a state it doesn't list.
+    /// A sensor session counts as running for the Dexcom writes offered only without one: active or with its start
+    /// pending, not stopped or stopping. Set with `cgmSessionActive`; nil when the pump reported a state it doesn't
+    /// list.
     public var cgmSessionRunning: Observed<Bool>?
     public var alerts: Observed<[PumpAlert]>?
     /// The CGM hardware string the pump reports (op-96). With a Dexcom G6 it is expected to be the
@@ -479,12 +478,12 @@ public struct PumpState: Sendable, Hashable, Codable {
     public var cgmHardwareInfo: Observed<String>?
     /// The pump's home-screen status icons. Display only.
     public var statusIcons: Observed<PumpStatusIcons>?
-    /// The time left of insulin action, seconds, from the IOB reply, only when the pump's IOB model is
-    /// Mudaliar (Control-IQ off), as t:connect shows it. Display only.
+    /// The time left of insulin action, seconds, from the IOB reply, only when the pump's IOB model is Mudaliar
+    /// (Control-IQ off). Display only.
     public var insulinActionTimeLeft: Observed<TimeInterval>?
     /// When the CGM sensor started and was last calibrated. Display only.
     public var cgmSessionTimes: Observed<PumpCGMSessionTimes>?
-    /// The cartridge level below which t:connect marks it low, units. Display only.
+    /// The cartridge level below which a t:slim's is marked low, units. Display only.
     public var insulinLowThresholdUnits: Observed<Double>?
     /// The pump's home screen shows a "+" before the cartridge's units. Display only.
     public var insulinPlus: Observed<Bool>?
@@ -656,10 +655,9 @@ public struct PumpState: Sendable, Hashable, Codable {
     /// every 5 minutes.
     public static let sameReadingSlack: TimeInterval = 30
 
-    /// The reading a correction is computed from. The pump's own is the one its calculator reply carries,
-    /// aged from that reply's reading time, as t:connect's calculator takes it, not the latest CGM reading;
-    /// with none there, the pump's CGM corrects nothing. A reading from another glucose source stays that
-    /// source's.
+    /// The reading a correction is computed from. The pump's own is the one its calculator reply carries, aged from
+    /// that reply's reading time, not the latest CGM reading; with none there, the pump's CGM corrects nothing. A
+    /// reading from another glucose source stays that source's.
     public var correctionReading: Observed<PumpGlucose>? {
         if let glucose, glucose.source != .pump { return glucose }
         guard let calculator = bolusCalculator, let reading = calculator.value.reading else { return nil }
@@ -683,9 +681,9 @@ public struct PumpState: Sendable, Hashable, Codable {
     public func glucoseCaution(cgmStateReadSince: Date? = nil) -> PumpGlucoseCaution? {
         guard let reading = correctionReading ?? glucose, reading.source == .pump else { return nil }
         if let range = reading.value.outOfRange { return .outOfRange(range) }
-        // A Mobi is checked as Tandem's Mobi app's calculator checks it: from the calculator snapshot, read
-        // for this dose. Its reading is there only when the snapshot marks it valid (LOW and HIGH are caught
-        // above), and the pump's auto-fill flag must say it may fill one.
+        // A Mobi is checked from the calculator snapshot, read for this dose. Its reading is there only when the
+        // snapshot marks it valid (LOW and HIGH are caught above), and the pump's auto-fill flag must say it may
+        // fill one.
         guard capabilities.readPlan.correctionCheck == .homeScreenMirror else {
             guard let calculator = bolusCalculator, calculator.receivedAt >= (cgmStateReadSince ?? .distantPast)
             else { return .cgmStateNotRead }
@@ -714,12 +712,6 @@ public struct PumpState: Sendable, Hashable, Codable {
         return bolusCalculator.isStale(after: thresholds.therapyStaleAfter, now: now)
     }
 
-    /// Reservoir units while the reading is no older than the glucose window, else `nil`, so a value that
-    /// has gone quiet shows as unknown rather than as current.
-    public func reservoirUnitsIfFresh(thresholds: FreshnessThresholds, now: Date = Date()) -> Double? {
-        reservoirUnits?.valueIfFresh(within: thresholds.glucoseStaleAfter, now: now)
-    }
-
     /// Battery while the reading is no older than the glucose window, else `nil`.
     public func batteryIfFresh(thresholds: FreshnessThresholds, now: Date = Date()) -> PumpBattery? {
         battery?.valueIfFresh(within: thresholds.glucoseStaleAfter, now: now)
@@ -737,8 +729,8 @@ public struct PumpState: Sendable, Hashable, Codable {
         isBolusCalculatorStale(thresholds: thresholds, now: now) ? nil : bolusCalculator?.value
     }
 
-    /// When the CGM session ends as t:connect shows its time left (`PumpCGMSession.shownSecondsRemaining`),
-    /// counted from when it was read. `nil` where t:connect shows none.
+    /// When the CGM session ends by the time left shown (`PumpCGMSession.shownSecondsRemaining`), counted from when
+    /// it was read. `nil` where none is shown.
     public var cgmSessionEnd: Date? {
         guard let session = cgmSession, let left = session.value.shownSecondsRemaining else { return nil }
         return session.agedFrom.addingTimeInterval(left)

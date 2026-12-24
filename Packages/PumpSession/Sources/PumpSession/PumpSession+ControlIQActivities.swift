@@ -21,11 +21,10 @@ extension PumpSession {
 
     private var pumpMalfunctioning: Bool { (state.alerts?.value ?? []).contains(where: \.isMalfunction) }
 
-    /// Starts or stops Exercise or Sleep (SetModes, op 204), as Tandem's Mobi app's Actions switches do, only
-    /// while the session's own recent reads say the switch is open (Control-IQ on, a CGM session running, no
-    /// malfunction). Then Control-IQ is read again at once, and its answer comes back with the outcome: what the
-    /// pump reports on is what the screen says, not what was asked (whether starting one ends the other is
-    /// unverified). Tandem's app reads nothing after it and waits for the pump's notice. `stillWanted`, for a
+    /// Starts or stops Exercise or Sleep (SetModes, op 204), only while the session's own recent reads say the
+    /// switch is open (Control-IQ on, a CGM session running, no malfunction). Then Control-IQ is read again at
+    /// once, and its answer comes back with the outcome: what the pump reports on is what the screen says, not
+    /// what was asked (whether starting one ends the other is unverified). `stillWanted`, for a
     /// write made with no tap (a Focus's), is asked just before the write goes; false sends nothing.
     public func setControlIQActivity(
         _ activity: ControlIQSwitch, on: Bool, stillWanted: (@Sendable () async -> Bool)? = nil
@@ -55,11 +54,10 @@ extension PumpSession {
         return ControlIQActivityChange(outcome: outcome, after: after)
     }
 
-    /// Saves one of the two sleep schedules (SetSleepSchedule, op 206), as Tandem's Mobi app's schedule screen
-    /// does: the fields that differ from the slot last read are marked changed, and nothing goes without a read
-    /// of both slots to check it against, a change, Control-IQ on and no malfunction. Its reply has only a status.
-    /// Then the schedules are read again at once and the slot's answer comes back with the outcome, and
-    /// Control-IQ is read too, as Tandem's app does once the pump's notice comes.
+    /// Saves one of the two sleep schedules (SetSleepSchedule, op 206): the fields that differ from the slot last
+    /// read are marked changed, and nothing goes without a read of both slots to check it against, a change,
+    /// Control-IQ on and no malfunction. Its reply has only a status. Then the schedules are read again at once
+    /// and the slot's answer comes back with the outcome, and Control-IQ is read too.
     public func setSleepSchedule(slot: Int, to edit: ControlIQSleepSchedule) async -> SleepScheduleSave {
         guard mayWriteControlIQ(.sleepSchedule),
             SleepSchedules.slots.contains(slot), let read = state.sleepSchedules?.value, read.count > 1,

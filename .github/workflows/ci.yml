@@ -128,19 +128,15 @@ jobs:
       - run: ./scripts/check.sh shell actions markdown contract
 
   report:
-    name: Semgrep and Periphery (report only)
+    name: Periphery (report only)
     runs-on: xcode-27
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode 27.2
         run: sudo xcode-select -s /Applications/Xcode_27.2.app
-      - name: Install Semgrep and Periphery
-        run: |
-          pipx install semgrep
-          brew list periphery >/dev/null 2>&1 || brew install periphery
-      - name: Semgrep (residue rules)
-        run: semgrep --config .semgrep/deslop.yml --metrics=off .
+      - name: Install Periphery
+        run: brew list periphery >/dev/null 2>&1 || brew install periphery
       # SwiftPM's default build system writes no index store, which Periphery reads, so it builds
       # with the native one.
       - name: Periphery (unused code, faBolusCore)

@@ -3,8 +3,8 @@ import Testing
 
 @testable import faBolusCore
 
-/// The pump's CGM corrects a dose from the reading its calculator reply carries, aged from that reply's
-/// reading time, as t:connect's calculator takes it, never from the latest home-screen reading.
+/// The pump's CGM corrects a dose from the reading its calculator reply carries, aged from that reply's reading
+/// time, never from the latest home-screen reading.
 @Suite struct CalculatorReadingTests {
     typealias F = DoseFixtures
 

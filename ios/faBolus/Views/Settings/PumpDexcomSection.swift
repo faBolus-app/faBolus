@@ -2,8 +2,8 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The pump's own Dexcom sensor, managed from the phone on a pump with no screen of its own, as Tandem's Mobi app
-/// does: the G6 transmitter ID, Start Sensor (a G6 with its code, a G7 paired with its code) and Stop Sensor.
+/// The pump's own Dexcom sensor, managed from the phone on a pump with no screen of its own: the G6 transmitter ID,
+/// Start Sensor (a G6 with its code, a G7 paired with its code) and Stop Sensor.
 struct PumpDexcomSection: View {
     @Bindable var model: AppModel
     @State private var sheet: Sheet?
@@ -89,7 +89,7 @@ struct PumpDexcomSection: View {
     }
 }
 
-/// The transmitter ID, entered twice, each key checked as Tandem's app checks it.
+/// The transmitter ID, entered twice, each key checked.
 private struct TransmitterIDForm: View {
     @Environment(AppModel.self) private var model
     let done: (DexcomResult?) -> Void

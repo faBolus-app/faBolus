@@ -51,8 +51,7 @@ import faBolusCore
         #expect(await phone.until(model) { model.pump.alerts?.value.contains { $0.kind == .alarm } == false })
     }
 
-    /// Acknowledge in the list of repeating alerts dismisses a pump alert on the pump too, as Tandem's one
-    /// Dismiss does.
+    /// Acknowledge in the list of repeating alerts dismisses a pump alert on the pump too.
     @Test func acknowledgingAPumpAlertInTheAppDismissesItOnAMobi() async {
         let (phone, model) = await connectedMobi { $0.alarmBitmap = 1 << 3 }
         let id = AlertEngine.pumpAlertIdentifier(Self.alarm)
@@ -91,8 +90,8 @@ import faBolusCore
         #expect(model.malfunctionNeedsAcknowledging(malfunction))
     }
 
-    /// The pump refuses the acknowledgement: the message still closes, as Tandem's does, and the Alerts tab
-    /// offers the acknowledgement again until the pump takes it.
+    /// The pump refuses the acknowledgement: the message still closes, and the Alerts tab offers the acknowledgement
+    /// again until the pump takes it.
     @Test func aRefusedMalfunctionAcknowledgementIsOfferedAgain() async throws {
         let (phone, model) = await connectedMobi { $0.malfunctionAcknowledgementStatus = 1 }
         phone.mock.pump.highestAam = (9, 0x1234)

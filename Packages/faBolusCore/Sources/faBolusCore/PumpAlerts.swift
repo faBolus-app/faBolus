@@ -1,18 +1,18 @@
 import Foundation
 
-/// The pump's own alerts and reminders, set from the phone on a pump with no screen of its own, following Tandem's
-/// Mobi app's Alerts & Sounds screens: the low-insulin alert and Auto-Off, the glucose reminders, the meal-bolus
-/// reminders and the site change reminder. The ranges and defaults are the app's; the pump enforces its own as
-/// well. None of these changes delivery, apart from Auto-Off stopping it after a long time with no interaction.
+/// The pump's own alerts and reminders, set from the phone on a pump with no screen of its own: the low-insulin
+/// alert and Auto-Off, the glucose reminders, the meal-bolus reminders and the site change reminder. The ranges
+/// here are the ones a Mobi is expected to take, not confirmed on one; the pump enforces its own as well. None of
+/// these changes delivery, apart from Auto-Off stopping it after a long time with no interaction.
 public enum PumpAlertRules {
-    /// The low-insulin alert's levels Tandem's Mobi app takes, whole units.
+    /// The low-insulin alert's levels, whole units.
     public static let lowInsulinRange: ClosedRange<Int> = 15...40
-    /// Auto-Off's times, hours, in steps of 1. pumpX2 calls the field minutes; Tandem's Mobi app writes and reads
-    /// hours, and TandemKit builds it only from 5 to 24 hours.
+    /// Auto-Off's times, hours, in steps of 1. pumpX2 calls the field minutes; faBolus writes and reads it as
+    /// hours, which isn't confirmed on a Mobi, and TandemKit builds it only from 5 to 24 hours.
     public static let autoOffHoursRange: ClosedRange<Int> = 5...24
     /// The meal-bolus reminders' windows, minutes: 5 minutes to 4 hours.
     public static let mealWindowMinutesRange: ClosedRange<Int> = 5...240
-    /// A new meal-bolus reminder's window, as Tandem's Mobi app fills an empty one: 12:00 for 2 hours.
+    /// A new meal-bolus reminder's window, for an empty one: 12:00 for 2 hours.
     public static let defaultMealStartMinute = 12 * 60
     public static let defaultMealWindowMinutes = 120
     /// The pump keeps four meal-bolus reminders.
@@ -22,14 +22,13 @@ public enum PumpAlertRules {
     /// Every day of the week, Monday bit 0 to Sunday bit 6, as the pump keeps the days.
     public static let everyDay = 0x7F
 
-    /// Auto-Off's mask: Tandem's Mobi app always marks both fields changed.
+    /// Auto-Off's mask: both fields are always marked changed.
     static let autoOffChanges = 0x03
-    /// The site change reminder's mask: Tandem's Mobi app always marks all three fields changed.
+    /// The site change reminder's mask: all three fields are always marked changed.
     static let siteChangeChanges = 0x07
 }
 
-/// One of the pump's glucose reminders. The raw values are the reminder type Tandem's Mobi app sends (byte 0 of
-/// SetBGReminder).
+/// One of the pump's glucose reminders. The raw values are the reminder type sent (byte 0 of SetBGReminder).
 public enum PumpGlucoseReminderKind: Int, Sendable, Hashable, CaseIterable {
     case high = 0
     case low = 1
@@ -44,7 +43,7 @@ public enum PumpGlucoseReminderKind: Int, Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The minutes it waits, as Tandem's Mobi app offers them.
+    /// The minutes it waits.
     public var minutesRange: ClosedRange<Int> {
         switch self {
         case .low: return 10...20
@@ -59,8 +58,8 @@ public struct PumpReminders: Sendable, Hashable, Codable {
     /// One reminder's fields, as the pump keeps them.
     public struct Reminder: Sendable, Hashable, Codable {
         public var enabled: Bool
-        /// The reminder's u32 field Tandem's Mobi app calls its frequency: minutes for the glucose reminders, and
-        /// the minute of the day for the site change.
+        /// The reminder's u32 frequency field: minutes for the glucose reminders, and the minute of the day for the
+        /// site change.
         public var frequency: Int
         /// Minutes after midnight, for the meal-bolus reminders.
         public var startMinute: Int
@@ -76,8 +75,8 @@ public struct PumpReminders: Sendable, Hashable, Codable {
             self.days = days
         }
 
-        /// A meal-bolus reminder's start and length, minutes; `nil` for one never set (Tandem's Mobi app then
-        /// offers 12:00 for 2 hours). A window past midnight ends the next day.
+        /// A meal-bolus reminder's start and length, minutes; `nil` for one never set (the screen then offers 12:00
+        /// for 2 hours). A window past midnight ends the next day.
         public var mealWindow: (startMinute: Int, minutes: Int)? {
             guard (0..<1440).contains(startMinute), (0..<1440).contains(endMinute) else { return nil }
             let minutes = (endMinute - startMinute + 1440) % 1440
@@ -131,15 +130,15 @@ public struct PumpReminders: Sendable, Hashable, Codable {
     }
 }
 
-/// The low-insulin alert and Auto-Off, to be saved as Tandem's Mobi app saves them: the low-insulin level first,
-/// always sent, then Auto-Off with both fields marked changed.
+/// The low-insulin alert and Auto-Off, to be saved in this order: the low-insulin level first, always sent, then
+/// Auto-Off with both fields marked changed.
 public struct PumpAlarmsChange: Sendable, Hashable {
     public let lowInsulinUnits: Int
     public let autoOffEnabled: Bool
     public let autoOffHours: Int
     public var autoOffChanges: Int { PumpAlertRules.autoOffChanges }
 
-    /// Nil for a value Tandem's Mobi app wouldn't offer.
+    /// Nil for a value outside the ranges.
     public init?(lowInsulinUnits: Int, autoOffEnabled: Bool, autoOffHours: Int) {
         guard PumpAlertRules.lowInsulinRange.contains(lowInsulinUnits),
             PumpAlertRules.autoOffHoursRange.contains(autoOffHours)
@@ -151,19 +150,19 @@ public struct PumpAlarmsChange: Sendable, Hashable {
 }
 
 /// A glucose reminder to be saved (SetBGReminder), with the mask of the fields that changed from the pump's last
-/// report, as Tandem's Mobi app marks them.
+/// report.
 public struct PumpGlucoseReminderChange: Sendable, Hashable {
     public let kind: PumpGlucoseReminderKind
     public let enabled: Bool
-    /// mg/dL; 0 for the after-bolus reminder, as Tandem's Mobi app sends it.
+    /// mg/dL; 0 for the after-bolus reminder.
     public let thresholdMgdl: Int
     public let minutes: Int
     /// Bit 0 on or off, bit 1 the level, bit 2 the minutes.
     public let changes: Int
 
-    /// Nil for a value Tandem's Mobi app wouldn't offer, or when nothing changed. The low and high reminders mark
-    /// what differs from `current` (everything when the reminders haven't been read); the after-bolus one always
-    /// marks on or off and the minutes, as Tandem's app does.
+    /// Nil for a value outside the ranges, or when nothing changed. The low and high reminders mark what differs
+    /// from `current` (everything when the reminders haven't been read); the after-bolus one always marks on or off
+    /// and the minutes.
     public init?(
         kind: PumpGlucoseReminderKind, enabled: Bool, thresholdMgdl: Int?, minutes: Int, current: PumpReminders?
     ) {
@@ -202,15 +201,14 @@ public struct PumpMealReminderChange: Sendable, Hashable {
     public let index: Int
     public let enabled: Bool
     public let startMinute: Int
-    /// The window's end, minutes after midnight: the start plus its length, past midnight into the next day, as
-    /// Tandem's Mobi app works it out.
+    /// The window's end, minutes after midnight: the start plus its length, past midnight into the next day.
     public let endMinute: Int
     public let days: Int
-    /// Bit 0 on or off, bits 1 and 2 the start and end (both marked when either the start or the length changed,
-    /// as Tandem's Mobi app marks them), bit 3 the days.
+    /// Bit 0 on or off, bits 1 and 2 the start and end (both marked when either the start or the length changed),
+    /// bit 3 the days.
     public let changes: Int
 
-    /// Nil for a value Tandem's Mobi app wouldn't offer, a reminder turned on for no day, or when nothing changed.
+    /// Nil for a value outside the ranges, a reminder turned on for no day, or when nothing changed.
     public init?(index: Int, enabled: Bool, startMinute: Int, minutes: Int, days: Int, current: PumpReminders?) {
         guard (0..<PumpAlertRules.mealReminderCount).contains(index), (0..<1440).contains(startMinute),
             PumpAlertRules.mealWindowMinutesRange.contains(minutes), (0...PumpAlertRules.everyDay).contains(days),
@@ -235,7 +233,7 @@ public struct PumpMealReminderChange: Sendable, Hashable {
 }
 
 /// The site change reminder to be saved (SetSiteChangeReminder): on or off, how many days ahead, and the time of
-/// day, every field marked changed as Tandem's Mobi app sends it.
+/// day, every field marked changed.
 public struct PumpSiteReminderChange: Sendable, Hashable {
     public let enabled: Bool
     public let days: Int
@@ -250,12 +248,11 @@ public struct PumpSiteReminderChange: Sendable, Hashable {
     }
 
     /// The time the screen starts at for a reminder whose time the pump doesn't hold: `pumpMinute` rounded up to
-    /// the half hour, as Tandem's Mobi app starts it.
+    /// the half hour.
     public static func startingMinute(pumpMinute: Int) -> Int { ((pumpMinute + 29) / 30 * 30) % 1440 }
 }
 
-/// How saving the low-insulin alert and Auto-Off went. Auto-Off goes only once the low-insulin level is taken, as
-/// Tandem's Mobi app sends it.
+/// How saving the low-insulin alert and Auto-Off went. Auto-Off goes only once the low-insulin level is taken.
 public struct PumpAlarmsSave: Sendable, Hashable {
     public let lowInsulin: PumpWriteOutcome
     public let autoOff: PumpWriteOutcome

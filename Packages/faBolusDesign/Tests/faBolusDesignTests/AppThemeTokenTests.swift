@@ -3,7 +3,7 @@ import faBolusCore
 @testable import faBolusDesign
 
 /// In-package sanity pin: `AppTheme.glucoseColor` routes each `GlucoseRange` case to the matching
-/// §13-locked token. Not a contrast gate (that's `WCAGContrastTests` in faBolusCore) — just proves the
+/// locked token. Not a contrast gate (that's `AppThemeContrastTests`) — just proves the
 /// classify→color wiring is correct.
 struct AppThemeTokenTests {
     @Test func glucoseColorRoutesEachBandToItsToken() {

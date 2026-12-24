@@ -5,8 +5,7 @@ import Foundation
 public struct PersonalProfile: Sendable, Hashable, Codable, Identifiable {
     /// The pump's ID for the profile (not its slot). 0 is a valid ID.
     public var profileID: Int
-    /// Its place in the pump's list (ProfileStatus), 0 the active profile. Every write names it beside the ID, as
-    /// Tandem's Mobi app sends it.
+    /// Its place in the pump's list (ProfileStatus), 0 the active profile. Every write names it beside the ID.
     public var slot: Int
     public var name: String
     public var insulinDurationMinutes: Int
@@ -103,7 +102,7 @@ public struct ProfileSegmentValues: Sendable, Hashable, Codable {
     }
 }
 
-/// The fields a segment write sets: its change mask, as Tandem's Mobi app builds it (start time bit 4).
+/// The fields a segment write sets: its change mask (start time bit 4).
 public struct ProfileSegmentFields: OptionSet, Sendable, Hashable, Codable {
     public let rawValue: Int
     public init(rawValue: Int) { self.rawValue = rawValue }
@@ -115,8 +114,8 @@ public struct ProfileSegmentFields: OptionSet, Sendable, Hashable, Codable {
     public static let startTime = ProfileSegmentFields(rawValue: 1 << 4)
 }
 
-/// The bolus settings a write sets: bit 0 the insulin duration, bit 2 carbs. Bit 1 (the max bolus) is never
-/// set, as Tandem's Mobi app keeps the max bolus in its delivery limits.
+/// The bolus settings a write sets: bit 0 the insulin duration, bit 2 carbs. Bit 1 (the max bolus) is never set:
+/// the max bolus is set with the delivery limits.
 public struct ProfileBolusSettingsFields: OptionSet, Sendable, Hashable, Codable {
     public let rawValue: Int
     public init(rawValue: Int) { self.rawValue = rawValue }
@@ -132,15 +131,14 @@ public enum ProfileSegmentOperation: Int, Sendable, Hashable, Codable {
     case delete = 2
 }
 
-/// A new profile before the pump has it: Tandem's Mobi app keeps one on the phone until its first segment is
-/// saved, which creates it with that segment in one write.
+/// A new profile before the pump has it: it is kept on the phone until its first segment is saved, which creates it
+/// with that segment in one write.
 public struct ProfileDraft: Sendable, Hashable {
     public var name: String
     public var insulinDurationMinutes: Int
     public var carbEntryEnabled: Bool
 
-    /// A draft named `name`: 5 hours, and carbs as the active profile has them (on with none), as Tandem's Mobi
-    /// app seeds one.
+    /// A draft named `name`: 5 hours, and carbs as the active profile has them (on with none).
     public init(name: String, active: PersonalProfile?) {
         self.name = name
         insulinDurationMinutes = PersonalProfiles.defaultInsulinDurationMinutes
@@ -148,7 +146,7 @@ public struct ProfileDraft: Sendable, Hashable {
     }
 }
 
-/// One profile write, each a single message as Tandem's Mobi app sends it.
+/// One profile write, each a single message.
 public enum ProfileWrite: Sendable, Hashable {
     /// A new profile with its first segment (at midnight) and bolus settings.
     case create(name: String, firstSegment: ProfileSegmentValues, insulinDurationMinutes: Int, carbEntry: Bool)
@@ -157,8 +155,7 @@ public enum ProfileWrite: Sendable, Hashable {
     case rename(profileID: Int, slot: Int, name: String)
     case delete(profileID: Int, slot: Int)
     case activate(profileID: Int, slot: Int)
-    /// A segment added, changed or deleted. `index` is the pump's for a change or delete, and 0 for an add, as
-    /// Tandem's Mobi app sends it.
+    /// A segment added, changed or deleted. `index` is the pump's for a change or delete, and 0 for an add.
     case segment(
         profileID: Int, slot: Int, index: Int, operation: ProfileSegmentOperation, values: ProfileSegmentValues,
         fields: ProfileSegmentFields)
@@ -172,7 +169,8 @@ public enum ProfileWrite: Sendable, Hashable {
     }
 }
 
-/// Why the pump said no to a profile write, from its reply's status type (byte 1), as Tandem's Mobi app names it.
+/// Why the pump said no to a profile write, from its reply's status type (byte 1). The meanings aren't confirmed on
+/// a Mobi.
 public enum ProfileWriteRefusal: Int, Sendable, Hashable {
     case invalidOperation = 0
     case valuesOutOfRange = 1
@@ -219,8 +217,8 @@ public struct ProfileWriteResult: Sendable, Hashable {
     }
 }
 
-/// The personal profiles screens' rules, following Tandem's Mobi app's Personal Profiles screens. The ranges are
-/// the app's; the pump enforces its own as well.
+/// The personal profiles screens' rules. The ranges are the ones a Mobi is expected to take, not confirmed on one;
+/// the pump enforces its own as well.
 public enum PersonalProfiles {
     public static let maxProfiles = 6
     public static let maxSegments = 16
@@ -242,8 +240,8 @@ public enum PersonalProfiles {
 
     // MARK: Names
 
-    /// A name as typed, kept to what Tandem's Mobi app lets through: ASCII letters and digits, single spaces, no
-    /// leading space, at most 16 characters. Anything else typed is dropped.
+    /// A name as typed, kept to what is allowed: ASCII letters and digits, single spaces, no leading space, at most
+    /// 16 characters. Anything else typed is dropped.
     public static func filteredName(_ text: String) -> String {
         var result = ""
         for character in text where result.count < nameMaxLength {
@@ -337,7 +335,7 @@ public enum PersonalProfiles {
         return mgdl
     }
 
-    /// The targets offered, mg/dL, each one Tandem's Mobi app could send; a screen shows each in the user's unit.
+    /// The targets offered, mg/dL; a screen shows each in the user's unit.
     public static let targetChoices: [Int] = Array(targetRange)
 
     /// Milliunits an hour as the screens write them: units with no more decimals than needed, up to three.
@@ -388,8 +386,8 @@ public enum PersonalProfiles {
         case ask([SegmentQuestion])
     }
 
-    /// Checks a segment before it is saved, in the order Tandem's Mobi app checks it. `index` is the pump's index
-    /// of the segment being changed, nil for a new one; `profile` is nil for a new profile's first segment.
+    /// Checks a segment before it is saved. `index` is the pump's index of the segment being changed, nil for a new
+    /// one; `profile` is nil for a new profile's first segment.
     public static func check(
         _ values: ProfileSegmentValues, index: Int?, in profile: PersonalProfile?, carbEntry: Bool,
         basalLimitMilliunits: Int?
@@ -430,9 +428,9 @@ public enum PersonalProfiles {
     }
 
     /// The target a segment save sends while Control-IQ is on, when the screen shows it fixed. A new segment (a new
-    /// profile's first included) is sent Control-IQ's 110 mg/dL, marked as set: faBolus's choice, as Tandem's app
-    /// only shows that value. An existing segment keeps the target it has, and one with none stays unset, so a save
-    /// never writes a target the user didn't touch.
+    /// profile's first included) is sent Control-IQ's 110 mg/dL, marked as set: faBolus's choice. An existing
+    /// segment keeps the target it has, and one with none stays unset, so a save never writes a target the user
+    /// didn't touch.
     public static func controlIQTarget(keeping original: InsulinDeliveryProfile.Segment?, isNew: Bool) -> Int? {
         isNew ? controlIQTargetMgdl : original?.targetMgdl
     }
@@ -483,8 +481,8 @@ public enum PersonalProfiles {
 
     public static func canAddProfile(count: Int) -> Bool { count < maxProfiles }
 
-    /// With Control-IQ on, a profile is made active only when it is complete (`PersonalProfile.isComplete`), as
-    /// Tandem's Mobi app checks it. The active profile isn't activated again.
+    /// With Control-IQ on, a profile is made active only when it is complete (`PersonalProfile.isComplete`). The
+    /// active profile isn't activated again.
     public static func canActivate(_ profile: PersonalProfile, controlIQOn: Bool) -> Bool {
         !profile.isActive && (!controlIQOn || profile.isComplete)
     }

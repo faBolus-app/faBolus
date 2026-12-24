@@ -14,10 +14,13 @@ import faBolusCore
 final class FakeLink: ClientTransport {
     private var handler: (@MainActor (ClientTransportEvent) -> Void)?
     var sent: [RemoteMessage] = []
+    /// False when nothing can be handed over.
+    var takes = true
 
     func start(_ handler: @escaping @MainActor (ClientTransportEvent) -> Void) { self.handler = handler }
 
     func send(_ message: WireValue, completion: @escaping @MainActor (Bool) -> Void) -> Bool {
+        guard takes else { return false }
         if case .message(let message) = RemoteMessage.receive(message) { sent.append(message) }
         completion(true)
         return true

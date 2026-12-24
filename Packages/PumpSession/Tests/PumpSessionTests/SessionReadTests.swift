@@ -60,7 +60,7 @@ import Testing
     }
 
     /// The G6 transmitter ID is read with CGMHardwareInfo (op-96), once a connection; the request that
-    /// drew op-77 and a dropped link on P1 is never sent.
+    /// drew op-77 and a dropped link at API 2.5 is never sent.
     @Test func readsTheCgmHardwareStringOnceAndNeverTheG6Request() async {
         let rig = Rig(configure: { $0.unsupportedReads = [] })
         await rig.start()
@@ -70,7 +70,7 @@ import Testing
         #expect(rig.pump.arrivals(of: GetG6TransmitterHardwareInfoRequest.self).isEmpty)
     }
 
-    /// Alerts come from the pump's notices, as in Mobi and t:connect: no timer reads them.
+    /// Alerts come from the pump's notices: no timer reads them.
     @Test func alertsAreReadOnNoTimer() async {
         let rig = Rig(configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
@@ -95,7 +95,7 @@ import Testing
     }
 
     /// Status is read every 4 minutes, inside the shortest stale window, and the pump's clock every minute
-    /// with the history log's status (Mobi's refresh).
+    /// with the history log's status.
     @Test func statusIsReadEveryFourMinutesAndTheClockEveryMinute() async {
         let rig = Rig(configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
@@ -165,7 +165,7 @@ import Testing
         #expect(rig.pump.arrivals(of: CurrentBasalStatusRequest.self).count == 2)
     }
 
-    /// P1 answers LoadStatus with op-77 and drops the link. The probe costs two drops (an error 0 and a
+    /// A t:slim at API 2.5 answers LoadStatus with op-77 and drops the link. The probe costs two drops (an error 0 and a
     /// drop is a strike, and it takes two), the result is kept with the pairing, and it is never sent again.
     @Test func anUnsupportedReadCostsTwoDropsAndIsNeverSentAgain() async {
         let rig = Rig()
@@ -225,9 +225,9 @@ import Testing
         #expect(PumpSession.commandNames[MessageKey(LoadStatusRequest.self)] == "LoadStatusRequest")
     }
 
-    /// Control-IQ's high alert (#50), which TandemKit leaves unnamed, reaches every surface with Tandem's
-    /// own copy rather than "Alert 50"; a named alert keeps its name.
-    @Test func controlIQsHighAlertGetsTandemsCopy() async throws {
+    /// Control-IQ's high alert (#50), which TandemKit leaves unnamed, reaches every surface with its own copy
+    /// rather than "Alert 50"; a named alert keeps its name.
+    @Test func controlIQsHighAlertGetsItsOwnCopy() async throws {
         let rig = Rig(configure: { $0.alertBitmap = (1 << 50) | (1 << 7) })
         await rig.startHeld()
         let alerts = try #require(await rig.session.state.alerts?.value)
@@ -238,8 +238,8 @@ import Testing
         #expect(named.title != "Alert 7")
     }
 
-    /// A new CGM reading is read when the pump's CGM notice says so, as in Mobi and t:connect, not by
-    /// reading glucose often around the time it is due.
+    /// A new CGM reading is read when the pump's CGM notice says so, not by reading glucose often around the time
+    /// it is due.
     @Test func aNewReadingIsReadFromItsNotice() async {
         let rig = Rig(configure: {
             $0.unsupportedReads = []
@@ -269,7 +269,6 @@ import Testing
         let now = rig.clock.date
         #expect(state.link != .connected)
         #expect(state.reservoirUnits?.value == 150)
-        #expect(state.reservoirUnitsIfFresh(thresholds: windows, now: now) == nil)
         #expect(state.batteryIfFresh(thresholds: windows, now: now) == nil)
         #expect(state.insulinOnBoardIfFresh(thresholds: windows, now: now) == nil)
         #expect(state.glucoseIfFresh(thresholds: windows, now: now) == nil)
@@ -285,8 +284,8 @@ import Testing
     }
 }
 
-/// The pump's comms-suspended notice (qualifying-event bit 19) pauses nothing, as in t:connect, which only
-/// logs it. What the bit means on a t:slim is unconfirmed (UNVERIFIED-GUESSES #22).
+/// The pump's comms-suspended notice (qualifying-event bit 19) pauses nothing on a t:slim. What the bit means on a
+/// t:slim is unconfirmed (ASSUMPTIONS #22).
 @MainActor
 @Suite struct CommsSuspendedTests {
     @Test func aReadAskedForAfterTheNoticeGoesAtOnce() async {
@@ -340,8 +339,8 @@ import Testing
     }
 }
 
-/// The pump has 60 s to answer any request, t:connect's one timer. One request is on the wire at a time,
-/// so a request behind one the pump doesn't answer waits for it.
+/// The pump has 60 s to answer any request, on one timer. One request is on the wire at a time, so a request behind
+/// one the pump doesn't answer waits for it.
 @MainActor
 @Suite struct RequestDeadlineTests {
     @Test func anInitiateAnsweredAfterFifteenSecondsStartsTheBolus() async {

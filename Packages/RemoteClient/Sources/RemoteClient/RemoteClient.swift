@@ -311,6 +311,11 @@ public final class RemoteClient {
     /// Why the dose being confirmed can't go now, checked as it is drawn and again when it is sent.
     public var armBlock: ArmedDose.Block? { armed?.block(facts, start: startBlock) }
 
+    /// How long the dose can still be confirmed.
+    public var confirmSecondsLeft: Int {
+        armed.map { max(0, ArmedDose.lifetimeSeconds - now.seconds(since: $0.armedAt)) } ?? 0
+    }
+
     public func endBolus() {
         draft = nil
         armed = nil

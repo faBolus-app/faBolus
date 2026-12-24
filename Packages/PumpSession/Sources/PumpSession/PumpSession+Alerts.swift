@@ -90,13 +90,12 @@ extension PumpSession {
         }
     }
 
-    /// Acknowledges a malfunction to a pump with no screen of its own, as Tandem's Mobi app does from its
-    /// malfunction screen's Dismiss: the acknowledgement names the malfunction the pump's HighestAAM names
-    /// (`DismissNotificationRequest(acknowledging:)`), read fresh here. Nothing is sent when HighestAAM names no
-    /// malfunction it can acknowledge, or names one other than `alert`: the user acknowledges the malfunction
-    /// they were shown, never another. The malfunction stays (it stops the pump for good); it counts as
-    /// acknowledged only once a read of the pump's unacknowledged malfunctions no longer has its bit.
-    /// No real Mobi is on record taking this acknowledgement.
+    /// Acknowledges a malfunction to a pump with no screen of its own: the acknowledgement names the malfunction
+    /// the pump's HighestAAM names (`DismissNotificationRequest(acknowledging:)`), read fresh here. Nothing is
+    /// sent when HighestAAM names no malfunction it can acknowledge, or names one other than `alert`: the user
+    /// acknowledges the malfunction they were shown, never another. The malfunction stays (it stops the pump for
+    /// good); it counts as acknowledged only once a read of the pump's unacknowledged malfunctions no longer has
+    /// its bit. No real Mobi is on record taking this acknowledgement.
     public func acknowledgeMalfunction(_ alert: PumpAlert) async -> DismissOutcome {
         let outcome = await sendMalfunctionAcknowledgement(alert)
         due[.alerts] = uptime()

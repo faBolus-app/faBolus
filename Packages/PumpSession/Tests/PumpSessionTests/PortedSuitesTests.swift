@@ -18,7 +18,7 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 /// How each way a delivery can end is recorded. Ported from the old app's suite; the changes from it are
 /// noted where they apply.
 @MainActor
-@Suite struct TandemDeliveryOutcomeTests {
+@Suite struct DeliveryOutcomeTests {
     @Test(arguments: TestPump.allCases) func aDoseThePumpCantBeToldWritesNothing(_ model: TestPump) async {
         let rig = Rig(model: model, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
@@ -406,9 +406,12 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
                 bolusId: id, completionStatus: status, iob: 0, delivered: delivered, requested: requested))
     }
 
-    private func settled(_ saved: RemoteBolusLedger, _ configure: @escaping (ScriptedPump) -> Void) async -> Rig {
+    private func settled(_ model: TestPump, _ saved: RemoteBolusLedger, _ configure: @escaping (ScriptedPump) -> Void)
+        async
+        -> Rig
+    {
         let rig = Rig(
-            ledger: saved,
+            model: model, ledger: saved,
             configure: {
                 $0.unsupportedReads = []
                 configure($0)
@@ -419,7 +422,7 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
     }
 
     @Test(arguments: TestPump.allCases) func aNewerBolusSinceDoesntHideTheOneSought(_ model: TestPump) async {
-        let rig = await settled(unknown(500, units: 1.5)) {
+        let rig = await settled(model, unknown(500, units: 1.5)) {
             completed($0, id: 500, delivered: 1.5, requested: 1.5)
             completed($0, id: 900, delivered: 3, requested: 3)
         }
@@ -427,7 +430,7 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
     }
 
     @Test(arguments: TestPump.allCases) func aCompleteDeliveryWithinAFloatStepIsDelivered(_ model: TestPump) async {
-        let rig = await settled(unknown(500, units: 2.0)) {
+        let rig = await settled(model, unknown(500, units: 2.0)) {
             completed($0, id: 500, delivered: 2.0, requested: 2.000001)
         }
         #expect(await rig.ledger.ledger.outcome(key) == .delivered(units: 2.0))
@@ -436,21 +439,21 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
     /// Changed from the old app: a short delivery is `stopped(delivered, requested)`, whatever its
     /// completion status. pumpx2 doesn't name the status, so "cancelled" isn't claimed.
     @Test(arguments: TestPump.allCases) func aShortDeliveryIsStopped(_ model: TestPump) async {
-        let rig = await settled(unknown(500, units: 2.0)) {
+        let rig = await settled(model, unknown(500, units: 2.0)) {
             completed($0, id: 500, delivered: 1.0, requested: 2.0, status: 0)
         }
         #expect(await rig.ledger.ledger.outcome(key) == .stopped(delivered: 1.0, requested: 2.0))
     }
 
     @Test(arguments: TestPump.allCases) func aZeroUnitRecordStillSettles(_ model: TestPump) async {
-        let rig = await settled(unknown(500, units: 1.0)) {
+        let rig = await settled(model, unknown(500, units: 1.0)) {
             completed($0, id: 500, delivered: 0, requested: 1.0, status: 0)
         }
         #expect(await rig.ledger.ledger.outcome(key) == .stopped(delivered: 0, requested: 1.0))
     }
 
     @Test(arguments: TestPump.allCases) func theLaterOfTwoRecordsForOneBolusWins(_ model: TestPump) async {
-        let rig = await settled(unknown(505, units: 2.5)) {
+        let rig = await settled(model, unknown(505, units: 2.5)) {
             completed($0, id: 505, delivered: 1.0, requested: 2.5)
             completed($0, id: 505, delivered: 2.5, requested: 2.5)
         }
@@ -459,25 +462,25 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// New: a record whose own requested amount isn't this request's is a different bolus.
     @Test(arguments: TestPump.allCases) func aRecordForADifferentAmountDoesntSettleIt(_ model: TestPump) async {
-        let rig = await settled(unknown(500, units: 1.0)) { completed($0, id: 500, delivered: 3, requested: 3) }
+        let rig = await settled(model, unknown(500, units: 1.0)) { completed($0, id: 500, delivered: 3, requested: 3) }
         #expect(await rig.ledger.ledger.outcome(key)?.isUnknown == true)
     }
 
     @Test(arguments: TestPump.allCases) func anotherPumpsHistoryIsNeverUsed(_ model: TestPump) async {
-        let rig = await settled(unknown(500, units: 1.5, pumpKey: "tandem|42")) {
+        let rig = await settled(model, unknown(500, units: 1.5, pumpKey: "tandem|42")) {
             completed($0, id: 500, delivered: 1.5, requested: 1.5)
         }
         #expect(await rig.ledger.ledger.outcome(key)?.isUnknown == true)
     }
 
     @Test(arguments: TestPump.allCases) func aSearchWithNoMatchStaysUnknown(_ model: TestPump) async {
-        let rig = await settled(unknown(500, units: 1.0)) { completed($0, id: 400, delivered: 1, requested: 1) }
+        let rig = await settled(model, unknown(500, units: 1.0)) { completed($0, id: 400, delivered: 1, requested: 1) }
         #expect(await rig.ledger.ledger.outcome(key)?.isUnknown == true)
     }
 
     /// A long history is searched a bounded number of pages, never walked to the start.
     @Test(arguments: TestPump.allCases) func theSearchStopsAtItsPageLimit(_ model: TestPump) async {
-        let rig = await settled(unknown(500, units: 1.0)) { pump in
+        let rig = await settled(model, unknown(500, units: 1.0)) { pump in
             for i in 0..<3000 {
                 pump.appendHistory(typeId: 16, at: pump.wallClockAtStart - UInt32(3000 - i), body: [0, 0])
             }
@@ -498,7 +501,7 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
     /// Routine syncs, every minute, bring no search while the pump's log stays the same: the tries keep
     /// their own interval, and one goes after a sync that saved records.
     @Test(arguments: TestPump.allCases) func aSyncWithNothingNewBringsNoSearch(_ model: TestPump) async {
-        let rig = await settled(unknown(500, units: 1.0)) { _ in }
+        let rig = await settled(model, unknown(500, units: 1.0)) { _ in }
         let tries = await rig.session.reconcileAttempts
         // Two routine syncs fall in this time; the tries' own interval is 2 minutes.
         await rig.run(for: 110, step: 5)
@@ -512,7 +515,7 @@ private func deliver(_ rig: Rig, _ dose: ComposedDose, for seconds: Double = 2) 
 
     /// Tries are bounded each connection and start again on the next.
     @Test(arguments: TestPump.allCases) func triesAreBoundedPerConnection(_ model: TestPump) async {
-        let rig = await settled(unknown(500, units: 1.0)) { _ in }
+        let rig = await settled(model, unknown(500, units: 1.0)) { _ in }
         await rig.run(for: 15 * 60, step: 30)
         #expect(await rig.session.reconcileAttempts == PumpSession.Configuration().reconcileAttemptsPerConnection)
         rig.transport.drop()

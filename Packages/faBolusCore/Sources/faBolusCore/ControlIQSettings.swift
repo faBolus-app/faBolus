@@ -6,7 +6,7 @@ public struct ControlIQSettings: Sendable, Hashable, Codable {
     public var enabled: Bool
     /// The weight as the pump holds it, in `weightUnitRaw`; 0 is the pump's "not set".
     public var weight: Int
-    /// 1 pounds, 2 kilograms, 0 not set, as Tandem's Mobi app numbers them.
+    /// 1 pounds, 2 kilograms, 0 not set. No Mobi is on record reporting 2.
     public var weightUnitRaw: Int
     /// Whole units; 0 is the pump's "not set".
     public var totalDailyInsulin: Int
@@ -18,9 +18,8 @@ public struct ControlIQSettings: Sendable, Hashable, Codable {
         self.totalDailyInsulin = totalDailyInsulin
     }
 
-    /// The weight in whole pounds, nil when the pump has none. Tandem's Mobi app reads the number as pounds
-    /// whatever unit byte comes with it, as it only ever sends pounds; a weight the pump marks as kilograms is
-    /// converted here instead, so it isn't shown as less than half of itself.
+    /// The weight in whole pounds, nil when the pump has none. faBolus only ever sends pounds; a weight the
+    /// pump marks as kilograms is converted here, so it isn't shown as less than half of itself.
     public var weightPounds: Int? {
         guard weight > 0 else { return nil }
         guard weightUnitRaw == 2 else { return weight }
@@ -31,11 +30,11 @@ public struct ControlIQSettings: Sendable, Hashable, Codable {
     public var totalDailyInsulinUnits: Int? { totalDailyInsulin > 0 ? totalDailyInsulin : nil }
 }
 
-/// Control-IQ's settings set from the phone, following Tandem's Mobi app's Control-IQ screen: the switch, the weight
-/// in whole pounds and the total daily insulin in whole units. Turning it on needs a complete active profile, which
-/// the app checks before anything is sent; the pump checks for itself as well, and says why when it refuses.
+/// Control-IQ's settings set from the phone: the switch, the weight in whole pounds and the total daily insulin in
+/// whole units. Turning it on needs a complete active profile, which the app checks before anything is sent; the pump
+/// checks for itself as well, and says why when it refuses.
 public enum ControlIQ {
-    /// Whole pounds, as Tandem's Mobi app offers them. Sent as pounds always: kilograms are only shown beside.
+    /// Whole pounds. Sent as pounds always: kilograms are only shown beside.
     public static let weightPoundsRange: ClosedRange<Int> = 20...440
     /// Whole units.
     public static let totalDailyInsulinRange: ClosedRange<Int> = 5...200
@@ -72,14 +71,13 @@ public enum ControlIQ {
         case pumpValueOutOfRange
     }
 
-    /// Checks a change before it is sent, as Tandem's Mobi app checks it. `profiles` is every profile on the pump,
-    /// nil while they haven't all been read; only turning Control-IQ on needs them. Both values go out with every
-    /// change, but the pump applies only those the mask names, so only those must be in range: the others go as
-    /// the pump last reported them, 0 when it holds none. A save that leaves Control-IQ on, turning it on included,
-    /// needs both in range whatever the mask names, as Control-IQ works from them and as Tandem's Mobi app keeps
-    /// Save off while either is unset. Only turning it off may send an unset value back as 0. An unnamed value that
-    /// is neither 0 nor in range is refused, as TandemKit refuses it, rather than replaced with one the pump didn't
-    /// report.
+    /// Checks a change before it is sent. `profiles` is every profile on the pump, nil while they haven't all been
+    /// read; only turning Control-IQ on needs them. Both values go out with every change, but the pump applies only
+    /// those the mask names, so only those must be in range: the others go as the pump last reported them, 0 when it
+    /// holds none. A save that leaves Control-IQ on, turning it on included, needs both in range whatever the mask
+    /// names, as Control-IQ works from them. Only turning it off may send an unset value back as 0. An unnamed value
+    /// that is neither 0 nor in range is refused, as TandemKit refuses it, rather than replaced with one the pump
+    /// didn't report.
     public static func check(_ change: ControlIQSettingsChange, profiles: [PersonalProfile]?) -> Refusal? {
         if change.isEmpty { return .unchanged }
         if change.enabled || change.changes.contains(.weight), !weightPoundsRange.contains(change.weightPounds) {
@@ -101,8 +99,8 @@ public enum ControlIQ {
     }
 }
 
-/// A save of Control-IQ's settings: every value sent, and which of them the pump is to apply (the change mask
-/// Tandem's Mobi app builds, from the values that differ from the pump's last read).
+/// A save of Control-IQ's settings: every value sent, and which of them the pump is to apply (the change
+/// mask, built from the values that differ from the pump's last read).
 public struct ControlIQSettingsChange: Sendable, Hashable {
     /// The pump applies only the settings named here. The bits are the wire's: switch 1, weight 2, total 4.
     public struct Fields: OptionSet, Sendable, Hashable {
@@ -127,8 +125,7 @@ public struct ControlIQSettingsChange: Sendable, Hashable {
     }
 
     /// The change from what the pump last reported (nil while unread) to what was entered. With nothing read every
-    /// setting is named, as Tandem's Mobi app names them then. A value the pump doesn't hold reads as 0, as it
-    /// reports it.
+    /// setting is named. A value the pump doesn't hold reads as 0, as it reports it.
     public init(enabled: Bool, weightPounds: Int, totalDailyInsulinUnits: Int, pump: ControlIQSettings?) {
         var changes: Fields = []
         if let pump {
@@ -156,8 +153,8 @@ public struct ControlIQSettingsChange: Sendable, Hashable {
     public var turnsOn: Bool { enabled && changes.contains(.enabled) }
 }
 
-/// The reasons the pump gives in its reply (bytes 1 and 2) for not taking Control-IQ's settings, as Tandem's Mobi
-/// app names the bits; Tandem's app never shows them. The bits are the wire's.
+/// The reasons the pump gives in its reply (bytes 1 and 2) for not taking Control-IQ's settings. The bits are the
+/// wire's. No reply on record has one set, so their meanings aren't confirmed on a Mobi.
 public struct ControlIQPumpRefusal: OptionSet, Sendable, Hashable {
     public let rawValue: UInt16
     public init(rawValue: UInt16) { self.rawValue = rawValue }

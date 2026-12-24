@@ -4,7 +4,7 @@ import DexcomG7
 import Foundation
 import faBolusCore
 
-/// A source that keeps a recording of its Bluetooth session, for the owner's checks on a real
+/// A source that keeps a recording of its Bluetooth session, for checks on a real
 /// transmitter and as replay fixtures.
 public protocol RecordsBluetoothSession: Sendable {
     /// The session so far as `DexcomSessionLog` text: every event since the source first started, the

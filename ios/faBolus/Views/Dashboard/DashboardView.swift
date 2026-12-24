@@ -36,8 +36,8 @@ struct DashboardView: View {
                             display: display, failoverSource: model.failoverSourceName,
                             bolusInProgress: bolusInProgress)
                         DashboardBanners(model: model, cancelMessage: initialCancelMessage)
-                        // The chart right under the reading, as Tandem's app has it, so both fit on the first
-                        // screen; then the pills, the one summary.
+                        // The chart right under the reading, so both fit on the first screen; then the pills, the one
+                        // summary.
                         chart(plotted).padding(.horizontal)
                         StatusPillsView(display: display, order: model.settings.pillsOrder).padding(.horizontal)
                         if !model.settings.detailsOrder.isEmpty {
@@ -168,8 +168,8 @@ struct DashboardBanners: View {
                 }
             }
             #if DEBUG
-            // The Debug menu's API window, while it differs from Tandem's: a build that connects where Tandem's app
-            // wouldn't says so on the screen the user looks at most.
+            // The Debug menu's API window, while it differs from the usual one: a build that connects outside it says
+            // so on the screen the user looks at most.
             if let window = model.overriddenMobiAPIWindow {
                 Card(icon: "hammer.fill", tint: .purple, title: "API window changed") {
                     Text(window).font(.subheadline)

@@ -6,9 +6,8 @@ import Testing
 @testable import PumpSession
 @testable import faBolusCore
 
-/// A Mobi's sensor type set from the phone, as Tandem's Mobi app's Select Sensor screen sets it: one byte, taken
-/// only on a status-0 reply whose acknowledgement is 0 too, and the CGM status read again after. A t:slim is sent
-/// none.
+/// A Mobi's sensor type set from the phone: one byte, taken only on a status-0 reply whose acknowledgement is 0
+/// too, and the CGM status read again after. A t:slim is sent none.
 @MainActor
 @Suite struct MobiSensorTypeTests {
     func heldRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in }) async
@@ -30,8 +29,8 @@ import Testing
         return await rig.run(upTo: 30) { await session.setCGMSensorType(choice) }
     }
 
-    /// The byte is Tandem's id (1 G6, 3 G7), and the pump's sensor is read back from the CGM status and returned
-    /// with the result.
+    /// The byte is the sensor's id (1 G6, 3 G7), and the pump's sensor is read back from the CGM status and
+    /// returned with the result.
     @Test func aSensorTypeIsSetAndReadBack() async {
         let rig = await heldRig { $0.cgmSensorType = 1 }
         let before = rig.pump.arrivals(of: CgmStatusV2Request.self).count
@@ -50,8 +49,8 @@ import Testing
         #expect(rig.pump.sensorTypesSet == [3, 1])
     }
 
-    /// A status-0 reply whose acknowledgement isn't 0 is a refusal with its reason: Tandem's app shows the same
-    /// codes as errors. The read after still says what the pump has.
+    /// A status-0 reply whose acknowledgement isn't 0 is a refusal with its reason. The read after still says what
+    /// the pump has.
     @Test(arguments: [
         (UInt8(2), CGMSensorTypeRefusal.invalidType), (3, .malfunction), (4, .missingSupportPackage),
         (5, .invalidScreenState), (6, .unknown)
@@ -64,7 +63,7 @@ import Testing
         #expect(rig.pump.sensorTypesSet.isEmpty)
     }
 
-    /// A refused status is a refusal; the reply's acknowledgement still names why, as Tandem's app reads it.
+    /// A refused status is a refusal; the reply's acknowledgement still names why.
     @Test func aRefusedStatusIsRefused() async {
         let rig = await heldRig {
             $0.cgmWriteStatus = 1
@@ -120,7 +119,7 @@ import Testing
         #expect(rig.pump.arrivals(of: SetSensorTypeRequest.self).count == 1)
     }
 
-    /// Not sent while the pump reports a session running: Tandem's app never opens the screen then.
+    /// Not sent while the pump reports a session running.
     @Test func notWhileASessionRuns() async {
         let rig = await heldRig { $0.cgmSessionState = 2 }
         await rig.run(for: 20, step: 2)
@@ -129,8 +128,8 @@ import Testing
         #expect(rig.pump.arrivals(of: SetSensorTypeRequest.self).isEmpty)
     }
 
-    /// Not sent while a start is pending, which counts as running as Tandem's Mobi app counts it, nor while the
-    /// pump calls the session's state unknown: the read made just before says so, whatever the app last saw.
+    /// Not sent while a start is pending, which counts as running, nor while the pump calls the session's state
+    /// unknown: the read made just before says so, whatever the app last saw.
     @Test(arguments: [UInt8(1), 4])
     func notWhileAStartIsPendingOrTheStateIsUnknown(_ state: UInt8) async {
         let rig = await heldRig { $0.cgmSessionState = state }
@@ -138,14 +137,14 @@ import Testing
         #expect(rig.pump.arrivals(of: SetSensorTypeRequest.self).isEmpty)
     }
 
-    /// A stopping session counts as stopped, as Tandem's Mobi app counts it.
+    /// A stopping session counts as stopped.
     @Test func aStoppingSessionCountsAsStopped() async {
         let rig = await heldRig { $0.cgmSessionState = 3 }
         #expect(await set(rig, .g7)?.outcome == .accepted)
         #expect(rig.pump.sensorTypesSet == [3])
     }
 
-    /// The cards come from the Dexcom feature set (index 4), read as Tandem's Mobi app reads it.
+    /// The cards come from the Dexcom feature set (index 4).
     @Test(arguments: [(0x06, [.g6, .g7]), (0x04, [.g7]), (0x02, [.g6]), (0x01, [])] as [(UInt32, [CGMSensorChoice])])
     func theDexcomFeatureSetPicksTheCards(_ bits: UInt32, _ choices: [CGMSensorChoice]) async {
         let rig = await heldRig { $0.dexcomFeatures = bits }
@@ -161,8 +160,8 @@ import Testing
         #expect(await rig.run(upTo: 300) { await session.readDexcomSensorChoices() } == .some(nil))
     }
 
-    /// The G7 code the pump holds comes from its CGM info read (op 196); none held, a code Tandem's app wouldn't
-    /// take, or a read that fails is no code.
+    /// The G7 code the pump holds comes from its CGM info read (op 196); none held, a code faBolus wouldn't send,
+    /// or a read that fails is no code.
     @Test func theStoredG7CodeIsRead() async {
         let rig = await heldRig { $0.storedG7PairingCode = "1234" }
         let session = rig.session

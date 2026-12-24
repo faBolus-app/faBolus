@@ -2,9 +2,9 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// One personal profile, following Tandem's Mobi app's profile screen: its time segments and basal per day, its
-/// bolus settings, and the options (make active, rename, copy, delete). A new profile is a draft here until its
-/// first segment is saved, which creates it on the pump.
+/// One personal profile: its time segments and basal per day, its bolus settings, and the options (make active,
+/// rename, copy, delete). A new profile is a draft here until its first segment is saved, which creates it on the
+/// pump.
 struct ProfileDetailView: View {
     @Bindable var model: AppModel
     @State private var profileID: Int?

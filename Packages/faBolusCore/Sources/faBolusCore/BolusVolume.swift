@@ -5,12 +5,12 @@
 
 import Foundation
 
-/// Tandem's bolus volumes, its smallest bolus and its step, and the rounding of a calculated dose to a
-/// step. A pump's own values are its `PumpCapabilities`; both Tandem pumps use these.
+/// The bolus volumes, the smallest bolus and its step, and the rounding of a calculated dose to a step. A
+/// pump's own values are its `PumpCapabilities`; both Tandem pumps use these.
 public enum BolusVolume {
-    /// Tandem's minimum bolus, units.
+    /// The minimum bolus, units.
     public static let minimumUnits = 0.05
-    /// Tandem's step: a calculated dose is a whole number of these.
+    /// The step: a calculated dose is a whole number of these.
     public static let stepUnits = 0.05
 
     /// A value this close to a step is that step, so binary error can't turn 2.30 U into 2.25 U.

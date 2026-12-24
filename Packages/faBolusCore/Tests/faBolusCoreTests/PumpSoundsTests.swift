@@ -24,7 +24,7 @@ import Testing
         #expect(PumpCGMSound.allCases.map(\.rawValue) == [0, 1, 2, 3])
     }
 
-    /// Each kind marks its own bit, as Tandem's Mobi app numbers them; the CGM sound bit 7, never pumpX2's 0x40.
+    /// Each kind marks its own bit; the CGM sound bit 7, never pumpX2's 0x40.
     @Test func eachChangeMarksItsOwnBit() {
         #expect(sounds { $0.quickBolus = 3 }?.changes == 0x02)
         #expect(sounds { $0.bolus = 3 }?.changes == 0x04)

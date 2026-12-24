@@ -7,7 +7,7 @@ import Foundation
 /// display coloring, `GlucoseStatistics` TIR breakdown) now reference it instead of bare literals.
 ///
 /// These pin two things: (1) the constants ARE the consensus values, and (2) both classifiers use the
-/// same **closed clinical convention** (owner decision 2026-08-06): display coloring and the TIR
+/// same **closed clinical convention**: display coloring and the TIR
 /// breakdown agree at every integer, including the exact boundaries 180 (in-range) and 250 (high).
 struct GlucoseThresholdsTests {
 
@@ -27,7 +27,7 @@ struct GlucoseThresholdsTests {
         #expect(GlucoseRange.classify(0) == .low)
         #expect(GlucoseRange.classify(53) == .low)
         #expect(GlucoseRange.classify(69) == .low)
-        // 70…180 (closed) → in-range; exactly 180 is IN range, matching the TIR stat (owner 2026-08-06).
+        // 70…180 (closed) → in-range; exactly 180 is IN range, matching the TIR stat.
         #expect(GlucoseRange.classify(70) == .inRange)
         #expect(GlucoseRange.classify(179) == .inRange)
         #expect(GlucoseRange.classify(180) == .inRange)

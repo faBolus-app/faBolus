@@ -10,8 +10,7 @@ import UserNotifications
 
 /// What a posted notification carries. Nothing can be silenced from a notification: the only action is
 /// "Clear" on a dismissable pump notification, which dismisses it on the pump. Replaces the old app's
-/// `UnresolvedDoseNotificationsOfferNoSilencingActionTests`, whose snooze button is gone (owner decision
-/// 2026-11-01).
+/// `UnresolvedDoseNotificationsOfferNoSilencingActionTests`, whose snooze button is gone.
 @Suite struct NotificationCategoryTests {
     private func request(_ category: NotificationBroker.Category, pumpAlert: PumpAlert? = nil) -> AlertRequest {
         AlertRequest(

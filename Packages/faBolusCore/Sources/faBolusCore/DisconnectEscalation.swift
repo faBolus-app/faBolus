@@ -47,7 +47,7 @@ public enum DisconnectEscalation {
             body: "faBolus lost the connection to your pump. \(instruction(wording))")
     }
 
-    /// The follow-ups, by ascending `afterSeconds`. Timings are the old app's (owner-vetoable starting
+    /// The follow-ups, by ascending `afterSeconds`. Timings are the old app's (starting
     /// points, not clinical constants).
     public static let steps = followUps()
 

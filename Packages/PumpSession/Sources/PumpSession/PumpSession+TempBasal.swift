@@ -13,11 +13,10 @@ extension PumpSession {
             && !tempRateWriteUnderway && !profileWriteUnderway && !bolusUnderway && preparingDose == 0
     }
 
-    /// Starts a temp rate of `percent` for `minutes` (SetTempRate), as Tandem's Mobi app's Temp Rate screen does.
-    /// It counts as started only when the pump's reply says so twice over: its status and its result (byte 3),
-    /// which Tandem's app doesn't look at. Only the result codes Tandem's app names (1 to 3) are refusals; a
-    /// status 0 with no result or another one says nothing sure. Either way the basal is read again, so the
-    /// screen shows what the pump is doing rather than what was asked.
+    /// Starts a temp rate of `percent` for `minutes` (SetTempRate). It counts as started only when the pump's
+    /// reply says so twice over: its status and its result (byte 3). Only the named result codes (1 to 3) are
+    /// refusals; a status 0 with no result or another one says nothing sure. Either way the basal is read again,
+    /// so the screen shows what the pump is doing rather than what was asked.
     public func setTempBasal(percent: Int, minutes: Int) async -> TempBasalStart {
         guard mayWriteTempBasal, TempBasal.canStart(percent: percent, minutes: minutes),
             let request = built(try? SetTempRateRequest(minutes: minutes, percent: percent), "SetTempRateRequest")

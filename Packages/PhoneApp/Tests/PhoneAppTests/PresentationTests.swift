@@ -16,7 +16,7 @@ import faBolusCore
         #expect(BolusBanner.make(.delivering, requestedUnits: 2).kind == .inProgress)
     }
 
-    /// An unknown outcome is never worded as failed (R11).
+    /// An unknown outcome is never worded as failed.
     @Test func anUnknownOutcomeIsNeverCalledFailed() {
         let b = BolusBanner.make(.unknown(since: Date()), requestedUnits: 1)
         #expect(b.kind == .warning)

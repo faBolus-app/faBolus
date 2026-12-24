@@ -1,10 +1,23 @@
 # Contributing to faBolus
 
-Contributions are welcome by pull request into `main` (see [BRANCHES.md](BRANCHES.md)). Read
-[ARCHITECTURE.md](ARCHITECTURE.md) first.
+Contributions are welcome by pull request into `main`, the only long-lived branch. Read
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first.
 
 faBolus is experimental, in-development software — not a medical device and not FDA-cleared, for
 experimental and demonstration use.
+
+## The three repositories
+
+faBolus works with two sibling repositories, each with its own `main`:
+
+- [TandemKit](https://github.com/faBolus-app/TandemKit), the pump protocol. faBolus pins one release of it (see
+  [Building against a local TandemKit](#building-against-a-local-tandemkit)).
+- [faBolusGarmin](https://github.com/faBolus-app/faBolusGarmin), the watch app. It vendors the phone↔remote contract
+  from a pushed faBolus commit, recorded in its `contract/PIN` (see
+  [Changing the phone↔remote contract](#changing-the-phoneremote-contract)).
+
+Build faBolus and faBolusGarmin from `main`, or from the same release tag: a phone app and a watch app from different
+releases may not talk to each other. Each repository's `CHANGELOG.md` lists its own releases.
 
 ## Setup
 
@@ -12,7 +25,7 @@ experimental and demonstration use.
 - `brew install xcodegen swiftlint shellcheck actionlint` and `npm install --global markdownlint-cli2@0.24.0`.
   CI checks XcodeGen 2.46.0.
 - `cp LocalConfig.xcconfig.example LocalConfig.xcconfig` and `./scripts/generate-project.sh` for the app
-  target (the [build guide](docs/build/build-app.md) has the details). The packages need neither.
+  target (the [build guide](website/docs/build/build-app.md) has the details). The packages need neither.
 - For the Garmin adapter, Garmin's iOS companion SDK 1.8.0 at
   `../../vendor/connectiq-companion-app-sdk-ios-1.8.0`.
 
@@ -28,22 +41,51 @@ only those (`./scripts/check.sh build test`).
 | `test` | A failing package test. |
 | `app` | The app or widgets failing to build for the simulator, any compiler warning in that build (even one warnings as errors leaves a warning), or an app test failing, the light and dark snapshot of every screen among them. It runs on an "iPhone 17" simulator with iOS 27.2: another device or OS renders differently. With Xcode 26.6 it runs at iOS 26.5, where each screen must draw but isn't compared. |
 | `release` | The app failing to build for a device in the release configuration, where the debug-only code is left out. |
+| `mac` | The Mac app's screen tests failing, its Release build failing, or that build linking any pump code (TandemKit, `PumpSession`, `PhoneApp`, `RemoteHost`): the Mac is a remote. |
 | `format` | `xcrun swift-format lint --strict`. `./scripts/format.sh` fixes it. |
 | `swiftlint` | A rule in `.swiftlint.yml`. |
 | `shell`, `actions`, `markdown` | ShellCheck, actionlint, markdownlint. |
 | `contract` | A version 2 golden fixture that doesn't match the schema, a broken message the schema accepts, a poll fixture whose `appVersion` isn't `MARKETING_VERSION`, or a provenance row (`docs/SBOM.md`) that doesn't match its file. |
 
-Nothing is grandfathered. A suppression is written inline, names the rule and gives a reason. Semgrep
-(`.semgrep/deslop.yml`), Periphery and CodeQL report but don't fail.
+Nothing is grandfathered. A suppression is written inline, names the rule and gives a reason. Periphery
+and CodeQL report but don't fail. `./scripts/format.sh` formats in place; the vendored `ShareClient` is never restyled.
 
 The Connect IQ adapter (`Packages/WatchLink/Sources/GarminTransport`) compiles only against Garmin's SDK,
 which isn't in the repository, so CI builds the app with Garmin off and no gate covers the adapter. After changing it or the link it drives, run
 `CIQ_IOS_SDK=<path to the SDK> ./scripts/check-garmin-transport.sh`.
 
+## Safety rules
+
+These hold for every change. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-dose-path) explains the design behind them.
+
+- Every dose takes one path: `DoseComposer` (which applies `AccessPolicy`), the durable bolus ledger, `PumpSession`, then
+  TandemKit's per-call write grant and a signed message. Never add a delivery path that skips a layer.
+- Only the device that holds the pump's pairing may dose. While a watch holds it, or both say they do (`PumpHolder`), this
+  phone only reads. The pump moves when the user asks: one lets go, then the other pairs.
+- The pump's own limits govern. The app's few limits of its own are listed in the architecture document; don't add one
+  without discussing it first.
+- An unknown bolus outcome blocks new boluses, across restarts, until the pump's records settle it or the user confirms.
+- Stale glucose is shown marked, never as current, and never fills a correction. Staleness counts from the measurement
+  time, not from when a value was received.
+- Never rename a wire field, settings key or message kind to satisfy a linter.
+
+Most past bugs were in the phone↔pump and phone↔watch links: state kept outside a state machine, reconnect loops, stuck
+states after a drop, suspension and relaunch, and messages lost, duplicated or reordered. Check those cases first.
+
+## Code conventions
+
+- Swift 6 with strict concurrency. No core protocol is `@MainActor`. CoreBluetooth callbacks are `nonisolated` and hop to
+  their owner explicitly.
+- Comments explain why: safety, hardware, failing closed. No ticket IDs or "moved from" notes.
+- Each CoreBluetooth central has its own restore ID. The pump's is `com.fabolus.app.pump`.
+- The App Group and the Connect IQ link derive from the bundle ID, `APP_BUNDLE_ID`. A self-builder sets their own in
+  `LocalConfig.xcconfig`.
+
 ## Tests
 
 Tests check behavior, never source text. A ported test keeps its expectations unless its commit names
-the change. A new test for a fix should fail without the fix.
+the change. A new test for a fix should fail without the fix. The Mac app's tests draw every screen and compare none;
+set `TEST_RUNNER_MAC_SCREENS` to a folder to keep the images.
 
 A changed screen needs its snapshots recorded again at iOS 27.2: with Xcode 27.2,
 `TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all ./scripts/test-ios.sh`. Without it, open the pull request and take the
@@ -52,15 +94,15 @@ every image before you commit it.
 
 ## Copy before writing
 
-Existing MIT code beats new code: the earlier app (on the `v1-final` tag and the `archive/*` tags),
-pumpX2 and LoopKit. Record a copied third-party file in `THIRD_PARTY.md` and `docs/SBOM.md`, keeping its
-license header. controlX2 has no license: read it for structure, copy nothing.
+Existing MIT code beats new code: pumpX2, LoopKit, Loop and LoopAlgorithm. Record a copied third-party file in
+`docs/THIRD_PARTY.md` and `docs/SBOM.md`, keeping its license header. controlX2 has no license: read it for structure,
+copy nothing.
 
 ## Pump behavior
 
 Message bytes live in TandemKit: change them there, with an oracle test. Don't invent pump behavior. A
 field or behavior that isn't confirmed on hardware goes in
-[`docs/UNVERIFIED-GUESSES.md`](docs/UNVERIFIED-GUESSES.md).
+[`docs/ASSUMPTIONS.md`](docs/ASSUMPTIONS.md).
 
 ## Changing the phone↔remote contract
 
@@ -96,6 +138,11 @@ done
 A mirror lives in that package's `.swiftpm/`, which git ignores, and applies when that package is the one
 you build or test. `config unset-mirror` removes it. The Xcode project
 still resolves TandemKit from GitHub, so the app target sees a TandemKit release only once it's pushed.
+
+## Useful scripts
+
+- `./scripts/build-sim.sh` builds the app for the simulator.
+- `./scripts/pull-device-log.sh` saves a connected iPhone's log, filtered to faBolus.
 
 ## Before you open a pull request
 

@@ -2,8 +2,8 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// Calibrating the pump's CGM, its details and its history, on a pump whose Dexcom sensor is managed from the phone,
-/// as Tandem's Mobi app offers them from its CGM screen. A t:slim never shows it.
+/// Calibrating the pump's CGM, its details and its history, on a pump whose Dexcom sensor is managed from the phone.
+/// A t:slim never shows it.
 struct PumpCGMToolsSection: View {
     @Bindable var model: AppModel
 
@@ -105,7 +105,7 @@ struct CGMCalibrateView: View {
         } message: { shown in
             Text(CGMCalibrationCopy.offerMessage(shown, unit: unit))
         }
-        // The offer closes by itself after 3 minutes, as Tandem's Mobi app closes it.
+        // The offer closes by itself after 3 minutes.
         .task(id: offer) {
             guard let open = offer else { return }
             let wait = open.expiresAt.timeIntervalSince(model.now)

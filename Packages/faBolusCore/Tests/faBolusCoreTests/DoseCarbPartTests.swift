@@ -3,8 +3,8 @@ import Testing
 
 @testable import faBolusCore
 
-/// The carb part a composed dose carries, so the pump can be told how much was for food and how much was
-/// a correction, as Tandem's app tells it. Only a dose that is exactly the calculator's own has one.
+/// The carb part a composed dose carries, so the pump can be told how much was for food and how much was a
+/// correction. Only a dose that is exactly the calculator's own has one.
 @Suite struct DoseCarbPartTests {
     typealias F = DoseFixtures
 

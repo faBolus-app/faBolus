@@ -36,11 +36,11 @@ import Testing
         #expect(tslim.offersRemoteBolus)
         #expect(!GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: tslim))
 
-        // The app's build delivers to a Mobi, extended or not (the owner's decision of 2026-12-16).
+        // The app's build delivers to a Mobi, extended or not.
         let shipped = PumpCapabilities.derive(model: .mobi, apiVersion: Self.api38, features: [])
         #expect(GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: shipped))
         #expect(GatedPumpWrite.deliverBolus.hasRequiredCapability(in: shipped))
-        // Outside Tandem's window a supported Mobi takes neither.
+        // Outside the API window a supported Mobi takes neither.
         let tooNew = PumpCapabilities.derive(
             model: .mobi, apiVersion: PumpAPIVersion(major: 4, minor: 0), features: [], support: Self.mobiSupport)
         #expect(!GatedPumpWrite.deliverExtendedBolus.hasRequiredCapability(in: tooNew))
@@ -176,7 +176,7 @@ import Testing
         }
     }
 
-    /// The app's build offers a Mobi its extended bolus (the owner's decision of 2026-12-16).
+    /// The app's build offers a Mobi its extended bolus.
     @Test func theAppsBuildOffersAMobiAnExtendedBolus() {
         mobi {
             var pump = F.pump()
@@ -253,9 +253,8 @@ import Testing
 
     // MARK: - A Mobi's reading
 
-    /// A Mobi's reading is checked as Tandem's Mobi app checks it: from the calculator snapshot read for the
-    /// dose, with the pump's auto-fill flag on, not from the home-screen mirror. faBolus's freshness rule
-    /// still applies, which Tandem's Mobi app has none of.
+    /// A Mobi's reading is checked from the calculator snapshot read for the dose, with the pump's auto-fill flag
+    /// on, not from the home-screen mirror. faBolus's freshness rule still applies.
     @Test func aMobiReadingCorrectsFromItsSnapshot() {
         mobi {
             func pump(
@@ -281,7 +280,7 @@ import Testing
             let composed = DoseComposer.composePhone(F.phone(F.cgmDose()), context: F.context(pump: fresh))
             if case .pumpGlucoseCaution? = composed.prompt { Issue.record("a fresh snapshot reading was cautioned") }
 
-            // The pump's auto-fill flag off, or not said: carbs only, as Tandem's Mobi app.
+            // The pump's auto-fill flag off, or not said: carbs only.
             #expect(pump(autoFill: false).glucoseCaution(cgmStateReadSince: F.requestedAt) == .autoFillOff)
             #expect(pump(autoFill: nil).glucoseCaution(cgmStateReadSince: F.requestedAt) == .autoFillOff)
             // A snapshot not read for this dose can't vouch for the reading.
@@ -290,7 +289,7 @@ import Testing
             #expect(
                 pump(mgdl: 400, outOfRange: .high).glucoseCaution(cgmStateReadSince: F.requestedAt)
                     == .outOfRange(.high))
-            // A stale reading never fills a correction, though Tandem's Mobi app checks no age.
+            // A stale reading never fills a correction.
             let stale = pump(readingAge: 20 * 60)
             #expect(stale.glucoseCaution(cgmStateReadSince: F.requestedAt) == nil)
             #expect(

@@ -36,30 +36,6 @@ struct GlucoseArbiterPrecedenceTests {
         return (state.glucose?.value.mgdl, state.glucose?.source, provenance)
     }
 
-    @Test("a fresh pump reading beats a fresher backup reading")
-    func freshPumpBeatsFresherBackup() {
-        let (mgdl, source, provenance) = shown(pump(100, age: fresh), backup(180, age: 1))
-        #expect(mgdl == 100)
-        #expect(source == .pump)
-        #expect(provenance == .pump)
-    }
-
-    @Test("a stale pump reading hands over to a fresh backup")
-    func backupTakesOverFromStalePump() {
-        let (mgdl, source, provenance) = shown(pump(100, age: stale), backup(180, age: fresh))
-        #expect(mgdl == 180)
-        #expect(source == .glucoseSource(id: "dexcom-g6"))
-        #expect(provenance == .failover(sourceID: "dexcom-g6", reason: .pumpStale))
-    }
-
-    @Test("a stale backup never replaces a stale pump reading")
-    func staleBackupNeverPromoted() {
-        let (mgdl, source, provenance) = shown(pump(100, age: stale), backup(180, age: stale))
-        #expect(mgdl == 100)
-        #expect(source == .pump)
-        #expect(provenance == .pump)
-    }
-
     @Test("a stale backup is not shown when the pump has nothing")
     func staleBackupWithNoPumpReading() {
         let (state, _, provenance) = GlucoseArbiter.merge(

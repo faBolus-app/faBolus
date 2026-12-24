@@ -18,8 +18,8 @@ public struct PumpClass: Sendable, Hashable {
 public enum RemoteClearing {
     /// Whether each class of pump acts on a remote clear (DismissNotification, op-184), as the bench or the
     /// field settled it; a row replaces the trial for that class. A t:slim at API 4.0 refuses the opcode
-    /// itself: P3's history logged it as BAD_OPCODE, and the pump dropped the link after it, so the trial
-    /// there would only cost a drop. Other t:slims still try once (`docs/UNVERIFIED-GUESSES.md` #18).
+    /// itself: its history logged it as BAD_OPCODE, and the pump dropped the link after it, so the trial
+    /// there would only cost a drop. Other t:slims still try once (`docs/ASSUMPTIONS.md` #18).
     public static let knownClasses: [PumpClass: RemoteClearEvidence] = [
         PumpClass(model: .tslim, apiVersion: ApiVersion(major: 4, minor: 0)): .doesNotClear
     ]

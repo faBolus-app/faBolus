@@ -236,10 +236,10 @@ extension PumpSession {
         delivery?.bolusId = bolusId
 
         func abandon(_ reason: String) async -> BolusOutcome {
-            // Close the permission the pump granted, as Tandem's app does when no bolus follows. A release that
+            // Close the permission the pump granted, since no bolus follows. A release that
             // can't be built for the ID (TandemKit refuses one past 16 bits; the pump's own never is) is skipped, and
             // the bolus settles failed either way. Whether the pump then lets the permission lapse by itself is
-            // unverified (`docs/UNVERIFIED-GUESSES.md` §37).
+            // unverified (`docs/ASSUMPTIONS.md` §37).
             let release: BolusPermissionReleaseRequest? = BolusPermissionReleaseRequest(bolusID: bolusId)
             if let release { _ = await send(release) }
             return await settle(key, .failed(reason))
@@ -248,8 +248,8 @@ extension PumpSession {
 
         // The dose was sized from an IOB read before permission was asked. A bolus the pump started in
         // between, from its own screen or by Control-IQ, isn't in it. So the calculator snapshot, which
-        // carries the pump's IOB, is read again now that the permission is held, as Tandem's app reads it
-        // after permission in the recorded bolus 3.
+        // carries the pump's IOB, is read again now that the permission is held, as in the
+        // capture of bolus 3.
         if !sizedFromReadings.isEmpty {
             guard case .reply(let reply) = await send(BolusCalcDataSnapshotRequest(), allowing: .read),
                 let snapshot = reply.message as? BolusCalcDataSnapshotResponse, snapshot.isAck
@@ -276,7 +276,7 @@ extension PumpSession {
         }
         emit(.bolusOutcome(key, .accepted))
 
-        // Tandem's app reads the clock again after permission, and signs the entries and InitiateBolus
+        // The clock is read again after permission, and the entries and InitiateBolus are signed
         // with it; the entries carry its seconds since boot.
         guard case .reply(let secondClock) = await send(TimeSinceResetRequest(), allowing: .read),
             let time = secondClock.message as? TimeSinceResetResponse
@@ -435,8 +435,8 @@ extension PumpSession {
     }
 
     /// An extended bolus whose now part the pump no longer reports running: if ExtendedBolusStatus names its
-    /// later part running, as Tandem's Mobi app follows it, it moves to `trackedLater`, where it is followed at
-    /// the later part's pace and a bolus all now may be followed alongside it. If not, it has ended. An answer
+    /// later part running, it moves to `trackedLater`, where it is followed at the later part's pace and a
+    /// bolus all now may be followed alongside it. If not, it has ended. An answer
     /// that isn't one leaves it to the silence check, as for the now part.
     private func followLaterPart(_ bolus: TrackedBolus, overLimit: Bool) async {
         let result = await exchange(ExtendedBolusStatusRequest(), priority: .delivery)
@@ -527,7 +527,7 @@ extension PumpSession {
 
     /// Whether an ExtendedBolusStatus reply says `bolusId`'s later part still runs: a status other than 0
     /// naming it. Which non-zero statuses a Mobi sends isn't on record, so any counts as running, and the
-    /// bolus is followed on (UNVERIFIED-GUESSES).
+    /// bolus is followed on (ASSUMPTIONS).
     static func extendedRunning(_ status: ExtendedBolusStatusResponse, bolusId: Int) -> Bool {
         status.cargo.count >= ExtendedBolusStatusResponse.props.size && status.bolusStatus != 0
             && status.bolusId == bolusId
@@ -572,7 +572,7 @@ extension PumpSession {
     private func lastBolusDelivered(_ bolusId: Int) async -> Double? {
         guard let form = connectionCapabilities?.lastBolusForm else { return nil }
         if form == .c {
-            // Sent by t:connect's table, not bench evidence; a pump that refused it before is asked as a probe.
+            // Not confirmed on the bench; a pump that refused it before is asked as a probe.
             // Only a finished record naming this bolus: one still stopping may not have its final amount, and
             // status 0 is no record at all.
             let read = LastBolusStatusV3Request()
@@ -629,10 +629,10 @@ extension PumpSession {
     /// `requestDeadline` when the pump is silent; from then until the cancel ends, no routine read goes (a
     /// delivery's own steps and a followed bolus's status reads still do).
     ///
-    /// Like Mobi, it cancels by the bolus it already knows: the one it is following or delivering, or else
-    /// the one this connection's latest bolus status reported active. Only with none of those does it ask
-    /// the pump first. With a bolus all now running alongside an extended bolus's later part, it is the bolus
-    /// all now, as Tandem's Mobi app cancels it; `cancelBolus(onlyIf:)` names either.
+    /// It cancels by the bolus it already knows: the one it is following or delivering, or else the one this
+    /// connection's latest bolus status reported active. Only with none of those does it ask the pump first.
+    /// With a bolus all now running alongside an extended bolus's later part, it is the bolus all now;
+    /// `cancelBolus(onlyIf:)` names either.
     public func cancelBolus() async -> CancelResult { await cancelBolus(onlyIf: nil).result }
 
     /// `cancelBolus()`, also naming the bolus it cancelled by (`nil` when it sent no cancel).

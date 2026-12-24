@@ -3,8 +3,8 @@ import Testing
 
 @testable import faBolusCore
 
-/// The pump's state the user confirms before a dose, as Tandem's apps ask it: too many boluses, the max
-/// hourly bolus, and low insulin. Asked on the phone and on a remote; none changes the dose.
+/// The pump's state the user confirms before a dose: too many boluses, the max hourly bolus, and low insulin. Asked
+/// on the phone and on a remote; none changes the dose.
 @Suite struct DoseConfirmationTests {
     typealias F = DoseFixtures
 
@@ -139,7 +139,7 @@ import Testing
         #expect(DoseConfirmation.Kind.bolusLimitsNotChecked.rawValue != DoseConfirmation.Kind.maxHourlyBolus.rawValue)
     }
 
-    /// Tandem's app takes the max bolus in whole units here: a 12.5 U max gives an 18 U hourly limit.
+    /// The max bolus is taken in whole units here: a 12.5 U max gives an 18 U hourly limit.
     @Test func theMaxBolusIsTakenInWholeUnits() {
         let pump = Self.pump {
             $0.maxBolusUnits = 12.5

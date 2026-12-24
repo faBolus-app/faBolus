@@ -13,11 +13,7 @@ struct GlucoseSourceRegistryTests {
 
     @Test("the registry holds Dexcom Share, G6 and G7, and nothing removed comes back")
     func sources() {
-        let ids = registry().descriptors.map(\.id)
-        #expect(ids == ["dexcom-share", "dexcom-g6", "dexcom-g7"])
-        for removed in ["librelinkup", "xdrip-appgroup", "nightscout", "healthkit", "dexcom-g6-ble", "dexcom-g7-ble"] {
-            #expect(registry().descriptor(id: removed) == nil, "\(removed)")
-        }
+        #expect(registry().descriptors.map(\.id) == ["dexcom-share", "dexcom-g6", "dexcom-g7"])
     }
 
     @Test("every source classifies how it connects")

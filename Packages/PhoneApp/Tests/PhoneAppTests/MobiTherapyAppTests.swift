@@ -6,8 +6,7 @@ import faBolusCore
 
 @testable import PhoneApp
 
-/// Stopping and resuming insulin and the cartridge steps through the app, with the meaning of Tandem's Mobi app's texts. A
-/// t:slim is offered neither.
+/// Stopping and resuming insulin and the cartridge steps through the app. A t:slim is offered neither.
 @MainActor
 @Suite struct MobiTherapyAppTests {
     func connected(_ profile: ScriptedPump.Profile, configure: (ScriptedPump) -> Void = { _ in }) async
@@ -33,7 +32,7 @@ import faBolusCore
         #expect(resumed.message == PumpTherapyCopy.resumed)
     }
 
-    @Test func aResumeWithoutACartridgeIsRefusedInTandemsWords() async {
+    @Test func aResumeWithoutACartridgeIsRefusedWithAReason() async {
         let (phone, model) = await connected(.mobi()) {
             $0.suspended = true
             $0.cartridgeLoaded = false
@@ -95,7 +94,7 @@ import faBolusCore
         #expect(await model.readInsulinStopped() == true)
     }
 
-    /// A cartridge change left part way is found where the pump is, as Tandem's Mobi app finds it.
+    /// A cartridge change left part way is found where the pump is.
     @Test func aChangeLeftPartWayIsFoundWhereThePumpIs() async {
         let (phone, model) = await connected(.mobi()) { $0.suspended = true }
         #expect(await model.readLoadProcedure() == LoadProcedure.none)
@@ -107,8 +106,8 @@ import faBolusCore
     }
 
     /// The pump's prime-limit pause during a tubing fill brings up the "let go of the button" modal; its OK
-    /// acknowledges the alert with the same bytes Tandem's app sends, and the modal goes once the pump has taken
-    /// it. An incomplete tubing fill comes after it.
+    /// acknowledges the alert with the expected bytes, and the modal goes once the pump has taken it. An incomplete
+    /// tubing fill comes after it.
     @Test func theFillModalsAreAcknowledgedOnThePhone() async throws {
         let (phone, model) = await connected(.mobi()) {
             $0.suspended = true

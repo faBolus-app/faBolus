@@ -70,8 +70,8 @@ extension PumpSession {
     /// records in sequence order when every one arrived, or what arrived once frames stopped for
     /// `historyPageQuiet`; nil when the request wasn't answered or the link dropped.
     ///
-    /// The request names the page's newest record, and the pump streams from it down, newest first: what
-    /// t:connect and Mobi send, and what the pump answered in t:connect's capture.
+    /// The request names the page's newest record, and the pump streams from it down, newest first, as a pump
+    /// answered when captured.
     /// - Parameter deadline: how long the pump has to answer the request, when not `requestDeadline`.
     func fetchPage(top: UInt32, count: Int, priority: Priority, deadline: TimeInterval? = nil) async -> [[UInt8]]? {
         precondition((1...255).contains(count) && UInt64(count) <= UInt64(top) + 1)
@@ -175,7 +175,7 @@ extension PumpSession {
 
     // MARK: - Sync
 
-    /// Fetches the history records the phone doesn't hold yet, as Mobi does: `historySyncBatch` records a
+    /// Fetches the history records the phone doesn't hold yet: `historySyncBatch` records a
     /// request, each from the newest record still missing down, until every record of the pump's log has
     /// been asked for. A gap the pump didn't fill is asked for again by the next sync. A batch is written
     /// to the history store before it is credited as held, so records the store didn't keep are fetched
@@ -212,7 +212,7 @@ extension PumpSession {
         while status.numEntries > 0, status.lastSequenceNum >= status.firstSequenceNum,
             let window = asked.missing(first: status.firstSequenceNum, last: status.lastSequenceNum).last
         {
-            // Mobi checks its pause between batches: a sync under way stops at the next request. So does one
+            // The pause is checked between batches: a sync under way stops at the next request. So does one
             // with another history job waiting, such as a search settling a bolus: it continues after it. So
             // does one whose page request would be held while a bolus is followed: it continues once that ends.
             if historyPausedForBattery() || historyJobWaiting || historyPagesHeld {
@@ -260,7 +260,7 @@ extension PumpSession {
             record.coverage = runs(of: batch.sequences, in: start...top).reduce(record.coverage) { $0.inserting($1) }
             saveRecord()
             // A notice asked for a sync: the pump's log is read again, so records it added come next, newest
-            // first, as Mobi reads its latest status before every batch.
+            // first.
             if let at = due[.history], at <= uptime() {
                 due[.history] = uptime().addingTimeInterval(config.historySyncInterval)
                 guard let next = await readHistoryStatus() else { return }
@@ -287,7 +287,7 @@ extension PumpSession {
 
     /// The pump's log holds a notification raised, cleared, acknowledged or dismissed on this connection: its
     /// alert lists are read again now. Whether the pump raises a notice when a notification clears is
-    /// unconfirmed (`docs/UNVERIFIED-GUESSES.md`), and alerts are on no timer, so without this a clear on the
+    /// unconfirmed (`docs/ASSUMPTIONS.md`), and alerts are on no timer, so without this a clear on the
     /// pump could stay on the phone, the watch and the Live Activity until the next notice. The log is synced
     /// every minute anyway, so this costs no exchange unless such a record came. One from before this
     /// connection is already in the lists read on connecting; the allowance covers the pump's clock and the
@@ -311,7 +311,7 @@ extension PumpSession {
     }
 
     /// Reads the pump's log bounds. When the log restarted, what the phone holds names records the pump no
-    /// longer has, so it goes, and the log is fetched again, as Mobi does.
+    /// longer has, so it goes, and the log is fetched again.
     private func readHistoryStatus() async -> (status: HistoryLogStatusResponse, restarted: Bool)? {
         let result = await exchange(HistoryLogStatusRequest(), priority: .history)
         guard case .reply(let reply) = result, let status = reply.message as? HistoryLogStatusResponse else {
@@ -694,7 +694,7 @@ extension PumpSession {
     /// The earliest pump time a record of `entry`'s bolus can carry: its acceptance on the pump's clock, less
     /// `reconcileMargin`. With no pump clock at acceptance, by the clock anchor: from when its outcome became
     /// unknown less the longest a bolus is followed, or from its last move, each less the margin. `nil` when
-    /// neither can be worked out: then no record settles it, and only the user can (UNVERIFIED-GUESSES #42).
+    /// neither can be worked out: then no record settles it, and only the user can (ASSUMPTIONS #42).
     func earliestRecordTime(for entry: RemoteBolusLedger.Entry) -> UInt32? {
         if let accepted = entry.pumpClockAtAcceptance {
             return accepted > config.reconcileMargin ? accepted - config.reconcileMargin : 0

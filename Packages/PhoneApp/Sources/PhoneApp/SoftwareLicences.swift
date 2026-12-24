@@ -1,7 +1,7 @@
 import Foundation
 
 /// One third-party component the app is built from, with its licence, for the in-app licence list. The list is
-/// the shipped rows of `THIRD_PARTY.md` and `docs/SBOM.md`: test-only packages, test fixtures and the docs site
+/// the shipped rows of `docs/THIRD_PARTY.md` and `docs/SBOM.md`: test-only packages, test fixtures and the docs site
 /// aren't in the app, so they aren't listed.
 public struct SoftwareComponent: Sendable, Hashable, Identifiable {
     public enum Licence: Sendable, Hashable {
@@ -48,8 +48,7 @@ public struct SoftwareComponent: Sendable, Hashable, Identifiable {
     }
 }
 
-/// faBolus's own third-party components and their licences. Not the pump maker's: faBolus ships none of Tandem's
-/// software.
+/// faBolus's own third-party components and their licences.
 public enum SoftwareLicences {
     public static let title = "Software licences"
     public static let footer =

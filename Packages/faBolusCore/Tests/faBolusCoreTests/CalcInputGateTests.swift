@@ -84,7 +84,7 @@ import Testing
     }
 
     @Test func acceptedOverrideProceeds() {
-        // Re-entry after the owner accepted the warned override for this attempt must NOT re-prompt.
+        // Re-entry after the user accepted the warned override for this attempt must NOT re-prompt.
         // (Only reachable when therapy WAS available, since the no-therapy case has no accept button.)
         for iob in [true, false] {
             for therapy in [true, false] {
@@ -105,10 +105,10 @@ import Testing
         #expect(CalcInputGate.Kind.both.allowStaleIob && CalcInputGate.Kind.both.allowStaleTherapy)
     }
 
-    // MARK: - §13 no-zero-IOB-override shape: exactly three kinds, none named drop/zero/ignore
+    // MARK: - no-zero-IOB-override shape: exactly three kinds, none named drop/zero/ignore
 
     @Test func kindIsExactlyThreeCasesNeverADropZeroOrIgnoreVariant() {
-        // The frozen owner decision: the override is always a warned two-way choice (include-last-known vs
+        // By design, the override is always a warned two-way choice (include-last-known vs
         // cancel per input, or both) — never a "drop / zero the IOB" case. `DoseComposer.composePhone` calls
         // `decide()`, so this is where that shape invariant is pinned.
         #expect(CalcInputGate.Kind.allCases == [.iob, .therapy, .both])

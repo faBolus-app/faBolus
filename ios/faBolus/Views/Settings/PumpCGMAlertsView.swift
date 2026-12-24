@@ -2,12 +2,11 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The pump's own CGM alerts, for a pump with no screen of its own, following Tandem's Mobi app's CGM Alerts
-/// screens: high and low glucose, rising and falling fast, and no sensor readings. Its footer says that these are the
-/// pump's, and that the phone's notifications for them are the pump's too, so one turned off here is off on the
-/// phone. What shows is what the pump reports, read when the screen opens and again after each save. Each
-/// screen edits only what the pump reported since it opened or since its last save (`readSince`), never a reading
-/// kept from before.
+/// The pump's own CGM alerts, for a pump with no screen of its own: high and low glucose, rising and falling fast,
+/// and no sensor readings. Its footer says that these are the pump's, and that the phone's notifications for them are
+/// the pump's too, so one turned off here is off on the phone. What shows is what the pump reports, read when the
+/// screen opens and again after each save. Each screen edits only what the pump reported since it opened or since its
+/// last save (`readSince`), never a reading kept from before.
 struct PumpCGMAlertsView: View {
     @Bindable var model: AppModel
     @State private var readSince: Date?
@@ -101,8 +100,7 @@ struct CGMGlucoseAlertView: View {
                     PumpCGMAlertsCopy.glucoseThresholdLabel(kind),
                     selection: Binding(get: { shownThreshold }, set: { threshold = $0 })
                 ) {
-                    // Tandem's mg/dL values, each shown in the user's unit, so every choice is one its app could
-                    // send.
+                    // The offered values are in mg/dL, each shown in the user's unit.
                     ForEach(thresholdChoices, id: \.self) { Text(glucoseText($0, model.settings.glucoseUnit)).tag($0) }
                 }
                 .pickerStyle(.navigationLink)
@@ -133,11 +131,11 @@ struct CGMGlucoseAlertView: View {
     private var shownThreshold: Int { threshold ?? read?.thresholdMgdl ?? kind.defaultMgdl }
     private var shownRepeat: Int { repeatMinutes ?? read?.repeatMinutes ?? 0 }
 
-    /// Every whole mg/dL in Tandem's range. A level the pump holds outside it is listed too, so it shows as it is;
+    /// Every whole mg/dL in the offered range. A level the pump holds outside it is listed too, so it shows as it is;
     /// it can only be kept, never chosen anew.
     private var thresholdChoices: [Int] { withHeld(Array(kind.thresholdRange), read?.thresholdMgdl) }
-    /// Tandem's repeat choices, without the 90 minutes its app never offers. A repeat the pump holds off that list
-    /// is listed too, so it shows as it is.
+    /// The repeat choices, without 90 minutes, which isn't offered. A repeat the pump holds off that list is listed
+    /// too, so it shows as it is.
     private var repeatChoices: [Int] { withHeld(PumpCGMAlertRules.repeatChoices, read?.repeatMinutes) }
 
     private var changed: Bool {
@@ -234,7 +232,7 @@ struct CGMRateAlertView: View {
     }
 }
 
-/// The pump's alert for no readings from the sensor. Turning it off asks first, as Tandem's Mobi app asks.
+/// The pump's alert for no readings from the sensor. Turning it off asks first.
 struct CGMOutOfRangeAlertView: View {
     @Bindable var model: AppModel
     @State private var readSince: Date?
@@ -267,8 +265,8 @@ struct CGMOutOfRangeAlertView: View {
                             }
                         })
                 )
-                // Every minute from 20 to 200, on hour and minute wheels, as Tandem's Mobi app picks it. A wait the
-                // pump holds outside that shows as it is until a wheel moves it.
+                // Every minute from 20 to 200, on hour and minute wheels. A wait the pump holds outside that shows as
+                // it is until a wheel moves it.
                 DurationWheels(
                     title: PumpCGMAlertsCopy.outOfRangeLabel, range: PumpCGMAlertRules.outOfRangeMinutesRange,
                     minutes: Binding(get: { shownMinutes }, set: { minutes = $0 }))

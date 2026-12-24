@@ -13,6 +13,7 @@ struct PumpAlertCopyOverlayTests {
         let copy = PumpAlertCopyOverlay.resolve(
             kind: .alert, id: 50, decodedTitle: "Alert 50", decodedDetail: nil)
         #expect(copy.title == "Control-IQ high")
+        #expect(!copy.detail.isEmpty)
     }
 
     /// A malfunction (alarm-kind) at the same bit id as an alert-overlay entry, decoded with an empty

@@ -1,21 +1,19 @@
 import Foundation
 
 /// A temp rate set from the phone: a percent of the profile's basal for a time, on a pump with no screen of its
-/// own, following Tandem's Mobi app's Temp Rate screen. The ranges and the default are the app's; the pump
-/// enforces its own as well.
+/// own. The ranges and the default are what faBolus offers; the pump enforces its own as well.
 public enum TempBasal {
-    /// The percents Tandem's Mobi app offers, in steps of 1.
+    /// The percents offered, in steps of 1.
     public static let percentRange: ClosedRange<Int> = 0...250
-    /// The durations it offers, minutes: 15 minutes to 72 hours.
+    /// The durations offered, minutes: 15 minutes to 72 hours.
     public static let minutesRange: ClosedRange<Int> = 15...(72 * 60)
     public static let defaultPercent = 100
     public static let defaultMinutes = 15
-    /// The lowest rate above zero any part of a temp rate may ask for, milliunits an hour: Tandem's Mobi app's
-    /// floor, kept as an owner decision (whether the pump itself takes less isn't known).
+    /// The lowest rate above zero any part of a temp rate may ask for, milliunits an hour. A floor kept by
+    /// design (whether the pump itself takes less isn't known).
     static let lowestDeliveredMilliunits = 100
 
-    /// A temp rate may be started: both values in range, and not 100 %, which would change nothing (Tandem's
-    /// Start stays off there).
+    /// A temp rate may be started: both values in range, and not 100 %, which would change nothing.
     public static func canStart(percent: Int, minutes: Int) -> Bool {
         percentRange.contains(percent) && percent != 100 && minutesRange.contains(minutes)
     }
@@ -78,7 +76,7 @@ public enum TempBasal {
         case none
         /// 0 %: no basal for the whole time, which the user is told.
         case zero
-        /// Raised so no covered stretch with a basal falls below the 0.1 U/hr floor Tandem's Mobi app keeps.
+        /// Raised so no covered stretch with a basal falls below the 0.1 U/hr floor.
         case raisedToLowest
         /// Lowered so no covered stretch goes over the pump's basal limit.
         case loweredToLimit
@@ -91,9 +89,9 @@ public enum TempBasal {
         case otherSideOfHundred(onlyLower: Bool)
     }
 
-    /// The percent to offer for `percent` over the covered stretches' rates, and what was done to it. Tandem's
-    /// Mobi app checks only the first stretch; faBolus checks every one, so no part of the temp rate asks the
-    /// pump for a rate below the floor or above the user's basal limit.
+    /// The percent to offer for `percent` over the covered stretches' rates, and what was done to it. Every
+    /// stretch is checked, not only the first, so no part of the temp rate asks the pump for a rate below the
+    /// floor or above the user's basal limit.
     public static func adjust(
         percent: Int, over stretches: [AffectedSegment], basalLimitUnitsPerHour: Double?
     ) -> (percent: Int, adjustment: Adjustment) {
@@ -123,8 +121,8 @@ public enum TempBasal {
     }
 }
 
-/// Why the pump said no to a temp rate, from its reply's result (byte 3 of SetTempRate's reply, as Tandem's Mobi
-/// app names it).
+/// Why the pump said no to a temp rate, from its reply's result (byte 3 of SetTempRate's reply). The codes' meanings
+/// aren't confirmed on a Mobi.
 public enum TempBasalRefusal: Int, Sendable, Hashable {
     case invalidValues = 1
     case pumpCannotStartNow = 2
@@ -163,7 +161,7 @@ public enum TempBasalCopy {
 
     public static let zero = "At 0% the pump gives no basal insulin until the temporary basal ends."
     public static func raised(to percent: Int) -> String {
-        "faBolus keeps every part of a temporary basal at Tandem's Mobi app's floor of 0.1 U/hr or more, and "
+        "faBolus keeps every part of a temporary basal at 0.1 U/hr or more, and "
             + "that rate would go under it for part of this time. Set to \(percent)%."
     }
     public static func lowered(to percent: Int, limitUnitsPerHour: Double) -> String {
@@ -171,12 +169,12 @@ public enum TempBasalCopy {
             + "this time. Set to \(percent)%."
     }
     public static let noPercentFits =
-        "No rate keeps every part of this time between Tandem's Mobi app's floor of 0.1 U/hr and your basal "
+        "No rate keeps every part of this time between faBolus's floor of 0.1 U/hr and your basal "
         + "limit. Try a shorter time."
     public static func otherSideOfHundred(onlyLower: Bool) -> String {
         onlyLower
             ? "Any rate over 100% would go over your basal limit for part of this time. Pick a lower rate."
-            : "Any rate under 100% would go under Tandem's Mobi app's floor of 0.1 U/hr for part of this time. "
+            : "Any rate under 100% would go under faBolus's floor of 0.1 U/hr for part of this time. "
                 + "Pick a higher rate."
     }
     public static let notSentBusy =

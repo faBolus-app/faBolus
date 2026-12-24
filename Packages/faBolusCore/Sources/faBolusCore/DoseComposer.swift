@@ -31,9 +31,8 @@ public struct DoseContext: Sendable {
     /// Why the ledger won't start a new bolus, if it won't (`DurableBolusLedger`). The ledger refuses
     /// again when the request is recorded; this lets the composer say so before asking the user anything.
     public var bolusBlock: BolusBlock?
-    /// An extended bolus is being delivered (`RemoteBolusLedger.extendedInFlight`). A second one isn't offered
-    /// or composed, as Tandem's Mobi app turns its extended switch off while one runs; a bolus all now may still
-    /// go during its later part.
+    /// An extended bolus is being delivered (`RemoteBolusLedger.extendedInFlight`). A second one isn't offered or
+    /// composed while one runs; a bolus all now may still go during its later part.
     public var extendedBolusRunning: Bool = false
     /// When the caller asked the pump for fresh calculator inputs for this attempt. A reading received
     /// before it wasn't read for this attempt, so it doesn't count as verified, even inside its window.
@@ -221,8 +220,8 @@ public struct CalculatorInputs: Sendable, Equatable {
     }
 }
 
-/// The calculator's food entry: grams of carbs, or, with carbs off on the pump, insulin units, as Tandem's
-/// apps take it then. Zero is a correction only.
+/// The calculator's food entry: grams of carbs, or, with carbs off on the pump, insulin units. Zero is a
+/// correction only.
 public enum CalculatorFood: Sendable, Hashable {
     case carbs(grams: Double)
     case insulin(units: Double)
@@ -314,10 +313,10 @@ public struct ComposedDose: Sendable, Equatable {
     /// The glucose the phone's calculation corrected from, recorded with the bolus. `nil` when the dose
     /// has no correction.
     public let correctionGlucoseMgdl: Int?
-    /// The part of the dose that covers the carbs, when the dose is exactly the calculator's own; never
-    /// more than the dose, because below target a negative correction takes the dose under the carbs'
-    /// share. The pump is told how much was for food and how much was a correction, as Tandem's app tells
-    /// it. `nil` for a dose entered in units or changed from the calculator's, which is sent as all food.
+    /// The part of the dose that covers the carbs, when the dose is exactly the calculator's own; never more
+    /// than the dose, because below target a negative correction takes the dose under the carbs' share. The
+    /// pump is told how much was for food and how much was a correction. `nil` for a dose entered in units or
+    /// changed from the calculator's, which is sent as all food.
     public let calculatorCarbUnits: Double?
     /// The correction used a stale reading the user chose to include.
     public let usedIncludedStaleGlucose: Bool

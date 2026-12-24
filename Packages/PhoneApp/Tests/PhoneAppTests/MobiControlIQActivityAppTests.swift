@@ -6,9 +6,8 @@ import faBolusCore
 
 @testable import PhoneApp
 
-/// Exercise, Sleep and the sleep schedules from the phone, through the app: offered on a pump with no screen,
-/// open as Tandem's Mobi app opens them, sent through the policy, and worded from the pump's next read. A t:slim
-/// is offered none.
+/// Exercise, Sleep and the sleep schedules from the phone, through the app: offered on a pump with no screen, open
+/// when their rules allow, sent through the policy, and worded from the pump's next read. A t:slim is offered none.
 @MainActor
 @Suite struct MobiControlIQActivityAppTests {
     func connected(_ profile: ScriptedPump.Profile, configure: (ScriptedPump) -> Void = { _ in }) async
@@ -83,7 +82,7 @@ import faBolusCore
         #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
     }
 
-    /// The switches need a CGM session running; the schedules don't, as in Tandem's app.
+    /// The switches need a CGM session running; the schedules don't.
     @Test func noCGMSessionClosesOnlyTheSwitches() async {
         let (_, model) = await connected(.mobi()) { $0.cgmSessionState = 0 }
         #expect(model.controlIQActivitiesClosed == .noCGMSession)

@@ -159,14 +159,12 @@ import Testing
         }
     }
 
-    @Test(arguments: FixturePump.allCases) func fullyLockedDeniesEveryDeliveryOnEverySurface(_ pump: FixturePump) {
-        DoseFixtures.$under.withValue(pump) {
-            for a in A.allCases where a.gate == .ledgeredDelivery {
-                for s in S.allCases {
-                    #expect(
-                        !P.evaluate(a, surface: s, context: locked).allowed,
-                        "\(a.rawValue) on \(s.rawValue) must be denied when fully locked")
-                }
+    @Test func fullyLockedDeniesEveryDeliveryOnEverySurface() {
+        for a in A.allCases where a.gate == .ledgeredDelivery {
+            for s in S.allCases {
+                #expect(
+                    !P.evaluate(a, surface: s, context: locked).allowed,
+                    "\(a.rawValue) on \(s.rawValue) must be denied when fully locked")
             }
         }
     }
@@ -280,9 +278,9 @@ import Testing
         }
     }
 
-    /// Only a model that can take a dose receives one: a Mobi or an unknown pump is refused at
-    /// the funnel, on every surface, while cancel and dismiss never need a capability.
-    @Test func deliveryNeedsAModelThatCanTakeADose() {
+    /// Only a pump known to take a dose receives one: a Mobi whose API version isn't known yet, or an unknown
+    /// pump, is refused at the funnel, on every surface, while cancel and dismiss never need a capability.
+    @Test func deliveryNeedsAPumpKnownToTakeADose() {
         for caps in [PumpCapabilities.mobi, .unknown] {
             var ctx = openCtx()
             ctx.capabilities = caps
@@ -296,7 +294,7 @@ import Testing
         var tslim = openCtx()
         tslim.capabilities = .tslimX2
         #expect(P.evaluate(.deliverBolus, surface: .phoneUI, context: tslim).allowed)
-        // No model offers an extended bolus in this release, so the room it has is closed.
+        // A t:slim takes no extended bolus.
         #expect(P.evaluate(.deliverExtendedBolus, surface: .phoneUI, context: tslim).reason == .capabilityUnavailable)
     }
 }

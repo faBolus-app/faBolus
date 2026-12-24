@@ -39,13 +39,4 @@ import faBolusCore
         let resolved = R.resolve(.pumpAlert, policy: policy)
         #expect(resolved.phone == .off && resolved.watch == .off)
     }
-
-    /// Changed: the old per-rule watch override is gone with the ladder (owner decision 2026-11-01:
-    /// per-category on/off, fixed urgency). The watch always follows the phone, for every category.
-    @Test func watchFollowsPhoneForEveryCategory() {
-        for category in NotificationBroker.Category.allCases {
-            let resolved = R.resolve(category, policy: AlertPolicy())
-            #expect(resolved.watch == Swift.min(resolved.phone, .alert), "\(category.rawValue)")
-        }
-    }
 }

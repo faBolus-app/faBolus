@@ -11,7 +11,7 @@ let appLog = Logger(subsystem: "com.fabolus.app", category: "app")
 ///
 /// The one file kept is this app's own ledger, should it somehow exist: the old app's is a different file
 /// (`remote-bolus-ledger.json`), so one named `bolus-ledger.json` was written by this app, and an unknown
-/// outcome in it must keep blocking (R2) rather than vanish in a wipe.
+/// outcome in it must keep blocking rather than vanish in a wipe.
 public struct FirstLaunchWipe {
     /// Set once the wipe has run. Kept in the standard defaults, after their old contents are removed.
     public static let doneKey = "fabolus.firstLaunchWipe.v2"

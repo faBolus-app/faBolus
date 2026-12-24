@@ -15,8 +15,8 @@ private let mobiWithWrites: PumpSupport = {
     return support
 }()
 
-/// The Debug menu's pump writes and reads, as Tandem's Mobi app's developer menu sends them: only to a Mobi in a
-/// launch that turned them on, each after its own checks, and the API window override reaching the link.
+/// The Debug menu's pump writes and reads: only to a Mobi in a launch that turned them on, each after its own
+/// checks, and the API window override reaching the link.
 @MainActor
 @Suite struct MobiDeveloperTests {
     func heldRig(
@@ -43,7 +43,7 @@ private let mobiWithWrites: PumpSupport = {
         return await rig.run(upTo: 40) { await session.activateShelfMode() }
     }
 
-    /// Tandem's bytes: its key, the pump's serial and shelf mode off, sent only with insulin stopped.
+    /// The bytes are the reset's key, the pump's serial and shelf mode off, sent only with insulin stopped.
     @Test func aFactoryResetGoesWithInsulinStopped() async {
         let rig = await heldRig { $0.suspended = true }
         #expect(await reset(rig) == .sent(.accepted))
@@ -138,9 +138,9 @@ private let mobiWithWrites: PumpSupport = {
         #expect(rig.pump.arrivals(of: ActivateShelfModeRequest.self).count == 1)
     }
 
-    /// TandemKit's own form check, made before anything is queued: a reset with another key or with shelf mode on,
-    /// which Tandem's app never sends, isn't built.
-    @Test func onlyTandemsFormIsBuilt() {
+    /// TandemKit's own form check, made before anything is queued: a reset with another key or with shelf mode on
+    /// isn't built.
+    @Test func onlyTheKnownFormIsBuilt() {
         #expect(PumpSession.developerRequest(FactoryResetBRequest(serialNumber: 1693), "FactoryResetB") != nil)
         #expect(
             PumpSession.developerRequest(
@@ -218,7 +218,7 @@ private let mobiWithWrites: PumpSupport = {
     }
 
     /// A Mobi at API 3.5 connects only with the window opened to it.
-    @Test func aMobiOutsideTandemsWindowConnectsOnlyWithTheOverride() async {
+    @Test func aMobiOutsideTheAPIWindowConnectsOnlyWithTheOverride() async {
         let closed = await heldRig(support: TestPump.mobi.support) { $0.apiVersion = (3, 5) }
         #expect(await closed.session.state.link != .connected)
         var support = TestPump.mobi.support
@@ -227,7 +227,7 @@ private let mobiWithWrites: PumpSupport = {
         #expect(await open.session.state.link == .connected)
     }
 
-    /// A delay holds only the chosen request; Tandem's other choice holds it a second past its own deadline.
+    /// A delay holds only the chosen request; the other choice holds it a second past its own deadline.
     @Test func aDelayAppliesToItsRequestOnly() throws {
         // By the name the session lists it under: TandemKit's `PumpStatusRequest` is an alias of another type.
         let name = String(describing: type(of: PumpStatusRequest()))

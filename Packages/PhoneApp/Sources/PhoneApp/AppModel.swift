@@ -180,7 +180,7 @@ public final class AppModel {
     public internal(set) var alertClearOutcomes: [String: DismissOutcome] = [:]
     /// The pump alerts the phone is sending a clear of now, by alert identifier (`alertClearUnderWay`).
     public internal(set) var alertClearsUnderWay: Set<String> = []
-    /// The pump took a Find My Pump less than 10 s ago: the button is locked, as in Tandem's Mobi app.
+    /// The pump took a Find My Pump less than 10 s ago: the button is locked.
     public internal(set) var findMyPumpLocked = false
     /// A Find My Pump press is waiting for the pump's answer.
     public internal(set) var findMyPumpSending = false

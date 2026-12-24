@@ -1,0 +1,129 @@
+site_name: faBolus
+site_description: faBolus — an iPhone app, with Garmin Venu 3S and Mac remotes, for the Tandem t:slim X2 and Tandem Mobi insulin pumps. Built by Zev and Tia in tandem.
+site_url: https://fabolus.org/
+repo_url: https://github.com/faBolus-app/faBolus
+repo_name: faBolus-app/faBolus
+copyright: >-
+  Built by Zev and Tia in tandem · faBolus™ is an independent, open-source project in development for
+  experimental use. It is not a medical device and is not FDA-cleared; it is for experimental and
+  demonstration use. If you build or use it, you assume all responsibility. Not affiliated with Tandem
+  Diabetes Care or Dexcom. faBolus™ is a trademark of Zev Granowitz.
+
+theme:
+  name: material
+  custom_dir: overrides   # the safety banner on every page, inside the sticky header: overrides/partials/
+  language: en
+  font:
+    text: Inter
+    code: JetBrains Mono
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: white
+      accent: indigo
+      toggle: { icon: material/weather-night, name: Switch to dark mode }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: black
+      accent: indigo
+      toggle: { icon: material/weather-sunny, name: Switch to light mode }
+  features:
+    # Stripe-style persistent left sidebar (no top tabs)
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - navigation.instant
+    - navigation.instant.progress
+    - navigation.tracking
+    - toc.follow
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+    - search.suggest
+    - search.highlight
+
+extra_css:
+  - stylesheets/extra.css
+
+extra_javascript:
+  - javascripts/banner.js   # syncs the safety banner's height into --fab-banner-h (see extra.css)
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      permalink_title: Link to this section
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.keys
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+validation:
+  nav:
+    omitted_files: info
+    absolute_links: info
+  links:
+    unrecognized_links: warn
+    anchors: warn
+
+nav:
+  - Home: index.md
+  - Get started:
+      - Safety: safety.md
+      - What you'll need: requirements.md
+      - How it works: architecture.md
+  - Build it yourself:
+      - Overview: build/index.md
+      - 1 · Apple account: build/apple-developer.md
+      - 2 · Xcode and tools: build/xcode.md
+      - 3 · Put it on your iPhone: build/build-app.md
+      - 4 · Garmin watch (optional): build/garmin-build.md
+      - Command line: build/advanced.md
+      - Keeping it running and updating: build/updating.md
+  - Set up:
+      - Pair your pump: setup/pairing.md
+      - Backup CGM: setup/cgm.md
+      - Hue lights: setup/hue.md
+  - Using the app:
+      - Dashboard: operate/status.md
+      - Bolus and cancel: operate/bolus.md
+      - Actions (Mobi): operate/actions.md
+      - Managing a Mobi: operate/mobi-settings.md
+      - Alerts and notifications: operate/alerts.md
+      - Logbook: operate/logbook.md
+      - Widgets and Live Activity: remotes/iphone-widgets.md
+      - Siri and Shortcuts: remotes/siri-shortcuts.md
+      - Settings: customize/settings.md
+      - Delete data and reset: operate/erase.md
+  - Garmin watch: remotes/garmin.md
+  - Mac: remotes/mac.md
+  - Help:
+      - Troubleshooting: troubleshoot.md
+      - FAQ: faq.md
+      - Glossary: glossary.md
+      - Send feedback: feedback.md

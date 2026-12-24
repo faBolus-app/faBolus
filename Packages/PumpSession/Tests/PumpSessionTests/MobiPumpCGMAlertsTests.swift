@@ -6,9 +6,8 @@ import Testing
 @testable import PumpSession
 @testable import faBolusCore
 
-/// The pump's CGM alerts set from the phone, on a pump with no screen, as Tandem's Mobi app's CGM Alerts screens set
-/// them: its bytes and its masks, the pump's answer deciding how it went, and the setting read again after each
-/// write. A t:slim is sent none.
+/// The pump's CGM alerts set from the phone, on a pump with no screen: the bytes and the masks, the pump's answer
+/// deciding how it went, and the setting read again after each write. A t:slim is sent none.
 @MainActor
 @Suite struct MobiPumpCGMAlertsTests {
     func heldRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in }) async

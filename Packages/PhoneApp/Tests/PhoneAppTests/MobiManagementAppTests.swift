@@ -36,7 +36,7 @@ import faBolusCore
         #expect(phone.mock.pump.soundsPlayed == 2)
     }
 
-    /// A refusal shows the error and leaves the button unlocked, as Tandem's app does.
+    /// A refusal shows the error and leaves the button unlocked.
     @Test func aRefusedFindMyPumpShowsTheError() async {
         let (phone, model) = await connected(.mobi())
         phone.mock.pump.playSoundStatus = 1
@@ -237,7 +237,7 @@ import faBolusCore
         await model.shutdown()
     }
 
-    /// An extended bolus's later part running on the Mobi, started from Tandem's app so faBolus's ledger doesn't have
+    /// An extended bolus's later part running on the Mobi, started from another app so faBolus's ledger doesn't have
     /// it, is named only by ExtendedBolusStatus. The reconnected link's read finds it, and the replace is refused.
     @Test func anExtendedLaterPartFoundOnceTheMobiIsBackRefusesTheReplace() async throws {
         let (phone, model) = await connected(.mobi())

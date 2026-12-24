@@ -9,7 +9,7 @@ import Foundation
 /// exception: they notify only once the user turns them on, and land on "off" the same way.
 public struct AlertPolicy: Sendable, Hashable, Codable {
     /// How long the pump may stay unreachable before "Pump disconnected" notifies. `never` turns the
-    /// category off (owner decision 2026-11-01).
+    /// category off.
     public enum PumpDisconnectDelay: String, Sendable, Hashable, Codable, CaseIterable {
         case immediately, oneMinute, fiveMinutes, tenMinutes, fifteenMinutes, thirtyMinutes, never
 
@@ -26,12 +26,12 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
             }
         }
 
-        /// The default (owner decision 2026-11-01): quiet through brief drops.
+        /// The default: quiet through brief drops.
         public static let standard: PumpDisconnectDelay = .fifteenMinutes
     }
 
-    /// How often an alert that repeats until acknowledged comes again, or `never` for once (owner decisions
-    /// 2026-12-16). iOS repeats a notification no more often than once a minute, so every interval is above that.
+    /// How often an alert that repeats until acknowledged comes again, or `never` for once.
+    /// iOS repeats a notification no more often than once a minute, so every interval is above that.
     public enum RepeatInterval: String, Sendable, Hashable, Codable, CaseIterable {
         case twoMinutes, fiveMinutes, tenMinutes, thirtyMinutes, never
 
@@ -69,7 +69,7 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
     /// The alarm channels the user turned off.
     private var channelsOff: Set<AlarmChannel> = []
 
-    /// Categories that start off: advice rather than safety, which the user asks for (owner, 2026-12-10).
+    /// Categories that start off: advice rather than safety, which the user asks for.
     public static let offByDefault: Set<NotificationBroker.Category> = [.missedMeal]
 
     /// What alerts while quiet until the user changes it: the bedtime check, which comes as the user goes to

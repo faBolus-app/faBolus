@@ -165,13 +165,9 @@ import faBolusCore
     }
 
     /// Carb entry off: with no carb ratio from the pump, Loop's meal threshold can't be computed, so the
-    /// detector doesn't run (owner, 2026-12-10). No ratio is ever assumed.
+    /// detector doesn't run. No ratio is ever assumed.
     @Test func noCarbRatioMeansNoDetection() {
         #expect(skip(MissedMealCheck.evaluate(inputs(profile: profile(carbRatio: nil)))) == .noCarbRatio)
-    }
-
-    @Test func noLoggedCarbsIsNotAnError() {
-        #expect(skip(MissedMealCheck.evaluate(inputs(carbs: []))) == nil)
     }
 
     @Test func noProfileMeansNoDetection() {

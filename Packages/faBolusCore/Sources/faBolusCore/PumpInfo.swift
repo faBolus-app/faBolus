@@ -31,7 +31,7 @@ public struct PumpSoftwareVersions: Sendable, Hashable, Codable {
     public var ble: String?
     public var msp: String?
 
-    /// The processor types asked for, in order, as Tandem's Mobi app numbers them: ARM 0, BLE 1, MSP 2.
+    /// The processor types asked for, in order: ARM 0, BLE 1, MSP 2 (not each confirmed on a Mobi).
     public static let mcuTypes = [0, 1, 2]
 
     public init(arm: String? = nil, ble: String? = nil, msp: String? = nil) {
@@ -80,8 +80,8 @@ public enum PumpInfoCopy {
 /// Where the paired pump's own user guide is published by its maker. Linked, never copied: faBolus shows none of
 /// its content.
 public enum PumpUserGuide {
-    /// Tandem's page for the Mobi's user guide: the address Tandem's Mobi app's Help screen opens for it, on Tandem's
-    /// support site. Whether it stays there isn't known (docs/UNVERIFIED-GUESSES.md).
+    /// The page for the Mobi's user guide, on Tandem's support site. Whether it stays there isn't known
+    /// (docs/ASSUMPTIONS.md).
     public static let mobiAddress = "https://support.tandemdiabetes.com/hc/en-us/articles/1500011388262-User-Guides"
 
     public static let linkTitle = "Mobi user guide (Tandem)"

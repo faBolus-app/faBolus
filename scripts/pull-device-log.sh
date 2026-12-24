@@ -6,9 +6,9 @@
 #   The obvious command, `sudo log collect --device-udid …`, fails with
 #       log: failed to create archive: Device not configured (6)      # POSIX ENXIO
 #   whenever it is handed the CoreDevice *identifier* that `xcrun devicectl list devices` prints (a
-#   host-generated 8-4-4-4-12 UUID, e.g. 044EDF18-CC73-5CBB-9E6C-127BB38781ED). `--device-udid`
+#   host-generated 8-4-4-4-12 UUID, e.g. XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX). `--device-udid`
 #   resolves devices through the lockdown/usbmux namespace, which is keyed on the HARDWARE UDID
-#   (e.g. 00008110-00053454016B801E) — a namespace where the CoreDevice UUID simply does not exist.
+#   (e.g. 0000XXXX-XXXXXXXXXXXXXXXX) — a namespace where the CoreDevice UUID simply does not exist.
 #   ENXIO is just "no such device". Root, unlocking the phone, and priming with Console.app all leave
 #   it failing, which is what makes it look like an iOS-26 platform regression. It is not.
 #

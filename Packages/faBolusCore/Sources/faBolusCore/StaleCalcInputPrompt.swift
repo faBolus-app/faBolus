@@ -4,29 +4,28 @@ import Foundation
 /// INPUTS are stale or could not be confirmed fresh at compose time: the active-insulin (IOB) term and the
 /// therapy parameters (carb ratio / ISF / target). It is the calc-input analogue of `StaleBolusPrompt` (the
 /// stale-CGM three-way): one decision every surface routes through so the behavior — and the safety framing —
-/// is identical everywhere the OWNER composes.
+/// is identical everywhere the USER composes.
 ///
 /// **Two inputs, two independent WARNED TWO-WAY choices — never a three-way, and never a "drop / zero" case.**
-/// That §13 no-zero-IOB-override shape is machine-checked on `CalcInputGate.Kind` (the surface the deliver
+/// That no-zero-IOB-override shape is machine-checked on `CalcInputGate.Kind` (the surface the deliver
 /// path actually calls), not here.
 ///
 /// **IOB (`StaleIobPrompt`).** The dose SUBTRACTS active insulin. When the IOB read is stale (or the
 /// op-115↔op-109 IOB cross-check diverged) the only warned override is to keep SUBTRACTING the last-known
 /// IOB, or to cancel. There is deliberately NO "ignore / zero the IOB" option: zeroing a term that is
 /// subtracted is the MAXIMUM-dose direction — the opposite of the conservative include-stale-glucose
-/// choice — so it is prohibited by the frozen owner decision.
+/// choice — so it is prohibited by design.
 ///
 /// **Therapy (`StaleTherapyPrompt`).** CR/ISF/target either come from the pump or they don't; there is no
 /// partial / reduced-dose analogue. The warned override is to compute off the last-known settings, or to
 /// cancel.
 ///
 /// Both overrides are **per-attempt — never sticky, never a default, never auto-selected** — and both are
-/// insulin-affecting, so they are recorded for the §13 clinical-review distribution gate
-/// (`dosing-input-freshness-plan-2026-08-07.md`). `cancel` is a pure UI back-out of the compose flow: it must
+/// insulin-affecting. `cancel` is a pure UI back-out of the compose flow: it must
 /// send NOTHING (no pump write, no ledger entry, no `bolusStatus`).
 ///
 /// **Host-owner only.** The HOST (iPhone) is the authoritative gate. A remote (Apple Watch / Mac / Garmin /
-/// remote-iPhone) uses `shouldWarn` + the `CalcInputFreshness` age labels to grey/age its rows and PRE-WARN,
+/// remote-iPhone) uses the `CalcInputFreshness` age labels to grey/age its rows and PRE-WARN,
 /// but NEVER offers the include-last-known overrides and NEVER sends an override — it fails closed via
 /// `DoseComposer.composeRemote`, which refuses a carb request whose inputs weren't read fresh.
 public enum StaleIobPrompt {

@@ -4,7 +4,7 @@ import TandemMessages
 import faBolusCore
 
 /// A group of reads that come due together. Which reads each group holds follows the pump's read plan
-/// (`PumpCapabilities.readPlan`): t:connect's for a t:slim, Tandem's Mobi app's for a Mobi.
+/// (`PumpCapabilities.readPlan`), one for a t:slim and one for a Mobi.
 enum ReadGroup: CaseIterable, Hashable {
     /// What a dose, a cancel and the display can't do without, read first on every connection and with
     /// the status reads after: the pump clock, the bolus in progress, the calculator settings, IOB and
@@ -26,13 +26,12 @@ enum ReadGroup: CaseIterable, Hashable {
     /// Once a connection, with the essential reads: the feature bits the read plan decides from (the CGM
     /// status form), on a pump whose plan reads them.
     case features
-    /// What the user sets on the pump and rarely changes, which t:connect reads on each dashboard refresh and
-    /// after Control-IQ's info: the pump settings (the low-insulin level, Auto-Off) and the Control-IQ Sleep
-    /// schedules. Hourly here, and the schedules on Control-IQ's notices too.
+    /// What the user sets on the pump and rarely changes: the pump settings (the low-insulin level, Auto-Off)
+    /// and the Control-IQ Sleep schedules. Read hourly, and the schedules on Control-IQ's notices too.
     case userSettings
     /// History sync.
     case history
-    /// Mobi's refresh each minute: the pump's clock (the history sync reads the log's status).
+    /// The refresh each minute: the pump's clock (the history sync reads the log's status).
     case clock
 
     func reads(_ plan: PumpReadPlan) -> [any TandemMessages.Message] {
@@ -49,20 +48,17 @@ enum ReadGroup: CaseIterable, Hashable {
             ]
         case .status:
             switch plan.notices {
-            case .tconnect:
-                // Malfunctions too: t:connect reads none and treats their notice bit as reserved, so a t:slim
-                // may never raise it.
+            case .tslim:
+                // Malfunctions too: a t:slim may never raise their notice bit.
                 return [
                     HomeScreenMirrorRequest(), InsulinStatusRequest(), CurrentBatteryV2Request(),
                     LoadStatusRequest(), MalfunctionStatusRequest()
                 ]
             case .mobi:
-                // The home-screen mirror, as Tandem's Mobi app reads it on connecting and refreshing: the CGM's
-                // state, the trend and the status icons. The suspended and temp-rate states come from the basal
-                // status's flags, so it is read here at the status pace, and the last
-                // bolus is read for the dashboard, which a pump with no screen shows nowhere else. PumpStatus too,
-                // as Tandem's Mobi app reads it on connecting and refreshing: the baseline its notice is judged
-                // against (`readAfterPumpStatus`).
+                // The home-screen mirror: the CGM's state, the trend and the status icons. The suspended and
+                // temp-rate states come from the basal status's flags, so it is read here at the status pace, and
+                // the last bolus is read for the dashboard, which a pump with no screen shows nowhere else.
+                // PumpStatus too: the baseline its notice is judged against (`readAfterPumpStatus`).
                 return [
                     HomeScreenMirrorRequest(), InsulinStatusRequest(), CurrentBatteryV2Request(), LoadStatusRequest(),
                     MalfunctionStatusRequest(), CurrentBasalStatusRequest(), LastBolusStatusV3Request(),
@@ -71,13 +67,13 @@ enum ReadGroup: CaseIterable, Hashable {
             }
         case .settings:
             switch plan.notices {
-            case .tconnect:
+            case .tslim:
                 return [
                     CurrentBasalStatusRequest(), BasalLimitSettingsRequest(), ControlIQInfoV2Request(),
                     CGMStatusRequest()
                 ]
             case .mobi:
-                // The CGM status goes as B or C (`onThisPump`), never A, as Tandem's Mobi app asks.
+                // The CGM status goes as B or C (`onThisPump`), never A.
                 return [
                     BasalLimitSettingsRequest(), GlobalMaxBolusSettingsRequest(), ControlIQInfoV2Request(),
                     CGMStatusRequest()
@@ -85,26 +81,25 @@ enum ReadGroup: CaseIterable, Hashable {
             }
         case .userSettings:
             switch plan.notices {
-            case .tconnect: return [PumpSettingsRequest(), ControlIQSleepScheduleRequest()]
+            case .tslim: return [PumpSettingsRequest(), ControlIQSleepScheduleRequest()]
             // The snooze settings too, which a pump with no screen shows nowhere else.
             case .mobi: return [PumpSettingsRequest(), ControlIQSleepScheduleRequest(), SnoozeSettingsRequest()]
             }
         case .cgmHardware:
-            // op-96: answered on P1 with no sensor. GetG6TransmitterHardwareInfo is never among the routine
-            // reads: it drew op-77 and a dropped link on P1. It goes only on demand, for a G7's stored pairing
+            // op-96: answered at API 2.5 with no sensor. GetG6TransmitterHardwareInfo is never among the routine
+            // reads: it drew op-77 and a dropped link there. It goes only on demand, for a G7's stored pairing
             // code (`readStoredG7PairingCode`).
             return [CGMHardwareInfoRequest()]
         case .software:
             switch plan.notices {
             // No t:slim is on record answering it.
-            case .tconnect: return []
-            // ARM, BLE and MSP, as Tandem's Mobi app asks for them on every connection. A real Mobi is on record
-            // answering it; one it refuses is recorded as such by the link and not asked again.
+            case .tslim: return []
+            // ARM, BLE and MSP. A real Mobi is on record answering it; one it refuses is recorded as such by the
+            // link and not asked again.
             case .mobi: return PumpSoftwareVersions.mcuTypes.map { CommonSoftwareInfoRequest(mcuType: $0) }
             }
         case .features:
-            // The secondary feature set (index 6), which Tandem's Mobi app reads on every connection for its
-            // CGM status form.
+            // The secondary feature set (index 6), read for the CGM status form.
             return plan.readsSecondaryFeatures ? [PumpFeaturesV2Request(input: 6)] : []
         case .history:
             return []
@@ -126,22 +121,20 @@ enum ReadGroup: CaseIterable, Hashable {
 
 /// The reads a qualifying-event notice brings, bit by bit, as the pump's read plan names them.
 ///
-/// t:connect's table, limited to the reads faBolus already sends: t:connect also reads ProfileStatus, LastBG,
-/// ExtendedBolusStatus, LastBolusStatus and the Basal-IQ and sleep settings, which faBolus neither reads nor
-/// shows. The bit values are confirmed; whether a t:slim raises each bit on every change is not.
+/// A t:slim's table holds only reads faBolus already sends. The bit values are confirmed; whether a t:slim
+/// raises each bit on every change is not.
 ///
-/// Tandem's Mobi app's table, limited the same way: the home-screen mirror only on its home-screen bit, no IOB
-/// on Control-IQ's bit, no glucose on a resume, and reads for the malfunction, global-settings and
-/// pumping-status bits t:connect ignores. The global-settings bit also reads PumpGlobals, as pumpX2 does and
-/// Tandem's Mobi app doesn't.
+/// A Mobi's table is limited the same way. It has no IOB read on Control-IQ's bit and no glucose read on a
+/// resume, and has reads for the global-settings and pumping-status bits too. The global-settings bit also
+/// reads PumpGlobals, as pumpX2 does.
 enum NoticeReads {
     private static let iob: any TandemMessages.Message = ControlIQIOBRequest()
-    private static let tconnect: [(QualifyingEvent, [any TandemMessages.Message])] = [
+    private static let tslim: [(QualifyingEvent, [any TandemMessages.Message])] = [
         (.alert, [AlertStatusRequest()]),
         (.alarm, [AlarmStatusRequest()]),
         (.reminder, [ReminderStatusRequest()]),
         (.cgmAlert, [CGMAlertStatusRequest()]),
-        // t:connect has no read for this bit; faBolus reads the malfunctions it shows.
+        // The malfunctions faBolus shows.
         (.malfunction, [MalfunctionStatusRequest()]),
         (
             .homeScreenChange,
@@ -161,10 +154,9 @@ enum NoticeReads {
             [CGMStatusRequest(), CurrentEGVGuiDataRequest(), HomeScreenMirrorRequest(), TimeSinceResetRequest()]
         ),
         (.battery, [CurrentBatteryV2Request()]),
-        // faBolus also reads the cartridge state, which t:connect doesn't.
+        // The cartridge state too.
         (.remainingInsulin, [InsulinStatusRequest(), LoadStatusRequest()]),
         (.controlIQInfo, [iob, ControlIQInfoV2Request(), ControlIQSleepScheduleRequest()]),
-        // Mobi's read for this bit.
         (.controlIQSleep, [ControlIQSleepScheduleRequest()])
     ]
     private static let mobi: [(QualifyingEvent, [any TandemMessages.Message])] = [
@@ -175,14 +167,13 @@ enum NoticeReads {
         (.malfunction, [MalfunctionStatusRequest()]),
         // The new reading, then the mirror, which alone carries its arrow: a new reading keeps no arrow from an
         // older one, and without the mirror here a reading whose notice raises no home-screen bit would show no
-        // arrow, on the phone, the watch and the Live Activity, until the next one that does. Tandem's Mobi app
-        // reads the mirror on the home-screen bit only; this one more read is faBolus's. The read queue sends a
-        // mirror once when a notice raises both bits.
+        // arrow, on the phone, the watch and the Live Activity, until the next one that does. The read queue
+        // sends a mirror once when a notice raises both bits.
         (.cgmChange, [CurrentEGVGuiDataRequest(), CGMStatusRequest(), HomeScreenMirrorRequest()]),
-        // The mirror alone, as Tandem's Mobi app reads it on this bit.
+        // The mirror alone.
         (.homeScreenChange, [HomeScreenMirrorRequest()]),
-        // The basal status too, which Tandem's Mobi app leaves to the basal bit: on a pump with no screen the
-        // suspended state is shown from it, and a basal notice lost in a drop is never sent again.
+        // The basal status too: on a pump with no screen the suspended state is shown from it, and a basal
+        // notice lost in a drop is never sent again.
         (.pumpSuspend, [InsulinStatusRequest(), iob, CurrentBasalStatusRequest()]),
         (.pumpResume, [InsulinStatusRequest(), iob, CurrentBasalStatusRequest()]),
         (.timeChange, [iob, TimeSinceResetRequest()]),
@@ -196,34 +187,34 @@ enum NoticeReads {
         (.controlIQInfo, [ControlIQInfoV2Request()]),
         (.controlIQSleep, [ControlIQSleepScheduleRequest()]),
         // Global settings: the max bolus and the basal limit, and PumpGlobals for the quick bolus settings, which
-        // pumpX2 reads on this bit and Tandem's Mobi app doesn't, so a change made elsewhere reaches the screen
-        // showing them. Its localization read isn't sent: faBolus shows nothing from it.
+        // pumpX2 reads on this bit, so a change made elsewhere reaches the screen showing them. The localization
+        // read isn't sent: faBolus shows nothing from it.
         (
             .globalPumpSettings,
             [GlobalMaxBolusSettingsRequest(), BasalLimitSettingsRequest(), PumpGlobalsRequest()]
         ),
-        // PumpStatus, as Tandem's Mobi app reads it; a change in what it says is delivering reads the states
+        // PumpStatus; a change in what it says is delivering reads the states
         // faBolus shows from their own reads (`readAfterPumpStatus`).
         (.pumpingStatus, [PumpStatusRequest()]),
-        // The Mobi's snooze settings, read on its snooze bit as Tandem's Mobi app reads them.
+        // The Mobi's snooze settings, read on its snooze bit.
         (.snoozeStatus, [SnoozeSettingsRequest()])
     ]
     private static let alertBits: QualifyingEvent = [.alert, .alarm, .reminder, .cgmAlert, .malfunction]
-    /// The notices after which history is synced: Mobi's (a bolus, basal, extended bolus, BG, CGM reading
-    /// or clock change), and a suspend or resume, which Mobi leaves to the basal notice.
+    /// The notices after which history is synced: a bolus, basal, extended bolus, BG, CGM reading or clock
+    /// change, and a suspend or resume.
     static let historyBits: QualifyingEvent = [
         .bolusChange, .basalChange, .extendedBolusChange, .bg, .cgmChange, .timeChange, .pumpSuspend, .pumpResume
     ]
 
     static func table(_ plan: PumpReadPlan) -> [(QualifyingEvent, [any TandemMessages.Message])] {
         switch plan.notices {
-        case .tconnect: return tconnect
+        case .tslim: return tslim
         case .mobi: return mobi
         }
     }
 
     static func reads(
-        for events: QualifyingEvent, plan: PumpReadPlan = .tconnect
+        for events: QualifyingEvent, plan: PumpReadPlan = .tslim
     ) -> [(any TandemMessages.Message, PumpSession.Priority)] {
         var seen: Set<MessageKey> = []
         var reads: [(any TandemMessages.Message, PumpSession.Priority)] = []
@@ -286,7 +277,7 @@ extension PumpSession {
             where readsOnThisPump(read)
                 && (!(read is HomeScreenMirrorRequest) || readPlan.correctionCheck == .homeScreenMirror)
             {
-                // The mirror only where it checks the reading: Tandem's Mobi app reads none for a dose.
+                // The mirror only where it checks the reading.
                 _ = await exchange(read, priority: .doseInputs)
             }
             // The CGM read brought a newer reading than the snapshot carries: the dose corrects from the
@@ -310,7 +301,7 @@ extension PumpSession {
             bolusBlock: await ledger.block, freshness: freshness, now: clock())
     }
 
-    /// The phone's bolus screen opened. t:connect then sends UserInteraction (at API 3.0 or later, as the
+    /// The phone's bolus screen opened. UserInteraction is then sent (at API 3.0 or later, as the
     /// capabilities say), which resets the pump's inactivity timer. A signed write that changes no delivery, sent behind any dose
     /// step and waited on by nothing. Not sent while this pump's class is suspected of rejecting it: a
     /// rejection can draw op-77 and drop the link just as a dose's input reads are about to go.
@@ -322,13 +313,13 @@ extension PumpSession {
         _ = await exchange(write, allowing: .settings, priority: .user)
     }
 
-    /// The app came to the foreground. On a pump whose capabilities say so, Tandem's Mobi app then sends
-    /// UserInteraction if the pump is connected, which resets the pump's inactivity (Auto-Off) timer, and once
-    /// the pump takes it acknowledges an Auto-Off alert that is showing: the user is plainly there. Not again on
-    /// a reconnect while the app stays in the foreground, as Tandem's app does. Not again within a minute of the
-    /// last, like the foreground's alert read: the app goes in and out of the foreground many times a minute
-    /// (Notification Center, Control Center, the app switcher), and each is a signed exchange the pump's battery
-    /// pays for, while its Auto-Off timer counts in hours.
+    /// The app came to the foreground. On a pump whose capabilities say so, UserInteraction is then sent if the
+    /// pump is connected, which resets the pump's inactivity (Auto-Off) timer, and once the pump takes it an
+    /// Auto-Off alert that is showing is acknowledged: the user is plainly there. Not again on a reconnect while
+    /// the app stays in the foreground. Not again within a minute of the last, like the foreground's alert read:
+    /// the app goes in and out of the foreground many times a minute (Notification Center, Control Center, the
+    /// app switcher), and each is a signed exchange the pump's battery pays for, while its Auto-Off timer counts
+    /// in hours.
     func foregroundInteraction() {
         guard state.link.isConnected, identityTrusted, connectionCapabilities?.sendsUserInteractionOnForeground == true
         else { return }
@@ -360,7 +351,7 @@ extension PumpSession {
 
     /// Sends UserInteraction, a signed write that changes no delivery; true when the pump took it. Not sent
     /// while this pump's class is suspected of rejecting it. With `acknowledgingAutoOff`, an Auto-Off alert
-    /// showing is then acknowledged to the pump, as Tandem's Mobi app does after a successful send.
+    /// showing is then acknowledged to the pump, once the pump has taken the send.
     @discardableResult
     func sendUserInteraction(acknowledgingAutoOff: Bool) async -> Bool {
         let write = UserInteractionRequest()
@@ -545,8 +536,8 @@ extension PumpSession {
 
     /// The read sent for `read` on this pump: the CGM status in the form the capabilities name, unless this
     /// pump's class is suspected of rejecting it or it is resting after going unanswered. A t:slim then falls
-    /// back from B to A, as t:connect's table allows; a Mobi falls back from C to B and never to A, which
-    /// Tandem's Mobi app never sends. Where a t:slim's capabilities name C, faBolus doesn't read it, so form A
+    /// back from B to A; a Mobi falls back from C to B and never to A, since how a Mobi answers A isn't on
+    /// record. Where a t:slim's capabilities name C, faBolus doesn't read it, so form A
     /// stays.
     func onThisPump(_ read: any TandemMessages.Message, now: Uptime) -> any TandemMessages.Message {
         guard read is CGMStatusRequest, let capabilities = connectionCapabilities else { return read }

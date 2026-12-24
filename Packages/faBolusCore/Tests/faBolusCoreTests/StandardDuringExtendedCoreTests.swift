@@ -3,9 +3,9 @@ import Testing
 
 @testable import faBolusCore
 
-/// A bolus all now during an extended bolus's later part, as Tandem's Mobi app allows: the ledger tracks both,
-/// each with its own outcome; a second extended bolus is never started or offered; and a ledger that only
-/// ever holds boluses all now (every t:slim's) keeps one bolus at a time.
+/// A bolus all now during an extended bolus's later part: the ledger tracks both, each with its own outcome; a
+/// second extended bolus is never started or offered; and a ledger that only ever holds boluses all now (every
+/// t:slim's) keeps one bolus at a time.
 @Suite struct StandardDuringExtendedCoreTests {
     typealias F = DoseFixtures
     private static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
@@ -55,7 +55,7 @@ import Testing
         #expect(ledger.block == nil)
         #expect(ledger.laterParts.map(\.key) == [Self.key("ext")])
         #expect(ledger.entry(Self.key("ext"))?.nowPartDeliveredUnits == 1)
-        // A second extended bolus is refused, as Tandem's Mobi app refuses it.
+        // A second extended bolus is refused.
         #expect(ledger.block(for: Self.extendedShape) == .bolusInProgress)
         #expect(ledger.extendedInFlight)
         do {

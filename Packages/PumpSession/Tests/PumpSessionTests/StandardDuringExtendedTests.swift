@@ -18,10 +18,10 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         notices: [])
 }
 
-/// A bolus all now during an extended bolus's later part, on the scripted Mobi under the real session and link,
-/// as Tandem's Mobi app allows it: both followed at once, each settled on its own (after a drop and a relaunch
-/// too), either cancelled by its own bolus ID, a second extended bolus refused, and a t:slim unchanged. How a Mobi
-/// runs the two together is the scripted pump's guess (docs/UNVERIFIED-GUESSES.md).
+/// A bolus all now during an extended bolus's later part, on the scripted Mobi under the real session and link:
+/// both followed at once, each settled on its own (after a drop and a relaunch too), either cancelled by its own
+/// bolus ID, a second extended bolus refused, and a t:slim unchanged. How a Mobi runs the two together is the
+/// scripted pump's guess (docs/ASSUMPTIONS.md).
 @MainActor
 @Suite struct StandardDuringExtendedTests {
     private func outcome(_ rig: Rig, _ key: RemoteBolusLedger.Key) async -> BolusOutcome? {
@@ -35,7 +35,7 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         await rig.startHeld()
         #expect(
             await rig.session.deliver(extended(now: 0.5, later: later, over: duration)) == .started(ext, .delivering))
-        // While the now part runs nothing new starts, as Tandem's Mobi app refuses a bolus then.
+        // While the now part runs nothing new starts.
         guard case .notStarted(.blocked(.bolusInProgress)) = await rig.session.deliver(composed(1.0, id: "now")) else {
             Issue.record("a bolus during the now part must be refused")
             return rig
@@ -115,7 +115,7 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         let nowId = try #require(await rig.session.ledger.ledger.entry(now)?.bolusId)
         let extendedId = try #require(await rig.session.ledger.ledger.entry(ext)?.bolusId)
 
-        // A cancel naming no bolus goes to the bolus all now, as Tandem's Mobi app cancels it.
+        // A cancel naming no bolus goes to the bolus all now.
         let cancel = await rig.session.cancelBolus(onlyIf: nil)
         #expect(cancel.result == .cancelled && cancel.bolusId == nowId)
         #expect(rig.pump.activeBolus == nil)

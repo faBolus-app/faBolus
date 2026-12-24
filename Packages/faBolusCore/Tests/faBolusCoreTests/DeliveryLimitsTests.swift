@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import faBolusCore
 
-/// The delivery limits screen's rules: Tandem's Mobi app's ranges (a max bolus of 1 to 25 whole units, a basal limit
-/// of 0.2 to 15 U/hr to three decimals) and its floor, the highest basal of any segment of any profile. Values
-/// convert by rounding on the digits, never by truncating as Tandem's app does.
+/// The delivery limits screen's rules: the ranges (a max bolus of 1 to 25 whole units, a basal limit of 0.2 to 15
+/// U/hr to three decimals) and the floor, the highest basal of any segment of any profile. Values convert by
+/// rounding on the digits, never by truncating.
 @Suite struct DeliveryLimitsTests {
     private func profile(_ id: Int, slot: Int, basals: [Double?]) -> PersonalProfile {
         PersonalProfile(
@@ -16,7 +16,7 @@ import Testing
             })
     }
 
-    /// 0.251 U/hr is 251 mU/hr, where Tandem's app's float math would send 250.
+    /// 0.251 U/hr is 251 mU/hr, where float math that truncates gives 250.
     @Test func theBasalLimitIsTakenOnItsDigits() {
         #expect(DeliveryLimits.basalLimitMilliunits("0.2") == 200)
         #expect(DeliveryLimits.basalLimitMilliunits("0.251") == 251)

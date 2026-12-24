@@ -1,20 +1,20 @@
 import Foundation
 
-/// Control-IQ's Exercise and Sleep, started and stopped from the phone on a pump with no screen of its own,
-/// following Tandem's Mobi app's Actions switches. The enable rule is the app's; the pump decides the rest.
+/// Control-IQ's Exercise and Sleep, started and stopped from the phone on a pump with no screen of its own.
+/// faBolus decides when the switches can be used; the pump decides the rest.
 public enum ControlIQActivities {
     /// Why the switches can't be used.
     public enum Closed: Sendable, Hashable, Codable {
         /// Control-IQ or the CGM session hasn't been read lately: not yet, or too long ago to count as current.
         case notRead
         case controlIQOff
-        /// No CGM session is running. A session still starting doesn't count, as in Tandem's app.
+        /// No CGM session is running. A session still starting doesn't count.
         case noCGMSession
         case malfunction
     }
 
     /// Why Exercise and Sleep can't be switched, or nil when they can: Control-IQ on, a CGM session running and
-    /// no malfunction, as Tandem's Mobi app enables its switches.
+    /// no malfunction.
     public static func closed(controlIQ: ControlIQStatus?, cgmSessionActive: Bool?, malfunction: Bool) -> Closed? {
         if malfunction { return .malfunction }
         guard let controlIQ, let cgmSessionActive else { return .notRead }
@@ -23,8 +23,8 @@ public enum ControlIQActivities {
         return nil
     }
 
-    /// Why the sleep schedules can't be changed, or nil when they can: Control-IQ on and no malfunction, as
-    /// Tandem's Mobi app enables its card. A CGM session isn't needed.
+    /// Why the sleep schedules can't be changed, or nil when they can: Control-IQ on and no malfunction. A
+    /// CGM session isn't needed.
     public static func schedulesClosed(controlIQ: ControlIQStatus?, malfunction: Bool) -> Closed? {
         if malfunction { return .malfunction }
         guard let controlIQ else { return .notRead }
@@ -32,7 +32,7 @@ public enum ControlIQActivities {
     }
 }
 
-/// One of the two switches. Tandem's Mobi app offers no Eating Soon, so neither does faBolus.
+/// One of the two switches. faBolus offers no Eating Soon.
 public enum ControlIQSwitch: String, Sendable, Hashable, CaseIterable {
     case exercise, sleep
 
@@ -126,11 +126,10 @@ public enum ControlIQActivityCopy {
     }
 }
 
-/// Control-IQ's sleep schedules, changed from the phone on a pump with no screen, following Tandem's Mobi app's
-/// Sleep Schedules screens: two slots, each on or off with its days, start and end. The pump reports four;
-/// Tandem's app, and so faBolus, uses the first two.
+/// Control-IQ's sleep schedules, changed from the phone on a pump with no screen: two slots, each on or off
+/// with its days, start and end. The pump reports four; faBolus uses the first two.
 public enum SleepSchedules {
-    /// The slots Tandem's Mobi app offers (its request refuses any other).
+    /// The slots faBolus offers.
     public static let slots: ClosedRange<Int> = 0...1
     /// Start and end, minutes after midnight, any minute.
     public static let minutesRange: ClosedRange<Int> = 0...1439
@@ -139,7 +138,7 @@ public enum SleepSchedules {
 
     /// What a save would refuse.
     public enum Problem: Sendable, Hashable {
-        /// Start and end are the same minute. Tandem's app checks this even when turning a slot off.
+        /// Start and end are the same minute. Checked even when turning a slot off.
         case sameTime
         /// On, with no day picked.
         case noDays
@@ -168,7 +167,7 @@ public enum SleepSchedules {
         return changes
     }
 
-    /// Save may be pressed, as Tandem's app enables it: something changed, and a slot turned on has a day.
+    /// Save may be pressed: something changed, and a slot turned on has a day.
     public static func canSave(_ edit: ControlIQSleepSchedule, read: ControlIQSleepSchedule) -> Bool {
         !changes(from: read, to: edit).isEmpty && (!edit.enabled || edit.days & everyDay != 0)
     }
@@ -196,11 +195,10 @@ public enum SleepSchedules {
         return nil
     }
 
-    /// Whether two schedules run at the same time on some day, by Tandem's app's rule: each night is a stretch of
-    /// the week from its start to its end (into the next day when the end is earlier), and two overlap when
-    /// either contains the other's start. Tandem's app doesn't carry Sunday night into Monday; faBolus does (the
-    /// owner's choice, listed in AGENTS.md's Safety section), so a Sunday night running past midnight also meets
-    /// a Monday schedule: both would run on the pump at once.
+    /// Whether two schedules run at the same time on some day: each night is a stretch of the week from its start to
+    /// its end (into the next day when the end is earlier), and two overlap when either contains the other's start.
+    /// Sunday night is carried into Monday (by design, listed with the Mobi's limits in docs/ARCHITECTURE.md), so a
+    /// Sunday night running past midnight also meets a Monday schedule: both would run on the pump at once.
     public static func overlaps(_ a: ControlIQSleepSchedule, _ b: ControlIQSleepSchedule) -> Bool {
         let week = 7 * 1440
         let first = stretches(a)

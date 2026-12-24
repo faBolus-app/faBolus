@@ -1,9 +1,9 @@
 import Foundation
 
-/// The app's two clocks. The phone's wall clock can step (set by hand, or corrected by the network), so
-/// it stamps things only: when a reading was measured, when a bolus was recorded. Every interval and
-/// deadline is timed on `uptime`, which never steps and keeps counting while the phone sleeps, as
-/// t:connect times on Android's monotonic clocks and the link on `ContinuousClock`.
+/// The app's two clocks. The phone's wall clock can step (set by hand, or corrected by the network), so it
+/// stamps things only: when a reading was measured, when a bolus was recorded. Every interval and deadline is
+/// timed on `uptime`, which never steps and keeps counting while the phone sleeps, as the link's timing on
+/// `ContinuousClock` does.
 public struct SessionClock: Sendable {
     /// The phone's wall clock.
     public var now: @Sendable () -> Date

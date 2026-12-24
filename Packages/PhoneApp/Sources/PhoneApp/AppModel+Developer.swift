@@ -6,9 +6,9 @@ import faBolusCore
 /// DEBUG builds only: the Debug menu's overrides, saved in the settings' defaults and read at launch. Every one is
 /// off by default.
 public struct DebugOverrides: Sendable, Hashable, Codable {
-    /// Tandem's API window for a Mobi, changed.
+    /// The API window for a Mobi, changed.
     public var mobiAPIWindow = MobiAPIWindowOverride()
-    /// The Debug menu may send Tandem's developer-menu writes to a Mobi.
+    /// The Debug menu may send the developer writes to a Mobi.
     public var developerWrites = false
     /// A delay on one request.
     public var requestDelay: RequestDelay?
@@ -45,7 +45,7 @@ public struct DebugOverrides: Sendable, Hashable, Codable {
         public var id: Int { code }
     }
 
-    /// The acknowledgements Tandem's Mobi app names for a sensor-type change, which the fake reply offers.
+    /// The acknowledgements known for a sensor-type change, which the fake reply offers.
     public static let sensorTypeAcknowledgements = [
         (1, "A session is running"), (2, "Not a sensor type"), (3, "Pump malfunction"), (4, "No support package"),
         (5, "Wrong screen state")
@@ -104,10 +104,10 @@ extension AppModel {
         return DeveloperMenuCopy.windowInForce(session.support.mobiAPIWindow)
     }
 
-    /// Resets the pump to its factory state, then forgets it, as Tandem's developer menu unpairs after one. Only
-    /// with insulin stopped (a fresh read) and `typedSerial` the pump's serial, and, for a pump that pairs again
-    /// only on its charging pad, once the user was shown `unpairWarning` (`chargingPadWarned`): checked before
-    /// anything is sent, as every path that lets go of such a pump checks it.
+    /// Resets the pump to its factory state, then forgets it. Only with insulin stopped (a fresh read) and
+    /// `typedSerial` the pump's serial, and, for a pump that pairs again only on its charging pad, once the user was
+    /// shown `unpairWarning` (`chargingPadWarned`): checked before anything is sent, as every path that lets go of
+    /// such a pump checks it.
     public func factoryReset(typedSerial: String, chargingPadWarned: Bool = false) async -> DeveloperWriteResult {
         if let denied = developerWriteDenial() { return denied }
         if let warning = unpairWarning, !chargingPadWarned {
@@ -154,7 +154,7 @@ extension AppModel {
 
     public func readPumpInfo() async -> DebugPumpInfo { await session.readPumpInfo() }
 
-    /// The link's state, attempts and timings, as Tandem's developer menu shows its connection rows.
+    /// The link's state, attempts and timings.
     public func debugLinkInfo() async -> DebugLinkInfo {
         let link = connection.state
         let now = connection.now

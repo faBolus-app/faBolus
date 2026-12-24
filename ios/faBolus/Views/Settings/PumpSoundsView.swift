@@ -2,11 +2,10 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The pump's own sounds and its snooze, for a pump with no screen of its own, following Tandem's Mobi app's Pump
-/// Sounds screen: a beep, at the pump's own volumes, or vibrate for each kind of sound, the CGM alerts' sound, and the
-/// snooze, saved together, and whether a Focus or a Shortcut may change the sounds. The screen says that these are the
-/// pump's alone, apart from faBolus's alerts on the phone. What shows is what the pump reports, read when the screen
-/// opens and again after each save.
+/// The pump's own sounds and its snooze, for a pump with no screen of its own: a beep, at the pump's own volumes, or
+/// vibrate for each kind of sound, the CGM alerts' sound, and the snooze, saved together, and whether a Focus or a
+/// Shortcut may change the sounds. The screen says that these are the pump's alone, apart from faBolus's alerts on
+/// the phone. What shows is what the pump reports, read when the screen opens and again after each save.
 struct PumpSoundsView: View {
     @Bindable var model: AppModel
     @State private var chosen: [PumpSoundCategory: Int] = [:]

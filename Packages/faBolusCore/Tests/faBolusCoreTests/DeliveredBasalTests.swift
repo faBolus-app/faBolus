@@ -52,7 +52,7 @@ import Testing
         #expect(chart.suspensions == [at(5)...at(10)])
     }
 
-    /// A gap between records is history not read yet, not a suspension (t:connect draws one over 315 s).
+    /// A gap between records is history not read yet, not a suspension.
     @Test func aGapBetweenRecordsIsNotASuspension() {
         let chart = DeliveredBasal(changes: [rate(0, 1), rate(55, 1.5)], from: at(0), to: at(60))
         #expect(chart.suspensions.isEmpty)

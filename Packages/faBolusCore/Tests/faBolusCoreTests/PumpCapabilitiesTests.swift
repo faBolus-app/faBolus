@@ -34,7 +34,7 @@ struct PumpCapabilitiesTests {
         }
     }
 
-    /// The read forms t:connect asks a t:slim for, as PumpSession asked them before.
+    /// The read forms a t:slim is asked for, as PumpSession asked them before.
     @Test func aTslimsReadFormsFollowItsVersion() {
         func caps(_ v: PumpAPIVersion?) -> PumpCapabilities {
             PumpCapabilities.derive(model: .tslimX2, apiVersion: v, features: [])
@@ -45,7 +45,7 @@ struct PumpCapabilitiesTests {
         #expect(caps(Self.api(3, 0)).lastBolusForm == .b)
         #expect(caps(Self.api(3, 1)).lastBolusForm == .c)
         #expect(caps(Self.api(4, 0)).lastBolusForm == .c)
-        // CGM status: A, then B from 3.2, then A again from 4.1 (where t:connect reads C, which faBolus doesn't).
+        // CGM status: A, then B from 3.2, then A again from 4.1 (faBolus doesn't read C on a t:slim).
         #expect(caps(nil).cgmStatusForm == .a)
         #expect(caps(Self.api(3, 1)).cgmStatusForm == .a)
         #expect(caps(Self.api(3, 2)).cgmStatusForm == .b)
@@ -63,9 +63,9 @@ struct PumpCapabilitiesTests {
         #expect(caps(Self.api(4, 0)).sendsUserInteractionOnBolusScreen)
     }
 
-    /// This build connects and delivers to a Mobi inside Tandem's window (the owner's decision of 2026-12-16), and
-    /// to none outside it; a remote boluses it too, its watch flow being built.
-    @Test func thisBuildTakesAMobiInsideTandemsWindow() {
+    /// This build connects and delivers to a Mobi inside the API window, and to none outside it; a remote boluses
+    /// it too, its watch flow being built.
+    @Test func thisBuildTakesAMobiInsideTheAPIWindow() {
         for version in [Self.api(3, 8), Self.api(3, 11)] {
             let caps = PumpCapabilities.derive(model: .mobi, apiVersion: version, features: [])
             #expect(caps.canConnect && caps.canDeliverBolus, "\(String(describing: version))")
@@ -79,9 +79,9 @@ struct PumpCapabilitiesTests {
         #expect(PumpCapabilities.mobi.canConnect && !PumpCapabilities.mobi.canDeliverBolus)
     }
 
-    /// What a Mobi is once a build turns it on: Tandem's window (3.8 up to below 4.0), J-PAKE only with a
-    /// fixed code, 0.05 to 25 U in 0.05 U steps, and the phone as its display.
-    @Test func aMobiFollowsTandemsMobiApp() {
+    /// What a Mobi is once a build turns it on: the API window (3.8 up to below 4.0), J-PAKE only with a fixed
+    /// code, 0.05 to 25 U in 0.05 U steps, and the phone as its display.
+    @Test func aMobiGetsItsOwnCapabilities() {
         let support = PumpSupport(connects: [.tslimX2, .mobi], delivers: [.tslimX2, .mobi])
         func caps(_ v: PumpAPIVersion?, _ f: PumpFeatures = []) -> PumpCapabilities {
             PumpCapabilities.derive(model: .mobi, apiVersion: v, features: f, support: support)
@@ -98,7 +98,7 @@ struct PumpCapabilitiesTests {
         #expect(mobi.bolusMinimumUnits == 0.05)
         #expect(mobi.bolusStepUnits == 0.05)
         #expect(mobi.bolusMaximumUnits == 25)
-        // Offered as Tandem's Mobi app offers it; delivery still needs `canDeliverBolus`.
+        // Offered; delivery still needs `canDeliverBolus`.
         #expect(mobi.supportsExtendedBolus)
         #expect(mobi.pairingCodes == [.jpake6])
         #expect(mobi.hasReusablePairingCode)
@@ -110,7 +110,7 @@ struct PumpCapabilitiesTests {
         #expect(mobi.sendsUserInteractionOnForeground)
         #expect(
             mobi.managementActions == Set(PumpManagementAction.allCases).subtracting([.developerWrites]),
-            "Find My Pump as Tandem's: no feature bit; the developer writes only when a DEBUG build turns them on")
+            "Find My Pump needs no feature bit; the developer writes only when a DEBUG build turns them on")
         #expect(mobi.lastBolusForm == .c)
         #expect(caps(nil).lastBolusForm == nil)
         #expect(mobi.cgmStatusForm == .b)
@@ -159,8 +159,8 @@ struct PumpCapabilitiesTests {
         #expect(!state.capabilities.canDeliverBolus)
     }
 
-    /// Rounding to the pump's step gives what rounding to Tandem's step gave.
-    @Test func roundingToTheCapabilityStepMatchesTandemsStep() {
+    /// Rounding to the pump's step gives what rounding to the default step gave.
+    @Test func roundingToTheCapabilityStepMatchesTheStep() {
         for hundredths in 0...2_500 {
             let units = Double(hundredths) / 100 + 0.003
             #expect(BolusVolume.roundedDown(units, step: 0.05) == BolusVolume.roundedDown(units))

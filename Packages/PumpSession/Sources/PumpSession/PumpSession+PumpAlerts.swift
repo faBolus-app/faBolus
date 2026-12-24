@@ -14,17 +14,17 @@ extension PumpSession {
 
     private func pumpAlertsMayGo() -> Bool { managesPumpAlerts }
 
-    /// Reads the pump's alert settings and reminders, as Tandem's Mobi app does when its screens open.
+    /// Reads the pump's alert settings and reminders, for their screens.
     public func readPumpAlerts() {
         guard connectionCapabilities?.managementActions.contains(.pumpAlerts) == true, state.link.isConnected
         else { return }
         readAfterAlertWrite([PumpSettingsRequest(), RemindersRequest()])
     }
 
-    /// Saves the low-insulin alert and Auto-Off as Tandem's Mobi app's Save does: the low-insulin level
-    /// (SetLowInsulinAlert), always sent, then, only once the pump takes it, Auto-Off (SetAutoOffAlert, in hours,
-    /// both fields marked changed). The pump's settings are read again either way, so the screen shows what the
-    /// pump holds. One save of the pair at a time; a second is not sent.
+    /// Saves the low-insulin alert and Auto-Off: the low-insulin level (SetLowInsulinAlert), always sent, then,
+    /// only once the pump takes it, Auto-Off (SetAutoOffAlert, in hours, both fields marked changed). The pump's
+    /// settings are read again either way, so the screen shows what the pump holds. One save of the pair at a
+    /// time; a second is not sent.
     public func savePumpAlarms(_ change: PumpAlarmsChange) async -> PumpAlarmsSave {
         // Both are built before either goes, so a value TandemKit won't encode sends neither.
         guard managesPumpAlerts,
@@ -59,8 +59,8 @@ extension PumpSession {
         return PumpAlarmsSave(lowInsulin: lowInsulin, autoOff: autoOff)
     }
 
-    /// Saves a glucose reminder (SetBGReminder), then reads the reminders again. Tandem's Mobi app reads them
-    /// again only after the after-bolus one; faBolus reads after each, so the screen shows what the pump holds.
+    /// Saves a glucose reminder (SetBGReminder), then reads the reminders again, so the screen shows what the
+    /// pump holds.
     public func saveGlucoseReminder(_ change: PumpGlucoseReminderChange) async -> PumpWriteOutcome {
         guard managesPumpAlerts,
             let request = built(
@@ -101,7 +101,7 @@ extension PumpSession {
     }
 
     /// Saves the site change reminder (SetSiteChangeReminder), then reads the reminders and the pump's clock
-    /// again, as Tandem's Mobi app does.
+    /// again.
     public func saveSiteReminder(_ change: PumpSiteReminderChange) async -> PumpWriteOutcome {
         guard managesPumpAlerts,
             let request = built(

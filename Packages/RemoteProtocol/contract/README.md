@@ -1,8 +1,7 @@
 # Phone↔remote protocol, version 2
 
-The contract between the faBolus phone app and a remote (the Garmin watch app now; an Apple Watch or Mac
-remote later). It doesn't depend on Connect IQ: a message is a JSON-shaped object that any transport can
-carry, and authentication belongs to the transport.
+The contract between the faBolus phone app and a remote (the Garmin watch app and the Mac app). It doesn't
+depend on Connect IQ: a message is a JSON-shaped object that any transport can carry, and authentication belongs to the transport.
 
 The files here are the contract:
 
@@ -159,14 +158,14 @@ composes it with no correction. The answer holds for that reading only: if the p
 one, or under 70 mg/dL (where the reduction always applies), the phone corrects from its reading, and if
 that changes the dose at all the request is refused as changed, so the remote asks again.
 
-With carbs off on the pump (`calculator.carbsOff`), a remote takes the food entry as insulin units, as
-Tandem's apps do, and sends it as `foodMU`; the calculator corrects and asks as with carbs, and no carbs go
+With carbs off on the pump (`calculator.carbsOff`), a remote takes the food entry as insulin units, and
+sends it as `foodMU`; the calculator corrects and asks as with carbs, and no carbs go
 with the bolus. A request whose entry is of the other kind (grams with carbs off, or units with carbs on)
 is refused, so the user enters it again.
 
 ### Confirming on the remote
 
-Before a dose goes, the phone may need the user to confirm something about the pump, as Tandem's apps ask:
+Before a dose goes, the phone may need the user to confirm something about the pump:
 
 | Token | When |
 |---|---|
@@ -186,7 +185,7 @@ request that wasn't delivered (`failed` or `refused`).
 ### An extended bolus
 
 Only where the status offers one (`bolus.extended`), a remote may spread the food's insulin: part now, with
-the whole correction, and the rest over a duration, by Tandem's rules, as the phone's review offers it. The
+the whole correction, and the rest over a duration, as the phone's review offers it. The
 food's share is the dose less the calculator's correction (a dose the user dialed in units is all food). The
 remote shows the choice (the share now, in steps of 10 %, and the duration, in steps of 15 minutes, both from
 `extended_oracle_fixtures.jsonl`'s rules), then the split for a second look, and sends the split the user

@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import faBolusCore
 
-/// A CGM gap is UI state, never a notification (owner decisions 2026-08-30 and 2026-11-01; it may become
+/// A CGM gap is UI state, never a notification (by design; it may become
 /// an alert for a pump without its own screen).
 ///
 /// The old app notified once per advanced CGM reading. The gap already shows as UI state (the greyed CGM

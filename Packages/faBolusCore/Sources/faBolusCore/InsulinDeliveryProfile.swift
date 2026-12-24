@@ -1,9 +1,9 @@
 import Foundation
 
 /// The pump's active insulin delivery profile, read whole (ProfileStatus, IDPSettings, then every
-/// IDPSegment), as t:connect and Mobi read it. Informational: the pump's own calculator still governs every
-/// dose, and nothing here reaches the dose path. It feeds models that need each moment's setting, such as
-/// the missed-meal detector, where the calculator snapshot gives only the current segment's.
+/// IDPSegment). Informational: the pump's own calculator still governs every dose, and nothing here reaches
+/// the dose path. It feeds models that need each moment's setting, such as the missed-meal detector, where
+/// the calculator snapshot gives only the current segment's.
 public struct InsulinDeliveryProfile: Sendable, Hashable, Codable {
     /// One time segment. Each value is nil when the pump marks that field unset (the segment's status bits),
     /// so an unset field is never read as zero.
@@ -32,8 +32,8 @@ public struct InsulinDeliveryProfile: Sendable, Hashable, Codable {
     /// The pump's ID for this profile (not its slot). 0 is a valid ID.
     public var profileID: Int
     public var name: String
-    /// Minutes, as IDPSettings reports it. Tandem's apps show 5 h whenever Control-IQ is on; whether this
-    /// field reports the stored value then is unverified (docs/UNVERIFIED-GUESSES.md).
+    /// Minutes, as IDPSettings reports it. The duration is taken to be 5 h whenever Control-IQ is on; whether
+    /// this field reports the stored value then is unverified (docs/ASSUMPTIONS.md).
     public var insulinDurationMinutes: Int
     public var carbEntryEnabled: Bool
     /// Sorted by start, the first starting at minute 0.

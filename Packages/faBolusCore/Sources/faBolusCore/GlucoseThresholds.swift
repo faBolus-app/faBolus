@@ -1,10 +1,10 @@
 import Foundation
 
 /// The clinical glucose bands the app uses to *color* and *summarize* readings — the single source of
-/// truth for the mg/dL boundaries that were, before P13, hardcoded as bare literals in ~8 places across
+/// truth for the mg/dL boundaries shared by
 /// the app, the remotes' shared client, the widgets and the charts.
 ///
-/// **§13 — every displayed threshold names its source.** These four values are the international
+/// **Every displayed threshold names its source.** These four values are the international
 /// consensus Time-in-Range boundaries (Battelino et al., "Clinical Targets for Continuous Glucose
 /// Monitoring Data Interpretation," *Diabetes Care* 2019;42(8):1593–1603):
 ///   - Time in Range (TIR): 70–180 mg/dL
@@ -13,7 +13,7 @@ import Foundation
 ///
 /// These are **display/analytics bands, not therapy parameters**: no dose, gate, or delivery decision
 /// reads them (bolus math uses the pump's own carb-ratio / ISF / target). They are deliberately *not*
-/// part of the controller descriptor (P13c) — the TIR bands are a fixed clinical-reporting standard,
+/// part of the controller descriptor — the TIR bands are a fixed clinical-reporting standard,
 /// independent of which pump or controller (Control-IQ vs Control-IQ+) is connected. Controller-specific
 /// targets (e.g. Control-IQ's Sleep 112.5–120, Exercise 140–160) belong to the controller descriptor.
 ///
@@ -21,7 +21,7 @@ import Foundation
 /// and `GlucoseRange.classify` (display coloring) both treat `70 ≤ g ≤ 180` as in-range, `181…250` as
 /// high, and `g > 250` as very-high/urgent — so the color at a reading agrees with the reported
 /// Time-in-Range at every integer, including the exact boundaries 180 (in-range) and 250 (high). This
-/// alignment was an explicit owner decision (2026-08-06); the display side previously used a half-open
+/// alignment is by design; the display side previously used a half-open
 /// convention that painted exactly-180 as "high" and exactly-250 as "urgent," which disagreed with the
 /// TIR number at those two values.
 public enum GlucoseThresholds {

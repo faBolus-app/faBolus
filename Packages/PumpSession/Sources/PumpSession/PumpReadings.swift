@@ -31,8 +31,8 @@ public struct PumpClockAnchor: Sendable, Equatable {
 
 /// What the basal state is decided from, each part kept from its own read: the rate CurrentBasalStatus
 /// reports, the home screen's basal icon, and the percent TempRate reports. Deciding from all of them lets
-/// the reads answer in any order, as t:connect's dashboard does: a rate read while the pump is suspended
-/// doesn't end the suspension, and the rate is there again when the icon says delivery is back.
+/// the reads answer in any order: a rate read while the pump is suspended doesn't end the suspension, and the
+/// rate is there again when the icon says delivery is back.
 struct PumpBasalParts: Sendable, Equatable {
     var rate: Observed<Double>?
     /// CurrentBasalStatus's modified bits, on a pump whose read plan takes the basal state from them: read
@@ -51,12 +51,12 @@ struct PumpBasalParts: Sendable, Equatable {
             switch icon?.value {
             case .suspend: .suspended
             case .basalIQSuspend: .basalIQSuspended
-            // t:connect reads no percent for a zero temp rate: it is 0 % by its name.
+            // No percent is read for a zero temp rate: it is 0 % by its name.
             case .zeroTempRate: .tempRate(unitsPerHour: 0, percent: 0)
             default: nil
             }
         if let rate, let flags {
-            // Tandem's Mobi app's reading, on a pump whose plan takes the state from the basal status's flags:
+            // On a pump whose plan takes the state from the basal status's flags:
             // the suspended bit first, then the icon (a suspension, Basal-IQ's, or a zero temp rate), then a temp
             // rate. The algorithm's bit changes only the rate, which the rate already shows.
             let bits = PumpBasalFlags(flags.value)
@@ -118,8 +118,8 @@ struct PumpAlertLists: Sendable, Equatable {
     var graceEndsAt: Date?
     var asOf: Date?
     /// The read plan in force at the last reply: whether malfunction twins are left out, and whether
-    /// malfunctions get Tandem's table and code.
-    var plan: PumpReadPlan = .tconnect
+    /// malfunctions get their own text and code.
+    var plan: PumpReadPlan = .tslim
     /// The highest alarm, alert or malfunction the pump reported (HighestAAM), for a malfunction's code.
     var highestAam: (id: Int, fault: Int)?
     /// Ids of notifications that went from their list since the malfunctions were last read. Their twins may
@@ -178,9 +178,10 @@ struct PumpAlertLists: Sendable, Equatable {
         return malfunctions.filter { !notificationIds.contains($0.id) }.map(describedMalfunction)
     }
 
-    /// Tandem's table and code for a malfunction, on a pump whose plan reads its code; otherwise as decoded. The
-    /// code goes in `faultCode`, which the app shows, never in the text a notification posts: the code arrives
-    /// after the malfunction, and a notification whose text changed would be posted again.
+    /// The text and code for a malfunction (`PumpMalfunctionCopy`), on a pump whose plan reads its code;
+    /// otherwise as decoded. The code goes in `faultCode`, which the app shows, never in the text a notification
+    /// posts: the code arrives after the malfunction, and a notification whose text changed would be posted
+    /// again.
     private func describedMalfunction(_ alert: PumpAlert) -> PumpAlert {
         guard plan.readsMalfunctionCode else { return alert }
         let code = highestAam.flatMap { $0.id == alert.id ? PumpMalfunctionCopy.code(id: $0.id, fault: $0.fault) : nil }
@@ -211,9 +212,8 @@ struct PumpAlertLists: Sendable, Equatable {
         }
     }
 
-    /// The grace period's time left in t:connect's two steps: about 2 hours from 35 minutes 1 second to
-    /// 2 hours 5 minutes, about 30 minutes below that. Outside both, `nil`, and the alert keeps its own
-    /// text (t:connect then shows nothing).
+    /// The grace period's time left in two steps: about 2 hours from 35 minutes 1 second to 2 hours 5
+    /// minutes, about 30 minutes below that. Outside both, `nil`, and the alert keeps its own text.
     static func graceDetail(secondsLeft: Int?) -> String? {
         switch secondsLeft {
         case (2101...7500)?: return "About 2 hours of the sensor's grace period are left."
@@ -223,7 +223,7 @@ struct PumpAlertLists: Sendable, Equatable {
     }
 
     /// TandemKit names an alert it knows; one it doesn't comes as "Alert N" with no detail, and a few of
-    /// those get Tandem's own copy from `PumpAlertCopyOverlay`.
+    /// those get their copy from `PumpAlertCopyOverlay`.
     static func alert(_ n: PumpNotification) -> PumpAlert {
         let kind = PumpAlertKind(rawValue: n.kind.rawValue) ?? .alert
         let copy = PumpAlertCopyOverlay.resolve(kind: kind, id: n.id, decodedTitle: n.title, decodedDetail: n.detail)
@@ -247,7 +247,7 @@ enum PumpReadings {
         let receivedAt: Date
         let anchor: PumpClockAnchor?
         /// The read plan of the pump that sent the reply: what its replies mean where models differ.
-        var plan: PumpReadPlan = .tconnect
+        var plan: PumpReadPlan = .tslim
     }
 
     /// Applies `message` to `state` (and `alerts` and `basal`), returning the readings that changed.
@@ -264,8 +264,8 @@ enum PumpReadings {
         switch message {
         case let m as ControlIQIOBResponse:
             state.insulinOnBoard = observed(Double(displayedIOB(m)) / 1000)
-            // t:connect shows the time left only for the Mudaliar model; for any other the reply's time
-            // isn't the pump's.
+            // The time left is shown only for the Mudaliar model; for any other the reply's time
+            // is assumed not to be the pump's.
             state.insulinActionTimeLeft = m.iobType == 0 ? observed(TimeInterval(m.timeRemainingSeconds)) : nil
             return [.insulinOnBoard, .insulinActionTimeLeft]
 
@@ -302,16 +302,16 @@ enum PumpReadings {
 
         case let m as InsulinStatusResponse:
             state.reservoirUnits = observed(Double(m.currentInsulinAmount))
-            // Byte 3, the level t:connect marks the cartridge low below.
+            // Byte 3, the level the cartridge is marked low below.
             state.insulinLowThresholdUnits = observed(Double(m.insulinLowAmount))
             guard plan.cartridgeLow == .gauge else { return [.reservoirUnits, .insulinLowThresholdUnits] }
-            // Byte 2, the gauge's own status, which Tandem's Mobi app takes "low" and "empty" from. A status it
-            // doesn't name says nothing, so the last one goes rather than stand as current.
+            // Byte 2, the gauge's own status, which "low" and "empty" are taken from. A status with no known
+            // meaning says nothing, so the last one goes rather than stand as current.
             state.cartridgeGauge = m.fillStatus.map { observed(Self.gauge($0)) }
             return [.reservoirUnits, .insulinLowThresholdUnits, .cartridgeGauge]
 
         case let m as CurrentBatteryV2Response:
-            // Any value but 0 is on the charger, as Mobi reads the byte (t:connect doesn't read it).
+            // Any value but 0 is taken as on the charger.
             state.battery = observed(PumpBattery(percent: m.batteryPercent, isCharging: m.chargingStatus != 0))
             return [.battery]
 
@@ -348,14 +348,13 @@ enum PumpReadings {
             // The CGM state is kept with or without a reading: it says why there's no number, and whether
             // the number there is may correct a dose.
             state.cgmDisplay = observed(PumpCGMDisplay(state: cgmState(m), checkBG: m.isCheckBG))
-            // The basal icon says whether delivery is suspended or a temp rate runs, as t:connect's dashboard
-            // takes it.
+            // The basal icon says whether delivery is suspended or a temp rate runs.
             // On a pump whose temp percent is keyed on the basal status's flags, the flags drop it instead.
             if plan.basal == .homeScreenMirror, m.basalStatusIcon != .tempRate { basal.tempPercent = nil }
             basal.icon = observed(m.basalStatusIcon)
             state.basalDeliveryState = basal.state
             state.statusIcons = observed(statusIcons(m))
-            // The "+" t:connect shows before the cartridge's units. Tandem's Mobi app shows none: its low and
+            // The "+" before the cartridge's units, on a t:slim. A Mobi gets none: its low and
             // empty come from the cartridge gauge.
             var read: Set<PumpState.Reading> = [.cgmDisplay, .basalDeliveryState, .statusIcons]
             if plan.cartridgeLow == .threshold {
@@ -439,10 +438,9 @@ enum PumpReadings {
             return [.cgmSessionActive, .cgmSessionRunning, .cgmSessionTimes]
 
         case let m as CGMStatusCResponse:
-            // Form C: form B's fields at form B's offsets, with the warm-up after, read where Tandem's Mobi app
-            // reads it. Its grace flag (byte 19) and time left (byte 14) mean what form B's do: t:connect reads
-            // C for alert 32's time left at API 4.1 or later, and Tandem's Mobi app takes the grace text from
-            // whichever of B and C it last read. So the routine read sets the grace period's end as B does.
+            // Form C: form B's fields at form B's offsets, with the warm-up after. Its grace flag (byte 19) and
+            // time left (byte 14) are taken to mean what form B's do, so the routine read sets the grace
+            // period's end as B does.
             guard m.cargo.count >= CGMStatusCResponse.props.size else { return [] }
             state.cgmSessionActive = observed(m.sessionActive)
             state.cgmSessionRunning = PumpSession.sessionRuns(m.sessionState).map { observed($0) }
@@ -524,8 +522,8 @@ enum PumpReadings {
 
         case let m as CGMHardwareInfoResponse:
             var read: Set<PumpState.Reading> = []
-            // Byte 16 is the CGM alerts' sound on a Mobi, as Tandem's Mobi app reads it, with or without a sensor;
-            // what a t:slim sends there isn't known. A value it doesn't name, or too short a reply, says nothing.
+            // Byte 16 is taken as the CGM alerts' sound on a Mobi, with or without a sensor; what a t:slim sends
+            // there isn't known. A value with no known meaning, or too short a reply, says nothing.
             if plan.notices == .mobi, let sound = cgmAlertSound(m) {
                 state.cgmAlertSound = observed(sound)
                 read.insert(.cgmAlertSound)
@@ -581,7 +579,7 @@ enum PumpReadings {
             return setAlerts(.cgmAlert, m.notifications, state: &state, alerts: &alerts, at: at)
 
         case let m as CgmStatusV2Response:
-            // Form B, read as t:connect reads it at API 3.2 or later in place of form A, and when alert 32 is
+            // Form B, read at API 3.2 or later in place of form A, and when alert 32 is
             // raised. Its first ten bytes are form A's.
             var read: Set<PumpState.Reading> = []
             if m.cargo.count >= CgmStatusV2Response.props.size {
@@ -693,9 +691,9 @@ enum PumpReadings {
     /// type 0, Swan 6-hour for type 1, and the larger of the two for a type it doesn't know, so an
     /// unknown model never subtracts less insulin than either implies.
     /// The pump's CGM alert icon as the state it shows.
-    /// The mirror's bolus and status icons, as t:connect's dashboard draws them: the bolus icon shows a
-    /// bolus or an automatic bolus running, the first status icon the transmitter, the second a
-    /// calibration due. Any other id (a lock, hidden, unknown) shows nothing.
+    /// The mirror's bolus and status icons: the bolus icon shows a bolus or an automatic bolus running, the
+    /// first status icon the transmitter, the second a calibration due. Any other id (a lock, hidden,
+    /// unknown) shows nothing.
     static func statusIcons(_ m: HomeScreenMirrorResponse) -> PumpStatusIcons {
         let bolus: PumpStatusIcons.Bolus? =
             switch m.bolusStatusIcon {

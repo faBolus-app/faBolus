@@ -405,8 +405,7 @@ import Testing
         await model.shutdown()
     }
 
-    /// Carbs off on the pump: the food field takes insulin units, as Tandem's app has it, and the dose goes
-    /// with no carbs.
+    /// Carbs off on the pump: the food field takes insulin units, and the dose goes with no carbs.
     @Test func withCarbsOffTheFoodIsUnits() async {
         let phone = Phone()
         phone.mock.pump.carbEntryEnabled = false

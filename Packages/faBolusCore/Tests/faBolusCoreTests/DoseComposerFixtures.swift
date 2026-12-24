@@ -19,8 +19,7 @@ enum FixturePump: String, CaseIterable, Sendable, CustomTestStringConvertible {
             : .thisBuild
     }
 
-    /// The API version the pump reports: a Mobi inside Tandem's window, a t:slim none (as the fixtures
-    /// always had).
+    /// The API version the pump reports: a Mobi inside the API window, a t:slim none (as the fixtures always had).
     var apiVersion: PumpAPIVersion? { self == .mobi ? PumpAPIVersion(major: 3, minor: 8) : nil }
 
     var capabilities: PumpCapabilities {

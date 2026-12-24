@@ -138,7 +138,7 @@ import Testing
         #expect(interactions(rig) == before + 2)
     }
 
-    /// A t:slim keeps t:connect's rule: the foreground sends nothing.
+    /// On a t:slim the foreground sends nothing.
     @Test func aTslimGetsNoUserInteractionOnTheForeground() async {
         let rig = await heldRig(.tslim) { $0.apiVersion = (major: 4, minor: 0) }
         await foreground(rig)

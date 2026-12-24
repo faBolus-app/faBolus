@@ -191,7 +191,7 @@ import faBolusCore
             transmitterBattery: battery)
     }
 
-    /// The session's time left as t:connect's "Sensor Time Remaining" shows it, and only where it does.
+    /// The session's time left, and only where it applies.
     @Test func theSensorTimeLeftReadsAsTConnectShowsIt() {
         func left(_ s: PumpCGMSession, age: TimeInterval = 0) -> String? {
             display { $0.cgmSession = at(s, age: age) }.detail(.sensorTimeRemaining)

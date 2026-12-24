@@ -89,7 +89,7 @@ import Testing
     }
 }
 
-/// The Dexcom entries, checked as Tandem's Mobi app checks them.
+/// The Dexcom entries' checks.
 @Suite struct DexcomSensorEntryTests {
     @Test func transmitterIDs() {
         #expect(DexcomSensorEntry.isTransmitterID("8ABC12"))
@@ -124,7 +124,7 @@ import Testing
 }
 
 @Suite struct CannulaFillTests {
-    @Test func theFillIsTandemsRange() {
+    @Test func theFillStaysInRange() {
         #expect(CannulaFill.milliunits(0.3) == 300)
         #expect(CannulaFill.milliunits(1.0) == 1000)
         #expect(CannulaFill.milliunits(0.1) == 100)

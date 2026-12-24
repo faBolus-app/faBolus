@@ -24,7 +24,6 @@
 /Packages/WatchLink/Sources/RemoteHost/               @zgranowitz
 /Packages/PhoneApp/Sources/PhoneApp/AppModel.swift    @zgranowitz
 
-# CI, the branch model, and governance — changes to how the project proves itself.
+# CI and governance — changes to how the project proves itself.
 /.github/                           @zgranowitz
-/BRANCHES.md                        @zgranowitz
 /CONTRIBUTING.md                    @zgranowitz

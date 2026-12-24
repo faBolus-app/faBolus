@@ -6,10 +6,9 @@ import Testing
 @testable import PumpSession
 @testable import faBolusCore
 
-/// Control-IQ's settings saved from the phone, on a pump with no screen, as Tandem's Mobi app's Control-IQ screen
-/// saves them: in Tandem's bytes with the mask naming what changed, never turned on over an incomplete active
-/// profile, counted as saved on a reply with status 0, as Tandem's app counts it, and read back after each write.
-/// A t:slim is sent none.
+/// Control-IQ's settings saved from the phone, on a pump with no screen, with the mask naming what changed, never
+/// turned on over an incomplete active profile, counted as saved on a reply with status 0, and read back after each
+/// write. A t:slim is sent none.
 @MainActor
 @Suite struct MobiControlIQSettingsTests {
     func heldRig(_ model: TestPump = .mobi, configure: @escaping @MainActor (ScriptedPump) -> Void = { _ in }) async
@@ -40,7 +39,7 @@ import Testing
 
     /// Turning on: the switch, the weight (u16, pounds), the unit 1, the total and the mask, then ControlIQInfo
     /// read back, so the state holds what the pump reports. The profiles are read for the check.
-    @Test func turningOnIsSentInTandemsBytesAndReadBack() async {
+    @Test func turningOnIsSentInTheExpectedBytesAndReadBack() async {
         let rig = await heldRig()
         let result = await save(rig, change(true, .all, weight: 154, total: 42))
         let reported = ControlIQSettings(enabled: true, weight: 154, weightUnitRaw: 1, totalDailyInsulin: 42)
@@ -52,8 +51,8 @@ import Testing
         #expect(await rig.session.state.controlIQ?.value.isEnabled == true)
     }
 
-    /// A weight alone: every value goes out, and the mask names only the weight, as Tandem's app sends it. Nothing
-    /// is asked of the profiles while Control-IQ stays on.
+    /// A weight alone: every value goes out, and the mask names only the weight. Nothing is asked of the profiles
+    /// while Control-IQ stays on.
     @Test func aWeightAloneNamesOnlyTheWeight() async {
         let rig = await heldRig { $0.controlIQEnabled = true }
         let profileReads = rig.pump.arrivals(of: IDPSettingsRequest.self).count
@@ -104,8 +103,8 @@ import Testing
         #expect(rig.pump.arrivals(of: ChangeControlIQSettingsRequest.self).isEmpty)
     }
 
-    /// Status 0 is saved whatever bits come beside it, as Tandem's app judges the reply: no reasons are shown,
-    /// and the read after it shows what the pump took.
+    /// Status 0 is saved whatever bits come beside it: no reasons are shown, and the read after it shows what the
+    /// pump took.
     @Test func statusZeroIsSavedWhateverTheBits() async {
         let rig = await heldRig { $0.controlIQSettingsRefusal = 0x80 | 0x20 }
         let result = await save(rig, change(true, .all))
@@ -142,7 +141,7 @@ import Testing
         #expect(rig.pump.arrivals(of: ChangeControlIQSettingsRequest.self).isEmpty)
     }
 
-    /// Outside Tandem's ranges nothing is sent.
+    /// Outside the allowed ranges nothing is sent.
     @Test(arguments: [(19, 40), (441, 40), (150, 4), (150, 201)])
     func outOfRangeSendsNothing(_ weight: Int, _ total: Int) async {
         let rig = await heldRig { $0.controlIQEnabled = true }

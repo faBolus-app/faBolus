@@ -76,10 +76,10 @@ public enum MissedMealCheckResult: Sendable {
 /// logged carbs' effects) and passes them to Loop's detector. faBolus's differences from Loop:
 ///
 /// - The schedules are the pump's profile, read whole, placed on the pump's clock.
-/// - The insulin model is Loop's default, rapid-acting adult: Tandem's insulin duration isn't a model Loop's
+/// - The insulin model is Loop's default, rapid-acting adult: the pump's insulin duration isn't a model Loop's
 ///   math can use, and the pump's own IOB curve isn't Loop's.
 /// - Carb entries are the pump's (carbs entered in its calculator), with Loop's default absorption time:
-///   Tandem keeps none.
+///   the pump keeps none.
 /// - A bolus without carbs suppresses detection (Loop has no such rule: in Loop a bolus without carbs is
 ///   exactly a missed meal, but on a pump with carb entry off every meal bolus has none).
 /// - A bolus in progress skips detection, where Loop delays the notification up to 4 minutes for its own

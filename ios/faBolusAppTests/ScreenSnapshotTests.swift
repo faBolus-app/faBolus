@@ -935,7 +935,7 @@ import faBolusCore
         check("mobi-debug-writes", NavigationStack { Form { DebugPumpWritesSection(model: model) } }, height: 1500)
     }
 
-    /// A real malfunction with Tandem's name, code and support number; the twin beside an alarm left out.
+    /// A real malfunction with its name, code and support number; the twin beside an alarm left out.
     @Test func mobiMalfunction() async {
         let model = await SnapshotFixture.model(profile: .mobi()) { mock in
             let pump = mock.pump
@@ -945,7 +945,7 @@ import faBolusCore
             pump.malfunctionBitmap = (1 << 5) | (1 << 9)
         }
         check("mobi-malfunction", AlertsScreenView(model: model), height: 1400)
-        // The full-screen message it brings up: Tandem's words, the code and the number to call.
+        // The full-screen message it brings up: what to do, the code and the number to call.
         if let alert = model.malfunctionScreen {
             check("mobi-malfunction-screen", MalfunctionScreen(alert: alert) {})
         } else {
@@ -993,8 +993,8 @@ import faBolusCore
         check("mobi-recall", DashboardView(model: model), height: 2150)
     }
 
-    /// Pairing where the build connects to a Mobi: Tandem's Mobi app's steps, and the help to unpair other
-    /// apps and forget the pump in the iPhone's Bluetooth settings while none is found.
+    /// Pairing where the build connects to a Mobi: the steps, and the help to unpair other apps and forget the pump
+    /// in the iPhone's Bluetooth settings while none is found.
     @Test func mobiPairing() async {
         let model = await SnapshotFixture.model(paired: false, profile: .mobi())
         check("mobi-pairing", PairingSheet(model: model) {}, height: 1300)

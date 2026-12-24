@@ -93,8 +93,8 @@ public struct PumpDisplay: Sendable {
     /// The cartridge as every surface shows it (`CartridgeShown`), on the pump-status window.
     public var cartridge: CartridgeShown { pump.cartridgeShown(within: freshness.pumpStatusStaleAfter, now: now) }
 
-    /// The cartridge's units, with the "+" the pump's home screen shows before them. On a pump whose gauge
-    /// says empty, "0 U" whatever the level, as Tandem's Mobi app shows it.
+    /// The cartridge's units, with the "+" the pump's home screen shows before them. On a pump whose gauge says
+    /// empty, "0 U" whatever the level.
     public var reservoir: Value {
         let shown = cartridge
         return value(pump.reservoirUnits, window: freshness.pumpStatusStaleAfter) { shown.text($0) }
@@ -200,7 +200,7 @@ public struct PumpDisplay: Sendable {
     /// The pump's clock starts at 2008-01-01 00:00, in its own local time.
     static let tandemEpoch = Date(timeIntervalSince1970: 1_199_145_600)
 
-    /// The CGM session on a pump with no screen: its sensor, and its time left where Tandem's apps show it.
+    /// The CGM session on a pump with no screen: its sensor, and its time left where it applies.
     public var cgmSession: String? {
         guard let active = cgmSessionActive else { return nil }
         guard active else { return "No session" }
@@ -281,7 +281,7 @@ public struct PumpDisplay: Sendable {
         return icons.calibrationDue ? "Calibrate" : nil
     }
 
-    /// The CGM session's times, while the pump says a session is running, as t:connect shows them.
+    /// The CGM session's times, while the pump says a session is running.
     private var cgmSessionTimes: PumpCGMSessionTimes? {
         guard cgmSessionActive == true else { return nil }
         return pump.cgmSessionTimes?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
@@ -293,9 +293,9 @@ public struct PumpDisplay: Sendable {
     /// When the CGM was last calibrated ("5 h ago"), or nil to leave the row out.
     public var lastCalibration: String? { cgmSessionTimes?.lastCalibration.map { age($0) } }
 
-    /// The CGM session's time left as t:connect's "Sensor Time Remaining" shows it, for a G7 or a Libre 2
-    /// while the reading is current: whole days rounded up from a day; under a day "< N hr"; in a G7's grace
-    /// period "< N hr", "< 1 hr" or "< 30 min". `nil` to leave the row out (a G6, no session, or stale).
+    /// The CGM session's time left, for a G7 or a Libre 2 while the reading is current: whole days rounded up from a
+    /// day; under a day "< N hr"; in a G7's grace period "< N hr", "< 1 hr" or "< 30 min". `nil` to leave the row out
+    /// (a G6, no session, or stale).
     public var sensorTimeRemaining: String? {
         guard let session = pump.cgmSession, !session.isStale(after: freshness.settingsStatusStaleAfter, now: now),
             let end = pump.cgmSessionEnd
@@ -315,7 +315,7 @@ public struct PumpDisplay: Sendable {
         return "< \(hours + (hours % 2 == 0 ? 2 : 1)) hr"
     }
 
-    /// A G6 transmitter's battery as t:connect shows it, while current; `nil` for any other sensor.
+    /// A G6 transmitter's battery, while current; `nil` for any other sensor.
     public var transmitterBattery: String? {
         guard let session = pump.cgmSession?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now),
             session.sensor == .g6

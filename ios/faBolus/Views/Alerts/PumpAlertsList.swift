@@ -3,10 +3,9 @@ import SwiftUI
 import faBolusCore
 import faBolusDesign
 
-/// The pump's open alerts, each with what the phone can do about it: Clear once this pump has accepted a
-/// clear, a secondary "Try clearing from phone" while that isn't known, and otherwise "Clear it on the
-/// pump". All three follow the alert's one `remoteClear` value. A pump with no screen is acknowledged on
-/// Dismiss, asked first as Tandem's Mobi app asks it.
+/// The pump's open alerts, each with what the phone can do about it: Clear once this pump has accepted a clear, a
+/// secondary "Try clearing from phone" while that isn't known, and otherwise "Clear it on the pump". All three follow
+/// the alert's one `remoteClear` value. A pump with no screen is acknowledged on Dismiss, asked first.
 struct PumpAlertsList: View {
     @Bindable var model: AppModel
     @State private var clearing: Set<String> = []
@@ -60,7 +59,7 @@ struct PumpAlertsList: View {
                     Text(alert.detail).font(.caption).foregroundStyle(.secondary).fixedSize(
                         horizontal: false, vertical: true)
                 }
-                // Tandem's code for a malfunction, which its support asks for; in the app only, never posted.
+                // A malfunction's code, which Tandem's support asks for; in the app only, never posted.
                 if let code = alert.faultCode {
                     Text("Code \(code)").font(.caption.monospaced()).foregroundStyle(.secondary)
                 }

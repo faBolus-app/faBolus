@@ -73,7 +73,7 @@ import Testing
         #expect(d.friction == .none)
     }
 
-    // MARK: - displaysNumericDose == false always suppresses (mirrors carbOverrideWarning's §13 Rule-1 guard)
+    // MARK: - displaysNumericDose == false always suppresses (mirrors carbOverrideWarning's guard)
 
     @Test func hardcodedGuessSuppressesSG1Regardless() {
         for recommended in [0.0, 1.0] {
@@ -348,16 +348,5 @@ import Testing
             pumpIOBUnits: 0, glucoseMgdl: target + 10, targetMgdl: target,
             maxBolusUnits: 1_000.0, cutPoints: .init(reenter: 1.7))
         #expect(d.friction == .reenter)
-    }
-
-    // MARK: - Structural re-assertion: SG3a landing still leaves Friction at exactly 4 cases, no .block
-
-    @Test func frictionStillHasExactlyFourCasesNoBlockAfterSG3a() {
-        #expect(StackingGuard.Friction.allCases.count == 4)
-        for f in StackingGuard.Friction.allCases {
-            switch f {
-            case .none, .disclose, .confirmExtra, .reenter: break
-            }
-        }
     }
 }

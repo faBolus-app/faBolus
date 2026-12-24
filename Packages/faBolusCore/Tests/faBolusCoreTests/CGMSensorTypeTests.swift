@@ -2,10 +2,10 @@ import Foundation
 import Testing
 @testable import faBolusCore
 
-/// The sensor type's rules: the two types Tandem's Mobi app sends, its acknowledgement codes as refusals, and
-/// where the screen goes once the pump takes one.
+/// The sensor type's rules: the two types sent, the acknowledgement codes as refusals, and where the screen goes
+/// once the pump takes one.
 @Suite struct CGMSensorTypeTests {
-    @Test func onlyG6AndG7AreSentWithTandemsIds() {
+    @Test func onlyG6AndG7AreSentWithTheirIds() {
         #expect(CGMSensorChoice.allCases.map(\.rawValue) == [1, 3])
         #expect(CGMSensorChoice(.g6) == .g6 && CGMSensorChoice(.g7) == .g7)
         #expect(CGMSensorChoice(.libre2) == nil && CGMSensorChoice(PumpCGMSession.Sensor.none) == nil)
@@ -44,7 +44,8 @@ import Testing
         #expect(CGMSensorTypeNext.after(.g7, sessionRunning: nil) == .sessionUnknown)
     }
 
-    /// Each refusal has its own words, apart from the ones Tandem's app words alike.
+    /// Each refusal has its own words, except that a missing support package reads as an invalid type, and an
+    /// unknown reason as none given.
     @Test func eachRefusalIsWorded() {
         let words = [CGMSensorTypeRefusal.sessionRunning, .invalidType, .malfunction, .invalidScreenState].map {
             CGMSensorTypeCopy.notChanged($0)

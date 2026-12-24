@@ -8,7 +8,7 @@ import faBolusCore
 @Suite struct ConnectionAlertTests {
     let m: TimeInterval = 60
 
-    /// The owner's default: nothing for 15 minutes, then the first notice, then the 30-minute follow-up,
+    /// The default: nothing for 15 minutes, then the first notice, then the 30-minute follow-up,
     /// all scheduled with the OS at the drop so they fire while the app is suspended.
     @Test func aDropSchedulesTheNoticesAtTheUsersDelay() async {
         let h = await Harness.launch()
@@ -223,9 +223,9 @@ import faBolusCore
         #expect(await h.scheduler.held[AlertEngine.connectionUnstableId] != nil)
     }
 
-    /// A malfunction with Tandem's text, from a pump with no screen, gives the watch's card what to do and the
+    /// A malfunction with its full text, from a pump with no screen, gives the watch's card what to do and the
     /// number, which fit there; the phone keeps the whole text. A malfunction with other text gives none.
-    @Test func aMalfunctionWithTandemsTextHasAShortWatchBody() async {
+    @Test func aMalfunctionWithKnownTextHasAShortWatchBody() async {
         let h = await Harness.launch()
         let mobi = PumpAlert(
             id: 9, kind: .alarm, title: PumpMalfunctionCopy.title, detail: PumpMalfunctionCopy.detail(bit: 9),

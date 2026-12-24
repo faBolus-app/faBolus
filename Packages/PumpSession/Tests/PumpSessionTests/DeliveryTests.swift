@@ -22,9 +22,9 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
 
 @MainActor
 @Suite struct DeliveryReplayTests {
-    /// A whole delivery replayed from the capture of Tandem's app delivering bolus 3 on a t:slim X2:
-    /// permission, initiate, the status going requesting → delivering → done, the last-bolus record, and
-    /// the history records. Signed replies are the captured cargos, signed with the scripted pump's key.
+    /// A whole delivery replayed from pumpX2's capture of bolus 3 on a t:slim X2: permission, initiate, the status
+    /// going requesting → delivering → done, the last-bolus record, and the history records. Signed replies are the
+    /// captured cargos, signed with the scripted pump's key.
     @Test func aCapturedSuccessfulDeliveryReplaysThroughTheSession() async throws {
         let rig = Rig(configure: { p in
             p.wallClockAtStart = CapturedBolus3.pumpClock
@@ -50,7 +50,7 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
         let control = pump.arrivals.filter { $0.characteristic == .control }.map(\.opCode)
         #expect(control == [BolusPermissionRequest.props.opCode, InitiateBolusRequest.props.opCode])
         let initiate = try #require(pump.arrivals(of: InitiateBolusRequest.self).first)
-        #expect(initiate.cargo == TandemAppRequests.initiate10650.replacing([0x9a, 0x29], with: [0x03, 0x00]))
+        #expect(initiate.cargo == CapturedRequests.initiate10650.replacing([0x9a, 0x29], with: [0x03, 0x00]))
 
         // Then the history: written to the store and shown in the logbook.
         pump.loadHistory(CapturedBolus3.historyRecords)
@@ -66,7 +66,7 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
         #expect(rig.store.load()?.coverage.ranges == [4620...4631, 4640...4642])
     }
 
-    /// The pump refuses permission (P1 has no cartridge): refused, nothing that delivers is sent, and new
+    /// The pump refuses permission (no cartridge): refused, nothing that delivers is sent, and new
     /// boluses aren't blocked.
     @Test(arguments: TestPump.allCases) func aRefusedPermissionSendsNothingThatDelivers(_ model: TestPump) async {
         let rig = Rig(model: model, configure: { $0.cartridgeLoaded = false })
@@ -408,7 +408,7 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
         #expect(rig.pump.activeBolus == nil)
     }
 
-    /// An untested command (DismissNotification on P1) waiting for the connection to hold doesn't hold up a
+    /// An untested command (DismissNotification at API 2.5) waiting for the connection to hold doesn't hold up a
     /// cancel behind it. A t:slim only: a Mobi's DismissNotification is on record, so it doesn't wait.
     @Test func anUntestedDismissWaitingForTheHoldDoesntDelayACancel() async throws {
         let rig = Rig(configure: {
@@ -417,7 +417,7 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
             $0.startBolus(id: 10650, milliunits: 5000)
         })
         await rig.startHeld()
-        // A fresh connection, inside its hold window: the dismiss (untested on P1) waits for the hold.
+        // A fresh connection, inside its hold window: the dismiss (untested at API 2.5) waits for the hold.
         rig.transport.drop()
         await rig.untilConnected()
         let alert = try #require(await rig.session.state.alerts?.value.first)
@@ -503,7 +503,7 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
         #expect(completed.completionStatusId == ScriptedPump.CompletionStatus.alarm)
     }
 
-    /// A cancel from the phone is recorded with the cancelled completion status (0, as P3 records it), a full
+    /// A cancel from the phone is recorded with the cancelled completion status (0, as a real t:slim records it), a full
     /// delivery with the delivered one.
     @Test func eachEndIsRecordedWithItsCompletionStatus() async throws {
         let rig = Rig(configure: { $0.unsupportedReads = [] })

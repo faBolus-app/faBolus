@@ -4,8 +4,7 @@ import faBolusCore
 
 /// Reading the pump's active insulin delivery profile: ProfileStatus, then IDPSettings for the active
 /// profile, then IDPSegment for each of its segments, 0 to count - 1 (pumpX2's request builder asks for 1 to
-/// count, and an index past the last drops the link). t:connect and Mobi send the same three reads, with no
-/// API check; both re-read every profile on every trigger. faBolus reads the active profile only, keeps it
+/// count, and an index past the last drops the link). faBolus reads the active profile only, keeps it
 /// per pump unit, and re-reads it only when something says it changed, for the pump's battery.
 struct ProfileReading: Sendable {
     enum Want: Int, Comparable, Sendable {
@@ -178,7 +177,7 @@ extension PumpSession {
 
     private func profileSettings(_ m: IDPSettingsResponse) {
         guard var read = profileReading.inFlight, m.idpId == read.profileID, read.segmentCount == nil else { return }
-        // Mobi allows at most 16 segments; a count outside that is a reply this read can't follow.
+        // At most 16 segments are expected; a count outside that is a reply this read can't follow.
         guard (1...16).contains(m.numberOfProfileSegments) else {
             sessionLog.error("profile settings reply names \(m.numberOfProfileSegments) segments; not read")
             profileReadAbandoned()

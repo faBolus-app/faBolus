@@ -35,15 +35,15 @@ struct PumpWordingTests {
                 + "pump's history, or once you check the pump and confirm.")
         #expect(
             w.ledgerUnreadable
-                == "Delivery is locked: the safety ledger is unreadable. Check the pump/t:connect for any "
+                == "Delivery is locked: the safety ledger is unreadable. Check the pump for any "
                 + "unconfirmed bolus before dosing again.")
         #expect(
             w.ledgerUnreadableNotification
                 == "A previous bolus can’t be reconciled — the safety record is unreadable. Verify on the "
-                + "pump/t:connect before dosing again.")
+                + "pump before dosing again.")
         #expect(
             w.outcomeNotSaved
-                == "Delivery is locked: the last bolus outcome could not be saved. Check the pump/t:connect; "
+                == "Delivery is locked: the last bolus outcome could not be saved. Check the pump; "
                 + "delivery resumes once the safety ledger is written.")
         #expect(
             w.eraseRefusal
@@ -98,8 +98,8 @@ struct PumpWordingTests {
                 == "faBolus couldn’t read your pump at bedtime. Check its insulin before you sleep.")
         #expect(
             w.pairingInstructions
-                == "On the pump: Options → Device Settings → Bluetooth → Pair Device. Unpair the official t:connect "
-                + "app first — only one connection at a time.\n\nMost pumps show a 6-digit code. Older pumps "
+                == "On the pump: Options → Device Settings → Bluetooth → Pair Device. Unpair the pump from any "
+                + "other app first — only one connection at a time.\n\nMost pumps show a 6-digit code. Older pumps "
                 + "(firmware before v7.7) show a longer 16-character code with letters and numbers — enter it "
                 + "exactly as shown (it is case-sensitive); faBolus pairs either way automatically.")
         #expect(w.codePrompt == "6-digit or 16-character code")
@@ -123,13 +123,12 @@ struct PumpWordingTests {
         }
     }
 
-    /// A pump whose display is the phone is never sent to the pump, its buttons or t:connect.
+    /// A pump whose display is the phone is never sent to the pump or its buttons.
     @Test func aPumpWithoutAScreenIsNeverSentToThePump() {
         let mobi = Self.phrases(PumpWording(.mobi))
         for (phrase, tslim) in zip(mobi, Self.phrases(Self.tslim)) {
             #expect(phrase != tslim, "\(phrase)")
-            for sends in ["on the pump", ", use the pump", "own buttons", "t:connect", "Check the pump.", "Pair Device"]
-            {
+            for sends in ["on the pump", ", use the pump", "own buttons", "Check the pump.", "Pair Device"] {
                 #expect(!phrase.localizedCaseInsensitiveContains(sends), "\(phrase)")
             }
         }

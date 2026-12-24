@@ -1,9 +1,9 @@
 import SwiftUI
 import faBolusCore
 
-/// A length of time in whole minutes, picked on an hour wheel and a minute wheel as Tandem's Mobi app picks it:
-/// every minute in `range` can be chosen. The minute wheel starts at the range's first minute on its first hour and
-/// stops at its last minute on its last hour.
+/// A length of time in whole minutes, picked on an hour wheel and a minute wheel: every minute in `range` can be
+/// chosen. The minute wheel starts at the range's first minute on its first hour and stops at its last minute on its
+/// last hour.
 struct DurationWheels: View {
     let title: String
     let range: ClosedRange<Int>
@@ -32,7 +32,7 @@ struct DurationWheels: View {
         return Array(first...max(first, last))
     }
 
-    // A change on either wheel that leaves the range is brought back into it, as Tandem's picker does.
+    // A change on either wheel that leaves the range is brought back into it.
     private var hour: Binding<Int> {
         Binding(get: { minutes / 60 }, set: { minutes = clamped($0 * 60 + minutes % 60) })
     }

@@ -4,10 +4,8 @@ import faBolusCore
 /// modern semantic palette. Green = in range, yellow/orange = high, red = urgent/low,
 /// purple accents for insulin. (Visual language only — FaBolus does not automate dosing.)
 ///
-/// **§13-locked band tokens.** The four explicit-RGB glucose band colors below are
-/// audited for WCAG contrast in `docs/accessibility-contrast-audit.md`; their measured ratios are pinned
-/// by `WCAGContrastTests` (faBolusCore), from the same RGB values. Do NOT recolor them without an
-/// owner/designer decision — a change must update the audit doc and those tests.
+/// **Locked band tokens.** `AppThemeContrastTests` checks the WCAG contrast of the four glucose band colors
+/// below. A recolor is a design decision, and must keep to the least contrast those tests set.
 ///
 /// `veryLow`/`veryHigh` are severe-band tokens for the 5-segment AGP bar and follow the same
 /// audit-before-lock discipline.
@@ -19,19 +17,18 @@ public enum AppTheme {
 
     /// Severe-hypo (< 54 mg/dL, `GlucoseThresholds.veryLow`). Distinct from `low`: a deeper/more
     /// saturated red so the AGP Time-in-Range bar (`StatsCardView.tirBar`) can show severe hypo as
-    /// visually worse than plain low, and speak its own share in the a11y label. Audited for WCAG
-    /// contrast in `docs/accessibility-contrast-audit.md`.
+    /// visually worse than plain low, and speak its own share in the a11y label.
     public static let veryLow = Color(red: 0.62, green: 0.08, blue: 0.10)  // dark red / maroon
 
     /// Severe-hyper (> 250 mg/dL, `GlucoseThresholds.veryHigh`). Distinct from both `high` (yellow)
     /// and `urgentHigh` (orange): a deeper burnt-orange/rust so the AGP Time-in-Range bar's 5th
-    /// segment doesn't collapse onto either existing hue. Audited for WCAG contrast in
-    /// `docs/accessibility-contrast-audit.md`.
+    /// segment doesn't collapse onto either existing hue.
     public static let veryHigh = Color(red: 0.80, green: 0.35, blue: 0.05)  // burnt orange / rust
 
     public static let insulin = Color(red: 0.36, green: 0.42, blue: 0.90)  // indigo
     /// The basal rate: a teal apart from the indigo of boluses and IOB, so the chart's basal lane and the
-    /// insulin drawn above it aren't read as one series. Its contrast is pinned in `WCAGContrastTests`.
+    /// insulin drawn above it aren't read as one series. `AppThemeContrastTests` checks its
+    /// contrast.
     public static let basal = Color(red: 0.0, green: 0.52, blue: 0.60)  // teal
     public static let carbs = Color(red: 0.95, green: 0.62, blue: 0.20)  // carb orange
     public static let disconnected = Color.gray

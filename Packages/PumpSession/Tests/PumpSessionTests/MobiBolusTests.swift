@@ -282,8 +282,8 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
 
     // MARK: - The extended bolus
 
-    /// Half now, half over 15 minutes: InitiateBolus carries both parts as Tandem's Mobi app sends them, the
-    /// session follows the later part by ExtendedBolusStatus and settles both halves from LastBolusStatus C.
+    /// Half now, half over 15 minutes: InitiateBolus carries both parts, the session follows the later part by
+    /// ExtendedBolusStatus and settles both halves from LastBolusStatus C.
     @Test func anExtendedBolusDeliversBothPartsAndIsSettled() async throws {
         let rig = Rig(model: .mobi, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()
@@ -380,7 +380,7 @@ private func extended(now: Double, later: Double, over duration: TimeInterval, i
         #expect(rig.pump.arrivals(of: InitiateBolusRequest.self).isEmpty)
     }
 
-    /// The app's build delivers a Mobi a bolus, and an extended one (the owner's decision of 2026-12-16).
+    /// The app's build delivers a Mobi a bolus, and an extended one.
     @Test func theAppsBuildDeliversToAMobi() async {
         let rig = Rig(model: .mobi, asShipped: true, configure: { $0.unsupportedReads = [] })
         await rig.startHeld()

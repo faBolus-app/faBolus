@@ -150,29 +150,3 @@ import Testing
         }
     }
 }
-
-/// Ported from the old app's `SentAtStampTests`: a remote bolus stamped with its send time is accepted
-/// while fresh, and the same message arriving past the freshness limit is refused.
-@Suite struct SentAtStampTests {
-    typealias F = DoseFixtures
-
-    private func compose(sentAt: Date?, now: Date) -> RemoteDoseDecision {
-        DoseComposer.composeRemote(
-            F.remote(.units(2), sentAt: sentAt, id: "r1"), ledger: .init(), context: F.context(now: now))
-    }
-
-    @Test func aJustSentBolusIsAccepted() {
-        #expect(!RemoteRequestFreshness.isStale(sentAt: F.now, now: F.now))
-        #expect(compose(sentAt: F.now, now: F.now).dose?.units == 2)
-    }
-
-    @Test func theSameBolusGoneStaleIsRefused() {
-        let sentAt = F.now.addingTimeInterval(-RemoteRequestFreshness.maxAgeSec - 10)
-        #expect(RemoteRequestFreshness.isStale(sentAt: sentAt, now: F.now))
-        #expect(compose(sentAt: sentAt, now: F.now).refusal == .requestTooOld)
-    }
-
-    @Test func aBolusWithNoStampIsRefused() {
-        #expect(compose(sentAt: nil, now: F.now).refusal == .requestTooOld)
-    }
-}

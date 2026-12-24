@@ -5,7 +5,7 @@ import faBolusCore
 @testable import PhoneApp
 
 /// The scrub readout, ported from the old graph-detail branch's `GraphDetailReadoutTests` without the
-/// basal row (the app has no basal history; owner, 2026-11-01).
+/// basal row (the app has no basal history).
 @Suite struct ChartReadoutTests {
     let t0 = Date(timeIntervalSince1970: 1_000_000)
 

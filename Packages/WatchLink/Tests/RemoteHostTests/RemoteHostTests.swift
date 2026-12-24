@@ -47,14 +47,17 @@ import faBolusCore
     /// A resend while the first is still being worked on is answered, not composed again.
     @Test func aDuplicateInFlightIsAnsweredNotDeliveredTwice() async {
         let rig = HostRig()
+        let compose = Gate()
         await rig.services.set(
             decision: .deliver(composed("b1")),
-            delivery: .started(.init(peerId: "garmin", requestId: "b1"), .delivering),
-            delay: .milliseconds(50))
+            delivery: .started(.init(peerId: "garmin", requestId: "b1"), .delivering))
+        await rig.services.set(composeGate: compose)
         await rig.start()
         rig.transport.handler?(.received(bolus("b1").wire))
         rig.transport.handler?(.received(bolus("b1").wire))
-        try? await Task.sleep(for: .milliseconds(150))
+        await rig.settle()
+        #expect(await rig.services.composed.count == 1)
+        compose.open()
         await rig.settle()
         #expect(await rig.services.composed.count == 1)
         #expect(await rig.services.delivered.count == 1)
@@ -219,12 +222,14 @@ import faBolusCore
     /// the first returns, since that one may have found nothing to stop before a delivery started.
     @Test func aCancelDuringACancelRunsAgain() async {
         let rig = HostRig()
-        await rig.services.set(cancelDelay: .milliseconds(200))
+        let first = Gate()
+        await rig.services.set(cancelGate: first)
         await rig.start()
         await rig.receive(fixture: "cancel")
         // A second press: its own request ID.
         await rig.receive(.cancel(CancelPayload(requestId: "cancel-2", bolusRequestId: nil)))
-        try? await Task.sleep(for: .milliseconds(600))
+        #expect(await rig.services.cancels == 1, "the first is still with the session")
+        first.open()
         await rig.settle()
         #expect(await rig.services.cancels == 2)
     }
@@ -234,15 +239,14 @@ import faBolusCore
     /// every press, so each of its cancels is acted on.
     @Test func aRepeatedCopyOfACancelIsDropped() async {
         let rig = HostRig()
-        await rig.services.set(cancelDelay: .milliseconds(100))
+        let first = Gate()
+        await rig.services.set(cancelGate: first)
         await rig.start()
         await rig.receive(fixture: "cancel")
         await rig.receive(fixture: "cancel")
-        try? await Task.sleep(for: .milliseconds(300))
+        first.open()
         await rig.settle()
         await rig.receive(fixture: "cancel")
-        try? await Task.sleep(for: .milliseconds(300))
-        await rig.settle()
         #expect(await rig.services.cancels == 1)
 
         let legacy = HostRig()
@@ -252,8 +256,6 @@ import faBolusCore
         ])
         for _ in 0..<2 {
             legacy.transport.handler?(.received(press))
-            await legacy.settle()
-            try? await Task.sleep(for: .milliseconds(50))
             await legacy.settle()
         }
         #expect(await legacy.services.cancels == 2)
@@ -321,7 +323,6 @@ import faBolusCore
         let first = HostRig(services: FakeServices(ledgerStore: RemoteBolusLedgerStore(url: url)))
         await first.start()
         await first.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "late-1")))
-        try? await Task.sleep(for: .milliseconds(50))
         let relaunched = HostRig(services: FakeServices(ledgerStore: RemoteBolusLedgerStore(url: url)))
         await relaunched.start()
         await relaunched.receive(.bolus(late))
@@ -355,7 +356,9 @@ import faBolusCore
         await rig.start()
         await rig.host.setCancelRetryDelay(.milliseconds(10))
         await rig.receive(fixture: "cancel")
-        try? await Task.sleep(for: .milliseconds(200))
+        await rig.wait { await rig.services.cancels >= 3 }
+        // Longer than a retry waits, for one more to show.
+        try? await Task.sleep(for: .milliseconds(100))
         await rig.settle()
         #expect(await rig.services.cancels == 3)
         // It stops trying after its retries.
@@ -364,7 +367,9 @@ import faBolusCore
         await stuck.start()
         await stuck.host.setCancelRetryDelay(.milliseconds(10))
         await stuck.receive(fixture: "cancel")
-        try? await Task.sleep(for: .milliseconds(300))
+        await stuck.wait { await stuck.services.cancels >= 4 }
+        // Longer than a retry waits, for one more to show.
+        try? await Task.sleep(for: .milliseconds(100))
         await stuck.settle()
         #expect(await stuck.services.cancels == 4)
     }
@@ -378,7 +383,7 @@ import faBolusCore
         await rig.start()
         await rig.host.setCancelRetryDelay(.milliseconds(10))
         await rig.receive(fixture: "cancel")
-        try? await Task.sleep(for: .milliseconds(200))
+        await rig.wait { await rig.services.cancelTargets.count >= 3 }
         await rig.settle()
         #expect(await rig.services.cancelTargets == [nil, 10, 10])
     }
@@ -387,18 +392,18 @@ import faBolusCore
     /// a repeat or an impatient second press never stops the other of two running. One after the pass is its own.
     @Test func aPressDuringAPassKeepsItsBolus() async {
         let rig = HostRig()
-        await rig.services.set(cancelDelay: .milliseconds(150))
+        let first = Gate()
+        await rig.services.set(cancelGate: first)
         await rig.services.set(cancelResults: [.cancelled, .noBolus, .cancelled])
         await rig.services.set(cancelNames: 10)
         await rig.start()
         await rig.receive(fixture: "cancel")
         await rig.receive(.cancel(CancelPayload(requestId: "cancel-2", bolusRequestId: nil)))
-        try? await Task.sleep(for: .milliseconds(500))
+        #expect(await rig.services.cancelTargets == [nil], "the first is still with the session")
+        first.open()
         await rig.settle()
         #expect(await rig.services.cancelTargets == [nil, 10])
         await rig.receive(.cancel(CancelPayload(requestId: "cancel-3", bolusRequestId: nil)))
-        try? await Task.sleep(for: .milliseconds(300))
-        await rig.settle()
         #expect(await rig.services.cancelTargets == [nil, 10, nil])
     }
 
@@ -410,14 +415,10 @@ import faBolusCore
         let first = HostRig(handledCancels: store)
         await first.start()
         await first.receive(fixture: "cancel")
-        try? await Task.sleep(for: .milliseconds(100))
-        await first.settle()
         #expect(await first.services.cancels == 1)
         let relaunched = HostRig(handledCancels: store)
         await relaunched.start()
         await relaunched.receive(fixture: "cancel")
-        try? await Task.sleep(for: .milliseconds(100))
-        await relaunched.settle()
         #expect(await relaunched.services.cancels == 0)
     }
 
@@ -676,22 +677,20 @@ import faBolusCore
 @MainActor
 @Suite struct RemoteHostReviewTests {
     /// A cancel while the bolus is still being composed has no session bolus to stop; the host stops it
-    /// before the hand-off, and doesn't announce it as a refusal. The compose is slow enough that the cancel
-    /// reaches it on a loaded machine, and the test waits for the answer rather than a fixed time.
+    /// before the hand-off, and doesn't announce it as a refusal.
     @Test func aCancelDuringComposeStopsTheBolus() async {
         let rig = HostRig()
         await rig.services.set(
             decision: .deliver(composed("b1")),
-            delivery: .started(.init(peerId: "garmin", requestId: "b1"), .delivering),
-            delay: .milliseconds(500))
+            delivery: .started(.init(peerId: "garmin", requestId: "b1"), .delivering))
+        let compose = Gate()
+        await rig.services.set(composeGate: compose)
         await rig.start()
         rig.transport.handler?(.received(bolus("b1").wire))
         await rig.settle()
         await rig.receive(fixture: "cancel")
-        for _ in 0..<300 where !rig.transport.outcomes.contains(where: { $0.outcome == .failed }) {
-            try? await Task.sleep(for: .milliseconds(10))
-            await rig.settle()
-        }
+        compose.open()
+        await rig.settle()
         #expect(await rig.services.delivered.isEmpty)
         #expect(await rig.services.cancels == 1)
         #expect(rig.transport.outcomes.last?.outcome == .failed)
@@ -707,21 +706,19 @@ import faBolusCore
         await rig.services.set(extended: Self.later)
         await rig.services.set(
             decision: .deliver(composed("b1")),
-            delivery: .started(.init(peerId: "garmin", requestId: "b1"), .delivering),
-            delay: .milliseconds(300))
+            delivery: .started(.init(peerId: "garmin", requestId: "b1"), .delivering))
+        let compose = Gate()
+        await rig.services.set(composeGate: compose)
         await rig.start()
         rig.transport.handler?(.received(bolus("b1").wire))
         await rig.settle()
         await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "b1")))
-        for _ in 0..<300 where !rig.transport.outcomes.contains(where: { $0.outcome == .failed }) {
-            try? await Task.sleep(for: .milliseconds(10))
-            await rig.settle()
-        }
+        compose.open()
+        await rig.settle()
+        #expect(rig.transport.outcomes.last?.outcome == .failed)
         #expect(await rig.services.delivered.isEmpty)
         #expect(await rig.services.cancels == 0)
         await rig.receive(.cancel(CancelPayload(requestId: "c-2", bolusRequestId: nil)))
-        try? await Task.sleep(for: .milliseconds(100))
-        await rig.settle()
         #expect(await rig.services.cancelTargets == [nil])
     }
 
@@ -732,12 +729,8 @@ import faBolusCore
         await rig.services.set(extended: Self.later)
         await rig.start()
         await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "z-1")))
-        try? await Task.sleep(for: .milliseconds(100))
-        await rig.settle()
         #expect(await rig.services.cancels == 0)
         await rig.receive(bolus("z-1"))
-        try? await Task.sleep(for: .milliseconds(100))
-        await rig.settle()
         #expect(rig.transport.outcomes.last { $0.requestId == "z-1" }?.message == RemoteHost.cancelledMessage)
         #expect(await rig.services.delivered.isEmpty)
     }
@@ -748,12 +741,15 @@ import faBolusCore
         let rig = HostRig()
         await rig.services.set(extended: Self.later)
         await rig.services.set(entry: Self.goingEntry("e-1", bolusId: 12))
-        await rig.services.set(decision: .refused(.unavailable(.pumpNotLinked)), delay: .milliseconds(300))
+        await rig.services.set(decision: .refused(.unavailable(.pumpNotLinked)))
+        let compose = Gate()
+        await rig.services.set(composeGate: compose)
         await rig.start()
         rig.transport.handler?(.received(bolus("x-1").wire))
         await rig.settle()
         await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "e-1")))
-        try? await Task.sleep(for: .milliseconds(500))
+        #expect(await rig.services.cancelTargets == [12], "while the other is still composed")
+        compose.open()
         await rig.settle()
         #expect(await rig.services.cancelTargets == [12])
     }
@@ -770,22 +766,16 @@ import faBolusCore
         await rig.services.set(
             decision: .deliver(composed("b1")),
             delivery: .started(.init(peerId: "garmin", requestId: "b1"), .delivering))
-        await rig.services.set(deliverDelay: .milliseconds(400), entry: Self.goingEntry("b1", bolusId: 7))
-        await rig.services.set(cancelDelay: .milliseconds(150))
+        let delivery = Gate()
+        await rig.services.set(deliverGate: delivery, entry: Self.goingEntry("b1", bolusId: 7))
         await rig.start()
-        rig.transport.handler?(.received(bolus("b1").wire))
-        for _ in 0..<100 where await rig.services.delivered.isEmpty {
-            try? await Task.sleep(for: .milliseconds(5))
-            await rig.settle()
-        }
+        await rig.receive(bolus("b1"))
+        #expect(await rig.services.delivered.count == 1)
         await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "b1")))
         // With one bolus at a time it follows the cancel for whatever runs, still within the delivery's start.
-        for _ in 0..<60 where await rig.services.keyedCancels.isEmpty {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
         #expect(await rig.services.keyedCancels == ["b1"])
         #expect(await rig.services.stoppedBeforeStart.map(\.requestId) == ["b1"])
-        try? await Task.sleep(for: .milliseconds(700))
+        delivery.open()
         await rig.settle()
         #expect(rig.transport.outcomes.last { $0.requestId == "b1" }?.outcome == .failed)
         #expect(!(await rig.services.cancelTargets.contains(7)), "nothing went to the pump for it")
@@ -802,18 +792,22 @@ import faBolusCore
         let rig = HostRig(handledCancels: store)
         await rig.services.set(extended: Self.later)
         await rig.services.set(entry: Self.goingEntry("b1", bolusId: 7))
-        await rig.services.set(decision: .alreadyRecorded(.delivering), delay: .milliseconds(300))
-        await rig.services.set(cancelDelay: .milliseconds(500))
+        await rig.services.set(decision: .alreadyRecorded(.delivering))
+        let compose = Gate()
+        await rig.services.set(composeGate: compose)
+        let cancel = Gate()
+        await rig.services.set(cancelGate: cancel)
         await rig.start()
         rig.transport.handler?(.received(bolus("b1").wire))
         await rig.settle()
         await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "b1")))
         await rig.receive(.cancel(CancelPayload(requestId: "c-2", bolusRequestId: "b1")))
-        try? await Task.sleep(for: .milliseconds(150))
         #expect(store.load().isEmpty, "the compose hasn't said yet")
-        try? await Task.sleep(for: .milliseconds(250))
+        compose.open()
+        await rig.settle()
+        #expect(await rig.services.cancelTargets == [7])
         #expect(store.load().isEmpty, "its cancel is with the session")
-        try? await Task.sleep(for: .milliseconds(700))
+        cancel.open()
         await rig.settle()
         #expect(await rig.services.cancelTargets == [7])
         #expect(store.load().sorted() == ["c-1", "c-2"])
@@ -832,17 +826,18 @@ import faBolusCore
         _ = ledger.begin(starting, usedIncludedStaleBG: false, now: HostRig.now)
         await rig.services.set(entry: ledger.entry(starting.ledgerKey)!)
         await rig.services.set(keyedResults: [.notConnected])
+        let firstTry = Gate()
+        await rig.services.set(cancelGate: firstTry)
         await rig.services.set(cancelNames: 9)
         await rig.start()
-        await rig.host.setCancelRetryDelay(.milliseconds(200))
+        await rig.host.setCancelRetryDelay(.milliseconds(10))
         await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "s-1")))
-        for _ in 0..<100 where await rig.services.keyedCancels.isEmpty {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        #expect(await rig.services.keyedCancels == ["s-1"])
         // The start fails before the retry: its entry no longer runs.
         _ = ledger.markFailed(starting.ledgerKey, reason: "Nothing was sent.", now: HostRig.now)
         await rig.services.set(entry: ledger.entry(starting.ledgerKey)!)
-        try? await Task.sleep(for: .milliseconds(400))
+        firstTry.open()
+        await rig.wait { await rig.services.keyedCancels.count >= 2 }
         await rig.settle()
         #expect(await rig.services.keyedCancels == ["s-1", "s-1"])
         #expect(await rig.services.cancelTargets.isEmpty, "the later part was never asked for")
@@ -856,8 +851,6 @@ import faBolusCore
         await rig.services.set(block: .ledgerUnreadable)
         await rig.start()
         await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "r-1")))
-        try? await Task.sleep(for: .milliseconds(100))
-        await rig.settle()
         #expect(await rig.services.cancelTargets == [nil])
     }
 
@@ -874,13 +867,16 @@ import faBolusCore
         _ = ledger.begin(starting, usedIncludedStaleBG: false, now: HostRig.now)
         await rig.services.set(entry: ledger.entry(starting.ledgerKey)!)
         await rig.services.set(entry: Self.goingEntry("e-1", bolusId: 12))
-        await rig.services.set(cancelDelay: .milliseconds(150))
+        let first = Gate()
+        await rig.services.set(cancelGate: first)
         await rig.services.set(cancelNames: 10)
         await rig.start()
         await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: nil)))
         await rig.receive(.cancel(CancelPayload(requestId: "c-2", bolusRequestId: "s-1")))
         await rig.receive(.cancel(CancelPayload(requestId: "c-3", bolusRequestId: "e-1")))
-        try? await Task.sleep(for: .milliseconds(800))
+        #expect(await rig.services.cancelTargets == [nil], "the first is still with the session")
+        #expect(await rig.services.keyedCancels.isEmpty)
+        first.open()
         await rig.settle()
         #expect(await rig.services.keyedCancels == ["s-1", "e-1"])
         #expect(await rig.services.cancelTargets == [nil, 12])
@@ -893,8 +889,6 @@ import faBolusCore
         await rig.services.set(entry: Self.goingEntry("e-1", bolusId: 7))
         await rig.start()
         await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "e-1")))
-        try? await Task.sleep(for: .milliseconds(100))
-        await rig.settle()
         #expect(await rig.services.cancelTargets == [nil])
     }
 
@@ -903,14 +897,16 @@ import faBolusCore
     @Test func anUnknownExtendedBolusStillCountsAsRunning() async {
         let rig = HostRig()
         await rig.services.set(mayRun: true)
-        await rig.services.set(
-            decision: .refused(.blocked(.unknownOutcome(since: HostRig.now))), delay: .milliseconds(300))
+        await rig.services.set(decision: .refused(.blocked(.unknownOutcome(since: HostRig.now))))
+        let compose = Gate()
+        await rig.services.set(composeGate: compose)
         await rig.start()
         rig.transport.handler?(.received(bolus("b1").wire))
         await rig.settle()
         await rig.receive(.cancel(CancelPayload(requestId: "c-1", bolusRequestId: "b1")))
-        try? await Task.sleep(for: .milliseconds(600))
+        compose.open()
         await rig.settle()
+        #expect(rig.transport.outcomes.last?.outcome == .failed)
         #expect(await rig.services.cancels == 0)
     }
 
@@ -919,11 +915,14 @@ import faBolusCore
     @Test func aPressDuringTheRefreshAfterAPassIsntLost() async {
         let rig = HostRig()
         await rig.start()
-        await rig.services.set(pumpScript: [(delay: .milliseconds(300), state: PumpState())])
+        let refresh = Gate()
+        await rig.services.set(pumpScript: [(gate: refresh, state: PumpState())])
         await rig.receive(fixture: "cancel")
-        try? await Task.sleep(for: .milliseconds(50))
+        #expect(await rig.services.cancels == 1)
+        #expect(await rig.services.pumpScript.isEmpty, "the refresh is with the session")
         await rig.receive(.cancel(CancelPayload(requestId: "c-2", bolusRequestId: nil)))
-        try? await Task.sleep(for: .milliseconds(600))
+        #expect(await rig.services.cancels == 2, "while the refresh is still out")
+        refresh.open()
         await rig.settle()
         #expect(await rig.services.cancels == 2)
     }
@@ -935,12 +934,13 @@ import faBolusCore
         defer { try? FileManager.default.removeItem(at: url) }
         let store = FileHandledCancelStore(url: url)
         let rig = HostRig(handledCancels: store)
-        await rig.services.set(cancelDelay: .milliseconds(300))
+        let cancel = Gate()
+        await rig.services.set(cancelGate: cancel)
         await rig.start()
         await rig.receive(fixture: "cancel")
-        try? await Task.sleep(for: .milliseconds(100))
+        #expect(await rig.services.cancels == 1)
         #expect(store.load().isEmpty, "still with the session")
-        try? await Task.sleep(for: .milliseconds(500))
+        cancel.open()
         await rig.settle()
         #expect(store.load().count == 1)
     }
@@ -973,32 +973,33 @@ import faBolusCore
         _ = ledger.markAccepted(going.ledgerKey, bolusId: 7, pumpKey: "p", pumpClock: nil, now: HostRig.now)
         _ = ledger.markDelivering(going.ledgerKey, now: HostRig.now)
         await rig.services.set(entry: ledger.entry(going.ledgerKey)!)
-        await rig.services.set(decision: .alreadyRecorded(.delivering), delay: .milliseconds(300))
+        await rig.services.set(decision: .alreadyRecorded(.delivering))
+        let compose = Gate()
+        await rig.services.set(composeGate: compose)
         await rig.start()
         rig.transport.handler?(.received(bolus("b1").wire))
         await rig.settle()
         await rig.receive(fixture: "cancel")
-        try? await Task.sleep(for: .milliseconds(600))
+        #expect(await rig.services.cancelTargets.isEmpty, "the compose hasn't said yet")
+        compose.open()
         await rig.settle()
         #expect(await rig.services.cancelTargets == [7])
     }
 
     /// A request cancelled while it was composed and then refused by the composer for its own reason is
-    /// answered as cancelled, as a copy after a relaunch would be, and isn't announced as refused. The
-    /// compose is slow enough that the cancel reaches it, and the test waits for the answer rather than a
-    /// fixed time.
+    /// answered as cancelled, as a copy after a relaunch would be, and isn't announced as refused.
     @Test func aCancelledRequestTheComposerRefusesIsAnsweredAsCancelled() async {
         let rig = HostRig()
-        await rig.services.set(decision: .refused(.unavailable(.pumpNotLinked)), delay: .milliseconds(500))
+        await rig.services.set(decision: .refused(.unavailable(.pumpNotLinked)))
+        let compose = Gate()
+        await rig.services.set(composeGate: compose)
         await rig.start()
         rig.transport.handler?(.received(bolus("b1").wire))
         await rig.settle()
         await rig.receive(.cancel(CancelPayload(requestId: "c1", bolusRequestId: "b1")))
-        for _ in 0..<300
-        where !rig.transport.outcomes.contains(where: { $0.requestId == "b1" && $0.outcome == .failed }) {
-            try? await Task.sleep(for: .milliseconds(10))
-            await rig.settle()
-        }
+        compose.open()
+        await rig.settle()
+        #expect(rig.transport.outcomes.last { $0.requestId == "b1" }?.outcome == .failed)
         #expect(rig.transport.outcomes.last { $0.requestId == "b1" }?.message == RemoteHost.cancelledMessage)
         #expect(await rig.services.refusals.isEmpty)
         #expect(
@@ -1021,7 +1022,7 @@ import faBolusCore
         rig.transport.handler?(.received(damagedBolus("b1")))
         rig.transport.handler?(.received(bolus("b1").wire))
         await rig.wait { rig.transport.outcomes.filter { $0.outcome == .received }.count == 2 }
-        await compose.open()
+        compose.open()
         await rig.wait { rig.transport.outcomes.last?.outcome == .delivering }
         await rig.settle()
         #expect(!rig.transport.outcomes.contains { $0.outcome == .failed })
@@ -1053,13 +1054,13 @@ import faBolusCore
         rig.transport.handler?(.received(bolus("b1").wire))
         await rig.wait { rig.transport.outcomes.filter { $0.outcome == .received }.count == 2 }
         if lookupEndsAfterDelivery {
-            await compose.open()
+            compose.open()
             await rig.wait { rig.transport.outcomes.last?.outcome == .delivering }
-            await lookup.open()
+            lookup.open()
         } else {
-            await lookup.open()
+            lookup.open()
             await rig.wait { await rig.services.refusalLookupsAnswered == 2 }
-            await compose.open()
+            compose.open()
         }
         await rig.wait {
             await rig.services.refusalLookupsAnswered == 2 && rig.transport.outcomes.last?.outcome == .delivering
@@ -1077,15 +1078,16 @@ import faBolusCore
     /// answer gets the same refusal and nothing is composed.
     @Test func twoUnreadableCopiesAreAnsweredOnce() async {
         let rig = HostRig()
-        await rig.services.set(refusalLookupDelay: .milliseconds(50))
+        let lookup = Gate()
+        await rig.services.set(refusalLookupGate: lookup)
         await rig.start()
         rig.transport.handler?(.received(damagedBolus("b1")))
         rig.transport.handler?(.received(damagedBolus("b1")))
-        try? await Task.sleep(for: .milliseconds(200))
+        await rig.settle()
+        lookup.open()
         await rig.settle()
         #expect(rig.transport.outcomes.map(\.outcome) == [.failed])
         #expect(await rig.services.refusals == ["b1"])
-        await rig.services.set(refusalLookupDelay: .zero)
         await rig.receive(bolus("b1"))
         #expect(await rig.services.composed.isEmpty)
         #expect(rig.transport.outcomes.last?.outcome == .failed)
@@ -1167,7 +1169,7 @@ import faBolusCore
     func aRecordedRequestIsAnsweredBeforeAnyPumpRead(delivered: Bool) async {
         let rig = HostRig()
         await rig.services.set(entry: entry("b1", delivered: delivered ? 2 : nil))
-        await rig.services.set(decision: .alreadyRecorded(.delivered(units: 2)), delay: .seconds(30))
+        await rig.services.set(decision: .alreadyRecorded(.delivered(units: 2)))
         await rig.start()
         await rig.receive(bolus("b1"))
         #expect(await rig.services.composed.isEmpty)
@@ -1184,11 +1186,16 @@ import faBolusCore
         old.link = .connecting
         var new = PumpState()
         new.link = .connected
-        await rig.services.set(pumpScript: [(.milliseconds(80), old), (.zero, new)])
+        let older = Gate()
+        await rig.services.set(pumpScript: [(older, old), (nil, new)])
         async let a: Void = rig.host.pumpEvent(.linkChanged(.connecting))
-        try? await Task.sleep(for: .milliseconds(10))
+        await rig.settle()
+        #expect(await rig.services.pumpScript.count == 1, "the older one is with the session")
         async let b: Void = rig.host.pumpEvent(.linkChanged(.connected))
-        _ = await (a, b)
+        await b
+        #expect(rig.transport.statuses.last?.pumpLink == .connected)
+        older.open()
+        await a
         await rig.settle()
         #expect(rig.transport.statuses.last?.pumpLink == .connected)
     }

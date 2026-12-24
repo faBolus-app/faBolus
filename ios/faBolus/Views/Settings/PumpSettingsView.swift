@@ -2,8 +2,7 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The Pump hub, as Tandem's Mobi app's Settings › Pump with its paired pump: the pump paired and its link, Beep
-/// the pump, the pump's own settings, and the history sync.
+/// The Pump hub: the pump paired and its link, Beep the pump, the pump's own settings, and the history sync.
 struct PumpSettingsView: View {
     @Bindable var model: AppModel
     @State private var showPairing = false
@@ -80,7 +79,7 @@ struct PumpSettingsView: View {
             } header: {
                 Text("Pump history")
             } footer: {
-                Text("faBolus reads the pump's history every 15 minutes and keeps it on this phone.")
+                Text("While connected, faBolus checks for new pump history every minute and keeps it on this phone.")
             }
         }
         .navigationTitle("Pump")
@@ -107,7 +106,7 @@ struct PumpSettingsView: View {
             // the second.
             Text(model.forgetMessage)
         }
-        // A pump with no screen is asked about twice, as Tandem's Mobi app asks.
+        // A pump with no screen is asked about twice.
         .confirmationDialog(
             model.pumpWording.forgetSecondQuestion?.title ?? "", isPresented: $confirmForgetAgain,
             titleVisibility: .visible

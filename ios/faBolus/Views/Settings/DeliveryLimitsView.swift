@@ -2,10 +2,10 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-/// The pump's delivery limits, for a pump with no screen of its own, following Tandem's Mobi app's Delivery Limits
-/// screen: the max bolus (1 to 25 whole units) and the basal limit (0.2 to 15 U/hr), saved together, the basal limit
-/// first. Every profile is read while the screen is open, as no basal limit below a profile's rate is sent. A value
-/// the user hasn't touched follows what the pump reports.
+/// The pump's delivery limits, for a pump with no screen of its own: the max bolus (1 to 25 whole units) and the
+/// basal limit (0.2 to 15 U/hr), saved together, the basal limit first. Every profile is read while the screen is
+/// open, as no basal limit below a profile's rate is sent. A value the user hasn't touched follows what the pump
+/// reports.
 struct DeliveryLimitsView: View {
     @Bindable var model: AppModel
     @State private var maxBolus: Int?

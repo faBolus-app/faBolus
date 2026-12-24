@@ -46,7 +46,7 @@ struct NotificationSettingsView: View {
                 Text(
                     policy.allAlertsOff
                         ? "faBolus sends no alarm or notification, not even for a pump alarm or an urgent low, except a bolus’s result, including one whose outcome is unknown. The app still shows the pump’s status and alerts, an unknown bolus outcome still blocks the next bolus until it’s settled, and the watch shows only bolus results."
-                        : "Turn off if another app (Dexcom’s, Tandem’s) already alerts you. A bolus’s result still comes: no other app can tell you how your bolus ended."
+                        : "Turn off if another app (Dexcom’s, for example) already alerts you. A bolus’s result still comes: no other app can tell you how your bolus ended."
                 )
             }
             Group {

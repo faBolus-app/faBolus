@@ -7,13 +7,13 @@ import Testing
 @testable import PumpSession
 @testable import faBolusCore
 
-/// The monitor over both pumps: the same pump states reach `PumpState` from a t:slim's reads (t:connect's
-/// plan) and a Mobi's (Tandem's Mobi app's plan), each notice brings its plan's reads, a Mobi's missed notices
-/// are covered by reading again, and a Mobi's malfunction twins are left out.
+/// The monitor over both pumps: the same pump states reach `PumpState` from a t:slim's read plan and a Mobi's, each
+/// notice brings its plan's reads, a Mobi's missed notices are covered by reading again, and a Mobi's malfunction
+/// twins are left out.
 @MainActor
 @Suite struct MobiMonitorTests {
-    /// A rig whose pump answers every read the plan sends: P1's unsupported reads are a t:slim's quirk, not
-    /// the plan's; the Mobi stays strict about what Tandem's Mobi app never sends.
+    /// A rig whose pump answers every read the plan sends: the unsupported reads are a t:slim's quirk, not the
+    /// plan's; the Mobi stays strict about the reads not on record for one.
     func heldRig(
         _ model: TestPump, configuration: PumpSession.Configuration = PumpSession.Configuration(),
         configure: @MainActor (ScriptedPump) -> Void = { _ in }
@@ -51,9 +51,9 @@ import Testing
     // MARK: - The read plan comes from the capabilities
 
     @Test func eachModelsCapabilitiesNameItsReadPlan() {
-        #expect(PumpCapabilities.tslimX2.readPlan == .tconnect)
+        #expect(PumpCapabilities.tslimX2.readPlan == .tslim)
         #expect(PumpCapabilities.mobi.readPlan == .mobi)
-        #expect(PumpCapabilities.unknown.readPlan == .tconnect)
+        #expect(PumpCapabilities.unknown.readPlan == .tslim)
         // A Mobi at any API version and feature set keeps its plan; only the CGM form moves with the bit.
         let warm = PumpCapabilities.derive(
             model: .mobi, apiVersion: PumpAPIVersion(major: 3, minor: 8), features: [.dynamicCGMWarmUp])
@@ -85,14 +85,14 @@ import Testing
 
     @Test func aHomeScreenNoticeReadsTheMirror() async {
         await expectNotice(.tslim, .homeScreenChange, reads: [HomeScreenMirrorRequest.self])
-        // On a Mobi the mirror alone, as Tandem's Mobi app reads it on this bit.
+        // On a Mobi this bit brings the mirror alone.
         await expectNotice(
             .mobi, .homeScreenChange, reads: [HomeScreenMirrorRequest.self],
             notReads: [CurrentBasalStatusRequest.self, ControlIQInfoV2Request.self])
     }
 
-    /// The mirror brings a Mobi its trend, its CGM's state and its status icons, as a t:slim; never the "+"
-    /// before the units, which Tandem's Mobi app doesn't show.
+    /// The mirror brings a Mobi its trend, its CGM's state and its status icons, as a t:slim; never the "+" before
+    /// the units, which only a t:slim gets.
     @Test(arguments: TestPump.allCases) func theMirrorBringsTheTrendAndTheCGMState(_ model: TestPump) async {
         let rig = await heldRig(model)
         rig.pump.trendIcon = 2
@@ -108,8 +108,8 @@ import Testing
         #expect((state.insulinPlus?.value == true) == (model == .tslim))
     }
 
-    /// A Mobi's suspended state, as Tandem's Mobi app reads it: the basal status's suspended bit first, then the
-    /// mirror's icon, which alone shows Basal-IQ's suspension and still shows a suspension the bit doesn't.
+    /// A Mobi's suspended state: the basal status's suspended bit first, then the mirror's icon, which alone shows
+    /// Basal-IQ's suspension and still shows a suspension the bit doesn't.
     @Test func aMobiIsSuspendedByItsFlagsThenItsIcon() async {
         let rig = await heldRig(.mobi)
         rig.pump.basalIcon = 4
@@ -263,7 +263,7 @@ import Testing
         #expect(await rig.session.state.basalDeliveryState?.value.isSuspended == false)
     }
 
-    /// A dose's inputs read no mirror on a Mobi, as Tandem's Mobi app reads none for a dose; a t:slim's do.
+    /// A dose's inputs read no mirror on a Mobi; a t:slim's do.
     @Test(arguments: TestPump.allCases) func aDosesInputsReadTheMirrorOnlyOnATslim(_ model: TestPump) async {
         let rig = await heldRig(model)
         let before = count(rig, HomeScreenMirrorRequest.self)
@@ -524,9 +524,9 @@ import Testing
 
     // MARK: - Malfunctions
 
-    /// A Mobi reports a malfunction with the same id beside each alarm, alert and reminder: that twin is left
-    /// out, and a malfunction of its own shows with Tandem's table, its code and the support number. A t:slim
-    /// shows what it reports, as before.
+    /// A Mobi reports a malfunction with the same id beside each alarm, alert and reminder: that twin is left out,
+    /// and a malfunction of its own shows with its text, its code and the support number. A t:slim shows what it
+    /// reports, as before.
     @Test(arguments: TestPump.allCases) func malfunctionTwinsAreLeftOut(_ model: TestPump) async {
         let rig = await heldRig(model, configure: { $0.raisesNotices = true })
         rig.pump.alarmBitmap = 1 << 5
@@ -735,7 +735,7 @@ import Testing
         #expect(
             PumpSession.linkConfiguration(for: model.support).supportedModels == model.linkConfiguration.supportedModels
         )
-        // The app's build connects to both (the owner's decision of 2026-12-16).
+        // The app's build connects to both.
         #expect(PumpSession.linkConfiguration(for: .thisBuild).supportedModels == [.tslim, .mobi])
     }
 }

@@ -33,7 +33,7 @@ public final class GlucoseHistoryStore {
         if onDisk { Self.pinFileProtection(storeURL: config.url) }
     }
 
-    /// F1 (§13) — pin the on-disk SwiftData store (and its `-wal` / `-shm` siblings) to
+    /// Pins the on-disk SwiftData store (and its `-wal` / `-shm` siblings) to
     /// `completeUntilFirstUserAuthentication`: encrypted at rest, still readable at a locked background
     /// relaunch when the pump/CGM sync writes new history. Deliberately NOT `.complete` (which would lock
     /// history writes/reads whenever the device locks). New files created later inherit iOS's default
@@ -73,20 +73,6 @@ public final class GlucoseHistoryStore {
                 StoredGlucose(
                     date: r.date, mgdl: r.mgdl, sourceID: sourceID,
                     priority: priority, recordedAt: recordedAt))
-        }
-        try? context.save()
-    }
-
-    public func ingestBoluses(_ markers: [BolusMarker], sourceID: String, recordedAt: Date = Date()) {
-        for m in markers {
-            context.insert(StoredBolus(date: m.date, units: m.units, sourceID: sourceID, recordedAt: recordedAt))
-        }
-        try? context.save()
-    }
-
-    public func ingestCarbs(_ entries: [(date: Date, grams: Double)], sourceID: String, recordedAt: Date = Date()) {
-        for e in entries {
-            context.insert(StoredCarb(date: e.date, grams: e.grams, sourceID: sourceID, recordedAt: recordedAt))
         }
         try? context.save()
     }
