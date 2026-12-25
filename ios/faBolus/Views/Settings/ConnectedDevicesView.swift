@@ -1,4 +1,5 @@
 import PhoneApp
+import PumpSession
 import SwiftUI
 import faBolusCore
 
@@ -17,13 +18,19 @@ struct ConnectedDevicesView: View {
                 row("Mac", .mac, mac, "menubar.dock.rectangle")
                 row("Hue lights", .hue, onOff(model.hueLights.settings.enabled), "lightbulb.led")
             } footer: {
-                Text(
-                    model.watchHasPump
-                        ? "The Pebble has the pump. The others get everything from this iPhone."
-                        : "They get everything from this iPhone, never from the pump.")
+                Text(footer)
             }
         }
         .navigationTitle("Connected devices")
+    }
+
+    private var footer: String {
+        switch model.pumpHolder {
+        case .phone: return "They get everything from this iPhone, never from the pump."
+        case .watch(.some): return "The Pebble has the pump. The others get everything from this iPhone."
+        // Nobody has it, or both say so: the Pebble's page and Home say which.
+        case .watch(nil), .both: return "The Garmin, the Mac and the lights get everything from this iPhone."
+        }
     }
 
     private var garmin: String {

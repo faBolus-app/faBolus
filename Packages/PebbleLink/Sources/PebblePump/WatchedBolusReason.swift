@@ -18,6 +18,7 @@ enum WatchedBolusReason {
         case 10: "Too long passed since the bolus was confirmed, so it wasn't started."
         case 11: "The pump refused the bolus."
         case 12: "The bolus wasn't sent. Nothing was delivered."
+        case 13: "Insulin is stopped, so nothing was delivered. Resume it before you bolus."
         case 240: "The watch stopped before sending the bolus to the pump."
         case 241: "Pump history shows this bolus was never delivered."
         case 242: "The pump shows this bolus never started, so nothing was delivered."
