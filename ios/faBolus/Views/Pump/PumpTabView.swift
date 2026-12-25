@@ -68,7 +68,7 @@ struct PumpTabView: View {
         let display = model.pumpDisplay(now: model.now)
         header(display)
         Section {
-            PageRow("Profile", .profiles, value: model.activeProfileName)
+            PageRow("Active profile", .profiles, value: model.activeProfileName)
             LabeledContent("Control-IQ", value: display.controlIQText.text)
             LabeledContent("Max bolus", value: display.maxBolus.text)
         } footer: {
@@ -386,8 +386,8 @@ struct PumpAlertsHubView: View {
         Form {
             Section {
                 if model.offersPumpAlerts {
-                    PageRow("Glucose alerts", .pumpCGMAlerts)
-                    PageRow("Low insulin, Auto-Off & reminders", .pumpReminders)
+                    PageRow("Pump’s glucose alerts", .pumpCGMAlerts)
+                    PageRow("Low insulin & reminders", .pumpReminders)
                     PageRow(PumpSoundsCopy.title, .pumpSounds)
                 } else {
                     let display = model.pumpDisplay(now: model.now)

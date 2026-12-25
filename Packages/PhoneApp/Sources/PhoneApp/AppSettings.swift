@@ -205,11 +205,16 @@ public final class AppSettings {
     /// `notificationDisclosureShown`, whose note may have been read before any pump was paired.
     public var screenlessNoteShown: Bool { didSet { set(screenlessNoteShown, .screenlessNoteShown) } }
 
-    /// At launch, once: someone whose pump with no screen was paired before the note existed isn't shown it, and anyone
-    /// else sees it when they pair one.
-    func settleScreenlessNote(pairedAlready: Bool) {
-        guard defaults.object(forKey: Key.screenlessNoteShown.rawValue) == nil else { return }
-        screenlessNoteShown = pairedAlready
+    /// The setup steps came up after the first pairing and were closed.
+    public var setupStepsShown: Bool { didSet { set(setupStepsShown, .setupStepsShown) } }
+
+    /// At launch, once: someone whose pump was paired before the note and the steps existed isn't shown them, and anyone
+    /// else sees them when they pair.
+    func settleFirstPairing(paired: PumpModel?) {
+        if defaults.object(forKey: Key.screenlessNoteShown.rawValue) == nil {
+            screenlessNoteShown = paired?.capabilities.controls == .phoneIsDisplay
+        }
+        if defaults.object(forKey: Key.setupStepsShown.rawValue) == nil { setupStepsShown = paired != nil }
     }
 
     public init(defaults: UserDefaults = .standard) {
@@ -322,6 +327,7 @@ public final class AppSettings {
         hasCompletedOnboarding = value(.hasCompletedOnboarding) ?? false
         notificationDisclosureShown = value(.notificationDisclosureShown) ?? false
         screenlessNoteShown = value(.screenlessNoteShown) ?? false
+        setupStepsShown = value(.setupStepsShown) ?? false
     }
 
     public nonisolated static let watchChartRangeOptions = [3, 6, 12, 24]
@@ -363,7 +369,7 @@ public final class AppSettings {
         case appleWatchBolusEnabled, appleWatchLayout
         case liveActivityEnabled, liveActivityLayout, liveActivityBolusEnabled
         case bedtimeCheck, quietNow, quietUntil, quietFollowsFocus, controlIQFollowsFocus, pumpSoundsFollowFocus
-        case hasCompletedOnboarding, notificationDisclosureShown, screenlessNoteShown
+        case hasCompletedOnboarding, notificationDisclosureShown, screenlessNoteShown, setupStepsShown
         case missedMealPrefill
         case tiaMode, tiaModeRounding
         case showPumpCGMAlertLimits

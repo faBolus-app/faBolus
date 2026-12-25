@@ -18,7 +18,7 @@ struct GarminSettingsView: View {
                     Label("Garmin not included in this build", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.secondary)
                 }
-                PageRow("Can it bolus?", .whereToBolus, value: model.mayBolusText(settings.garminBolusEnabled))
+                PageRow("Can it bolus?", .whereToBolus, value: model.mayBolusText(.garmin))
             } footer: {
                 if watch == nil { Text("Add Garmin’s Connect IQ SDK and rebuild to use a watch.") }
             }

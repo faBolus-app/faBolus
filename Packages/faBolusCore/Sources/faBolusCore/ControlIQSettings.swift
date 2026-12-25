@@ -205,7 +205,6 @@ public enum ControlIQSettingsCopy {
     public static let pounds = "lb"
     public static let totalDailyInsulin = "Total daily insulin"
     public static let units = "U"
-    public static let save = "Save to pump"
     public static let notSet = "Not set"
     public static let notRead = "Not read yet"
     public static let on = "On"

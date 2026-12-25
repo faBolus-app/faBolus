@@ -28,8 +28,8 @@ possibly a firmware update), the status says so and you pair again.
 The night brightness is a slider of its own. Its default, Faintest, is the lowest brightness each bulb
 holds.
 
-Night is on while **Night now** is on, or while a Focus asks for it. To use a Focus, turn on **Night
-during a Focus**, then in iOS Settings → Focus → (your Focus, such as Sleep) → Add Filter → faBolus, turn
+Night is on while **Night now** is on, or while a Focus asks for it. To use a Focus, turn on **Switch to
+night during a Focus**, then in iOS Settings → Focus → (your Focus, such as Sleep) → Add Filter → faBolus, turn
 on **Hue night lights**.
 
 ## Glucose colors

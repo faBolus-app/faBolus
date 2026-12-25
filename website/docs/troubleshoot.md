@@ -138,8 +138,7 @@ Common problems, by where you hit them. If yours isn't here, see the [FAQ](faq.m
     Notifications there and allow faBolus. You may then feel an alert twice.
 
 ??? question "The watch offers no bolus"
-    Turn on **Garmin** in **Settings → Bolus → Where you can bolus** on the phone, and check that
-    **View only** is off there. The watch's bolus screen says what's stopping it.
+    Set **Garmin** to **Can bolus** in **Settings → Bolus → Where you can bolus** on the phone. The watch's bolus screen says what's stopping it.
 
 ??? question "A complication shows `--` or nothing"
     `--` means the value is too old to show. Open faBolus on the phone to refresh it. Garmin's stock faces

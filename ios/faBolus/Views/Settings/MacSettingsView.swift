@@ -49,7 +49,7 @@ struct MacPageView: View {
                 LabeledContent("Link", value: macs?.bluetoothProblem ?? model.macLinkText(slot))
                 PageRow(
                     "Can it bolus?", .whereToBolus,
-                    value: model.mayBolusText(model.settings.macsMayBolus.contains(slot)))
+                    value: model.mayBolusText(.mac(slot)))
             }
             Section { Button("Forget this Mac", role: .destructive) { confirmForget = true } }
         }

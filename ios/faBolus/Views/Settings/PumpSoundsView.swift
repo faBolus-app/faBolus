@@ -33,32 +33,8 @@ struct PumpSoundsView: View {
             } footer: {
                 if !read { Text(PumpSoundsCopy.notRead) }
             }
-            Section {
-                Picker(
-                    PumpSoundsCopy.snoozeTitle, selection: Binding(get: { shownSnooze }, set: { snoozeMinutes = $0 })
-                ) {
-                    ForEach(snoozeChoices, id: \.self) { Text(PumpSoundsCopy.snoozeText($0)).tag($0) }
-                }
-                soundPicker(.alarms)
-                soundPicker(.alerts)
-                Picker(PumpSoundsCopy.cgmTitle, selection: Binding(get: { shownCGM }, set: { cgm = $0 })) {
-                    ForEach(cgmChoices, id: \.self) { Text(PumpSoundsCopy.cgmText($0)).tag($0) }
-                }
-                soundPicker(.reminders)
-            } header: {
-                Text(PumpSoundsCopy.alertsHeader)
-            } footer: {
-                Text(PumpSoundsCopy.volumeFooter)
-            }
-            Section {
-                Button(PumpSoundsCopy.save) { save() }
-                    .disabled(working || !changed || !model.canEditPumpAlerts)
-            } footer: {
-                Text(PumpSoundsCopy.footer)
-            }
-            if let message {
-                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            }
+            alertSounds
+            snooze
             Section {
                 PageRow(
                     "A Focus or Shortcut may change them", .focus, value: onOff(model.settings.pumpSoundsFollowFocus))
@@ -68,6 +44,7 @@ struct PumpSoundsView: View {
         }
         .navigationTitle(PumpSoundsCopy.title)
         .asksBeforeLeaving(unsaved: !working && changed)
+        .savesToPump(changed && model.canEditPumpAlerts, working: working, answer: message) { save() }
         .task {
             if readSince == nil { readSince = model.now }
             await model.refreshPumpSounds()
@@ -86,6 +63,33 @@ struct PumpSoundsView: View {
         // A screen whose reads were lost to a drop fills in once the pump is back.
         .onChange(of: model.pump.link) { _, link in
             if link == .connected { Task { await model.refreshPumpSounds() } }
+        }
+    }
+
+    private var alertSounds: some View {
+        Section {
+            soundPicker(.alarms)
+            soundPicker(.alerts)
+            Picker(PumpSoundsCopy.cgmTitle, selection: Binding(get: { shownCGM }, set: { cgm = $0 })) {
+                ForEach(cgmChoices, id: \.self) { Text(PumpSoundsCopy.cgmText($0)).tag($0) }
+            }
+            soundPicker(.reminders)
+        } header: {
+            Text(PumpSoundsCopy.alertsHeader)
+        } footer: {
+            Text(PumpSoundsCopy.volumeFooter + "\n\n" + PumpSoundsCopy.footer)
+        }
+    }
+
+    private var snooze: some View {
+        Section {
+            Picker(
+                PumpSoundsCopy.snoozeTitle, selection: Binding(get: { shownSnooze }, set: { snoozeMinutes = $0 })
+            ) {
+                ForEach(snoozeChoices, id: \.self) { Text(PumpSoundsCopy.snoozeText($0)).tag($0) }
+            }
+        } footer: {
+            Text(PumpSoundsCopy.snoozeFooter)
         }
     }
 

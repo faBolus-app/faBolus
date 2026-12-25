@@ -15,7 +15,7 @@ struct FocusShortcutsView: View {
             Section {
                 Toggle("Quiet faBolus alerts", isOn: $settings.quietFollowsFocus)
                 Toggle("Start the bedtime check", isOn: bedtime)
-                Toggle("Dim the Hue lights", isOn: $hue.settings.nightFollowsFocus)
+                Toggle("Switch Hue lights to night", isOn: $hue.settings.nightFollowsFocus)
                 if model.offersControlIQActivities {
                     Toggle(isOn: $settings.controlIQFollowsFocus) {
                         Text("Start Exercise or Sleep")
@@ -59,13 +59,7 @@ struct FocusShortcutsView: View {
     private var bedtime: Binding<Bool> {
         Binding(
             get: { model.settings.bedtimeCheck.triggers.contains(.focus) },
-            set: { on in
-                if on {
-                    model.settings.bedtimeCheck.triggers.insert(.focus)
-                } else {
-                    model.settings.bedtimeCheck.triggers.remove(.focus)
-                }
-            })
+            set: { model.settings.bedtimeCheck.setTrigger(.focus, on: $0) })
     }
 
     /// Both switches on in one Focus is refused, and shown so.

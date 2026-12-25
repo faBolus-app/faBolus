@@ -13,7 +13,7 @@ struct AppleWatchSettingsView: View {
             Section {
                 LabeledContent("faBolus on the watch", value: watch?.stageText ?? "Not in this build")
                 PageRow(
-                    "Can it bolus?", .whereToBolus, value: model.mayBolusText(model.settings.appleWatchBolusEnabled))
+                    "Can it bolus?", .whereToBolus, value: model.mayBolusText(.appleWatch))
             } footer: {
                 if let help = watch?.help { Text(help) }
             }

@@ -193,9 +193,9 @@ public enum NotificationBroker {
             case .bolusReconciliation: return "Bolus result"
             case .pumpDisconnect: return "Pump disconnected"
             case .pumpConnectionUnstable: return "Connection unstable"
-            case .urgentLowGlucose: return "Urgent low (backup CGM)"
+            case .urgentLowGlucose: return "Backup CGM urgent low"
             case .cgmDataLoss: return "CGM loss"
-            case .pumpAlert: return "Pump problems & Control-IQ"
+            case .pumpAlert: return "Pump problems & reminders"
             case .pumpCgmAlert: return "Pump’s glucose & sensor alerts"
             case .bolusDeliveryFailed: return "Bolus not delivered"
             case .remoteBolusRejected: return "Remote bolus refused"
@@ -282,7 +282,8 @@ public enum NotificationBroker {
     /// as a notification.
     ///
     /// A pump alert that can only be cleared from the phone is posted whatever the switches say
-    /// (`Category.mustBeCleared`). Any other glucose or sensor alert of the pump's follows its own switch, `alert`.
+    /// (`Category.mustBeCleared`). Any other glucose or sensor alert of the pump's follows its own switch, `alert`,
+    /// and each follows its own choice while quiet.
     ///
     /// While faBolus's quiet mode is on (`quiet`), a category the user hasn't let alert while quiet is posted
     /// passive: to the list without lighting the screen or sounding, and the watch doesn't vibrate. It is
@@ -308,7 +309,8 @@ public enum NotificationBroker {
         // Quiet mode follows a Focus such as Sleep, and a pump without a screen has nothing else to wake the
         // user for an occlusion: what would sound as an alarm still does. Lowering the kind to Repeat or Once
         // lets quiet mode take it.
-        if quiet && !policy.alertsWhileQuiet(category) && escalation < .critical {
+        if quiet && !(alert.map(policy.alertsWhileQuiet) ?? policy.alertsWhileQuiet(category)) && escalation < .critical
+        {
             return Decision(level: .passive, escalation: AlertEscalation.none, reason: nil)
         }
         // What repeats is what nothing else annunciates, so it comes through a Focus that allows

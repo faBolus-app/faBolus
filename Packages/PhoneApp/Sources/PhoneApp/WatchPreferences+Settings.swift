@@ -61,6 +61,42 @@ extension AppSettings {
         return peer == .appleWatch ? appleWatchPreferences : watchPreferences
     }
 
+    /// Whether `place` may bolus as the settings are, the same answer `AccessPolicy` gives a dose from it: its own
+    /// permission, and neither read-only switch over it.
+    public func mayBolus(from place: BolusPlace) -> Bool {
+        switch place {
+        case .phone: return !phoneReadOnly
+        case .garmin: return garminBolusEnabled && !remotesReadOnly
+        case .appleWatch: return appleWatchBolusEnabled && !remotesReadOnly
+        case .liveActivity: return liveActivityBolusEnabled && !remotesReadOnly && !phoneReadOnly
+        case .mac(let slot): return macsMayBolus.contains(slot) && !remotesReadOnly
+        }
+    }
+
+    /// Lets `place` bolus, or leaves it view only, changing what no other place shows it may do.
+    ///
+    /// `remotesReadOnly` stops every remote at once, over a permission each may still have. The page has one control for
+    /// each place, so allowing one lifts that switch, and first takes away the permissions it was holding back: a place
+    /// shown as view only never starts to bolus because another was allowed. The one exception is this iPhone's own view
+    /// only, which holds the Live Activity drawn on its Lock Screen: the page says that it lasts only as long.
+    public func setMayBolus(_ allowed: Bool, from place: BolusPlace) {
+        if allowed, place != .phone, remotesReadOnly {
+            garminBolusEnabled = false
+            appleWatchBolusEnabled = false
+            liveActivityBolusEnabled = false
+            macsMayBolus = []
+            remotesReadOnly = false
+        }
+        switch place {
+        case .phone: phoneReadOnly = !allowed
+        case .garmin: garminBolusEnabled = allowed
+        case .appleWatch: appleWatchBolusEnabled = allowed
+        case .liveActivity: liveActivityBolusEnabled = allowed
+        case .mac(let slot):
+            if allowed { macsMayBolus.insert(slot) } else { macsMayBolus.remove(slot) }
+        }
+    }
+
     /// The access context every dose and the watch's config are judged by, for a pump with `capabilities`. It lets a Mac
     /// bolus when any may; `remoteSettings` judges each Mac's own requests by its own switch, before the session sees one.
     public func access(capabilities: PumpCapabilities) -> AccessPolicy.AccessContext {
@@ -80,4 +116,11 @@ extension AppSettings {
             access: access, remoteSizeLimitUnits: remoteBolusLimitUnits,
             preferences: preferences(for: peer), freshness: freshness)
     }
+}
+
+/// Where a bolus can start.
+public enum BolusPlace: Sendable, Hashable {
+    case phone, garmin, appleWatch, liveActivity
+    /// One paired Mac, by its slot.
+    case mac(Int)
 }

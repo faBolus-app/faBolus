@@ -67,9 +67,8 @@ font can show them.
 
 ## Bolus from the watch
 
-Bolusing from the watch is **off** until you turn on **Garmin** in
-**Settings → Bolus → Where you can bolus** on the phone. The phone asks you to confirm each time you turn it on. With
-**View only** on for the Garmin, Mac and Lock Screen, the watch can't bolus at all.
+The watch is **View only** until you set **Garmin** to **Can bolus** in
+**Settings → Bolus → Where you can bolus** on the phone. The phone asks you to confirm each time you allow it.
 
 <ol class="cx2-steps">
 <li>Tap the bolus button. The screen opens in <strong>Carbs</strong> or <strong>Units</strong>, as set on the phone, and steps by the phone's steps.</li>

@@ -11,6 +11,15 @@ struct HelpDataView: View {
     var version = AppModel.appVersion
     var build = AppRevision.commit
     @State private var export: DiagnosticsExport?
+    @State private var reporting = false
+    @Environment(\.openURL) private var openURL
+
+    /// The ways to reach faBolus, which say what to include.
+    private static let feedbackPage = URL(string: "https://fabolus.org/feedback/")!
+
+    private func exportDiagnostics() {
+        Task { export = DiagnosticsExport(text: await model.diagnostics(), revision: AppRevision.commit) }
+    }
 
     var body: some View {
         Form {
@@ -38,13 +47,18 @@ struct HelpDataView: View {
             }
             Section {
                 Button {
-                    Task { export = DiagnosticsExport(text: await model.diagnostics(), revision: AppRevision.commit) }
+                    reporting = true
+                } label: {
+                    Label("Report a problem", systemImage: "exclamationmark.bubble")
+                }
+                Button {
+                    exportDiagnostics()
                 } label: {
                     Label("Export diagnostics", systemImage: "square.and.arrow.up")
                 }
             } footer: {
                 Text(
-                    "Connection history, the pump’s identity, alerts and bolus outcomes. No pairing code, password or "
+                    "The diagnostics file has your connection history, the pump’s identity, alerts and bolus outcomes. No pairing code, password or "
                         + "glucose readings. Share it only with people you trust.")
             }
             if let id = model.backupSourceID, [GlucoseSourceRegistry.g6ID, GlucoseSourceRegistry.g7ID].contains(id) {
@@ -62,6 +76,7 @@ struct HelpDataView: View {
                         "What the transmitter sent since faBolus started, with glucose readings and its identity.")
                 }
             }
+            Section { PageRow("Set up faBolus", .setup, note: "Notifications, backup CGM, Live Activity, devices") }
             Section { PageRow("Delete data", .deleteData) }
             #if DEBUG
             Section {
@@ -79,6 +94,15 @@ struct HelpDataView: View {
         }
         .navigationTitle("Help & data")
         .sheet(item: $export) { e in ShareSheet(items: [e.fileURL]) }
+        .alert("Report a problem", isPresented: $reporting) {
+            Button("Save diagnostics first") { exportDiagnostics() }
+            Button("Open the feedback page") { openURL(Self.feedbackPage) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(
+                "Say what you did, what happened and when. The diagnostics file helps: save it, then attach it from the "
+                    + "feedback page. A report on GitHub is public.")
+        }
     }
 }
 

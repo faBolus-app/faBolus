@@ -567,7 +567,6 @@ public enum ProfilesCopy {
     public static let name = "Name"
     public static let nameHint = "Up to 16 letters, digits and spaces."
     public static let next = "Next"
-    public static let save = "Save to pump"
     public static let renameTitle = "Rename profile"
     public static let copyTitle = "Name the copy"
     public static func nameProblem(_ problem: PersonalProfiles.NameProblem) -> String? {

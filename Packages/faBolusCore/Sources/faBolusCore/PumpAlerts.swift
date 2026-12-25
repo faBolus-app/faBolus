@@ -279,7 +279,6 @@ public enum PumpAlertsCopy {
     public static let lowInsulin = "Low insulin level"
     public static let autoOff = "Auto-Off"
     public static let autoOffAfter = "Stop after"
-    public static let save = "Save to pump"
     public static let on = "On"
     public static let off = "Off"
     public static let notRead = "Not read yet"

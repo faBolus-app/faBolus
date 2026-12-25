@@ -20,6 +20,12 @@ struct ConnectedDevicesView: View {
             } footer: {
                 Text("They get everything from this iPhone, never from the pump.")
             }
+            // The Pump tab has it too, where the pump's own sensor is; it changes only the app.
+            Section {
+                row("Backup CGM", .backupCGM, model.backupCGMName ?? "Not set up", "sensor.tag.radiowaves.forward")
+            } footer: {
+                Text("Shows glucose here while the pump has no reading.")
+            }
         }
         .navigationTitle("Connected devices")
     }

@@ -70,16 +70,12 @@ struct ControlIQSettingsView: View {
                     }
                 }
             }
-            Section {
-                Button(ControlIQSettingsCopy.save) { save() }
-                    .disabled(working || change == nil || change?.isEmpty == true || model.pump.link != .connected)
-            }
-            if let note {
-                Section { Text(note).font(.footnote).foregroundStyle(.secondary) }
-            }
         }
         .navigationTitle("Control-IQ")
         .asksBeforeLeaving(unsaved: !working && edited && change?.isEmpty != true)
+        .savesToPump(
+            change?.isEmpty == false && model.pump.link == .connected, working: working, answer: note
+        ) { save() }
         .alert(ControlIQSettingsCopy.turnOffTitle, isPresented: $confirmingOff) {
             Button(ControlIQSettingsCopy.turnOff, role: .destructive) {
                 enabled = false

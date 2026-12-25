@@ -25,8 +25,9 @@ Alerts → Low glucose** lists each one, and **High glucose** and **Sensor probl
 
 - **t:slim X2:** you clear its alerts on the pump, so you choose which ones the phone shows too. The pump sounds and shows
   them either way.
-- **Mobi:** you clear its alerts in faBolus, so they always come and have no switch here. To stop a low or high alert, turn it
-  off on the pump itself, from the same page. Control-IQ's high and low alerts can't be turned off.
+- **Mobi:** you clear its alerts in faBolus, so they always come and have no switch here. Each page lists the ones that
+  **Always alert you**, such as Control-IQ's high and low and Fixed low, then the ones **You can change**: open one to set its
+  level, or turn it off, on the pump itself.
 
 ## Clearing an alert from the phone
 
@@ -55,8 +56,8 @@ comes from the pump says **From your pump** under its title.
 | **Bolus result** | A bolus finished, stopped, was refused, or its outcome is unknown. Can't be turned off. |
 | **Pump disconnected** | The pump stayed out of reach for the delay you choose (immediately up to 30 minutes, or never), with reminders 15 and 30 minutes after the drop. |
 | **Connection unstable** | The pump connected and dropped the link three times in a row without it holding. Being out of range doesn't count: that's **Pump disconnected**. Shown at most once every 4 hours. |
-| **Urgent low (backup CGM)** | The [backup CGM](../setup/cgm.md) reads an urgent low while the pump's glucose is down. |
-| **Pump problems & Control-IQ** | The pump raised an alarm, reminder, malfunction or any other alert. |
+| **Backup CGM urgent low** | The [backup CGM](../setup/cgm.md) reads an urgent low while the pump's glucose is down. |
+| **Pump problems & reminders** | The pump raised an alarm, reminder, malfunction or any other alert. |
 | **Pump's glucose & sensor alerts** | The pump raised a low, high, rising, falling or sensor alert. |
 | **Bolus not delivered** | A bolus couldn't be delivered. |
 | **Remote bolus refused** | The phone refused a bolus request from the watch. |
@@ -132,7 +133,7 @@ An alarm sounds on the first of these that iOS allows and you left on:
 With none of them, the alert repeats as a Time Sensitive notification, which silent mode and a Focus can
 hold.
 
-In **Settings → Alerts → Repeats & alarm sounds**, for such a pump:
+In **Settings → Alerts → Repeats & alarms**, for such a pump:
 
 - **Repeat until cleared** sets each kind to **Alarm**, **Repeat** or **Once**, and **Repeat every**
   sets how often a repeating alert comes again: 2, 5 (the default), 10 or 30 minutes, or **Don't
@@ -222,6 +223,7 @@ bed." It reads only what faBolus has already read from the pump and sends the pu
 
 Set it up in **Settings → Alerts → Meal & bedtime checks → Bedtime check**:
 
+- **Bedtime check** turns it on and off. Off, it keeps what you chose below.
 - **Start the check when:** Control-IQ Sleep starts (by its schedule or by hand), a Focus turns on, or at
   a set time. Any of them; you're told at most once a night. For a Focus, turn on **Start the bedtime
   check** in **Settings → Focus & Shortcuts**, then add faBolus's filter to the

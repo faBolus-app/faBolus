@@ -11,7 +11,7 @@ rates, Exercise and Sleep, sleep schedules and changing the cartridge.
 
 Changes to these settings go to the pump as [the rest of the Pump tab's](actions.md#how-changes-are-sent) do: one at a time,
 never while a bolus is delivering, and not in view only. Each screen shows the values the pump last reported, and
-**Save to pump** stays off until you change something. Leaving a page with a change you haven't saved asks first.
+**Save**, at the top right, stays off until you change something. Leaving a page with a change you haven't saved asks first.
 
 <figure class="cx2-shot phone" markdown="span">
   ![Pump settings on a Mobi](../assets/screenshots/mobi-pump-settings.png)
@@ -92,9 +92,9 @@ them with or without the phone.
 
 | Screen | What's there |
 | --- | --- |
-| **Low insulin, Auto-Off & reminders** | The **low insulin alert** level, **Auto-Off** (the pump alerts when nothing has been done with it for the time you set, and stops insulin if no one answers), and the reminders: low and high glucose checks, a glucose check after a bolus, meal bolus reminders and the site reminder. |
-| **Pump sounds & volume** | How the pump sounds for each kind of alert, and its snooze. See [Pump sounds & volume](../customize/settings.md#pump-sounds). |
-| **Glucose alerts** | The pump's high and low glucose alerts (the low one with a repeat), rising fast, falling fast, and no sensor readings. |
+| **Low insulin & reminders** | The **low insulin alert** level, **Auto-Off** (the pump alerts when nothing has been done with it for the time you set, and stops insulin if no one answers), and the reminders: low and high glucose checks, a glucose check after a bolus, meal bolus reminders and the site reminder. |
+| **Pump sounds & snooze** | How the pump sounds for each kind of alert, and its snooze. See [Pump sounds & snooze](../customize/settings.md#pump-sounds). |
+| **Pump's glucose alerts** | The pump's high and low glucose alerts (the low one with a repeat), rising fast, falling fast, and no sensor readings. |
 
 faBolus has no high, low, rate or no-readings alert of its own: turn one off here and neither the pump nor the phone
 alerts you for it. **Settings → Display → Lines and labels** draws the high and low levels on the
