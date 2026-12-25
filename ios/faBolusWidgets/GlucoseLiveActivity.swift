@@ -230,16 +230,16 @@ struct LAView {
         runningActivity != nil && snapshot.controlIQAutomatedIfFresh(asOf: now) == runningActivity
     }
 
-    /// The glucose's age, with the activity mark after it while there is one, its wand for a Focus's or a
-    /// Shortcut's.
+    /// The glucose's age, with the activity mark before it while there is one, its wand for a Focus's or a Shortcut's.
+    /// Before, not after: live text takes all the width it is offered, which would push the mark to the card's middle.
     var ageLine: some View {
-        HStack(spacing: 6) {
-            ageText.font(.caption2).foregroundStyle(stale ? .orange : .secondary)
-                .background(alignment: .leading) { ageSize.overCurve() }
+        HStack(spacing: 4) {
             if let runningActivity {
                 ControlIQAutomationMark(activity: runningActivity, automated: activityAutomated, speaksPlain: true)
                     .font(.caption2).overCurve()
             }
+            ageText.font(.caption2).foregroundStyle(stale ? .orange : .secondary)
+                .background(alignment: .leading) { ageSize.overCurve() }
         }
     }
 
