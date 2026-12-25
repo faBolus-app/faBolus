@@ -24,7 +24,8 @@ struct LiveActivitySettingsView: View {
                 }
             } footer: {
                 Text(
-                    "Starts now. If iOS ends it, it starts again when you open faBolus. Shows stale if updates stop.")
+                    "Starts now. iOS ends it after 8 hours, and opening faBolus starts it again. Shows stale if updates "
+                        + "stop.")
             }
             if settings.liveActivityEnabled {
                 Section {

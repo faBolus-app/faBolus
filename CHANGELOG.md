@@ -31,9 +31,19 @@ experimental and demonstration use.
 - **Report a problem** in Help & data offers the diagnostics file and opens the feedback page.
 - After a Mobi is first paired, faBolus says that its alerts are read and cleared on the iPhone, even if the general note was
   read before.
+- The diagnostics export keeps the app's earlier runs: for each, its build, how the watch link did and when it was stuck. A
+  restart no longer clears what led up to it.
 
 ### Changed
 
+- Less is sent to a Garmin watch, above all when it has just come back in reach, as Garmin's iPhone software can stop sending
+  when Bluetooth drops during a message: its settings only when it lacks them, the chart once the connection has held, and
+  the pump's newer readings alone at most every 10 seconds. A new glucose, alerts, bolus results and answers to the watch
+  still go at once.
+- A Garmin watch that missed readings is sent only those, not its whole chart, and the chart takes half the room it did. The
+  phone, the watch and the Mac app must be updated together: an older one can't read the new chart.
+- Opening faBolus replaces a Live Activity over an hour old, so iOS's 8 hours start again. Shortly before they are up, faBolus
+  ends the card itself, saying to open faBolus, rather than leave an old reading on the Lock Screen.
 - The tabs are Home, Bolus, Pump, History and Settings, on every pump. The Pump tab has everything that changes the pump;
   Settings changes only the app, in six pages. The open alerts are behind the bell on Home.
 - The backup CGM's urgent low sounds in quiet mode on a new install. If you already use faBolus, Home asks you once.

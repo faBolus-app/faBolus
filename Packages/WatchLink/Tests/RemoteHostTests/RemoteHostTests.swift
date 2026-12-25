@@ -671,6 +671,34 @@ import faBolusCore
         #expect(history.first?.points.count == WireLimits.maxHistoryPoints)
         #expect(history.first?.points.last?.at == GoldenFixtures.now)
     }
+
+    /// A watch that holds the chart up to a time gets only what came after, and all of it when that wouldn't fit.
+    @Test func onlyWhatTheWatchMissedIsSent() async {
+        func answer(after seconds: Int) async -> HistoryPayload? {
+            let rig = HostRig()
+            await rig.services.set(
+                history: (0..<200).map {
+                    faBolusCore.GlucoseReading(
+                        date: HostRig.now.addingTimeInterval(TimeInterval(-300 * $0)), mgdl: 120)
+                })
+            await rig.start()
+            await rig.receive(
+                .poll(
+                    PollPayload(
+                        configRevision: nil, awaitingRequestId: nil, wantsHistory: true, freshGlucose: false,
+                        appVersion: "0.4.0", historyAfter: GoldenFixtures.now - seconds)))
+            return rig.transport.messages.compactMap { if case .history(let h) = $0 { h } else { nil } }.last
+        }
+        let missed = await answer(after: 900)
+        #expect(missed?.after == GoldenFixtures.now - 900)
+        #expect(missed?.points.map(\.at) == [600, 300, 0].map { GoldenFixtures.now - $0 })
+        let none = await answer(after: 0)
+        #expect(none?.after == GoldenFixtures.now && none?.points.isEmpty == true, "an answer, though empty")
+        for whole in [await answer(after: 180 * 300), await answer(after: -600)] {
+            #expect(whole?.after == nil)
+            #expect(whole?.points.count == WireLimits.maxHistoryPoints)
+        }
+    }
 }
 
 /// The review's findings, each pinned.

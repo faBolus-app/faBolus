@@ -121,6 +121,33 @@ import faBolusCore
         #expect(content == LiveActivityContent(snapshot: before.snapshot, layout: before.layout))
     }
 
+    /// The last picture of a card the app ends carries no reading, value or button, and comes back as it was sent.
+    @Test func aFinishedCardHasNothingLeftToGoOutOfDate() throws {
+        let content = LiveActivityContent.make(from: Self.snapshot(), layout: LiveActivityLayout(), now: Self.now)
+        #expect(!content.ended)
+        let last = try JSONDecoder().decode(
+            LiveActivityContent.self, from: JSONEncoder().encode(content.finished))
+        #expect(last.ended)
+        #expect(last.snapshot.glucose == nil && last.snapshot.recent.isEmpty)
+        #expect(last.snapshot.insulinOnBoard == nil && last.snapshot.lastBolus == nil)
+        #expect(last.panel == nil && last.alerts == nil)
+        let again = try JSONDecoder().decode(LiveActivityContent.self, from: JSONEncoder().encode(content))
+        #expect(!again.ended)
+    }
+
+    /// A bolus going keeps the card in use only while its read is recent, so an old one can't hold it for good.
+    @Test func aCardIsBusyWhileABolusGoesOrAScreenIsUp() {
+        var snapshot = Self.snapshot()
+        #expect(!LiveActivityContent(snapshot: snapshot, layout: .init()).isBusy(now: Self.now))
+        snapshot.connected = true
+        snapshot.runningBolus = Observed(RunningBolus(units: 1), measuredAt: Self.now, receivedAt: Self.now)
+        let bolusing = LiveActivityContent(snapshot: snapshot, layout: .init())
+        #expect(bolusing.isBusy(now: Self.now))
+        #expect(!bolusing.isBusy(now: Self.now.addingTimeInterval(3600)))
+        let idle = LiveActivityPanel(screen: "a", view: .idle(.bolus))
+        #expect(!LiveActivityContent(snapshot: Self.snapshot(), layout: .init(), panel: idle).isBusy(now: Self.now))
+    }
+
     @Test func theThirtyMinuteChange() {
         let points = (0...6).map {
             StatusSnapshot.Point(t: Self.now.addingTimeInterval(Double($0 - 6) * 300), mgdl: 100 + $0 * 5)

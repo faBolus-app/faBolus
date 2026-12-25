@@ -57,6 +57,7 @@ extension AppModel {
         liveGlucose = []
         iobHistory = []
         reloadHistory()
+        diagnosticsHistory.erase()
         return .erased
     }
 

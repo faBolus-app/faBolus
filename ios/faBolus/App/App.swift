@@ -214,12 +214,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 liveActivity: liveActivity, runsTimers: true)
             env.makeWatchTransport = makeWatch
             env.makeMacTransports = makeMacs
+            env.appRevision = AppRevision.commit
             return env
         }
         #endif
         var env = AppEnvironment.device(
             makeWatchTransport: makeWatch, reloadWidgets: reload, liveActivity: liveActivity)
         env.makeMacTransports = makeMacs
+        env.appRevision = AppRevision.commit
         return env
     }
 

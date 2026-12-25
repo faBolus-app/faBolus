@@ -71,6 +71,12 @@ import faBolusCore
         card("off", .idle(.none))
     }
 
+    /// The card faBolus leaves once it has ended it, with no reading on it.
+    @Test func ended() {
+        check("card", EndedCard())
+        check("small", EndedCard(small: true), width: 170, height: 70)
+    }
+
     @Test func entry() {
         card(
             "units", .entry(.init(mode: .units, value: "0.95 U", canDecrease: true, canIncrease: true, canReview: true))
