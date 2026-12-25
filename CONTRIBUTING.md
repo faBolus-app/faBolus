@@ -42,6 +42,7 @@ only those (`./scripts/check.sh build test`).
 | `app` | The app or widgets failing to build for the simulator, any compiler warning in that build (even one warnings as errors leaves a warning), or an app test failing, the light and dark snapshot of every screen among them. It runs on an "iPhone 17" simulator with iOS 27.2: another device or OS renders differently. With Xcode 26.6 it runs at iOS 26.5, where each screen must draw but isn't compared. |
 | `release` | The app failing to build for a device in the release configuration, where the debug-only code is left out. |
 | `mac` | The Mac app's screen tests failing, its Release build failing, or that build linking any pump code (TandemKit, `PumpSession`, `PhoneApp`, `RemoteHost`): the Mac is a remote. |
+| `watch` | The iPhone app failing to build for a device with the Apple Watch app in it, or the watch app or its complications linking any pump code: the watch is a remote too. |
 | `format` | `xcrun swift-format lint --strict`. `./scripts/format.sh` fixes it. |
 | `swiftlint` | A rule in `.swiftlint.yml`. |
 | `shell`, `actions`, `markdown` | ShellCheck, actionlint, markdownlint. |
@@ -84,6 +85,10 @@ states after a drop, suspension and relaunch, and messages lost, duplicated or r
 Tests check behavior, never source text. A ported test keeps its expectations unless its commit names
 the change. A new test for a fix should fail without the fix. The Mac app's tests draw every screen and compare none;
 set `TEST_RUNNER_MAC_SCREENS` to a folder to keep the images.
+
+`./scripts/watch-screens.sh <folder>` photographs every screen of the Apple Watch app in a watchOS simulator, on the smallest
+and the largest watch and with large text. Look at them after changing one; no gate compares them. The logic under the
+screens is `WatchFlow`, tested with `swift test`.
 
 A changed screen needs its snapshots recorded again at iOS 27.2: with Xcode 27.2,
 `TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all ./scripts/test-ios.sh`. Without it, open the pull request and take the

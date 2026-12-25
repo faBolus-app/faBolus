@@ -87,5 +87,5 @@ A carb bolus also sends the carbs, and the glucose it corrects from, to the pump
 ## From the watch
 
 The watch, a Mac and the Live Activity can ask for a bolus too, once you allow it. See
-[Garmin watch](../remotes/garmin.md), [Mac](../remotes/mac.md) and
+[Garmin watch](../remotes/garmin.md), [Apple Watch](../remotes/apple-watch.md), [Mac](../remotes/mac.md) and
 [Widgets and Live Activity](../remotes/iphone-widgets.md#bolusing-from-the-live-activity).

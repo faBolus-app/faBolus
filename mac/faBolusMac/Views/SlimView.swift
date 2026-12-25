@@ -1,5 +1,6 @@
 import MacContent
 import RemoteClient
+import RemoteContent
 import RemoteProtocol
 import SwiftUI
 import faBolusCore

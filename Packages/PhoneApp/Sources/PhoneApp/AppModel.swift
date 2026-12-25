@@ -273,8 +273,12 @@ public final class AppModel {
             focusDefaults: environment.settingsDefaults,
             disabled: environment.isMock, clock: environment.clock)
         let watch = environment.makeWatchTransport().map { [(peer: RemotePeer.watch, transport: $0)] } ?? []
-        remoteTransports =
-            watch + environment.makeMacTransports().enumerated().map { (peer: .mac($0.offset), transport: $0.element) }
+        let macs = environment.makeMacTransports().enumerated().map {
+            (peer: RemotePeer.mac($0.offset), transport: $0.element)
+        }
+        let appleWatch =
+            environment.makeAppleWatchTransport().map { [(peer: RemotePeer.appleWatch, transport: $0)] } ?? []
+        remoteTransports = watch + macs + appleWatch
         freshness = settings.freshness
         bedtimePlanner = Self.loadBedtimePlanner(environment.settingsDefaults)
         controlIQFocusPlanner = Self.loadControlIQFocusPlanner(environment.settingsDefaults)
@@ -625,6 +629,7 @@ public final class AppModel {
             _ = settings.freshness
             _ = settings.watchPreferences
             _ = settings.macPreferences
+            _ = settings.appleWatchPreferences
             _ = settings.access(capabilities: .unknown)
             _ = settings.remoteBolusLimitUnits
             _ = settings.liveActivityEnabled

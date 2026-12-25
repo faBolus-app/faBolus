@@ -1,6 +1,7 @@
 import Charts
 import MacContent
 import RemoteClient
+import RemoteContent
 import RemoteProtocol
 import StatusContent
 import SwiftUI
@@ -48,17 +49,6 @@ struct GlucoseChart: View {
         }
     }
 
-    private struct Point: Identifiable {
-        var id: Date { at }
-        let at: Date
-        let mgdl: Int
-        let offPlot: Bool
-        /// By the reading itself, not where it's drawn.
-        let color: Color
-        /// Readings with no gap between them share a line.
-        let run: Int
-    }
-
     private static let dot = AnyChartSymbolShape(.circle)
     private static let ring = AnyChartSymbolShape(.circle.strokeBorder(lineWidth: 1.5))
 
@@ -66,14 +56,11 @@ struct GlucoseChart: View {
     /// The small one spends its height on the readings: from the phone's floor to a little over the highest shown.
     private var scale: ClosedRange<Int> {
         guard isSmall, !isCard else { return bounds }
-        let top = max(GlucoseThresholds.high + 40, (points.map(\.mgdl).max() ?? 0) + 20)
+        let top = max(GlucoseThresholds.high + 40, (points.map(\.drawn).max() ?? 0) + 20)
         return bounds.lowerBound...max(bounds.lowerBound + 1, min(top, bounds.upperBound))
     }
 
-    private var bounds: ClosedRange<Int> {
-        guard let config = client.config, config.plotFloorMgdl < config.plotCeilingMgdl else { return 40...400 }
-        return config.plotFloorMgdl...config.plotCeilingMgdl
-    }
+    private var bounds: ClosedRange<Int> { PlotPoint.bounds(client.facts) }
 
     /// Every reading the Mac has for the hours shown. Only the Live Activity has to leave some out.
     var shown: [StatusSnapshot.Point] {
@@ -81,20 +68,11 @@ struct GlucoseChart: View {
         return (client.facts.snapshot(readings: client.readings)?.recent ?? []).filter { $0.t >= start }
     }
 
-    private var points: [Point] {
-        var run = 0
-        var last: Date?
-        // The card greys an old reading's chart with it.
-        let isGrey = isCard && client.facts.glucoseIsStale
-        return shown.map { reading in
-            // Longer than two readings apart isn't joined: the line would draw glucose nobody measured.
-            if let last, reading.t.timeIntervalSince(last) > 11 * 60 { run += 1 }
-            last = reading.t
-            return Point(
-                at: reading.t, mgdl: min(bounds.upperBound, max(bounds.lowerBound, reading.mgdl)),
-                offPlot: !bounds.contains(reading.mgdl),
-                color: isGrey ? AppTheme.stale : AppTheme.glucoseColor(reading.mgdl), run: run)
-        }
+    private var points: [PlotPoint] { PlotPoint.points(shown, in: bounds) }
+
+    /// By the reading itself, not where it's drawn. The card greys an old reading's chart with it.
+    private func color(_ point: PlotPoint) -> Color {
+        isCard && client.facts.glucoseIsStale ? AppTheme.stale : AppTheme.glucoseColor(point.mgdl)
     }
 
     /// The card is too narrow for one size: its dots shrink with the hours, so readings five minutes apart don't smear.
@@ -114,14 +92,14 @@ struct GlucoseChart: View {
             ForEach(points) { point in
                 if client.config?.plotStyle == .line {
                     LineMark(
-                        x: .value("Time", point.at), y: .value("Glucose", point.mgdl), series: .value("Run", point.run)
+                        x: .value("Time", point.at), y: .value("Glucose", point.drawn), series: .value("Run", point.run)
                     )
                     .foregroundStyle(.secondary)
                 }
-                PointMark(x: .value("Time", point.at), y: .value("Glucose", point.mgdl))
-                    .foregroundStyle(point.color)
+                PointMark(x: .value("Time", point.at), y: .value("Glucose", point.drawn))
+                    .foregroundStyle(color(point))
                     // Off the plot it sits on the edge, hollow, as on the phone.
-                    .symbol(point.offPlot ? Self.ring : Self.dot)
+                    .symbol(point.isOffPlot ? Self.ring : Self.dot)
                     .symbolSize(dotSize)
             }
         }

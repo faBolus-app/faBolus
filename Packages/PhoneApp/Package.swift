@@ -11,7 +11,9 @@ import PackageDescription
 
 let package = Package(
     name: "PhoneApp",
-    platforms: [.iOS(.v18), .macOS(.v15)],
+    // watchOS for StatusContent alone, which the watch app and its complications draw from; PhoneApp is never built for
+    // it.
+    platforms: [.iOS(.v18), .macOS(.v15), .watchOS(.v11)],
     products: [
         .library(name: "PhoneApp", targets: ["PhoneApp"]),
         .library(name: "StatusContent", targets: ["StatusContent"])

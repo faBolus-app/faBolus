@@ -59,6 +59,7 @@ extension AppModel {
     var whereToBolusSummary: String {
         var places: [String] = settings.phoneReadOnly ? [] : ["iPhone"]
         if !settings.remotesReadOnly {
+            if AppleWatchSetup.isInThisBuild, settings.appleWatchBolusEnabled { places.append("Apple Watch") }
             if settings.garminBolusEnabled { places.append("Garmin") }
             if !settings.macsMayBolus.isEmpty { places.append("Mac") }
             if settings.liveActivityEnabled, settings.liveActivityBolusEnabled, !settings.phoneReadOnly {
@@ -81,10 +82,11 @@ extension AppModel {
 struct WhereToBolusView: View {
     @Bindable var model: AppModel
     @Environment(\.macCentral) private var macs
+    @Environment(\.appleWatchSetup) private var appleWatch
     @State private var asking: Device?
 
     enum Device: Hashable {
-        case garmin, liveActivity
+        case garmin, liveActivity, appleWatch
         case mac(slot: Int, name: String)
     }
 
@@ -99,6 +101,7 @@ struct WhereToBolusView: View {
                     Text("Lock Screen")
                     Text(settings.liveActivityEnabled ? "Live Activity" : "The Live Activity is off")
                 }
+                if appleWatch != nil { Toggle("Apple Watch", isOn: allowed(.appleWatch)) }
                 Toggle("Garmin", isOn: allowed(.garmin))
                 ForEach(macs?.paired ?? [], id: \.slot) { mac in
                     Toggle(
@@ -111,11 +114,15 @@ struct WhereToBolusView: View {
             Section {
                 RemoteBolusLimitRows(settings: settings)
             } footer: {
-                Text("For the Lock Screen, Garmin and Mac together. The pump’s own limits always apply.")
+                Text(
+                    (appleWatch == nil ? "For the Lock Screen, Garmin and Mac" : "For the Lock Screen, watches and Mac")
+                        + " together. The pump’s own limits always apply.")
             }
             Section {
                 Toggle("This iPhone", isOn: $settings.phoneReadOnly)
-                Toggle("Garmin, Mac and Lock Screen", isOn: $settings.remotesReadOnly)
+                Toggle(
+                    appleWatch == nil ? "Garmin, Mac and Lock Screen" : "Watches, Mac and Lock Screen",
+                    isOn: $settings.remotesReadOnly)
             } header: {
                 Text("View only")
             } footer: {
@@ -137,6 +144,7 @@ struct WhereToBolusView: View {
     private static func name(_ device: Device) -> String {
         switch device {
         case .garmin: return "your Garmin"
+        case .appleWatch: return "your Apple Watch"
         case .liveActivity: return "the Lock Screen"
         case .mac(_, let name): return name
         }
@@ -147,6 +155,10 @@ struct WhereToBolusView: View {
         case .garmin:
             return "This lets your Garmin deliver real insulin. It can’t tell whether it’s on your wrist, so take care "
                 + "with accidental presses. You still confirm every bolus on the watch."
+        case .appleWatch:
+            return
+                "This lets your Apple Watch deliver real insulin. While it’s unlocked on a wrist, whoever wears it could "
+                + "bolus with no passcode asked. You still confirm every bolus on the watch."
         case .liveActivity:
             return
                 "This lets you deliver real insulin from the Live Activity on the Lock Screen, in the Dynamic Island and on a Mac that shows your iPhone's Live Activities. Every bolus needs 1 → 2 → 3 on the Live Activity, and iOS asks you to unlock before it goes."
@@ -160,6 +172,7 @@ struct WhereToBolusView: View {
     private func isAllowed(_ device: Device) -> Bool {
         switch device {
         case .garmin: return settings.garminBolusEnabled
+        case .appleWatch: return settings.appleWatchBolusEnabled
         case .liveActivity: return settings.liveActivityBolusEnabled
         case .mac(let slot, _): return settings.macsMayBolus.contains(slot)
         }
@@ -168,6 +181,7 @@ struct WhereToBolusView: View {
     private func set(_ device: Device, _ on: Bool) {
         switch device {
         case .garmin: settings.garminBolusEnabled = on
+        case .appleWatch: settings.appleWatchBolusEnabled = on
         case .liveActivity: settings.liveActivityBolusEnabled = on
         case .mac(let slot, _):
             if on { settings.macsMayBolus.insert(slot) } else { settings.macsMayBolus.remove(slot) }

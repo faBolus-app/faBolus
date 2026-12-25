@@ -1791,3 +1791,17 @@ more.
 - **Risk:** for the seconds it takes, a real alarm uses the test's sound; longer when faBolus is closed in the middle.
 - **Verify:** Mobi bench: every kind loud, then low, then vibrate. If the beep changes, one kind at a time finds which it
   follows. Then a real alert at each level (section 83).
+
+## 91. What WatchConnectivity does on a real Apple Watch
+
+- **The guess:** Apple documents that a watch's `sendMessage` wakes the iPhone app in the background, that the application
+  context keeps only the newest, and that complication transfers are limited per day. How soon each comes, whether the
+  phone always wakes, and whether iOS sends a notification on to the watch while the watch app is open were read, not
+  measured: the app has run against a stand-in and in the simulator only.
+- **Where:** `Packages/WatchConnection`; `WatchApp` in `watch/faBolusWatch`; `BriefBackgroundTime` in
+  `ios/faBolus/App/AppleWatchSetup.swift`.
+- **Risk:** the watch is slow to show new values, or an alert is announced twice or only by the phone. A bolus request
+  isn't affected: it goes live or not at all, and the phone refuses one over two minutes old.
+- **Verify:** on a watch, open the app over a day with faBolus in the background and closed by iOS on the phone; drop the
+  wrist and the range at every step of a bolus on the scripted pump; raise alerts with the phone locked and unlocked and
+  the watch app open and closed; wear it for a week and watch the complication's age.

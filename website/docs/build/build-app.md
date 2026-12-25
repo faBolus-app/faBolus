@@ -103,7 +103,7 @@ Still in Terminal, in the same folder, run:
 ```
 
 <div class="cx2-check" markdown>
-**Success looks like:** `Generated faBolus.xcodeproj (Garmin: on)`, or `(Garmin: off)` if you skipped
+**Success looks like:** `Generated faBolus.xcodeproj (Garmin: on, Apple Watch: off)`, or `Garmin: off` if you skipped
 Step 2. A **faBolus.xcodeproj** file now sits in the folder.
 </div>
 
@@ -193,6 +193,7 @@ Then press **▶** in Xcode again, or tap the app's icon.
 - [Pair your pump →](../setup/pairing.md)
 - Optional: [set up a backup CGM](../setup/cgm.md)
 - Optional: [add the Garmin watch](garmin-build.md)
+- Optional: [add the Apple Watch](apple-watch-build.md)
 - Optional: [add the Mac app](../remotes/mac.md)
 
 </div>

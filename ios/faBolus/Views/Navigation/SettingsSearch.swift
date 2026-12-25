@@ -146,6 +146,12 @@ struct SettingsSearch {
                 title: "Delete data", place: "Help & data", words: "erase history full reset privacy safety forget",
                 page: .deleteData)
         ]
+        if AppleWatchSetup.isInThisBuild {
+            list.append(
+                Entry(
+                    title: "Apple Watch", place: "Connected devices",
+                    words: "watch remotes screens complications details rows chart ranges", page: .appleWatch))
+        }
         if model.offersControlIQActivities {
             list.append(
                 Entry(

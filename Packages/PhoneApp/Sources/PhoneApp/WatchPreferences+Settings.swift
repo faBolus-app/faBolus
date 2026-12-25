@@ -42,13 +42,32 @@ extension AppSettings {
         return p
     }
 
+    /// The Apple Watch's preferences: the shared ones, and its own layout.
+    public var appleWatchPreferences: WatchPreferences {
+        var p = sharedPreferences
+        let layout = appleWatchLayout
+        p.bolusMode = layout.bolusMode.rawValue
+        p.screenOrder = layout.screens
+        p.defaultScreen = layout.opensOn
+        p.detailsOrder = layout.details
+        p.watchChartRanges = layout.chartHours
+        p.glucosePlotFloorSmall = layout.plotFloor
+        p.glucosePlotCeilingSmall = layout.plotCeiling
+        return p
+    }
+
+    private func preferences(for peer: RemotePeer) -> WatchPreferences {
+        if peer.macSlot != nil { return macPreferences }
+        return peer == .appleWatch ? appleWatchPreferences : watchPreferences
+    }
+
     /// The access context every dose and the watch's config are judged by, for a pump with `capabilities`. It lets a Mac
     /// bolus when any may; `remoteSettings` judges each Mac's own requests by its own switch, before the session sees one.
     public func access(capabilities: PumpCapabilities) -> AccessPolicy.AccessContext {
         AccessPolicy.AccessContext(
             phoneReadOnly: phoneReadOnly, remotesReadOnly: remotesReadOnly, capabilities: capabilities,
             garminBolusEnabled: garminBolusEnabled, liveActivityBolusEnabled: liveActivityBolusEnabled,
-            macBolusEnabled: !macsMayBolus.isEmpty)
+            macBolusEnabled: !macsMayBolus.isEmpty, appleWatchBolusEnabled: appleWatchBolusEnabled)
     }
 
     /// What a remote's host needs from the settings.
@@ -59,6 +78,6 @@ extension AppSettings {
         access.macBolusEnabled = peer.macSlot.map(macsMayBolus.contains) ?? false
         return RemoteSettings(
             access: access, remoteSizeLimitUnits: remoteBolusLimitUnits,
-            preferences: peer.macSlot == nil ? watchPreferences : macPreferences, freshness: freshness)
+            preferences: preferences(for: peer), freshness: freshness)
     }
 }

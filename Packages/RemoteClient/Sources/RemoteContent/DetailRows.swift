@@ -30,7 +30,7 @@ public struct DetailRow: Sendable, Equatable, Identifiable {
                 case .alerts: return DetailRow(token: $0, value: "\(alerts)", isOld: false)
                 case .version: return DetailRow(token: $0, value: appVersion, isOld: false)
                 case .autoCorrection, .sensorStarted, .lastCalibration: return nil
-                default: return DetailRow(token: $0, value: MenuBarContent.unknown, isOld: false)
+                default: return DetailRow(token: $0, value: ValueText.unknown, isOld: false)
                 }
             }
         }
@@ -39,19 +39,19 @@ public struct DetailRow: Sendable, Equatable, Identifiable {
         func row<V>(_ token: DetailToken, _ value: Observed<V>?, _ window: TimeInterval, _ text: (V) -> String)
             -> DetailRow
         {
-            guard let value else { return DetailRow(token: token, value: MenuBarContent.unknown, isOld: false) }
+            guard let value else { return DetailRow(token: token, value: ValueText.unknown, isOld: false) }
             return DetailRow(token: token, value: text(value.value), isOld: value.isStale(after: window, now: now))
         }
         func setting(_ token: DetailToken, _ text: (CalculatorSettings) -> String?) -> DetailRow {
             guard let settings = p.calculator, let shown = text(settings.value) else {
-                return DetailRow(token: token, value: MenuBarContent.unknown, isOld: false)
+                return DetailRow(token: token, value: ValueText.unknown, isOld: false)
             }
             let age = TimeInterval(status.age(settings, now: facts.now))
             return DetailRow(token: token, value: shown, isOld: age > f.therapyStaleAfter)
         }
         func event(_ token: DetailToken, _ at: Int?) -> DetailRow? {
             at.map {
-                let text = MenuBarContent.age(
+                let text = ValueText.age(
                     now.addingTimeInterval(-TimeInterval(status.age(of: $0, now: facts.now))), now)
                 return DetailRow(token: token, value: "\(text) ago", isOld: false)
             }
@@ -68,17 +68,17 @@ public struct DetailRow: Sendable, Equatable, Identifiable {
             case .cgm:
                 switch snapshot.glucosePresentation(asOf: now) {
                 case .current(let g):
-                    return DetailRow(token: token, value: "\(MenuBarContent.number(g)) mg/dL", isOld: false)
+                    return DetailRow(token: token, value: "\(ValueText.number(g)) mg/dL", isOld: false)
                 case .stale(let g, _):
-                    return DetailRow(token: token, value: "\(MenuBarContent.number(g)) mg/dL", isOld: true)
-                case .hidden, .none: return DetailRow(token: token, value: MenuBarContent.unknown, isOld: false)
+                    return DetailRow(token: token, value: "\(ValueText.number(g)) mg/dL", isOld: true)
+                case .hidden, .none: return DetailRow(token: token, value: ValueText.unknown, isOld: false)
                 }
             case .lastBolus:
                 guard let last = snapshot.lastBolus else {
-                    return DetailRow(token: token, value: MenuBarContent.unknown, isOld: false)
+                    return DetailRow(token: token, value: ValueText.unknown, isOld: false)
                 }
                 return DetailRow(
-                    token: token, value: "\(formatUnits(last.value)) · \(MenuBarContent.age(last.agedFrom, now)) ago",
+                    token: token, value: "\(formatUnits(last.value)) · \(ValueText.age(last.agedFrom, now)) ago",
                     isOld: false)
             case .carbRatio:
                 return setting(token) {
@@ -101,7 +101,7 @@ public struct DetailRow: Sendable, Equatable, Identifiable {
 
     /// The rate, a temp rate's percent, and its share of the pump's maximum when that is known.
     private static func basal(_ state: BasalDeliveryState, _ p: StatusPayload) -> String {
-        var parts = [MenuBarContent.basal(state)]
+        var parts = [ValueText.basal(state)]
         if case .tempRate(_, let percent) = state { parts.append(percent.map { "Temp \($0)%" } ?? "Temp") }
         switch state {
         case .active(let rate), .tempRate(let rate, _):

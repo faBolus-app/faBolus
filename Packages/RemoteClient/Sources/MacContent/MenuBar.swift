@@ -1,4 +1,5 @@
 import Foundation
+import RemoteContent
 import RemoteProtocol
 import StatusContent
 import faBolusCore
@@ -74,7 +75,7 @@ public struct MenuBarContent: Sendable, Equatable {
     public var phoneMissing: Bool
     public var bolus: Bolus?
 
-    public static let unknown = "--"
+    public static let unknown = ValueText.unknown
 
     public var text: String { pieces.map(\.text).joined(separator: " ") }
 
@@ -197,35 +198,7 @@ public struct MenuBarContent: Sendable, Equatable {
         }
     }
 
-    static func number(_ reading: PumpGlucose) -> String {
-        switch reading.outOfRange {
-        case .low: return "LOW"
-        case .high: return "HIGH"
-        case nil: return "\(reading.mgdl)"
-        }
-    }
-
-    public static func age(_ at: Date, _ now: Date) -> String {
-        let minutes = max(0, Int(now.timeIntervalSince(at))) / 60
-        if minutes < 60 { return "\(minutes) min" }
-        return minutes < 24 * 60 ? "\(minutes / 60) h" : "\(minutes / (24 * 60)) d"
-    }
-
-    static func basal(_ state: BasalDeliveryState) -> String {
-        switch state {
-        case .active(let rate), .tempRate(let rate, _): return String(format: "%.2f U/hr", rate)
-        case .suspended: return "Suspended"
-        case .basalIQSuspended: return "Basal-IQ off"
-        }
-    }
-}
-
-extension SeverityToken {
-    var rank: Int {
-        switch self {
-        case .info: return 0
-        case .warning: return 1
-        case .critical: return 2
-        }
-    }
+    static func number(_ reading: PumpGlucose) -> String { ValueText.number(reading) }
+    public static func age(_ at: Date, _ now: Date) -> String { ValueText.age(at, now) }
+    static func basal(_ state: BasalDeliveryState) -> String { ValueText.basal(state) }
 }

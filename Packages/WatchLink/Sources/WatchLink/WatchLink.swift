@@ -41,6 +41,13 @@ public protocol WatchTransport: AnyObject {
     func probeAppStatus(probe: Int)
     /// Rebuild the registration with the watch.
     func reregister()
+    /// The link's state after an input, for a transport that can leave the latest status with a watch the link has nothing
+    /// to send to.
+    func linkChanged(_ state: WatchLinkState)
+}
+
+extension WatchTransport {
+    public func linkChanged(_ state: WatchLinkState) {}
 }
 
 @MainActor
@@ -113,6 +120,7 @@ public final class WatchLink {
             for effect in effects { perform(effect) }
             rearm()
             onChange?(state)
+            transport.linkChanged(state)
         }
     }
 

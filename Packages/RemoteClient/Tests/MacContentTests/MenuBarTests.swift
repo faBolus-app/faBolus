@@ -1,5 +1,6 @@
 import Foundation
 import RemoteClient
+import RemoteContent
 import RemoteProtocol
 import Testing
 import faBolusCore

@@ -144,3 +144,17 @@ Common problems, by where you hit them. If yours isn't here, see the [FAQ](faq.m
 ??? question "A complication shows `--` or nothing"
     `--` means the value is too old to show. Open faBolus on the phone to refresh it. Garmin's stock faces
     may not show third-party complications; use a face that does, such as Face It.
+
+## Apple Watch
+
+??? question "There's no Apple Watch in Connected devices"
+    The app was built without the watch app. Make the project again with it:
+    [Apple Watch (build)](build/apple-watch-build.md).
+
+??? question "The watch says iPhone not connected, or No reply from faBolus"
+    Keep the iPhone near, with Bluetooth on, and open faBolus on it once. An app you closed by swiping it away can't
+    always be woken by the watch.
+
+??? question "The complication is behind"
+    watchOS allows only a few dozen updates a day. Open the watch app for the current reading. An old one turns grey, then
+    `--`, by itself.

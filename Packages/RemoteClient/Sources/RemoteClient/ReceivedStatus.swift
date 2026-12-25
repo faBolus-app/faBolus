@@ -12,6 +12,8 @@ public struct ReceivedStatus: Sendable, Hashable {
     private var offsets: [Int]
     /// This clock less its uptime when the last status arrived: another value means it was set since.
     private var clockBase: Double
+    /// It was left by the phone earlier rather than sent just now, so it says nothing about the phone's clock.
+    public private(set) var isKept = false
 
     static let maxOffsets = 8
     /// How far behind this clock a message's `sentAt` may be and still count as sent just now: transit, and the
@@ -27,6 +29,22 @@ public struct ReceivedStatus: Sendable, Hashable {
         clockBase = Double(now.wall) - now.uptime
     }
 
+    /// One the phone left for later. The clocks are taken to agree until a live one shows how they differ.
+    init(kept payload: StatusPayload, at now: ClientTime) {
+        self.init(payload, at: now)
+        offsets = []
+        isKept = true
+    }
+
+    /// Takes a newer one the phone left for later. What is known of the clocks stays.
+    mutating func acceptKept(_ next: StatusPayload, at now: ClientTime) -> Bool {
+        guard next.sentAt > payload.sentAt else { return false }
+        payload = next
+        receivedAt = now
+        isKept = true
+        return true
+    }
+
     /// Takes a newer status. False, changing nothing, for one sent before the one held (late or reordered),
     /// unless the one held was dated well ahead of this clock: the phone's clock was fast and has been set right.
     mutating func accept(_ next: StatusPayload, at now: ClientTime) -> Bool {
@@ -37,6 +55,7 @@ public struct ReceivedStatus: Sendable, Hashable {
         }
         payload = next
         receivedAt = now
+        isKept = false
         let base = Double(now.wall) - now.uptime
         let offset = now.wall - next.sentAt
         // This clock was set, or the phone's was set back or this one's ran ahead of it: what the earlier statuses

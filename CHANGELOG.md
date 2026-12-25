@@ -25,6 +25,9 @@ experimental and demonstration use.
 - Shortcuts can turn quiet mode on, with an end, and off: **Turn On Quiet** and **Turn Off Quiet**.
 - After a Mobi is first paired, faBolus says that its alerts are read and cleared on the iPhone, even if the general note was
   read before.
+- An **Apple Watch** app, as an optional part of the build (`FABOLUS_APPLE_WATCH=1`), with the Garmin's screens, bolus steps
+  and alerts, and complications for glucose, active insulin, reservoir and battery. It is a remote of the iPhone; bolusing
+  from it starts off, with its own switch. Not yet tried on a real watch.
 
 ### Changed
 

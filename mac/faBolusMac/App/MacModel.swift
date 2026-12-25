@@ -4,6 +4,7 @@ import Observation
 import PeerLink
 import PhonePeripheral
 import RemoteClient
+import RemoteContent
 import RemoteProtocol
 import SwiftUI
 

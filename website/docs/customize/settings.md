@@ -52,12 +52,12 @@ asking.
 
 ### Where you can bolus {#where-you-can-bolus}
 
-One page for every place a bolus can start: this iPhone, the Lock Screen (the Live Activity), the Garmin, and each paired
-Mac. All but the iPhone are off until you turn them on, and faBolus asks you to confirm each time you do.
+One page for every place a bolus can start: this iPhone, the Lock Screen (the Live Activity), the Garmin, the Apple
+Watch in a build that has it, and each paired Mac. All but the iPhone are off until you turn them on, and faBolus asks you to confirm each time you do.
 
-- **Largest bolus from the others** limits a dose from the Lock Screen, the Garmin and the Macs together, from 1 to 20 U.
-  The pump's own limits always apply.
-- **View only**{#safety} has two switches: one for this iPhone, and one for the Garmin, the Macs and the Lock Screen. View
+- **Largest bolus from the others** limits a dose from the Lock Screen, the watches and the Macs together, from 1 to 20
+  U. The pump's own limits always apply.
+- **View only**{#safety} has two switches: one for this iPhone, and one for the watches, the Macs and the Lock Screen. View
   only stops boluses and pump changes. Cancelling a bolus and clearing alerts still work.
 
 ## Display {#display}
@@ -130,6 +130,12 @@ after installing the watch app over USB, until the watch was restarted). The wat
 doesn't answer what it always answers, holds its bolus button with "Restart watch: phone can't hear", and
 says the same on the Cancel button of a bolus on its way. **Say when the phone can't hear the watch**, under
 **Set up or change the watch**, turned off turns that notice and the hold off. A watch app older than this setting always shows it.
+
+### Apple Watch
+
+Only in a build made with the [Apple Watch app](../build/apple-watch-build.md): whether faBolus is on the watch, **Can it
+bolus?**, and the watch app's **Screens**, **Opens on**, **Bolus screen opens on**, **Chart** and **Details rows**, set
+apart from the Garmin's. See [Apple Watch](../remotes/apple-watch.md).
 
 ### Mac
 

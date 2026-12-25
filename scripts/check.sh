@@ -4,7 +4,7 @@
 #   scripts/check.sh                 # every gate
 #   scripts/check.sh build format    # just these
 #
-# Gates: traits, build, test, app, release, mac, format, swiftlint, shell, actions, markdown, contract.
+# Gates: traits, build, test, app, release, mac, watch, format, swiftlint, shell, actions, markdown, contract.
 # The vendored ShareClient is compiled under the same rules but is not reformatted or linted, so drift
 # against upstream stays visible.
 set -euo pipefail
@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 # shellcheck source=scripts/select-xcode.sh
 . ./scripts/select-xcode.sh
 
-PACKAGES=(faBolusCore faBolusDesign HistoryStore ShareClient DexcomBLE GlucoseSources GlucoseEffects MealDetection PumpSession Alerts RemoteProtocol WatchLink PeerLink HueLights PhoneApp RemoteClient)
+PACKAGES=(faBolusCore faBolusDesign HistoryStore ShareClient DexcomBLE GlucoseSources GlucoseEffects MealDetection PumpSession Alerts RemoteProtocol WatchLink PeerLink HueLights PhoneApp RemoteClient WatchConnection)
 
 swift_files() {
   git ls-files -z '*.swift' ':!:Packages/ShareClient/*'
@@ -88,6 +88,28 @@ gate_mac() {
     return 1
   fi
 }
+# The Apple Watch app and its complications, built in Release for a watch, where the link is checked as the Mac app's is.
+# The iPhone app that carries it is built too, so the watch app is shown to be in it.
+gate_watch() {
+  local out="$PWD/.build/watch" products app binary symbols
+  FABOLUS_APPLE_WATCH=1 ./scripts/generate-project.sh >/dev/null
+  xcodebuild -project faBolus.xcodeproj -scheme faBolus -destination 'generic/platform=iOS' -configuration Release \
+    -derivedDataPath "$out" CODE_SIGNING_ALLOWED=NO -quiet build
+  products="$out/Build/Products/Release-iphoneos/faBolus.app/Watch"
+  app="$products/faBolusWatch.app"
+  for binary in "$app/faBolusWatch" "$app/PlugIns/faBolusWatchWidgets.appex/faBolusWatchWidgets"; do
+    # Every symbol, of the packages linked into it and of the frameworks it loads. The app's own first, so a stripped
+    # or missing binary can't pass for a clean one.
+    symbols="$(nm "$binary"; otool -L "$binary")"
+    grep -q faBolusCore <<<"$symbols" || { echo "watch gate: no symbols to check in $binary" >&2; return 1; }
+    if grep -E 'Tandem(Messages|Auth|Link|BLE|Kit)|PumpSession|8PhoneApp|10RemoteHost' <<<"$symbols" | head -5 | grep .; then
+      echo "watch gate: $(basename "$binary") links pump code" >&2
+      return 1
+    fi
+  done
+  # Leaves the project as every other gate expects it.
+  ./scripts/generate-project.sh >/dev/null
+}
 gate_format() { swift_files | xargs -0 xcrun swift-format lint --strict; }
 gate_swiftlint() { swiftlint lint --strict --quiet; }
 gate_shell() { git ls-files -z '*.sh' | xargs -0 shellcheck; }
@@ -101,7 +123,7 @@ gate_contract() {
 }
 
 gates=("$@")
-[ "${#gates[@]}" -gt 0 ] || gates=(traits build test app release mac format swiftlint shell actions markdown contract)
+[ "${#gates[@]}" -gt 0 ] || gates=(traits build test app release mac watch format swiftlint shell actions markdown contract)
 for g in "${gates[@]}"; do
   echo "== $g"
   "gate_$g"

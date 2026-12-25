@@ -103,6 +103,10 @@ jobs:
       - name: Mac app
         if: ${{ !cancelled() }}
         run: ./scripts/check.sh mac
+      # Built for a watch, which needs no watch simulator.
+      - name: Apple Watch app
+        if: ${{ !cancelled() }}
+        run: ./scripts/check.sh watch
 
   swift-lint:
     name: swift-format and SwiftLint

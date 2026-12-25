@@ -1,4 +1,5 @@
 import MacContent
+import RemoteContent
 import RemoteProtocol
 import Testing
 

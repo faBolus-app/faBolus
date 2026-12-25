@@ -154,12 +154,68 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// The Garmin, the Mac and the Apple Watch ask at the same moment under one request ID: one bolus goes, and the others
+    /// are told no.
+    @Test func threeAskingAtOnceDeliverOneBolus() async throws {
+        let (phone, model) = await connected()
+        phone.appleWatch.connect()
+        model.settings.appleWatchBolusEnabled = true
+        await model.settingsChanged()
+        await phone.run(model, for: 5)
+        let all = [phone.watch, phone.mac, phone.appleWatch]
+        await phone.driving(model) {
+            for remote in all { remote.receive(self.bolus("same", model)) }
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 10)
+        #expect(initiated(phone) == 1)
+        let last = all.map { outcomes($0).last?.outcome }
+        #expect(last.filter { $0 == .failed }.count == 2)
+        #expect(last.contains(.delivering) || last.contains(.delivered))
+        await model.shutdown()
+    }
+
+    /// The Apple Watch's switch is off while the others' are on: its request reaches the phone and nothing reaches the
+    /// pump. Its Cancel still stops the Garmin's bolus.
+    @Test func theAppleWatchsSwitchIsItsOwn() async throws {
+        let (phone, model) = await connected()
+        phone.appleWatch.connect()
+        await phone.run(model, for: 5)
+        #expect(try #require(model.remoteLinks[.appleWatch]?.config).bolusEnabled == false)
+        #expect(lastStatus(phone.appleWatch)?.bolusBlock == .watchBolusOff)
+        await phone.driving(model) {
+            phone.appleWatch.receive(self.bolus("a1", model))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 10)
+        #expect(outcomes(phone.appleWatch).last?.outcome == .failed)
+        #expect(initiated(phone) == 0)
+        await phone.driving(model) {
+            phone.watch.receive(self.bolus("w1", model, milliunits: 5000))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 3)
+        #expect(phone.mock.pump.activeBolus != nil)
+        await phone.driving(model) {
+            phone.appleWatch.receive(.cancel(CancelPayload(requestId: "x1", bolusRequestId: nil)))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 10)
+        #expect(phone.mock.pump.activeBolus == nil)
+        await model.shutdown()
+    }
+
     /// Forgetting the pump empties both remotes' dismiss results, a remote this launch doesn't run included.
     @Test func forgettingThePumpEmptiesBothRemotesResults() async throws {
         let phone = Phone()
-        let model = await phone.launch(adjust: { $0.makeMacTransports = { [] } })
+        let model = await phone.launch(adjust: {
+            $0.makeMacTransports = { [] }
+            $0.makeAppleWatchTransport = { nil }
+        })
         let stored = [DismissResultPayload(requestId: "r", alertId: "a", result: .cleared)]
-        let stores = try [RemotePeer.watch, .mac(0)].map { try #require(model.dismissResultStore(for: $0)) }
+        let stores = try [RemotePeer.watch, .mac(0), .appleWatch].map {
+            try #require(model.dismissResultStore(for: $0))
+        }
         for store in stores { try store.save(stored) }
         await model.forgetDismissResults()
         for store in stores { #expect(store.load().isEmpty) }

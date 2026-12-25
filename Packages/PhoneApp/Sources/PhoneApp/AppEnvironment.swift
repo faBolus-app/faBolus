@@ -35,6 +35,9 @@ public struct AppEnvironment {
     /// Makes a transport for each place the iPhone has for a Mac, paired or empty, as `makeWatchTransport` does the
     /// watch's.
     public var makeMacTransports: () -> [any WatchTransport] = { [] }
+    /// Makes the Apple Watch's transport, `nil` when this build has no app for one, as `makeWatchTransport` does the
+    /// Garmin's.
+    public var makeAppleWatchTransport: () -> (any WatchTransport)? = { nil }
     public var watchClock: (any WatchLinkClock)?
     /// Background time to finish sending the watch a new alert; `nil` where there is none to ask for.
     public var watchBackgroundTime: (any LinkBackgroundTime)?

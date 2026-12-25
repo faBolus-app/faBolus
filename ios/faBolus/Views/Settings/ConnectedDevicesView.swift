@@ -8,10 +8,12 @@ struct ConnectedDevicesView: View {
     @Bindable var model: AppModel
     @Environment(\.watchSetup) private var watch
     @Environment(\.macCentral) private var macs
+    @Environment(\.appleWatchSetup) private var appleWatch
 
     var body: some View {
         List {
             Section {
+                if let appleWatch { row("Apple Watch", .appleWatch, appleWatch.stageText, "applewatch") }
                 row("Garmin", .garmin, garmin, "applewatch")
                 row("Mac", .mac, mac, "menubar.dock.rectangle")
                 row("Hue lights", .hue, onOff(model.hueLights.settings.enabled), "lightbulb.led")

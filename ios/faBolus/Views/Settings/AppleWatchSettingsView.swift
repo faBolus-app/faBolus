@@ -1,0 +1,88 @@
+import PhoneApp
+import SwiftUI
+import faBolusCore
+
+/// Everything for the Apple Watch: what it may do and how the faBolus app on it is laid out. A change reaches the watch at
+/// once while its app is open, or when it is next opened.
+struct AppleWatchSettingsView: View {
+    @Bindable var model: AppModel
+    @Environment(\.appleWatchSetup) private var watch
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("faBolus on the watch", value: watch?.stageText ?? "Not in this build")
+                PageRow(
+                    "Can it bolus?", .whereToBolus, value: model.mayBolusText(model.settings.appleWatchBolusEnabled))
+            } footer: {
+                if let help = watch?.help { Text(help) }
+            }
+            Section("The faBolus app on your watch") {
+                NavigationLink {
+                    CustomizeListView(
+                        title: "Watch screens", allIDs: AppleWatchLayout.screenIDs,
+                        label: { WatchScreen(rawValue: $0)?.label ?? $0 }, order: layout.screens,
+                        footer: "In swipe order.")
+                } label: {
+                    LabeledContent("Screens", value: "\(layout.wrappedValue.screens.count) shown")
+                }
+                Picker("Opens on", selection: layout.opensOn) {
+                    ForEach(layout.wrappedValue.screens, id: \.self) {
+                        Text(WatchScreen(rawValue: $0)?.label ?? $0).tag($0)
+                    }
+                }
+                Picker("Bolus screen opens on", selection: layout.bolusMode) {
+                    Text("Carbs").tag(BolusEntryMode.carbs)
+                    Text("Units").tag(BolusEntryMode.units)
+                }
+                NavigationLink {
+                    WatchChartView(
+                        settings: model.settings, hours: layout.chartHours, floor: layout.plotFloor,
+                        ceiling: layout.plotCeiling)
+                } label: {
+                    LabeledContent(
+                        "Chart", value: layout.wrappedValue.plotFloor == nil ? "Same as iPhone" : "Its own range")
+                }
+                NavigationLink {
+                    CustomizeListView(
+                        title: "Details rows", allIDs: DetailsField.watchIDs,
+                        label: { DetailsField(rawValue: $0)?.label ?? $0 }, order: layout.details, footer: "",
+                        mayBeEmpty: true)
+                } label: {
+                    LabeledContent("Details rows", value: "\(layout.wrappedValue.details.count) shown")
+                }
+            }
+            Section("Your watch face") {
+                Text("Touch and hold the watch face, tap Edit, and choose a faBolus complication.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Apple Watch")
+    }
+
+    /// Kept usable with every change: the screen it opens on is always one it shows.
+    private var layout: Binding<AppleWatchLayout> {
+        Binding(get: { model.settings.appleWatchLayout }, set: { model.settings.appleWatchLayout = $0.cleaned })
+    }
+}
+
+extension AppleWatchSetup {
+    /// Where the watch stands, in a word or two. Its app closed is how a watch is most of the day, so that is never said
+    /// as a fault.
+    var stageText: String {
+        switch stage {
+        case .noWatch: return "No Apple Watch paired"
+        case .notInstalled: return "Not installed"
+        case .installed(let open): return open ? "Open" : "Installed"
+        }
+    }
+
+    var help: String? {
+        guard stage == .notInstalled else { return nil }
+        return "In the Watch app on this iPhone, find faBolus under Available Apps and tap Install."
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var appleWatchSetup: AppleWatchSetup?
+}

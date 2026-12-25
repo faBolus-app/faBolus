@@ -23,6 +23,7 @@ struct FaBolusApp: App {
                     RootView(model: model)
                         .environment(\.watchSetup, delegate.watch)
                         .environment(\.macCentral, delegate.macs)
+                        .environment(\.appleWatchSetup, delegate.appleWatch)
                         .onChange(of: scenePhase, initial: true) { _, phase in
                             Task {
                                 await model.sceneChanged(active: phase == .active)
@@ -54,6 +55,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     private(set) var watch: WatchSetup?
     /// The link to the paired Mac, made with the watch's.
     private(set) var macs: MacCentral?
+    /// The link to the Apple Watch, made with the watch's; `nil` in a build without its app.
+    private(set) var appleWatch: AppleWatchSetup?
     let liveActivity = LiveActivityHost()
     /// The app's state, once the phone has been unlocked since it started.
     private(set) var model: AppModel?
@@ -200,6 +203,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             macs = central
             return central.links
         }
+        let makeAppleWatch: () -> (any WatchTransport)? = { [weak self] in
+            guard let self else { return nil }
+            appleWatch = AppleWatchSetup.make()
+            return appleWatch?.transport
+        }
         #if DEBUG
         if DebugMock.isOn {
             let mock = DebugMock.pump
@@ -213,12 +221,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 liveActivity: liveActivity, runsTimers: true)
             env.makeWatchTransport = makeWatch
             env.makeMacTransports = makeMacs
+            env.makeAppleWatchTransport = makeAppleWatch
             return env
         }
         #endif
         var env = AppEnvironment.device(
             makeWatchTransport: makeWatch, reloadWidgets: reload, liveActivity: liveActivity)
         env.makeMacTransports = makeMacs
+        env.makeAppleWatchTransport = makeAppleWatch
         return env
     }
 

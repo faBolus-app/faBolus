@@ -46,6 +46,7 @@ only_rules:
 included:
   - Packages
   - ios
+  - watch
 
 excluded:
   # Vendored from LoopKit; not restyled, so drift against upstream stays visible.
@@ -64,5 +65,6 @@ excluded:
   - Packages/WatchLink/.build
   - Packages/PeerLink/.build
   - Packages/RemoteClient/.build
+  - Packages/WatchConnection/.build
   - Packages/HueLights/.build
   - Packages/PhoneApp/.build

@@ -43,6 +43,12 @@ it comes up.
     The one watch the Garmin app is built for. You also need Garmin's **Garmin Connect** app on the
     iPhone, with the watch paired to it.
 
+- :material-watch-variant:{ .lg .middle } **Optional: an Apple Watch**
+
+    ---
+
+    On **watchOS 11 or later**, paired with the iPhone. See [Apple Watch](remotes/apple-watch.md).
+
 </div>
 
 ## Accounts
@@ -70,7 +76,7 @@ See [Backup CGM](setup/cgm.md). faBolus shows glucose in mg/dL only.
 | **Xcode 27.2** or **26.6** | Builds the app and puts it on your iPhone | [Xcode and tools](build/xcode.md) |
 | **Homebrew** and **XcodeGen** | XcodeGen makes the Xcode project from the repository's `project.yml` | [Xcode and tools](build/xcode.md) |
 | **GitHub Desktop** | Downloads the code with buttons instead of commands | [Xcode and tools](build/xcode.md) |
-| **Garmin's iOS companion SDK** *(optional)* | Lets the phone app talk to the watch. Without it the app builds with no watch support. | [Put it on your iPhone](build/build-app.md#garmin-sdk) |
+| **Garmin's iOS companion SDK** *(optional)* | Lets the phone app talk to the Garmin. Without it the app builds with no Garmin support. | [Put it on your iPhone](build/build-app.md#garmin-sdk) |
 | **Garmin's Connect IQ SDK** *(optional)* | Builds the watch app itself | [Garmin watch](build/garmin-build.md) |
 | **Java** *(optional)* | Garmin's compiler runs on it | [Garmin watch](build/garmin-build.md#step-3-install-java) |
 

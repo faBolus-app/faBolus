@@ -506,7 +506,24 @@ import faBolusCore
             MacPairingSteps(
                 progress: .compare(code: "042917", peerName: "Studio"), problem: nil, accept: {}, again: {}),
             height: 500)
-        check("watch-chart", NavigationStack { WatchChartView(settings: model.settings) })
+        check(
+            "watch-chart",
+            NavigationStack {
+                WatchChartView(
+                    settings: model.settings, hours: .constant(model.settings.watchChartRanges),
+                    floor: .constant(nil), ceiling: .constant(nil))
+            })
+        // A build with the watch app: its page, its row and its switch.
+        let watch = AppleWatchSetup(stage: .notInstalled)
+        check(
+            "apple-watch",
+            NavigationStack { AppleWatchSettingsView(model: model) }.environment(\.appleWatchSetup, watch))
+        check(
+            "devices-apple-watch",
+            NavigationStack { ConnectedDevicesView(model: model) }.environment(\.appleWatchSetup, watch))
+        check(
+            "where-to-bolus-apple-watch",
+            NavigationStack { WhereToBolusView(model: model) }.environment(\.appleWatchSetup, watch))
         model.settings.watchClock.places = WatchClockChoices.suggested
         check("watch-clock", NavigationStack { WatchClockSettingsView(settings: model.settings) }, height: 1300)
         check("watch-clock-place", NavigationStack { WatchClockPlaceView(settings: model.settings, place: .left) })

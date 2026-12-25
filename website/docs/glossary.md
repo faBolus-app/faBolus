@@ -34,7 +34,7 @@ Plain-language definitions of the terms used in faBolus and these docs.
 - **Stopped**: a bolus that delivered less than asked, for example because it was cancelled.
 - **View only**: a switch that stops the phone from bolusing or changing the pump, and another that does the same for the
   watch, the Mac and the Lock Screen. Cancel still works.
-- **Remote**: something that shows status and asks the phone to act: the Garmin watch, a paired Mac, and the Live
+- **Remote**: something that shows status and asks the phone to act: the Garmin watch, the Apple Watch, a paired Mac, and the Live
   Activity's buttons. The widgets and the Siri and Shortcuts status actions only show.
 - **Extended bolus**: on a Mobi, a bolus with part delivered now and the rest spread over a set time.
 - **Clear**: on an alert, asks the pump to clear it. It stays listed until the pump has. On an alert the phone keeps

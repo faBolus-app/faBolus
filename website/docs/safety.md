@@ -13,7 +13,7 @@ and what it leaves to the pump.
 - **The pump's own limits govern.** Its minimum bolus and the maximum bolus set on the pump apply to
   every dose. When faBolus knows your pump's maximum it checks against it first, so the error is clear;
   either way, the pump refuses a dose over its limit. faBolus adds no limit of its own, apart from two
-  you can turn on: a limit on bolus size from the remotes (the watch, a Mac, the Live Activity), and Tia mode,
+  you can turn on: a limit on bolus size from the remotes (a watch, a Mac, the Live Activity), and Tia mode,
   which takes carbs only in odd numbers of grams. On a Mobi, faBolus also keeps these
   limits: a 25 U bolus at most, its extended-bolus limits, and for a temp rate no 100 % and, apart
   from 0 %, no rate under 0.1 U/hr.
@@ -59,8 +59,8 @@ If the link drops after a bolus starts, faBolus may not know how much was delive
 
 ## From the watch
 
-- **Off by default.** Bolusing from the watch stays off until you turn it on in the app, and the app
-  asks you to confirm each time you do. One switch makes every remote view-only.
+- **Off by default.** Bolusing from a watch stays off until you turn it on in the app, for the Garmin and the Apple
+  Watch separately, and the app asks you to confirm each time you do. One switch makes every remote view-only.
 - **A deliberate confirm.** Every watch bolus needs a 1 → 2 → 3 tap in order on the watch. A wrong tap
   starts over.
 - **The phone checks every request.** A request must be less than 2 minutes old, and each one delivers at

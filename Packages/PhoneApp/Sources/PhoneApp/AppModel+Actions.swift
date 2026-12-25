@@ -788,7 +788,7 @@ extension AppModel {
 
 // MARK: - Remotes
 
-/// A remote the phone answers: the watch or the Mac, each with a link and a host of its own.
+/// A remote the phone answers: the watch, the Mac or the Apple Watch, each with a link and a host of its own.
 struct ConnectedRemote {
     let peer: RemotePeer
     let link: WatchLink
@@ -809,7 +809,7 @@ extension AppModel {
     /// The dismiss results named the forgotten pump's alerts. A remote with no host running has its file emptied.
     func forgetDismissResults() async {
         for remote in remotes { await remote.host.forgetDismissResults() }
-        for peer in [RemotePeer.watch, .mac(0)] where !remotes.contains(where: { $0.peer == peer }) {
+        for peer in RemotePeer.all where !remotes.contains(where: { $0.peer == peer }) {
             try? dismissResultStore(for: peer)?.save([])
         }
     }

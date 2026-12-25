@@ -10,6 +10,8 @@ flowchart LR
   pump["t:slim X2 or Mobi"] <-- "Bluetooth, signed for a bolus" --> phone["faBolus on the iPhone"]
   phone -- "status" --> watch["Garmin Venu 3S"]
   watch -- "bolus request, cancel, clear" --> phone
+  phone -- "status" --> applewatch["Apple Watch"]
+  applewatch -- "bolus request, cancel, clear" --> phone
   phone -- "what to show" --> widgets["Widgets and Live Activity"]
   phone -- "status" --> mac["Mac menu bar app"]
   mac -- "bolus request, cancel" --> phone
@@ -18,9 +20,9 @@ flowchart LR
 
 - **The iPhone is the only thing that talks to the pump.** It keeps the Bluetooth link up, reads the
   pump's status, and is the only place a bolus is sent from.
-- **The watch is a remote.** It shows what the phone sends it and asks the phone to bolus, cancel or
+- **A watch is a remote.** It shows what the phone sends it and asks the phone to bolus, cancel or
   clear an alert. The phone checks every request before anything reaches the pump. Garmin's own
-  Garmin Connect app carries the messages between the watch and the phone.
+  Garmin Connect app carries the messages between a Garmin and the phone; iOS carries an Apple Watch's.
 - **A Mac you pair is a remote too**, and you can pair several. Its menu bar app talks to the iPhone over
   Bluetooth, encrypted, and asks it to bolus, when you allow that, cancel or answer an alert. See
   [Mac](remotes/mac.md).
@@ -55,8 +57,8 @@ See [Safety](safety.md#when-an-outcome-is-unknown).
 
 ## The three projects
 
-- **faBolus**: the iPhone app, its widgets and Live Activity, the Mac app, and the message format the
+- **faBolus**: the iPhone app, its widgets and Live Activity, the Apple Watch app, the Mac app, and the message format the
   remotes speak.
 - **TandemKit**: the library that speaks the pump's protocol. Every message it builds is checked byte for
   byte against pumpX2, the reverse-engineering it's ported from. The app build downloads it for you.
-- **faBolusGarmin**: the watch app. It speaks the same message format and is built separately.
+- **faBolusGarmin**: the Garmin watch app. It speaks the same message format and is built separately.

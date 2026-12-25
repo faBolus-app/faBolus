@@ -38,6 +38,7 @@ from it. Plain `xcodegen generate` would need everything below present.
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `FABOLUS_GARMIN` | on when the SDK folder exists | `0` leaves out the Connect IQ package, the adapter and the `GARMIN` compile flag; `1` requires the SDK. |
+| `FABOLUS_APPLE_WATCH` | off | `1` adds the [Apple Watch app](apple-watch-build.md), its complications and the `APPLE_WATCH` compile flag. |
 | `FABOLUS_TIME_SENSITIVE` | off | `1` keeps the Time Sensitive notification entitlement. Needs a paid account. |
 | `FABOLUS_DATA_PROTECTION` | off | `1` keeps the default data-protection entitlement (`NSFileProtectionCompleteUntilFirstUserAuthentication`, iOS's default class anyway). Needs the capability on the App ID. |
 

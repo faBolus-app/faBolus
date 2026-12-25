@@ -170,6 +170,16 @@ import faBolusCore
         s.garminBolusEnabled = true
         s.liveActivityBolusEnabled = true
         s.macsMayBolus = [0, 2]
+        s.appleWatchBolusEnabled = true
+        var watch = AppleWatchLayout()
+        watch.screens = ["details", "glance"]
+        watch.opensOn = "details"
+        watch.bolusMode = .units
+        watch.details = []
+        watch.chartHours = [6]
+        watch.plotFloor = 50
+        watch.plotCeiling = 250
+        s.appleWatchLayout = watch
         s.detailsOrder = ["autoCorrection", "iob"]
         s.complicationNames = true
         s.watchPlotFloor = 50
@@ -203,6 +213,7 @@ import faBolusCore
         #expect(r.garminBolusEnabled)
         #expect(r.liveActivityBolusEnabled)
         #expect(r.macsMayBolus == [0, 2])
+        #expect(r.appleWatchBolusEnabled && r.appleWatchLayout == watch)
         #expect(r.access(capabilities: .tslimX2).macBolusEnabled)
         #expect(r.access(capabilities: .tslimX2).liveActivityBolusEnabled)
         #expect(r.detailsOrder == ["autoCorrection", "iob"])
@@ -339,6 +350,60 @@ import faBolusCore
         #expect(!mayBolus(.mac(0)) && !mayBolus(.mac(2)) && !mayBolus(.watch))
     }
 
+    /// The Apple Watch has its own switch and layout: the Garmin's change neither, and it changes neither of theirs.
+    @Test func theAppleWatchKeepsItsOwnSettings() throws {
+        let suite = "settings-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let s = AppSettings(defaults: defaults)
+        s.appleWatchBolusEnabled = true
+        s.appleWatchLayout.screens = ["glucose", "details"]
+        s.appleWatchLayout.opensOn = "details"
+        s.watchScreenOrder = ["clock", "glance"]
+        s.watchPlotFloor = 50
+        s.watchPlotCeiling = 250
+        func settings(_ peer: RemotePeer) -> RemoteSettings {
+            s.remoteSettings(for: peer, capabilities: .tslimX2, freshness: .standard)
+        }
+        #expect(settings(.appleWatch).access.bolusEnabled(from: .appleWatch))
+        #expect(!settings(.watch).access.bolusEnabled(from: .garmin))
+        #expect(settings(.appleWatch).preferences.screenOrder == ["glucose", "details"])
+        #expect(settings(.appleWatch).preferences.defaultScreen == "details")
+        #expect(settings(.appleWatch).preferences.glucosePlotFloorSmall == nil)
+        #expect(settings(.watch).preferences.screenOrder == ["clock", "glance"])
+    }
+
+    /// The chart's own range is set one bound at a time, each through `cleaned`, as its settings page does.
+    @Test func theAppleWatchChartTakesItsOwnRange() {
+        var layout = AppleWatchLayout()
+        layout.plotFloor = 50
+        layout = layout.cleaned
+        layout.plotCeiling = 250
+        layout = layout.cleaned
+        #expect(layout.plotFloor == 50 && layout.plotCeiling == 250)
+        layout.plotFloor = nil
+        layout = layout.cleaned
+        layout.plotCeiling = nil
+        #expect(layout.cleaned == AppleWatchLayout())
+    }
+
+    /// A stored layout from another version: what this one doesn't know goes, the clock among it, and there is always a
+    /// screen to open on.
+    @Test func anAppleWatchLayoutIsAlwaysUsable() throws {
+        let suite = "settings-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var stored = AppleWatchLayout()
+        stored.screens = ["clock", "history", "history", "future"]
+        stored.opensOn = "clock"
+        stored.chartHours = [5]
+        stored.plotFloor = 60
+        AppSettings(defaults: defaults).appleWatchLayout = stored
+        let read = AppSettings(defaults: defaults).appleWatchLayout
+        #expect(read.screens == ["history"] && read.opensOn == "history")
+        #expect(read.chartHours == AppSettings.watchChartRangeOptions)
+    }
+
     /// The defaults a new install starts with: remotes can't bolus, no remote limit, complication names
     /// off, no auto-correction row, no Live Activity and no bolus from it.
     @Test func aNewInstallStartsWithTheSafeDefaults() throws {
@@ -348,6 +413,7 @@ import faBolusCore
         let s = AppSettings(defaults: defaults)
         #expect(!s.garminBolusEnabled)
         #expect(s.macsMayBolus.isEmpty)
+        #expect(!s.appleWatchBolusEnabled)
         #expect(!s.remotesReadOnly && !s.phoneReadOnly)
         #expect(s.remoteBolusLimitUnits == nil)
         #expect(!s.complicationNames)

@@ -29,6 +29,10 @@ public final class RemoteClient {
         case notSent
     }
 
+    /// The status or the settings changed: what a surface outside the app shows is due again.
+    @ObservationIgnored public var onStatus: () -> Void = {}
+    /// The phone said where this side's request stands, and it moved.
+    @ObservationIgnored public var onOutcome: () -> Void = {}
     /// New alerts the phone says should alert, to announce.
     @ObservationIgnored public var onAlerts: ([AlertItem]) -> Void = { _ in }
 
@@ -39,6 +43,8 @@ public final class RemoteClient {
     /// Someone is looking: the panel is open.
     @ObservationIgnored private var watched = false
     @ObservationIgnored private var wantsHistory = false
+    /// Settings the phone left earlier, until the status left with them comes.
+    @ObservationIgnored private var keptConfig: WatchConfig?
     @ObservationIgnored private var wantsFreshGlucose = false
     @ObservationIgnored private var userActed = false
     /// The settings' revision last asked for because this side held another.
@@ -86,6 +92,14 @@ public final class RemoteClient {
 
     public var facts: ClientFacts { ClientFacts(status: status, config: config, now: now) }
 
+    /// The same, judged at a later moment: for a screen the system draws ahead of time, or keeps showing while this side
+    /// isn't running.
+    public func facts(at date: Date) -> ClientFacts {
+        let later = max(0, Int(date.timeIntervalSince(now.date)))
+        return ClientFacts(
+            status: status, config: config, now: ClientTime(wall: now.wall + later, uptime: now.uptime + Double(later)))
+    }
+
     // MARK: Time
 
     /// A second matters now: someone is looking, or something asked is waiting for its answer. Otherwise a tick
@@ -125,6 +139,19 @@ public final class RemoteClient {
         tick()
     }
 
+    /// The screen came on or went off with the app still in front, as a watch's does with every turn of the wrist. What is
+    /// being entered stays; one confirmed for too long runs out by itself (`ArmedDose.lifetimeSeconds`).
+    public func looking(_ on: Bool) {
+        guard on != watched else { return }
+        watched = on
+        now = clock()
+        guard on else { return }
+        acted()
+        if !contact.isLive(now: now) { wantsHistory = true }
+        contact.pollSoon()
+        tick()
+    }
+
     /// The user acted on this remote on purpose; the next poll says so.
     public func acted() { userActed = true }
 
@@ -142,6 +169,14 @@ public final class RemoteClient {
         if history { contact.asked(now: now) }
         wantsFreshGlucose = false
         userActed = false
+    }
+
+    /// Asks the phone now rather than at the next poll. False when there's no connection to ask over.
+    @discardableResult public func askNow() -> Bool {
+        acted()
+        contact.pollSoon()
+        tick()
+        return contact.connected
     }
 
     /// Sends a message the phone always answers.
@@ -166,7 +201,34 @@ public final class RemoteClient {
                 tick()
             }
         case .received(let wire): received(RemoteMessage.receive(wire), wire)
+        case .kept(let wire):
+            if case .message(let message) = RemoteMessage.receive(wire) { takeKept(message) }
         }
+    }
+
+    /// What the phone left earlier, shown until it answers. Its alerts are left out, since any may have gone and none is
+    /// to be announced from it, and no bolus starts on it (`startBlock`).
+    private func takeKept(_ message: RemoteMessage) {
+        switch message {
+        // Taken with the status that names it: a late one mustn't undo newer settings.
+        case .config(let next):
+            keptConfig = next
+            return
+        case .status(var next):
+            next.alerts = []
+            if status == nil {
+                status = ReceivedStatus(kept: next, at: now)
+            } else if status?.acceptKept(next, at: now) != true {
+                return
+            }
+            if let kept = keptConfig, kept.revision == next.configRevision, !contact.isLive(now: now) {
+                config = kept
+                configUnreadable = false
+            }
+            if let reading = next.glucose { merge([.init(at: reading.at, mgdl: reading.value.mgdl)]) }
+        default: return
+        }
+        onStatus()
     }
 
     private func received(_ received: RemoteMessage.Received, _ wire: WireValue) {
@@ -188,6 +250,7 @@ public final class RemoteClient {
             contact.heard(answers: false, now: now)
             config = next
             configUnreadable = false
+            onStatus()
         case .history(let history):
             contact.heard(answers: true, now: now)
             contact.answered()
@@ -196,7 +259,10 @@ public final class RemoteClient {
         case .bolusOutcome(let outcome):
             contact.heard(answers: true, now: now)
             contact.answered()
-            if var request = sent, request.apply(outcome, now: now) { keep(request) }
+            if var request = sent, request.apply(outcome, now: now) {
+                keep(request)
+                onOutcome()
+            }
         case .dismissResult(let answer):
             contact.heard(answers: false, now: now)
             alerts.apply(answer, now: now)
@@ -227,6 +293,7 @@ public final class RemoteClient {
         }
         if let reading = next.glucose { merge([.init(at: reading.at, mgdl: reading.value.mgdl)]) }
         if !canCancel { cancel = nil }
+        onStatus()
         let fresh = alerts.update(next.alerts, now: now)
         if !fresh.isEmpty { onAlerts(fresh) }
     }
@@ -259,7 +326,8 @@ public final class RemoteClient {
         }
         guard contact.connected else { return .phoneNotConnected }
         if configUnreadable { return .remoteTooOld }
-        guard contact.isLive(now: now), let payload = status?.payload, let config else { return .phoneNotAnswering }
+        guard contact.isLive(now: now), let status, !status.isKept, let config else { return .phoneNotAnswering }
+        let payload = status.payload
         if !config.bolusEnabled { return .off }
         if config.readOnly { return .readOnly }
         if contact.isOneWay(now: now) { return .phoneCantHear }
@@ -432,11 +500,12 @@ public final class RemoteClient {
     }
 
     /// Answers one of the actions the phone offers on an alert. None doses.
-    public func answer(_ alert: AlertItem, _ action: AlertActionToken) {
+    /// - Parameter opensEntry: Bolus opens an entry too; not when it goes back to one the user has begun.
+    public func answer(_ alert: AlertItem, _ action: AlertActionToken, opensEntry: Bool = true) {
         guard alert.actions.contains(action) else { return }
         let id = UUID().uuidString
         send(.alertAction(AlertActionPayload(requestId: id, alertId: alert.id, action: action)), for: alert, id: id)
-        if action == .bolus { beginBolus(from: alert) }
+        if action == .bolus, opensEntry { beginBolus(from: alert) }
     }
 
     private func send(_ message: RemoteMessage, for alert: AlertItem, id: String) {

@@ -32,6 +32,8 @@ packages:
     path: Packages/RemoteProtocol
   WatchLink:
     path: Packages/WatchLink
+  WatchConnection:
+    path: Packages/WatchConnection
   HueLights:
     path: Packages/HueLights
   MealDetection:
@@ -92,6 +94,13 @@ targets:
         product: ConnectIQ
       # <<< GARMIN
       - target: faBolusWidgets
+      # >>> APPLE_WATCH
+      - package: WatchConnection
+        product: Connectivity
+      - package: WatchConnection
+        product: AppleWatchTransport
+      - target: faBolusWatch
+      # <<< APPLE_WATCH
     entitlements:
       path: ios/faBolus/faBolus.entitlements
       properties:
@@ -156,9 +165,9 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       configs:
         Debug:
-          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG GARMIN
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG GARMIN APPLE_WATCH
         Release:
-          SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) GARMIN
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) GARMIN APPLE_WATCH
 
   # Lock Screen and Home Screen widgets and the Live Activity. The widgets are read-only. The Live
   # Activity's buttons run their intents in the app (ios/Shared), which judges each against its own state
@@ -246,6 +255,8 @@ targets:
       - package: RemoteClient
         product: PhonePeripheral
       - package: RemoteClient
+        product: RemoteContent
+      - package: RemoteClient
         product: MacContent
       - package: PeerLink
         product: PeerLink
@@ -299,6 +310,8 @@ targets:
       - package: RemoteClient
         product: PhonePeripheral
       - package: RemoteClient
+        product: RemoteContent
+      - package: RemoteClient
         product: MacContent
       - package: PeerLink
         product: PeerLink
@@ -314,6 +327,124 @@ targets:
         SWIFT_VERSION: "6.0"
         SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
         CODE_SIGNING_ALLOWED: NO
+
+  # >>> APPLE_WATCH (scripts/generate-project.sh removes these blocks unless FABOLUS_APPLE_WATCH=1)
+  # The Apple Watch app, inside the iPhone app: a remote, so it links the protocol and the client only; the `watch`
+  # gate checks that no pump code is in it. It takes the iPhone app's version from Config.xcconfig.
+  faBolusWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "11.0"
+    sources:
+      - path: watch/faBolusWatch
+      - path: icon/AppIcon.icon
+    dependencies:
+      - package: RemoteClient
+        product: RemoteClient
+      - package: RemoteClient
+        product: RemoteContent
+      - package: RemoteClient
+        product: WatchContent
+      - package: WatchConnection
+        product: Connectivity
+      - package: WatchConnection
+        product: PhoneConnection
+      - package: RemoteProtocol
+      - package: PhoneApp
+        product: StatusContent
+      - package: faBolusCore
+      - package: faBolusDesign
+      - target: faBolusWatchWidgets
+    entitlements:
+      path: watch/faBolusWatch/faBolusWatch.entitlements
+      properties:
+        com.apple.security.application-groups: [group.$(APP_BUNDLE_ID)]
+    info:
+      path: watch/faBolusWatch/Info.plist
+      properties:
+        AppGroupIdentifier: group.$(APP_BUNDLE_ID)
+        CFBundleDisplayName: faBolus
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: $(APP_BUNDLE_ID)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).watchkitapp
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: "6.0"
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "4"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  # Its complications. They read what the watch app last saved, and reach nothing else.
+  faBolusWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "11.0"
+    sources:
+      - watch/faBolusWatchWidgets
+    dependencies:
+      - package: RemoteClient
+        product: WatchContent
+      - package: PhoneApp
+        product: StatusContent
+      - package: faBolusCore
+      - package: faBolusDesign
+    entitlements:
+      path: watch/faBolusWatchWidgets/faBolusWatchWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.$(APP_BUNDLE_ID)]
+    info:
+      path: watch/faBolusWatchWidgets/Info.plist
+      properties:
+        AppGroupIdentifier: group.$(APP_BUNDLE_ID)
+        CFBundleDisplayName: faBolus
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).watchkitapp.widgets
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: "6.0"
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "4"
+
+  # The watch app's screens over a scripted phone, for scripts/watch-screens.sh. Not part of the app.
+  faBolusWatchScreens:
+    type: application
+    platform: watchOS
+    deploymentTarget: "11.0"
+    sources:
+      - watch/faBolusWatchScreens
+      - watch/faBolusWatch/Views
+      - watch/faBolusWatchWidgets/FaceViews.swift
+    dependencies:
+      - package: RemoteClient
+        product: RemoteClient
+      - package: RemoteClient
+        product: RemoteContent
+      - package: RemoteClient
+        product: WatchContent
+      - package: RemoteProtocol
+      - package: PhoneApp
+        product: StatusContent
+      - package: faBolusCore
+      - package: faBolusDesign
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).watchscreens
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_WKApplication: YES
+        INFOPLIST_KEY_WKWatchOnly: YES
+        SWIFT_VERSION: "6.0"
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        TARGETED_DEVICE_FAMILY: "4"
+  # <<< APPLE_WATCH
 
 schemes:
   faBolus:
@@ -346,3 +477,19 @@ schemes:
         - faBolusMacTests
     archive:
       config: Release
+  # >>> APPLE_WATCH
+  faBolusWatch:
+    build:
+      targets:
+        faBolusWatch: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+  faBolusWatchScreens:
+    build:
+      targets:
+        faBolusWatchScreens: all
+    run:
+      config: Debug
+  # <<< APPLE_WATCH
