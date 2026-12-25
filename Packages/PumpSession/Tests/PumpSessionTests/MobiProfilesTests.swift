@@ -497,6 +497,8 @@ import Testing
         let session = rig.session
         let before = rig.pump.arrivals(of: IDPSegmentRequest.self).count
         let all = Task { await session.readSettingsForUpload() }
+        await rig.run(for: 20)
+        print("DBG", before, rig.pump.arrivals(of: IDPSegmentRequest.self).count, rig.pump.arrivals(of: PumpSettingsRequest.self).count, rig.pump.arrivals(of: RemindersRequest.self).count, rig.pump.arrivals(of: CGMOORAlertSettingsRequest.self).count, await session.state.link, await session.queue.map { "\(type(of: $0.message)) \($0.priority)" })
         #expect(await rig.until { rig.pump.arrivals(of: IDPSegmentRequest.self).count == before + 2 })
         let alarms = rig.pump.arrivals(of: AlarmStatusRequest.self).count
         await session.enqueue([AlarmStatusRequest()], priority: .alerts)
