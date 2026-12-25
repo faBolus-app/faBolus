@@ -495,16 +495,19 @@ import Testing
             $0.answers[MessageKey(IDPSegmentRequest.self)] = .late(seconds: 1)
         }
         let session = rig.session
-        let before = rig.pump.arrivals(of: IDPSegmentRequest.self).count
+        // The active profile is read first, as on any connection.
+        await rig.run(for: 40, step: 0.5)
+        func segments() -> Int { rig.pump.arrivals(of: IDPSegmentRequest.self).count }
+        let before = segments()
         let all = Task { await session.readSettingsForUpload() }
-        await rig.run(for: 20)
-        print("DBG", before, rig.pump.arrivals(of: IDPSegmentRequest.self).count, rig.pump.arrivals(of: PumpSettingsRequest.self).count, rig.pump.arrivals(of: RemindersRequest.self).count, rig.pump.arrivals(of: CGMOORAlertSettingsRequest.self).count, await session.state.link, await session.queue.map { "\(type(of: $0.message)) \($0.priority)" })
-        #expect(await rig.until { rig.pump.arrivals(of: IDPSegmentRequest.self).count == before + 2 })
+        for _ in 0..<60 where segments() < before + 2 { await rig.run(for: 0.5, step: 0.5) }
+        #expect(segments() == before + 2)
         let alarms = rig.pump.arrivals(of: AlarmStatusRequest.self).count
         await session.enqueue([AlarmStatusRequest()], priority: .alerts)
         await rig.run(for: 3)
         #expect(rig.pump.arrivals(of: AlarmStatusRequest.self).count == alarms + 1)
-        #expect(rig.pump.arrivals(of: IDPSegmentRequest.self).count < before + 8)
+        #expect(segments() < before + 8)
+        await rig.run(for: 40, step: 0.5)
         #expect(await rig.value(of: all) == true)
         #expect(await profiles(rig).count == 2)
         let state = await session.state

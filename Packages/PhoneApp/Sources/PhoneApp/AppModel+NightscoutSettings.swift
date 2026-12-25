@@ -9,8 +9,8 @@ extension AppModel {
     /// faBolus on the screen and no bolus about, so a pump that answers one badly never does so unseen. Each only asks.
     /// One that fails is tried again half an hour later: a pump that never answers all of it isn't asked every minute.
     func readSettingsForUpload() async {
-        guard !readingSettingsForUpload, environment.uptime() >= nextSettingsRead, sceneActive == true, offersProfiles, offersPumpAlerts,
-            pump.link == .connected, let active = pump.profile?.value.profileID
+        guard !readingSettingsForUpload, environment.uptime() >= nextSettingsRead, sceneActive == true,
+            offersProfiles, offersPumpAlerts, pump.link == .connected, let active = pump.profile?.value.profileID
         else { return }
         guard let serial = await session.heldHistory?.pump,
             nightscout.needsSettings(pump: serial, activeProfile: active), await !bolusGoingOrUnsettled()
