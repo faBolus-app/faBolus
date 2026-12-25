@@ -54,7 +54,7 @@ import Testing
         #expect(line.tone == .going)
         shows(rig, "now-delivering")
         rig.model.client.cancelBolus()
-        #expect(BolusWords.cancelNote(rig.model.client) == "Cancelling")
+        #expect(BolusWords.cancelNote(rig.model.client) == "Cancelling" && BolusWords.isCancelling(rig.model.client))
         #expect(rig.link.sent.contains { if case .cancel = $0 { true } else { false } })
         shows(rig, "now-cancelling")
         // The connection goes with the cancel on its way: it may not have arrived, and the user is told what to do.
@@ -499,6 +499,32 @@ import Testing
         guard case .home = model.slimScreen else { return #expect(Bool(false), "the bolus") }
     }
 
+    /// A click of its own on Cancel always cancels, however soon; so does a double-click there on any other bolus.
+    @Test func aCancelIsNeverTakenForADoubleClick() {
+        func cancels(_ rig: Rig) -> Int {
+            rig.link.sent.filter { if case .cancel = $0 { true } else { false } }.count
+        }
+        let rig = Rig(paired: true)
+        rig.hear(bolus: true)
+        let client = rig.model.client
+        client.beginBolus()
+        client.edit { draft, facts in
+            draft.setMode(.units)
+            draft.take("4", facts)
+        }
+        #expect(client.arm() && rig.confirm())
+        client.cancelBolus(clicks: 1)
+        #expect(cancels(rig) == 1)
+        client.cancelBolus(clicks: 2)
+        #expect(cancels(rig) == 2, "with one asked for, the next is the user's too")
+        let other = Rig(paired: true)
+        other.hear(
+            active: ActiveBolus(requestedMilliunits: 1000, deliveredMilliunits: nil, startedAt: Rig.now - 1),
+            bolus: true, block: .bolusInProgress)
+        other.model.client.cancelBolus(clicks: 2)
+        #expect(cancels(other) == 1)
+    }
+
     /// This Mac's bolus has a screen to itself. Closed while it goes, it is back with how it ended.
     @Test func theSlimPanelsOwnBolus() throws {
         let rig = Rig(paired: true)
@@ -516,6 +542,9 @@ import Testing
         #expect((1...ArmedDose.lifetimeSeconds).contains(client.confirmSecondsLeft))
         #expect(rig.confirm())
         guard case .result = model.slimScreen else { return #expect(Bool(false), "sending") }
+        // The rest of a double-click on Confirm lands on Cancel, and isn't one.
+        client.cancelBolus(clicks: 2)
+        #expect(client.cancel == nil && !rig.link.sent.contains { if case .cancel = $0 { true } else { false } })
         model.closeResult()
         guard case .home = model.slimScreen else { return #expect(Bool(false), "closed") }
         #expect(client.canCancel)
@@ -567,6 +596,30 @@ import Testing
         #expect(CoarseStep(step: 0, about: 10).total == 10)
     }
 
+    /// The first screen with a day like any other on it, to lay beside the Live Activity's.
+    @Test func theSlimPanelsFirstScreen() {
+        let rig = Rig(paired: true)
+        rig.model.settings.chartHours = 8
+        rig.hear(mgdl: 222, trend: .falling, bolus: true)
+        rig.history(hours: 8)
+        shows(rig, "first")
+    }
+
+    /// The Live Activity thins its dots to fit iOS's limit on its size. The Mac has none, so both panels draw them all.
+    @Test func theSlimChartDrawsEveryReading() {
+        let rig = Rig(paired: true)
+        rig.hear(bolus: true)
+        rig.history(hours: 12)
+        // One every five minutes, and the newest, which comes with the status.
+        for (hours, count) in [(3, 37), (6, 73), (8, 97), (12, 145), (24, 145)] {
+            rig.model.settings.chartHours = hours
+            let card = GlucoseChart(client: rig.model.client, hours: hours, isCard: true).shown
+            #expect(card.count == count, "\(hours) h")
+            #expect(card == GlucoseChart(client: rig.model.client, hours: hours).shown)
+            shows(rig, "first-\(hours)h")
+        }
+    }
+
     @Test func theChartButtonGoesRound() {
         let settings = Rig().model.settings
         #expect(settings.chartHours == 3)
@@ -575,7 +628,7 @@ import Testing
             settings.nextChartHours()
             seen.append(settings.chartHours)
         }
-        #expect(seen == [6, 12, 24, 3])
+        #expect(seen == [6, 8, 12, 24, 3])
     }
 
     @Test func settings() {

@@ -90,6 +90,9 @@ public struct SentBolus: Sendable, Hashable {
     /// Whether this request's extended bolus is in its later part, beside which the phone may allow another.
     var isExtendedDelivering: Bool { payload.extended != nil && stage == .phone(.delivering) }
 
+    /// So lately that a click may still belong to the one that sent it.
+    func isJustSent(_ now: ClientTime) -> Bool { now.uptime - sentAt.uptime < 1 }
+
     public func changedRecently(_ now: ClientTime) -> Bool {
         changedAt.map { now.seconds(since: $0) < Self.resultSeconds } ?? false
     }
