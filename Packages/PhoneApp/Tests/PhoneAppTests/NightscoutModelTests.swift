@@ -18,6 +18,7 @@ private final class Site: NightscoutAPI {
         var statuses = 0
         var profiles = 0
         var requests = 0
+        var snoozes: Bool?
         var failure: NightscoutFailure?
         /// Never answers, until the request is cancelled.
         var hangs = false
@@ -29,7 +30,9 @@ private final class Site: NightscoutAPI {
     var insulin: Double { read { $0.treatments.values.reduce(0) { $0 + ($1["insulin"] as? Double ?? 0) } } }
     func count(_ type: String) -> Int { read { $0.treatments.values.count { $0["eventType"] as? String == type } } }
 
-    func version() async throws(NightscoutFailure) -> String { read(\.version) }
+    func status() async throws(NightscoutFailure) -> SiteStatus {
+        SiteStatus(version: read(\.version), snoozesAlarms: read(\.snoozes))
+    }
     func isOpenToAnyone() async -> Bool? { false }
     func holdsOwnRecords(after date: Date) async throws(NightscoutFailure) -> Bool { read(\.holdsOurs) }
 
@@ -283,6 +286,20 @@ private final class Site: NightscoutAPI {
         model.nightscout.set(.profile, on: true)
         await settled(model)
         #expect(site.read(\.statuses) == 1 && site.read(\.profiles) == 1)
+    }
+
+    /// A site connected before this was asked, then one whose owner changed its setting.
+    @Test func openingThePageAsksTheSiteAgain() async {
+        let model = await connected()
+        #expect(model.nightscout.connection?.snoozesAlarms == nil)
+        for answer in [true, false] {
+            site.set { $0.snoozes = answer }
+            await model.nightscout.lookAgain()
+            #expect(model.nightscout.connection?.snoozesAlarms == answer)
+        }
+        await model.nightscout.disconnect()
+        await model.nightscout.lookAgain()
+        #expect(model.nightscout.connection == nil)
     }
 
     @Test func aProfileWaitsWhileTheClocksDiffer() async {

@@ -56,6 +56,10 @@ extension GlucoseHistoryStore {
             FetchDescriptor<StoredPumpMarker>(
                 predicate: #Predicate { $0.sourceID == sourceID && $0.date >= lo && $0.date <= hi },
                 sortBy: [SortDescriptor(\.recordedAt)]))
+        let notices = try context.fetch(
+            FetchDescriptor<StoredPumpNotice>(
+                predicate: #Predicate { $0.sourceID == sourceID && $0.date >= lo && $0.date <= hi },
+                sortBy: [SortDescriptor(\.recordedAt)]))
         let changes = try context.fetch(
             FetchDescriptor<StoredDeliveryChange>(
                 predicate: #Predicate { $0.sourceID == sourceID && $0.date >= lo && $0.date <= hi },
@@ -83,11 +87,17 @@ extension GlucoseHistoryStore {
                 guard let record = row.pumpRecord, let kind = EquipmentChange.Kind(rawValue: row.kind) else {
                     return nil
                 }
-                return EquipmentChange(date: row.date, kind: kind, record: record)
+                return EquipmentChange(date: row.date, kind: kind, units: row.units, record: record)
             },
             markers: once(markers) { row in
                 guard let record = row.pumpRecord, let kind = PumpMarker.Kind(rawValue: row.kind) else { return nil }
-                return PumpMarker(date: row.date, kind: kind, mgdl: row.mgdl, record: record)
+                return PumpMarker(
+                    date: row.date, kind: kind, mgdl: row.mgdl, movedBySeconds: row.movedBySeconds, record: record)
+            },
+            notices: once(notices) { row in
+                guard let record = row.pumpRecord, let kind = PumpNotice.Kind(rawValue: row.kind) else { return nil }
+                return PumpNotice(
+                    date: row.date, kind: kind, number: row.number, name: row.name, raised: row.raised, record: record)
             })
     }
 
@@ -124,6 +134,9 @@ extension StoredDeliveryChange: PumpRecordRow {
     var pumpRecord: PumpRecordID? { PumpRecordID(serial: pumpSerial, sequence: sequence, pumpTime: pumpTime) }
 }
 extension StoredPumpMarker: PumpRecordRow {
+    var pumpRecord: PumpRecordID? { PumpRecordID(serial: pumpSerial, sequence: sequence, pumpTime: pumpTime) }
+}
+extension StoredPumpNotice: PumpRecordRow {
     var pumpRecord: PumpRecordID? { PumpRecordID(serial: pumpSerial, sequence: sequence, pumpTime: pumpTime) }
 }
 extension StoredEquipmentChange: PumpRecordRow {

@@ -48,33 +48,52 @@ private let environment = ProcessInfo.processInfo.environment
         defer { try? file.remove() }
         let client = NightscoutClient(site: site, token: token)
         let check = try await SiteCheck.run(client, now: now)
-        #expect(check.openToAnyone == false)
+        #expect(check.openToAnyone == false && check.snoozesAlarms == true)
 
         let identity = try #require(RecordIdentity(key: RecordIdentity.newKey()))
         var choices = UploadChoices()
         for choice in UploadChoices.Choice.allCases { choices.turnOn(choice, from: ago(600)) }
         let builder = UploadBuilder(identity: identity, choices: choices)
+        let had = BolusCalculation(
+            glucose: 182, insulinOnBoard: 1.25, carbRatio: 9, correctionFactor: 45, targetMgdl: 110, foodUnits: 3.3,
+            correctionUnits: -0.2, totalUnits: 3.1, overridden: true, correctionDeclined: false, fromPhone: false)
         var records = PumpRecords(
             glucose: (0..<120).map { .init(date: ago(Double($0) * 5 + 1), mgdl: 110, record: id(1000 + UInt32($0))) },
             boluses: [
                 // Two in one second, which a site before 15.0.7 would make one of.
                 PumpBolus(date: ago(90), units: 1.25, bolusId: 1, detail: nil, record: id(10)),
                 PumpBolus(date: ago(90), units: 0.5, bolusId: 2, detail: nil, record: id(11)),
-                PumpBolus(date: ago(30), units: 2, bolusId: 3, detail: nil, record: id(12))
+                PumpBolus(
+                    date: ago(30), units: 2, bolusId: 3, detail: BolusDetail(bolusId: 3, calculation: had),
+                    record: id(12))
             ], carbs: [CarbMarker(date: ago(90), grams: 30, record: id(13))],
             deliveryChanges: [
                 DeliveryChange(date: ago(120), kind: .basalRate, unitsPerHour: 0.8, record: id(1)),
                 DeliveryChange(date: ago(60), kind: .suspended, record: id(14)),
                 DeliveryChange(date: ago(45), kind: .resumed, record: id(15))
-            ], equipmentChanges: [EquipmentChange(date: ago(200), kind: .cannulaFilled, record: id(2))],
+            ],
+            equipmentChanges: [
+                EquipmentChange(date: ago(200), kind: .cannulaFilled, units: 0.3, record: id(2)),
+                EquipmentChange(date: ago(201), kind: .tubingFilled, units: 12.5, record: id(20)),
+                EquipmentChange(date: ago(202), kind: .sensorStopped, record: id(21)),
+                EquipmentChange(date: ago(203), kind: .sensorJoined, record: id(22))
+            ],
             markers: [
                 PumpMarker(date: ago(190), kind: .sleep, record: id(3)),
                 PumpMarker(date: ago(130), kind: .normal, record: id(4)),
                 PumpMarker(date: ago(80), kind: .fingerstick, mgdl: 104, record: id(16)),
-                PumpMarker(date: ago(70), kind: .calibration, mgdl: 108, record: id(17))
+                PumpMarker(date: ago(70), kind: .calibration, mgdl: 108, record: id(17)),
+                PumpMarker(date: ago(65), kind: .clockSet, movedBySeconds: -3600, record: id(18))
+            ],
+            notices: [
+                PumpNotice(date: ago(110), kind: .alarm, number: 2, name: "Occlusion", raised: true, record: id(19))
             ])
         var state = PumpState()
         state.reservoirUnits = Observed(120, measuredAt: now, receivedAt: now)
+        state.maxBolusUnits = Observed(15, measuredAt: now, receivedAt: now)
+        state.controlIQSettings = Observed(
+            ControlIQSettings(enabled: true, weight: 150, weightUnitRaw: 1, totalDailyInsulin: 40), measuredAt: now,
+            receivedAt: now)
         let status = try #require(NightscoutStatus(state, freshness: .standard, now: now))
         let zone = try #require(TimeZone(identifier: "Etc/UTC"))
         let profile = try NightscoutProfile(
@@ -83,7 +102,7 @@ private let environment = ProcessInfo.processInfo.environment
                 segments: [
                     .init(
                         startMinute: 0, basalUnitsPerHour: 0.8, carbRatio: 9, targetMgdl: 110, insulinSensitivity: 45)
-                ], wallClockOffset: 0), timeZone: zone, from: now)
+                ], wallClockOffset: 0), settings: .init(state), timeZone: zone, from: now)
 
         var arrows = ReadingArrows()
         func send() async throws {
@@ -93,7 +112,7 @@ private let environment = ProcessInfo.processInfo.environment
                 UploadJob(
                     builder: builder,
                     history: .init(records: records, coverage: coverage, start: ago(600), arrows: arrows),
-                    status: status, profile: profile))
+                    status: status, profile: profile, pump: pump))
             #expect(report.failure == nil && report.waiting == 0)
         }
         func ours() async throws -> [[String: Any]] {
@@ -108,9 +127,20 @@ private let environment = ProcessInfo.processInfo.environment
         func insulin(_ list: [[String: Any]]) -> Double { list.reduce(0) { $0 + ($1["insulin"] as? Double ?? 0) } }
 
         try await send()
-        // Three boluses, the carbs, three stretches of basal, the site change, two fingersticks and the time in Sleep.
+        // Three boluses, the carbs, three stretches of basal, the site change, two fingersticks and the time in Sleep;
+        // then the tubing, the sensor's stop and join, the clock and the alarm.
         var there = try await ours()
-        #expect(there.count == 11 && insulin(there) == 3.75)
+        #expect(there.count == 16 && insulin(there) == 3.75)
+        func calculators() -> [NSDictionary] { there.compactMap { $0["calculator"] as? NSDictionary } }
+        let calculator = try #require(calculators().first)
+        #expect(calculator["correctionUnits"] as? Double == -0.2 && calculator["overridden"] as? Bool == true)
+        #expect(there.compactMap { $0["carbs"] as? Double }.reduce(0, +) == 30)
+        #expect(there.compactMap { $0["filledUnits"] as? Double }.sorted() == [0.3, 12.5])
+        #expect(there.compactMap { $0["movedBySeconds"] as? Int } == [-3600])
+        let settings = try await held("profile", "startDate", since: ago(1)).compactMap {
+            $0["pumpSettings"] as? [String: Any]
+        }
+        #expect(settings.contains { ($0["controlIQ"] as? [String: Any])?["weight"] as? Int == 150 })
         let readings = try await held("entries", "date", since: ago(700)).count
         #expect(readings >= 120)
 
@@ -118,18 +148,25 @@ private let environment = ProcessInfo.processInfo.environment
         try file.remove()
         try await send()
         there = try await ours()
-        #expect(there.count == 11 && insulin(there) == 3.75)
+        #expect(there.count == 16 && insulin(there) == 3.75)
         #expect(try await held("entries", "date", since: ago(700)).count == readings)
 
         // The automatic flag arrives late, and corrects the bolus in place.
         records.boluses[2] = PumpBolus(
             date: ago(30), units: 2, bolusId: 3, detail: BolusDetail(bolusId: 3, automatic: true), record: id(12))
+        // So does the end of the alarm.
+        records.notices.append(
+            PumpNotice(date: ago(100), kind: .alarm, number: 2, name: "Occlusion", raised: false, record: id(23)))
         // So does the newest reading's arrow, and it adds no reading. Sent again without one, it keeps it.
         arrows.note(.rising, for: ago(1), now: now)
         try await send()
         there = try await ours()
-        #expect(there.count == 11 && insulin(there) == 3.75)
+        #expect(there.count == 16 && insulin(there) == 3.75)
         #expect(there.compactMap { $0["automatic"] as? Bool } == [true], "\(there)")
+        // An automatic bolus has no calculator behind it, so what was sent for it is gone.
+        #expect(calculators().isEmpty)
+        let alarm = try #require(there.compactMap { $0["pumpNotice"] as? [String: Any] }.first)
+        #expect(alarm["clearedAt"] as? String == NightscoutTime.text(ago(100)))
         for _ in 0..<2 {
             let entries = try await held("entries", "date", since: ago(700))
             #expect(entries.count == readings)
@@ -146,6 +183,6 @@ private let environment = ProcessInfo.processInfo.environment
 
     @Test func aTokenThatIsntTheSitesIsRefused() async throws {
         let wrong = NightscoutClient(site: site, token: try #require(NightscoutToken("nobody-0000000000000000")))
-        await #expect(throws: NightscoutFailure.refused) { try await wrong.version() }
+        await #expect(throws: NightscoutFailure.refused) { try await wrong.status() }
     }
 }

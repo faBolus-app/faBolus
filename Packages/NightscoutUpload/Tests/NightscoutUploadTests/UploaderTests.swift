@@ -20,7 +20,7 @@ final class MemorySite: NightscoutAPI {
     }
     let state = Mutex(State())
 
-    func version() async throws(NightscoutFailure) -> String { "15.0.9" }
+    func status() async throws(NightscoutFailure) -> SiteStatus { SiteStatus(version: "15.0.9") }
     func isOpenToAnyone() async -> Bool? { false }
     func holdsOwnRecords(after date: Date) async throws(NightscoutFailure) -> Bool { false }
 

@@ -66,6 +66,28 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
         #expect(rig.store.load()?.coverage.ranges == [4620...4631, 4640...4642])
     }
 
+    /// What the calculator used is filed under the pump's number once it takes the bolus, and the pump is sent the same
+    /// with it as without. A failure to file it changes nothing of the bolus.
+    @Test(arguments: [false, true]) func theCalculationIsKeptAndNeverSent(_ fails: Bool) async throws {
+        var sent: [[UInt8]] = []
+        for calculation in [nil, BolusCalculation(carbRatio: 9, correctionFactor: 45, targetMgdl: 110)] {
+            let rig = Rig(configure: { $0.nextBolusId = 12 })
+            await rig.startHeld()
+            await rig.sink.setFail(fails)
+            var dose = composed(1.0, carbs: 9, carbUnits: 1)
+            dose.calculation = calculation
+            #expect(await rig.session.deliver(dose) == .started(key, .delivering))
+            await rig.run(for: 6)
+            #expect(await rig.session.ledger.ledger.outcome(key) == .delivered(units: 1.0))
+            let kept = await rig.sink.batches.flatMap(\.bolusDetails).filter { $0.phoneCalculation != nil }
+            var filed = calculation
+            filed?.pump = Rig.pairing.trustedSerial
+            #expect(kept == (fails ? [] : filed.map { [BolusDetail(bolusId: 12, phoneCalculation: $0)] } ?? []))
+            sent.append(try #require(rig.pump.arrivals(of: InitiateBolusRequest.self).first).cargo)
+        }
+        #expect(sent[0] == sent[1])
+    }
+
     /// The pump refuses permission (no cartridge): refused, nothing that delivers is sent, and new
     /// boluses aren't blocked.
     @Test(arguments: TestPump.allCases) func aRefusedPermissionSendsNothingThatDelivers(_ model: TestPump) async {

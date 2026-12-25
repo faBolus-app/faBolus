@@ -9,10 +9,27 @@ public struct UploadChoices: Codable, Hashable, Sendable {
         case fingersticks
         /// Control-IQ's Exercise and Sleep.
         case modes
+        /// What the pump's calculator had for each bolus. Only with `bolusesAndCarbs`.
+        case calculator
+        /// The pump's own alarms and alerts.
+        case notices
+        /// Settings beyond the profile, which go in its record. Only with `profile`.
+        case settings
+
+        /// The choice that adds to this one's records, and is off without it.
+        var part: Choice? {
+            switch self {
+            case .bolusesAndCarbs: .calculator
+            case .glucose: .backupGlucose
+            case .profile: .settings
+            default: nil
+            }
+        }
 
         /// Those with records in the pump's history.
         static let fromHistory: [Choice] = [
-            .bolusesAndCarbs, .basal, .glucose, .backupGlucose, .statusAndChanges, .fingersticks, .modes
+            .bolusesAndCarbs, .basal, .glucose, .backupGlucose, .statusAndChanges, .fingersticks, .modes,
+            .calculator, .notices
         ]
     }
 
@@ -36,6 +53,6 @@ public struct UploadChoices: Codable, Hashable, Sendable {
 
     public mutating func turnOff(_ choice: Choice) {
         since[choice] = nil
-        if choice == .glucose { since[.backupGlucose] = nil }
+        if let part = choice.part { since[part] = nil }
     }
 }

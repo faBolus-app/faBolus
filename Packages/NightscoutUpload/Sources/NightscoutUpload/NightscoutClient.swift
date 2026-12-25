@@ -45,11 +45,24 @@ public enum NightscoutFailure: Error, Hashable, Sendable {
     }
 }
 
+/// What a site says of itself.
+public struct SiteStatus: Hashable, Sendable {
+    public let version: String
+    /// A treatment less than 10 minutes old makes the site snooze its own glucose alarms (its `treatmentnotify`), and
+    /// basal alone brings one every few minutes. `nil` when it doesn't say.
+    public let snoozesAlarms: Bool?
+
+    public init(version: String, snoozesAlarms: Bool? = nil) {
+        self.version = version
+        self.snoozesAlarms = snoozesAlarms
+    }
+}
+
 /// What faBolus asks of a site: to add records, and three questions when connecting. Nothing it returns is shown as
 /// glucose or insulin, and nothing it returns is a command.
 public protocol NightscoutAPI: Sendable {
-    /// The site's version, when it accepts the token.
-    func version() async throws(NightscoutFailure) -> String
+    /// What the site says of itself, when it accepts the token.
+    func status() async throws(NightscoutFailure) -> SiteStatus
     /// Adds `body`, a JSON list of records. Returns only once the site has answered that it took them.
     func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure)
     /// Whether the site shows its data to anyone with the address; `nil` when that couldn't be told.
@@ -92,11 +105,16 @@ public final class NightscoutClient: NSObject, NightscoutAPI, URLSessionTaskDele
         newRequest request: URLRequest
     ) async -> URLRequest? { nil }
 
-    public func version() async throws(NightscoutFailure) -> String {
-        struct Status: Decodable { let version: String }
+    public func status() async throws(NightscoutFailure) -> SiteStatus {
+        struct Status: Decodable {
+            struct Settings: Decodable { let enable: [String]? }
+            let version: String
+            let settings: Settings?
+        }
         let data = try await answer("GET", "status.json")
         guard let status = try? JSONDecoder().decode(Status.self, from: data) else { throw .notNightscout }
-        return status.version
+        return SiteStatus(
+            version: status.version, snoozesAlarms: status.settings?.enable?.contains("treatmentnotify"))
     }
 
     public func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure) {
@@ -191,8 +209,10 @@ public struct SiteCheck: Hashable, Sendable {
     /// faBolus has sent nothing here in the last day, so that day can be sent too. Another phone's records have other
     /// names, and sending the same boluses under this phone's would show them twice.
     public let lastDayIsFree: Bool
+    public let snoozesAlarms: Bool?
 
-    public init(version: String, openToAnyone: Bool?, lastDayIsFree: Bool) {
+    public init(version: String, openToAnyone: Bool?, lastDayIsFree: Bool, snoozesAlarms: Bool? = nil) {
+        self.snoozesAlarms = snoozesAlarms
         self.version = version
         self.openToAnyone = openToAnyone
         self.lastDayIsFree = lastDayIsFree
@@ -201,7 +221,7 @@ public struct SiteCheck: Hashable, Sendable {
     /// In this order: an empty list crashes a Nightscout too old to use, so its version is asked for first. A list with
     /// nothing in it writes nothing, and shows whether the token may add to each collection.
     public static func run(_ api: any NightscoutAPI, now: Date) async throws(NightscoutFailure) -> SiteCheck {
-        let version = try await api.version()
+        let status = try await api.status(), version = status.version
         guard let known = NightscoutVersion(version) else { throw .notNightscout }
         guard known >= .oldest else { throw .tooOld(version) }
         for collection in NightscoutCollection.allCases {
@@ -210,6 +230,8 @@ public struct SiteCheck: Hashable, Sendable {
             }
         }
         let held = try await api.holdsOwnRecords(after: now.addingTimeInterval(-86_400))
-        return SiteCheck(version: version, openToAnyone: await api.isOpenToAnyone(), lastDayIsFree: !held)
+        return SiteCheck(
+            version: version, openToAnyone: await api.isOpenToAnyone(), lastDayIsFree: !held,
+            snoozesAlarms: status.snoozesAlarms)
     }
 }

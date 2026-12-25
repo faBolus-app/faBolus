@@ -38,6 +38,7 @@ struct NightscoutSettingsView: View {
             Section { Link("Set up your site", destination: Self.guide) }
         }
         .navigationTitle("Nightscout")
+        .task { await nightscout.lookAgain() }
         .alert("Disconnect Nightscout?", isPresented: $confirmDisconnect) {
             Button("Disconnect", role: .destructive) { Task { await nightscout.disconnect() } }
             Button("Cancel", role: .cancel) {}
@@ -105,6 +106,13 @@ struct NightscoutSettingsView: View {
             if nightscout.report.waiting > 0 {
                 LabeledContent("Waiting to be sent", value: "\(nightscout.report.waiting)")
             }
+            if connection.snoozesAlarms == true {
+                Text(
+                    "This site mutes its own glucose alarms for 10 minutes after each new bolus, basal or other record. "
+                        + "The setup guide says how to stop that."
+                )
+                .foregroundStyle(.orange)
+            }
             if let problem = nightscout.problem {
                 Text(problem).foregroundStyle(.orange)
                 if !connection.refused { Button("Try again") { nightscout.tryAgain() } }
@@ -128,6 +136,11 @@ struct NightscoutSettingsView: View {
     private var choicesSection: some View {
         Section {
             toggle("Boluses and carbs", .bolusesAndCarbs)
+            if nightscout.isOn(.bolusesAndCarbs) {
+                toggle(
+                    "Bolus calculator details", .calculator,
+                    "What each bolus was worked out from: glucose, carbs, active insulin, ratios and target.")
+            }
             toggle("Basal and stops", .basal)
             toggle("Glucose", .glucose, "The pump’s own readings. Leave it off if your site already gets glucose.")
             if nightscout.isOn(.glucose) {
@@ -136,10 +149,18 @@ struct NightscoutSettingsView: View {
                     model.chosenBackupSourceID == nil
                         ? "No backup CGM is set up." : "Only for times the pump has no reading.")
             }
-            toggle("Pump status and changes", .statusAndChanges, "Insulin left, battery, cartridge, site and sensor.")
+            toggle(
+                "Pump status and changes", .statusAndChanges,
+                "Insulin left, battery, cartridge, tubing, site, sensor and clock.")
             toggle("Fingersticks and calibrations", .fingersticks)
             toggle("Exercise and Sleep", .modes)
+            toggle("Pump alarms and alerts", .notices, "Such as an occlusion or low insulin. Not its glucose alerts.")
             toggle("Active profile", .profile, profileNote)
+            if nightscout.isOn(.profile) {
+                toggle(
+                    "Other pump settings", .settings,
+                    "Maximum bolus and basal, Control-IQ, and the weight and daily insulin it uses.")
+            }
         } header: {
             Text("Send")
         } footer: {

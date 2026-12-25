@@ -33,7 +33,12 @@ import faBolusCore
         boluses: [
             PumpBolus(
                 date: minutes(2), units: 1.5, bolusId: 9,
-                detail: BolusDetail(bolusId: 9, automatic: false, extended: true),
+                detail: BolusDetail(
+                    bolusId: 9, automatic: false, carbGrams: 30, extended: true,
+                    calculation: BolusCalculation(
+                        glucose: 150, insulinOnBoard: 1, carbRatio: 9, correctionFactor: 45, targetMgdl: 110,
+                        foodUnits: 3, correctionUnits: 0.5, totalUnits: 3.5, overridden: true,
+                        correctionDeclined: false, fromPhone: false)),
                 requestedUnits: 2, record: record(2))
         ],
         carbs: [CarbMarker(date: minutes(2), grams: 30, record: record(3))],
@@ -41,14 +46,20 @@ import faBolusCore
             rate(0.8, at: 0, 4), DeliveryChange(date: minutes(20), kind: .suspended, record: record(5))
         ],
         equipmentChanges: EquipmentChange.Kind.allCases.enumerated().map { i, kind in
-            EquipmentChange(date: minutes(3), kind: kind, record: record(UInt32(10 + i)))
-        })
+            EquipmentChange(date: minutes(3), kind: kind, units: i < 3 ? 1 : nil, record: record(UInt32(10 + i)))
+        },
+        markers: [PumpMarker(date: minutes(4), kind: .clockSet, movedBySeconds: 60, record: record(16))],
+        notices: [
+            PumpNotice(date: minutes(5), kind: .alarm, number: 2, name: "Occlusion", raised: true, record: record(17)),
+            PumpNotice(date: minutes(6), kind: .alarm, number: 2, name: "Occlusion", raised: false, record: record(18)),
+            PumpNotice(date: minutes(7), kind: .alert, number: 0, name: "Low insulin", raised: true, record: record(19))
+        ])
 
     @Test func everyFieldSentIsOneARealSiteAccepted() throws {
         let fixture = try fixture()
         let accepted = try #require(fixture["treatments"] as? [[String: Any]])
         let items = builder().items(sample, coverage: held(1...20, syncedAt: 30))
-        #expect(items.count == 8)
+        #expect(items.count == 14)
         for item in items {
             let sent = try object(item.body)
             guard let type = sent["eventType"] as? String else {
@@ -173,7 +184,12 @@ import faBolusCore
     }
 
     @Test func aProfileHasTheAcceptedFields() throws {
-        let sent = try object(NightscoutProfile(profile(), timeZone: zone, from: t0))
+        var state = PumpState()
+        state.maxBolusUnits = observed(15, 0)
+        state.maxBasalUnitsPerHour = observed(3, 0)
+        state.controlIQSettings = observed(
+            ControlIQSettings(enabled: true, weight: 150, weightUnitRaw: 1, totalDailyInsulin: 40), 0)
+        let sent = try object(NightscoutProfile(profile(), settings: .init(state), timeZone: zone, from: t0))
         let accepted = try #require((fixture()["profile"] as? [[String: Any]])?.first)
         try expectAccepted(sent, as: accepted, "profile")
         let store = try #require((sent["store"] as? [String: Any])?["Weekday"] as? [String: Any])

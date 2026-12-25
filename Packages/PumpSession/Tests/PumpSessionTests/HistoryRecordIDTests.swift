@@ -41,10 +41,10 @@ import Testing
     }
 
     /// Joining a session isn't a new sensor, and filling the tubing isn't a new site.
-    @Test func fillsAndASensorStartAreChanges() {
+    @Test func fillsAndSensorSessionsAreChanges() {
         let changes = HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime, pump: 77).equipmentChanges
-        #expect(changes.map(\.kind) == [.cartridgeFilled, .cannulaFilled, .sensorStarted])
-        #expect(changes.map(\.record) == [id(5), id(6), id(7)])
+        #expect(changes.map(\.kind) == [.cartridgeFilled, .cannulaFilled, .sensorStarted, .sensorJoined, .tubingFilled])
+        #expect(changes.map(\.record) == [id(5), id(6), id(7), id(8), id(9)])
     }
 
     /// A BG the calculator took from the CGM is no fingerstick, and one used to calibrate has a calibration record.
@@ -71,6 +71,28 @@ import Testing
         #expect(markers.map(\.mgdl) == [110, 130, 140, nil, nil, nil])
         #expect(markers.map(\.record) == [id(1), id(4), id(5), id(7), id(8), id(9)])
         #expect(batch(records, pump: nil).markers.isEmpty)
+    }
+
+    @Test func alarmsAlertsAndClockChangesAreKept() {
+        func le32(_ value: UInt32) -> [UInt8] { withUnsafeBytes(of: value.littleEndian, Array.init) }
+        func raw(_ type: Int, _ sequence: UInt32, _ body: [UInt8]) -> [UInt8] {
+            ScriptedPump.record(typeId: type, pumpTime: 999_000 + sequence, sequence: sequence, body: body)
+        }
+        let records = [
+            raw(AlarmActivatedHistoryLog.typeId, 1, le32(2)), raw(AlarmClearedHistoryLog.typeId, 2, le32(2)),
+            raw(AlertActivatedHistoryLog.typeId, 3, le32(0)), raw(AlertClearedHistoryLog.typeId, 4, le32(0)),
+            raw(MalfunctionHistoryLog.typeId, 5, le32(9)), raw(AlarmAckHistoryLog.typeId, 6, le32(2)),
+            raw(TimeChangedHistoryLog.typeId, 7, le32(7_200_000) + le32(3_600_000)),
+            raw(DateChangeHistoryLog.typeId, 8, le32(6000) + le32(6001))
+        ]
+        let batch = HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime, pump: 77)
+        #expect(batch.notices.map(\.kind) == [.alarm, .alarm, .alert, .alert, .malfunction])
+        #expect(batch.notices.map(\.name) == ["Occlusion", "Occlusion", "Low insulin", "Low insulin", nil])
+        #expect(batch.notices.map(\.raised) == [true, false, true, false, true])
+        #expect(batch.notices.map(\.record) == (1...5).map(id))
+        #expect(batch.markers.map(\.movedBySeconds) == [-3600, 86_400])
+        #expect(batch.markers.map(\.kind) == [.clockSet, .clockSet])
+        #expect(HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime).notices.isEmpty)
     }
 
     @Test func withNoSerialNothingIsNamed() {

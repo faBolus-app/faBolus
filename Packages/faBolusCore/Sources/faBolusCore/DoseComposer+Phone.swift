@@ -414,7 +414,12 @@ extension DoseComposer {
                 calculatorCarbUnits: carbUnits,
                 usedIncludedStaleGlucose: calculator?.usedStale ?? false,
                 notices: notices, calculatorFoodUnits: foodUnits, extendableFoodUnits: extendable,
-                calculatorIOBReadAt: calculator?.inputs.calculatorInsulinOnBoardReadAt))
+                calculatorIOBReadAt: calculator?.inputs.calculatorInsulinOnBoardReadAt,
+                calculation: calculator.flatMap {
+                    $0.inputs.record(
+                        $0.food, glucoseMgdl: correction, overridden: abs(units - $0.suggested) > mismatchSlack,
+                        correctionDeclined: correction == nil && entry.answers.correction?.apply == false)
+                }))
     }
 
     /// The extended shape for `choice`, behind the same access and capability checks as any bolus plus the

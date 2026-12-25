@@ -43,7 +43,39 @@ import faBolusCore
             [request(id: 13, carbs: 45, sequence: 1), delivery(id: 13, type: 16, source: 1, sequence: 2)],
             anchor: anchor, now: anchor.phoneTime)
         let merged = batch.bolusDetails.dropFirst().reduce(batch.bolusDetails[0]) { $0.merging($1) }
-        #expect(merged == BolusDetail(bolusId: 13, automatic: false, carbGrams: 45, extended: false))
+        #expect(merged.automatic == false && merged.carbGrams == 45 && merged.extended == false)
+    }
+
+    /// The three records of one request, in any order. The carb ratio is in thousandths.
+    @Test func whatTheCalculatorHadComesFromTheThreeRequestRecords() {
+        func float(_ value: Float) -> [UInt8] { withUnsafeBytes(of: value.bitPattern.littleEndian, Array.init) }
+        func raw(_ type: Int, _ body: [UInt8]) -> [UInt8] {
+            ScriptedPump.record(typeId: type, pumpTime: 1_000_000 - 70, sequence: UInt32(type), body: le16(13) + body)
+        }
+        let records = [
+            raw(66, [0, 0] + float(5) + float(-0.5) + float(4.5)),
+            raw(65, [0, 100, 0, 0, 0, 0] + le16(45) + le16(110) + [1, 0, 1, 0]),
+            raw(64, [0, 1] + le16(45) + le16(182) + float(1.25) + le16(9000) + [0, 0])
+        ]
+        let details = HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime).bolusDetails
+        #expect(details.count == 3)
+        let merged = details.dropFirst().reduce(details[0]) { $0.merging($1) }
+        #expect(
+            merged.calculation
+                == BolusCalculation(
+                    glucose: 182, insulinOnBoard: 1.25, carbRatio: 9, correctionFactor: 45, targetMgdl: 110,
+                    foodUnits: 5, correctionUnits: -0.5, totalUnits: 4.5, overridden: true, correctionDeclined: false,
+                    fromPhone: false))
+        let phones = raw(64, [3, 0] + le16(0) + le16(0) + float(0) + le16(0) + [0, 0])
+        let phone = HistoryProjection.batch([phones], anchor: anchor, now: anchor.phoneTime).bolusDetails.first
+        #expect(phone?.calculation == BolusCalculation(insulinOnBoard: 0, fromPhone: true))
+        // The second record's options say it too, whichever comes first.
+        let entered = raw(64, [1, 0] + le16(0) + le16(0) + float(0) + le16(0) + [0, 0])
+        let bluetooth = raw(65, [4, 100] + [UInt8](repeating: 0, count: 12))
+        for pair in [[entered, bluetooth], [bluetooth, entered]] {
+            let details = HistoryProjection.batch(pair, anchor: anchor, now: anchor.phoneTime).bolusDetails
+            #expect(details.count == 2 && details[0].merging(details[1]).calculation?.fromPhone == true)
+        }
     }
 
     @Test func aLaterPartMarksABolusExtended() {

@@ -29,7 +29,7 @@ public final class GlucoseHistoryStore {
         container = try ModelContainer(
             for: StoredGlucose.self, StoredBolus.self, StoredCarb.self, StoredDeliveryChange.self,
             StoredHistoryEvent.self, StoredBolusRecord.self, StoredBolusDetail.self, StoredEquipmentChange.self,
-            StoredPumpMarker.self,
+            StoredPumpMarker.self, StoredPumpNotice.self,
             configurations: config)
         if onDisk { Self.pinFileProtection(storeURL: config.url) }
     }
@@ -94,7 +94,7 @@ public final class GlucoseHistoryStore {
     public func ingestPumpHistory(
         glucose: [GlucoseReading], boluses: [BolusMarker], carbs: [CarbMarker],
         deliveryChanges: [DeliveryChange] = [], equipmentChanges: [EquipmentChange] = [],
-        markers: [PumpMarker] = [], events: [HistoryEvent] = [], eventLimit: Int? = nil,
+        markers: [PumpMarker] = [], notices: [PumpNotice] = [], events: [HistoryEvent] = [], eventLimit: Int? = nil,
         bolusRecords: [PumpBolusRecord] = [], bolusDetails: [BolusDetail] = [], sourceID: String,
         glucosePriority: Int, recordedAt: Date = Date()
     ) throws {
@@ -151,6 +151,9 @@ public final class GlucoseHistoryStore {
         }
         for marker in markers {
             context.insert(StoredPumpMarker(marker, sourceID: sourceID, recordedAt: recordedAt))
+        }
+        for notice in notices {
+            context.insert(StoredPumpNotice(notice, sourceID: sourceID, recordedAt: recordedAt))
         }
         if !events.isEmpty {
             let sequences = events.map { Int($0.id) }
@@ -316,6 +319,8 @@ public final class GlucoseHistoryStore {
         row.automatic = merged.automatic
         row.carbGrams = merged.carbGrams
         row.extended = merged.extended
+        row.calculation = StoredBolusDetail.encoded(merged.calculation)
+        row.phoneCalculation = StoredBolusDetail.encoded(merged.phoneCalculation)
         row.recordedAt = recordedAt
     }
 
@@ -414,6 +419,7 @@ public final class GlucoseHistoryStore {
         try? context.delete(model: StoredCarb.self, where: #Predicate { $0.date < date })
         try? context.delete(model: StoredEquipmentChange.self, where: #Predicate { $0.date < date })
         try? context.delete(model: StoredPumpMarker.self, where: #Predicate { $0.date < date })
+        try? context.delete(model: StoredPumpNotice.self, where: #Predicate { $0.date < date })
         // A detail is dated when its records arrived, which can be hours before its bolus completed (an
         // extended bolus runs up to 8 h), so it outlives the cutoff by a margin that covers that: a kept bolus
         // never loses the detail that says whether it had carbs.
@@ -438,6 +444,7 @@ public final class GlucoseHistoryStore {
         try? context.delete(model: StoredBolusDetail.self)
         try? context.delete(model: StoredEquipmentChange.self)
         try? context.delete(model: StoredPumpMarker.self)
+        try? context.delete(model: StoredPumpNotice.self)
         try? context.save()
     }
 }

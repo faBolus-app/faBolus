@@ -38,15 +38,16 @@ public struct UploadBuilder: Sendable {
     /// Every record the choices allow, oldest first.
     /// - Parameter start: the start of the window `records` was read for. Of the delivery changes before it, `records`
     ///   holds only the newest of each kind.
+    /// - Parameter sentWhole: whether the site holds a record with all that can be added to it (`UploadItem.isWhole`).
     /// - Parameter sentAt: the time a record the site already holds was sent with, by its name.
     func items(
         _ records: PumpRecords, coverage: Coverage?, from start: Date = .distantPast,
         arrows: ReadingArrows = ReadingArrows(), backup: BackupGlucose? = nil,
-        sentAt: (String) -> Date? = { _ in nil }
+        sentAt: (String) -> Date? = { _ in nil }, sentWhole: (String) -> Bool = { _ in false }
     ) -> [UploadItem] {
         var items: [UploadItem] = []
         if let since = choices.since[.bolusesAndCarbs] {
-            items += records.boluses.filter { $0.date >= since }.compactMap(bolus)
+            items += records.boluses.filter { $0.date >= since }.compactMap { bolus($0, sentWhole) }
             items += records.carbs.filter { $0.date >= since }.compactMap(carbs)
         }
         if let since = choices.since[.basal], let coverage {
@@ -68,6 +69,10 @@ public struct UploadBuilder: Sendable {
         }
         if let since = choices.since[.statusAndChanges] {
             items += records.equipmentChanges.filter { $0.date >= since }.map(equipment)
+            items += records.markers.filter { $0.date >= since }.compactMap(clockSet)
+        }
+        if let since = choices.since[.notices] {
+            items += notices(records.notices, coverage: coverage, since: since, sentWhole: sentWhole)
         }
         if let since = choices.since[.fingersticks] {
             items += records.markers.filter { $0.date >= since }.compactMap(check)
@@ -88,13 +93,53 @@ public struct UploadBuilder: Sendable {
         return UploadItem(name: name, kind: kind, date: date, body: .treatment(treatment))
     }
 
-    private func bolus(_ bolus: PumpBolus) -> UploadItem? {
+    /// The pump works nothing out for a bolus from a phone, so of its record only what it can say is taken: active insulin
+    /// when the phone gave some, and the food's and the correction's units when it split them. For one faBolus sized, what
+    /// its own calculator used stands in for all of that; the total stays the pump's.
+    private func calculator(_ detail: BolusDetail?, pump: UInt32) -> NightscoutTreatment.Calculator? {
+        guard let detail, var had = detail.calculation else { return nil }
+        let total = had.totalUnits
+        // Another pump may have given a bolus the same number.
+        let used = detail.phoneCalculation.flatMap { $0.pump == pump ? $0 : nil }
+        let isPhones =
+            had.fromPhone == true
+            || (used != nil && had.carbRatio == nil && had.correctionFactor == nil && had.targetMgdl == nil)
+        if isPhones {
+            if let used {
+                had = used
+            } else {
+                if had.insulinOnBoard == 0 { had.insulinOnBoard = nil }
+                if (had.foodUnits ?? 0) == 0, (had.correctionUnits ?? 0) == 0 {
+                    had.foodUnits = nil
+                    had.correctionUnits = nil
+                }
+                had.overridden = nil
+                had.correctionDeclined = nil
+            }
+            had.fromPhone = true
+        }
+        return .init(
+            bolus: detail.bolusId, glucose: had.glucose, carbs: detail.carbGrams.flatMap(Self.amount),
+            insulinOnBoard: had.insulinOnBoard.flatMap(Self.signed), carbRatio: had.carbRatio.flatMap(Self.amount),
+            correctionFactor: had.correctionFactor, target: had.targetMgdl,
+            foodUnits: had.foodUnits.flatMap(Self.signed), correctionUnits: had.correctionUnits.flatMap(Self.signed),
+            totalUnits: total.flatMap(Self.signed), overridden: had.overridden,
+            correctionDeclined: had.correctionDeclined, fromPhone: had.fromPhone)
+    }
+
+    private func bolus(_ bolus: PumpBolus, _ sentWhole: (String) -> Bool) -> UploadItem? {
         guard let record = bolus.record, let units = Self.amount(bolus.units), units > 0 else { return nil }
         return treatment(record, .bolus, .bolus, at: bolus.date) {
             $0.insulin = units
             $0.programmed = bolus.requestedUnits.flatMap(Self.amount)
             $0.automatic = bolus.detail?.automatic
             if bolus.detail?.extended == true { $0.notes = "Extended" }
+            // Control-IQ's own has no calculator behind it. One sent with its details keeps them, whatever the switch
+            // says now.
+            let isWanted = choices.since[.calculator].map { bolus.date >= $0 } ?? false
+            if bolus.detail?.automatic != true, isWanted || sentWhole(identity.name(record, .bolus)) {
+                $0.calculator = calculator(bolus.detail, pump: record.pump)
+            }
         }
     }
 
@@ -113,10 +158,51 @@ public struct UploadBuilder: Sendable {
         let type: NightscoutTreatment.EventType =
             switch change.kind {
             case .cartridgeFilled: .insulinChange
+            case .tubingFilled: .tubingFill
             case .cannulaFilled: .siteChange
             case .sensorStarted: .sensorStart
+            case .sensorJoined: .sensorJoin
+            case .sensorStopped: .sensorStop
             }
-        return treatment(change.record, .equipment, type, at: change.date)
+        return treatment(change.record, .equipment, type, at: change.date) {
+            $0.filledUnits = change.units.flatMap(Self.amount)
+        }
+    }
+
+    private func clockSet(_ marker: PumpMarker) -> UploadItem? {
+        guard marker.kind == .clockSet, let moved = marker.movedBySeconds, moved != 0 else { return nil }
+        return treatment(marker.record, .clock, .clockSet, at: marker.date) { $0.movedBySeconds = moved }
+    }
+
+    /// Each time the pump raised an alarm or an alert, named by that record, with when it cleared once that is known.
+    /// A clear counts only when the phone holds every record between: one still to come may have cleared it sooner.
+    /// Once the site has it, it stays: a log that restarted or another pump's covers neither.
+    private func notices(
+        _ notices: [PumpNotice], coverage: Coverage?, since: Date, sentWhole: (String) -> Bool
+    ) -> [UploadItem] {
+        notices.enumerated().compactMap { i, raised -> UploadItem? in
+            guard raised.raised, raised.date >= since else { return nil }
+            let cleared = notices[(i + 1)...].first {
+                !$0.raised && $0.kind == raised.kind && $0.number == raised.number
+                    && $0.record.pump == raised.record.pump && $0.record.sequence > raised.record.sequence
+            }
+            let known = cleared.flatMap { cleared -> Date? in
+                if sentWhole(identity.name(raised.record, .notice)) { return cleared.date }
+                guard let coverage, coverage.pump == raised.record.pump,
+                    coverage.ranges.contains(where: {
+                        $0.contains(raised.record.sequence) && $0.contains(cleared.record.sequence)
+                    })
+                else { return nil }
+                return cleared.date
+            }
+            let words = raised.kind == .alert ? "Alert" : raised.kind == .alarm ? "Alarm" : "Malfunction"
+            return treatment(raised.record, .notice, raised.kind == .alert ? .alert : .alarm, at: raised.date) {
+                $0.pumpNotice = .init(
+                    kind: raised.kind.rawValue, number: raised.number, name: raised.name,
+                    clearedAt: known.map(NightscoutTime.text))
+                $0.notes = raised.name ?? "\(words) \(raised.number)"
+            }
+        }
     }
 
     private func check(_ marker: PumpMarker) -> UploadItem? {
@@ -211,8 +297,8 @@ public struct UploadBuilder: Sendable {
 
     /// An amount to the pump's thousandths: its records hold single-precision numbers, so 2.35 reads 2.3499999046.
     /// `nil` for one that isn't a number, or is negative.
-    static func amount(_ value: Double) -> Double? {
-        guard value.isFinite, value >= 0 else { return nil }
-        return (value * 1000).rounded() / 1000
-    }
+    static func amount(_ value: Double) -> Double? { value < 0 ? nil : signed(value) }
+
+    /// The same for one that may be below 0.
+    static func signed(_ value: Double) -> Double? { value.isFinite ? (value * 1000).rounded() / 1000 : nil }
 }

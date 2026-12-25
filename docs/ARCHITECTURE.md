@@ -147,8 +147,10 @@ hold, compares that with a ledger of what the site accepted, and sends the rest,
 - The backup CGM's readings fill in where the pump has none (`BackupGlucose`). Nightscout tells readings apart by their
   exact time alone, and the two time the same one a little apart, so each time gets a reading from one of them only: the
   pump's is waited for, and once the backup's is on the site the pump's isn't sent as well.
-- Nothing the site answers is read but its version, whether it took the records, whether it holds any from faBolus, and
-  whether it is open to anyone. No command can come back.
+- What Nightscout has no field for goes in fields of faBolus's own, never in text: `calculator` on a bolus, `pumpNotice` on
+  an alarm, `filledUnits`, `movedBySeconds`, and `pumpSettings` on a profile. Nightscout keeps them and counts none of them.
+- Nothing the site answers is read but its version, whether a new record mutes its alarms, whether it took the records,
+  whether it holds any from faBolus, and whether it is open to anyone. No command can come back.
 - A failure waits and shows on the settings page only. The debug mock never uploads.
 
 ## One app, two pumps
