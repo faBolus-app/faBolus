@@ -1,16 +1,43 @@
 name: CI
 
+# Once a night on main, and by hand on any branch (Actions, CI, Run workflow). Not on each pull request or
+# merge: a run takes hours to come back, and scripts/check.sh is run before a merge. Run it by hand before a
+# release.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  schedule:
+    - cron: '17 9 * * *'
   workflow_dispatch:
 
-# Every job is a gate except "report". The gates live in scripts/check.sh, so a local run and CI
+# Every job is a gate except "changed" and "report". The gates live in scripts/check.sh, so a local run and CI
 # always agree.
 jobs:
+  # A night with nothing new is skipped. Only a commit that passed is: one that failed runs again, so the
+  # newest run never shows green for it. If GitHub can't say, the gates run.
+  changed:
+    name: Anything new since a run that passed
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.passed.outputs.run }}
+    steps:
+      - id: passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=0
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" \
+              --jq .total_count) || passed=0
+          fi
+          if [ "$passed" = 0 ]; then run=true; else run=false; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "Run the gates on $GITHUB_SHA: $run" >> "$GITHUB_STEP_SUMMARY"
+
   swift:
     name: Build and test (Xcode ${{ matrix.xcode }})
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -32,6 +59,8 @@ jobs:
 
   app:
     name: App build and snapshot tests (Xcode ${{ matrix.xcode }})
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -106,6 +135,8 @@ jobs:
 
   swift-lint:
     name: swift-format and SwiftLint
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
@@ -117,6 +148,8 @@ jobs:
 
   lint:
     name: ShellCheck, actionlint, markdownlint, contract, SBOM
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -129,6 +162,8 @@ jobs:
 
   report:
     name: Periphery (report only)
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: xcode-27
     continue-on-error: true
     steps:
