@@ -19,7 +19,7 @@ possibly a firmware update), the status says so and you pair again.
 
 | | What the lights do |
 | --- | --- |
-| Day: Off | faBolus leaves them alone. |
+| Day: Off (at first) | Nothing by day: faBolus leaves them alone. |
 | Day: Glucose color | The current glucose band's color, at the brightness you set. |
 | Day: Alerts only | As you left them until an alert, then its color, then back as they were. |
 | Night: Glucose color | The band's color at the night brightness. |

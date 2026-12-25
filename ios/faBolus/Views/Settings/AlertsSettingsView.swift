@@ -202,7 +202,7 @@ struct GlucoseAlertsView: View {
                 }
             }
             AlertReachSection(
-                model: model, policy: policy, categories: Array(Set(alerts.map(\.category))), light: light,
+                model: model, policy: policy, categories: Array(Set(alerts.map(\.category))), lights: lights,
                 note: quietNote)
         }
         .navigationTitle(title)
@@ -224,11 +224,12 @@ struct GlucoseAlertsView: View {
         }
     }
 
-    private var light: HueAlertGroup {
+    /// How the lights group them: a rate alert isn't a low or a high one.
+    private var lights: [HueReachLine] {
         switch topic {
-        case .low: return .lowGlucose
-        case .high: return .highGlucose
-        case .sensor: return .other
+        case .low: [HueReachLine(.lowGlucose), HueReachLine(.other, "Falling alerts")]
+        case .high: [HueReachLine(.highGlucose), HueReachLine(.other, "Rising alerts")]
+        case .sensor: [HueReachLine(.other)]
         }
     }
 
@@ -315,7 +316,8 @@ struct AlertReachSection: View {
     @Bindable var model: AppModel
     let policy: AlertPolicy
     let categories: [NotificationBroker.Category]
-    let light: HueAlertGroup
+    /// The lights' groups the page's alerts are in, the page's main one first.
+    let lights: [HueReachLine]
     var note: String?
 
     var body: some View {
@@ -331,7 +333,9 @@ struct AlertReachSection: View {
                 LabeledContent("iPhone and watch", value: policy.allAlertsOff ? "Off" : "Once")
             }
             PageRow("When quiet", .alertsWhileQuiet, value: quiet)
-            PageRow("Hue lights", .hue, value: lights)
+            if let main = lights.first {
+                PageRow("Hue lights", .hue, value: reach(main.group), note: otherLights(than: main))
+            }
         } header: {
             Text("Where they reach you")
         } footer: {
@@ -353,10 +357,35 @@ struct AlertReachSection: View {
         return alerting.count == categories.count ? "Still alerts" : "Some still alert"
     }
 
-    private var lights: String {
-        let settings = model.hueLights.settings
-        let style = settings.style(for: light)
-        return settings.enabled && style.enabled ? style.color.label : "Off"
+    /// The alerts here that light differently from the page's main ones, or nil when all light alike.
+    private func otherLights(than main: HueReachLine) -> String? {
+        let others = lights.filter { $0.what != nil && reach($0.group) != reach(main.group) }
+        guard !others.isEmpty else { return nil }
+        return others.compactMap { line in line.what.map { "\($0): \(reach(line.group))" } }.joined(separator: "\n")
+    }
+
+    /// The color an alert in `group` shows and when, or that it shows none.
+    private func reach(_ group: HueAlertGroup) -> String {
+        let hue = model.hueLights
+        let color = hue.settings.style(for: group).color.label
+        switch hue.settings.reach(of: group, paired: hue.bridge != nil) {
+        case .notSetUp: return "Not set up"
+        case .never: return "Off"
+        case .always: return color
+        case .byDay: return "\(color), by day"
+        case .atNight: return "\(color), at night"
+        }
+    }
+}
+
+/// One of the lights' alert groups on a page, named where it isn't the page's main one.
+struct HueReachLine: Hashable {
+    let group: HueAlertGroup
+    let what: String?
+
+    init(_ group: HueAlertGroup, _ what: String? = nil) {
+        self.group = group
+        self.what = what
     }
 }
 
@@ -389,7 +418,12 @@ struct PumpProblemAlertsView: View {
                     PageRow("Low insulin, Auto-Off & reminders", .pumpReminders)
                 }
             }
-            AlertReachSection(model: model, policy: draft.policy, categories: [.pumpAlert], light: .pumpAlarm)
+            AlertReachSection(
+                model: model, policy: draft.policy, categories: [.pumpAlert],
+                lights: [
+                    HueReachLine(.pumpAlarm), HueReachLine(.pumpSupplies, "Low battery or insulin"),
+                    HueReachLine(.other, "Reminders and the rest")
+                ])
         }
         .navigationTitle("Pump problems")
         .task { await draft.load(model) }
@@ -475,7 +509,8 @@ struct BackupUrgentLowView: View {
             }
             Section { PageRow("Backup CGM", .backupCGM, value: model.backupCGMName ?? "Not set up") }
             AlertReachSection(
-                model: model, policy: draft.policy, categories: [.urgentLowGlucose], light: .lowGlucose)
+                model: model, policy: draft.policy, categories: [.urgentLowGlucose],
+                lights: [HueReachLine(.lowGlucose)])
         }
         .navigationTitle("Backup CGM urgent low")
         .task { await draft.load(model) }
