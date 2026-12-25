@@ -214,6 +214,8 @@ public final class RemoteClient {
         case .config(let next):
             keptConfig = next
             return
+        // Shown with the status it was left with.
+        case .history(let history): return merge(history.points)
         case .status(var next):
             next.alerts = []
             if status == nil {

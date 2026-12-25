@@ -26,34 +26,51 @@ public enum ConnectivityEvent: Sendable {
     case received(Data)
     /// What the other side left to be found later. It says nothing about whether the other side is there now.
     case kept(KeptMessages)
-    /// The iPhone's Dexcom Share sign-in for this watch, or its end.
-    case login(GlucoseLogin)
+    /// What this watch may read of Dexcom's by itself.
+    case dexcomAccess(DexcomAccess)
 }
 
 /// The phone's latest status and its settings, left for a watch app that isn't open.
 public struct KeptMessages: Sendable, Hashable {
     public var config: Data?
     public var status: Data
+    /// The last few hours of readings, for the watch face's chart: the watch app may not have been open for days.
+    public var history: Data?
     /// The revision that took the watch's Dexcom Share sign-in back, said here too for a watch app that isn't open. A sign-in
     /// itself is only ever sent live, never left lying.
-    public var loginEnded: Int?
+    public var accountEnded: Int?
+    /// Whether the watch may read the sensor, as of a revision of `DexcomAccess`. Left even while it has a sign-in, which isn't:
+    /// the watch app may stay closed for days with its sensor's link running.
+    public var readsSensor = false
+    public var accessRevision: Int?
 
-    public init(config: Data?, status: Data, loginEnded: Int? = nil) {
+    public init(
+        config: Data?, status: Data, history: Data? = nil, accountEnded: Int? = nil, readsSensor: Bool = false,
+        accessRevision: Int? = nil
+    ) {
+        self.readsSensor = readsSensor
+        self.accessRevision = accessRevision
         self.config = config
         self.status = status
-        self.loginEnded = loginEnded
+        self.history = history
+        self.accountEnded = accountEnded
     }
 
     init?(_ dictionary: [String: Any]) {
         guard let status = dictionary["status"] as? Data else { return nil }
         self.init(
-            config: dictionary["config"] as? Data, status: status, loginEnded: dictionary["loginEnded"] as? Int)
+            config: dictionary["config"] as? Data, status: status, history: dictionary["history"] as? Data,
+            accountEnded: dictionary["accountEnded"] as? Int, readsSensor: dictionary["readsSensor"] as? Bool ?? false,
+            accessRevision: dictionary["accessRevision"] as? Int)
     }
 
     var dictionary: [String: Any] {
         var out: [String: Any] = ["status": status]
         if let config { out["config"] = config }
-        if let loginEnded { out["loginEnded"] = loginEnded }
+        if let history { out["history"] = history }
+        if let accountEnded { out["accountEnded"] = accountEnded }
+        if readsSensor { out["readsSensor"] = true }
+        if let accessRevision { out["accessRevision"] = accessRevision }
         return out
     }
 }
@@ -67,8 +84,8 @@ public protocol ConnectivitySession: AnyObject {
     /// Sends a live message, or fails: it is never queued. `completion` is called once, with whether the other side's app
     /// answered that it has it.
     func send(_ message: Data, completion: @escaping @MainActor (Bool) -> Void)
-    /// The iPhone's sign-in for the watch, sent as a live message is.
-    func send(_ login: GlucoseLogin, completion: @escaping @MainActor (Bool) -> Void)
+    /// What the watch may read of Dexcom's, sent as a live message is.
+    func send(_ access: DexcomAccess, completion: @escaping @MainActor (Bool) -> Void)
     /// Leaves this for the watch app to find, in place of what was left before.
     func keep(_ messages: KeptMessages)
     /// Sends this to the watch for its complications, waking its app; counts against the day's updates.

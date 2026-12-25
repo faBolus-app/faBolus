@@ -35,6 +35,9 @@ public enum FaceValue: String, CaseIterable, Sendable {
 /// When the watch face is drawn: now, and at each moment a value on it turns old or goes. Drawn ahead of time, it ages by
 /// itself with no update from the phone, which watchOS allows only a few dozen of a day.
 public enum FaceTimeline {
+    /// How far back the watch face's chart goes.
+    public static let chartSeconds: TimeInterval = 3 * 3600
+
     public static func dates(_ snapshot: StatusSnapshot?, now: Date) -> [Date] {
         guard let snapshot else { return [now] }
         // A moment past each, so what is drawn for it is already the next thing.
@@ -42,13 +45,18 @@ public enum FaceTimeline {
     }
 
     /// The same with a reading of the watch's own to fall back on, which takes over and ages by itself too.
-    public static func entries(_ phone: StatusSnapshot?, own: OwnReading?, now: Date) -> [(Date, StatusSnapshot?)] {
+    /// - Parameter chart: also every few minutes, as a chart's right edge is the moment it is drawn for, until
+    ///   every reading has left it: the last one drawn stays for as long as nothing new comes.
+    public static func entries(_ phone: StatusSnapshot?, own: OwnReading?, now: Date, chart: Bool = false)
+        -> [(Date, StatusSnapshot?)]
+    {
         let alone = OwnReading.fill(nil, with: own, at: now).map { own in
             var own = own
             if let phone { own.freshness = phone.freshness }
             return own
         }
-        return Set(dates(phone, now: now) + dates(alone, now: now)).sorted().map {
+        let moving = chart ? (1...Int(chartSeconds / 600) + 1).map { now.addingTimeInterval(Double($0) * 600) } : []
+        return Set(dates(phone, now: now) + dates(alone, now: now) + moving).sorted().map {
             ($0, OwnReading.fill(phone, with: own, at: $0))
         }
     }

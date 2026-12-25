@@ -146,7 +146,18 @@ final class Script {
     /// 1, 2, 3, slowly enough to have been read.
     func confirm() async {
         try? await Task.sleep(for: .seconds(ArmedDose.settleSeconds + 0.1))
-        for number in 1...3 { flow.tap(number) }
+        flow.crownRested()
+        flow.turnCrown(1)
+    }
+
+    /// Keeps the Crown part way round.
+    func turnPartly() async {
+        try? await Task.sleep(for: .seconds(ArmedDose.settleSeconds + 0.3))
+        flow.crownRested()
+        while !Task.isCancelled {
+            flow.turnCrown(0.6)
+            try? await Task.sleep(for: .milliseconds(50))
+        }
     }
 
     func outcome(

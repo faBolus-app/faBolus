@@ -20,7 +20,7 @@ import faBolusCore
         #expect(watch.flow.step == .entry, "once")
     }
 
-    /// In range and with nothing to correct, the entry goes straight to the confirm, whose third tap sends the dose shown.
+    /// In range and with nothing to correct, the entry goes straight to the confirm, where a turn sends the dose shown.
     @Test func carbsGoStraightToTheConfirm() {
         let watch = Watch()
         watch.mgdl = 110
@@ -37,7 +37,67 @@ import faBolusCore
         #expect(watch.flow.button.cancel?.label == "Cancel" && watch.flow.button.start == nil)
     }
 
-    /// Out of order starts over, and nothing goes on fewer than the three.
+    /// Less than a whole turn sends nothing: what was turned goes when the Crown rests, and turning back undoes it.
+    @Test func onlyAWholeTurnSends() {
+        let watch = Watch()
+        watch.mgdl = 110
+        watch.status()
+        watch.flow.pressStart()
+        watch.enter(carbs: 30)
+        watch.flow.goOn()
+        watch.pass(1)
+        watch.flow.crownRested()
+        for turns in [0.4, 0.95, 0.3, -0.5] { watch.flow.turnCrown(turns) }
+        #expect(watch.flow.turned == 0.5 && watch.boluses.isEmpty)
+        watch.flow.crownRested()
+        #expect(watch.flow.turned == 0)
+        watch.flow.turnCrown(0.9)
+        #expect(watch.boluses.isEmpty, "a new turn, not the rest of the last")
+        watch.flow.turnCrown(-1.2)
+        #expect(watch.boluses.count == 1 && watch.flow.step == nil, "either way round")
+        watch.flow.turnCrown(1)
+        #expect(watch.boluses.count == 1)
+        #expect(watch.confirms == 1)
+    }
+
+    /// The Crown set the amount: what is left of that turn as the dose comes up confirms nothing until it has rested.
+    @Test func theTurnThatSetTheAmountDoesntSendIt() {
+        let watch = Watch()
+        watch.mgdl = 110
+        watch.status()
+        watch.flow.pressStart()
+        watch.enter(carbs: 30)
+        watch.flow.goOn()
+        watch.pass(1)
+        for tenth in 1...30 { watch.flow.turnCrown(Double(tenth) / 10) }
+        #expect(watch.flow.turned == 0 && watch.boluses.isEmpty && watch.flow.restSeconds > ArmedDose.settleSeconds)
+        // Another dose starts over too.
+        watch.flow.crownRested()
+        watch.flow.back()
+        watch.flow.goOn()
+        watch.pass(1)
+        watch.flow.turnCrown(1)
+        #expect(watch.boluses.isEmpty)
+    }
+
+    /// Not under an alert or a warning, which take the Crown's screen.
+    @Test func nothingIsConfirmedUnderAnAlert() {
+        let watch = Watch()
+        watch.mgdl = 110
+        watch.status()
+        watch.flow.pressStart()
+        watch.enter(carbs: 30)
+        watch.flow.goOn()
+        watch.pass(1)
+        watch.flow.crownRested()
+        watch.flow.turnCrown(0.6)
+        watch.alerts = [alert("low", .critical)]
+        watch.status()
+        watch.flow.turnCrown(1)
+        #expect(watch.boluses.isEmpty && watch.flow.turned == 0)
+    }
+
+    /// With VoiceOver: out of order starts over, and nothing goes on fewer than the three.
     @Test func aWrongTapStartsOver() {
         let watch = Watch()
         watch.mgdl = 110

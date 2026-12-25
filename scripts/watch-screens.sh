@@ -21,7 +21,7 @@ states=("$@")
   waiting kept glance glance-low glance-old glance-gone glance-suspended glance-off glance-readonly glance-away
   glance-dexcom glance-dexcom-old glance-dexcom-refused glance-delivering glance-review glucose bolus-only alerts-none alerts history history-day details card-alarm card-pump
   card-meal banner-note banner-warning intro entry-empty entry units entry-suspended question question-changed
-  question-reduced question-old confirm confirm-units confirm-corrected confirm-extended confirm-asked extend expired
+  question-reduced question-old confirm confirm-turning confirm-units confirm-corrected confirm-extended confirm-asked extend expired
   checking not-you no-passcode sending delivered refused asks unknown review face-current face-old face-gone face-dexcom
 )
 

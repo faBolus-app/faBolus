@@ -8,6 +8,7 @@ import WidgetKit
 struct WatchWidgets: WidgetBundle {
     var body: some Widget {
         GlucoseComplication()
+        ChartComplication()
         ActiveInsulinComplication()
         ReservoirComplication()
         BatteryComplication()
@@ -16,21 +17,25 @@ struct WatchWidgets: WidgetBundle {
 }
 
 struct FaceProvider: TimelineProvider {
+    var drawsChart = false
+
     func placeholder(in context: Context) -> FaceEntry { FaceEntry(date: .now, snapshot: .placeholder()) }
 
     func getSnapshot(in context: Context, completion: @escaping (FaceEntry) -> Void) {
-        let entry = Self.entries()[0]
+        let entry = entries()[0]
         completion(context.isPreview ? FaceEntry(date: .now, snapshot: .placeholder()) : entry)
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<FaceEntry>) -> Void) {
         // Drawn again when the watch app has something new.
-        completion(Timeline(entries: Self.entries(), policy: .never))
+        completion(Timeline(entries: entries(), policy: .never))
     }
 
-    private static func entries() -> [FaceEntry] {
-        FaceTimeline.entries(StatusSnapshotStore().load(), own: OwnReadingStore().load(), now: .now)
-            .map { FaceEntry(date: $0.0, snapshot: $0.1) }
+    private func entries() -> [FaceEntry] {
+        FaceTimeline.entries(
+            StatusSnapshotStore().load(), own: OwnReadingStore().load(), now: .now, chart: drawsChart
+        )
+        .map { FaceEntry(date: $0.0, snapshot: $0.1) }
     }
 }
 
@@ -42,6 +47,17 @@ struct GlucoseComplication: Widget {
         .configurationDisplayName("Glucose")
         .description("Glucose, its arrow and when it was read.")
         .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+struct ChartComplication: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "FaBolusWatchChart", provider: FaceProvider(drawsChart: true)) { entry in
+            ChartFaceView(entry: entry).containerBackground(.clear, for: .widget)
+        }
+        .configurationDisplayName("Glucose chart")
+        .description("Glucose over the last 3 hours.")
+        .supportedFamilies([.accessoryRectangular])
     }
 }
 

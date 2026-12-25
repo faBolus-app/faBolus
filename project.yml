@@ -371,6 +371,11 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
         WKCompanionAppBundleIdentifier: $(APP_BUNDLE_ID)
+        # Asked only once reading the Dexcom sensor is turned on for the watch.
+        NSBluetoothAlwaysUsageDescription: >-
+          faBolus can read a Dexcom sensor alongside Dexcom's watch app, for when your iPhone isn't near.
+        # The sensor's link starts the app again for each reading.
+        UIBackgroundModes: [bluetooth-central]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).watchkitapp
@@ -392,6 +397,8 @@ targets:
     dependencies:
       - package: RemoteClient
         product: WatchContent
+      - package: RemoteClient
+        product: RemoteContent
       - package: PhoneApp
         product: StatusContent
       - package: faBolusCore

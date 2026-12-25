@@ -1824,3 +1824,20 @@ more.
 - **Verify:** on a watch with the check on: bolus on the bench pump while worn, just taken off, with Wrist Detection off and with
   no passcode. Leave the iPhone at home for an hour and watch the face's age. Tap each control with the iPhone locked, from
   Control Center and from the watch.
+
+## 93. Reading a G7 on the Apple Watch, and the Crown
+
+- **The guess:** Dexcom's watch app, set to Direct to Apple Watch, holds a link that watchOS shares with faBolus, as iOS shares
+  the Dexcom app's on the phone, so that faBolus sees its sign-in and the readings after it. That watchOS starts faBolus again
+  for each link with the `bluetooth-central` mode and a restore identifier. That asking for the next link 35 s after the last
+  came up clears the sensor's advertising to its other displays. Loop measured the last two on its watch app, but with a sign-in
+  of its own rather than Dexcom's. And that 4 units of `digitalCrownRotation` at low sensitivity are one turn, which is Loop's
+  finding too.
+- **Where:** `SensorReader` in `Packages/WatchConnection/Sources/OwnGlucose`; `G7Observer.Pace` and `DexcomCentral` in
+  `Packages/DexcomBLE`; `CrownDial` in `watch/faBolusWatch/Views/BolusFlowView.swift`.
+- **Risk:** no readings from the sensor; or a link with no sign-in in the way of Dexcom's own, which could cost it a reading.
+  faBolus gives up after two such links and tries again no sooner than 30 minutes later, when its app is opened. A Crown turn
+  that is shorter than a whole one would make the confirm easier to do by accident.
+- **Verify:** with a G7 on Direct to Apple Watch: readings with the iPhone away, app open and closed, for a day; whether the
+  Dexcom apps on the watch and the phone, and the pump, miss any reading they had before; the same without Dexcom's watch app. Count
+  how far the Crown turns to fill the ring.

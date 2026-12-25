@@ -2,10 +2,10 @@ import Connectivity
 import Foundation
 import RemoteProtocol
 import Testing
-import WatchLink
 import faBolusCore
 
 @testable import AppleWatchTransport
+@testable import WatchLink
 
 /// The phone's end by itself: what it tells the link, and what it leaves for a watch app that isn't open.
 @MainActor
@@ -15,7 +15,7 @@ import faBolusCore
         var state = ConnectivityState()
         var answers = true
         private(set) var sent: [Data] = []
-        private(set) var logins: [GlucoseLogin] = []
+        private(set) var logins: [DexcomAccess] = []
         private(set) var kept: [KeptMessages] = []
         private(set) var face: [KeptMessages] = []
         private var handler: (@MainActor (ConnectivityEvent) -> Void)?
@@ -24,7 +24,7 @@ import faBolusCore
             sent.append(message)
             completion(answers)
         }
-        func send(_ login: GlucoseLogin, completion: @escaping @MainActor (Bool) -> Void) {
+        func send(_ login: DexcomAccess, completion: @escaping @MainActor (Bool) -> Void) {
             logins.append(login)
             completion(answers)
         }
@@ -121,6 +121,13 @@ import faBolusCore
     }
 
     private func date(_ seconds: Int) -> Date { Date(timeIntervalSince1970: TimeInterval(1_800_000_000 + seconds)) }
+    /// 2027-01-16 00:00 UTC, and that many seconds.
+    private func midnight(_ seconds: Int) -> Date { Date(timeIntervalSince1970: TimeInterval(1_800_057_600 + seconds)) }
+    private var utc: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return calendar
+    }
 
     @Test func aNewReadingIsLeftAtOnceAndTheRestOnceAMinute() {
         var left = LeftForWatch()
@@ -139,7 +146,9 @@ import faBolusCore
 
     /// A whole day of readings every five minutes: the updates last to the end of it, a new range is shown at once, and
     /// none is spent twice on one reading.
-    @Test func theWatchFacesUpdatesLastTheDay() {
+    @Test(arguments: [nil, NightHours(start: 23 * 60, end: 7 * 60)]) func theWatchFacesUpdatesLastTheDay(
+        night: NightHours?
+    ) {
         var budget = ComplicationBudget()
         var left = 50
         var sentAt: [Int] = []
@@ -149,7 +158,7 @@ import faBolusCore
             let mgdl = (72_000..<75_600).contains(at) ? 60 : 120
             let reading = Timed(RemoteProtocol.GlucoseReading(mgdl: mgdl, trend: .flat, backup: false), at: at)
             for _ in 0..<2
-            where budget.isDue(reading, updatesLeft: left, secondsLeftToday: Double(day - at), now: date(at)) {
+            where budget.isDue(reading, updatesLeft: left, night: night, calendar: utc, now: midnight(at)) {
                 left -= 1
                 sentAt.append(at)
             }
@@ -157,13 +166,90 @@ import faBolusCore
         #expect(sentAt.count <= 50 && Set(sentAt).count == sentAt.count)
         #expect(sentAt.contains(72_000) && sentAt.contains(75_600), "into the low and out of it")
         let gaps = zip(sentAt, sentAt.dropFirst()).map { $1 - $0 }
-        #expect((gaps.max() ?? 0) <= 3600 && day - (sentAt.last ?? 0) <= 3600)
+        guard night != nil else {
+            #expect((gaps.max() ?? 0) <= 3600 && day - (sentAt.last ?? 0) <= 3600)
+            return
+        }
+        // Closer together by day than with no night to save for, and few through it.
+        let byDay = sentAt.filter { (7 * 3600..<23 * 3600).contains($0) }
+        #expect(byDay.count >= 34 && sentAt.count - byDay.count <= 8, "\(byDay.count) of \(sentAt.count)")
+        #expect(day - (sentAt.last ?? 0) <= 2 * 3600)
+    }
+
+    /// 20 mg/dL away from what the face shows doesn't wait its turn, in range or not; a slow drift does.
+    @Test func aBigChangeIsShownAtOnce() {
+        var budget = ComplicationBudget()
+        func due(_ mgdl: Int, _ at: Int) -> Bool {
+            let reading = Timed(RemoteProtocol.GlucoseReading(mgdl: mgdl, trend: .flat, backup: false), at: at)
+            return budget.isDue(reading, updatesLeft: 30, night: nil, calendar: utc, now: midnight(at))
+        }
+        expect(due(100, 0))
+        expect(!due(110, 300))
+        expect(!due(119, 600))
+        expect(due(120, 900))
+        expect(!due(101, 1200))
+        expect(due(100, 1500))
+    }
+
+    /// No updates to spare: the few held back still go to what can't wait.
+    @Test func theLastUpdatesAreForWhatCantWait() {
+        var budget = ComplicationBudget()
+        func due(_ mgdl: Int, _ at: Int) -> Bool {
+            let reading = Timed(RemoteProtocol.GlucoseReading(mgdl: mgdl, trend: .flat, backup: false), at: at)
+            return budget.isDue(reading, updatesLeft: 10, night: nil, calendar: utc, now: midnight(at))
+        }
+        expect(due(100, 0))
+        expect(!due(105, 80_000))
+        expect(due(65, 80_300))
+    }
+
+    @Test func theNightMayRunPastMidnight() {
+        let night = NightHours(start: 22 * 60, end: 6 * 60)
+        #expect(
+            night.contains(0) && night.contains(23 * 3600) && !night.contains(6 * 3600) && !night.contains(12 * 3600))
+        #expect(night.seconds(from: 0) == 8 * 3600 && night.seconds(from: 12 * 3600) == 2 * 3600)
+        #expect(NightHours(start: 60, end: 60).seconds(from: 0) == 0, "no night at all")
+        #expect(NightHours(start: 60, end: 120).seconds(from: 90 * 60) == 1800)
+    }
+
+    // MARK: The log
+
+    /// Every update for the watch face is in the diagnostics with the age of its reading, and never a glucose value.
+    @Test func whatIsSentIsLogged() throws {
+        let session = Session()
+        let transport = AppleWatchTransport(session: session, clock: { [self] in midnight(4000) }, calendar: utc)
+        transport.recentReadings = { [.init(at: 1_800_057_600, mgdl: 137)] }
+        transport.start { _ in }
+        session.change {
+            Self.watchThere(&$0)
+            $0.complicationShown = true
+            $0.complicationUpdatesLeft = 31
+        }
+        var link = WatchLinkState()
+        link.status = status(142, at: 1_800_057_600 + 3700)
+        transport.linkChanged(link)
+        session.change { $0.reachable = true }
+        transport.transmit(.object([:]), send: 1)
+        session.answers = false
+        transport.transmit(.object([:]), send: 2)
+        let lines = transport.diagnostics
+        #expect(lines.contains { $0.hasSuffix("reading 300 s old, 30 left") }, "\(lines)")
+        #expect(lines.contains("Live messages since faBolus started: 2, not answered: 1"))
+        #expect(lines.contains { $0.hasSuffix(" opened") })
+        #expect(!lines.contains { $0.contains("142") || $0.contains("137") })
+        // The chart's readings went with it.
+        let face = try #require(session.face.first?.history)
+        guard case .message(.history(let history)) = RemoteMessage.receive(try WireValue(json: face)) else {
+            Issue.record("no history")
+            return
+        }
+        #expect(history.points.map(\.mgdl) == [137])
     }
 
     @Test func withNoUpdatesLeftNoneIsAskedFor() {
         var budget = ComplicationBudget()
         let reading = Timed(RemoteProtocol.GlucoseReading(mgdl: 50, trend: .flat, backup: false), at: 0)
-        expect(!budget.isDue(reading, updatesLeft: 0, secondsLeftToday: 100, now: date(0)))
-        expect(!budget.isDue(nil, updatesLeft: 5, secondsLeftToday: 100, now: date(0)))
+        expect(!budget.isDue(reading, updatesLeft: 0, night: nil, calendar: utc, now: date(0)))
+        expect(!budget.isDue(nil, updatesLeft: 5, night: nil, calendar: utc, now: date(0)))
     }
 }

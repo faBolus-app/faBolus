@@ -19,9 +19,14 @@ public final class WatchFlow {
     public private(set) var asked: DoseDraft.Question?
     /// Why the question is no longer the one shown.
     public enum QuestionChange: Sendable, Equatable { case otherDoses, gone }
-    /// How many of 1, 2, 3 have been tapped, in order.
+    /// How far the Crown has been turned to confirm the dose: 1 sends it.
+    public private(set) var turned = 0.0
+    /// The Crown has been still since the dose came up. It set the amount a moment ago, and what is left of that turn must
+    /// not count here.
+    public private(set) var crownIsReady = false
+    /// How many of 1, 2, 3 have been tapped, in order: the way to confirm for those who can't turn the Crown.
     public private(set) var taps = 0
-    /// All three are tapped, and the watch is asked whether its wearer may bolus. Nothing has been sent yet.
+    /// The dose is confirmed, and the watch is asked whether its wearer may bolus. Nothing has been sent yet.
     public private(set) var isChecking = false
     @ObservationIgnored private var check = 0
     /// The dose came from a question, which going back returns to.
@@ -39,10 +44,12 @@ public final class WatchFlow {
     public var ownReading: OwnReading?
     /// Why there's none, when the user can do something about it.
     public var ownReadingProblem: String?
+    /// What the watch reads by itself and how that goes, a name and a few words each, for the Details screen.
+    public var ownLines: [(name: String, text: String)] = []
     /// The span the chart shows, by its place in the phone's list.
     private var chartIndex = 0
 
-    public enum Buzz: Sendable, Equatable { case critical, warning }
+    public enum Buzz: Sendable, Equatable { case critical, warning, confirmed }
     @ObservationIgnored public var onBuzz: (Buzz) -> Void = { _ in }
 
     @ObservationIgnored private let wearer: any WearerCheck
@@ -117,8 +124,9 @@ public final class WatchFlow {
 
     /// What the glucose is drawn from at `date`: what the phone said, or the watch's own reading while the phone is away and
     /// that is newer.
-    public func snapshot(at date: Date) -> StatusSnapshot? {
-        let phone = client.facts(at: date).snapshot()
+    /// - Parameter readings: with the readings for a chart.
+    public func snapshot(at date: Date, readings: Bool = false) -> StatusSnapshot? {
+        let phone = client.facts(at: date).snapshot(readings: readings ? client.readings : [])
         return phoneAnswers ? phone : OwnReading.fill(phone, with: ownReading, at: date)
     }
 
@@ -311,14 +319,41 @@ public final class WatchFlow {
 
     // MARK: Confirming
 
-    /// A tap on 1, 2 or 3. In order it counts, out of order it starts over; the third sends, once the watch says its wearer
-    /// may when the phone wants that asked.
+    /// How long the Crown has to be still before a turn counts, or starts over. At first also longer than a dose must have
+    /// been up to be sent (`ArmedDose.settleSeconds`).
+    public var restSeconds: Double { crownIsReady ? 0.4 : 0.9 }
+
+    /// The Crown stands `turns` from where it last rested, either way. One whole turn without a rest confirms the dose, once
+    /// the watch says its wearer may when the phone wants that asked.
+    public func turnCrown(_ turns: Double) {
+        guard step == .confirm, !isChecking else { return }
+        guard crownIsReady, client.armBlock == nil, cards.isEmpty, banner.shown?.isWarning != true else {
+            return startOver()
+        }
+        turned = min(1, abs(turns))
+        guard turned == 1 else { return }
+        onBuzz(.confirmed)
+        confirmed()
+    }
+
+    /// The Crown has been still for `restSeconds`: what was turned is let go, and the next turn starts from here.
+    public func crownRested() {
+        guard step == .confirm, !isChecking else { return }
+        turned = 0
+        crownIsReady = true
+    }
+
+    /// A tap on 1, 2 or 3. In order it counts, out of order it starts over; the third confirms, as a turn of the Crown does.
     public func tap(_ number: Int) {
         guard step == .confirm, client.armBlock == nil else { return startOver() }
         guard !isChecking else { return }
         guard number == taps + 1 else { return startOver() }
         taps += 1
-        guard taps == 3, let dose = client.armed else { return }
+        if taps == 3 { confirmed() }
+    }
+
+    private func confirmed() {
+        guard let dose = client.armed else { return startOver() }
         isChecking = true
         guard checksWearer else { return checked(true, dose, check) }
         check += 1
@@ -328,20 +363,22 @@ public final class WatchFlow {
     /// Set on the phone, off at first.
     private var checksWearer: Bool { client.config?.checkWearer == true }
 
-    /// 1 is next again. Nothing asked for the taps so far is sent.
+    /// The dose is to be confirmed from the start. Nothing asked for so far is sent.
     private func startOver() {
         taps = 0
+        turned = 0
+        crownIsReady = false
         guard isChecking else { return }
         isChecking = false
         wearer.stop()
     }
 
-    /// Only the dose the three taps confirmed goes, with nothing having come up over it while the passcode was entered.
+    /// Only the dose that was confirmed goes, with nothing having come up over it while the passcode was entered.
     /// Whatever else would hold it back is judged again as it is sent.
     private func checked(_ mayBolus: Bool, _ dose: ArmedDose, _ number: Int) {
         guard isChecking, number == check else { return }
         isChecking = false
-        taps = 0
+        startOver()
         guard mayBolus else {
             return banner.warn("Not sent. The watch needs its passcode before a bolus", client.now)
         }

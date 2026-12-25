@@ -6,6 +6,7 @@ import WatchLink
 #if APPLE_WATCH
 import AppleWatchTransport
 import Connectivity
+import RemoteProtocol
 #endif
 
 /// The Apple Watch's end of the phone app: its transport, and whether the watch and the app on it are there. `nil` in a
@@ -31,8 +32,21 @@ final class AppleWatchSetup {
         watch = AppleWatchTransport(session: SystemConnectivity(), stayAwake: { awake.extend() })
     }
 
-    /// Lends the watch the Dexcom Share sign-in while the user has that on, and takes it back once they don't, from now on.
-    func lendDexcom(from model: AppModel) {
+    /// What the watch's end takes from the app's state: the readings for its chart, the user's night, and what it may read of
+    /// Dexcom's by itself.
+    func follow(_ model: AppModel) {
+        watch.recentReadings = { [weak model] in
+            (model?.recentGlucose(hours: 3) ?? []).map {
+                .init(at: Int($0.date.timeIntervalSince1970), mgdl: $0.mgdl)
+            }
+        }
+        watch.night = { [weak model] in model.map { NightHours(start: $0.usualNight.start, end: $0.usualNight.end) } }
+        lendDexcom(from: model)
+    }
+
+    /// Tells the watch what it may read of Dexcom's, now and whenever that changes: with the Share sign-in while the user
+    /// lends it, and without once they don't.
+    private func lendDexcom(from model: AppModel) {
         let revision = withObservationTracking {
             model.settings.appleWatchDexcom.revision
         } onChange: { [weak self] in
@@ -40,11 +54,12 @@ final class AppleWatchSetup {
             Task { @MainActor in self?.lendDexcom(from: model) }
         }
         guard revision > 0 else { return }
-        watch.glucoseLogin = GlucoseLogin(
+        watch.dexcomAccess = DexcomAccess(
             revision: revision,
             account: model.dexcomForWatch.map {
                 .init(username: $0.username, password: $0.password, server: $0.region.server.rawValue)
-            })
+            }, readsSensor: model.settings.appleWatchDexcom.readsSensor,
+            accountRevision: model.settings.appleWatchDexcom.accountRevision)
     }
 
     var stage: Stage {
@@ -58,7 +73,7 @@ final class AppleWatchSetup {
     let stage: Stage
 
     static func make() -> AppleWatchSetup? { nil }
-    func lendDexcom(from model: AppModel) {}
+    func follow(_ model: AppModel) {}
 
     /// For a page's snapshot, in a build with no watch app.
     init(stage: Stage) { self.stage = stage }

@@ -123,15 +123,21 @@ stand in for. What goes how:
   while the other side can be reached, or not at all. Nothing that acts is ever put in one of its queues. A bolus request
   with no answer is sent again by the app itself, with the same ID, for as long as the phone would take it (2 minutes).
 - **The latest status is also left for the watch** as the application context while its app is closed, and a few dozen times
-  a day as a complication update. It is *kept*, not received (`ClientTransportEvent.kept`): it shows with its age, but never
+  a day as a complication update. The last 3 hours of readings go with it, for the chart. `ComplicationBudget` decides when, and
+  `WatchSendLog` keeps when each went, for the diagnostics file. It is *kept*, not received (`ClientTransportEvent.kept`): it shows with its age, but never
   counts as the phone answering, carries no alerts and starts no bolus.
 - **There is no pairing.** iOS joins the app only to its own copy on the paired watch.
-- **The Dexcom Share sign-in goes live only**, when the user lends it, and is never left in the application context. Its end is
-  left there too, by its revision, so a closed watch app hears of it and no older message brings the sign-in back.
+- **The Dexcom Share sign-in goes live only** (`DexcomAccess`), when the user lends it, and is never left in the application
+  context. Its end is left there too, by its revision, so a closed watch app hears of it and no older message brings the
+  sign-in back.
 
-`OwnGlucose` reads the newest Share value on the watch while the phone's is old. `OwnReading.fill` puts it in what the glance
+`OwnGlucose` holds the watch's own readings: from the sensor as they come (`SensorReader`, the phone's G7 reader at a watch's
+pace, which only listens beside Dexcom's watch app), and the newest Share values while the phone's reading is old. `OwnReading.fill` puts it in what the glance
 and the complications draw, marked with its source, and nowhere else: `ClientFacts`, which every dose is worked out from, never
 holds it, and no bolus starts while the phone doesn't answer.
+
+A dose is confirmed by one whole turn of the Crown (`WatchFlow.turnCrown`), as Loop's watch app does. The Crown must have
+rested since the dose came up, since it set the amount just before.
 
 With `WatchConfig.checkWearer` the watch asks watchOS who wears it before it sends a bolus request (`WearerCheck`). That guards
 the watch, not the phone: the phone judges every request the same.

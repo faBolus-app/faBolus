@@ -63,6 +63,14 @@ struct AppleWatchSettingsView: View {
                 }
             }
             Section {
+                Toggle(
+                    isOn: Binding(
+                        get: { model.settings.appleWatchDexcom.readsSensor },
+                        set: { model.setAppleWatchReadsSensor($0) })
+                ) {
+                    Text("Read the Dexcom sensor")
+                    Text("G7 and ONE+")
+                }
                 if model.canLendDexcomToWatch {
                     Toggle(
                         "Read Dexcom Share",
@@ -75,8 +83,9 @@ struct AppleWatchSettingsView: View {
                 Text("Without the iPhone")
             } footer: {
                 Text(
-                    "Shows glucose from Dexcom Share when the watch can’t reach this iPhone but has Wi-Fi or cellular. It "
-                        + "brings no alerts and allows no bolus. Your Dexcom sign-in is copied to the watch.")
+                    "Glucose for when the watch can’t reach this iPhone. It brings no alerts and allows no bolus.\n\nThe sensor "
+                        + "needs Dexcom’s own app on the watch, with Direct to Apple Watch on. Dexcom Share needs Wi-Fi or "
+                        + "cellular, and copies your Dexcom sign-in to the watch.")
             }
             Section("Your watch face") {
                 Text(

@@ -118,7 +118,7 @@ public final class AppSettings {
     /// The Apple Watch may send boluses. Off by default, as the Garmin's is, and under the same limit and switch.
     public var appleWatchBolusEnabled: Bool { didSet { set(appleWatchBolusEnabled, .appleWatchBolusEnabled) } }
     /// The Apple Watch asks for its passcode before a bolus, unless it has stayed on the wrist since it was unlocked. Off by
-    /// default: 1, 2, 3 is enough.
+    /// default: the turn of the Crown is enough.
     public var appleWatchChecksWearer: Bool { didSet { set(appleWatchChecksWearer, .appleWatchChecksWearer) } }
     /// The watch doesn't say when the phone can't hear it (its messages stopped reaching the phone while the
     /// phone's still arrive), and doesn't hold its bolus button for it. Off by default: the notice shows.

@@ -1,10 +1,13 @@
 import Connectivity
 import Foundation
+import RemoteContent
 import ShareClient
+import StatusContent
 import WatchContent
 import faBolusCore
 
-/// Reads the newest glucose from Dexcom Share when the iPhone can't bring one, over the watch's own Wi-Fi or cellular.
+/// The watch's own glucose for when the iPhone can't bring any: from the sensor as it comes, and from Dexcom Share, over the
+/// watch's own Wi-Fi or cellular, when that is due.
 @MainActor
 public final class OwnGlucose {
     /// One reading as Share gives it.
@@ -21,19 +24,22 @@ public final class OwnGlucose {
         }
     }
     /// The newest readings of an account.
-    public typealias Fetch = @Sendable (GlucoseLogin.Account) async throws -> [Value]
+    public typealias Fetch = @Sendable (DexcomAccess.Account) async throws -> [Value]
 
-    /// It was refused, or the reading changed.
+    /// The reading, or what there is to say about it, changed.
     public var onChange: () -> Void = {}
     public private(set) var reading: OwnReading?
     /// Dexcom refused the sign-in. It isn't tried again until the iPhone sends another: a few more would lock the account,
     /// which the Dexcom app and the phone use too.
     public private(set) var isRefused = false
 
-    private let logins: LoginStore
+    private let kept: AccessStore
+    /// As kept: read from the Keychain at launch, and again while there was nothing to read.
+    private var access: DexcomAccess?
     private let store: OwnReadingStore
     private let defaults: UserDefaults
     private let fetch: Fetch
+    private let sensor: SensorReader
     private let clock: () -> Date
     private var isFetching = false
     private var misses = 0
@@ -53,42 +59,108 @@ public final class OwnGlucose {
     static let lockedWait: TimeInterval = 3600
 
     public init(
-        logins: LoginStore = LoginStore(), store: OwnReadingStore = OwnReadingStore(),
-        defaults: UserDefaults = .standard, clock: @escaping () -> Date = Date.init, fetch: Fetch? = nil
+        kept: AccessStore = AccessStore(), store: OwnReadingStore = OwnReadingStore(),
+        defaults: UserDefaults = .standard, clock: @escaping () -> Date = Date.init, fetch: Fetch? = nil,
+        sensor: SensorReader? = nil
     ) {
-        self.logins = logins
+        self.kept = kept
         self.store = store
         self.defaults = defaults
         self.clock = clock
         self.fetch = fetch ?? ShareSessions().fetch
+        self.sensor = sensor ?? SensorReader(defaults: defaults)
         if !defaults.bool(forKey: Self.installedKey) {
             // Lent to an earlier install, by one the phone may know nothing of now.
-            logins.clear()
+            kept.clear()
             defaults.set(true, forKey: Self.installedKey)
         }
-        let login = logins.login
-        guard login?.account != nil else { return }
-        reading = store.load()
-        isRefused = defaults.object(forKey: Self.refusedKey) as? Int == login?.revision
+        access = kept.access
+        self.sensor.onReading = { [weak self] in self?.show($0) }
+        self.sensor.onStatus = { [weak self] in self?.onChange() }
+        reading = store.load().flatMap { access?.allows($0.source) == true ? $0 : nil }
+        if access?.account != nil {
+            isRefused = defaults.object(forKey: Self.refusedKey) as? Int == access?.accountRevision
+        }
+        // At once: watchOS starts the app in the background for the sensor, and hands its link only to an app that asks.
+        if access?.readsSensor == true { self.sensor.start() }
     }
 
-    /// The iPhone lent a sign-in, or took it back; without one nothing read with it stays either.
-    public func take(_ login: GlucoseLogin) {
-        guard logins.take(login) else { return }
-        isRefused = false
-        misses = 0
-        hadNoLoginAt = nil
-        defaults.removeObject(forKey: Self.refusedKey)
-        defaults.removeObject(forKey: Self.notBeforeKey)
-        reading = nil
-        store.save(nil)
+    /// The iPhone said what may be read now. Whatever was read in a way that ended goes with it.
+    public func take(_ access: DexcomAccess) {
+        let before = kept.access
+        guard kept.take(access) else { return }
+        self.access = access
+        // The same account saved again on the phone is one to try again; the sensor's switch says nothing about it.
+        if before?.account != access.account || before?.accountRevision != access.accountRevision {
+            isRefused = false
+            misses = 0
+            hadNoLoginAt = nil
+            defaults.removeObject(forKey: Self.refusedKey)
+            defaults.removeObject(forKey: Self.notBeforeKey)
+        }
+        if access.readsSensor { sensor.start(asked: true) } else { sensor.forget() }
+        if let source = reading?.source,
+            !access.allows(source) || (source == .share && before?.account != access.account)
+        {
+            reading = nil
+            store.save(nil)
+        }
         onChange()
     }
 
-    /// There is an account to read with.
-    public var isOn: Bool { !isRefused && logins.login?.account != nil }
+    /// The phone left word that the sensor may not be read, with a sign-in that stays: that comes when the app is next open.
+    public func stopSensor(revision: Int) {
+        guard var held = kept.access, held.readsSensor, held.revision < revision else { return }
+        held.readsSensor = false
+        // Under its own revision, so that all of what the phone has to say is still taken when it comes.
+        kept.replace(held)
+        access = held
+        sensor.forget()
+        if reading?.source == .sensor {
+            reading = nil
+            store.save(nil)
+        }
+        onChange()
+    }
 
-    /// Reads once, when a newer reading than the newest known should be there and the last try was long enough ago.
+    /// The app came to the front. A launch before the watch's first unlock couldn't read what it may.
+    public func lookAgain() {
+        if access == nil { access = kept.access }
+        if access?.readsSensor == true { sensor.start(asked: true) }
+    }
+
+    /// There is an account to read with.
+    public var readsShare: Bool { !isRefused && access?.account != nil }
+
+    /// The newer reading, from wherever it came.
+    private func show(_ next: OwnReading) {
+        if let reading, next.glucose.agedFrom.timeIntervalSince(reading.glucose.agedFrom) < PumpState.sameReadingSlack {
+            return
+        }
+        reading = next
+        store.save(next)
+        onChange()
+    }
+
+    /// What the watch reads by itself and how that goes, for its Details: a name and a few words each.
+    public var lines: [(name: String, text: String)] {
+        guard let access else { return [] }
+        var out: [(String, String)] = []
+        if access.readsSensor { out.append(("Dexcom sensor", sensor.text(at: clock()))) }
+        if access.account != nil {
+            let at = reading.flatMap { $0.source == .share ? $0.glucose.agedFrom : nil }
+            out.append(
+                (
+                    "Dexcom Share",
+                    isRefused
+                        ? "Sign-in refused"
+                        : at.map { "Last read \(ValueText.age($0, clock())) ago" } ?? "Not needed yet"
+                ))
+        }
+        return out
+    }
+
+    /// Reads Share once, when a newer reading than the newest known should be there and the last try was long enough ago.
     /// - Parameter known: when the phone's latest reading was measured.
     public func readIfDue(known: @autoclosure () -> Date?) async {
         let now = clock()
@@ -96,7 +168,8 @@ public final class OwnGlucose {
         guard !isFetching, !isRefused, waited(now) else { return }
         let newest = [known(), reading?.glucose.agedFrom].compactMap { $0 }.filter { $0 <= now }.max()
         if let newest, now.timeIntervalSince(newest) < Self.readingSeconds { return }
-        guard let login = logins.login, let account = login.account else {
+        if access == nil { access = kept.access }
+        guard let login = access, let account = login.account else {
             hadNoLoginAt = now
             return
         }
@@ -105,10 +178,10 @@ public final class OwnGlucose {
         let result: Result<[Value], any Error>
         do { result = .success(try await fetch(account)) } catch { result = .failure(error) }
         // Taken back or changed while it was being asked.
-        guard logins.login == login else { return }
+        guard access == login else { return }
         switch result {
         case .success(let values): take(values)
-        case .failure(let error): failed(error, login.revision)
+        case .failure(let error): failed(error, login.accountRevision)
         }
     }
 
@@ -118,14 +191,14 @@ public final class OwnGlucose {
             OwnReading(
                 mgdl: $0.mgdl, trend: CgmTrend.dexcom($0.trend), measuredAt: $0.measuredAt, receivedAt: now)
         }
-        guard let newest = readings.max(by: { $0.glucose.measuredAt < $1.glucose.measuredAt }),
-            reading.map({ newest.glucose.measuredAt > $0.glucose.measuredAt }) ?? true
-        else { return wait() }
+        .sorted { $0.glucose.agedFrom < $1.glucose.agedFrom }
+        guard var newest = readings.last, reading.map({ newest.glucose.agedFrom > $0.glucose.agedFrom }) ?? true else {
+            return wait()
+        }
         misses = 0
         wait(Self.shortestWait)
-        reading = newest
-        store.save(newest)
-        onChange()
+        newest.earlier = readings.dropLast().map { .init(t: $0.glucose.agedFrom, mgdl: $0.glucose.value.mgdl) }
+        show(newest)
     }
 
     private func failed(_ error: any Error, _ revision: Int) {
@@ -162,11 +235,11 @@ public final class OwnGlucose {
 
 /// Dexcom's client for the account last used: a new one signs in again.
 private actor ShareSessions {
-    private var last: (account: GlucoseLogin.Account, client: ShareClient)?
+    private var last: (account: DexcomAccess.Account, client: ShareClient)?
 
     nonisolated var fetch: OwnGlucose.Fetch { { try await self.newest($0) } }
 
-    private func newest(_ account: GlucoseLogin.Account) async throws -> [OwnGlucose.Value] {
+    private func newest(_ account: DexcomAccess.Account) async throws -> [OwnGlucose.Value] {
         let client: ShareClient
         if let last, last.account == account {
             client = last.client
@@ -176,7 +249,8 @@ private actor ShareSessions {
         }
         do {
             return try await withCheckedThrowingContinuation { continuation in
-                client.fetchLast(2) { error, values in
+                // Enough for the watch face's chart.
+                client.fetchLast(OwnReading.chartCount) { error, values in
                     if let error { return continuation.resume(throwing: error) }
                     continuation.resume(
                         returning: (values ?? []).map {

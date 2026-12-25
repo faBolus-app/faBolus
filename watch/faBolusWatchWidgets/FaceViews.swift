@@ -1,3 +1,5 @@
+import Charts
+import RemoteContent
 import StatusContent
 import SwiftUI
 import WatchContent
@@ -52,15 +54,7 @@ struct GlucoseFaceView: View {
         .accessibilityLabel(face.spoken(entry.date))
     }
 
-    private func color(_ face: GlucoseFace) -> Color {
-        switch face.range {
-        case .low: return AppTheme.low
-        case .inRange: return AppTheme.inRange
-        case .high: return AppTheme.high
-        case .urgentHigh: return AppTheme.urgentHigh
-        case nil: return AppTheme.stale
-        }
-    }
+    private func color(_ face: GlucoseFace) -> Color { face.faceColor }
 
     /// The arrow shrinks with the number, so that no digit is ever left out.
     private func reading(_ face: GlucoseFace, _ style: Font.TextStyle) -> some View {
@@ -128,6 +122,64 @@ struct ValueFaceView: View {
         case .activeInsulin: return StatusFigure.activeInsulin.symbol
         case .reservoir: return StatusFigure.cartridge().symbol
         case .battery: return Image(systemName: "battery.100percent")
+        }
+    }
+}
+
+/// The reading over its last three hours. The chart's right edge is the moment it is drawn for, so readings that stopped
+/// coming leave a gap there.
+struct ChartFaceView: View {
+    let entry: FaceEntry
+
+    var body: some View {
+        let face = GlucoseFace(entry.snapshot, at: entry.date)
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(face.text + (face.trend.map { "\u{2009}\($0.rawValue)" } ?? ""))
+                    .font(.system(.headline, design: .rounded, weight: .semibold))
+                    .foregroundStyle(face.faceColor)
+                Spacer(minLength: 2)
+                if let at = face.measuredAt {
+                    (Text(face.isOld ? "Old · " : face.source.map { "\($0) " } ?? "") + Text(at, style: .time))
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1).minimumScaleFactor(0.5)
+            chart
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(face.spoken(entry.date))
+    }
+
+    private var chart: some View {
+        let start = entry.date.addingTimeInterval(-FaceTimeline.chartSeconds)
+        let recent = (entry.snapshot?.recent ?? []).filter { $0.t >= start && $0.t <= entry.date }
+        // As much as the readings need and always the target range: on the phone's own scale so low a chart is a flat line.
+        let bounds = min(60, (recent.map(\.mgdl).min() ?? 60) - 10)...max(200, (recent.map(\.mgdl).max() ?? 200) + 10)
+        return Chart {
+            ForEach([GlucoseThresholds.low, GlucoseThresholds.high], id: \.self) {
+                RuleMark(y: .value("Range", $0)).foregroundStyle(.secondary.opacity(0.5)).lineStyle(
+                    .init(lineWidth: 0.5))
+            }
+            ForEach(PlotPoint.points(recent, in: bounds)) {
+                PointMark(x: .value("Time", $0.at), y: .value("Glucose", $0.drawn))
+                    .foregroundStyle(AppTheme.glucoseColor($0.mgdl)).symbolSize(7)
+            }
+        }
+        .chartXScale(domain: start...entry.date).chartYScale(domain: bounds)
+        .chartXAxis(.hidden).chartYAxis(.hidden)
+    }
+}
+
+extension GlucoseFace {
+    /// Its range's, only while it is current.
+    fileprivate var faceColor: Color {
+        switch range {
+        case .low: return AppTheme.low
+        case .inRange: return AppTheme.inRange
+        case .high: return AppTheme.high
+        case .urgentHigh: return AppTheme.urgentHigh
+        case nil: return AppTheme.stale
         }
     }
 }

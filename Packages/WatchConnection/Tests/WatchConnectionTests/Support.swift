@@ -51,7 +51,7 @@ final class PairedDevices {
             onStart()
         }
         func send(_ message: Data, completion: @escaping @MainActor (Bool) -> Void) { onSend(message, completion) }
-        func send(_ login: GlucoseLogin, completion: @escaping @MainActor (Bool) -> Void) { completion(false) }
+        func send(_ login: DexcomAccess, completion: @escaping @MainActor (Bool) -> Void) { completion(false) }
         func keep(_ messages: KeptMessages) { onKeep(messages) }
         func updateComplication(_ messages: KeptMessages) { onFace(messages) }
         fileprivate func tell(_ event: ConnectivityEvent) { handler?(event) }
@@ -306,13 +306,13 @@ final class WatchLoop {
         return flow
     }
 
-    /// 1, 2, 3, with the clock moving as it does under a finger.
+    /// The Crown at rest, then one whole turn.
     func confirmInFlow() {
-        for n in 1...3 {
-            mock.clock.advance(by: 0.5)
-            flow?.tick()
-            flow?.tap(n)
-        }
+        mock.clock.advance(by: 1)
+        flow?.tick()
+        flow?.crownRested()
+        flow?.turnCrown(0.5)
+        flow?.turnCrown(1)
     }
 
     var initiated: Int { mock.pump.arrivals(of: InitiateBolusRequest.self).count }

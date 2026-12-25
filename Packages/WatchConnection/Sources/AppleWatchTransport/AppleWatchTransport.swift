@@ -23,16 +23,21 @@ public final class AppleWatchTransport: WatchTransport {
     @ObservationIgnored private var toldReachable = false
     @ObservationIgnored private var left = LeftForWatch()
     @ObservationIgnored private var face = ComplicationBudget()
-    @ObservationIgnored private var toldLogin: Int?
+    @ObservationIgnored private var sendLog = WatchSendLog()
+    /// The last hours of glucose, oldest first, left with a status for the watch face's chart.
+    @ObservationIgnored public var recentReadings: () -> [HistoryPayload.Point] = { [] }
+    /// When the user usually sleeps: the watch face then gets fewer of the day's updates.
+    @ObservationIgnored public var night: () -> NightHours? = { nil }
+    @ObservationIgnored private var toldAccess: Int?
     @ObservationIgnored private var lastLink: WatchLinkState?
 
-    /// The Dexcom Share sign-in the watch may keep, or that it may keep none; `nil` before there ever was one. It goes live, at
-    /// once or when the watch app is next open. Its end is also left for the app to find.
-    @ObservationIgnored public var glucoseLogin: GlucoseLogin? {
+    /// What the watch may read of Dexcom's by itself; `nil` before that was ever set. It goes live, at once or when the watch
+    /// app is next open. All but the account in it is also left for the app to find.
+    @ObservationIgnored public var dexcomAccess: DexcomAccess? {
         didSet {
-            guard glucoseLogin != oldValue else { return }
-            sendLogin()
-            guard glucoseLogin?.account == nil, let lastLink else { return }
+            guard dexcomAccess != oldValue else { return }
+            sendAccess()
+            guard let lastLink else { return }
             left = LeftForWatch()
             linkChanged(lastLink)
         }
@@ -64,7 +69,7 @@ public final class AppleWatchTransport: WatchTransport {
             stayAwake()
             handler?((try? WireValue(json: data)).map(WatchTransportEvent.received) ?? .receivedUnreadable)
         // The phone leaves things for the watch, never the other way round.
-        case .kept, .login: break
+        case .kept, .dexcomAccess: break
         }
     }
 
@@ -78,21 +83,22 @@ public final class AppleWatchTransport: WatchTransport {
             handler?(.paired(paired))
         }
         // Another watch, or the app put on this one again, holds none.
-        if !paired || !state.installed { toldLogin = nil }
+        if !paired || !state.installed { toldAccess = nil }
+        if state.reachable != toldReachable { sendLog.add(state.reachable ? .opened : .closed, at: clock()) }
         guard paired else { return }
         handler?(.deviceStatus(state.reachable ? .connected : .notConnected))
         // Reachable is the watch app open and ready for messages; there is nothing more to wait for.
         if state.reachable, !toldReachable { handler?(.characteristicsDiscovered) }
         toldReachable = state.reachable
-        sendLogin()
+        sendAccess()
     }
 
-    private func sendLogin() {
-        guard let login = glucoseLogin, login.revision != toldLogin, session.state.reachable else { return }
+    private func sendAccess() {
+        guard let access = dexcomAccess, access.revision != toldAccess, session.state.reachable else { return }
         // Before the answer, so that no second one goes meanwhile.
-        toldLogin = login.revision
-        session.send(login) { [weak self] answered in
-            if !answered, self?.toldLogin == login.revision { self?.toldLogin = nil }
+        toldAccess = access.revision
+        session.send(access) { [weak self] answered in
+            if !answered, self?.toldAccess == access.revision { self?.toldAccess = nil }
         }
     }
 
@@ -108,6 +114,7 @@ public final class AppleWatchTransport: WatchTransport {
             return
         }
         session.send(data) { [weak self] answered in
+            self?.sendLog.sentLive(answered: answered)
             self?.handler?(.sendCompleted(send: send, answered ? .delivered : .transientFailure("no answer")))
             // A message from the watch counts it as connected; if it has closed since, the link should know.
             if !answered { self?.report() }
@@ -128,25 +135,40 @@ public final class AppleWatchTransport: WatchTransport {
         // Open, it gets everything live and saves it itself.
         guard now.activated, now.paired, now.installed, !now.reachable else { return }
         let date = clock()
-        let ended = glucoseLogin.flatMap { $0.account == nil ? $0.revision : nil }
+        let ended = dexcomAccess.flatMap { $0.account == nil ? $0.revision : nil }
         let messages = {
             KeptMessages(
-                config: link.config.map { RemoteMessage.config($0).wire.json }, status: $0, loginEnded: ended)
+                config: link.config.map { RemoteMessage.config($0).wire.json }, status: $0,
+                history: self.historyLeft(date), accountEnded: ended,
+                readsSensor: self.dexcomAccess?.readsSensor == true, accessRevision: self.dexcomAccess?.revision)
         }
         let wire = { RemoteMessage.status(status).wire.json }
-        if left.isDue(status, configRevision: link.config?.revision, now: date) { session.keep(messages(wire())) }
+        if left.isDue(status, configRevision: link.config?.revision, now: date) {
+            session.keep(messages(wire()))
+            sendLog.add(.left(reading: status.glucose?.at), at: date)
+        }
         if now.complicationShown,
             face.isDue(
-                status.glucose, updatesLeft: now.complicationUpdatesLeft, secondsLeftToday: secondsLeftToday(date),
-                now: date)
+                status.glucose, updatesLeft: now.complicationUpdatesLeft, night: night(), calendar: calendar, now: date)
         {
             session.updateComplication(messages(wire()))
+            sendLog.add(.face(reading: status.glucose?.at, updatesLeft: now.complicationUpdatesLeft - 1), at: date)
         }
     }
 
-    private func secondsLeftToday(_ date: Date) -> TimeInterval {
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date)) ?? date
-        return max(0, tomorrow.timeIntervalSince(date))
+    private func historyLeft(_ date: Date) -> Data? {
+        let points = recentReadings()
+        guard !points.isEmpty else { return nil }
+        let sentAt = Int(date.timeIntervalSince1970)
+        return RemoteMessage.history(.newest(points, sentAt: sentAt)).wire.json
+    }
+
+    public var diagnostics: [String] {
+        let now = session.state
+        return [
+            "Paired: \(now.paired), app installed: \(now.installed), open: \(now.reachable)",
+            "faBolus on the watch face: \(now.complicationShown), updates left today: \(now.complicationUpdatesLeft)"
+        ] + sendLog.lines(now: clock())
     }
 }
 
@@ -171,27 +193,67 @@ struct LeftForWatch {
     }
 }
 
+/// When the user usually sleeps, in minutes after midnight. It may run past midnight.
+public struct NightHours: Sendable, Hashable {
+    public var start: Int
+    public var end: Int
+
+    public init(start: Int, end: Int) {
+        self.start = start
+        self.end = end
+    }
+
+    /// Its parts within one day, midnight to midnight.
+    private var parts: [Range<Double>] {
+        let (start, end) = (Double(start * 60), Double(end * 60))
+        guard start != end else { return [] }
+        return start < end ? [start..<end] : [0..<end, start..<86_400]
+    }
+
+    func contains(_ second: Double) -> Bool { parts.contains { $0.contains(second) } }
+
+    /// Seconds of it from `second` of the day to the end of the day.
+    func seconds(from second: Double) -> Double {
+        parts.reduce(0) { $0 + max(0, $1.upperBound - max($1.lowerBound, second)) }
+    }
+}
+
 /// When the watch face is sent a reading. watchOS allows about 50 updates a day and there are 288 readings, so what is left
-/// is spread over what is left of the day, and a few are held back for a glucose that enters another range.
+/// is spread over what is left of the day, more thinly over the night, when few look. A few are held back for what can't
+/// wait: glucose that enters another range, or that has moved far from what the face shows.
 struct ComplicationBudget {
     private var last: (reading: Timed<RemoteProtocol.GlucoseReading>, at: Date)?
     static let heldBack = 10
     static let shortest: TimeInterval = 5 * 60
+    /// As Loop judges it: a change someone would act on.
+    static let farMgdl = 20
+    /// An hour of the night counts as this much of a waking one.
+    static let nightShare = 0.25
 
     mutating func isDue(
-        _ reading: Timed<RemoteProtocol.GlucoseReading>?, updatesLeft: Int, secondsLeftToday: TimeInterval, now: Date
+        _ reading: Timed<RemoteProtocol.GlucoseReading>?, updatesLeft: Int, night: NightHours?, calendar: Calendar,
+        now: Date
     ) -> Bool {
         guard let reading, updatesLeft > 0 else { return false }
         if let last {
             guard reading.at != last.reading.at else { return false }
-            let since = abs(now.timeIntervalSince(last.at))
-            let sameRange =
-                GlucoseRange.classify(reading.value.mgdl) == GlucoseRange.classify(last.reading.value.mgdl)
-            let spare = max(0, updatesLeft - Self.heldBack)
-            let spacing = spare > 0 ? max(Self.shortest, secondsLeftToday / Double(spare)) : .infinity
-            guard since >= (sameRange ? spacing : Self.shortest) else { return false }
+            let (shown, next) = (last.reading.value.mgdl, reading.value.mgdl)
+            let canWait =
+                GlucoseRange.classify(next) == GlucoseRange.classify(shown) && abs(next - shown) < Self.farMgdl
+            let spacing = Self.spacing(updatesLeft: updatesLeft, night: night, calendar: calendar, now: now)
+            guard abs(now.timeIntervalSince(last.at)) >= (canWait ? spacing : Self.shortest) else { return false }
         }
         last = (reading, now)
         return true
+    }
+
+    static func spacing(updatesLeft: Int, night: NightHours?, calendar: Calendar, now: Date) -> TimeInterval {
+        let spare = max(0, updatesLeft - heldBack)
+        guard spare > 0 else { return .infinity }
+        let second = min(86_400, max(0, now.timeIntervalSince(calendar.startOfDay(for: now))))
+        let asleep = night?.seconds(from: second) ?? 0
+        let left = 86_400 - second - asleep * (1 - nightShare)
+        let share = night?.contains(second) == true ? nightShare : 1
+        return max(shortest, left / Double(spare) / share)
     }
 }

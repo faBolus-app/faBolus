@@ -17,7 +17,13 @@ struct BolusFlowView: View {
             case .intro: IntroView(flow: flow)
             case .entry: EntryView(flow: flow)
             case .question: FitOrScroll { _ in QuestionView(flow: flow) }
-            case .confirm: FitOrScroll { ConfirmView(flow: flow, room: $0) }
+            case .confirm:
+                FitOrScroll {
+                    ConfirmView(flow: flow, room: $0)
+                } footer: {
+                    // In sight whatever is above it: what sends the dose is never off the screen.
+                    ConfirmControl(flow: flow)
+                }
             case .extend: FitOrScroll { _ in ExtendView(flow: flow) }
             case nil: EmptyView()
             }
@@ -263,7 +269,7 @@ struct QuestionView: View {
     }
 }
 
-/// The dose, and 1, 2, 3 to send it. The Crown does nothing here.
+/// The dose and what it is made of.
 struct ConfirmView: View {
     let flow: WatchFlow
     let room: Room
@@ -277,10 +283,15 @@ struct ConfirmView: View {
                 }
                 .multilineTextAlignment(.center)
             } else {
-                VStack(spacing: room == .roomy ? 4 : 2) {
+                // Small in the end rather than scrolled: what the user goes on over has to be read before the turn.
+                VStack(spacing: room == .roomy ? 4 : 0) {
                     HStack(spacing: 10) {
                         Text(WatchWords.units(armed.milliunits))
-                            .font(.system(.title2, design: .rounded, weight: .semibold))
+                            .font(
+                                room == .roomy
+                                    ? .system(.title2, design: .rounded, weight: .semibold)
+                                    : .system(size: 23, weight: .semibold, design: .rounded)
+                            )
                             .foregroundStyle(BolusWords.Tone.going.color).neverCut()
                         if armed.extended != nil {
                             smallButton("All now") { flow.extend(nil) }
@@ -298,13 +309,37 @@ struct ConfirmView: View {
                             Text(BolusWords.wentOn(armed.confirmed)).foregroundStyle(.yellow)
                         }
                     }
-                    .font(.caption2).multilineTextAlignment(.center)
-                    HStack(spacing: 8) { ForEach(1...3, id: \.self, content: number) }
-                    if room != .compact {
-                        Text(flow.isChecking ? "Checking it’s you" : "Tap 1, 2, 3 in order").font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
+                    .font(room == .roomy ? .caption2 : .system(size: 11.5)).multilineTextAlignment(.center)
                 }
+            }
+        }
+    }
+
+    private func smallButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).font(.caption).buttonStyle(.plain)
+            .padding(.horizontal, 12).padding(.vertical, 5).background(Color(white: 0.2), in: .capsule)
+    }
+}
+
+/// What sends the dose: a whole turn of the Crown, which is more than a sleeve or a knock does and needs no aiming. With
+/// VoiceOver or Switch Control on, which can't turn it, 1, 2, 3 instead.
+struct ConfirmControl: View {
+    let flow: WatchFlow
+    @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var hasSwitchControl
+
+    var body: some View {
+        if flow.client.armed != nil, flow.client.armBlock == nil {
+            if hasVoiceOver || hasSwitchControl {
+                HStack(spacing: 8) { ForEach(1...3, id: \.self, content: number) }
+            } else {
+                HStack(spacing: 8) {
+                    CrownDial(flow: flow, size: 36)
+                    Text(flow.isChecking ? "Checking it’s you" : "Turn the Crown to bolus")
+                        .font(.footnote).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.6)
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                }
+                .padding(.horizontal, 12)
             }
         }
     }
@@ -315,17 +350,63 @@ struct ConfirmView: View {
             flow.tap(n)
         } label: {
             Text("\(n)").font(.title2.bold())
-                .frame(maxWidth: .infinity, minHeight: room == .roomy ? 50 : 44)
+                .frame(maxWidth: .infinity, minHeight: 46)
                 .background(isTapped ? Color.green : Color(white: 0.2), in: .circle)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Confirm \(n) of 3")
         .accessibilityValue(isTapped ? "Done" : "")
     }
+}
 
-    private func smallButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action).font(.caption).buttonStyle(.plain)
-            .padding(.horizontal, 12).padding(.vertical, 5).background(Color(white: 0.2), in: .capsule)
+/// A ring that fills as the Crown turns, and empties when it rests short of a whole turn.
+struct CrownDial: View {
+    let flow: WatchFlow
+    let size: CGFloat
+    @State private var crown = 0.0
+    @FocusState private var hasCrown: Bool
+
+    /// What a whole turn moves the value by, at this range and sensitivity: found by Loop on its watch app, which confirms a
+    /// bolus the same way.
+    private static let perTurn = 4.0
+
+    private struct Rest: Equatable {
+        var crown: Double
+        var isReady: Bool
+    }
+
+    var body: some View {
+        let turned = flow.isChecking ? 1 : flow.turned
+        ZStack {
+            Circle().stroke(Color(white: 0.2), lineWidth: 6)
+            Circle().trim(from: 0, to: turned)
+                .stroke(
+                    turned == 1 ? Color.green : BolusWords.Tone.going.color, style: .init(lineWidth: 6, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+            Image(systemName: turned == 1 ? "checkmark" : "digitalcrown.horizontal.arrow.clockwise.fill")
+                .font(.system(size: size * 0.36, weight: .semibold))
+                .foregroundStyle(turned == 1 ? .green : .white)
+        }
+        .frame(width: size, height: size).padding(3)
+        .animation(.easeOut(duration: 0.15), value: turned)
+        .focusable()
+        .focused($hasCrown)
+        .digitalCrownRotation(
+            $crown, from: -Self.perTurn, through: Self.perTurn, sensitivity: .low, isContinuous: false,
+            isHapticFeedbackEnabled: true
+        )
+        .onChange(of: crown) { _, now in flow.turnCrown(now / Self.perTurn) }
+        .task(id: Rest(crown: crown, isReady: flow.crownIsReady)) {
+            // Each movement starts the wait again, and so does a dose that has to be confirmed from the start.
+            try? await Task.sleep(for: .seconds(flow.restSeconds))
+            guard !Task.isCancelled else { return }
+            crown = 0
+            flow.crownRested()
+        }
+        .onAppear { hasCrown = true }
+        .onChange(of: flow.card == nil) { _, isOnTop in hasCrown = isOnTop }
+        .accessibilityHidden(true)
     }
 }
 

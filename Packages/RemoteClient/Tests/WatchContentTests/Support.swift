@@ -74,7 +74,9 @@ final class Watch {
     let wearer = ScriptedWearer()
     let flow: WatchFlow
     var client: RemoteClient { flow.client }
+    /// But the one a whole turn of the Crown gives, counted apart.
     private(set) var buzzes: [WatchFlow.Buzz] = []
+    private(set) var confirms = 0
     private let clock = Clock()
     private final class Clock { var seconds = 0.0 }
     private final class Seen { var intro = true }
@@ -107,7 +109,7 @@ final class Watch {
         }
         flow = WatchFlow(
             client: client, wearer: wearer, introSeen: { seen.intro }, sawIntro: { seen.intro = true })
-        flow.onBuzz = { [weak self] in self?.buzzes.append($0) }
+        flow.onBuzz = { [weak self] in if $0 == .confirmed { self?.confirms += 1 } else { self?.buzzes.append($0) } }
         client.start()
         guard live else { return }
         phone.connected = true
@@ -185,12 +187,11 @@ final class Watch {
     /// Food entered, in steps of 5 g.
     func enter(carbs: Int) { for _ in 0..<(carbs / 5) { flow.stepAmount(up: true) } }
 
-    /// 1, 2, 3, a third of a second apart.
+    /// The Crown at rest, then one whole turn of it in tenths.
     func confirm() {
-        for n in 1...3 {
-            pass(0.4)
-            flow.tap(n)
-        }
+        pass(1)
+        flow.crownRested()
+        for tenth in 1...10 { flow.turnCrown(Double(tenth) / 10) }
     }
 
     /// A bolus of 3 U on its way.

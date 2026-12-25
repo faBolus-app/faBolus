@@ -9,7 +9,7 @@ import os
 @MainActor
 public final class SystemConnectivity: NSObject, ConnectivitySession {
     nonisolated private static let messageKey = "message"
-    nonisolated private static let loginKey = "login"
+    nonisolated private static let accessKey = "dexcomAccess"
     private var handler: (@MainActor (ConnectivityEvent) -> Void)?
     private let log = Logger(subsystem: "com.fabolus.app", category: "WatchConnectivity")
 
@@ -44,9 +44,9 @@ public final class SystemConnectivity: NSObject, ConnectivitySession {
         send([Self.messageKey: message], completion)
     }
 
-    public func send(_ login: GlucoseLogin, completion: @escaping @MainActor (Bool) -> Void) {
-        guard let data = try? JSONEncoder().encode(login) else { return completion(false) }
-        send([Self.loginKey: data], completion)
+    public func send(_ access: DexcomAccess, completion: @escaping @MainActor (Bool) -> Void) {
+        guard let data = try? JSONEncoder().encode(access) else { return completion(false) }
+        send([Self.accessKey: data], completion)
     }
 
     private func send(_ message: [String: Any], _ completion: @escaping @MainActor (Bool) -> Void) {
@@ -98,8 +98,10 @@ extension SystemConnectivity: WCSessionDelegate {
         _ session: WCSession, didReceiveMessage message: [String: Any],
         replyHandler: @escaping ([String: Any]) -> Void
     ) {
-        let login = (message[Self.loginKey] as? Data).flatMap { try? JSONDecoder().decode(GlucoseLogin.self, from: $0) }
-        let event = login.map(ConnectivityEvent.login) ?? .received(message[Self.messageKey] as? Data ?? Data())
+        let access = (message[Self.accessKey] as? Data).flatMap {
+            try? JSONDecoder().decode(DexcomAccess.self, from: $0)
+        }
+        let event = access.map(ConnectivityEvent.dexcomAccess) ?? .received(message[Self.messageKey] as? Data ?? Data())
         // Called once, after the app has the message, and used nowhere else.
         nonisolated(unsafe) let reply = replyHandler
         Self.onMain {

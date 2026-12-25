@@ -16,6 +16,12 @@ public struct GlucoseSourceRegistry: Sendable {
     public static let g6RestoreIdentifier = "com.fabolus.app.cgm.dexcom-g6"
     public static let g7RestoreIdentifier = "com.fabolus.app.cgm.dexcom-g7"
 
+    #if os(watchOS)
+    static let g7Pace = G7Observer.Pace.watch
+    #else
+    static let g7Pace = G7Observer.Pace.phone
+    #endif
+
     public let settings: GlucoseSourceSettings
     public let account: ShareAccount
 
@@ -57,7 +63,8 @@ public struct GlucoseSourceRegistry: Sendable {
                 DexcomBLESource(
                     id: Self.g7ID,
                     observer: G7Observer(
-                        sensorName: settings.string(.g7SensorName), peripheralID: settings.uuid(.g7Peripheral)),
+                        sensorName: settings.string(.g7SensorName), peripheralID: settings.uuid(.g7Peripheral),
+                        pace: Self.g7Pace),
                     makeTransport: {
                         DexcomCentral(restoreIdentifier: restore ? Self.g7RestoreIdentifier : nil, emit: $0)
                     },

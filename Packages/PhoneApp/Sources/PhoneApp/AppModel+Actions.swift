@@ -987,6 +987,7 @@ extension AppModel {
         return await DiagnosticsBundle(
             generatedAt: now, appVersion: Self.appVersion, pairing: pairing, pump: pump, link: link,
             linkNow: connection.now, watch: watch, watchNow: remotes.first { $0.peer == .watch }?.link.now ?? 0,
+            appleWatch: remoteTransports.first { $0.peer == .appleWatch }?.transport.diagnostics ?? [],
             alerts: alertSnapshot, ledger: ledger.ledger,
             glucoseProvenance: glucoseProvenance, backupSourceID: backupSourceID, backup: backup,
             historySync: historySync, logbookCount: logbook.count

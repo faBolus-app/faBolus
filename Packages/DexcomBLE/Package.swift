@@ -7,7 +7,7 @@ import PackageDescription
 
 let package = Package(
     name: "DexcomBLE",
-    platforms: [.iOS(.v17), .macOS(.v13)],
+    platforms: [.iOS(.v17), .macOS(.v13), .watchOS(.v10)],
     products: [
         .library(name: "DexcomBLE", targets: ["DexcomBLE"]),
         .library(name: "DexcomG6", targets: ["DexcomG6"]),

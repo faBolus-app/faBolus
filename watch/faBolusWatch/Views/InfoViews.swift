@@ -16,7 +16,7 @@ struct HistoryView: View {
         let hours = flow.chartHours
         let start = now.addingTimeInterval(-Double(hours) * 3600)
         let bounds = PlotPoint.bounds(flow.client.facts)
-        let recent = flow.client.facts.snapshot(readings: flow.client.readings)?.recent.filter { $0.t >= start } ?? []
+        let recent = flow.snapshot(at: now, readings: true)?.recent.filter { $0.t >= start } ?? []
         let points = PlotPoint.points(recent, in: bounds)
         Button {
             flow.nextChartHours()
@@ -80,19 +80,29 @@ struct DetailsView: View {
         let rows = DetailRow.rows(
             client.config?.detailsOrder ?? DetailRow.defaults, facts: client.facts, alerts: client.alerts.items.count,
             appVersion: Bundle.main.appVersion)
-        if rows.isEmpty {
+        if rows.isEmpty, flow.ownLines.isEmpty {
             Text("No rows chosen in faBolus on the iPhone").font(.caption).multilineTextAlignment(.center)
         } else {
-            List(rows) { row in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.label).font(.caption2).foregroundStyle(.secondary)
-                    Text(row.isOld ? "\(row.value) (old)" : row.value).font(.body)
-                        .foregroundStyle(row.isOld ? Color.secondary : .primary)
-                        .lineLimit(2).minimumScaleFactor(0.7)
+            List {
+                ForEach(rows) { row in
+                    line(row.label, row.isOld ? "\(row.value) (old)" : row.value, isOld: row.isOld)
                 }
-                .accessibilityElement(children: .combine)
+                if !flow.ownLines.isEmpty {
+                    Section("Read by the watch") {
+                        ForEach(flow.ownLines, id: \.name) { line($0.name, $0.text, isOld: false) }
+                    }
+                }
             }
         }
+    }
+
+    private func line(_ label: String, _ value: String, isOld: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+            Text(value).font(.body).foregroundStyle(isOld ? Color.secondary : .primary)
+                .lineLimit(3).minimumScaleFactor(0.7)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

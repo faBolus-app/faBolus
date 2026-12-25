@@ -174,7 +174,8 @@ enum States {
         guard !state.hasPrefix("question") else { return }
         if s.flow.step == .question { s.flow.answer(yes: true) }
         switch state {
-        case "confirm", "confirm-units", "confirm-corrected": return s.flow.tap(1)
+        case "confirm-turning", "confirm-corrected": return await s.turnPartly()
+        case "confirm", "confirm-units": return
         case "extend": return s.flow.openExtend()
         case "confirm-extended":
             s.flow.openExtend()
@@ -222,8 +223,8 @@ struct FaceGallery: View {
                 .frame(width: 36, height: 36).clipShape(.circle)
             }
             GlucoseFaceView(entry: entry, family: .accessoryRectangular).frame(width: 140, height: 50)
+            ChartFaceView(entry: entry).frame(width: 150, height: 54)
             GlucoseFaceView(entry: entry, family: .accessoryInline)
-            ValueFaceView(value: .activeInsulin, entry: entry, family: .accessoryInline)
         }
     }
 

@@ -62,7 +62,8 @@ If the link drops after a bolus starts, faBolus may not know how much was delive
 
 - **Off by default.** Bolusing from a watch stays off until you turn it on in the app, for the Garmin and the Apple
   Watch separately, and the app asks you to confirm each time you do. One switch makes every remote view-only.
-- **A deliberate confirm.** Every watch bolus needs a 1 → 2 → 3 tap in order on the watch. A wrong tap
+- **A deliberate confirm.** Every watch bolus needs a 1 → 2 → 3 tap in order on the watch, or on an Apple Watch one whole turn
+  of the Digital Crown. A wrong tap
   starts over.
 - **The phone checks every request.** A request must be less than 2 minutes old, and each one delivers at
   most once, even if it's sent again. For a carb bolus the phone works the dose out again from the pump's

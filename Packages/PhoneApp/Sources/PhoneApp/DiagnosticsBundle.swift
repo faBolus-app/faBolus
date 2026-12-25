@@ -18,6 +18,8 @@ struct DiagnosticsBundle {
     let watch: WatchLinkState?
     /// Now on the watch link's clock, which its times are on.
     var watchNow: LinkSeconds = 0
+    /// The Apple Watch's transport's own lines; empty in a build without one.
+    var appleWatch: [String] = []
     let alerts: AlertSnapshot?
     let ledger: RemoteBolusLedger
     let glucoseProvenance: GlucoseProvenance
@@ -98,6 +100,11 @@ struct DiagnosticsBundle {
             }
         } else {
             out.append("No watch transport in this build")
+        }
+
+        if !appleWatch.isEmpty {
+            section("Apple Watch")
+            out += appleWatch
         }
 
         section("Alerts")

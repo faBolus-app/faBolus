@@ -42,10 +42,10 @@ import Testing
 
     @Test func nothingGoesUntilTheWatchSaysSo() {
         let watch = waiting()
-        #expect(watch.boluses.isEmpty && watch.flow.isChecking && watch.flow.taps == 3)
+        #expect(watch.boluses.isEmpty && watch.flow.isChecking)
+        watch.flow.turnCrown(1)
         watch.flow.tap(1)
-        watch.flow.tap(3)
-        #expect(watch.wearer.asked == 1 && watch.flow.isChecking, "taps meanwhile do nothing")
+        #expect(watch.wearer.asked == 1 && watch.flow.isChecking, "turns and taps meanwhile do nothing")
         watch.wearer.answer(true)
         #expect(watch.boluses.count == 1 && watch.flow.step == nil && !watch.flow.isChecking)
         watch.wearer.answer(true)

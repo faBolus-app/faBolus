@@ -28,10 +28,13 @@ reading and its age stay on the screen.
 
 ## On your watch face
 
-Touch and hold the watch face, tap **Edit**, and choose a faBolus complication: **Glucose**, **Active insulin**,
-**Reservoir** or **Pump battery**. Glucose comes with the time it was read.
+Touch and hold the watch face, tap **Edit**, and choose a faBolus complication: **Glucose**, **Glucose chart**,
+**Active insulin**, **Reservoir** or **Pump battery**. Glucose comes with the time it was read. The chart is a large
+rectangular one and shows the last 3 hours.
 
-watchOS lets the phone refresh a complication only a few dozen times a day, so it can be behind. An old reading turns grey
+watchOS lets the phone refresh a complication only a few dozen times a day, so it can be behind. faBolus spreads them out,
+with fewer at night, and sends one early when glucose enters another range or has moved 20 mg/dL. Night is the pump's Sleep
+schedule, or the bedtime check's times. An old reading turns grey
 and then `--` by itself, and the other values turn to `--`, never staying as a number that could pass for current.
 
 faBolus's [Live Activity](iphone-widgets.md) shows in the watch's Smart Stack too, with or without the watch app.
@@ -54,15 +57,18 @@ phone, which asks you to confirm each time.
 <li>Tap <strong>Bolus</strong>. The screen opens in <strong>Carbs</strong> or <strong>Units</strong>, as set on the phone. Tap that word to change it.</li>
 <li>Set the amount with <strong>−</strong> and <strong>+</strong> or the Digital Crown. In carbs, the watch shows the dose it works out from the pump's settings as you go.</li>
 <li>If the CGM reading is old, or a correction would change the dose, the watch asks which dose you want, and shows both.</li>
-<li>Tap <strong>Deliver</strong>, then tap <strong>1 → 2 → 3</strong> in order. A wrong tap starts over.</li>
+<li>Tap <strong>Deliver</strong>, then turn the Digital Crown one whole turn, either way. The ring fills as you turn. If you stop short, it empties and you start over.</li>
 </ol>
+
+The dose isn't sent by what is left of the turn that set the amount: the Crown has to rest for a moment first. With VoiceOver or
+Switch Control on, tap **1 → 2 → 3** in order instead.
 
 The phone then checks the request as it does [the Garmin's](garmin.md#bolus-from-the-watch), and delivers it or refuses it
 and says why. The line over the bolus button says what the bolus is doing, and for a minute how it ended. If the phone
 refuses it, asks something, or can't tell what happened, the request's screen comes up with a buzz.
 
 - **Ask for the passcode**, on the phone's Apple Watch page, is off at first. With it on, the watch asks for its passcode after
-  **1 → 2 → 3**, unless it has stayed on your wrist since you unlocked it. A watch with no passcode then can't bolus, and
+  the turn, unless it has stayed on your wrist since you unlocked it. A watch with no passcode then can't bolus, and
   with the watch's Wrist Detection off it asks every time. Cancelling never asks.
 - If the phone can't be reached the watch says **Not sent**, and that request never goes later.
 - If a request went and the phone hasn't answered, the watch says **Sending** and sends the same one again for up to 2
@@ -91,11 +97,23 @@ age, says **iPhone not connected**, and offers no bolus.
 
 ### Glucose without the phone {#dexcom}
 
-The watch can then read glucose from **Dexcom Share** by itself, over Wi-Fi it knows or its own cellular. Turn on **Read
-Dexcom Share** in **Settings → Connected devices → Apple Watch** on the phone. It is off at first, and needs your account
-saved under [Backup CGM](../setup/cgm.md#dexcom-share), whether or not you use that as a source.
+The watch can then read glucose by itself, in two ways. Both are off at first, under **Settings → Connected devices → Apple
+Watch** on the phone.
 
-- A reading the watch fetched says **Dexcom** beside its age. It shows only while the phone's own is old or the phone
+| Turn on | Needs |
+| --- | --- |
+| **Read the Dexcom sensor** | A G7 or ONE+, with Dexcom's own app on the watch and **Direct to Apple Watch** set up in it. No phone, Wi-Fi or cellular |
+| **Read Dexcom Share** | Your account saved under [Backup CGM](../setup/cgm.md#dexcom-share), whether or not you use that as a source, and Wi-Fi the watch knows or its own cellular |
+
+!!! warning "Reading the sensor hasn't been tried on a watch yet"
+    It is the reader faBolus uses on the iPhone, but whether watchOS lets it listen beside Dexcom's app the same way isn't
+    known. If your readings in Dexcom's app start to drop out, turn it off.
+
+faBolus only listens to the sensor: Dexcom's app does the signing in. The first time, open faBolus on the watch near the
+sensor and keep it open for about 5 minutes. If Dexcom's app isn't reading the sensor on the watch, faBolus stops trying and
+the **Details** screen says so. That screen shows how both ways are doing.
+
+- A reading the watch got itself says **Sensor** or **Dexcom** beside its age. It shows only while the phone's own is old or the phone
   doesn't answer, and it turns grey and goes like any other.
 - **It is for looking only.** The watch works out no dose from it, and can't bolus without the phone. Active insulin and
   everything else from the pump stay as the phone last sent them.

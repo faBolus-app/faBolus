@@ -111,6 +111,10 @@ import faBolusCore
         try await model.saveShareAccount(username: "someone", password: "two", region: .ous)
         let second = model.settings.appleWatchDexcom.revision
         #expect(second > first && model.dexcomForWatch?.password == "two")
+        // The sensor's switch is news to the watch, but no sign-in to try again.
+        model.setAppleWatchReadsSensor(true)
+        #expect(model.settings.appleWatchDexcom.revision > second)
+        #expect(model.settings.appleWatchDexcom.accountRevision == second)
         model.setAppleWatchDexcom(false)
         #expect(model.settings.appleWatchDexcom.revision > second && model.dexcomForWatch == nil)
         // Kept between launches, so that the watch is told of the end even if it wasn't there for it.

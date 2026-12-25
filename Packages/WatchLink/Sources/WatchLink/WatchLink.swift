@@ -44,10 +44,13 @@ public protocol WatchTransport: AnyObject {
     /// The link's state after an input, for a transport that can leave the latest status with a watch the link has nothing
     /// to send to.
     func linkChanged(_ state: WatchLinkState)
+    /// What this transport knows for the diagnostics file, a line each. No glucose values.
+    var diagnostics: [String] { get }
 }
 
 extension WatchTransport {
     public func linkChanged(_ state: WatchLinkState) {}
+    public var diagnostics: [String] { [] }
 }
 
 @MainActor

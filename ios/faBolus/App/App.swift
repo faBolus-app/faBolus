@@ -149,7 +149,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         center.removeDeliveredNotifications(withIdentifiers: [Self.waitingNotice])
         let model = AppModel(environment: environment())
         self.model = model
-        appleWatch?.lendDexcom(from: model)
+        appleWatch?.follow(model)
         if let url = pendingURL {
             pendingURL = nil
             open(url)
