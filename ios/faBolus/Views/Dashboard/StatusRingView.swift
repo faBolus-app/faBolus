@@ -19,12 +19,13 @@ struct StatusRingView: View {
     private var link: PumpLinkState { display.pump.link }
 
     var body: some View {
-        // The number is never cut or split between lines: at the largest text the rest goes under it, and the bell stays
-        // beside it.
+        // The number and its arrow are never cut or split between lines: at the largest text the rest goes under them,
+        // and the bell stays beside them.
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: 12) {
                 HStack(alignment: .center, spacing: 12) {
-                    reading
+                    // Its own width whole: a row shares out what it has, and would clip the arrow first.
+                    reading.fixedSize()
                     Spacer(minLength: 8)
                     status(.trailing)
                 }
@@ -76,7 +77,8 @@ struct StatusRingView: View {
                     .lineLimit(1).fixedSize()
                     .foregroundStyle(AppTheme.glucoseColor(mgdl, stale: stale))
                 if let trend {
-                    Text(trend.rawValue).font(.title).foregroundStyle(stale ? AppTheme.stale : .primary)
+                    Text(trend.rawValue).font(.title).lineLimit(1).fixedSize()
+                        .foregroundStyle(stale ? AppTheme.stale : .primary)
                 }
                 if display.showUnitLabels {
                     Text(display.unitLabel).font(.caption).foregroundStyle(.secondary)

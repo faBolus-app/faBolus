@@ -71,6 +71,10 @@ struct HomeView: View {
                         }
                         .padding(.vertical)
                     }
+                    // With no bar, what scrolls up would run under the clock and the battery.
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        Color.clear.frame(height: 0).background(Color(.systemBackground), ignoresSafeAreaEdges: .top)
+                    }
                 }
             }
             // No bar over it: the tab says where this is, and the room goes to the chart. The title names the way back.
