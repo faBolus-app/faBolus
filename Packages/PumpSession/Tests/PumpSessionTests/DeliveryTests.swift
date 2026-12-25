@@ -71,14 +71,21 @@ private func addOldHistory(_ pump: ScriptedPump, count: Int = 20) {
     @Test(arguments: [false, true]) func theCalculationIsKeptAndNeverSent(_ fails: Bool) async throws {
         var sent: [[UInt8]] = []
         for calculation in [nil, BolusCalculation(carbRatio: 9, correctionFactor: 45, targetMgdl: 110)] {
-            let rig = Rig(configure: { $0.nextBolusId = 12 })
+            let rig = Rig(configure: {
+                $0.nextBolusId = 12
+                $0.unsupportedReads = []
+            })
             await rig.startHeld()
             await rig.sink.setFail(fails)
             var dose = composed(1.0, carbs: 9, carbUnits: 1)
             dose.calculation = calculation
-            #expect(await rig.session.deliver(dose) == .started(key, .delivering))
-            await rig.run(for: 6)
-            #expect(await rig.session.ledger.ledger.outcome(key) == .delivered(units: 1.0))
+            // The carb entry goes before the bolus, and each step waits for the clock to move.
+            let session = rig.session
+            let result = await rig.run(for: 6, upTo: 120) { [dose] in await session.deliver(dose) }
+            #expect(result == .started(key, .delivering))
+            await rig.run(for: rig.pump.deliverySeconds(milliunits: 1_000) + 20)
+            let outcome = await rig.session.ledger.ledger.outcome(key)
+            #expect(outcome == .delivered(units: 1.0))
             let kept = await rig.sink.batches.flatMap(\.bolusDetails).filter { $0.phoneCalculation != nil }
             var filed = calculation
             filed?.pump = Rig.pairing.trustedSerial
