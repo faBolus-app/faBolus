@@ -53,12 +53,13 @@ asking.
 ### Where you can bolus {#where-you-can-bolus}
 
 One page for every place a bolus can start: this iPhone, the Live Activity, the Garmin, and each paired
-Mac. All but the iPhone are off until you turn them on, and faBolus asks you to confirm each time you do.
+Mac. Each has one control, **View only** or **Can bolus**. All but the iPhone are view only until you allow them, and faBolus
+asks you to confirm each time you do.
 
 - **Largest bolus from other devices** limits a dose from the Live Activity, the Garmin and the Macs together, from 1 to 20 U.
   The pump's own limits always apply.
-- **View only**{#safety} has two switches: one for this iPhone, and one for the Garmin, the Macs and the Live Activity. View
-  only stops boluses and pump changes. Cancelling a bolus and clearing alerts still work.
+- **View only**{#safety} stops boluses, and on this iPhone pump changes too. Cancelling a bolus and clearing alerts still work.
+  While this iPhone is view only, so is its Live Activity.
 
 ## Display {#display}
 

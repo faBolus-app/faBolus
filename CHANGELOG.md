@@ -41,6 +41,8 @@ experimental and demonstration use.
 - Settings search knows more everyday words, and names what can only be changed on a t:slim's own screen.
 - The alert pages say which alerts can't be turned off: on a Mobi, **Always alert you** and **You can change**; on a t:slim, that
   the pump sounds them whatever this iPhone shows. Alerts says how many are hidden.
+- **Where you can bolus** has one control for each device: **View only** or **Can bolus**. Before, a device could be on while
+  another switch stopped it.
 - **Bedtime check** has one switch at the top. Off, it keeps what started it.
 - **Other notices** shows only when there is one to set.
 - A Mobi's own alerts always come to the phone and have no switch there, since that is the only place to clear them.

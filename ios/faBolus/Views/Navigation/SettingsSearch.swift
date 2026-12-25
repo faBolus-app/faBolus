@@ -119,7 +119,8 @@ struct SettingsSearch {
                 title: "Largest bolus from other devices", place: "Bolus › Where you can bolus",
                 words: "limit remote bolus size", page: .whereToBolus),
             Entry(
-                title: "View only", place: "Bolus › Where you can bolus", words: "read-only mode", page: .whereToBolus),
+                title: "View only", place: "Bolus › Where you can bolus", words: "read-only mode stop bolusing",
+                page: .whereToBolus),
             Entry(title: "Status tiles", place: "Display", words: "pills dashboard home reservoir", page: .display),
             Entry(title: "Details rows", place: "Display", words: "dashboard home", page: .display),
             Entry(title: "Statistics", place: "Display", words: "stats average time in range gmi card", page: .display),
