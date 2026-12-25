@@ -362,6 +362,7 @@ private final class Site: NightscoutAPI {
         // Not again the same day, nor after a launch, which sends no other profile.
         let sent = site.read(\.profiles)
         await phone.run(model, for: 300)
+        await model.shutdown()
         let again = await launch()
         #expect(await phone.until(again) { again.pump.profile != nil })
         await phone.run(again, for: 130)
