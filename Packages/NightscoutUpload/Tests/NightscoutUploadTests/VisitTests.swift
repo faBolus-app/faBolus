@@ -110,7 +110,8 @@ import faBolusCore
         let all = builder().items(PumpRecords(boluses: parts), coverage: nil)
         #expect(all.map { $0.treatment?.calculator?.bolus } == [7, 7, 8])
         #expect(all[0].treatment?.calculator == all[1].treatment?.calculator)
-        #expect(builder().items(PumpRecords(boluses: Array(parts.dropFirst())), coverage: nil) == Array(all.dropFirst()))
+        let later = PumpRecords(boluses: Array(parts.dropFirst()))
+        #expect(builder().items(later, coverage: nil) == Array(all.dropFirst()))
     }
 
     @Test func itsSwitchStartsWhenTurnedOnAndGoesWithTheBoluses() {
@@ -205,7 +206,8 @@ import faBolusCore
         let changes = [EquipmentChange.Kind.tubingFilled, .cannulaFilled, .cartridgeFilled].enumerated().map {
             EquipmentChange(date: minutes(Double($0)), kind: $1, units: 12.5, record: record(UInt32($0) + 1))
         }
-        let sent = try builder().items(PumpRecords(equipmentChanges: changes), coverage: nil).map { try object($0.body) }
+        let records = PumpRecords(equipmentChanges: changes)
+        let sent = try builder().items(records, coverage: nil).map { try object($0.body) }
         #expect(sent.map { $0["eventType"] as? String } == ["Tubing Fill", "Site Change", "Insulin Change"])
         #expect(sent.allSatisfy { $0["filledUnits"] as? Double == 12.5 && $0["insulin"] == nil })
     }
