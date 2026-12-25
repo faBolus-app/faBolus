@@ -25,10 +25,11 @@ Fill in what applies; delete what doesn't. See CONTRIBUTING.md.
 
 ## Verification
 
-<!-- Paste the commands you ran and their result. CI's Xcode is stricter than a typical local one, so
-     "builds locally" is necessary but not sufficient — say what you expect CI to confirm. -->
+<!-- Paste the commands you ran and their result. CI doesn't run on a pull request: it runs nightly on main,
+     or by hand on a branch (CONTRIBUTING.md). Its Xcode can be stricter than yours, so say what you expect it
+     to confirm. -->
 
-- [ ] `./scripts/check.sh` passes
+- [ ] `./scripts/check.sh` passes, `traits` included
 - [ ] Hardware-tested vs. compile-only noted
 
 ## Cross-repo
