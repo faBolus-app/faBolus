@@ -49,6 +49,8 @@ struct FocusShortcutsView: View {
                 PageRow("Set up a Focus", .focusSetup)
                 if model.offersControlIQActivities { PageRow("Start Exercise with a workout", .workouts) }
                 PageRow("Ask Siri", .siri)
+            } footer: {
+                Text("Shortcuts can quiet faBolus too: add Turn On Quiet or Turn Off Quiet.")
             }
         }
         .navigationTitle("Focus & Shortcuts")
@@ -151,6 +153,7 @@ struct SiriGuideView: View {
             }
             Section("More actions in Shortcuts") {
                 Text("Battery, basal, Control-IQ, CGM and the pump connection")
+                Text("Turn quiet on or off")
                 if model.offersControlIQActivities { Text("Start or stop Exercise or Sleep") }
                 if model.offersPumpSounds { Text("Set the pump’s sounds") }
                 ShortcutsLink()

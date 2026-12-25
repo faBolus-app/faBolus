@@ -22,6 +22,7 @@ experimental and demonstration use.
 - History shows sensor sessions and calibrations, with a CGM filter.
 - **Quiet now** asks how long, starting with your wake time, and ends by itself. Home says while alerts are quiet or off, and
   ends it from there.
+- Shortcuts can turn quiet mode on, with an end, and off: **Turn On Quiet** and **Turn Off Quiet**.
 - After a Mobi is first paired, faBolus says that its alerts are read and cleared on the iPhone, even if the general note was
   read before.
 

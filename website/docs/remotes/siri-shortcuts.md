@@ -1,7 +1,8 @@
 # Siri and Shortcuts
 
 faBolus's status is in Siri and the Shortcuts app, so you can ask for it out loud or build it into your own
-shortcuts and automations. The status actions only read. On a pump with no screen of its own, two more
+shortcuts and automations. The status actions only read. Two turn faBolus's quiet mode on and off
+([below](#quiet)). On a pump with no screen of its own, two more
 start and stop Control-IQ's Exercise and Sleep ([below](#exercise-and-sleep)), and one sets the pump's own
 sounds ([below](#pump-sounds)). None of them can bolus, cancel a bolus, change any other setting or delete
 anything.
@@ -44,6 +45,15 @@ answer:
 | **Is Pump Connected** | True or false |
 | **Get CGM Status** | The pump's CGM state, whether a sensor session is running, when the sensor started and when it was last calibrated |
 | **Get faBolus Status** | All of the above at once |
+
+## Quiet mode {#quiet}
+
+**Turn On Quiet** and **Turn Off Quiet** do what [**Quiet now**](../operate/alerts.md#quiet-mode) does, for any pump. Choose how
+long: until you wake (the end of the pump's Sleep schedule, or the bedtime check's wake time), 1 or 4 hours, until a time, or
+until you turn it off. Use them in a personal automation, such as a calendar event or arriving somewhere. They run on a
+locked iPhone and don't reach the pump, which still sounds.
+
+If a Focus turned quiet mode on, **Turn Off Quiet** doesn't end it: it lasts as long as the Focus.
 
 ## Exercise and Sleep
 

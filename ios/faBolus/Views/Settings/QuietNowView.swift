@@ -59,7 +59,7 @@ struct QuietUntilSheet: View {
                     DatePicker(
                         "Another time", selection: Binding(get: { picked ?? wake.date }, set: { picked = $0 }),
                         displayedComponents: .hourAndMinute)
-                    let end = nextTime(picked ?? wake.date, after: now)
+                    let end = model.nextTime(of: picked ?? wake.date)
                     choice("Until \(text(end))", nil, until: end)
                 }
             }
@@ -83,15 +83,6 @@ struct QuietUntilSheet: View {
     }
 
     private func text(_ end: Date) -> String { quietEndText(end, now: model.now, in: timeZone) }
-
-    /// The next time the clock shows the picked hour and minute.
-    private func nextTime(_ picked: Date, after now: Date) -> Date {
-        var calendar = Calendar.current
-        calendar.timeZone = timeZone
-        let time = calendar.dateComponents([.hour, .minute], from: picked)
-        return calendar.nextDate(after: now, matching: time, matchingPolicy: .nextTime)
-            ?? now.addingTimeInterval(86400)
-    }
 }
 
 /// When quiet mode ends, with the day only when the time alone could be taken for today's.

@@ -185,6 +185,7 @@ It quiets the iPhone and the watch, not the pump.
 
 - **Settings → Alerts → Quiet now** turns it on by hand and asks how long: until you wake (the end of the pump's Sleep
   schedule, or the bedtime check's wake time), for 1 or 4 hours, until a time you pick, or until you turn it off.
+- The Shortcuts actions **Turn On Quiet** and **Turn Off Quiet** do the same from [an automation](../remotes/siri-shortcuts.md#quiet).
 - **Settings → Focus & Shortcuts → Quiet faBolus alerts** follows a Focus. Add faBolus's filter to the Focus in iOS Settings (**Focus →
   Sleep → Add Filter → faBolus**) and turn on **Quiet faBolus alerts**.
 - **Settings → Alerts → Alerts while quiet** lists each kind of notification. **Bedtime check** and the backup CGM's urgent low
