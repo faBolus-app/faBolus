@@ -51,7 +51,8 @@ import faBolusCore
         #expect(await model.eraseHistory() == .erased)
         #expect(await model.pumpLogSummary().records == 0)
         // Going on from here would leave a copy that looks whole.
-        #expect(await !model.settings.keepsPumpLog && !model.isReadingPumpLog())
+        #expect(!model.settings.keepsPumpLog)
+        #expect(await !model.isReadingPumpLog())
     }
 
     /// The history goes on, and the page says so and offers to read the log again.

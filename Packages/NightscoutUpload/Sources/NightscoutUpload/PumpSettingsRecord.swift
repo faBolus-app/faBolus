@@ -106,14 +106,16 @@ extension NightscoutProfile {
             if let pump = state.pumpSounds?.value, let cgm = state.cgmAlertSound?.value {
                 var sounds = ["cgm": String(describing: cgm)]
                 for category in PumpSoundCategory.allCases {
-                    sounds[category.rawValue] = PumpSoundOption(rawValue: pump[category]).map { String(describing: $0) }
+                    guard let sound = PumpSoundOption(rawValue: pump[category]) else { continue }
+                    sounds[category.rawValue] = String(describing: sound)
                 }
                 self.sounds = sounds
             }
             quickBolus = (state.quickBolus?.value).map {
                 QuickBolus(
                     enabled: $0.enabled, step: $0.increment == .grams ? "grams" : "units",
-                    units: Double($0.unitsIncrementMilliunits) / 1000, grams: Double($0.carbsIncrementMilligrams) / 1000)
+                    units: Double($0.unitsIncrementMilliunits) / 1000,
+                    grams: Double($0.carbsIncrementMilligrams) / 1000)
             }
         }
 
