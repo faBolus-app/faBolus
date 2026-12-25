@@ -4,9 +4,16 @@ import Foundation
 public struct UploadChoices: Codable, Hashable, Sendable {
     public enum Choice: String, Codable, Sendable, CaseIterable, CodingKeyRepresentable {
         case bolusesAndCarbs, basal, glucose, statusAndChanges, profile
+        /// The backup CGM's readings where the pump has none. Only with `glucose`.
+        case backupGlucose
+        case fingersticks
+        /// Control-IQ's Exercise and Sleep.
+        case modes
 
         /// Those with records in the pump's history.
-        static let fromHistory: [Choice] = [.bolusesAndCarbs, .basal, .glucose, .statusAndChanges]
+        static let fromHistory: [Choice] = [
+            .bolusesAndCarbs, .basal, .glucose, .backupGlucose, .statusAndChanges, .fingersticks, .modes
+        ]
     }
 
     /// When each choice that is on starts from. Nothing older is sent.
@@ -27,5 +34,8 @@ public struct UploadChoices: Codable, Hashable, Sendable {
     /// The earliest time anything of the history is wanted from; `nil` when none of it is.
     public var earliest: Date? { Choice.fromHistory.compactMap { since[$0] }.min() }
 
-    public mutating func turnOff(_ choice: Choice) { since[choice] = nil }
+    public mutating func turnOff(_ choice: Choice) {
+        since[choice] = nil
+        if choice == .glucose { since[.backupGlucose] = nil }
+    }
 }

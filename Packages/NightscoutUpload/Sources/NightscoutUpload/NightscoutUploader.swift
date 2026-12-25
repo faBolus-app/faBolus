@@ -9,11 +9,18 @@ public struct UploadJob: Sendable {
         public let records: PumpRecords
         public let coverage: UploadBuilder.Coverage?
         public let start: Date
+        public let arrows: ReadingArrows
+        public let backup: BackupGlucose?
 
-        public init(records: PumpRecords, coverage: UploadBuilder.Coverage?, start: Date) {
+        public init(
+            records: PumpRecords, coverage: UploadBuilder.Coverage?, start: Date,
+            arrows: ReadingArrows = ReadingArrows(), backup: BackupGlucose? = nil
+        ) {
             self.records = records
             self.coverage = coverage
             self.start = start
+            self.arrows = arrows
+            self.backup = backup
         }
     }
 
@@ -83,7 +90,11 @@ public actor NightscoutUploader {
         _ job: UploadJob, _ report: inout UploadReport
     ) async throws(NightscoutFailure) {
         if let history = job.history {
-            let items = job.builder.items(history.records, coverage: history.coverage, from: history.start)
+            let held = ledger
+            let items = held.oneReadingEach(
+                job.builder.items(
+                    history.records, coverage: history.coverage, from: history.start, arrows: history.arrows,
+                    backup: history.backup, sentAt: held.date(of:)), pumpReadingAt: history.backup?.pumpReadingAt)
             // Newest first: after a day offline, what people following the site need most is now.
             let pending = try encoded { try ledger.pending(items) }.reversed()
             report.waiting = pending.count

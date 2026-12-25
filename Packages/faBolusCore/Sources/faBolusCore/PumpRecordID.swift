@@ -50,6 +50,30 @@ public struct EquipmentChange: Sendable, Equatable {
     }
 }
 
+/// Something else the pump's history says of the day: a fingerstick, a calibration, or Control-IQ's mode changing.
+public struct PumpMarker: Sendable, Equatable {
+    public enum Kind: String, Sendable, CaseIterable {
+        /// A blood glucose typed in, never one the calculator took from the CGM.
+        case fingerstick
+        case calibration
+        /// Control-IQ went into this mode, or out of the others.
+        case sleep, exercise, normal
+    }
+
+    public let date: Date
+    public let kind: Kind
+    /// Of a fingerstick or a calibration.
+    public let mgdl: Int?
+    public let record: PumpRecordID
+
+    public init(date: Date, kind: Kind, mgdl: Int? = nil, record: PumpRecordID) {
+        self.date = date
+        self.kind = kind
+        self.mgdl = mgdl
+        self.record = record
+    }
+}
+
 /// What the phone holds of the pumps' own records, each with the record it came from and once however often it was
 /// read. Oldest first. A value stored before records were kept has none, and isn't here, apart from a delivery change:
 /// a rate that ended there didn't go on.
@@ -72,15 +96,17 @@ public struct PumpRecords: Sendable, Equatable {
     /// The rate and the suspend or resume in effect at the window's start come first.
     public var deliveryChanges: [DeliveryChange]
     public var equipmentChanges: [EquipmentChange]
+    public var markers: [PumpMarker]
 
     public init(
         glucose: [Glucose] = [], boluses: [PumpBolus] = [], carbs: [CarbMarker] = [],
-        deliveryChanges: [DeliveryChange] = [], equipmentChanges: [EquipmentChange] = []
+        deliveryChanges: [DeliveryChange] = [], equipmentChanges: [EquipmentChange] = [], markers: [PumpMarker] = []
     ) {
         self.glucose = glucose
         self.boluses = boluses
         self.carbs = carbs
         self.deliveryChanges = deliveryChanges
         self.equipmentChanges = equipmentChanges
+        self.markers = markers
     }
 }

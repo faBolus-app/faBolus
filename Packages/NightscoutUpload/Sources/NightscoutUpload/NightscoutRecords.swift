@@ -14,6 +14,10 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
         case insulinChange = "Insulin Change"
         case siteChange = "Site Change"
         case sensorStart = "Sensor Start"
+        case bgCheck = "BG Check"
+        case exercise = "Exercise"
+        /// Not one of Nightscout's own: it draws the name. tconnectsync sends it too.
+        case sleep = "Sleep"
     }
 
     public let identifier: String
@@ -27,6 +31,8 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
     public var duration: Double?
     /// U/h, delivered. Nightscout draws `absolute`; other apps read `rate`.
     public var absolute: Double?
+    /// A fingerstick, mg/dL.
+    public var glucose: Int?
     public var reason: String?
     public var notes: String?
 
@@ -38,7 +44,7 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case identifier, eventType, enteredBy, insulin, programmed, automatic, carbs, duration, absolute, rate, temp
-        case reason, notes
+        case reason, notes, glucose, glucoseType, units
         case createdAt = "created_at"
     }
 
@@ -58,6 +64,11 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
             try c.encode(absolute, forKey: .rate)
             try c.encode("absolute", forKey: .temp)
         }
+        if let glucose {
+            try c.encode(glucose, forKey: .glucose)
+            try c.encode("Finger", forKey: .glucoseType)
+            try c.encode("mg/dl", forKey: .units)
+        }
         try c.encodeIfPresent(reason, forKey: .reason)
         try c.encodeIfPresent(notes, forKey: .notes)
     }
@@ -71,14 +82,20 @@ public struct NightscoutEntry: Encodable, Hashable, Sendable {
 
     public let mgdl: Int
     public let date: Date
+    /// The pump's own arrow, never one worked out from the readings.
+    public let direction: String?
+    /// Where the reading came from, which Nightscout shows with it.
+    let device: String
 
     /// A value outside the sensor's range becomes Nightscout's LOW or HIGH.
-    public init(mgdl: Int, date: Date) {
+    public init(mgdl: Int, date: Date, trend: GlucoseTrend? = nil, fromBackup: Bool = false) {
         self.mgdl = min(max(mgdl, Self.low), Self.high)
         self.date = date
+        direction = trend?.nightscoutDirection
+        device = fromBackup ? "\(nightscoutAuthor) backup CGM" : nightscoutAuthor
     }
 
-    private enum CodingKeys: String, CodingKey { case type, sgv, date, dateString, device }
+    private enum CodingKeys: String, CodingKey { case type, sgv, date, dateString, device, direction }
 
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -86,7 +103,8 @@ public struct NightscoutEntry: Encodable, Hashable, Sendable {
         try c.encode(mgdl, forKey: .sgv)
         try c.encode(NightscoutTime.milliseconds(date), forKey: .date)
         try c.encode(NightscoutTime.text(date), forKey: .dateString)
-        try c.encode(nightscoutAuthor, forKey: .device)
+        try c.encode(device, forKey: .device)
+        try c.encodeIfPresent(direction, forKey: .direction)
     }
 }
 

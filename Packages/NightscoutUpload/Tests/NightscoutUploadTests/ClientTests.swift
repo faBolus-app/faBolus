@@ -144,14 +144,16 @@ final class ScriptedSite: URLProtocol {
     }
 
     @Test func aGoodSitePassesEveryCheckAndIsSentNoRecord() async throws {
-        let client = try client(Self.ok, .init(), .init(), .init(), .init(), .init(), .init(code: 401, body: "{}"))
+        let client = try client(
+            Self.ok, .init(), .init(), .init(), .init(), .init(), .init(), .init(code: 401, body: "{}"))
         let check = try await SiteCheck.run(client, now: t0)
         #expect(check == SiteCheck(version: "15.0.9", openToAnyone: false, lastDayIsFree: true))
         let asked = ScriptedSite.asked
-        #expect(asked.map(\.method) == ["GET", "POST", "POST", "POST", "POST", "GET", "GET"])
+        #expect(asked.map(\.method) == ["GET", "POST", "POST", "POST", "POST", "GET", "GET", "GET"])
         #expect(asked[5].url.contains("treatments.json") && !asked[5].url.contains(" "))
+        #expect(asked[6].url.contains("entries.json") && asked[6].url.contains("device"))
         // Only the last one asks as anyone would.
-        #expect(asked.map { $0.secret == nil } == [false, false, false, false, false, false, true])
+        #expect(asked.map { $0.secret == nil } == [false, false, false, false, false, false, false, true])
     }
 
     @Test func anOlderSiteGetsTheStatusRequestAndNothingElse() async throws {
@@ -174,5 +176,14 @@ final class ScriptedSite: URLProtocol {
         #expect(
             try await SiteCheck.run(client, now: t0)
                 == SiteCheck(version: "15.0.9", openToAnyone: true, lastDayIsFree: false))
+    }
+
+    /// Another phone sent glucose alone, and whether the site is open can't be told.
+    @Test func ourReadingsAloneCountAndAFailedCheckIsNotAPrivateSite() async throws {
+        let client = try client(
+            Self.ok, .init(), .init(), .init(), .init(), .init(), .init(body: "[{}]"), .init(error: .timedOut))
+        #expect(
+            try await SiteCheck.run(client, now: t0)
+                == SiteCheck(version: "15.0.9", openToAnyone: nil, lastDayIsFree: false))
     }
 }

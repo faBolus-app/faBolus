@@ -72,6 +72,23 @@ import faBolusCore
             basal([rate(0.8, at: 0, 1), unknown, rate(1, at: 60, 9)], held(1...9, syncedAt: 61)).map(\.absolute) == [1])
     }
 
+    /// The site's record of a rate that ran all morning isn't cut to the time since the switch was used.
+    @Test func turningBasalOffAndOnKeepsWhatTheSiteHas() throws {
+        func items(from minute: Double, syncedAt: Double, _ ledger: SentLedger) -> [UploadItem] {
+            var choices = UploadChoices()
+            choices.turnOn(.basal, from: minutes(minute))
+            return builder(choices).items(
+                PumpRecords(deliveryChanges: [rate(0.8, at: 0, 1)]), coverage: held(1...2, syncedAt: syncedAt),
+                sentAt: ledger.date(of:))
+        }
+        var ledger = SentLedger(site: "a"), site = FakeSite()
+        try sync(items(from: 0, syncedAt: 300, ledger), &ledger, &site)
+        let again = items(from: 301, syncedAt: 330, ledger)
+        #expect(again.map(\.date) == [minutes(0)] && again.first?.treatment?.duration == 340)
+        // A site that has none of it gets it from the switch on.
+        #expect(items(from: 301, syncedAt: 330, SentLedger(site: "b")).map(\.date) == [minutes(301)])
+    }
+
     @Test func aRateAlreadyRunningWhenTurnedOnIsSentFromThen() {
         let sent = basal(
             [rate(0.8, at: 0, 1), rate(1, at: 60, 2)], held(1...2, syncedAt: 61), everything(from: minutes(45)))

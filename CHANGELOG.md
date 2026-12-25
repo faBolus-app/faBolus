@@ -21,8 +21,8 @@ experimental and demonstration use.
 - Leaving a pump page with a change that wasn't saved asks first.
 - History shows sensor sessions and calibrations, with a CGM filter.
 - faBolus can send a copy of the pump's records to your own Nightscout site (15.0.7 or newer): boluses and carbs, basal,
-  glucose, pump status and changes, and the active profile, each with its own switch, all off to start. Nothing comes
-  back from the site.
+  glucose with the pump's trend arrow, fingersticks and calibrations, Exercise and Sleep, pump status and changes, and the
+  active profile, each with its own switch, all off to start. The backup CGM's readings can fill in where the pump has none. Nothing comes back from the site.
 - **Quiet now** asks how long, starting with your wake time, and ends by itself. Home says while alerts are quiet or off, and
   ends it from there.
 - Shortcuts can turn quiet mode on, with an end, and off: **Turn On Quiet** and **Turn Off Quiet**.

@@ -5,8 +5,8 @@ import SwiftUI
 import faBolusCore
 import faBolusDesign
 
-/// Nightscout: the user's own site, and which of the pump's records faBolus copies to it. Nothing on it changes the
-/// pump, and nothing comes back from the site. A problem with sending shows here only, never as an alert.
+/// Nightscout: the user's own site, and which of the pump's records and the backup CGM's readings
+/// faBolus copies to it. Nothing on it changes the pump, and nothing comes back from the site. A problem with sending shows here only, never as an alert.
 struct NightscoutSettingsView: View {
     @Bindable var model: AppModel
     @State private var address = ""
@@ -110,8 +110,10 @@ struct NightscoutSettingsView: View {
                 if !connection.refused { Button("Try again") { nightscout.tryAgain() } }
             }
         } footer: {
-            if connection.openToAnyone {
-                Text("Anyone with the address can read this site. The setup guide says how to close it.")
+            switch connection.openToAnyone {
+            case true?: Text("Anyone with the address can read this site. The setup guide says how to close it.")
+            case nil: Text("faBolus couldn’t check whether anyone with the address can read this site.")
+            case false?: EmptyView()
             }
         }
     }
@@ -128,7 +130,15 @@ struct NightscoutSettingsView: View {
             toggle("Boluses and carbs", .bolusesAndCarbs)
             toggle("Basal and stops", .basal)
             toggle("Glucose", .glucose, "The pump’s own readings. Leave it off if your site already gets glucose.")
+            if nightscout.isOn(.glucose) {
+                toggle(
+                    "Backup CGM’s glucose", .backupGlucose,
+                    model.chosenBackupSourceID == nil
+                        ? "No backup CGM is set up." : "Only for times the pump has no reading.")
+            }
             toggle("Pump status and changes", .statusAndChanges, "Insulin left, battery, cartridge, site and sensor.")
+            toggle("Fingersticks and calibrations", .fingersticks)
+            toggle("Exercise and Sleep", .modes)
             toggle("Active profile", .profile, profileNote)
         } header: {
             Text("Send")

@@ -54,8 +54,8 @@ public protocol NightscoutAPI: Sendable {
     func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure)
     /// Whether the site shows its data to anyone with the address; `nil` when that couldn't be told.
     func isOpenToAnyone() async -> Bool?
-    /// Whether the site holds a treatment from faBolus, this phone's or another's, dated after `date`.
-    func holdsOwnTreatments(after date: Date) async throws(NightscoutFailure) -> Bool
+    /// Whether the site holds a treatment or a reading from faBolus, this phone's or another's, dated after `date`.
+    func holdsOwnRecords(after date: Date) async throws(NightscoutFailure) -> Bool
 }
 
 /// The requests, over HTTPS. The token goes in a header, never in the address.
@@ -112,12 +112,23 @@ public final class NightscoutClient: NSObject, NightscoutAPI, URLSessionTaskDele
         }
     }
 
-    public func holdsOwnTreatments(after date: Date) async throws(NightscoutFailure) -> Bool {
+    public func holdsOwnRecords(after date: Date) async throws(NightscoutFailure) -> Bool {
+        if try await holdsOwn("treatments", "enteredBy", "created_at", NightscoutTime.text(date)) { return true }
+        return try await holdsOwnReadings(after: date)
+    }
+
+    func holdsOwnReadings(after date: Date) async throws(NightscoutFailure) -> Bool {
+        try await holdsOwn("entries", "device", "date", "\(NightscoutTime.milliseconds(date))")
+    }
+
+    private func holdsOwn(
+        _ collection: String, _ author: String, _ time: String, _ from: String
+    ) async throws(NightscoutFailure) -> Bool {
         let data = try await answer(
-            "GET", "treatments.json",
+            "GET", "\(collection).json",
             query: [
-                .init(name: "count", value: "1"), .init(name: "find[enteredBy]", value: nightscoutAuthor),
-                .init(name: "find[created_at][$gte]", value: NightscoutTime.text(date))
+                .init(name: "count", value: "1"), .init(name: "find[\(author)]", value: nightscoutAuthor),
+                .init(name: "find[\(time)][$gte]", value: from)
             ])
         guard let list = try? JSONSerialization.jsonObject(with: data) as? [Any] else { throw .notNightscout }
         return !list.isEmpty
@@ -175,12 +186,13 @@ public final class NightscoutClient: NSObject, NightscoutAPI, URLSessionTaskDele
 /// What connecting found out about a site.
 public struct SiteCheck: Hashable, Sendable {
     public let version: String
-    public let openToAnyone: Bool
+    /// `nil` when it couldn't be told.
+    public let openToAnyone: Bool?
     /// faBolus has sent nothing here in the last day, so that day can be sent too. Another phone's records have other
     /// names, and sending the same boluses under this phone's would show them twice.
     public let lastDayIsFree: Bool
 
-    public init(version: String, openToAnyone: Bool, lastDayIsFree: Bool) {
+    public init(version: String, openToAnyone: Bool?, lastDayIsFree: Bool) {
         self.version = version
         self.openToAnyone = openToAnyone
         self.lastDayIsFree = lastDayIsFree
@@ -197,7 +209,7 @@ public struct SiteCheck: Hashable, Sendable {
                 throw error == .refused ? .mayNotAdd(collection) : error
             }
         }
-        let held = try await api.holdsOwnTreatments(after: now.addingTimeInterval(-86_400))
-        return SiteCheck(version: version, openToAnyone: await api.isOpenToAnyone() ?? false, lastDayIsFree: !held)
+        let held = try await api.holdsOwnRecords(after: now.addingTimeInterval(-86_400))
+        return SiteCheck(version: version, openToAnyone: await api.isOpenToAnyone(), lastDayIsFree: !held)
     }
 }

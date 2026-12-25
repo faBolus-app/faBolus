@@ -20,10 +20,12 @@ public final class NightscoutModel {
         var current: @MainActor () async -> Current
         /// `nil` when this phone has nowhere to keep history.
         var records: @Sendable (ClosedRange<Date>) async throws -> PumpRecords?
+        /// The backup CGM's readings, as this phone kept them.
+        var backup: @Sendable (ClosedRange<Date>) async throws -> [GlucoseReading] = { _ in [] }
     }
 
     struct Current: Sendable {
-        /// The pump's own state, never glucose from a backup CGM.
+        /// The pump's own state: its glucose is never the backup CGM's.
         var pump: PumpState
         var freshness: FreshnessThresholds
         var coverage: UploadBuilder.Coverage?
@@ -55,19 +57,26 @@ public final class NightscoutModel {
     @ObservationIgnored private(set) var task: Task<Void, Never>?
     /// Something changed while an upload ran, so another follows it.
     @ObservationIgnored private var again = false
-    /// The connection is being changed.
-    @ObservationIgnored private var held = false
+    /// How many changes to the connection are under way.
+    @ObservationIgnored private var holds = 0
     @ObservationIgnored private var failures = 0
     @ObservationIgnored private var notBefore = -Double.infinity
     /// What the last upload that sent everything was made from. Nothing in the history is read again until it changes.
     @ObservationIgnored private var sentBasis: Basis?
+    @ObservationIgnored private var arrows = ReadingArrows()
+    @ObservationIgnored private var backupArrows = ReadingArrows()
+    /// What the backup CGM gave since the app started, mg/dL by time. The source keeps only its newest LOW, and the
+    /// history none, so each is kept here.
+    @ObservationIgnored private var backupReadings: [Date: Int] = [:]
 
     private struct Basis: Equatable {
         var pump: UInt32?
         var ranges: [ClosedRange<UInt32>]
-        /// The end a basal rate still running is sent with.
+        /// The end a basal rate or a mode still running is sent with.
         var runningEnd: Date?
         var choices: UploadChoices
+        var arrows: ReadingArrows
+        var backup: [Date: Int]
     }
 
     init(
@@ -135,6 +144,8 @@ public final class NightscoutModel {
         // Disconnected while the site was being checked.
         guard checking == .running else { return }
         await holding {
+            // Or while the upload under way was stopped.
+            guard checking == .running else { return }
             do {
                 if connection?.site != site { try ledger?.remove() }
                 saved = try store.connect(
@@ -162,11 +173,11 @@ public final class NightscoutModel {
 
     /// Stops an upload under way and waits for it to end, so it can't write what it accepted under the next site.
     private func holding(_ change: () -> Void) async {
-        held = true
+        holds += 1
         task?.cancel()
         await task?.value
         change()
-        held = false
+        holds -= 1
     }
 
     private func startOver() {
@@ -214,6 +225,26 @@ public final class NightscoutModel {
         store.save(choices)
     }
 
+    /// The pump gave this arrow with its reading from `date`. It goes with the next upload.
+    func note(_ trend: GlucoseTrend, for date: Date) {
+        guard !disabled, isOn(.glucose) else { return }
+        arrows.note(trend, for: date, now: clock())
+    }
+
+    /// The backup CGM gave a reading or a LOW. Sent at once while the pump is away: the app may be awake for this
+    /// reading alone.
+    func backupChanged(_ state: GlucoseSourceState) {
+        guard !disabled, isOn(.backupGlucose) else { return }
+        let now = clock()
+        if let latest = state.latest, let trend = latest.trend {
+            backupArrows.note(trend, for: latest.date, now: now)
+        }
+        for reading in state.history { backupReadings[reading.date] = reading.mgdl }
+        if let low = state.belowRangeAt { backupReadings[low] = GlucoseOutOfRange.low.historyMgdl }
+        backupReadings = backupReadings.filter { now.timeIntervalSince($0.key) < Self.window }
+        sync()
+    }
+
     // MARK: Sending
 
     /// What is wrong, in words for the page; `nil` when nothing is.
@@ -230,7 +261,9 @@ public final class NightscoutModel {
 
     /// There may be something to send: a history sync ended, a minute passed or the choices changed. Returns at once.
     func sync() {
-        guard !held, source != nil, isUploading, connection?.refused == false, uptime() >= notBefore else { return }
+        guard holds == 0, source != nil, isUploading, connection?.refused == false, uptime() >= notBefore else {
+            return
+        }
         guard task == nil else {
             again = true
             return
@@ -257,11 +290,14 @@ public final class NightscoutModel {
         guard let saved, let source, let ledger, connection?.refused == false else { return }
         let now = clock(), choices = saved.choices
         let current = await source.current()
+        // The pump's own reading may still come, unless the pump is away.
+        let waited = current.pump.link.isConnected ? now.addingTimeInterval(-BackupGlucose.wait) : now
 
         let basis = Basis(
             pump: current.coverage?.pump, ranges: current.coverage?.ranges ?? [],
-            runningEnd: choices.isOn(.basal)
-                ? current.coverage.map { UploadBuilder.runningEnd(syncedAt: $0.syncedAt) } : nil, choices: choices)
+            runningEnd: choices.isOn(.basal) || choices.isOn(.modes)
+                ? current.coverage.map { UploadBuilder.runningEnd(syncedAt: $0.syncedAt) } : nil, choices: choices,
+            arrows: arrows, backup: choices.isOn(.backupGlucose) ? backupReadings.filter { $0.key <= waited } : [:])
         var history: UploadJob.History?
         if let earliest = choices.earliest, basis != sentBasis {
             let start = max(earliest, now.addingTimeInterval(-Self.window))
@@ -269,7 +305,17 @@ public final class NightscoutModel {
                 // A pump whose clock runs a little ahead has records from a moment to come.
                 let end = now.addingTimeInterval(GlucoseFreshness.futureSkewTolerance)
                 if let records = try await source.records(min(start, end)...end) {
-                    history = .init(records: records, coverage: current.coverage, start: start)
+                    var backup: BackupGlucose?
+                    if choices.isOn(.backupGlucose) {
+                        let kept = start < waited ? try await source.backup(start...waited) : []
+                        backup = BackupGlucose(
+                            readings: kept + basis.backup.map { GlucoseReading(date: $0.key, mgdl: $0.value) },
+                            arrows: backupArrows,
+                            pumpReadingAt: current.pump.glucose?.measuredAt)
+                    }
+                    history = .init(
+                        records: records, coverage: current.coverage, start: start, arrows: basis.arrows, backup: backup
+                    )
                 }
             } catch {
                 appLog.error("Nightscout: history not read: \(error)")
@@ -342,6 +388,9 @@ extension AppModel {
                 },
                 records: {
                     try await store?.pumpRecordsInBackground(in: $0, sourceID: HistoryStoreSink.sourceID)
+                },
+                backup: {
+                    try await store?.glucoseInBackground(in: $0, notFrom: HistoryStoreSink.sourceID) ?? []
                 }))
     }
 }

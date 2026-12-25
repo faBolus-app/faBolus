@@ -9,6 +9,8 @@ public struct SentLedger: Codable, Equatable, Sendable {
         var fingerprint: String
         /// The record's own time, for `prune`.
         var date: Date
+        /// The arrow a reading was sent with.
+        var direction: String?
     }
 
     /// The site it is about: what one site holds says nothing of another.
@@ -25,18 +27,27 @@ public struct SentLedger: Codable, Equatable, Sendable {
 
     public var count: Int { sent.count }
 
-    /// Those of `items` the site doesn't hold as they are now, in their order. A reading it holds is never sent again.
+    /// The time `name` was sent with, when the site has it.
+    func date(of name: String) -> Date? { sent[name]?.date }
+
+    /// Those of `items` the site doesn't hold as they are now, in their order. A reading it holds is sent again only
+    /// to give it the arrow it had none of, and only at the very same time: the site then adds the arrow to it.
     public func pending(_ items: [UploadItem]) throws -> [UploadItem] {
         try items.filter { item in
             guard let held = sent[item.name] else { return true }
-            guard item.replaceable else { return false }
+            guard item.replaceable else {
+                return held.direction == nil && item.direction != nil
+                    && NightscoutTime.milliseconds(held.date) == NightscoutTime.milliseconds(item.date)
+            }
             return try item.fingerprint() != held.fingerprint
         }
     }
 
     /// The site accepted `batch`. Only then: one whose answer was lost is sent again, and replaces itself.
     public mutating func accepted(_ batch: UploadBatch) throws {
-        for item in batch.items { sent[item.name] = Sent(fingerprint: try item.fingerprint(), date: item.date) }
+        for item in batch.items {
+            sent[item.name] = Sent(fingerprint: try item.fingerprint(), date: item.date, direction: item.direction)
+        }
     }
 
     /// Forgets records from before `date`, apart from `items`, those the phone still builds: a basal rate that has run

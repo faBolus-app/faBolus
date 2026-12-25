@@ -22,7 +22,7 @@ final class MemorySite: NightscoutAPI {
 
     func version() async throws(NightscoutFailure) -> String { "15.0.9" }
     func isOpenToAnyone() async -> Bool? { false }
-    func holdsOwnTreatments(after date: Date) async throws(NightscoutFailure) -> Bool { false }
+    func holdsOwnRecords(after date: Date) async throws(NightscoutFailure) -> Bool { false }
 
     func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure) {
         let failure = state.withLock { state -> NightscoutFailure? in

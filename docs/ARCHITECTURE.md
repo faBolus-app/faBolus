@@ -141,6 +141,12 @@ hold, compares that with a ledger of what the site accepted, and sends the rest,
   come later.
 - Each treatment's identifier is made from the pump record it came from (`RecordIdentity`), so one sent twice replaces
   itself. Nightscout honours that from 15.0.7 on, so an older site is refused.
+- A reading's trend arrow is the pump's own, never worked out. The history has none, so `ReadingArrows` notes it when the
+  home screen's mirror is read, for the reading that is current then. One that comes after its reading was sent is added
+  to it in place, and never changed or taken away.
+- The backup CGM's readings fill in where the pump has none (`BackupGlucose`). Nightscout tells readings apart by their
+  exact time alone, and the two time the same one a little apart, so each time gets a reading from one of them only: the
+  pump's is waited for, and once the backup's is on the site the pump's isn't sent as well.
 - Nothing the site answers is read but its version, whether it took the records, whether it holds any from faBolus, and
   whether it is open to anyone. No command can come back.
 - A failure waits and shows on the settings page only. The debug mock never uploads.

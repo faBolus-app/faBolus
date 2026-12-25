@@ -47,6 +47,32 @@ import Testing
         #expect(changes.map(\.record) == [id(5), id(6), id(7)])
     }
 
+    /// A BG the calculator took from the CGM is no fingerstick, and one used to calibrate has a calibration record.
+    @Test func fingersticksCalibrationsAndModesAreMarkers() {
+        func raw(_ type: Int, _ sequence: UInt32, _ body: [UInt8]) -> [UInt8] {
+            ScriptedPump.record(typeId: type, pumpTime: 999_000 + sequence, sequence: sequence, body: body)
+        }
+        func bg(_ sequence: UInt32, _ mgdl: UInt8, calibrates: UInt8 = 0, fromCGM: UInt8 = 0) -> [UInt8] {
+            raw(BGHistoryLog.typeId, sequence, [mgdl, 0, calibrates, fromCGM] + [UInt8](repeating: 0, count: 12))
+        }
+        func batch(_ records: [[UInt8]], pump: UInt32? = 77) -> PumpHistoryBatch {
+            HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime, pump: pump)
+        }
+        let records = [
+            bg(1, 110), bg(2, 120, fromCGM: 1), bg(3, 130, calibrates: 1),
+            raw(CgmCalibrationG7HistoryLog.typeId, 4, [130, 0, 0, 0]),
+            raw(CgmCalibrationGxHistoryLog.typeId, 5, [140, 0, 0, 0]), bg(6, 0),
+            raw(ControlIQUserModeChangeHistoryLog.typeId, 7, [1, 0, 1]),
+            raw(ControlIQUserModeChangeHistoryLog.typeId, 8, [2, 1, 3]),
+            raw(ControlIQUserModeChangeHistoryLog.typeId, 9, [0, 2, 4])
+        ]
+        let markers = batch(records).markers
+        #expect(markers.map(\.kind) == [.fingerstick, .calibration, .calibration, .sleep, .exercise, .normal])
+        #expect(markers.map(\.mgdl) == [110, 130, 140, nil, nil, nil])
+        #expect(markers.map(\.record) == [id(1), id(4), id(5), id(7), id(8), id(9)])
+        #expect(batch(records, pump: nil).markers.isEmpty)
+    }
+
     @Test func withNoSerialNothingIsNamed() {
         let batch = HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime)
         #expect(batch.boluses.count == 1 && batch.boluses.first?.record == nil)

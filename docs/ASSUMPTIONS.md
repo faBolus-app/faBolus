@@ -1808,3 +1808,21 @@ more.
 - **Risk:** display, the time-in-range statistics and the missed-meal check only: no dose reads the history. A wrong
   status would show a LOW as HIGH or leave a gap; a wrong time would move a reading on the chart.
 - **Verify:** on a pump with a sensor, compare the chart with the pump's own after a LOW or HIGH and after a dropout.
+
+## 92. Fingersticks, calibrations and Control-IQ's modes in the pump's history
+
+- **The guess:** the BG record (type 16) names its source, 0 typed in and 1 taken from the CGM by the calculator, and
+  faBolus takes only 0 for a fingerstick. One marked as used to calibrate is left out: the calibration record beside it
+  (types 160, 210 and 438) stands for both. The user mode record (type 229) names the mode Control-IQ is in from then on,
+  0 none, 1 Sleep and 2 Exercise, whatever began or ended it.
+- **Evidence:** Tandem's cloud schema, in tconnectsync, names every value. In pumpX2's captures each of 3 BG records
+  marked as a calibration was written in the same second as a calibration record with the same BG, and none of 199
+  others was.
+- **Unverified:** whether every end of a mode is on record, Control-IQ being turned off or the pump restarting among
+  them. One with no end is drawn for a day at most.
+- **Where:** `marker(_:)` in `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift`, and `modes` in
+  `Packages/NightscoutUpload/Sources/NightscoutUpload/UploadBuilder.swift`.
+- **Risk:** the user's Nightscout site only: no dose, alert or screen of faBolus reads these. A wrong source would show
+  a CGM value as a fingerstick.
+- **Verify:** type a BG in, use the CGM's in a bolus, calibrate, and start and stop Exercise and Sleep; compare the
+  site with the pump's history.

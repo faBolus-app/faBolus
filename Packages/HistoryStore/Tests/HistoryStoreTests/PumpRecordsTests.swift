@@ -25,7 +25,10 @@ import faBolusCore
             carbs: [CarbMarker(date: at, grams: 30, record: id(3, pump: pump))],
             deliveryChanges: [DeliveryChange(date: at, kind: .basalRate, unitsPerHour: 0.8, record: id(4, pump: pump))],
             equipmentChanges: [EquipmentChange(date: at, kind: .cannulaFilled, record: id(5, pump: pump))],
-            bolusDetails: [BolusDetail(bolusId: 7, automatic: true)], sourceID: "pump", glucosePriority: 50,
+            markers: [
+                PumpMarker(date: at, kind: .fingerstick, mgdl: 95, record: id(6, pump: pump)),
+                PumpMarker(date: at, kind: .sleep, record: id(7, pump: pump))
+            ], bolusDetails: [BolusDetail(bolusId: 7, automatic: true)], sourceID: "pump", glucosePriority: 50,
             recordedAt: recorded)
     }
 
@@ -44,6 +47,11 @@ import faBolusCore
         #expect(records.carbs == [CarbMarker(date: t0, grams: 30, record: id(3))])
         #expect(records.deliveryChanges.map(\.record) == [id(4)])
         #expect(records.equipmentChanges == [EquipmentChange(date: t0, kind: .cannulaFilled, record: id(5))])
+        #expect(
+            records.markers == [
+                PumpMarker(date: t0, kind: .fingerstick, mgdl: 95, record: id(6)),
+                PumpMarker(date: t0, kind: .sleep, record: id(7))
+            ])
     }
 
     /// The clock anchor can place a record read again a few seconds off, past what the store takes for the same bolus.
@@ -54,7 +62,28 @@ import faBolusCore
         let records = try store.pumpRecords(in: all, sourceID: "pump")
         #expect(records.glucose.map(\.date) == [t0] && records.boluses.map(\.date) == [t0])
         #expect(records.carbs.map(\.date) == [t0] && records.deliveryChanges.map(\.date) == [t0])
-        #expect(records.equipmentChanges.map(\.date) == [t0])
+        #expect(records.equipmentChanges.map(\.date) == [t0] && records.markers.map(\.date) == [t0, t0])
+    }
+
+    @Test func markersGoWithTheHistory() throws {
+        let store = try GlucoseHistoryStore(inMemory: true)
+        try ingest(store, at: t0)
+        store.deleteGlucose(olderThan: t0.addingTimeInterval(-1))
+        #expect(try store.pumpRecords(in: all, sourceID: "pump").markers.count == 2)
+        store.deleteGlucose(olderThan: t0.addingTimeInterval(1))
+        #expect(try store.pumpRecords(in: all, sourceID: "pump").markers.isEmpty)
+        try ingest(store, at: t0)
+        store.clear()
+        #expect(try store.pumpRecords(in: all, sourceID: "pump").markers.isEmpty)
+    }
+
+    @Test func otherSourcesGlucoseIsReadApartFromThePumps() async throws {
+        let store = try GlucoseHistoryStore(inMemory: true)
+        try ingest(store, at: t0)
+        store.ingestGlucose(
+            [GlucoseReading(date: t0.addingTimeInterval(9), mgdl: 88)], sourceID: "dexcom-share", priority: 10)
+        let other = try await store.glucoseInBackground(in: all, notFrom: "pump")
+        #expect(other.map(\.mgdl) == [88] && other.map(\.date) == [t0.addingTimeInterval(9)])
     }
 
     @Test func twoPumpsWithTheSameNumbersAreKeptApart() throws {

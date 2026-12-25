@@ -5,7 +5,8 @@ import faBolusCore
 public struct NightscoutConnection: Codable, Hashable, Sendable {
     public let site: NightscoutSite
     public var version: String
-    public var openToAnyone: Bool
+    /// `nil` when it couldn't be told.
+    public var openToAnyone: Bool?
     public var connectedAt: Date
     /// The day before connecting can be sent too (`SiteCheck.lastDayIsFree`), and hasn't been.
     public var lastDayIsFree: Bool

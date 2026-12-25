@@ -14,6 +14,7 @@ public struct PumpHistoryBatch: Sendable {
     public var deliveryChanges: [DeliveryChange] = []
     /// Cartridge and cannula fills and sensor starts. Only when the pump's serial is known.
     public var equipmentChanges: [EquipmentChange] = []
+    public var markers: [PumpMarker] = []
     /// Newest first.
     public var events: [HistoryEvent] = []
     /// The sequence numbers the batch holds: every record but those dropped for a time in the future.
@@ -32,7 +33,7 @@ public struct PumpHistoryBatch: Sendable {
 
     public var isEmpty: Bool {
         glucose.isEmpty && boluses.isEmpty && carbs.isEmpty && deliveryChanges.isEmpty
-            && equipmentChanges.isEmpty && events.isEmpty
+            && equipmentChanges.isEmpty && markers.isEmpty && events.isEmpty
             && completedBoluses.isEmpty && bolusDetails.isEmpty && profileEditedAt == nil
     }
 }
@@ -89,6 +90,9 @@ enum HistoryProjection {
             let record = id(e.sequenceNum, e.pumpTimeSec)
             if let record, let kind = equipmentChange(e) {
                 batch.equipmentChanges.append(EquipmentChange(date: d, kind: kind, record: record))
+            }
+            if let record, let marker = marker(e) {
+                batch.markers.append(PumpMarker(date: d, kind: marker.kind, mgdl: marker.mgdl, record: record))
             }
             if let reading = glucose(e) {
                 batch.glucose.append(
@@ -172,6 +176,30 @@ enum HistoryProjection {
         case is CartridgeFilledHistoryLog: return .cartridgeFilled
         case is CannulaFilledHistoryLog: return .cannulaFilled
         case is CgmStartSessionHistoryLog: return .sensorStarted
+        default: return nil
+        }
+    }
+
+    /// The fingerstick, calibration or Control-IQ mode a record shows.
+    ///
+    /// The BG record names its source, 0 typed in and 1 taken from the CGM by the calculator (Tandem's cloud schema, in
+    /// tconnectsync). One used to calibrate comes with a calibration record of the same BG in the same second (pumpX2's
+    /// captures: 3 of 3, and none of 199 others), which then stands for both.
+    static func marker(_ e: any HistoryLogEvent) -> (kind: PumpMarker.Kind, mgdl: Int?)? {
+        func check(_ kind: PumpMarker.Kind, _ mgdl: Int) -> (kind: PumpMarker.Kind, mgdl: Int?)? {
+            CalculatorGlucose.isValid(mgdl: mgdl) ? (kind, mgdl) : nil
+        }
+        switch e {
+        case let m as BGHistoryLog where m.bgSourceId == 0 && m.cgmCalibration == 0: return check(.fingerstick, m.bg)
+        case let m as CgmCalibrationHistoryLog: return check(.calibration, m.value)
+        case let m as CgmCalibrationGxHistoryLog: return check(.calibration, m.value)
+        case let m as CgmCalibrationG7HistoryLog: return check(.calibration, m.bg)
+        case let m as ControlIQUserModeChangeHistoryLog:
+            switch ControlIQActivity(rawMode: m.currentUserMode) {
+            case .normal: return (.normal, nil)
+            case .sleep: return (.sleep, nil)
+            case .exercise: return (.exercise, nil)
+            }
         default: return nil
         }
     }

@@ -347,6 +347,7 @@ public final class AppModel {
             historyStore?.clear()
             environment.glucoseSources.settings.removeAll()
             try? environment.glucoseSources.account.clear()
+            await nightscout.disconnect()
             await alerts.resetForFreshInstall()
         }
         historyStore?.deleteGlucose(olderThan: now.addingTimeInterval(-historyRetention))
@@ -494,6 +495,12 @@ public final class AppModel {
                 liveGlucose.append(GlucoseReading(date: g.measuredAt, mgdl: g.value.mgdl))
                 liveGlucose.removeAll { $0.date < now.addingTimeInterval(-Self.chartSpan) }
                 mergeChart()
+            }
+            // Both change together only when the home screen's mirror was read, which is where the arrow comes from.
+            if changed.isSuperset(of: [.glucose, .cgmDisplay]), let g = state.glucose, g.source == .pump,
+                let trend = g.value.trend
+            {
+                nightscout.note(trend, for: g.measuredAt)
             }
             if changed.contains(.lastBolus) { reloadHistory() }
             bedtimeReadingsChanged(changed, state)

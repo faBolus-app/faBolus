@@ -48,7 +48,7 @@ private let environment = ProcessInfo.processInfo.environment
         defer { try? file.remove() }
         let client = NightscoutClient(site: site, token: token)
         let check = try await SiteCheck.run(client, now: now)
-        #expect(!check.openToAnyone)
+        #expect(check.openToAnyone == false)
 
         let identity = try #require(RecordIdentity(key: RecordIdentity.newKey()))
         var choices = UploadChoices()
@@ -66,7 +66,13 @@ private let environment = ProcessInfo.processInfo.environment
                 DeliveryChange(date: ago(120), kind: .basalRate, unitsPerHour: 0.8, record: id(1)),
                 DeliveryChange(date: ago(60), kind: .suspended, record: id(14)),
                 DeliveryChange(date: ago(45), kind: .resumed, record: id(15))
-            ], equipmentChanges: [EquipmentChange(date: ago(200), kind: .cannulaFilled, record: id(2))])
+            ], equipmentChanges: [EquipmentChange(date: ago(200), kind: .cannulaFilled, record: id(2))],
+            markers: [
+                PumpMarker(date: ago(190), kind: .sleep, record: id(3)),
+                PumpMarker(date: ago(130), kind: .normal, record: id(4)),
+                PumpMarker(date: ago(80), kind: .fingerstick, mgdl: 104, record: id(16)),
+                PumpMarker(date: ago(70), kind: .calibration, mgdl: 108, record: id(17))
+            ])
         var state = PumpState()
         state.reservoirUnits = Observed(120, measuredAt: now, receivedAt: now)
         let status = try #require(NightscoutStatus(state, freshness: .standard, now: now))
@@ -79,12 +85,14 @@ private let environment = ProcessInfo.processInfo.environment
                         startMinute: 0, basalUnitsPerHour: 0.8, carbRatio: 9, targetMgdl: 110, insulinSensitivity: 45)
                 ], wallClockOffset: 0), timeZone: zone, from: now)
 
+        var arrows = ReadingArrows()
         func send() async throws {
             let coverage = UploadBuilder.Coverage(pump: pump, ranges: [1...2000], syncedAt: now)
             let uploader = NightscoutUploader(api: client, site: site, file: file, clock: { [now] in now })
             let report = await uploader.run(
                 UploadJob(
-                    builder: builder, history: .init(records: records, coverage: coverage, start: ago(600)),
+                    builder: builder,
+                    history: .init(records: records, coverage: coverage, start: ago(600), arrows: arrows),
                     status: status, profile: profile))
             #expect(report.failure == nil && report.waiting == 0)
         }
@@ -100,9 +108,9 @@ private let environment = ProcessInfo.processInfo.environment
         func insulin(_ list: [[String: Any]]) -> Double { list.reduce(0) { $0 + ($1["insulin"] as? Double ?? 0) } }
 
         try await send()
-        // Three boluses, the carbs, three stretches of basal and the site change.
+        // Three boluses, the carbs, three stretches of basal, the site change, two fingersticks and the time in Sleep.
         var there = try await ours()
-        #expect(there.count == 8 && insulin(there) == 3.75)
+        #expect(there.count == 11 && insulin(there) == 3.75)
         let readings = try await held("entries", "date", since: ago(700)).count
         #expect(readings >= 120)
 
@@ -110,17 +118,29 @@ private let environment = ProcessInfo.processInfo.environment
         try file.remove()
         try await send()
         there = try await ours()
-        #expect(there.count == 8 && insulin(there) == 3.75)
+        #expect(there.count == 11 && insulin(there) == 3.75)
         #expect(try await held("entries", "date", since: ago(700)).count == readings)
 
         // The automatic flag arrives late, and corrects the bolus in place.
         records.boluses[2] = PumpBolus(
             date: ago(30), units: 2, bolusId: 3, detail: BolusDetail(bolusId: 3, automatic: true), record: id(12))
+        // So does the newest reading's arrow, and it adds no reading. Sent again without one, it keeps it.
+        arrows.note(.rising, for: ago(1), now: now)
         try await send()
         there = try await ours()
-        #expect(there.count == 8 && insulin(there) == 3.75)
+        #expect(there.count == 11 && insulin(there) == 3.75)
         #expect(there.compactMap { $0["automatic"] as? Bool } == [true], "\(there)")
-        #expect(try await client.holdsOwnTreatments(after: ago(100)))
+        for _ in 0..<2 {
+            let entries = try await held("entries", "date", since: ago(700))
+            #expect(entries.count == readings)
+            #expect(entries.compactMap { $0["direction"] as? String } == ["FortyFiveUp"])
+            arrows = ReadingArrows()
+            try file.remove()
+            try await send()
+        }
+        #expect(try await client.holdsOwnRecords(after: ago(100)))
+        #expect(try await client.holdsOwnReadings(after: ago(100)))
+        #expect(try await client.holdsOwnReadings(after: now.addingTimeInterval(3600)) == false)
         #expect(try await held("devicestatus", "created_at", since: ago(1)).isEmpty == false)
     }
 

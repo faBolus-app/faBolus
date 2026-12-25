@@ -4,7 +4,9 @@ import Foundation
 /// One record the site should hold.
 public struct UploadItem: Hashable, Sendable {
     public enum Kind: String, Sendable, CaseIterable {
-        case bolus, carbs, basal, glucose, equipment
+        case bolus, carbs, basal, glucose, backupGlucose, equipment, check, mode
+
+        var isReading: Bool { self == .glucose || self == .backupGlucose }
     }
 
     public enum Body: Hashable, Sendable {
@@ -20,7 +22,13 @@ public struct UploadItem: Hashable, Sendable {
 
     /// Nightscout tells readings apart by their time alone, so one sent again at another time is a second reading.
     /// A treatment is matched by its name, and replaced.
-    var replaceable: Bool { kind != .glucose }
+    var replaceable: Bool { !kind.isReading }
+
+    /// A reading's arrow, in Nightscout's words.
+    var direction: String? {
+        if case .entry(let entry) = body { return entry.direction }
+        return nil
+    }
 
     /// Changes when anything the site would show of the record does.
     func fingerprint() throws -> String {
@@ -58,7 +66,7 @@ public struct UploadBatch: Hashable, Sendable {
 
     /// `items` in requests of at most `limit`, in their order, treatments first.
     public static func batches(_ items: [UploadItem], limit: Int = limit) -> [UploadBatch] {
-        let entries = items.filter { $0.kind == .glucose }, treatments = items.filter { $0.kind != .glucose }
+        let entries = items.filter(\.kind.isReading), treatments = items.filter { !$0.kind.isReading }
         return [(Collection.treatments, treatments), (.entries, entries)].flatMap { collection, items in
             stride(from: 0, to: items.count, by: max(1, limit)).map {
                 UploadBatch(collection: collection, items: Array(items[$0..<min($0 + max(1, limit), items.count)]))

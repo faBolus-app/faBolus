@@ -49,8 +49,11 @@ the site.
 | --- | --- |
 | **Boluses and carbs** | Each bolus as delivered, Control-IQ's among them, and each carb entry. The later part of an extended bolus is sent when it ends. |
 | **Basal and stops** | The basal the pump delivered, and when insulin was stopped. |
-| **Glucose** | The readings the pump got from a Dexcom sensor. A backup CGM's readings aren't sent, nor a Libre's yet. Leave it off if your site already gets glucose another way, or you see two sets of dots. |
+| **Glucose** | The readings the pump got from a Dexcom sensor, each with the pump's own trend arrow if faBolus was connected when it came in. A reading filled in later has no arrow. A Libre's aren't sent yet. Leave it off if your site already gets glucose another way, or you see two sets of dots. |
+| **Backup CGM's glucose** | Your [backup CGM](cgm.md)'s readings, only for times the pump has none, such as while it's out of reach. Each is sent about 3 minutes after it was taken, in case the pump's own still comes. If the pump's comes later, the site keeps the backup's. It shows once **Glucose** is on. |
 | **Pump status and changes** | Active insulin, insulin left, battery, and each new cartridge, site and sensor. |
+| **Fingersticks and calibrations** | Each blood glucose typed into the pump or faBolus, and each CGM calibration. A value the bolus calculator took from the CGM isn't sent as a fingerstick. |
+| **Exercise and Sleep** | Each time Control-IQ was in Exercise or Sleep, drawn from its start to its end. |
 | **Active profile** | Your pump's active profile, now and whenever it changes. Nightscout needs it to draw your scheduled basal. |
 
 Each switch sends from the moment you turn it on. If the site has nothing from faBolus yet, you can also send the day

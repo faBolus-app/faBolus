@@ -17,6 +17,18 @@ extension GlucoseHistoryStore {
         try Self.pumpRecords(in: range, sourceID: sourceID, context: ModelContext(container))
     }
 
+    /// The readings held between `range`'s ends from any source but `sourceID`, oldest first, read off the main actor.
+    public nonisolated func glucoseInBackground(
+        in range: ClosedRange<Date>, notFrom sourceID: String
+    ) async throws -> [GlucoseReading] {
+        let lo = range.lowerBound, hi = range.upperBound
+        return try ModelContext(container).fetch(
+            FetchDescriptor<StoredGlucose>(
+                predicate: #Predicate { $0.sourceID != sourceID && $0.date >= lo && $0.date <= hi },
+                sortBy: [SortDescriptor(\.date)])
+        ).map { GlucoseReading(date: $0.date, mgdl: $0.mgdl) }
+    }
+
     private nonisolated static func pumpRecords(
         in range: ClosedRange<Date>, sourceID: String, context: ModelContext
     ) throws -> PumpRecords {
@@ -38,6 +50,10 @@ extension GlucoseHistoryStore {
                 sortBy: [SortDescriptor(\.recordedAt)]))
         let equipment = try context.fetch(
             FetchDescriptor<StoredEquipmentChange>(
+                predicate: #Predicate { $0.sourceID == sourceID && $0.date >= lo && $0.date <= hi },
+                sortBy: [SortDescriptor(\.recordedAt)]))
+        let markers = try context.fetch(
+            FetchDescriptor<StoredPumpMarker>(
                 predicate: #Predicate { $0.sourceID == sourceID && $0.date >= lo && $0.date <= hi },
                 sortBy: [SortDescriptor(\.recordedAt)]))
         let changes = try context.fetch(
@@ -68,6 +84,10 @@ extension GlucoseHistoryStore {
                     return nil
                 }
                 return EquipmentChange(date: row.date, kind: kind, record: record)
+            },
+            markers: once(markers) { row in
+                guard let record = row.pumpRecord, let kind = PumpMarker.Kind(rawValue: row.kind) else { return nil }
+                return PumpMarker(date: row.date, kind: kind, mgdl: row.mgdl, record: record)
             })
     }
 
@@ -101,6 +121,9 @@ extension StoredCarb: PumpRecordRow {
     var pumpRecord: PumpRecordID? { PumpRecordID(serial: pumpSerial, sequence: sequence, pumpTime: pumpTime) }
 }
 extension StoredDeliveryChange: PumpRecordRow {
+    var pumpRecord: PumpRecordID? { PumpRecordID(serial: pumpSerial, sequence: sequence, pumpTime: pumpTime) }
+}
+extension StoredPumpMarker: PumpRecordRow {
     var pumpRecord: PumpRecordID? { PumpRecordID(serial: pumpSerial, sequence: sequence, pumpTime: pumpTime) }
 }
 extension StoredEquipmentChange: PumpRecordRow {

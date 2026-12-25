@@ -149,6 +149,29 @@ import faBolusCore
     }
 }
 
+/// A fingerstick, a calibration or a change of Control-IQ's mode, from pump history.
+@Model public final class StoredPumpMarker {
+    public var date: Date
+    /// `PumpMarker.Kind`'s raw value.
+    public var kind: String
+    public var mgdl: Int?
+    public var sourceID: String
+    public var recordedAt: Date
+    public var pumpSerial: Int
+    public var sequence: Int
+    public var pumpTime: Int
+    public init(_ marker: PumpMarker, sourceID: String, recordedAt: Date) {
+        date = marker.date
+        kind = marker.kind.rawValue
+        mgdl = marker.mgdl
+        self.sourceID = sourceID
+        self.recordedAt = recordedAt
+        pumpSerial = Int(marker.record.pump)
+        sequence = Int(marker.record.sequence)
+        pumpTime = Int(marker.record.pumpTime)
+    }
+}
+
 /// One logbook entry from pump history, kept so the logbook comes back after a relaunch: history the
 /// phone already holds isn't fetched from the pump again.
 @Model public final class StoredHistoryEvent {

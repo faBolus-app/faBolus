@@ -52,6 +52,8 @@ func object(_ value: some Encodable) throws -> [String: Any] {
 struct FakeSite {
     private(set) var treatments: [String: [String: Any]] = [:]
     private(set) var entries: [Int: Int] = [:]
+    /// By the reading's time. One sent again without an arrow keeps the one it has.
+    private(set) var arrows: [Int: String] = [:]
 
     mutating func take(_ batch: UploadBatch) throws { try take(batch.json(), to: batch.collection) }
 
@@ -60,7 +62,10 @@ struct FakeSite {
         for item in list {
             switch collection {
             case .treatments: treatments[item["identifier"] as? String ?? "none"] = item
-            case .entries: entries[item["date"] as? Int ?? 0] = item["sgv"] as? Int
+            case .entries:
+                let date = item["date"] as? Int ?? 0
+                entries[date] = item["sgv"] as? Int
+                if let arrow = item["direction"] as? String { arrows[date] = arrow }
             }
         }
     }
