@@ -26,7 +26,7 @@ iPhone's Live Activities: the Mac's menu bar, CarPlay and the Apple Watch Smart 
 
 <figure class="cx2-shot phone" markdown="span">
   ![Live Activity settings](../assets/screenshots/live-activity-settings.png)
-  <figcaption>Settings → Display → Lock Screen</figcaption>
+  <figcaption>Settings → Display → Live Activity</figcaption>
 </figure>
 
 The reading's age counts on in whole minutes ("now", "2 minutes ago"), never seconds. While the pump
@@ -37,7 +37,7 @@ pump reports the dose, not how much has gone in yet. It shows for up to 3 minute
 the pump's bolus status (about once a minute while connected), so a bolus that ended while the phone lost
 the pump doesn't stay up.
 
-Turn it on in **Settings → Display → Lock Screen**. It starts at once; if iOS ends it, it starts again when you open the app. There you choose:
+Turn it on in **Settings → Display → Live Activity**. It starts at once; if iOS ends it, it starts again when you open the app. There you choose:
 
 - **Style**: **Curve** (a full-width glucose curve, with a value of your choice in the top right),
   **Chips** (the number with a grid of values), or **Slim** (one short row). The Mac shows the same card
@@ -51,7 +51,7 @@ Turn it on in **Settings → Display → Lock Screen**. It starts at once; if iO
   range and last bolus. The Dynamic Island shows the first ones that fit.
 - **Chart lines**: axis lines, ticks, and the 70 and 180 mg/dL range lines.
 
-To bolus from it, turn on **Lock Screen** in
+To bolus from it, turn on **Live Activity** in
 [Settings → Bolus → Where you can bolus](../customize/settings.md#where-you-can-bolus). It's off at first. View only (for
 the phone or for the others) turns it off, and the largest bolus from the others applies.
 

@@ -19,12 +19,21 @@ struct QuietModeSettingsView: View {
 
     var body: some View {
         Form {
+            Section("From your pump") {
+                ForEach(PumpAlertSwitch.Topic.allCases, id: \.self) { topic in
+                    Toggle(isOn: whileQuiet(topic)) {
+                        Text(topic.title)
+                        if let mixed = mixed(topic) { Text(mixed) }
+                    }
+                    .disabled(!sends(topic))
+                }
+                row(.pumpAlert)
+            }
             Section {
                 LabeledContent(NotificationBroker.Category.bolusReconciliation.label, value: "Always alerts")
-                ForEach(model.alertSwitches, id: \.self) { category in
-                    Toggle(category.label, isOn: whileQuiet(category))
-                        .disabled(!model.sends(category, policy: draft.policy))
-                }
+                ForEach(model.alertSwitches.filter { !Self.fromPump.contains($0) }, id: \.self) { row($0) }
+            } header: {
+                Text("From faBolus on this iPhone")
             } footer: {
                 Text(
                     "While quiet, notifications arrive silently and the watch doesn’t vibrate, except bolus results, "
@@ -34,6 +43,35 @@ struct QuietModeSettingsView: View {
         }
         .navigationTitle("Alerts while quiet")
         .task { await draft.load(model) }
+    }
+
+    /// The categories the pump's own rows cover: its glucose and sensor alerts by what they warn of, as on Alerts.
+    private static let fromPump: [NotificationBroker.Category] = [.pumpAlert, .pumpCgmAlert]
+
+    private func row(_ category: NotificationBroker.Category) -> some View {
+        Toggle(category.label, isOn: whileQuiet(category)).disabled(!model.sends(category, policy: draft.policy))
+    }
+
+    private func sends(_ topic: PumpAlertSwitch.Topic) -> Bool {
+        model.clearsPumpAlertsHere || (!draft.policy.allAlertsOff && topic.alerts.contains(where: draft.policy.isOn))
+    }
+
+    /// Which of a topic's alerts come through when not all do, as from before they had one row.
+    private func mixed(_ topic: PumpAlertSwitch.Topic) -> String? {
+        let through = topic.alerts.filter(draft.policy.alertsWhileQuiet)
+        guard !through.isEmpty, through.count < topic.alerts.count else { return nil }
+        return "Now only \(through.map(\.label).formatted(.list(type: .and)))"
+    }
+
+    /// On when every alert of the topic comes through.
+    private func whileQuiet(_ topic: PumpAlertSwitch.Topic) -> Binding<Bool> {
+        Binding(
+            get: { topic.alerts.allSatisfy(draft.policy.alertsWhileQuiet) },
+            set: { on in
+                draft.change(model) { policy in
+                    for alert in topic.alerts { policy.setAlertsWhileQuiet(on, for: alert) }
+                }
+            })
     }
 
     private func whileQuiet(_ category: NotificationBroker.Category) -> Binding<Bool> {
@@ -61,7 +99,7 @@ struct AlertRepeatSettingsView: View {
 
     /// The screen's name, which says alarm sounds only where it has them.
     static func title(_ ceiling: AlertEscalation) -> String {
-        ceiling == .critical ? "Repeats & alarm sounds" : "Repeats"
+        ceiling == .critical ? "Repeats & alarms" : "Repeats"
     }
 
     private var ceiling: AlertEscalation { ceilingOverride ?? model.alertEscalationCeiling }
@@ -125,7 +163,9 @@ struct AlertRepeatSettingsView: View {
     }
 
     private var repeatFooter: String {
-        let base = "Alarm also sounds through silent mode: pump alarms, malfunctions and the urgent low."
+        let base =
+            "Alarm also sounds through silent mode: pump alarms, malfunctions and the urgent low. Control-IQ’s alerts "
+            + "repeat as Pump problems & reminders do."
         guard policy.repeatInterval == .never else { return base }
         return base
             + "\n\nWith Don’t repeat, an alert or alarm you miss doesn’t come back, and your pump has no screen to show "

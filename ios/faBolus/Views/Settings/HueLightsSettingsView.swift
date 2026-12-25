@@ -181,7 +181,7 @@ struct HueLightsSettingsView: View {
             }
             Toggle("Night now", isOn: $hue.settings.nightByManualSwitch)
             PageRow(
-                "Night during a Focus", .focus,
+                "Switch to night during a Focus", .focus,
                 value: hue.settings.nightFollowsFocus
                     ? (hue.focusAsksForNight ? "On, asking for night" : "On, not asking") : "Off")
         } header: {

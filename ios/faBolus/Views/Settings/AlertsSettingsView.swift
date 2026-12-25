@@ -78,9 +78,9 @@ struct AlertsSettingsView: View {
                 Text(footer)
             }
             Section("From your pump") {
-                PageRow("Low glucose", .lowAlerts)
-                PageRow("High glucose", .highAlerts)
-                PageRow("Sensor problems", .sensorAlerts)
+                PageRow(PumpAlertSwitch.Topic.low.title, .lowAlerts)
+                PageRow(PumpAlertSwitch.Topic.high.title, .highAlerts)
+                PageRow(PumpAlertSwitch.Topic.sensor.title, .sensorAlerts)
                 PageRow("Pump problems & reminders", .pumpProblemAlerts)
             }
             Section {
@@ -171,7 +171,7 @@ struct GlucoseAlertsView: View {
     }
 
     private var policy: AlertPolicy { draft.policy }
-    private var alerts: [PumpAlertSwitch] { PumpAlertSwitch.allCases.filter { $0.topic == topic } }
+    private var alerts: [PumpAlertSwitch] { topic.alerts }
 
     var body: some View {
         Form {
@@ -195,17 +195,18 @@ struct GlucoseAlertsView: View {
             if topic == .low {
                 Section("From faBolus") {
                     PageRow(
-                        "Backup CGM", .backupUrgentLow,
+                        "Backup CGM urgent low", .backupUrgentLow,
                         value: model.chosenBackupSourceID == nil
                             ? "Not set up" : onOff(policy.isOn(.urgentLowGlucose) && !policy.allAlertsOff),
                         note: "Only while the pump has no reading")
                 }
             }
             AlertReachSection(
-                model: model, policy: policy, categories: Array(Set(alerts.map(\.category))), lights: lights,
+                model: model, policy: policy, categories: Array(Set(alerts.map(\.category))), alerts: alerts,
+                lights: lights,
                 note: quietNote)
         }
-        .navigationTitle(title)
+        .navigationTitle(topic.title)
         .task {
             await draft.load(model)
             guard model.offersPumpCGMAlerts else { return }
@@ -213,14 +214,6 @@ struct GlucoseAlertsView: View {
         }
         .onChange(of: model.pump.link) { _, link in
             if model.offersPumpCGMAlerts { readCGMAlertsAgain(on: link, model) }
-        }
-    }
-
-    private var title: String {
-        switch topic {
-        case .low: return "Low glucose"
-        case .high: return "High glucose"
-        case .sensor: return "Sensor problems"
         }
     }
 
@@ -236,8 +229,8 @@ struct GlucoseAlertsView: View {
     /// What quiet mode does to the pump's lows, the alert it matters most for.
     private var quietNote: String? {
         guard topic == .low, !policy.allAlertsOff || model.clearsPumpAlertsHere else { return nil }
-        guard alerts.contains(where: { !policy.alertsWhileQuiet($0.category) }) else { return nil }
-        let all = alerts.allSatisfy { !policy.alertsWhileQuiet($0.category) }
+        guard alerts.contains(where: { !policy.alertsWhileQuiet($0) }) else { return nil }
+        let all = alerts.allSatisfy { !policy.alertsWhileQuiet($0) }
         return (all ? "Your pump’s low alerts" : "Some of your pump’s low alerts")
             + " arrive silently on this iPhone while quiet. The pump still sounds."
     }
@@ -316,6 +309,8 @@ struct AlertReachSection: View {
     @Bindable var model: AppModel
     let policy: AlertPolicy
     let categories: [NotificationBroker.Category]
+    /// The page's alerts with a choice of their own while quiet; the rest go by `categories`.
+    var alerts: [PumpAlertSwitch] = []
     /// The lights' groups the page's alerts are in, the page's main one first.
     let lights: [HueReachLine]
     var note: String?
@@ -352,9 +347,9 @@ struct AlertReachSection: View {
     }
 
     private var quiet: String {
-        let alerting = categories.filter(policy.alertsWhileQuiet)
-        if alerting.isEmpty { return "Silent" }
-        return alerting.count == categories.count ? "Still alerts" : "Some still alert"
+        let alerting = alerts.isEmpty ? categories.map(policy.alertsWhileQuiet) : alerts.map(policy.alertsWhileQuiet)
+        if !alerting.contains(true) { return "Silent" }
+        return alerting.contains(false) ? "Some still alert" : "Still alerts"
     }
 
     /// The alerts here that light differently from the page's main ones, or nil when all light alike.
@@ -415,7 +410,7 @@ struct PumpProblemAlertsView: View {
             }
             if model.offersPumpAlerts {
                 Section("Set on your pump") {
-                    PageRow("Low insulin, Auto-Off & reminders", .pumpReminders)
+                    PageRow("Low insulin & reminders", .pumpReminders)
                 }
             }
             AlertReachSection(
@@ -425,7 +420,7 @@ struct PumpProblemAlertsView: View {
                     HueReachLine(.other, "Reminders and the rest")
                 ])
         }
-        .navigationTitle("Pump problems")
+        .navigationTitle("Pump problems & reminders")
         .task { await draft.load(model) }
     }
 }
@@ -500,7 +495,7 @@ struct BackupUrgentLowView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Urgent low", isOn: draft.isOn(.urgentLowGlucose, model))
+                Toggle("Backup CGM urgent low", isOn: draft.isOn(.urgentLowGlucose, model))
                     .disabled(draft.policy.allAlertsOff)
             } footer: {
                 Text(

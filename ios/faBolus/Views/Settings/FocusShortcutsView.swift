@@ -15,7 +15,7 @@ struct FocusShortcutsView: View {
             Section {
                 Toggle("Quiet faBolus alerts", isOn: $settings.quietFollowsFocus)
                 Toggle("Start the bedtime check", isOn: bedtime)
-                Toggle("Dim the Hue lights", isOn: $hue.settings.nightFollowsFocus)
+                Toggle("Switch Hue lights to night", isOn: $hue.settings.nightFollowsFocus)
                 if model.offersControlIQActivities {
                     Toggle(isOn: $settings.controlIQFollowsFocus) {
                         Text("Start Exercise or Sleep")

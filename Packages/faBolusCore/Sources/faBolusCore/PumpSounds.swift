@@ -197,7 +197,7 @@ public struct PumpSoundsSave: Sendable, Hashable {
 /// faBolus's words for the pump's sounds and snooze. The screen says that they are the pump's alone: a Mobi's alerts
 /// also come to the phone, and those keep faBolus's own sounds.
 public enum PumpSoundsCopy {
-    public static let title = "Pump sounds & volume"
+    public static let title = "Pump sounds & snooze"
     public static let alertsHeader = "When the pump needs you"
     public static let save = "Save to pump"
     public static let notRead = "Not read yet"

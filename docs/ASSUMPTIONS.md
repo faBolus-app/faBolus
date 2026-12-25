@@ -1735,7 +1735,7 @@ more.
 
 - **The guess:** the write is section 83's SetPumpSounds, sent with no tap: by the faBolus Focus filter while its
   Focus is on, or by the Set Pump Sounds action, each only once the user has turned on Focus and Shortcuts in
-  Pump sounds & volume (off by default). No record shows a Mobi taking the write this way or as often. Each kind
+  Pump sounds & snooze (off by default). No record shows a Mobi taking the write this way or as often. Each kind
   of sound is chosen on its own or left alone, alarms and CGM alerts included, by design.
 - **Putting back:** faBolus reads the sounds just before it writes, saves what each kind was before the write
   goes, and when the Focus ends puts each back unless it no longer holds a sound faBolus sent for it. A change

@@ -19,7 +19,7 @@ Two lists: **From your pump** and **From faBolus on this iPhone**. The watch and
 | **Low glucose**, **High glucose**, **Sensor problems**, **Pump problems & reminders** | Every alert that can warn of the same thing, each on its own row, and where it reaches you. See [Your pump's alerts](../operate/alerts.md#your-pumps-alerts). |
 | **Bolus results**, **Pump connection**, **Backup CGM urgent low**, **Meal & bedtime checks**, **Other notices** | faBolus's own. See [Notifications](../operate/alerts.md#notifications). |
 | **Alerts while quiet** | Which kinds still alert in quiet mode. |
-| **Repeats & alarm sounds** | On a Mobi. See [Alerts that repeat until cleared](../operate/alerts.md#alerts-that-repeat-until-acknowledged). |
+| **Repeats & alarms** | On a Mobi. See [Alerts that repeat until cleared](../operate/alerts.md#alerts-that-repeat-until-acknowledged). |
 | **iPhone permissions** | What iOS allows. See [Permissions](../operate/alerts.md#permissions). |
 | **Still getting alerts?** | Why one can come with everything off. |
 
@@ -43,7 +43,7 @@ with an even amount is refused from everywhere. Zero (a correction only) and car
 
 When BG is above target the calculator asks whether to add a correction, and below it whether to reduce
 the bolus. With **Choose the corrected dose for me** on, the answer is yes: the phone's bolus screen still shows
-both doses with the corrected one chosen (tap the other to use it), and the watch, the Mac and the Lock Screen
+both doses with the corrected one chosen (tap the other to use it), and the watch, the Mac and the Live Activity
 don't ask. If the pump's reading at Review changes the doses, the phone says so before the new dose can be
 delivered. It answers only that question: a stale CGM reading or one the pump flags still adds no
 correction, under 70 mg/dL the bolus is reduced as always, a dose you type yourself is sent as typed, and
@@ -52,12 +52,12 @@ asking.
 
 ### Where you can bolus {#where-you-can-bolus}
 
-One page for every place a bolus can start: this iPhone, the Lock Screen (the Live Activity), the Garmin, and each paired
+One page for every place a bolus can start: this iPhone, the Live Activity, the Garmin, and each paired
 Mac. All but the iPhone are off until you turn them on, and faBolus asks you to confirm each time you do.
 
-- **Largest bolus from the others** limits a dose from the Lock Screen, the Garmin and the Macs together, from 1 to 20 U.
+- **Largest bolus from other devices** limits a dose from the Live Activity, the Garmin and the Macs together, from 1 to 20 U.
   The pump's own limits always apply.
-- **View only**{#safety} has two switches: one for this iPhone, and one for the Garmin, the Macs and the Lock Screen. View
+- **View only**{#safety} has two switches: one for this iPhone, and one for the Garmin, the Macs and the Live Activity. View
   only stops boluses and pump changes. Cancelling a bolus and clearing alerts still work.
 
 ## Display {#display}
@@ -78,7 +78,7 @@ Mac. All but the iPhone are off until you turn them on, and faBolus asks you to 
   minutes apart. The readout says each reading's own value.
 - **Chart → Lines and labels:** glucose, active insulin, boluses, basal and stopped insulin, unit labels, and on a Mobi the
   pump's high and low alert levels as dashed lines (off by default).
-- **Lock Screen:** the Live Activity, its style, values and chart. See
+- **Live Activity:** on the Lock Screen and in the Dynamic Island, its style, values and chart. See
   [Widgets and Live Activity](../remotes/iphone-widgets.md#live-activity).
 - **Widgets:** how to add one.
 - **Old readings:** see below.
@@ -150,9 +150,9 @@ in iOS Settings, **Focus → your Focus → Add Filter → faBolus**. iOS doesn'
 The page links to what can start by time too (the pump's sleep schedules and the bedtime check), to the steps for
 Exercise during an Apple Watch workout, and to what [Siri](../remotes/siri-shortcuts.md) answers.
 
-## Pump sounds & volume {#pump-sounds}
+## Pump sounds & snooze {#pump-sounds}
 
-On a pump without its own screen (a Mobi), **Pump → Alerts & sounds → Pump sounds & volume** sets the sounds the pump itself
+On a pump without its own screen (a Mobi), **Pump → Alerts & sounds → Pump sounds & snooze** sets the sounds the pump itself
 makes, and its snooze. A t:slim's are set on the pump.
 
 | Kind | Choices |

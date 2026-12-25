@@ -465,22 +465,22 @@ public enum PumpSoundsAutomationCopy {
         case .putBack: return "\(source.capitalized) no longer asks for them, so the pump has its own sounds again."
         case .notSet(let ask):
             return
-                "The pump didn't confirm the sounds \(source.name) asks for (\(ask.summary)). Check Pump sounds & volume."
+                "The pump didn't confirm the sounds \(source.name) asks for (\(ask.summary)). Check Pump sounds & snooze."
         case .notPutBack:
             return
                 "\(source.capitalized) no longer asks for them, but the pump didn't confirm its own sounds. It may still be "
-                + "quieter than you expect: check Pump sounds & volume."
+                + "quieter than you expect: check Pump sounds & snooze."
         case .putBackOverdue(let why):
             let late =
                 overdue(source) + "faBolus hasn't put the pump's own back yet. It may be quieter than you expect."
-            guard let why else { return late + " faBolus keeps trying. Check Pump sounds & volume." }
+            guard let why else { return late + " faBolus keeps trying. Check Pump sounds & snooze." }
             return late + " faBolus puts them back once \(condition(why))."
         case .leftOnPump:
             return "The pump was unpaired before faBolus could put its own sounds back. It may be quieter than you "
-                + "expect: pair it again and check Pump sounds & volume."
+                + "expect: pair it again and check Pump sounds & snooze."
         case .focusUnanswered:
             return "iOS didn't say whether your Focus is still on, so faBolus can't tell whether to put the pump's own "
-                + "sounds back. It may be quieter than you expect: check Pump sounds & volume."
+                + "sounds back. It may be quieter than you expect: check Pump sounds & snooze."
         }
     }
 
@@ -528,8 +528,8 @@ public enum PumpSoundsAutomationCopy {
         case .unchanged: return "The pump already had these sounds. \(ask.summary)."
         case .notSent: return "Nothing was sent: the pump is out of reach, or busy with a bolus or another change."
         case .notRead: return "Nothing was sent: the pump didn't answer a read of its sounds."
-        case .refused: return "The pump didn't take the change. Check Pump sounds & volume in faBolus."
-        case .unconfirmed: return "The pump didn't confirm the change. Check Pump sounds & volume in faBolus."
+        case .refused: return "The pump didn't take the change. Check Pump sounds & snooze in faBolus."
+        case .unconfirmed: return "The pump didn't confirm the change. Check Pump sounds & snooze in faBolus."
         }
     }
 }

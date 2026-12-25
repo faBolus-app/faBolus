@@ -32,6 +32,10 @@ experimental and demonstration use.
   Settings changes only the app, in six pages. The open alerts are behind the bell on Home.
 - The backup CGM's urgent low sounds in quiet mode on a new install. If you already use faBolus, Home asks you once.
 - Hue lights say when they do nothing by day, and each alert page says when its alerts light them.
+- One name for each setting wherever it shows, and in search: Low insulin & reminders, Pump sounds & snooze, Pump's glucose
+  alerts, Backup CGM urgent low, Live Activity (was Lock Screen), Largest bolus from other devices. Old names still find them.
+- **Alerts while quiet** has the same rows as Alerts, so Control-IQ low is with the other lows. Each starts as it was set.
+- Settings search knows more everyday words, and names what can only be changed on a t:slim's own screen.
 - **Other notices** shows only when there is one to set.
 - A Mobi's own alerts always come to the phone and have no switch there, since that is the only place to clear them.
   They could be turned off before, and then not be cleared.

@@ -31,7 +31,7 @@ struct PumpAlertsView: View {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
         }
-        .navigationTitle("Pump reminders")
+        .navigationTitle("Low insulin & reminders")
         .asksBeforeLeaving(unsaved: !working && changed)
         .task { await readFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
