@@ -54,6 +54,7 @@ struct HomeView: View {
                             StatusRingView(
                                 display: display, failoverSource: model.failoverSourceName,
                                 bolusInProgress: bolusInProgress)
+                            AlertsReachHomeLines(model: model).padding(.horizontal)
                             DashboardBanners(model: model, cancelMessage: initialCancelMessage)
                             // The chart right under the reading, so both fit on the first screen; then the tiles, the
                             // one summary.

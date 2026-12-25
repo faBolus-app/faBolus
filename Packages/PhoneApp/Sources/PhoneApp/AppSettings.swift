@@ -164,7 +164,11 @@ public final class AppSettings {
     // MARK: Quiet mode
 
     /// faBolus's quiet mode, turned on by hand: what isn't let alert while quiet comes silently. Off by default.
+    /// Read whether it is on through `AppModel.isQuiet`, which knows when it ends.
     public var quietNow: Bool { didSet { set(quietNow, .quietNow) } }
+    /// When quiet mode turned on by hand ends by itself: a moment, so a relaunch or another time zone doesn't move
+    /// it. `nil` lasts until it is turned off.
+    public var quietUntil: Date? { didSet { set(quietUntil, .quietUntil) } }
     /// Quiet mode follows a Focus whose faBolus filter has "Quiet faBolus alerts" on. On by default; nothing
     /// is quiet until such a filter is added.
     public var quietFollowsFocus: Bool { didSet { set(quietFollowsFocus, .quietFollowsFocus) } }
@@ -188,6 +192,16 @@ public final class AppSettings {
     public var hasCompletedOnboarding: Bool { didSet { set(hasCompletedOnboarding, .hasCompletedOnboarding) } }
     public var notificationDisclosureShown: Bool {
         didSet { set(notificationDisclosureShown, .notificationDisclosureShown) }
+    }
+    /// The note about a pump with no screen was shown: its alerts can only be read and cleared on this phone. Apart from
+    /// `notificationDisclosureShown`, whose note may have been read before any pump was paired.
+    public var screenlessNoteShown: Bool { didSet { set(screenlessNoteShown, .screenlessNoteShown) } }
+
+    /// At launch, once: someone whose pump with no screen was paired before the note existed isn't shown it, and anyone
+    /// else sees it when they pair one.
+    func settleScreenlessNote(pairedAlready: Bool) {
+        guard defaults.object(forKey: Key.screenlessNoteShown.rawValue) == nil else { return }
+        screenlessNoteShown = pairedAlready
     }
 
     public init(defaults: UserDefaults = .standard) {
@@ -287,12 +301,14 @@ public final class AppSettings {
             ?? BedtimeCheckSettings()
 
         quietNow = value(.quietNow) ?? false
+        quietUntil = value(.quietUntil)
         quietFollowsFocus = value(.quietFollowsFocus) ?? true
         controlIQFollowsFocus = value(.controlIQFollowsFocus) ?? false
         pumpSoundsFollowFocus = value(.pumpSoundsFollowFocus) ?? false
 
         hasCompletedOnboarding = value(.hasCompletedOnboarding) ?? false
         notificationDisclosureShown = value(.notificationDisclosureShown) ?? false
+        screenlessNoteShown = value(.screenlessNoteShown) ?? false
     }
 
     public static let watchChartRangeOptions = [3, 6, 12, 24]
@@ -332,8 +348,8 @@ public final class AppSettings {
         case complicationSlots = "garminComplicationSlots"
         case complicationNames = "garminComplicationNames"
         case liveActivityEnabled, liveActivityLayout, liveActivityBolusEnabled
-        case bedtimeCheck, quietNow, quietFollowsFocus, controlIQFollowsFocus, pumpSoundsFollowFocus
-        case hasCompletedOnboarding, notificationDisclosureShown
+        case bedtimeCheck, quietNow, quietUntil, quietFollowsFocus, controlIQFollowsFocus, pumpSoundsFollowFocus
+        case hasCompletedOnboarding, notificationDisclosureShown, screenlessNoteShown
         case missedMealPrefill
         case tiaMode, tiaModeRounding
         case showPumpCGMAlertLimits

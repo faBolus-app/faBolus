@@ -103,12 +103,15 @@ public final class AppModel {
     /// The pump battery readings recorded, for the bedtime check's drain.
     @ObservationIgnored var batteryLog: [BatterySample]
     /// The quiet mode the alerts were last told.
-    @ObservationIgnored var toldQuiet: Bool?
+    @ObservationIgnored var toldQuiet: ToldQuiet?
     /// Last night's delivery for the bedtime check, kept for a quarter hour: a report shown is checked again
     /// on every reading all night.
     @ObservationIgnored var bedtimeHistory: (key: Int, wake: Date, changes: [DeliveryChange], boluses: [BolusMarker])?
 
     // MARK: What the views show
+
+    /// The Focus that is on asks for quiet mode, as its filter last said.
+    public internal(set) var focusAsksForQuiet = false
 
     /// The pump as the session reports it.
     public internal(set) var pump = PumpState()
@@ -205,6 +208,8 @@ public final class AppModel {
     public internal(set) var pumpVersionReading = false
     /// Its last read didn't come back: what shows is from an earlier one.
     public internal(set) var pumpVersionReadFailed = false
+    /// The pairing sheet is up, wherever it was opened: a note about the pump waits for it to close.
+    public var pairingSheetUp = false
     /// Set by a widget or Live Activity link to the bolus screen; the tab view clears it.
     public var openBolusRequested = false
     /// A food entry for the bolus screen to take once (the missed-meal alert's estimate, with pre-fill on).
@@ -276,6 +281,7 @@ public final class AppModel {
         pumpSoundsFocusPlanner = Self.loadPumpSoundsFocusPlanner(environment.settingsDefaults)
         controlIQShortcutStarted = Self.loadControlIQShortcutStart(environment.settingsDefaults)
         batteryLog = Self.loadBatteryLog(environment.settingsDefaults)
+        focusAsksForQuiet = NightFocus.saved(environment.settingsDefaults).quietAlerts
         let clock = environment.clock
         let sessionClock = SessionClock(now: clock, uptime: environment.uptime)
         let directory = environment.dataDirectory
@@ -353,6 +359,7 @@ public final class AppModel {
         if pairing != nil { carriedSnapshot = environment.statusStore.load() }
         // A pump paired already (by an earlier launch) means onboarding is behind the user.
         if pairing != nil { settings.hasCompletedOnboarding = true }
+        settings.settleScreenlessNote(pairedAlready: pairing?.model.capabilities.controls == .phoneIsDisplay)
         pump = await session.state
         await alertCeilingChanged()
         logbook = await session.historyEvents
@@ -387,6 +394,8 @@ public final class AppModel {
                         await self?.checkMissedMeal()
                         // The pump's reading may have aged past its window: the backup's takes over now.
                         self?.recompute()
+                        // Quiet mode's end may have come.
+                        self?.applyQuiet()
                         self?.publishSurfaces()
                         self?.bedtimeEvent(.tick)
                     }
@@ -401,6 +410,7 @@ public final class AppModel {
     /// Every scene change, including `true` at launch in the foreground.
     public func sceneChanged(active: Bool) async {
         sceneActive = active
+        if active, launched { applyQuiet() }
         await session.setAppActive(active)
         for remote in remotes { remote.link.submit(.appActive(active)) }
         if active {
@@ -624,6 +634,7 @@ public final class AppModel {
             _ = settings.showGlucoseUnitLabels
             _ = settings.bedtimeCheck
             _ = settings.quietNow
+            _ = settings.quietUntil
             _ = settings.quietFollowsFocus
             _ = settings.controlIQFollowsFocus
             _ = settings.pumpSoundsFollowFocus

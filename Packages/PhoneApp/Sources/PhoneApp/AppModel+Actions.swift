@@ -347,7 +347,14 @@ extension AppModel {
         guard pump.model != .unknown else { return }
         let ceiling = alertEscalationCeiling
         await alerts.escalationCeilingChanged(ceiling)
-        if ceiling == .critical { await alerts.requestAlarmAuthorization() }
+        // Asked once the note that says why has been read (`screenlessNoteRead`), never over it.
+        if ceiling == .critical, settings.screenlessNoteShown { await alerts.requestAlarmAuthorization() }
+    }
+
+    /// The user read the note about their pump having no screen: iOS is asked for alarms now.
+    public func screenlessNoteRead() async {
+        settings.screenlessNoteShown = true
+        await alertCeilingChanged()
     }
 }
 

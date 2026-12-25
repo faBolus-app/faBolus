@@ -183,10 +183,17 @@ still in the list.
 
 It quiets the iPhone and the watch, not the pump.
 
-- **Settings → Alerts → Quiet now** turns it on by hand.
+- **Settings → Alerts → Quiet now** turns it on by hand and asks how long: until you wake (the end of the pump's Sleep
+  schedule, or the bedtime check's wake time), for 1 or 4 hours, until a time you pick, or until you turn it off.
 - **Settings → Focus & Shortcuts → Quiet faBolus alerts** follows a Focus. Add faBolus's filter to the Focus in iOS Settings (**Focus →
   Sleep → Add Filter → faBolus**) and turn on **Quiet faBolus alerts**.
-- **Settings → Alerts → Alerts while quiet** lists each kind of notification. Only **Bedtime check** is on by default.
+- **Settings → Alerts → Alerts while quiet** lists each kind of notification. **Bedtime check** and the backup CGM's urgent low
+  are on by default. If you used faBolus before the urgent low was, Home asks you once.
+
+While quiet mode is on, Home says so under the glucose, with **End** (or **Change**, when a Focus turned it on). Home also says when
+all of faBolus's alerts are off.
+
+Your pump's low alerts arrive silently on the iPhone in quiet mode, unless you let them through. The pump still sounds.
 
 A notification already showing keeps how it arrived when quiet mode turns on or off, so turning it off
 in the morning doesn't sound what came in the night. One not shown yet (a delayed alert) comes as quiet

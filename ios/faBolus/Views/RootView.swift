@@ -14,8 +14,8 @@ struct RootView: View {
         // Read here, in the body, so a change re-renders and the cover and sheet follow it.
         let showOnboarding = model.launched && !model.settings.hasCompletedOnboarding && model.pairing == nil
         let showDisclosure =
-            model.launched && model.settings.hasCompletedOnboarding
-            && !model.settings.notificationDisclosureShown
+            model.launched && model.settings.hasCompletedOnboarding && !model.pairingSheetUp
+            && (!model.settings.notificationDisclosureShown || owesScreenlessNote)
         return TabView(selection: $navigation.tab) {
             HomeView(model: model, navigation: navigation)
                 .tabItem { Label("Home", systemImage: "house.fill") }
@@ -64,16 +64,30 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: .init(get: { showDisclosure }, set: { if !$0 { disclosed() } })) {
-            NotificationDisclosureView(pumpHasNoScreen: model.pumpHasNoScreen) { disclosed() }
+            NotificationDisclosureView(
+                pumpHasNoScreen: model.pumpHasNoScreen,
+                asksNext: model.alertSnapshot?.permission.authorization ?? .notDetermined == .notDetermined
+            ) { disclosed() }
         }
     }
 
     /// The note was read: iOS asks now, with the reason fresh. Closed another way counts the same, once.
     private func disclosed() {
-        guard !model.settings.notificationDisclosureShown else { return }
+        let screenless = owesScreenlessNote
+        guard !model.settings.notificationDisclosureShown || screenless else { return }
         model.settings.notificationDisclosureShown = true
-        Task { await AppDelegate.askToNotify() }
+        // Now, not after iOS's question: until it is set the note is owed and would open again.
+        if screenless { model.settings.screenlessNoteShown = true }
+        Task {
+            await AppDelegate.askToNotify()
+            // Its alarms sound on this phone, which iOS asks about apart.
+            if screenless { await model.screenlessNoteRead() }
+        }
     }
+
+    /// A pump with no screen is paired, and its own note hasn't been shown: the one read before pairing says only what
+    /// holds for every pump.
+    private var owesScreenlessNote: Bool { model.pumpHasNoScreen && !model.settings.screenlessNoteShown }
 
     private var pumpMessage: PumpMessage? {
         model.malfunctionScreen.map(PumpMessage.malfunction) ?? model.alarmScreen.map(PumpMessage.alarm)
@@ -84,6 +98,8 @@ struct RootView: View {
 struct NotificationDisclosureView: View {
     /// The pump's alerts can only be read and cleared on this phone.
     var pumpHasNoScreen = false
+    /// iOS hasn't asked yet, and does as this closes.
+    var asksNext = true
     let onDismiss: () -> Void
 
     var body: some View {
@@ -102,8 +118,13 @@ struct NotificationDisclosureView: View {
                             + "bolus whose outcome is unknown."
                 )
                 .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                Text("Next, iPhone asks to allow them. You can change each kind in Settings › Alerts.")
-                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                Text(
+                    (asksNext ? "Next, iPhone asks to allow them. " : "")
+                        + (pumpHasNoScreen
+                            ? "In Settings › Alerts you can change faBolus’s own."
+                            : "You can change each kind in Settings › Alerts.")
+                )
+                .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding()
         }

@@ -20,7 +20,8 @@ struct LiveActivitySettingsView: View {
             Section {
                 Toggle("Show on the Lock Screen", isOn: $settings.liveActivityEnabled)
             } footer: {
-                Text("Starts the next time you open faBolus. Shows stale if updates stop.")
+                Text(
+                    "Starts now. If iOS ends it, it starts again when you open faBolus. Shows stale if updates stop.")
             }
             if settings.liveActivityEnabled {
                 Section {
