@@ -106,7 +106,7 @@ struct CompactTrailing: View {
         if let status = view.compactStatus {
             // An icon says where the bolus stands, so a short dose never reads as cut-off text.
             HStack(spacing: 2) {
-                Image(systemName: status.icon).font(.caption2)
+                status.icon.image.font(.caption2)
                 Text(status.text).font(.caption.weight(.semibold))
             }
             .foregroundStyle(status.color).lineLimit(1).fixedSize()
@@ -136,13 +136,13 @@ struct LAView {
 
     /// A Live Activity bolus's result in a few characters, while it shows; else a bolus going from any
     /// surface, as its dose.
-    var compactStatus: (text: String, icon: String, color: Color)? {
+    var compactStatus: (text: String, icon: Mark, color: Color)? {
         if case .result(let r)? = content.panel?.view, let text = r.compact {
             let look = Self.look(r.tone)
             return (text, look.icon, look.color)
         }
         guard let bolus = runningBolus else { return nil }
-        return (formatUnits(bolus.units), "drop.fill", AppTheme.insulin)
+        return (formatUnits(bolus.units), .own(.bolus), AppTheme.insulin)
     }
 
     /// A bolus the pump is delivering, from any surface, while its read is recent.
@@ -152,18 +152,22 @@ struct LAView {
     /// bolus is going.
     @ViewBuilder var bolusLine: some View {
         if let bolus = runningBolus {
-            Label("Bolusing \(formatUnits(bolus.units))", systemImage: "drop.fill")
-                .font(.caption.weight(.semibold)).foregroundStyle(AppTheme.insulin).lineLimit(1)
+            Label {
+                Text("Bolusing \(formatUnits(bolus.units))")
+            } icon: {
+                Mark.own(.bolus).image
+            }
+            .font(.caption.weight(.semibold)).foregroundStyle(AppTheme.insulin).lineLimit(1)
         }
     }
 
     /// A result's icon and colour for its tone.
-    static func look(_ tone: LiveActivityPanel.Result.Tone) -> (icon: String, color: Color) {
+    static func look(_ tone: LiveActivityPanel.Result.Tone) -> (icon: Mark, color: Color) {
         switch tone {
-        case .working: ("drop.fill", AppTheme.insulin)
-        case .good: ("checkmark.circle.fill", AppTheme.inRange)
-        case .caution: ("exclamationmark.triangle.fill", AppTheme.high)
-        case .bad: ("xmark.circle.fill", AppTheme.low)
+        case .working: (.own(.bolus), AppTheme.insulin)
+        case .good: (.system("checkmark.circle.fill"), AppTheme.inRange)
+        case .caution: (.system("exclamationmark.triangle.fill"), AppTheme.high)
+        case .bad: (.system("xmark.circle.fill"), AppTheme.low)
         }
     }
 
@@ -292,61 +296,81 @@ struct LAView {
         case .glucose: return nil
         case .iob:
             return Chip(
-                icon: "drop.fill", value: snapshot.insulinOnBoardIfFresh(asOf: now).map { formatUnits($0) } ?? "—")
+                icon: .own(.activeInsulin),
+                value: snapshot.insulinOnBoardIfFresh(asOf: now).map { formatUnits($0) } ?? "—")
         case .reservoir:
             return Chip(
-                icon: "cross.vial.fill",
+                icon: .own(.cartridge()),
                 value: snapshot.reservoirText(asOf: now) ?? "—")
         case .battery:
             let b = snapshot.batteryIfFresh(asOf: now)
             return Chip(
-                icon: b?.isCharging == true ? "battery.100percent.bolt" : "battery.75percent",
+                icon: .system(b?.isCharging == true ? "battery.100percent.bolt" : "battery.75percent"),
                 value: b.map { "\($0.percent)%" } ?? "—")
         case .basal:
             switch snapshot.basalIfFresh(asOf: now) {
-            case .suspended: return Chip(icon: "pause.circle.fill", value: "Suspended")
-            case .basalIQSuspended: return Chip(icon: "pause.circle", value: "Basal-IQ")
-            case .active(let rate): return Chip(icon: "waveform.path.ecg", value: String(format: "%.2f U/h", rate))
-            case .tempRate(let rate, _): return Chip(icon: "timer", value: String(format: "%.2f U/h", rate))
-            case nil: return Chip(icon: "waveform.path.ecg", value: "—")
+            case .suspended: return Chip(icon: .own(.insulinStopped), value: "Stopped")
+            case .basalIQSuspended: return Chip(icon: .system("pause.circle"), value: "Basal-IQ")
+            case .active(let rate): return Chip(icon: .own(.basal), value: String(format: "%.2f U/h", rate))
+            case .tempRate(let rate, _): return Chip(icon: .system("timer"), value: String(format: "%.2f U/h", rate))
+            case nil: return Chip(icon: .own(.basal), value: "—")
             }
         case .controlIQ:
             guard let c = snapshot.controlIQIfFresh(asOf: now) else {
-                return Chip(icon: "checkmark.circle", value: "—")
+                return Chip(icon: .own(.controlIQ(on: true)), value: "—")
             }
             let value =
                 !c.isEnabled ? "Off" : c.activity == .sleep ? "Sleep" : c.activity == .exercise ? "Exercise" : "On"
-            return Chip(icon: c.activity == .sleep ? "moon.zzz.fill" : "checkmark.circle.fill", value: value)
+            return Chip(
+                icon: c.activity == .sleep ? .system("moon.zzz.fill") : .own(.controlIQ(on: c.isEnabled)), value: value)
         case .lastAutoCorrection:
             guard let at = snapshot.lastAutoCorrection else { return nil }
-            return Chip(icon: "bolt.circle.fill", value: LiveActivityMetrics.shortAge(at, now: now))
+            return Chip(icon: .system("bolt.circle.fill"), value: LiveActivityMetrics.shortAge(at, now: now))
         case .connection:
             return snapshot.isConnected(asOf: now)
-                ? nil : Chip(icon: "antenna.radiowaves.left.and.right.slash", value: "No pump")
+                ? nil : Chip(icon: .system("antenna.radiowaves.left.and.right.slash"), value: "No pump")
         case .delta:
             return Chip(
-                icon: "arrow.up.arrow.down",
+                icon: .system("arrow.up.arrow.down"),
                 value: LiveActivityMetrics.deltaText(snapshot.recent, unit: snapshot.unit, now: now) ?? "—")
         case .tir:
             return Chip(
-                icon: "chart.bar.fill", value: LiveActivityMetrics.timeInRange(snapshot.recent).map { "\($0)%" } ?? "—")
+                icon: .system("chart.bar.fill"),
+                value: LiveActivityMetrics.timeInRange(snapshot.recent).map { "\($0)%" } ?? "—")
         case .lastBolus:
             // The watch's details show the last bolus whatever its age: it's history, not a live value.
-            return Chip(icon: "syringe.fill", value: snapshot.lastBolus.map { formatUnits($0.value) } ?? "—")
+            return Chip(icon: .own(.bolus), value: snapshot.lastBolus.map { formatUnits($0.value) } ?? "—")
+        }
+    }
+}
+
+/// A picture beside a value: the app's own mark where it has one, so a plain drop means glucose alone, or a system symbol.
+enum Mark: Hashable {
+    case own(StatusFigure)
+    case system(String)
+
+    var image: Image {
+        switch self {
+        case .own(let figure): return figure.symbol
+        case .system(let name): return Image(systemName: name)
         }
     }
 }
 
 struct Chip: Hashable {
-    let icon: String
+    let icon: Mark
     let value: String
 }
 
 struct ChipView: View {
     let chip: Chip
     var body: some View {
-        Label(chip.value, systemImage: chip.icon).font(.caption2.weight(.semibold)).labelStyle(.titleAndIcon).lineLimit(
-            1)
+        Label {
+            Text(chip.value)
+        } icon: {
+            chip.icon.image
+        }
+        .font(.caption2.weight(.semibold)).labelStyle(.titleAndIcon).lineLimit(1)
     }
 }
 

@@ -78,7 +78,12 @@ struct GlucoseWidgetView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(g.value) \(g.arrow)").font(.system(size: 22, weight: .semibold, design: .rounded))
                         .accessibilityLabel(g.spoken)
-                    Text("IOB \(iob)").font(.caption2)
+                    Label {
+                        Text(iob)
+                    } icon: {
+                        StatusFigure.activeInsulin.symbol
+                    }
+                    .font(.caption2).accessibilityLabel("Active insulin \(iob)")
                 }
             }
             .containerBackground(.clear, for: .widget)
@@ -96,7 +101,12 @@ struct GlucoseWidgetView: View {
                 }
                 Spacer()
                 HStack {
-                    Label(iob, systemImage: "syringe").font(.caption2).foregroundStyle(.secondary)
+                    Label {
+                        Text(iob)
+                    } icon: {
+                        StatusFigure.activeInsulin.symbol
+                    }
+                    .font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Active insulin \(iob)")
                     Spacer()
                     if let at = g.measuredAt {
                         liveAge(at).font(.caption2).foregroundStyle(g.stale ? .orange : .secondary)
@@ -145,12 +155,14 @@ struct StatusWidgetView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Divider()
             VStack(alignment: .leading, spacing: 6) {
-                metric("syringe", "Active insulin", snapshot.insulinOnBoardIfFresh(asOf: now).map { formatUnits($0) })
-                metric("drop", "Reservoir", snapshot.reservoirText(asOf: now))
+                metric(
+                    StatusFigure.activeInsulin.symbol, "Active insulin",
+                    snapshot.insulinOnBoardIfFresh(asOf: now).map { formatUnits($0) })
+                metric(StatusFigure.cartridge().symbol, "Reservoir", snapshot.reservoirText(asOf: now))
                 let battery = BatteryChargingPresentation.make(
                     percent: snapshot.batteryIfFresh(asOf: now)?.percent,
                     charging: snapshot.batteryIfFresh(asOf: now)?.isCharging == true)
-                metric(battery.symbolName, "Battery", battery.isKnownValue)
+                metric(Image(systemName: battery.symbolName), "Pump battery", battery.isKnownValue)
                 if !snapshot.isConnected(asOf: now) {
                     Label("Pump not connected", systemImage: "antenna.radiowaves.left.and.right.slash").font(.caption2)
                         .foregroundStyle(.orange)
@@ -161,9 +173,9 @@ struct StatusWidgetView: View {
         .containerBackground(.fill.tertiary, for: .widget)
     }
 
-    private func metric(_ icon: String, _ title: String, _ value: String?) -> some View {
+    private func metric(_ icon: Image, _ title: String, _ value: String?) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: icon).font(.caption).foregroundStyle(.secondary).frame(width: 16)
+            icon.font(.caption).foregroundStyle(.secondary).frame(width: 16)
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(.caption2).foregroundStyle(.secondary)
                 Text(value ?? "—").font(.caption).fontWeight(.semibold)

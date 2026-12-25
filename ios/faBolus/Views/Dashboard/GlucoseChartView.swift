@@ -380,17 +380,20 @@ struct ReadoutCard: View {
             Text(readout.date.formatted(.shortTime(in: timeZone)))
                 .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
             row(
-                "drop.fill", "Glucose", readout.glucoseMgdl.map { unit.format(mgdl: $0) },
+                StatusFigure.glucose.symbol, "Glucose", readout.glucoseMgdl.map { unit.format(mgdl: $0) },
                 readout.glucoseMgdl.map { AppTheme.glucoseColor($0) })
-            row("syringe", "IOB", readout.iob.map { formatUnits($0) }, readout.iob.map { _ in AppTheme.insulin })
             row(
-                "chart.bar.fill", "Bolus", readout.bolusUnits.map { formatUnits($0) },
+                StatusFigure.activeInsulin.symbol, "Active insulin", readout.iob.map { formatUnits($0) },
+                readout.iob.map { _ in AppTheme.insulin })
+            row(
+                StatusFigure.bolus.symbol, "Bolus", readout.bolusUnits.map { formatUnits($0) },
                 readout.bolusUnits.map { _ in AppTheme.insulin })
             if let basal = readout.basal {
                 switch basal {
-                case .rate(let u): row("waveform.path.ecg", "Basal", String(format: "%.2f U/hr", u), AppTheme.basal)
-                case .suspended: row("pause.circle.fill", "Basal", "Suspended", AppTheme.low)
-                case .unknown: row("waveform.path.ecg", "Basal", nil, nil)
+                case .rate(let u):
+                    row(StatusFigure.basal.symbol, "Basal", String(format: "%.2f U/hr", u), AppTheme.basal)
+                case .suspended: row(StatusFigure.insulinStopped.symbol, "Insulin", "Stopped", AppTheme.low)
+                case .unknown: row(StatusFigure.basal.symbol, "Basal", nil, nil)
                 }
             }
         }
@@ -403,9 +406,9 @@ struct ReadoutCard: View {
         .accessibilityLabel(readout.spoken(unit: unit))
     }
 
-    private func row(_ icon: String, _ label: String, _ value: String?, _ tint: Color?) -> some View {
+    private func row(_ icon: Image, _ label: String, _ value: String?, _ tint: Color?) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: icon).font(.caption).foregroundStyle(tint ?? .secondary).frame(width: 16)
+            icon.font(.caption).foregroundStyle(tint ?? .secondary).frame(width: 16)
             Text(label).font(.caption).foregroundStyle(.secondary)
             Spacer(minLength: 12)
             Text(value ?? PumpDisplay.unknown).font(.body).monospacedDigit().foregroundStyle(tint ?? .secondary)

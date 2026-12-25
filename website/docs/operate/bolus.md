@@ -5,7 +5,7 @@
 
 <figure class="cx2-shot phone" markdown="span">
   ![The bolus screen](../assets/screenshots/bolus.png)
-  <figcaption>Carbs, glucose, the suggested dose, and Confirm</figcaption>
+  <figcaption>Carbs, glucose, the suggested dose, and Review</figcaption>
 </figure>
 
 ## Give a bolus
@@ -13,17 +13,17 @@
 <ol class="cx2-steps">
 <li>Open the <strong>Bolus</strong> tab. It opens in <strong>Carbs</strong> or <strong>Units</strong>, as set in <strong>Settings → Bolus</strong>.</li>
 <li><strong>Carbs:</strong> enter the grams. <strong>Blood glucose</strong> shows the current CGM reading; leave it to correct from that reading, or type a fingerstick value in mg/dL. The <strong>Suggested dose</strong> comes from your pump's carb ratio, correction factor, target and active insulin, and the dose below follows it until you change it.<br><strong>Units:</strong> enter the dose.</li>
-<li>Tap <strong>Confirm</strong>.</li>
+<li>Tap <strong>Review</strong>.</li>
 <li>Check the sheet that opens and tap <strong>Deliver</strong>.</li>
 </ol>
 
-The steppers move by your unit and carb increments. **Show the calculation** breaks the suggestion into
+The steppers move by your unit and carb steps. **Show the calculation** breaks the suggestion into
 carbs, correction and active insulin. With [Tia mode](../customize/settings.md#bolus) on, carbs are odd numbers of
 grams.
 
 On a Mobi, the review also offers an **extended bolus**: see [Bolus on a Mobi](mobi-settings.md#bolus-on-a-mobi).
 
-## What happens at Confirm
+## What happens at Review {#what-happens-at-confirm}
 
 faBolus reads the pump's bolus settings and active insulin again, then:
 
@@ -40,22 +40,28 @@ the dose differs from what the calculator suggests. Nothing is sent until you ta
 
 The pump's own limits apply: its minimum bolus and the maximum bolus set on the pump (on a Mobi, 25 U at most).
 
+## While insulin is stopped
+
+While the pump reports insulin stopped, faBolus holds a bolus from everywhere: the phone, the Lock Screen, the watch and
+the Mac. The Bolus tab says so at the top. Resume insulin first, on a Mobi from the [Pump tab](actions.md) and on a
+t:slim on the pump. A Mobi is asked once more just before a bolus is sent. Basal-IQ pausing basal doesn't hold a bolus.
+
 ## While it delivers
 
-The dashboard shows the bolus delivering, then its result: delivered, stopped (with how much went in),
+Home and the Bolus tab show the bolus delivering, then its result: delivered, stopped (with how much went in),
 refused by the pump, or not delivered. A notification also tells you the result.
 
 ## Cancel {#cancel}
 
-While a bolus delivers, tap **Cancel bolus** on the dashboard. faBolus tells you what happened:
+While a bolus delivers, tap **Cancel bolus** on Home or the Bolus tab. faBolus tells you what happened:
 
 - **Bolus cancelled**;
 - **Stopped before anything was delivered**;
 - the pump didn't cancel, so the bolus may have finished: check the pump;
 - the pump isn't connected or the cancel wasn't confirmed: cancel on the pump (a Mobi has no screen, so keep trying
-  from faBolus, or stop insulin from the [Actions tab](actions.md)).
+  from faBolus, or stop insulin from the [Pump tab](actions.md)).
 
-A cancel is never refused, by read-only mode or anything else. It goes ahead of everything waiting to be
+A cancel is never refused, by view only or anything else. It goes ahead of everything waiting to be
 sent except a bolus request already queued, which it follows, and it waits for the one request already on
 its way to the pump to be answered (up to 60 s if the pump doesn't answer); meanwhile you can stop the
 bolus on the pump. A bolus that ends with less than asked

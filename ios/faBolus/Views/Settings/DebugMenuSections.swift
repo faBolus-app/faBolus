@@ -360,7 +360,7 @@ struct DebugPumpWritesSection: View {
             // A reset ends with faBolus forgetting the pump, so the charging-pad warning shows here too.
             Text([DeveloperMenuCopy.factoryResetDetail, model.unpairWarning].compactMap { $0 }.joined(separator: " "))
         }
-        .confirmationDialog(DeveloperMenuCopy.shelfModeQuestion, isPresented: $askingShelf, titleVisibility: .visible) {
+        .alert(DeveloperMenuCopy.shelfModeQuestion, isPresented: $askingShelf) {
             Button(DeveloperMenuCopy.shelfModeConfirm, role: .destructive) { shelf() }
             Button("Cancel", role: .cancel) {}
         } message: {

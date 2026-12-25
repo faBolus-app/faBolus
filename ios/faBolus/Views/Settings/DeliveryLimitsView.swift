@@ -61,7 +61,8 @@ struct DeliveryLimitsView: View {
                 Section { Text(note).font(.footnote).foregroundStyle(.secondary) }
             }
         }
-        .navigationTitle("Delivery limits")
+        .navigationTitle("Limits")
+        .asksBeforeLeaving(unsaved: !working && (maxBolusEdited || basalLimitEdited) && change?.isEmpty != true)
         .onChange(of: model.maxBolusLimitMilliunits) { _, now in if !maxBolusEdited { maxBolus = Self.pickable(now) } }
         .onChange(of: model.basalLimitMilliunits) { _, now in if !basalLimitEdited { basalLimit = Self.text(now) } }
         .watchingProfiles(model)

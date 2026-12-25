@@ -53,9 +53,9 @@ public enum CalculatorMessage: Sendable, Equatable {
         case .lowGlucose(.reduced): return "Your glucose is low, so the bolus was reduced. Eat carbs and re-test."
         case .reducedToZero(let iob):
             let reduced = "Your glucose is below target, so the bolus was reduced to 0 U."
-            return iob ? reduced + " With your IOB, your glucose may drop low." : reduced
-        case .iobMayDropLow: return "With your IOB, your glucose may drop low. Re-test as needed."
-        case .iobCoversCorrection: return "Your IOB covers the correction, so none was added."
+            return iob ? reduced + " With your active insulin, your glucose may drop low." : reduced
+        case .iobMayDropLow: return "With your active insulin, your glucose may drop low. Re-test as needed."
+        case .iobCoversCorrection: return "Your active insulin covers the correction, so none was added."
         }
     }
 }

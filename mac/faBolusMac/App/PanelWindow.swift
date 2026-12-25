@@ -4,9 +4,13 @@ import SwiftUI
 /// The panel's window. It is placed once, when it opens, and stays there: a popover follows the menu bar item it hangs
 /// from, whose width changes with every reading. It takes the keyboard without bringing the app forward.
 final class PanelWindow: NSPanel {
-    private static let radius: CGFloat = 14
+    static let radius: CGFloat = 14
     private static let gap: CGFloat = 6
     private static let margin: CGFloat = 8
+
+    private let back = NSVisualEffectView()
+    /// The corners', which are rounder on the slim panel.
+    var radius = PanelWindow.radius { didSet { if radius != oldValue { back.maskImage = Self.mask(radius) } } }
 
     init<Content: View>(_ content: Content, size: CGSize) {
         super.init(
@@ -23,10 +27,10 @@ final class PanelWindow: NSPanel {
         animationBehavior = .utilityWindow
         title = "faBolus"
 
-        let back = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        back.frame = NSRect(origin: .zero, size: size)
         back.material = .popover
         back.state = .active
-        back.maskImage = Self.mask
+        back.maskImage = Self.mask(radius)
         let host = NSHostingView(rootView: content)
         // The window has one size, so what is shown in it never moves or grows it.
         host.sizingOptions = []
@@ -52,7 +56,7 @@ final class PanelWindow: NSPanel {
             x: x.rounded(), y: (visible.maxY - gap - size.height).rounded(), width: size.width, height: size.height)
     }
 
-    private static let mask: NSImage = {
+    private static func mask(_ radius: CGFloat) -> NSImage {
         let side = radius * 2 + 1
         let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             NSColor.black.setFill()
@@ -62,5 +66,5 @@ final class PanelWindow: NSPanel {
         image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
         image.resizingMode = .stretch
         return image
-    }()
+    }
 }

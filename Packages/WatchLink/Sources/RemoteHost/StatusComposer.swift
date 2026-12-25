@@ -224,6 +224,7 @@ public enum StatusComposer {
         }
         let refusal = DoseComposer.availability(
             surface: inputs.surface, pump: pump, access: inputs.access, bolusBlock: inputs.bolusBlock,
+            insulinStopped: pump.reportsInsulinStopped(within: inputs.freshness.pumpStatusStaleAfter, now: now),
             watchHandlesNoScreenPump: inputs.watchHandlesNoScreenPump)
         return StatusPayload(
             sentAt: wireEpoch(now), configRevision: inputs.configRevision, pumpLink: linkToken(pump.link),
@@ -354,8 +355,10 @@ public enum StatusComposer {
             case .accessDenied(.remotesReadOnly), .accessDenied(.phoneReadOnly): return .readOnly
             case .accessDenied(.remoteBolusDisabled): return .watchBolusOff
             case .accessDenied(.remoteBolusNotOffered): return .remoteBolusNotOffered
-            // A refusal the protocol has no token for says so with the nearest one.
-            case .accessDenied(.capabilityUnavailable), .accessDenied(.phoneOnly), .belowMinimum, .aboveMax:
+            // A refusal the protocol has no token for says so with the nearest one. A new token would be worse: a watch
+            // or Mac app from before it drops the whole status message.
+            case .insulinStopped, .accessDenied(.capabilityUnavailable), .accessDenied(.phoneOnly), .belowMinimum,
+                .aboveMax:
                 return .pumpCannotBolus
             }
         case .blocked(let block):

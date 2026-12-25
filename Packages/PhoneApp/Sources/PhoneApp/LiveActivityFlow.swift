@@ -737,7 +737,8 @@ final class LiveActivityFlow {
 
     private var availability: DoseRefusal? {
         DoseComposer.availability(
-            surface: .liveActivity, pump: model.display, access: model.access, bolusBlock: model.bolusBlock)
+            surface: .liveActivity, pump: model.display, access: model.access, bolusBlock: model.bolusBlock,
+            insulinStopped: model.insulinIsStopped)
     }
 
     /// A bolus is going, from any surface.
@@ -931,7 +932,8 @@ final class LiveActivityFlow {
             case .pumpNotLinked, .remoteUnreachable: return "Pump not connected"
             case .bolusInFlight: return "Bolus in progress"
             case .noCartridge: return "Cartridge not ready"
-            case .accessDenied(.remotesReadOnly), .accessDenied(.phoneReadOnly): return "Read-only"
+            case .insulinStopped: return "Insulin is stopped"
+            case .accessDenied(.remotesReadOnly), .accessDenied(.phoneReadOnly): return "View only"
             case .accessDenied(.remoteBolusDisabled): return "Bolusing off"
             case .accessDenied(.remoteBolusNotOffered), .accessDenied(.phoneOnly): return "Bolus on the phone"
             case .accessDenied(.capabilityUnavailable), .belowMinimum, .aboveMax: return "Pump can't bolus"

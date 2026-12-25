@@ -610,7 +610,8 @@ public final class AppModel {
 
     /// Whether the phone's bolus button may be used now (the same checks the composer makes first).
     public var phoneBolusAvailability: DoseRefusal? {
-        DoseComposer.availability(surface: .phoneUI, pump: display, access: access, bolusBlock: bolusBlock)
+        DoseComposer.availability(
+            surface: .phoneUI, pump: display, access: access, bolusBlock: bolusBlock, insulinStopped: insulinIsStopped)
     }
 
     /// The last Control-IQ auto-correction the logbook knows of.

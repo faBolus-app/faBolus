@@ -7,7 +7,7 @@ sends the bolus. To install it, see [Garmin watch (build)](../build/garmin-build
 ## The screens
 
 Swipe up and down to move between them. Choose which appear, their order and the one the app opens on in
-**Settings → Watch → Screens and chart** on the phone.
+**Settings → Connected devices → Garmin** on the phone.
 
 | Screen | Shows |
 | --- | --- |
@@ -23,7 +23,7 @@ Swipe up and down to move between them. Choose which appear, their order and the
 
 The clock screen has eight places around the time and glucose: a line above the time and one at the bottom, a
 circle on each side of the glucose, and four smaller circles in the corners. Choose what each shows, or nothing, in
-**Settings → Watch → Screens and chart → Clock screen** on the phone. Only the date shows until you choose. The time
+**Settings → Connected devices → Garmin → faBolus clock** on the phone, by tapping it on the picture. Only the date shows until you choose. The time
 and glucose keep their size whatever you add.
 
 The time can be **digital** or **analog**. The analog face has five styles of hands (Sword, Baton, Dauphine, Leaf,
@@ -49,15 +49,15 @@ you choose the amount it is full at.
 
 A value older than the phone's window for it shows as `--`, with a dashed circle in place of a level.
 
-**Show a bolus** picks one of the places for a bolus. While one is delivering, a drop fills there in place of what
+**Running bolus** is one of the choices of every place, on top of what the place shows; one place has it at a time. While one is delivering, a drop fills there in place of what
 that place usually shows, whether the bolus came from the watch, the phone or the pump. For 3 minutes after one you
 sent from the watch, a mark says how it ended: a green check once the pump reports it delivered, or a yellow square if
 it was stopped or not delivered. A yellow exclamation mark means the outcome isn't known yet. Tap the drop to open the
 bolus screen, where Cancel is.
 
-After you send a bolus, the watch goes back to the bolus screen. To go to the clock screen instead, choose it under
-**Settings → Watch → After sending, show**. The clock screen has to be one of the watch's screens, with a place chosen
-for the bolus; until then the watch goes to the bolus screen. A refusal, a question or an unknown outcome still brings
+After you send a bolus, the watch goes back to the bolus screen. To go to the clock screen instead, turn on **Go to
+it after sending a bolus** on the faBolus clock page, which also adds the clock to the watch's screens and gives the
+bolus a place if it has none. A refusal, a question or an unknown outcome still brings
 up its own screen.
 
 The watch also has a glance in Garmin's glance list, and complications for watch faces that show them:
@@ -67,12 +67,12 @@ font can show them.
 
 ## Bolus from the watch
 
-Bolusing from the watch is **off** until you turn on **Allow bolusing from the watch** in
-**Settings → Watch → Garmin** on the phone. The phone asks you to confirm each time you turn it on. With
-**Watch, Mac and Live Activity view only** on, the watch can't bolus at all.
+Bolusing from the watch is **off** until you turn on **Garmin** in
+**Settings → Bolus → Where you can bolus** on the phone. The phone asks you to confirm each time you turn it on. With
+**View only** on for the Garmin, Mac and Lock Screen, the watch can't bolus at all.
 
 <ol class="cx2-steps">
-<li>Tap the bolus button. The screen opens in <strong>Carbs</strong> or <strong>Units</strong>, as set on the phone, and steps by the phone's increments.</li>
+<li>Tap the bolus button. The screen opens in <strong>Carbs</strong> or <strong>Units</strong>, as set on the phone, and steps by the phone's steps.</li>
 <li>Set the carbs or the units. In carbs, the watch shows the dose it works out from the pump's settings as you go.</li>
 <li>If the CGM reading is old, the watch asks: <strong>Include reading</strong> or <strong>Carbs only</strong>.</li>
 <li>Tap <strong>Deliver</strong>, then tap <strong>1 → 2 → 3</strong> in order. A wrong tap starts over.</li>

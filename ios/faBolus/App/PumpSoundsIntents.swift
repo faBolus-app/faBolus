@@ -70,8 +70,8 @@ struct SetPumpSoundsIntent: AppIntent {
         IntentDescription(
             """
             Sets how a pump with no screen of its own sounds, for each kind of alert: a loud, medium or low beep, or \
-            vibrate. A kind left at No Change keeps the pump's own. Works once Focus and Shortcuts is on in faBolus's \
-            Pump sounds & volume. The sounds stay until something changes them. Gives True when the pump then \
+            vibrate. A kind left at No Change keeps the pump's own. Works once Change the pump's sounds is on in \
+            faBolus's Settings › Focus & Shortcuts. The sounds stay until something changes them. Gives True when the pump then \
             reports them; a run that didn't set them posts a notice.
             """)
     }

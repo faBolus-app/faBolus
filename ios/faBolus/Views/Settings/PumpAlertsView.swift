@@ -31,16 +31,18 @@ struct PumpAlertsView: View {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
         }
-        .navigationTitle("Pump alerts & reminders")
+        .navigationTitle("Pump reminders")
+        .asksBeforeLeaving(unsaved: !working && changed)
         .task { await readFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
-        .confirmationDialog(
+        .alert(
             PumpAlertsCopy.autoOffQuestion(turningOn: askingAutoOff ?? true),
-            isPresented: Binding(get: { askingAutoOff != nil }, set: { if !$0 { askingAutoOff = nil } }),
-            titleVisibility: .visible
+            isPresented: Binding(get: { askingAutoOff != nil }, set: { if !$0 { askingAutoOff = nil } })
         ) {
-            Button("Yes") { if let turningTo = askingAutoOff { autoOffOn = turningTo } }
-            Button("No", role: .cancel) {}
+            Button(askingAutoOff == false ? "Turn off" : "Turn on") {
+                if let turningTo = askingAutoOff { autoOffOn = turningTo }
+            }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(PumpAlertsCopy.autoOffDetail(turningOn: askingAutoOff ?? true, hours: shownHours))
         }
@@ -238,6 +240,7 @@ struct GlucoseReminderView: View {
             }
         }
         .navigationTitle(PumpAlertsCopy.glucoseTitle(kind))
+        .asksBeforeLeaving(unsaved: !working && changed)
         .task { await readFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
     }
@@ -388,6 +391,7 @@ struct MealReminderView: View {
             }
         }
         .navigationTitle(PumpAlertsCopy.mealSlot(index))
+        .asksBeforeLeaving(unsaved: !working && changed)
         .task { await readFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
     }
@@ -465,6 +469,7 @@ struct SiteReminderView: View {
             }
         }
         .navigationTitle(siteReminderTitle)
+        .asksBeforeLeaving(unsaved: !working && changed)
         .task { await readFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
     }
@@ -478,6 +483,13 @@ struct SiteReminderView: View {
         return days ?? (range.contains(held) ? held : range.upperBound)
     }
     private var shownMinute: Int { minute ?? model.siteReminderStartMinute }
+    /// The user changed something since the pump's own values showed.
+    private var changed: Bool {
+        guard let reminders else { return false }
+        return enabled.map { $0 != reminders.siteChange.enabled } == true
+            || days.map { $0 != reminders.siteChangeDays } == true
+            || minute.map { $0 != model.siteReminderStartMinute } == true
+    }
 
     private func save() {
         guard let since = readSince else { return }

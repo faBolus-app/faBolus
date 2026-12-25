@@ -260,6 +260,12 @@ enum HistoryProjection {
             let copy = PumpAlertCopyOverlay.resolve(kind: .alert, id: id, decodedTitle: "Alert", decodedDetail: nil)
             return copy.detail.isEmpty ? ("Alert", "id \(id)") : copy
         }
+        // The same for a CGM alert, whose words the live one may have changed.
+        func cgmAlertNamed(_ id: Int) -> (String, String) {
+            guard let name = CGMAlertStatusResponse.name(for: id) else { return ("CGM alert", "id \(id)") }
+            return PumpAlertCopyOverlay.resolve(
+                kind: .cgmAlert, id: id, decodedTitle: name.title, decodedDetail: name.detail)
+        }
         // A bolus that went in short is "stopped", with what it asked for: a standard bolus when its status
         // says it was cut short, an extended one whenever it went in short. Short by the outcome's own rule,
         // so the logbook and the bolus's outcome agree.
@@ -360,10 +366,10 @@ enum HistoryProjection {
             let n = alertNamed(m.alertId)
             return HistoryEvent(id: seq, date: date, category: .alert, title: n.0 + " acknowledged")
         case let m as CgmAlertActivatedHistoryLog:
-            let n = named(CGMAlertStatusResponse.name(for: m.alertId), "CGM alert", m.alertId)
+            let n = cgmAlertNamed(m.alertId)
             return HistoryEvent(id: seq, date: date, category: .cgmAlert, title: n.0, detail: n.1)
         case let m as CgmAlertActivatedDexHistoryLog:
-            let n = named(CGMAlertStatusResponse.name(for: m.alertId), "CGM alert", m.alertId)
+            let n = cgmAlertNamed(m.alertId)
             return HistoryEvent(id: seq, date: date, category: .cgmAlert, title: n.0, detail: n.1)
         // The Dexcom session and calibration records pumpX2 names, for the CGM history.
         case is CgmStartSessionHistoryLog:

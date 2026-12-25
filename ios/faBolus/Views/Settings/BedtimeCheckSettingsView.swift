@@ -17,17 +17,15 @@ struct BedtimeCheckSettingsView: View {
         Form {
             Section {
                 Toggle("Control-IQ Sleep starts", isOn: trigger(.controlIQSleep))
-                Toggle("A Focus turns on", isOn: trigger(.focus))
                 Toggle("At a set time", isOn: trigger(.time))
                 if settings.bedtimeCheck.triggers.contains(.time) {
                     DatePicker("Time", selection: minutes(\.bedtimeMinutes), displayedComponents: .hourAndMinute)
                 }
+                PageRow("A Focus turns on", .focus, value: onOff(settings.bedtimeCheck.triggers.contains(.focus)))
             } header: {
                 Text("Start the check when")
             } footer: {
-                Text(
-                    "For a Focus, add faBolus’s filter in iOS Settings → Focus → Sleep (or another) → Add Filter and turn on Bedtime check. You’re told at most once a night."
-                )
+                Text("You’re told at most once a night.")
             }
             Section {
                 Toggle("Follow the Sleep schedule", isOn: flag(\.wakeFollowsSleepSchedule))
@@ -37,16 +35,14 @@ struct BedtimeCheckSettingsView: View {
                     DatePicker("Wake time", selection: minutes(\.wakeMinutes), displayedComponents: .hourAndMinute)
                 }
             } footer: {
-                Text(
-                    "The check looks ahead to this time: the end of tonight’s Control-IQ Sleep schedule when following one the pump has on, otherwise the time set here."
-                )
+                Text("The check looks ahead to this time.")
             }
             Section("Look at") {
                 Toggle("Insulin", isOn: flag(\.checksInsulin))
                 Toggle("Pump battery", isOn: flag(\.checksBattery))
                 if settings.bedtimeCheck.checksBattery {
                     Stepper(
-                        "Low-power alert at \(settings.bedtimeCheck.lowBatteryPercent)%", value: lowBattery,
+                        "Your pump warns at \(settings.bedtimeCheck.lowBatteryPercent)%", value: lowBattery,
                         in: BedtimeCheckSettings.lowBatteryRange, step: 5)
                 }
                 Toggle("CGM sensor", isOn: flag(\.checksCGM))
@@ -59,9 +55,7 @@ struct BedtimeCheckSettingsView: View {
             } header: {
                 Text("Tell me")
             } footer: {
-                Text(
-                    "It’s time-sensitive and goes to the watch too; to get it during Sleep, allow faBolus or time-sensitive notifications in that Focus. With it off, the check still runs for the Hue lights and the Bedtime Check action in Shortcuts."
-                )
+                Text("Off, the check still runs for the Hue lights and Shortcuts.")
             }
             Section {
                 let report = model.bedtimeReport()
@@ -75,9 +69,7 @@ struct BedtimeCheckSettingsView: View {
             } header: {
                 Text("If it ran now")
             } footer: {
-                Text(
-                    "Insulin and battery use are each the higher of recent use and the same hours last night, plus a quarter; the battery assumes 1.5% an hour until enough is recorded."
-                )
+                Text("Based on recent use and the same hours last night, plus a quarter.")
             }
         }
         .navigationTitle("Bedtime check")

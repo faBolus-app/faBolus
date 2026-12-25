@@ -120,7 +120,8 @@ import Testing
         var policy = AlertPolicy()
         policy.allAlertsOff = true
         for c in C.allCases where c.deliversAsNotification && c.canBeTurnedOff {
-            let d = decide(c, policy: policy)
+            // A pump alert only the phone can clear still comes (`PumpAlertSwitchTests`).
+            let d = decide(c, policy: policy, ceiling: c == .pumpAlert || c == .pumpCgmAlert ? .none : .critical)
             #expect(!d.deliver && d.reason == .allAlertsOff, "\(c.rawValue)")
         }
         for severity in AlertSeverity.allCases {

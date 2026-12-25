@@ -276,12 +276,26 @@ import faBolusCore
         #expect(await h.scheduler.held[Self.alarmRepeat]?.repeatInterval == TimeInterval(2 * 60))
     }
 
-    /// Turning the category, the repeat or every alert off stops the alarm at once.
+    /// The category or every alert turned off doesn't stop the alarm of a pump with no screen: hidden, it couldn't be
+    /// cleared.
+    @Test func turningAlertsOffKeepsAnAlarmOnlyThePhoneCanClear() async {
+        let changes: [(inout AlertPolicy) -> Void] = [
+            { $0.setOn(false, for: .pumpAlert) }, { $0.allAlertsOff = true }
+        ]
+        for change in changes {
+            let h = await launch()
+            await h.send(.alertsChanged([Self.alarm]))
+            var policy = await h.coordinator.policy
+            change(&policy)
+            await h.coordinator.setPolicy(policy)
+            #expect(await h.scheduler.held[Self.alarmRepeat] != nil)
+        }
+    }
+
+    /// Setting the repeat to once stops the alarm at once.
     @Test func turningItOffStopsTheAlarm() async {
         let changes: [(inout AlertPolicy) -> Void] = [
-            { $0.setOn(false, for: .pumpAlert) },
-            { $0.setEscalationLimit(.none, for: .pumpAlert) },
-            { $0.allAlertsOff = true }
+            { $0.setEscalationLimit(.none, for: .pumpAlert) }
         ]
         for change in changes {
             let h = await launch()

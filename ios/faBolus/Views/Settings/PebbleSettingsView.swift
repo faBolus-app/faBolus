@@ -3,13 +3,13 @@ import PebbleTransport
 import PhoneApp
 import SwiftUI
 
-/// The paired Pebble: choosing and pairing one, its link, and what it may do.
+/// Everything for the Pebble: its link, what it may do, who has the pump, the faBolus app on it, and pairing one.
 struct PebbleSettingsView: View {
     @Bindable var model: AppModel
     @Environment(\.pebbleRemote) private var pebble
+    @Environment(\.watchSetup) private var garmin
     @State private var pairing = false
     @State private var confirmForget = false
-    @State private var confirmBolus = false
 
     private var settings: AppSettings { model.settings }
 
@@ -17,44 +17,42 @@ struct PebbleSettingsView: View {
         Form {
             Section {
                 if let pebble, let name = pebble.watchName {
-                    LabeledContent("Watch", value: name)
-                    LabeledContent("Link", value: Self.words(pebble.status))
-                    Button(pebble.isPaired ? "Pair again" : "Pair") { pairing = true }
-                    Button("Forget this Pebble", role: .destructive) { confirmForget = true }
+                    LabeledContent(name, value: Self.words(pebble.status))
+                    if pebble.isPaired {
+                        PageRow(
+                            "Can it bolus?", .whereToBolus,
+                            value: model.mayBolusText(settings.pebbleBolusEnabled, paused: settings.pebblePaused))
+                        Toggle("Use it with faBolus", isOn: settings.uses(\.pebblePaused))
+                    }
                     if !pairing, case .failed(let why) = pebble.pairing {
                         Label(why, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     }
                 } else {
                     Button("Pair a Pebble") { pairing = true }.disabled(pebble == nil)
                 }
-            } header: {
-                Text("Pebble")
             } footer: {
                 Text(
-                    "For a Pebble that runs faBolus's own firmware. It talks to this iPhone over Bluetooth, encrypted, beside the Pebble app. It talks to the pump itself only while it has the pump, which you decide. Its screens and chart are the ones on the Watch page."
-                )
-            }
-            if pebble?.isPaired == true {
-                PebbleBolusSection(settings: settings) { confirmBolus = true }
+                    pebble?.isPaired == true
+                        ? WatchAppSection.unused
+                        : "For a Pebble that runs faBolus’s own firmware. Connect it in the Pebble app first.")
             }
             if model.watchCanHoldPump || model.watchHasPump { PumpHolderSection(model: model) }
+            WatchAppSection(settings: settings, shared: garmin?.deviceName == nil ? nil : "The Garmin uses these too.")
+            if let pebble, pebble.watchName != nil {
+                Section {
+                    Button(pebble.isPaired ? "Pair again" : "Pair") { pairing = true }
+                    Button("Forget this Pebble", role: .destructive) { confirmForget = true }
+                }
+            }
         }
         .navigationTitle("Pebble")
         .sheet(isPresented: $pairing) { if let pebble { PebblePairingSheet(pebble: pebble) } }
-        .confirmationDialog("Forget this Pebble?", isPresented: $confirmForget, titleVisibility: .visible) {
+        .alert("Forget this Pebble?", isPresented: $confirmForget) {
             Button("Forget", role: .destructive) { pebble?.forget() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(
                 "It stops getting anything from faBolus until you pair it again. The Pebble app keeps its own pairing.")
-        }
-        .confirmationDialog("Allow bolusing from the Pebble?", isPresented: $confirmBolus, titleVisibility: .visible) {
-            Button("Allow bolusing") { settings.pebbleBolusEnabled = true }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(
-                "This lets you deliver real insulin from your Pebble. faBolus can't tell whether the watch is on your wrist, so anyone holding it while your iPhone is near could bolus. Every bolus still needs your confirmation on the watch. You can turn this off any time."
-            )
         }
     }
 
@@ -70,41 +68,6 @@ struct PebbleSettingsView: View {
         case .connecting: return "Connecting"
         case .ready: return "Connected"
         }
-    }
-}
-
-/// Whether the paired Pebble may bolus: off until the user allows it, for this pairing alone.
-struct PebbleBolusSection: View {
-    @Bindable var settings: AppSettings
-    /// Turning it on is asked about first.
-    let ask: () -> Void
-
-    var body: some View {
-        Section {
-            Text(summary).font(.subheadline).foregroundStyle(.secondary)
-            Toggle(
-                "Allow bolusing from the Pebble",
-                isOn: Binding(
-                    get: { settings.pebbleBolusEnabled },
-                    set: { on in if on { ask() } else { settings.pebbleBolusEnabled = false } }))
-            if settings.pebbleBolusEnabled { RemoteBolusLimitRows(settings: settings) }
-        } header: {
-            Text("Bolusing")
-        } footer: {
-            Text(
-                "Off until you allow it, and every Pebble bolus needs Up, Down and Select pressed in order on the watch. Pairing again turns it off. The size limit applies to every remote, and the pump's own limits always apply."
-            )
-        }
-    }
-
-    private var summary: String {
-        if settings.pebblePaused { return "The Pebble is off in faBolus. Turn it on under Watch to use it." }
-        if settings.remotesReadOnly { return "The Pebble can view, not bolus." }
-        if !settings.pebbleBolusEnabled { return "Bolusing from the Pebble is off." }
-        if let limit = settings.remoteBolusLimitUnits {
-            return "The Pebble can bolus, up to \(unitsText(limit)) a dose."
-        }
-        return "The Pebble can bolus."
     }
 }
 

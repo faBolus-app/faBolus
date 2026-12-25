@@ -57,13 +57,13 @@ struct PumpDexcomSection: View {
             // A sheet swiped away mid-write would leave its answer nowhere to show.
             .interactiveDismissDisabled(model.dexcomWriteUnderWay)
         }
-        .confirmationDialog(DexcomCopy.stopTitle, isPresented: $confirmStop, titleVisibility: .visible) {
+        .alert(DexcomCopy.stopTitle, isPresented: $confirmStop) {
             Button(DexcomCopy.stopTitle, role: .destructive) { confirmStopAgain = true }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(DexcomCopy.stopConfirm)
         }
-        .confirmationDialog(DexcomCopy.stopTitle, isPresented: $confirmStopAgain, titleVisibility: .visible) {
+        .alert(DexcomCopy.stopTitle, isPresented: $confirmStopAgain) {
             Button(DexcomCopy.stopTitle, role: .destructive) {
                 Task { result = await model.stopPumpCGMSession() }
             }

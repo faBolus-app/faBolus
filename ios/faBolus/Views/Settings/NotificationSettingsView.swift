@@ -3,194 +3,43 @@ import PhoneApp
 import SwiftUI
 import faBolusCore
 
-// faBolus's own notifications, on four screens under Alerts & sounds: which alerts come (this one), quiet mode,
-// repeat until acknowledged with the alarm sounds, and the missed meal alert. Each screen reads the stored policy
-// as it opens and saves the whole of it on each change.
+// Three pages under Settings › Alerts: which kinds still alert while quiet, repeats with the alarm sounds, and the missed
+// meal alert. Each reads the stored policy as it opens and saves the whole of it on each change.
 
-/// A switch for all of faBolus's alerts but the bolus result, the permissions, then one switch per kind of
-/// notification. "Pump disconnected" is a delay instead, and the bolus result has no switch at all.
-struct NotificationSettingsView: View {
-    @Bindable var model: AppModel
-    @State private var policy: AlertPolicy
-    @State private var loaded = false
-    /// The ceiling shown instead of the pump's: for the snapshot tests, since no pump raises it yet.
-    private let ceilingOverride: AlertEscalation?
-
-    /// `policy` is what shows until the model's is read: the stored one replaces it at once.
-    init(model: AppModel, policy: AlertPolicy = AlertPolicy(), ceiling: AlertEscalation? = nil) {
-        self.model = model
-        _policy = State(initialValue: policy)
-        ceilingOverride = ceiling
-    }
-
-    private var ceiling: AlertEscalation { ceilingOverride ?? model.alertEscalationCeiling }
-    private var permission: NotificationPermission { model.alertSnapshot?.permission ?? .notDetermined }
-
-    var body: some View {
-        Form {
-            if let banner = model.alertSnapshot?.banners.first(where: { $0 == .notificationsOff }) {
-                NotificationsOffSection(banner: banner)
-            }
-            Section {
-                Toggle("faBolus alerts", isOn: alertsOn)
-                NavigationLink {
-                    AlertPermissionsView(model: model, policy: policy, ceiling: ceilingOverride)
-                } label: {
-                    LabeledContent("Permissions") {
-                        if AlarmWarning(permission: permission, policy: policy, ceiling: ceiling) != nil {
-                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        }
-                    }
-                }
-            } footer: {
-                Text(
-                    policy.allAlertsOff
-                        ? "faBolus sends no alarm or notification, not even for a pump alarm or an urgent low, except a bolus’s result, including one whose outcome is unknown. The app still shows the pump’s status and alerts, an unknown bolus outcome still blocks the next bolus until it’s settled, and the watch shows only bolus results."
-                        : "Turn off if another app (Dexcom’s, for example) already alerts you. A bolus’s result still comes: no other app can tell you how your bolus ended."
-                )
-            }
-            Group {
-                Section {
-                    Picker("Pump disconnected", selection: delay) {
-                        ForEach(AlertPolicy.PumpDisconnectDelay.allCases, id: \.self) { Text(label($0)).tag($0) }
-                    }
-                    ForEach(
-                        model.alertSwitches.filter { $0 != .pumpDisconnect && $0 != .missedMeal }, id: \.self
-                    ) { category in
-                        Toggle(category.label, isOn: binding(category))
-                    }
-                } footer: {
-                    Text(
-                        "“Pump disconnected” waits this long for the pump to come back, then reminds you 15 and 30 minutes after the drop."
-                    )
-                }
-                Section {
-                    LabeledContent("Bolus result", value: "Always on")
-                } footer: {
-                    Text(
-                        "A bolus’s result, and the notice when its outcome is unknown, can’t be turned off, even with all of faBolus’s alerts. These, pump disconnected, connection unstable, the backup urgent low and the bedtime check can come through a Focus when iOS allows it."
-                    )
-                }
-            }
-            .disabled(policy.allAlertsOff)
-        }
-        .navigationTitle("Notifications")
-        .task {
-            policy = await model.alertPolicy()
-            loaded = true
-        }
-    }
-
-    private var alertsOn: Binding<Bool> {
-        Binding(
-            get: { !policy.allAlertsOff },
-            set: {
-                policy.allAlertsOff = !$0
-                save()
-            })
-    }
-
-    private var delay: Binding<AlertPolicy.PumpDisconnectDelay> {
-        Binding(
-            get: { policy.pumpDisconnectDelay },
-            set: {
-                policy.pumpDisconnectDelay = $0
-                save()
-            })
-    }
-
-    private func binding(_ category: NotificationBroker.Category) -> Binding<Bool> {
-        Binding(
-            get: { policy.isOn(category) },
-            set: {
-                policy.setOn($0, for: category)
-                save()
-            })
-    }
-
-    private func save() {
-        guard loaded else { return }
-        let policy = policy
-        Task { await model.setAlertPolicy(policy) }
-    }
-
-    private func label(_ delay: AlertPolicy.PumpDisconnectDelay) -> String {
-        switch delay {
-        case .immediately: return "Immediately"
-        case .oneMinute: return "After 1 min"
-        case .fiveMinutes: return "After 5 min"
-        case .tenMinutes: return "After 10 min"
-        case .fifteenMinutes: return "After 15 min"
-        case .thirtyMinutes: return "After 30 min"
-        case .never: return "Never"
-        }
-    }
-}
-
-/// Quiet mode, by hand or with a Focus, and which kinds still alert while it's on.
+/// Which kinds still alert while quiet mode is on, by hand or with a Focus.
 struct QuietModeSettingsView: View {
     @Bindable var model: AppModel
-    @State private var policy: AlertPolicy
-    @State private var loaded = false
+    @State private var draft: AlertPolicyDraft
 
     /// `policy` is what shows until the model's is read: the stored one replaces it at once.
     init(model: AppModel, policy: AlertPolicy = AlertPolicy()) {
         self.model = model
-        _policy = State(initialValue: policy)
+        _draft = State(initialValue: AlertPolicyDraft(policy))
     }
 
     var body: some View {
         Form {
             Section {
-                Toggle("Quiet now", isOn: quietNow)
-                Toggle("Quiet during a Focus", isOn: quietFollowsFocus)
-            } footer: {
-                Text(
-                    "While quiet, notifications arrive silently and the watch doesn’t vibrate, except the kinds you let alert below. For a Focus, add faBolus’s filter to it in iOS Settings → Focus and turn on Quiet faBolus alerts."
-                )
-            }
-            Section {
-                LabeledContent("Bolus result", value: "Always alerts")
+                LabeledContent(NotificationBroker.Category.bolusReconciliation.label, value: "Always alerts")
                 ForEach(model.alertSwitches, id: \.self) { category in
                     Toggle(category.label, isOn: whileQuiet(category))
-                        .disabled(!model.sends(category, policy: policy))
+                        .disabled(!model.sends(category, policy: draft.policy))
                 }
-            } header: {
-                Text("Alert while quiet")
             } footer: {
                 Text(
-                    policy.allAlertsOff
-                        ? "faBolus alerts are off in Notifications."
-                        : "A kind turned off in Notifications, or the bedtime check with nothing set to start it, is greyed out."
-                )
+                    "While quiet, notifications arrive silently and the watch doesn’t vibrate, except bolus results, "
+                        + "alarms and alerts you let through. A greyed-out one is off.")
             }
+            Section { PageRow("Quiet during a Focus", .focus, value: onOff(model.settings.quietFollowsFocus)) }
         }
-        // As on the notifications screen: with all of faBolus's alerts off there is nothing to quiet.
-        .disabled(policy.allAlertsOff)
-        .navigationTitle("Quiet mode")
-        .task {
-            policy = await model.alertPolicy()
-            loaded = true
-        }
-    }
-
-    private var quietNow: Binding<Bool> {
-        Binding(get: { model.settings.quietNow }, set: { model.settings.quietNow = $0 })
-    }
-
-    private var quietFollowsFocus: Binding<Bool> {
-        Binding(get: { model.settings.quietFollowsFocus }, set: { model.settings.quietFollowsFocus = $0 })
+        .navigationTitle("Alerts while quiet")
+        .task { await draft.load(model) }
     }
 
     private func whileQuiet(_ category: NotificationBroker.Category) -> Binding<Bool> {
         Binding(
-            get: { policy.alertsWhileQuiet(category) },
-            set: {
-                policy.setAlertsWhileQuiet($0, for: category)
-                guard loaded else { return }
-                let policy = policy
-                Task { await model.setAlertPolicy(policy) }
-            })
+            get: { draft.policy.alertsWhileQuiet(category) },
+            set: { on in draft.change(model) { $0.setAlertsWhileQuiet(on, for: category) } })
     }
 }
 
@@ -212,7 +61,7 @@ struct AlertRepeatSettingsView: View {
 
     /// The screen's name, which says alarm sounds only where it has them.
     static func title(_ ceiling: AlertEscalation) -> String {
-        ceiling == .critical ? "Repeat & alarm sounds" : "Repeat until acknowledged"
+        ceiling == .critical ? "Repeats & alarm sounds" : "Repeats"
     }
 
     private var ceiling: AlertEscalation { ceilingOverride ?? model.alertEscalationCeiling }
@@ -222,7 +71,7 @@ struct AlertRepeatSettingsView: View {
         Form {
             // Not greyed with all alerts off: the bolus result still repeats, at the interval chosen here.
             if ceiling > .none { repeatSection }
-            if ceiling == .critical { soundsSection.disabled(policy.allAlertsOff) }
+            if ceiling == .critical { soundsSection }
         }
         .navigationTitle(Self.title(ceiling))
         .task {
@@ -240,14 +89,14 @@ struct AlertRepeatSettingsView: View {
                         Text(label($0)).tag($0)
                     }
                 }
-                // With all alerts off only the bolus result still comes, so only its row stays live.
-                .disabled(!policy.notifies(category))
+                // With faBolus's own alerts off, only the kinds that still come stay live.
+                .disabled(!policy.notifies(category, ceiling: ceiling))
             }
             Picker("Repeat every", selection: interval) {
                 ForEach(AlertPolicy.RepeatInterval.allCases, id: \.self) { Text(repeatIntervalText($0)).tag($0) }
             }
         } header: {
-            Text("Repeat until acknowledged")
+            Text("Repeat until cleared")
         } footer: {
             Text(repeatFooter)
         }
@@ -269,17 +118,19 @@ struct AlertRepeatSettingsView: View {
             Text("Alarm sounds")
         } footer: {
             Text(
-                "An alarm uses the first one here that’s on and allowed by iOS. With all off, alarms come only as repeated notifications, which silent mode and a Focus can hold."
+                "An alarm uses the first one that’s on and allowed. With all off, alarms are only repeated notifications, "
+                    + "which silent mode and a Focus can hold."
             )
         }
     }
 
     private var repeatFooter: String {
-        let base =
-            "Your pump has no screen, so faBolus repeats its alerts until you tap or swipe the notification, stop the alarm, or acknowledge it in the app. Alarm also sounds through silent mode: pump alarms, malfunctions and the urgent low."
+        let base = "Alarm also sounds through silent mode: pump alarms, malfunctions and the urgent low."
         guard policy.repeatInterval == .never else { return base }
         return base
-            + "\n\nWith Don’t repeat, each alert comes once and an alarm rings once: one you miss doesn’t come back, and your pump has no screen to show it. A bolus whose outcome is unknown still repeats every 5 minutes until it’s settled or cleared, unless Bolus result is set to Once."
+            + "\n\nWith Don’t repeat, an alert or alarm you miss doesn’t come back, and your pump has no screen to show "
+            + "it. A bolus whose outcome is unknown still repeats every 5 minutes until it’s settled or cleared, "
+            + "unless Bolus result is set to Once."
     }
 
     /// The furthest `category` can go under this pump: its own most, capped at the ceiling.
@@ -357,8 +208,8 @@ struct MissedMealSettingsView: View {
             } footer: {
                 Text(
                     policy.allAlertsOff
-                        ? "faBolus alerts are off in Notifications."
-                        : "Notifies when your glucose rises as if you ate without a bolus; Bolus opens the bolus screen, empty unless “Fill in the estimate” is on. It never doses."
+                        ? "faBolus’s alerts are off."
+                        : "When your glucose rises as if you ate without a bolus. It never doses."
                 )
             }
         }

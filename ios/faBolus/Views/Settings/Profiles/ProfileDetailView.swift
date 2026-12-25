@@ -63,8 +63,8 @@ struct ProfileDetailView: View {
                 ToolbarItem(placement: .primaryAction) { optionsMenu(profile) }
             }
         }
-        .confirmationDialog(
-            questionTitle, isPresented: isConfirming, titleVisibility: .visible, presenting: confirming
+        .alert(
+            questionTitle, isPresented: isConfirming, presenting: confirming
         ) { question in
             switch question {
             case .activate: Button(ProfilesCopy.makeActive) { activate() }

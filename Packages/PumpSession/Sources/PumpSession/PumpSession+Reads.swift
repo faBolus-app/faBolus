@@ -143,8 +143,10 @@ enum NoticeReads {
                 ControlIQInfoV2Request()
             ]
         ),
-        (.pumpSuspend, [InsulinStatusRequest(), iob]),
-        (.pumpResume, [InsulinStatusRequest(), iob, CurrentEGVGuiDataRequest()]),
+        // The mirror too: its basal icon alone says that insulin is stopped, which holds a bolus, and a t:slim may not
+        // raise the home-screen bit with these.
+        (.pumpSuspend, [InsulinStatusRequest(), iob, HomeScreenMirrorRequest()]),
+        (.pumpResume, [InsulinStatusRequest(), iob, CurrentEGVGuiDataRequest(), HomeScreenMirrorRequest()]),
         (.timeChange, [iob, CGMStatusRequest(), TimeSinceResetRequest()]),
         (.basalChange, [iob, HomeScreenMirrorRequest(), CurrentBasalStatusRequest(), TempRateRequest()]),
         (.bolusChange, [CurrentBolusStatusRequest()]),

@@ -73,6 +73,19 @@ extension BolusWords {
         }
     }
 
+    /// The same in a line of the slim panel.
+    public static func wentOn(_ tokens: [ConfirmationToken]) -> String {
+        let words = tokens.map {
+            switch $0 {
+            case .tooManyBoluses: return "many boluses"
+            case .maxHourlyBolus: return "over hourly maximum"
+            case .bolusLimitsNotChecked: return "limits not checked"
+            case .lowInsulin: return "low insulin"
+            }
+        }
+        return "Going on: " + words.joined(separator: ", ")
+    }
+
     // MARK: The unknown outcome's review
 
     /// What faBolus sent beside what the pump reports, a line each.

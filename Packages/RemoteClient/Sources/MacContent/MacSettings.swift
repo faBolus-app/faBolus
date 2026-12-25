@@ -22,7 +22,7 @@ public final class MacSettings {
         didSet { defaults.set(seenLiveActivityGuide, forKey: "seenLiveActivityGuide") }
     }
 
-    public static let chartHourOptions = [3, 6, 12, 24]
+    public static let chartHourOptions = [3, 6, 8, 12, 24]
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults

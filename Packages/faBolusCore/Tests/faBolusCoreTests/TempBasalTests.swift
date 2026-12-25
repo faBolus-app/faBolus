@@ -107,11 +107,11 @@ import Testing
     }
 
     @Test func theWordsSayWhatThePumpAnswered() {
-        #expect(TempBasalCopy.started(percent: 50, minutes: 90) == "Temporary basal of 50% started for 1 h 30 min.")
-        #expect(TempBasalCopy.notStarted(.alreadyRunning) == "A temporary basal is already running.")
-        #expect(TempBasalCopy.notStarted(nil) == "The temporary basal didn't start.")
+        #expect(TempBasalCopy.started(percent: 50, minutes: 90) == "Temp rate of 50% started for 1 h 30 min.")
+        #expect(TempBasalCopy.notStarted(.alreadyRunning) == "A temp rate is already running.")
+        #expect(TempBasalCopy.notStarted(nil) == "The temp rate didn't start.")
         #expect(TempBasalCopy.stopDetail(percent: 80, timeLeft: "25 min left") == "80% now, 25 min left.")
         // The floor is said to be faBolus's, applied to every part, not a fact about the pump.
-        #expect(TempBasalCopy.raised(to: 20).hasPrefix("faBolus keeps every part of a temporary basal at 0.1 U/hr"))
+        #expect(TempBasalCopy.raised(to: 20).hasPrefix("faBolus keeps every part of a temp rate at 0.1 U/hr"))
     }
 }

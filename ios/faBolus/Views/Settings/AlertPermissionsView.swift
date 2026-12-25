@@ -62,7 +62,7 @@ struct AlertPermissionsView: View {
                 Link("How to turn these on", destination: Self.guide)
             }
         }
-        .navigationTitle("Permissions")
+        .navigationTitle("iPhone permissions")
         .task {
             guard permissionOverride == nil else { return }
             policy = await model.alertPolicy()
@@ -71,9 +71,9 @@ struct AlertPermissionsView: View {
 
     private var alarmsFooter: String {
         let order =
-            "An alarm uses the first of these iOS allows and you left on: a Critical Alert, then an iOS alarm, then a sound the app plays while iOS lets it run. Critical Alerts need Apple’s permission for the build, which faBolus doesn’t have yet."
+            "An alarm uses the first of these that’s allowed and on. Critical Alerts need Apple’s permission, which faBolus doesn’t have yet."
         return ceiling > .none
-            ? order : order + " Your pump sounds its own alarms, so faBolus doesn’t use these for it."
+            ? order : order + " Your pump sounds its own alarms, so faBolus doesn’t use these."
     }
 
     private var notificationsText: String {
@@ -114,16 +114,16 @@ struct AlarmWarning {
     /// Nothing to warn about under a pump that sounds its own alarms, or when an alarm has a channel that
     /// works with the app closed.
     init?(permission: NotificationPermission, policy: AlertPolicy, ceiling: AlertEscalation) {
-        guard ceiling == .critical, !policy.allAlertsOff else { return nil }
+        guard ceiling == .critical else { return nil }
         switch NotificationBroker.alarmChannel(availability: permission.alarmAvailability, policy: policy) {
         case .criticalAlert?, .alarm?:
             return nil
         case .sound?:
             text =
-                "Only the app’s own sound can sound an alarm through silent mode, and only while iOS lets faBolus run. Allow Alarms (or Critical Alerts) so an alarm rings with the app closed."
+                "An alarm sounds through silent mode only while faBolus runs. Allow Alarms so it rings with the app closed."
         case nil:
             text =
-                "Nothing can sound an alarm through silent mode or a Focus: an alarm comes only as a notification, repeated until you acknowledge it. Allow Alarms, or turn a sound back on in Alarm sounds."
+                "No alarm can sound through silent mode or a Focus: it comes only as a repeated notification. Allow Alarms, or turn a sound back on in Repeats & alarm sounds."
         }
     }
 }

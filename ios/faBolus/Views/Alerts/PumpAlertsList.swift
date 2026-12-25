@@ -1,3 +1,4 @@
+import Alerts
 import PhoneApp
 import SwiftUI
 import faBolusCore
@@ -5,13 +6,30 @@ import faBolusDesign
 
 /// The pump's open alerts, each with what the phone can do about it: Clear once this pump has accepted a clear, a
 /// secondary "Try clearing from phone" while that isn't known, and otherwise "Clear it on the pump". All three follow
-/// the alert's one `remoteClear` value. A pump with no screen is acknowledged on Dismiss, asked first.
+/// the alert's one `remoteClear` value. Clearing also stops an alert that repeats. On a pump with no screen it is asked
+/// first. The most urgent is first, and none is ever joined with another, even when one low sets off several.
 struct PumpAlertsList: View {
     @Bindable var model: AppModel
+    /// Each alert links to the page that says where it comes from and what else warns of the same thing.
+    var linksToSettings = false
     @State private var clearing: Set<String> = []
     @State private var confirming: PumpAlert?
 
-    private var alerts: [PumpAlert] { model.display.alerts?.value ?? [] }
+    private var alerts: [PumpAlert] { Self.mostUrgentFirst(model.display.alerts?.value ?? []) }
+
+    /// Alarms and malfunctions, then lows, then the rest, each in the pump's order.
+    static func mostUrgentFirst(_ alerts: [PumpAlert]) -> [PumpAlert] {
+        [0, 1, 2, 3].flatMap { rank in alerts.filter { Self.rank($0) == rank } }
+    }
+
+    private static func rank(_ alert: PumpAlert) -> Int {
+        if alert.isMalfunction || alert.kind == .alarm { return 0 }
+        switch PumpAlertSwitch(alert) {
+        case .fixedLow, .lowGlucose: return 1
+        case .controlIQLow, .falling: return 2
+        default: return 3
+        }
+    }
 
     /// When the list was read, while it's older than the pump-status window: the pump may show other
     /// alerts by now.
@@ -37,24 +55,24 @@ struct PumpAlertsList: View {
             }
             ForEach(alerts, id: \.key) { alert in row(alert) }
         }
-        .confirmationDialog(
-            "Dismiss notification?",
-            isPresented: .init(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
-            titleVisibility: .visible, presenting: confirming
+        .alert(
+            confirming.map { "Clear “\($0.title)”?" } ?? "",
+            isPresented: .init(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), presenting: confirming
         ) { alert in
-            Button("Dismiss") { clear(alert) }
+            Button("Clear") { clear(alert) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("faBolus asks the pump to clear it. It stays listed until the pump says it's cleared.")
+            Text("It stays listed until the pump says it’s cleared.")
         }
     }
 
     private func row(_ alert: PumpAlert) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon(alert.kind)).foregroundStyle(color(alert.kind)).font(.headline).accessibilityHidden(
+            icon(alert).foregroundStyle(color(alert)).font(.headline).accessibilityHidden(
                 true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(alert.title).font(.subheadline).fontWeight(.semibold)
+                Text("From your pump").font(.caption).foregroundStyle(.secondary)
                 if !alert.detail.isEmpty {
                     Text(alert.detail).font(.caption).foregroundStyle(.secondary).fixedSize(
                         horizontal: false, vertical: true)
@@ -87,6 +105,21 @@ struct PumpAlertsList: View {
                     Button(PumpMalfunctionCopy.acknowledgeButton) { acknowledge(alert) }
                         .font(.caption).buttonStyle(.borderless).disabled(busy(alert) || !canClear)
                 }
+                // Not one the phone can clear, but one it is repeating: the repeat can still be stopped.
+                if AlertClearOffer(alert) != .clear, let repeating = repeating(alert) {
+                    Button("Stop repeating") { Task { await model.acknowledgeAlert(repeating) } }
+                        .font(.caption).buttonStyle(.borderless)
+                }
+                if linksToSettings {
+                    NavigationLink(value: Self.settingsPage(alert)) {
+                        HStack(spacing: 4) {
+                            Text("Alert settings")
+                            Image(systemName: "chevron.forward").imageScale(.small)
+                        }
+                        .font(.caption)
+                    }
+                    .accessibilityLabel("Settings for \(alert.title)")
+                }
             }
             Spacer(minLength: 8)
             if AlertClearOffer(alert) == .clear {
@@ -100,10 +133,11 @@ struct PumpAlertsList: View {
                     }
                 }
                 .buttonStyle(.bordered).disabled(busy(alert) || !canClear)
+                .accessibilityLabel("\(model.pumpWording.clearButton) \(alert.title)")
             }
         }
         .padding(10)
-        .background(color(alert.kind).opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        .background(color(alert).opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func clear(_ alert: PumpAlert) {
@@ -122,20 +156,36 @@ struct PumpAlertsList: View {
         }
     }
 
-    private func icon(_ k: PumpAlertKind) -> String {
-        switch k {
-        case .alarm: return "exclamationmark.octagon.fill"
-        case .cgmAlert: return "sensor.fill"
-        case .reminder: return "bell.fill"
-        case .alert: return "exclamationmark.triangle.fill"
+    /// The notification repeating for `alert`, if one is.
+    private func repeating(_ alert: PumpAlert) -> String? {
+        (model.alertSnapshot?.active ?? []).first { $0.pumpAlert?.key == alert.key && $0.repeatsUntilAcknowledged }?
+            .identifier
+    }
+
+    static func settingsPage(_ alert: PumpAlert) -> AppPage {
+        switch PumpAlertSwitch(alert)?.topic {
+        case .low: return .lowAlerts
+        case .high: return .highAlerts
+        case .sensor: return .sensorAlerts
+        case nil: return .pumpProblemAlerts
         }
     }
 
-    private func color(_ k: PumpAlertKind) -> Color {
-        switch k {
-        case .alarm: return AppTheme.low
-        case .cgmAlert: return AppTheme.high
-        case .reminder, .alert: return .orange
+    private func icon(_ alert: PumpAlert) -> Image {
+        if PumpAlertSwitch(alert) == .sensor { return SensorFigure(model.pumpCGMSensor).symbol }
+        switch alert.kind {
+        case .alarm: return Image(systemName: "exclamationmark.octagon.fill")
+        case .reminder: return Image(systemName: "bell.fill")
+        case .cgmAlert, .alert: return Image(systemName: "exclamationmark.triangle.fill")
+        }
+    }
+
+    /// Red for an alarm and for a low that is here, orange for the rest: the most urgent never looks the mildest.
+    private func color(_ alert: PumpAlert) -> Color {
+        if alert.isMalfunction || alert.kind == .alarm { return AppTheme.low }
+        switch PumpAlertSwitch(alert) {
+        case .fixedLow, .lowGlucose: return AppTheme.low
+        default: return .orange
         }
     }
 }
@@ -145,100 +195,58 @@ extension PumpAlert {
     var key: String { "\(kind.rawValue)-\(id)-\(malfunctionCode.map(String.init) ?? "")" }
 }
 
-/// The Alerts tab: the pump's alerts, then the phone's own notifications that are showing.
+/// Home's bell: the pump's open alerts, then faBolus's own that are showing.
 struct AlertsScreenView: View {
     @Bindable var model: AppModel
-    /// What the pump answered to an Acknowledge that dismissed its alert, when it didn't clear it.
-    @State private var acknowledgeMessage: String?
 
-    private var phoneAlerts: [ActiveAlertRow] {
-        (model.alertSnapshot?.active ?? []).filter { $0.pumpAlert == nil }.map {
-            ActiveAlertRow(title: $0.title, body: $0.body)
-        }
-    }
-
-    /// The alerts repeating until acknowledged (a pump without its own screen), to acknowledge here.
-    private var repeating: [RepeatingAlertsCard.Row] {
-        (model.alertSnapshot?.active ?? []).filter(\.repeatsUntilAcknowledged).map {
-            RepeatingAlertsCard.Row(identifier: $0.identifier, title: $0.title)
-        }
-    }
+    private var pumpAlerts: [PumpAlert] { model.display.alerts?.value ?? [] }
+    private var ownAlerts: [ActiveAlert] { (model.alertSnapshot?.active ?? []).filter { $0.pumpAlert == nil } }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 12) {
-                    if !repeating.isEmpty {
-                        RepeatingAlertsCard(rows: repeating) { id in
-                            Task {
-                                acknowledgeMessage = nil
-                                let outcome = await model.acknowledgeFromApp(id)
-                                acknowledgeMessage = outcome.flatMap {
-                                    AlertClearOffer.message(after: $0, wording: model.pumpWording)
-                                }
-                            }
-                        }
-                    }
-                    // Shown apart from the card, which goes once its alert no longer repeats.
-                    if let acknowledgeMessage {
-                        Text(acknowledgeMessage).font(.caption).foregroundStyle(.orange)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    if (model.display.alerts?.value ?? []).isEmpty && phoneAlerts.isEmpty {
-                        ContentUnavailableView(
-                            "No active alerts", systemImage: "checkmark.circle",
-                            description: Text("Pump alerts and alarms will appear here.")
-                        )
-                        .padding(.top, 40)
-                    } else {
-                        PumpAlertsList(model: model)
-                        ForEach(phoneAlerts, id: \.self) { a in
-                            Card(icon: "iphone", tint: .orange, title: a.title) { Text(a.body).font(.subheadline) }
-                        }
-                        if (model.display.alerts?.value ?? []).contains(where: { $0.kind == .cgmAlert }) {
-                            Text(
-                                "A CGM alert like “high glucose” is condition-based: the pump keeps raising it while the reading is high, so it may come back until glucose is in range."
-                            )
-                            .font(.caption2).foregroundStyle(.secondary)
-                        }
+        ScrollView {
+            VStack(spacing: 12) {
+                if pumpAlerts.isEmpty && ownAlerts.isEmpty {
+                    ContentUnavailableView(
+                        "No open alerts", systemImage: "checkmark.circle",
+                        description: Text("Your pump’s alerts and faBolus’s own show here.")
+                    )
+                    .padding(.top, 40)
+                }
+                PumpAlertsList(model: model, linksToSettings: true)
+                ForEach(ownAlerts, id: \.identifier) { alert in
+                    OwnAlertCard(title: alert.title, text: alert.body, repeats: alert.repeatsUntilAcknowledged) {
+                        Task { _ = await model.acknowledgeFromApp(alert.identifier) }
                     }
                 }
-                .padding()
+                if pumpAlerts.contains(where: { PumpAlertSwitch($0)?.topic == .high }) {
+                    Text("A high glucose alert may come back until your glucose is in range.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
-            .navigationTitle("Alerts")
+            .padding()
         }
-    }
-}
-
-/// The alerts that repeat until acknowledged, each with a button that stops its repeat and its alarm. The
-/// alert itself stays listed below while it holds. On a pump acknowledged on Dismiss, acknowledging a pump
-/// alert here dismisses it on the pump too.
-struct RepeatingAlertsCard: View {
-    struct Row: Hashable {
-        let identifier: String
-        let title: String
-    }
-
-    let rows: [Row]
-    let acknowledge: (String) -> Void
-
-    var body: some View {
-        Card(icon: "alarm.waves.left.and.right.fill", tint: AppTheme.low, title: "Repeating until acknowledged") {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(rows, id: \.self) { row in
-                    HStack {
-                        Text(row.title).font(.subheadline)
-                        Spacer(minLength: 8)
-                        Button("Acknowledge") { acknowledge(row.identifier) }
-                            .font(.caption).fontWeight(.semibold).buttonStyle(.bordered)
-                    }
-                }
+        .navigationTitle("Alerts")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(value: AppPage.alerts) { Image(systemName: "gearshape") }
+                    .accessibilityLabel("Alert settings")
             }
         }
     }
 }
 
-private struct ActiveAlertRow: Hashable {
+/// One of faBolus's own alerts. One that repeats until it is seen stops with Clear, and stays listed while it holds.
+struct OwnAlertCard: View {
     let title: String
-    let body: String
+    let text: String
+    var repeats = false
+    let clear: () -> Void
+
+    var body: some View {
+        Card(icon: "iphone", tint: .orange, title: title) {
+            Text("From faBolus").font(.caption).foregroundStyle(.secondary)
+            Text(text).font(.subheadline)
+            if repeats { Button("Clear", action: clear).buttonStyle(.bordered).accessibilityLabel("Clear \(title)") }
+        }
+    }
 }

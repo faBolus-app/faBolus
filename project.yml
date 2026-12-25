@@ -59,6 +59,9 @@ targets:
       - path: icon/AppIcon.icon
       # The Live Activity's intents: iOS runs them in the app, and the widget extension draws their buttons.
       - path: ios/Shared
+      # The Live Activity's card, drawn on its settings page as it is set up.
+      - path: ios/faBolusWidgets/GlucoseLiveActivity.swift
+      - path: ios/faBolusWidgets/LiveActivityPanelView.swift
       # >>> GARMIN
       # The Connect IQ adapter compiles in the app, where the SDK is linked (a package can't see it).
       - path: Packages/WatchLink/Sources/GarminTransport/GarminTransport.swift

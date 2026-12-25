@@ -172,9 +172,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             // it has applied now is read again, so quiet mode doesn't follow the Focus from before a restart, and a
             // Control-IQ start saved by an earlier process waits for it.
             await model.rereadFocusFilter()
-            // After the alert pipeline has started, so a first-launch prompt can't race its clean-up.
-            _ = try? await center.requestAuthorization(options: Self.notificationOptions)
+            // After the alert pipeline has started, so a first-launch prompt can't race its clean-up. A new install is
+            // told what the notifications are first, and asked as that note closes.
+            if model.settings.notificationDisclosureShown { await Self.askToNotify() }
         }
+    }
+
+    static func askToNotify() async {
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: notificationOptions)
     }
 
     /// What the app asks to notify with. Critical Alerts only in a build with Apple's entitlement, which marks
@@ -217,6 +222,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         if DebugMock.isOn {
             let mock = DebugMock.pump
             mock.runInRealTime()
+            DebugMock.runLaunchScenario()
             mock.applyFakeAnswers(DebugOverrides(defaults: .standard))
             var env = mock.environment(
                 directory: DebugMock.directory, settings: .standard, paired: true,

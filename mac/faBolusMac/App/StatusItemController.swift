@@ -29,17 +29,18 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         resize()
     }
 
-    /// To the other panel's size, when the user picks it. The top stays where it is.
+    /// To the other panel's size and corners, when the user picks it.
     private func resize() {
         let size = withObservationTracking {
             PanelView.size(for: model)
         } onChange: { [weak self] in
             Task { @MainActor in self?.resize() }
         }
+        panel.radius = model.settings.isSlim ? SlimView.radius : PanelWindow.radius
         guard panel.frame.size != size else { return }
-        let top = panel.frame.maxY
-        panel.setFrame(
-            NSRect(x: panel.frame.minX, y: top - size.height, width: size.width, height: size.height), display: true)
+        // The two aren't of one width: placed again under the item, and until it opens only given its size.
+        if panel.isVisible { place() } else { panel.setContentSize(size) }
+        panel.invalidateShadow()
     }
 
     private func draw() {

@@ -112,7 +112,7 @@ import Testing
     }
 
     /// The screen says the phone's notification for one of these is the pump's alert: a CGM alert the pump raises
-    /// reaches the phone under "CGM alerts & errors", and faBolus's own CGM data lost notice never becomes a
+    /// reaches the phone under "Pump’s glucose & sensor alerts", and faBolus's own CGM data lost notice never becomes a
     /// notification, so nothing on the phone stands in for an alert turned off here.
     @Test func thePhonesNotificationForTheseIsThePumps() {
         for id in 0..<32 {

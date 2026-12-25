@@ -2,6 +2,7 @@ import Charts
 import MacContent
 import RemoteClient
 import RemoteProtocol
+import StatusContent
 import SwiftUI
 import faBolusCore
 import faBolusDesign
@@ -33,12 +34,13 @@ struct GlucoseChart: View {
     let client: RemoteClient
     let hours: Int
     var isSmall = false
-    var hasAxes = true
+    /// Laid out as the Live Activity's: dots over the whole of the phone's plot range, and nothing else.
+    var isCard = false
 
     var body: some View {
         if !points.isEmpty {
             chart
-        } else if isSmall {
+        } else if isSmall || isCard {
             Text("No readings yet").font(.callout).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -63,7 +65,7 @@ struct GlucoseChart: View {
     private var now: Date { client.now.date }
     /// The small one spends its height on the readings: from the phone's floor to a little over the highest shown.
     private var scale: ClosedRange<Int> {
-        guard isSmall else { return bounds }
+        guard isSmall, !isCard else { return bounds }
         let top = max(GlucoseThresholds.high + 40, (points.map(\.mgdl).max() ?? 0) + 20)
         return bounds.lowerBound...max(bounds.lowerBound + 1, min(top, bounds.upperBound))
     }
@@ -73,27 +75,42 @@ struct GlucoseChart: View {
         return config.plotFloorMgdl...config.plotCeilingMgdl
     }
 
-    private var points: [Point] {
+    /// Every reading the Mac has for the hours shown. Only the Live Activity has to leave some out.
+    var shown: [StatusSnapshot.Point] {
         let start = now.addingTimeInterval(-Double(hours) * 3600)
+        return (client.facts.snapshot(readings: client.readings)?.recent ?? []).filter { $0.t >= start }
+    }
+
+    private var points: [Point] {
         var run = 0
         var last: Date?
-        return (client.facts.snapshot(readings: client.readings)?.recent ?? []).filter { $0.t >= start }.map {
-            reading in
+        // The card greys an old reading's chart with it.
+        let isGrey = isCard && client.facts.glucoseIsStale
+        return shown.map { reading in
             // Longer than two readings apart isn't joined: the line would draw glucose nobody measured.
             if let last, reading.t.timeIntervalSince(last) > 11 * 60 { run += 1 }
             last = reading.t
             return Point(
                 at: reading.t, mgdl: min(bounds.upperBound, max(bounds.lowerBound, reading.mgdl)),
-                offPlot: !bounds.contains(reading.mgdl), color: AppTheme.glucoseColor(reading.mgdl), run: run)
+                offPlot: !bounds.contains(reading.mgdl),
+                color: isGrey ? AppTheme.stale : AppTheme.glucoseColor(reading.mgdl), run: run)
         }
+    }
+
+    /// The card is too narrow for one size: its dots shrink with the hours, so readings five minutes apart don't smear.
+    private var dotSize: CGFloat {
+        guard isCard else { return hours > 6 ? 10 : 20 }
+        return hours <= 6 ? 7.5 : hours <= 8 ? 5 : 3
     }
 
     private var chart: some View {
         Chart {
-            RectangleMark(
-                yStart: .value("Low", GlucoseThresholds.low), yEnd: .value("High", GlucoseThresholds.high)
-            )
-            .foregroundStyle(AppTheme.inRange.opacity(0.10))
+            if !isCard {
+                RectangleMark(
+                    yStart: .value("Low", GlucoseThresholds.low), yEnd: .value("High", GlucoseThresholds.high)
+                )
+                .foregroundStyle(AppTheme.inRange.opacity(0.10))
+            }
             ForEach(points) { point in
                 if client.config?.plotStyle == .line {
                     LineMark(
@@ -105,13 +122,13 @@ struct GlucoseChart: View {
                     .foregroundStyle(point.color)
                     // Off the plot it sits on the edge, hollow, as on the phone.
                     .symbol(point.offPlot ? Self.ring : Self.dot)
-                    .symbolSize(hours > 6 ? 10 : 20)
+                    .symbolSize(dotSize)
             }
         }
         .chartXScale(domain: now.addingTimeInterval(-Double(hours) * 3600)...now)
         .chartYScale(domain: scale)
-        .chartXAxis(hasAxes ? .automatic : .hidden)
-        .chartYAxis(hasAxes ? .automatic : .hidden)
+        .chartXAxis(isCard ? .hidden : .automatic)
+        .chartYAxis(isCard ? .hidden : .automatic)
         .chartXAxis {
             AxisMarks(values: .stride(by: .hour, count: hours <= 3 ? 1 : hours <= 6 ? 2 : hours <= 12 ? 3 : 6)) {
                 value in

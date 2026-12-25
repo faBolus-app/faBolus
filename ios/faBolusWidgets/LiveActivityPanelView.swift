@@ -36,7 +36,7 @@ struct PanelButton<Label: View>: View {
 }
 
 /// A filled capsule, the panel's buttons' look.
-struct Pill: View {
+struct PanelPill: View {
     let text: String
     var color: Color = AppTheme.insulin
     var enabled = true
@@ -93,10 +93,10 @@ struct IslandPanelView: View {
                 switch r.button {
                 case .cancel:
                     PanelButton(screen: panel.screen, action: .cancelBolus, drawn: r.request) {
-                        Pill(text: "Cancel", color: AppTheme.low)
+                        PanelPill(text: "Cancel", color: AppTheme.low)
                     }
-                case .cancelling: Pill(text: "Cancelling", color: AppTheme.low, enabled: false)
-                case .done: PanelButton(screen: panel.screen, action: .close) { Pill(text: "Done") }
+                case .cancelling: PanelPill(text: "Cancelling", color: AppTheme.low, enabled: false)
+                case .done: PanelButton(screen: panel.screen, action: .close) { PanelPill(text: "Done") }
                 }
             case .alert(let a):
                 Label(a.title, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold))
@@ -142,7 +142,7 @@ struct EntryScreen: View {
         VStack(spacing: 6) {
             HStack {
                 PanelButton(screen: screen, action: .switchMode, drawn: entry.position) {
-                    Pill(text: modeLabel, color: AppTheme.insulin)
+                    PanelPill(text: modeLabel, color: AppTheme.insulin)
                 }
                 .accessibilityHint("Switches between units and the calculator")
                 Spacer()
@@ -177,7 +177,7 @@ struct EntryScreen: View {
             }
             .lineLimit(1).minimumScaleFactor(0.7)
             PanelButton(screen: screen, action: .review) {
-                Pill(text: "Review", enabled: entry.canReview, prominent: true)
+                PanelPill(text: "Review", enabled: entry.canReview, prominent: true)
             }
             .disabled(!entry.canReview)
         }
@@ -313,7 +313,7 @@ struct ConfirmScreen: View {
             Text(confirm.message).font(.caption).multilineTextAlignment(.center).lineLimit(3)
                 .minimumScaleFactor(0.8)
             PanelButton(screen: screen, action: .goOn) {
-                Pill(text: confirm.goOn, color: AppTheme.inRange, prominent: true)
+                PanelPill(text: confirm.goOn, color: AppTheme.inRange, prominent: true)
             }
             PanelButton(screen: screen, action: .back) {
                 Text("Back").font(.caption).foregroundStyle(.secondary)
@@ -338,12 +338,12 @@ struct ResultScreen: View {
             switch result.button {
             case .cancel:
                 PanelButton(screen: screen, action: .cancelBolus, drawn: result.request) {
-                    Pill(text: "Cancel", color: AppTheme.low, prominent: true)
+                    PanelPill(text: "Cancel", color: AppTheme.low, prominent: true)
                 }
             case .cancelling:
-                Pill(text: "Cancelling", color: AppTheme.low, enabled: false, prominent: true)
+                PanelPill(text: "Cancelling", color: AppTheme.low, enabled: false, prominent: true)
             case .done:
-                PanelButton(screen: screen, action: .close) { Pill(text: "Done", prominent: true) }
+                PanelButton(screen: screen, action: .close) { PanelPill(text: "Done", prominent: true) }
             }
         }
     }
@@ -377,10 +377,8 @@ struct AlertScreen: View {
             Spacer(minLength: 0)
             HStack {
                 if alert.canClear {
-                    // The panel carries no pump, so the words are those for a pump with its own screen, the
-                    // only kind this build connects to.
                     PanelButton(screen: screen, action: .clearAlert) {
-                        Pill(text: PumpWording.ownScreen.clearOnPumpLabel)
+                        PanelPill(text: PumpWording.ownScreen.clearButton)
                     }
                 }
                 if let note = alert.note {
@@ -389,7 +387,7 @@ struct AlertScreen: View {
                 Spacer()
                 if alert.position != nil {
                     PanelButton(screen: screen, action: .nextAlert) {
-                        Pill(text: "Next", color: .secondary)
+                        PanelPill(text: "Next", color: .secondary)
                     }
                 }
             }
@@ -432,16 +430,23 @@ struct IdleRow: View {
             case .none: EmptyView()
             case .bolus:
                 PanelButton(screen: screen, action: .startBolus) {
-                    Label("Bolus", systemImage: "drop.fill").font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(AppTheme.insulin.opacity(0.25), in: Capsule())
+                    Label {
+                        Text("Bolus")
+                    } icon: {
+                        Mark.own(.bolus).image
+                    }
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(AppTheme.insulin.opacity(0.25), in: Capsule())
                 }
             case .unavailable(let reason):
-                Pill(text: reason, enabled: false)
+                PanelPill(text: reason, enabled: false)
             case .cancel:
-                PanelButton(screen: screen, action: .cancelBolus) { Pill(text: "Cancel bolus", color: AppTheme.low) }
+                PanelButton(screen: screen, action: .cancelBolus) {
+                    PanelPill(text: "Cancel bolus", color: AppTheme.low)
+                }
             case .cancelling:
-                Pill(text: "Cancelling", color: AppTheme.low, enabled: false)
+                PanelPill(text: "Cancelling", color: AppTheme.low, enabled: false)
             }
         }
         // Not `invalidatableContent()`, as on the entry screen.

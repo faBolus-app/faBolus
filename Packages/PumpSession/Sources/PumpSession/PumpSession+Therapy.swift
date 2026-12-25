@@ -12,7 +12,7 @@ public enum ResumeOutcome: Sendable, Hashable {
 }
 
 extension PumpSession {
-    private func manages(_ action: PumpManagementAction) -> Bool {
+    func manages(_ action: PumpManagementAction) -> Bool {
         connectionCapabilities?.managementActions.contains(action) == true && state.link.isConnected
     }
 

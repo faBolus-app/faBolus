@@ -23,51 +23,56 @@ struct PumpCGMAlertsView: View {
                     NavigationLink {
                         CGMGlucoseAlertView(model: model, kind: kind)
                     } label: {
-                        LabeledContent(PumpCGMAlertsCopy.glucoseTitle(kind), value: glucoseSummary(kind))
+                        LabeledContent(
+                            PumpCGMAlertsCopy.glucoseTitle(kind),
+                            value: model.cgmGlucoseSummary(kind, readSince: readSince))
                     }
                 }
                 ForEach(PumpCGMRateAlertKind.allCases, id: \.self) { kind in
                     NavigationLink {
                         CGMRateAlertView(model: model, kind: kind)
                     } label: {
-                        LabeledContent(PumpCGMAlertsCopy.rateTitle(kind), value: rateSummary(kind))
+                        LabeledContent(
+                            PumpCGMAlertsCopy.rateTitle(kind), value: model.cgmRateSummary(kind, readSince: readSince))
                     }
                 }
                 NavigationLink {
                     CGMOutOfRangeAlertView(model: model)
                 } label: {
-                    LabeledContent(PumpCGMAlertsCopy.outOfRangeTitle, value: outOfRangeSummary)
+                    LabeledContent(
+                        PumpCGMAlertsCopy.outOfRangeTitle, value: model.cgmOutOfRangeSummary(readSince: readSince))
                 }
             } footer: {
-                Text(
-                    "faBolus has no high, low, rate or no-readings alert of its own: turn one off here and neither the pump nor this phone alerts you for it (a backup CGM’s urgent low sounds only while the pump’s sensor readings aren’t coming in). The phone shows these as “\(NotificationBroker.Category.pumpCgmAlert.label)” notifications, unless those or all faBolus alerts are off."
-                )
+                Text(PumpCGMAlertsCopy.footer)
             }
         }
-        .navigationTitle("CGM alerts")
+        .navigationTitle("Pump’s glucose alerts")
         .task { await readCGMAlertsFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readCGMAlertsAgain(on: link, model) }
     }
+}
 
-    private func glucoseSummary(_ kind: PumpCGMGlucoseAlertKind) -> String {
-        guard let since = readSince, let alert = model.pumpCGMGlucoseAlerts(readSince: since)?.alert(kind) else {
+extension AppModel {
+    /// Each of the pump's CGM alerts in a few words, from what the pump reported since `readSince`.
+    func cgmGlucoseSummary(_ kind: PumpCGMGlucoseAlertKind, readSince: Date?) -> String {
+        guard let readSince, let alert = pumpCGMGlucoseAlerts(readSince: readSince)?.alert(kind) else {
             return PumpCGMAlertsCopy.notRead
         }
         return PumpCGMAlertsCopy.glucoseSummary(
-            enabled: alert.enabled, threshold: glucoseText(alert.thresholdMgdl, model.settings.glucoseUnit),
+            enabled: alert.enabled, threshold: glucoseText(alert.thresholdMgdl, settings.glucoseUnit),
             repeatMinutes: alert.repeatMinutes)
     }
 
-    private func rateSummary(_ kind: PumpCGMRateAlertKind) -> String {
-        guard let since = readSince, let alert = model.pumpCGMRateAlerts(readSince: since)?.alert(kind) else {
+    func cgmRateSummary(_ kind: PumpCGMRateAlertKind, readSince: Date?) -> String {
+        guard let readSince, let alert = pumpCGMRateAlerts(readSince: readSince)?.alert(kind) else {
             return PumpCGMAlertsCopy.notRead
         }
         return PumpCGMAlertsCopy.rateSummary(
-            enabled: alert.enabled, mgdlPerMinute: alert.mgdlPerMinute, unit: model.settings.glucoseUnit)
+            enabled: alert.enabled, mgdlPerMinute: alert.mgdlPerMinute, unit: settings.glucoseUnit)
     }
 
-    private var outOfRangeSummary: String {
-        guard let since = readSince, let alert = model.pumpCGMOutOfRangeAlert(readSince: since) else {
+    func cgmOutOfRangeSummary(readSince: Date?) -> String {
+        guard let readSince, let alert = pumpCGMOutOfRangeAlert(readSince: readSince) else {
             return PumpCGMAlertsCopy.notRead
         }
         return PumpCGMAlertsCopy.outOfRangeSummary(enabled: alert.enabled, minutes: alert.minutes)
@@ -81,6 +86,8 @@ struct CGMGlucoseAlertView: View {
     @State private var readSince: Date?
     @State private var enabled: Bool?
     @State private var threshold: Int?
+    /// The level is being typed: Save waits for the whole number.
+    @State private var typing = false
     @State private var repeatMinutes: Int?
     @State private var message: String?
     @State private var working = false
@@ -96,21 +103,19 @@ struct CGMGlucoseAlertView: View {
             Section {
                 Toggle(
                     PumpCGMAlertsCopy.glucoseTitle(kind), isOn: Binding(get: { shownEnabled }, set: { enabled = $0 }))
-                Picker(
-                    PumpCGMAlertsCopy.glucoseThresholdLabel(kind),
-                    selection: Binding(get: { shownThreshold }, set: { threshold = $0 })
-                ) {
-                    // The offered values are in mg/dL, each shown in the user's unit.
-                    ForEach(thresholdChoices, id: \.self) { Text(glucoseText($0, model.settings.glucoseUnit)).tag($0) }
-                }
-                .pickerStyle(.navigationLink)
+                // Each level is in the user's unit; a level the pump holds outside the range shows as it is.
+                NumberField(
+                    title: PumpCGMAlertsCopy.glucoseThresholdLabel(kind),
+                    value: Binding(get: { shownThreshold }, set: { threshold = $0 }), range: kind.thresholdRange,
+                    suffix: "mg/dL", format: { model.settings.glucoseUnit.format(mgdl: $0) },
+                    parse: { model.settings.glucoseUnit.parse($0) }, isEditing: $typing)
                 Picker(
                     PumpCGMAlertsCopy.repeatLabel, selection: Binding(get: { shownRepeat }, set: { repeatMinutes = $0 })
                 ) {
                     ForEach(repeatChoices, id: \.self) { Text(PumpCGMAlertsCopy.repeatText($0)).tag($0) }
                 }
                 Button(PumpCGMAlertsCopy.save) { save() }
-                    .disabled(working || !changed || !model.canEditPumpAlerts)
+                    .disabled(working || typing || !changed || !model.canEditPumpAlerts)
             } footer: {
                 Text(read == nil ? PumpCGMAlertsCopy.notRead : PumpCGMAlertsCopy.glucoseFooter(kind))
             }
@@ -121,6 +126,7 @@ struct CGMGlucoseAlertView: View {
             }
         }
         .navigationTitle(PumpCGMAlertsCopy.glucoseTitle(kind))
+        .asksBeforeLeaving(unsaved: !working && changed)
         .task { await readCGMAlertsFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readCGMAlertsAgain(on: link, model) }
     }
@@ -131,9 +137,6 @@ struct CGMGlucoseAlertView: View {
     private var shownThreshold: Int { threshold ?? read?.thresholdMgdl ?? kind.defaultMgdl }
     private var shownRepeat: Int { repeatMinutes ?? read?.repeatMinutes ?? 0 }
 
-    /// Every whole mg/dL in the offered range. A level the pump holds outside it is listed too, so it shows as it is;
-    /// it can only be kept, never chosen anew.
-    private var thresholdChoices: [Int] { withHeld(Array(kind.thresholdRange), read?.thresholdMgdl) }
     /// The repeat choices, without 90 minutes, which isn't offered. A repeat the pump holds off that list is listed
     /// too, so it shows as it is.
     private var repeatChoices: [Int] { withHeld(PumpCGMAlertRules.repeatChoices, read?.repeatMinutes) }
@@ -202,6 +205,7 @@ struct CGMRateAlertView: View {
             }
         }
         .navigationTitle(PumpCGMAlertsCopy.rateTitle(kind))
+        .asksBeforeLeaving(unsaved: !working && changed)
         .task { await readCGMAlertsFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readCGMAlertsAgain(on: link, model) }
     }
@@ -285,10 +289,11 @@ struct CGMOutOfRangeAlertView: View {
             }
         }
         .navigationTitle(PumpCGMAlertsCopy.outOfRangeTitle)
+        .asksBeforeLeaving(unsaved: !working && changed)
         .task { await readCGMAlertsFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readCGMAlertsAgain(on: link, model) }
-        .confirmationDialog(
-            PumpCGMAlertsCopy.outOfRangeOffQuestion, isPresented: $askingOff, titleVisibility: .visible
+        .alert(
+            PumpCGMAlertsCopy.outOfRangeOffQuestion, isPresented: $askingOff
         ) {
             Button(PumpCGMAlertsCopy.turnOff, role: .destructive) {
                 enabled = false
@@ -331,7 +336,7 @@ struct CGMOutOfRangeAlertView: View {
 /// Starts a screen's read: only what the pump reports from now on counts, unless the screen was given an earlier
 /// time to count from.
 @MainActor
-private func readCGMAlertsFromNow(_ readSince: Binding<Date?>, _ model: AppModel) async {
+func readCGMAlertsFromNow(_ readSince: Binding<Date?>, _ model: AppModel) async {
     if readSince.wrappedValue == nil { readSince.wrappedValue = model.now }
     await model.refreshPumpCGMAlerts()
 }
@@ -347,7 +352,7 @@ private func readCGMAlertsAfterSave(_ readSince: Binding<Date?>, _ model: AppMod
 
 /// Reads again once the pump reconnects, so a screen whose read was lost to a drop fills in.
 @MainActor
-private func readCGMAlertsAgain(on link: PumpLinkState, _ model: AppModel) {
+func readCGMAlertsAgain(on link: PumpLinkState, _ model: AppModel) {
     guard link == .connected else { return }
     Task { await model.refreshPumpCGMAlerts() }
 }

@@ -142,12 +142,12 @@ public struct TempBasalStart: Sendable, Hashable {
 
 /// faBolus's words for a temp rate.
 public enum TempBasalCopy {
-    public static let title = "Temporary basal"
+    public static let title = "Temp rate"
     public static let percent = "Rate"
     public static let duration = "Duration"
     public static let affected = "Basal over this time"
     public static let start = "Start"
-    public static let stop = "End temporary basal"
+    public static let stop = "End temp rate"
     public static let running = "On"
     public static let off = "Off"
     /// Shown marked when the temp rate isn't known from a recent read.
@@ -157,11 +157,11 @@ public enum TempBasalCopy {
         percent.map { "\(running), \($0)% (old)" } ?? "\(running), rate not read"
     }
     public static let rateNotRead =
-        "The pump reports a temporary basal running, but faBolus hasn't read its rate yet. You can still end it."
+        "The pump reports a temp rate running, but faBolus hasn't read its rate yet. You can still end it."
 
-    public static let zero = "At 0% the pump gives no basal insulin until the temporary basal ends."
+    public static let zero = "At 0% the pump gives no basal insulin until the temp rate ends."
     public static func raised(to percent: Int) -> String {
-        "faBolus keeps every part of a temporary basal at 0.1 U/hr or more, and "
+        "faBolus keeps every part of a temp rate at 0.1 U/hr or more, and "
             + "that rate would go under it for part of this time. Set to \(percent)%."
     }
     public static func lowered(to percent: Int, limitUnitsPerHour: Double) -> String {
@@ -181,32 +181,32 @@ public enum TempBasalCopy {
         "faBolus didn't send it: the pump is busy with a bolus or another change. Try again once it's done."
     public static let limitNotRead = "faBolus is reading your basal limit from the pump. Start opens once it has."
     public static let needsProfile = "The pump's active profile hasn't been read yet."
-    public static let malfunction = "No temporary basal while the pump reports a malfunction."
-    public static let resumeFirst = "Resume insulin to set a temporary basal."
+    public static let malfunction = "No temp rate while the pump reports a malfunction."
+    public static let resumeFirst = "Resume insulin to set a temp rate."
     public static let closed = "This can't be changed right now."
     public static let waitingForPump = "Waiting for the pump to report the last change."
     public static let bolusGoing = "Not while a bolus is being delivered."
-    public static let notKnown = "faBolus is reading the temporary basal from the pump."
+    public static let notKnown = "faBolus is reading the temp rate from the pump."
 
     public static func started(percent: Int, minutes: Int) -> String {
-        "Temporary basal of \(percent)% started for \(formatDuration(TimeInterval(minutes * 60)))."
+        "Temp rate of \(percent)% started for \(formatDuration(TimeInterval(minutes * 60)))."
     }
     public static func notStarted(_ refusal: TempBasalRefusal?) -> String {
         switch refusal {
         case .invalidValues: return "The pump didn't take that rate or duration."
-        case .pumpCannotStartNow: return "The pump can't start a temporary basal right now."
-        case .alreadyRunning: return "A temporary basal is already running."
-        case nil: return "The temporary basal didn't start."
+        case .pumpCannotStartNow: return "The pump can't start a temp rate right now."
+        case .alreadyRunning: return "A temp rate is already running."
+        case nil: return "The temp rate didn't start."
         }
     }
     public static let unconfirmed = "The pump didn't answer. faBolus is reading it again to see what it's doing."
 
-    public static let stopQuestion = "End the temporary basal?"
+    public static let stopQuestion = "End the temp rate?"
     public static func stopDetail(percent: Int, timeLeft: String?) -> String {
         timeLeft.map { "\(percent)% now, \($0)." } ?? "\(percent)% now."
     }
-    public static let stopDetailRateNotRead = "faBolus hasn't read this temporary basal's rate yet."
-    public static let stopped = "Temporary basal ended."
-    public static let notStopped = "The temporary basal didn't end."
-    public static let ended = "The temporary basal has ended."
+    public static let stopDetailRateNotRead = "faBolus hasn't read this temp rate's rate yet."
+    public static let stopped = "Temp rate ended."
+    public static let notStopped = "The temp rate didn't end."
+    public static let ended = "The temp rate has ended."
 }

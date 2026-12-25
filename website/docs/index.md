@@ -65,15 +65,15 @@ you bolus from the phone, and puts glucose on your Lock Screen, in widgets, on a
 
 <div class="grid cards" markdown>
 
-- :material-view-dashboard:{ .lg .middle } **Dashboard**
+- :material-home:{ .lg .middle } **Home**
 
     ---
 
-    Glucose with its trend and age, status pills, and a 3 to 24-hour chart with active insulin and
+    Glucose with its trend and age, status tiles, and a 3 to 24-hour chart with active insulin and
     boluses. Touch the chart to read the values at any moment. A reading that's too old is greyed and
     never shown as current.
 
-    [:octicons-arrow-right-24: Dashboard](operate/status.md)
+    [:octicons-arrow-right-24: Home](operate/status.md)
 
 - :material-water:{ .lg .middle } **Bolus from the phone**
 

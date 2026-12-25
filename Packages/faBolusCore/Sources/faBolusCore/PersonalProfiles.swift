@@ -545,7 +545,7 @@ public enum PersonalProfiles {
 
 /// faBolus's words for the personal profiles.
 public enum ProfilesCopy {
-    public static let title = "Personal profiles"
+    public static let title = "Profiles"
     public static let active = "Active"
     public static let none = "The pump has no profiles yet."
     public static let reading = "Reading the profiles from the pump…"
@@ -567,7 +567,7 @@ public enum ProfilesCopy {
     public static let name = "Name"
     public static let nameHint = "Up to 16 letters, digits and spaces."
     public static let next = "Next"
-    public static let save = "Save"
+    public static let save = "Save to pump"
     public static let renameTitle = "Rename profile"
     public static let copyTitle = "Name the copy"
     public static func nameProblem(_ problem: PersonalProfiles.NameProblem) -> String? {

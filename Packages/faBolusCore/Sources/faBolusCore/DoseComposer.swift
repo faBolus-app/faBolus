@@ -485,17 +485,22 @@ extension DoseComposer {
     ) -> DoseRefusal? {
         availability(
             surface: surface, pump: context.pump, access: context.access, bolusBlock: context.bolusBlock,
+            insulinStopped: context.pump.reportsInsulinStopped(
+                within: context.freshness.pumpStatusStaleAfter, now: context.now),
             watchHandlesNoScreenPump: watchHandlesNoScreenPump)
     }
 
     /// Whether `surface` may start a bolus now, before any amount: the same checks a dose meets first, so a
     /// remote's button and the composer agree. `nil` when one may be attempted.
-    /// - Parameter watchHandlesNoScreenPump: the remote's app says it handles a pump with no screen of its own
-    ///   (`noScreenPump` on the wire). Only a paired device (the watch, the Mac) is asked: the Live Activity is
-    ///   this app's own.
+    /// - Parameters:
+    ///   - insulinStopped: the pump reports all insulin stopped (`PumpState.reportsInsulinStopped`), which holds a bolus
+    ///     until it's resumed. Checked last, so it never hides an unknown outcome still to be settled.
+    ///   - watchHandlesNoScreenPump: the remote's app says it handles a pump with no screen of its own
+    ///     (`noScreenPump` on the wire). Only a paired device (the watch, the Mac) is asked: the Live Activity is
+    ///     this app's own.
     public static func availability(
         surface: AccessPolicy.Surface, pump: PumpState, access context: AccessPolicy.AccessContext,
-        bolusBlock: BolusBlock?, watchHandlesNoScreenPump: Bool = false
+        bolusBlock: BolusBlock?, insulinStopped: Bool, watchHandlesNoScreenPump: Bool = false
     ) -> DoseRefusal? {
         var access = AccessPolicy.evaluate(.deliverBolus, surface: surface, context: context)
         // The model the pump itself was identified as must take a dose too, whatever capabilities the
@@ -520,7 +525,7 @@ extension DoseComposer {
             return .unavailable(reason)
         }
         if let block = bolusBlock { return .blocked(block) }
-        return nil
+        return insulinStopped ? .unavailable(.insulinStopped) : nil
     }
 
     /// The pump's bounds on a sized dose: its minimum and, when known, its max (the lower of the model's own
