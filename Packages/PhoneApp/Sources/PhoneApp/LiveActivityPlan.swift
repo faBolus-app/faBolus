@@ -5,9 +5,10 @@ import Foundation
 /// iOS ends a Live Activity after 8 hours but leaves it on the Lock Screen, frozen, for up to 4 more. Only
 /// an active or stale one is live; starting a new one beside an ended one would show two cards, one of them
 /// frozen. So a start first ends every listed card, an update ends every card but the one it updates, and
-/// while the app is open a card nearing the 8-hour end is replaced before iOS freezes it. iOS lets an app
-/// start one only from the foreground, so in the background an ended card stays until the app can replace
-/// it.
+/// while the app is open a card over an hour old is replaced, so each opening starts the 8 hours again. iOS lets an
+/// app start one only from the foreground, so in the background a card about to reach the end is ended by the app
+/// instead, saying to open faBolus: iOS would leave its last glucose up. That card stays until the app can
+/// replace it.
 public enum LiveActivityPlan {
     /// One listed Live Activity.
     public struct Listed: Equatable, Sendable {
@@ -31,13 +32,28 @@ public enum LiveActivityPlan {
         public var end: [String]
         /// Whether to start a new one.
         public var start: Bool
+        /// The one to end now but leave on the Lock Screen, saying to open faBolus.
+        public var finish: String?
+
+        public init(update: String?, end: [String], start: Bool, finish: String? = nil) {
+            self.update = update
+            self.end = end
+            self.start = start
+            self.finish = finish
+        }
     }
 
-    /// iOS ends a Live Activity at 8 hours; one older than this is replaced while the app is open. An
-    /// hour's margin, as the app may be opened only now and then.
-    public static let replaceAfter: TimeInterval = 7 * 3600
+    /// While the app is open, one older than this is replaced: iOS ends each 8 hours after it started, so one kept
+    /// from the evening would end in the night.
+    public static let replaceAfter: TimeInterval = 3600
+    /// The same while a bolus or alert screen is up on the card: those are left alone until the end is near.
+    public static let replaceBusyAfter: TimeInterval = 7 * 3600
+    /// In the background, one older than this is ended by the app. A quarter of an hour before iOS would, as the
+    /// app may be woken only every few minutes.
+    public static let finishAfter: TimeInterval = 7.75 * 3600
 
-    public static func decide(_ listed: [Listed], appActive: Bool, now: Date) -> Decision {
+    /// - Parameter busy: a bolus or alert screen is up on the card, or a bolus is going: its buttons are in use.
+    public static func decide(_ listed: [Listed], appActive: Bool, busy: Bool = false, now: Date) -> Decision {
         let live = listed.filter(\.isLive)
         // The newest live one is kept, so a replacement just started isn't the one ended.
         let keep = live.max { ($0.startedAt ?? .distantPast) < ($1.startedAt ?? .distantPast) }
@@ -47,9 +63,15 @@ public enum LiveActivityPlan {
             return appActive
                 ? Decision(update: nil, end: all, start: true) : Decision(update: nil, end: [], start: false)
         }
-        if appActive, let started = keep.startedAt, now.timeIntervalSince(started) >= replaceAfter {
-            return Decision(update: nil, end: all, start: true)
+        let others = all.filter { $0 != keep.id }
+        if let age = keep.startedAt.map(now.timeIntervalSince) {
+            if appActive, age >= (busy ? replaceBusyAfter : replaceAfter) {
+                return Decision(update: nil, end: all, start: true)
+            }
+            if !appActive, !busy, age >= finishAfter {
+                return Decision(update: nil, end: others, start: false, finish: keep.id)
+            }
         }
-        return Decision(update: keep.id, end: all.filter { $0 != keep.id }, start: false)
+        return Decision(update: keep.id, end: others, start: false)
     }
 }

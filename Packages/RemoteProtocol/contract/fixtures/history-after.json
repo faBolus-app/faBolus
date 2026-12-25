@@ -1,0 +1,13 @@
+{
+  "kind": "history",
+  "payload": {
+    "after": 1793533800,
+    "base": 1793534100,
+    "points": [
+      138,
+      307342
+    ],
+    "sentAt": 1793534400
+  },
+  "version": 2
+}

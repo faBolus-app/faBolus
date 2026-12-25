@@ -1,6 +1,8 @@
 import Foundation
 
-/// Glucose history, sent only when the watch asks. Oldest first, at most `WireLimits.maxHistoryPoints`.
+/// Glucose history, sent only when the watch asks: the whole chart, or only what it missed. Oldest first, at most
+/// `WireLimits.maxHistoryPoints`. On the wire a point is one number, its seconds after the first one's time and its
+/// reading, so a chart is half the size it would be as two lists: it's the largest message there is.
 public struct HistoryPayload: Sendable, Hashable {
     public struct Point: Sendable, Hashable {
         public var at: Int
@@ -10,11 +12,17 @@ public struct HistoryPayload: Sendable, Hashable {
             self.mgdl = mgdl
         }
     }
+    /// What a point's seconds are multiplied by, to leave room for its reading below.
+    static let pack = 1024
+
     public var sentAt: Int
     public var points: [Point]
-    public init(sentAt: Int, points: [Point]) {
+    /// The points are only those after this time, to go beside what the watch holds; `nil` for the whole chart.
+    public var after: Int?
+    public init(sentAt: Int, points: [Point], after: Int? = nil) {
         self.sentAt = sentAt
         self.points = points
+        self.after = after
     }
 
     /// The newest `maxHistoryPoints`, oldest first, one per second (the last given wins): what fits the
@@ -30,20 +38,24 @@ public struct HistoryPayload: Sendable, Hashable {
 
     var wire: WireValue {
         var w = FieldWriter()
+        let base = points.first?.at ?? sentAt
         w.set("sentAt", sentAt)
-        w.set("at", ints: points.map(\.at))
-        w.set("mgdl", ints: points.map(\.mgdl))
+        w.set("base", base)
+        w.set("points", ints: points.map { ($0.at - base) * Self.pack + $0.mgdl })
+        w.set("after", after)
         return w.value
     }
 
     init(wire: WireValue) throws(DecodeError) {
         let r = try FieldReader(wire, path: "payload")
         sentAt = try r.int("sentAt", in: epochRange)
-        let at = try r.intArray("at", maxCount: WireLimits.maxHistoryPoints, in: epochRange)
-        let mgdl = try r.intArray("mgdl", maxCount: WireLimits.maxHistoryPoints, in: glucoseRange)
-        guard at.count == mgdl.count else { throw .outOfRange(field: "payload.mgdl") }
-        guard zip(at, at.dropFirst()).allSatisfy({ $0 < $1 }) else { throw .outOfRange(field: "payload.at") }
-        points = zip(at, mgdl).map { Point(at: $0, mgdl: $1) }
+        after = try r.optionalInt("after", in: epochRange)
+        let base = try r.int("base", in: epochRange)
+        let packed = try r.intArray("points", maxCount: WireLimits.maxHistoryPoints, in: 0...Int(Int32.max))
+        points = packed.map { Point(at: base + $0 / Self.pack, mgdl: $0 % Self.pack) }
+        guard points.allSatisfy({ epochRange.contains($0.at) && glucoseRange.contains($0.mgdl) }),
+            zip(points, points.dropFirst()).allSatisfy({ $0.at < $1.at })
+        else { throw .outOfRange(field: "payload.points") }
     }
 }
 
@@ -55,6 +67,8 @@ public struct PollPayload: Sendable, Hashable {
     public var awaitingRequestId: String?
     /// The watch wants the glucose history.
     public var wantsHistory: Bool
+    /// It holds the chart up to this time, and needs only what came after; `nil` asks for all of it.
+    public var historyAfter: Int?
     /// The watch's bolus screen is opening: read the CGM now rather than wait for the next reading.
     public var freshGlucose: Bool
     /// The watch app's version, for diagnostics.
@@ -69,8 +83,9 @@ public struct PollPayload: Sendable, Hashable {
     public var noScreenPump: Bool
     public init(
         configRevision: String?, awaitingRequestId: String?, wantsHistory: Bool, freshGlucose: Bool,
-        appVersion: String, userActed: Bool = false, noScreenPump: Bool = false
+        appVersion: String, userActed: Bool = false, noScreenPump: Bool = false, historyAfter: Int? = nil
     ) {
+        self.historyAfter = historyAfter
         self.noScreenPump = noScreenPump
         self.configRevision = configRevision
         self.awaitingRequestId = awaitingRequestId
@@ -85,6 +100,7 @@ public struct PollPayload: Sendable, Hashable {
         w.set("configRevision", configRevision)
         w.set("awaiting", awaitingRequestId)
         w.set("history", wantsHistory)
+        w.set("historyAfter", historyAfter)
         w.set("freshGlucose", freshGlucose)
         w.set("appVersion", appVersion)
         // Absent when false, so a poll reads the same to a phone from before it.
@@ -98,6 +114,7 @@ public struct PollPayload: Sendable, Hashable {
         configRevision = try r.optionalId("configRevision")
         awaitingRequestId = try r.optionalId("awaiting")
         wantsHistory = try r.bool("history")
+        historyAfter = try r.optionalInt("historyAfter", in: epochRange)
         freshGlucose = try r.bool("freshGlucose")
         appVersion = try r.string("appVersion", maxLength: WireLimits.maxIdLength)
         userActed = try r.optionalBool("userActed") ?? false

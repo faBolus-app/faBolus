@@ -16,12 +16,54 @@ public enum OutboxItem: Sendable, Hashable {
     case status
     case history
 
+    /// What it is, with no request ID, for the diagnostics export.
+    var kind: String {
+        switch self {
+        case .outcome: "bolus outcome"
+        case .dismissResult: "dismiss result"
+        case .unknownOutcomeAnswer: "unknown outcome answer"
+        case .legacyReply: "version 1 reply"
+        case .incompatible: "incompatible"
+        case .config: "config"
+        case .status: "status"
+        case .history: "history"
+        }
+    }
+
     /// An answer to one of the watch's requests, a bolus outcome above all.
     var isResult: Bool {
         switch self {
         case .outcome, .dismissResult, .unknownOutcomeAnswer: true
         case .legacyReply, .incompatible, .config, .status, .history: false
         }
+    }
+}
+
+extension StatusPayload {
+    /// Nothing here is news to the watch but newer readings of the pump: the same alerts, bolus, block, settings and
+    /// pump state. A reading that came or went is news, and so is a new glucose: it's what the watch is for, and iOS may
+    /// suspend the app before a wait ends.
+    func differsOnlyByReadings(from last: StatusPayload) -> Bool {
+        // The phone places one reading seconds apart each time it reads the pump's clock.
+        func same(_ a: Timed<GlucoseReading>?, _ b: Timed<GlucoseReading>?) -> Bool {
+            guard let a, let b else { return a == nil && b == nil }
+            return a.value == b.value && abs(a.at - b.at) < 30
+        }
+        guard same(glucose, last.glucose) else { return false }
+        func bare(_ s: StatusPayload) -> StatusPayload {
+            var s = s
+            s.sentAt = 0
+            (s.glucose, s.insulinOnBoardMilliunits, s.reservoirMilliunits, s.battery) = (nil, nil, nil, nil)
+            s.basal?.at = 0
+            s.calculator?.at = 0
+            s.controlIQ?.at = 0
+            s.maxBasalMilliunitsPerHour?.at = 0
+            return s
+        }
+        func has(_ s: StatusPayload) -> [Bool] {
+            [s.insulinOnBoardMilliunits != nil, s.reservoirMilliunits != nil, s.battery != nil]
+        }
+        return has(self) == has(last) && bare(self) == bare(last)
     }
 }
 
@@ -38,6 +80,8 @@ public struct WatchLinkState: Sendable {
         var alerts = NewAlerts()
         /// It went past a backoff or a hold for a new alert.
         var pastWait = false
+        /// The revision a config carries.
+        var configRevision: String?
     }
 
     /// A send the watchdog gave up on, kept for its late completion.
@@ -49,6 +93,7 @@ public struct WatchLinkState: Sendable {
         public var holdUntil: LinkSeconds
         var alerts = NewAlerts()
         var pastWait = false
+        var configRevision: String?
     }
 
     /// The new alerts one status goes for. One that leaves the list later is taken out, so a late answer says
@@ -74,6 +119,10 @@ public struct WatchLinkState: Sendable {
         var attempts = 0
         /// This result already went past a wait once, ahead of a new alert.
         var wentPastWait = false
+        /// A status with nothing new but readings, which waits its turn (`routineStatusSpacing`).
+        var isRoutine = false
+        /// A status the watch asked for, which never becomes routine.
+        var isAnswer = false
     }
 
     public private(set) var phase: WatchLinkPhase = .notPaired
@@ -134,6 +183,18 @@ public struct WatchLinkState: Sendable {
     var leftAtSend: [String: Int] = [:]
     /// When the phone raised each alert showing, for the timing log.
     var alertsRaisedAt: [String: LinkSeconds] = [:]
+
+    /// When the watch last became able to take messages.
+    var readySince: LinkSeconds = 0
+    /// When the chart waiting now was first wanted.
+    var historyWantedAt: LinkSeconds?
+    /// The status last handed to the transport, and when.
+    var sentStatus: StatusPayload?
+    var statusSentAt: LinkSeconds?
+    /// The watch asked for fresh values, as its bolus screen does when it opens: until then no status waits.
+    var freshUntil: LinkSeconds?
+    /// The revision of the config the watch holds: the last one delivered, or the one its poll named.
+    var heldConfigRevision: String?
 
     var probe = 0
     var probeOutstanding = false

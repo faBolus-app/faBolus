@@ -42,14 +42,37 @@ import StatusContent
         #expect(!plan.start)
     }
 
-    /// While the app is open, a card nearing iOS's 8-hour end is replaced before iOS freezes it.
-    @Test func aCardNearingEightHoursIsReplacedInTheForeground() {
-        let old = card("a", live: true, hoursAgo: 7.2)
+    /// While the app is open, a card over an hour old is replaced: one kept at bedtime because it was only a few hours
+    /// old ended in the night.
+    @Test func anOlderCardIsReplacedInTheForeground() {
+        let old = card("a", live: true, hoursAgo: 3)
         #expect(
             LiveActivityPlan.decide([old], appActive: true, now: now) == .init(update: nil, end: ["a"], start: true))
         #expect(LiveActivityPlan.decide([old], appActive: false, now: now) == .init(update: "a", end: [], start: false))
-        let young = card("b", live: true, hoursAgo: 6.9)
+        let young = card("b", live: true, hoursAgo: 0.9)
         #expect(LiveActivityPlan.decide([young], appActive: true, now: now).update == "b")
+    }
+
+    /// A card whose buttons are in use isn't taken away under the user's finger until iOS is about to end it.
+    @Test func aCardInUseIsReplacedOnlyNearTheEnd() {
+        let decide = { hours in
+            LiveActivityPlan.decide(
+                [self.card("a", live: true, hoursAgo: hours)], appActive: true, busy: true, now: self.now)
+        }
+        #expect(decide(6.9).update == "a")
+        #expect(decide(7.1).start)
+    }
+
+    /// In the background the app ends the card shortly before iOS would, and leaves it up to say so.
+    @Test func aCardNearingEightHoursIsFinishedInTheBackground() {
+        let decide = { (hours: Double, busy: Bool) in
+            LiveActivityPlan.decide(
+                [self.card("a", live: true, hoursAgo: hours), self.card("old", live: false, hoursAgo: 9)],
+                appActive: false, busy: busy, now: self.now)
+        }
+        #expect(decide(7.7, false) == .init(update: "a", end: ["old"], start: false))
+        #expect(decide(7.8, false) == .init(update: nil, end: ["old"], start: false, finish: "a"))
+        #expect(decide(7.8, true) == .init(update: "a", end: ["old"], start: false), "a bolus on it is in progress")
     }
 
     /// A card started before its time was recorded (an earlier build) is kept until iOS ends it.
@@ -88,6 +111,38 @@ private final class EndedCardHost: LiveActivityHosting {
         await phone.settle(model)
         #expect(host.ended >= 1)
         #expect(!host.anyListed)
+        await model.shutdown()
+    }
+}
+
+/// A Live Activity host whose card is due for its age, and which records each call to `show`.
+@MainActor
+private final class DueCardHost: LiveActivityHosting {
+    let isRunning = true
+    var due = false
+    private(set) var shows = 0
+    func isDue(_ content: LiveActivityContent, appActive: Bool) -> Bool { due }
+    func show(_ content: LiveActivityContent, staleDate: Date?, appActive: Bool) { shows += 1 }
+    func end() {}
+}
+
+@Suite @MainActor struct LiveActivityDueTests {
+    /// A card due to be replaced or ended doesn't wait for its contents to change.
+    @Test func aDueCardIsShownThoughNothingChanged() async {
+        let phone = Phone()
+        let host = DueCardHost()
+        let model = await phone.launch(liveActivity: host)
+        model.settings.liveActivityEnabled = true
+        _ = await phone.until(model) { model.pump.link == .connected }
+        await phone.settle(model)
+        model.publishSurfaces(appActive: false)
+        #expect(host.shows > 0)
+        let before = host.shows
+        model.publishSurfaces(appActive: false)
+        #expect(host.shows == before, "nothing changed")
+        host.due = true
+        model.publishSurfaces(appActive: false)
+        #expect(host.shows == before + 1)
         await model.shutdown()
     }
 }

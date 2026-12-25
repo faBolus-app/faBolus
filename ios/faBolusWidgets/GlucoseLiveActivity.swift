@@ -74,7 +74,31 @@ struct ActivityCard: View {
     @Environment(\.activityFamily) private var family
 
     var body: some View {
-        if family == .small { SmallActivityView(view: view) } else { LockScreenView(view: view) }
+        if view.content.ended {
+            EndedCard(small: family == .small)
+        } else if family == .small {
+            SmallActivityView(view: view)
+        } else {
+            LockScreenView(view: view)
+        }
+    }
+}
+
+/// What the card says once faBolus has ended it: iOS allows a Live Activity 8 hours, and starts another only while the
+/// app is open. A tap opens it.
+struct EndedCard: View {
+    var small = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: small ? 2 : 4) {
+            Text("Live Activity ended").font(small ? .caption.weight(.semibold) : .headline)
+            Text(small ? "Open faBolus to restart." : "Open faBolus to restart it. iOS ends it after 8 hours.")
+                .font(small ? .caption2 : .subheadline).foregroundStyle(.secondary)
+        }
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(small ? 8 : 14)
+        .accessibilityElement(children: .combine)
     }
 }
 

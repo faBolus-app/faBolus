@@ -120,6 +120,8 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
     public var panel: LiveActivityPanel?
     /// The pump alerts the card's row shows; `nil` when there are none.
     public var alerts: LiveActivityAlerts?
+    /// The card's last picture, once the app has ended it: only that faBolus must be opened to start it again.
+    public private(set) var ended = false
 
     public init(
         snapshot: StatusSnapshot, layout: LiveActivityLayout, panel: LiveActivityPanel? = nil,
@@ -129,6 +131,23 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
         self.layout = layout
         self.panel = panel
         self.alerts = alerts
+    }
+
+    /// This card's last picture, with no reading, value or button left in it to go out of date.
+    public var finished: LiveActivityContent {
+        var bare = StatusSnapshot(publishedAt: snapshot.publishedAt)
+        bare.freshness = snapshot.freshness
+        var last = LiveActivityContent(snapshot: bare, layout: layout)
+        last.ended = true
+        return last
+    }
+
+    /// A bolus or alert screen is up on the card, or it shows a bolus going, so its buttons are in use.
+    public func isBusy(now: Date) -> Bool {
+        if snapshot.runningBolus(asOf: now) != nil { return true }
+        guard let panel else { return false }
+        if case .idle = panel.view { return false }
+        return true
     }
 
     /// ActivityKit's limit on one update's encoded content.
@@ -185,7 +204,7 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
         }
     }
 
-    private enum CodingKeys: String, CodingKey { case snapshot, layout, panel, alerts, curve }
+    private enum CodingKeys: String, CodingKey { case snapshot, layout, panel, alerts, curve, ended }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -193,6 +212,7 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
         layout = try c.decode(LiveActivityLayout.self, forKey: .layout)
         panel = try c.decodeIfPresent(LiveActivityPanel.self, forKey: .panel)
         alerts = try c.decodeIfPresent(LiveActivityAlerts.self, forKey: .alerts)
+        ended = try c.decodeIfPresent(Bool.self, forKey: .ended) ?? false
         // An update from before the curve, still on the Lock Screen after the app was updated, has its points in the
         // snapshot.
         if let curve = try c.decodeIfPresent(Curve.self, forKey: .curve) { snapshot.recent = curve.points }
@@ -207,6 +227,7 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
         try c.encodeIfPresent(panel, forKey: .panel)
         try c.encodeIfPresent(alerts, forKey: .alerts)
         try c.encode(Curve(snapshot.recent), forKey: .curve)
+        if ended { try c.encode(true, forKey: .ended) }
     }
 
     // MARK: The curve's points

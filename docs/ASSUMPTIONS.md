@@ -1774,7 +1774,12 @@ more.
   complete until the app is relaunched; faBolus has no way to reset the SDK. The watch's own messages still arrive
   and registering again doesn't help, by a second report there. faBolus takes three sends without a completion, with
   the watch heard anew around each, for this state (`WatchLinkState.sendsStuck`), and says so. That a later send's "delivered" means
-  an earlier stalled one is no longer with the SDK is a guess: if it's wrong, one more send joins it.
+  an earlier stalled one is no longer with the SDK is a guess: if it's wrong, one more send joins it. The export counts the
+  drops seen during a send (`dropsDuringSend`) and when sends were stuck, for each of the app's last runs.
+- **Sending less:** the reports have it after a drop 2 to 5 s into a message of about 58 packets, and a status or a
+  config is that large. So Garmin's link (`WatchLinkConfiguration.garmin`) sends the config again only to a watch not known to
+  hold it, holds the chart until the connection has lasted 20 s (30 s after it was asked for at most), and puts 10 s between
+  statuses that differ only by newer readings of the pump, a new glucose never among them. That this makes the state rarer is a guess; the export's counts will tell.
 - **Where:** `WatchLinkReducer.swift` (`newAlertMayGo`, `endWaits`), `WatchAlertBackgroundTime.swift`,
   `GarminTransport.swift`; `BgService.mc` in faBolusGarmin.
 - **Risk:** an alert shows late on the watch, up to five minutes with its app closed. The phone's own notification

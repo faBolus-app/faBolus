@@ -45,6 +45,13 @@ import WatchLink
         let next = await phone.launch()
         #expect(await phone.notifications.removed.contains(AlertEngine.watchStuckId))
         #expect(next.watch?.sendsStuck == false)
+        // The restart cleared it, and the export still tells of it.
+        let export = await next.diagnostics()
+        #expect(export.contains("Sends stuck: false"))
+        let earlier = export.components(separatedBy: "## Earlier runs of the app").last ?? ""
+        #expect(earlier.contains("STUCK "))
+        #expect(earlier.contains("to the end of the run"))
+        #expect(earlier.contains("Sends stuck: true"))
         await next.shutdown()
     }
 }

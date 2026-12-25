@@ -176,7 +176,7 @@ import Testing
     @Test func historyIsSentOnlyWhenAsked() {
         var h = Harness.ready()
         h.send(.received(Fixture.poll(revision: Fixture.config.revision, history: true)))
-        #expect(h.hostRequests.contains(.history))
+        #expect(h.hostRequests.contains(.history(after: nil)))
         h.send(.setHistory(GoldenFixtures.history))
         h.deliverAll()
         #expect(h.transmittedKinds == ["status", "history"])

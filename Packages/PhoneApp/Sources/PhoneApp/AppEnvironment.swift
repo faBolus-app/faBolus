@@ -36,6 +36,8 @@ public struct AppEnvironment {
     /// watch's.
     public var makeMacTransports: () -> [any WatchTransport] = { [] }
     public var watchClock: (any WatchLinkClock)?
+    /// How the Garmin watch's link is paced; a Mac's keeps the plain one.
+    public var watchLinkConfiguration = WatchLinkConfiguration.garmin
     /// Background time to finish sending the watch a new alert; `nil` where there is none to ask for.
     public var watchBackgroundTime: (any LinkBackgroundTime)?
     public var statusStore: StatusSnapshotStore
@@ -52,6 +54,8 @@ public struct AppEnvironment {
     /// Waits this many seconds on the app's clock: real time in the app, the scripted clock in the mock and
     /// tests, so a retry's wait moves with the pump it waits for.
     public var wait: @Sendable (Double) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
+    /// The commit this build was made from, for the diagnostics.
+    public var appRevision = ""
     /// Turned on by the debug-only mock pump.
     public var isMock = false
 
@@ -135,6 +139,9 @@ public protocol LiveActivityHosting: AnyObject {
     var isRunning: Bool { get }
     /// Whether iOS lists any, an ended one still on the Lock Screen included.
     var anyListed: Bool { get }
+    /// Whether the one showing is due to be replaced or ended for its age (`LiveActivityPlan`), so `show` is worth
+    /// calling though nothing in it changed.
+    func isDue(_ content: LiveActivityContent, appActive: Bool) -> Bool
     /// Shows `content`, starting the Live Activity if there is none. Starting only works with the app in
     /// the foreground; an update works in the background too.
     func show(_ content: LiveActivityContent, staleDate: Date?, appActive: Bool)
@@ -145,5 +152,6 @@ public protocol LiveActivityHosting: AnyObject {
 
 extension LiveActivityHosting {
     public var anyListed: Bool { isRunning }
+    public func isDue(_ content: LiveActivityContent, appActive: Bool) -> Bool { false }
     public func flush() async {}
 }
