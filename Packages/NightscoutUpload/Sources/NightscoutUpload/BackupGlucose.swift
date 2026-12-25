@@ -46,7 +46,9 @@ extension SentLedger {
                 else { return false }
                 backup.add(item.date)
                 return true
-            case .bolus, .carbs, .basal, .equipment, .check, .mode, .notice, .clock, .control: return true
+            case .bolus, .carbs, .basal, .equipment, .check, .mode, .notice, .clock, .control, .autoBolus,
+                .charging:
+                return true
             }
         }
     }

@@ -72,7 +72,8 @@ import faBolusCore
                 profileID: 1, name: "A", insulinDurationMinutes: 270, carbEntryEnabled: false,
                 segments: [
                     .init(
-                        startMinute: 0, basalUnitsPerHour: 0.825, carbRatio: 9.5, targetMgdl: nil, insulinSensitivity: 45)
+                        startMinute: 0, basalUnitsPerHour: 0.825, carbRatio: 9.5, targetMgdl: nil,
+                        insulinSensitivity: 45)
                 ], wallClockOffset: 0), measuredAt: at, receivedAt: at)
         let text = PumpSettingsText.text(pump, now: at.addingTimeInterval(120), timeZone: .gmt)
         #expect(text.hasPrefix("Pump settings, exported from faBolus 2027-01-15 08:02\n"))
