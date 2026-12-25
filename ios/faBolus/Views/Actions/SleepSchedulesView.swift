@@ -79,22 +79,16 @@ struct SleepScheduleDetailView: View {
                 if shown.enabled {
                     Section(SleepScheduleCopy.days) { DaysPicker(days: binding(\.days)) }
                 }
-                Section {
-                    Button(SleepScheduleCopy.save) { save() }.disabled(!canSave)
-                } footer: {
-                    if !working, message == nil, model.canOpenSleepSchedules, let held = model.controlIQWriteHeld {
-                        Text(held)
-                    }
+                if !working, message == nil, model.canOpenSleepSchedules, let held = model.controlIQWriteHeld {
+                    Section { Text(held).font(.footnote).foregroundStyle(.secondary) }
                 }
             } else {
                 Section { Text(SleepScheduleCopy.closed(.notRead)) }
             }
-            if let message {
-                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            }
         }
         .navigationTitle(SleepScheduleCopy.slot(slot))
         .asksBeforeLeaving(unsaved: !working && edit != nil && edit != read)
+        .savesToPump(shown != nil && canSave, working: working, answer: message) { save() }
     }
 
     /// The slot as the pump last reported it.

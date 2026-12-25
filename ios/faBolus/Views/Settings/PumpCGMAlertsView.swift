@@ -114,19 +114,15 @@ struct CGMGlucoseAlertView: View {
                 ) {
                     ForEach(repeatChoices, id: \.self) { Text(PumpCGMAlertsCopy.repeatText($0)).tag($0) }
                 }
-                Button(PumpCGMAlertsCopy.save) { save() }
-                    .disabled(working || typing || !changed || !model.canEditPumpAlerts)
             } footer: {
                 Text(read == nil ? PumpCGMAlertsCopy.notRead : PumpCGMAlertsCopy.glucoseFooter(kind))
             }
             // Nothing is edited until the pump's own values are in: a default shown as the pump's would be saved.
             .disabled(read == nil)
-            if let message {
-                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            }
         }
         .navigationTitle(PumpCGMAlertsCopy.glucoseTitle(kind))
         .asksBeforeLeaving(unsaved: !working && changed)
+        .savesToPump(!typing && changed && model.canEditPumpAlerts, working: working, answer: message) { save() }
         .task { await readCGMAlertsFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readCGMAlertsAgain(on: link, model) }
     }
@@ -194,18 +190,14 @@ struct CGMRateAlertView: View {
                         Text(PumpCGMAlertsCopy.rateText($0, unit: model.settings.glucoseUnit)).tag($0)
                     }
                 }
-                Button(PumpCGMAlertsCopy.save) { save() }
-                    .disabled(working || !changed || !model.canEditPumpAlerts)
             } footer: {
                 Text(read == nil ? PumpCGMAlertsCopy.notRead : PumpCGMAlertsCopy.rateFooter(kind))
             }
             .disabled(read == nil)
-            if let message {
-                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            }
         }
         .navigationTitle(PumpCGMAlertsCopy.rateTitle(kind))
         .asksBeforeLeaving(unsaved: !working && changed)
+        .savesToPump(changed && model.canEditPumpAlerts, working: working, answer: message) { save() }
         .task { await readCGMAlertsFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readCGMAlertsAgain(on: link, model) }
     }
@@ -278,18 +270,14 @@ struct CGMOutOfRangeAlertView: View {
                 DurationWheels(
                     title: PumpCGMAlertsCopy.outOfRangeLabel, range: PumpCGMAlertRules.outOfRangeMinutesRange,
                     minutes: Binding(get: { shownMinutes }, set: { minutes = $0 }))
-                Button(PumpCGMAlertsCopy.save) { save() }
-                    .disabled(working || !changed || !model.canEditPumpAlerts)
             } footer: {
                 Text(read == nil ? PumpCGMAlertsCopy.notRead : PumpCGMAlertsCopy.outOfRangeFooter)
             }
             .disabled(read == nil)
-            if let message {
-                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            }
         }
         .navigationTitle(PumpCGMAlertsCopy.outOfRangeTitle)
         .asksBeforeLeaving(unsaved: !working && changed)
+        .savesToPump(changed && model.canEditPumpAlerts, working: working, answer: message) { save() }
         .task { await readCGMAlertsFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readCGMAlertsAgain(on: link, model) }
         .alert(

@@ -217,7 +217,6 @@ public enum PumpCGMAlertsCopy {
     public static let footer =
         "Turn one off and neither the pump nor this phone alerts you for it. A backup CGM’s urgent low sounds only "
         + "while the pump has no sensor readings."
-    public static let save = "Save to pump"
     public static let notRead = "Not read yet"
     public static let off = "Off"
     public static let never = "Never"

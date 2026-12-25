@@ -70,7 +70,7 @@ They can also follow an iPhone Focus or a Shortcut: see [Focus & Shortcuts](#foc
 
 Control-IQ's two sleep schedules, each on or off, with its days, start and end. They work while Control-IQ is on (no
 CGM session needed). faBolus doesn't let two schedules overlap, including a Sunday night running into Monday morning.
-A schedule the pump has never set gets no suggested times: **Save to pump** waits until you pick both a start and an end.
+A schedule the pump has never set gets no suggested times: **Save** waits until you pick both a start and an end.
 
 ## Change cartridge {#load-cartridge}
 

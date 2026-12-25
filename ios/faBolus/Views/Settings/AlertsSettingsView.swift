@@ -232,8 +232,12 @@ struct GlucoseAlertsView: View {
                     Text((several.isEmpty ? "" : several + " ") + "Clear them here in faBolus.")
                 }
                 if alerts.contains(where: model.canChangeOnPump) {
-                    Section("You can change") {
+                    Section {
                         ForEach(alerts.filter(model.canChangeOnPump), id: \.self) { pumpRow($0) }
+                    } header: {
+                        Text("You can change")
+                    } footer: {
+                        Text("Saved on your pump. Also in Pump › Alerts & sounds.")
                     }
                 }
             } else {
