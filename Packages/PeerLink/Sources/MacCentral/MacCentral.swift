@@ -13,8 +13,6 @@ import os
 public final class MacCentral: NSObject {
     /// Its own central's restore identifier: two centrals with one crash CoreBluetooth.
     public static let restoreIdentifier = "com.fabolus.app.mac-remote"
-    /// How many Macs one iPhone may have.
-    public static let limit = 4
 
     /// A link for each place, paired or empty.
     public let links: [MacLink]
@@ -36,9 +34,9 @@ public final class MacCentral: NSObject {
     /// Made at launch. With a Mac paired it takes up its central at once, so iOS can hand back a connection it
     /// kept; without one, Bluetooth isn't touched until the user pairs.
     public init(
-        store: (Int) -> PairedPeerStore = { PairedPeerStore(slot: $0) }, defaults: UserDefaults = .standard
+        places: Int, store: (Int) -> PairedPeerStore = { PairedPeerStore(slot: $0) }, defaults: UserDefaults = .standard
     ) {
-        links = (0..<Self.limit).map { MacLink(slot: $0, store: store($0), defaults: defaults) }
+        links = (0..<places).map { MacLink(slot: $0, store: store($0), defaults: defaults) }
         super.init()
         for link in links { link.central = self }
         if !paired.isEmpty { openCentral() }

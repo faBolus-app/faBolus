@@ -1,3 +1,5 @@
+import MacCentral
+import PebbleTransport
 import PhoneApp
 import SwiftUI
 import faBolusCore
@@ -58,7 +60,8 @@ extension AppModel {
     var whereToBolusSummary: String {
         var places: [String] = settings.phoneReadOnly ? [] : ["iPhone"]
         if !settings.remotesReadOnly {
-            if settings.garminBolusEnabled { places.append("Garmin") }
+            if settings.garminBolusEnabled, !settings.garminPaused { places.append("Garmin") }
+            if settings.pebbleBolusEnabled, !settings.pebblePaused { places.append("Pebble") }
             if !settings.macsMayBolus.isEmpty { places.append("Mac") }
             if settings.liveActivityEnabled, settings.liveActivityBolusEnabled, !settings.phoneReadOnly {
                 places.append("Lock Screen")
@@ -68,7 +71,8 @@ extension AppModel {
     }
 
     /// What one device may do, in a word or two, for its own page.
-    func mayBolusText(_ allowed: Bool) -> String {
+    func mayBolusText(_ allowed: Bool, paused: Bool = false) -> String {
+        if paused { return "No" }
         if settings.remotesReadOnly { return "View only" }
         guard allowed else { return "No" }
         return settings.remoteBolusLimitUnits.map { "Up to \(unitsText($0))" } ?? "Yes"
@@ -80,14 +84,17 @@ extension AppModel {
 struct WhereToBolusView: View {
     @Bindable var model: AppModel
     @Environment(\.macCentral) private var macs
+    @Environment(\.pebbleRemote) private var pebble
     @State private var asking: Device?
 
     enum Device: Hashable {
-        case garmin, liveActivity
+        case garmin, pebble, liveActivity
         case mac(slot: Int, name: String)
     }
 
     private var settings: AppSettings { model.settings }
+    /// The permission is for one pairing, so there's nothing to allow without it.
+    private var hasPebble: Bool { pebble?.isPaired == true }
 
     var body: some View {
         @Bindable var settings = settings
@@ -98,7 +105,16 @@ struct WhereToBolusView: View {
                     Text("Lock Screen")
                     Text(settings.liveActivityEnabled ? "Live Activity" : "The Live Activity is off")
                 }
-                Toggle("Garmin", isOn: allowed(.garmin))
+                Toggle(isOn: allowed(.garmin)) {
+                    Text("Garmin")
+                    if settings.garminPaused { Text("Off in Connected devices") }
+                }
+                if hasPebble {
+                    Toggle(isOn: allowed(.pebble)) {
+                        Text("Pebble")
+                        if settings.pebblePaused { Text("Off in Connected devices") }
+                    }
+                }
                 ForEach(macs?.paired ?? [], id: \.slot) { mac in
                     Toggle(
                         mac.peer?.peerName ?? "Mac",
@@ -110,11 +126,14 @@ struct WhereToBolusView: View {
             Section {
                 RemoteBolusLimitRows(settings: settings)
             } footer: {
-                Text("For the Lock Screen, Garmin and Mac together. The pump’s own limits always apply.")
+                Text(
+                    "For the Lock Screen, \(hasPebble ? "watches" : "Garmin") and Mac together. The pump’s own limits "
+                        + "always apply.")
             }
             Section {
                 Toggle("This iPhone", isOn: $settings.phoneReadOnly)
-                Toggle("Garmin, Mac and Lock Screen", isOn: $settings.remotesReadOnly)
+                Toggle(
+                    "\(hasPebble ? "Watches" : "Garmin"), Mac and Lock Screen", isOn: $settings.remotesReadOnly)
             } header: {
                 Text("View only")
             } footer: {
@@ -136,6 +155,7 @@ struct WhereToBolusView: View {
     private static func name(_ device: Device) -> String {
         switch device {
         case .garmin: return "your Garmin"
+        case .pebble: return "your Pebble"
         case .liveActivity: return "the Lock Screen"
         case .mac(_, let name): return name
         }
@@ -146,6 +166,9 @@ struct WhereToBolusView: View {
         case .garmin:
             return "This lets your Garmin deliver real insulin. It can’t tell whether it’s on your wrist, so take care "
                 + "with accidental presses. You still confirm every bolus on the watch."
+        case .pebble:
+            return "This lets your Pebble deliver real insulin. It can’t tell whether it’s on your wrist, so anyone "
+                + "holding it could bolus. You still confirm every bolus on the watch. Pairing it again turns this off."
         case .liveActivity:
             return
                 "This lets you deliver real insulin from the Live Activity on the Lock Screen, in the Dynamic Island and on a Mac that shows your iPhone's Live Activities. Every bolus needs 1 → 2 → 3 on the Live Activity, and iOS asks you to unlock before it goes."
@@ -159,6 +182,7 @@ struct WhereToBolusView: View {
     private func isAllowed(_ device: Device) -> Bool {
         switch device {
         case .garmin: return settings.garminBolusEnabled
+        case .pebble: return settings.pebbleBolusEnabled
         case .liveActivity: return settings.liveActivityBolusEnabled
         case .mac(let slot, _): return settings.macsMayBolus.contains(slot)
         }
@@ -167,6 +191,7 @@ struct WhereToBolusView: View {
     private func set(_ device: Device, _ on: Bool) {
         switch device {
         case .garmin: settings.garminBolusEnabled = on
+        case .pebble: settings.pebbleBolusEnabled = on
         case .liveActivity: settings.liveActivityBolusEnabled = on
         case .mac(let slot, _):
             if on { settings.macsMayBolus.insert(slot) } else { settings.macsMayBolus.remove(slot) }

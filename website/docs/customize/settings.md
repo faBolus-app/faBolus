@@ -52,8 +52,8 @@ asking.
 
 ### Where you can bolus {#where-you-can-bolus}
 
-One page for every place a bolus can start: this iPhone, the Lock Screen (the Live Activity), the Garmin, and each paired
-Mac. All but the iPhone are off until you turn them on, and faBolus asks you to confirm each time you do.
+One page for every place a bolus can start: this iPhone, the Lock Screen (the Live Activity), the Garmin, a paired Pebble,
+and each paired Mac. All but the iPhone are off until you turn them on, and faBolus asks you to confirm each time you do.
 
 - **Largest bolus from the others** limits a dose from the Lock Screen, the Garmin and the Macs together, from 1 to 20 U.
   The pump's own limits always apply.
@@ -104,7 +104,8 @@ Live Activity alike.
 
 ## Connected devices
 
-What shows or repeats what the iPhone knows. None of them talks to the pump.
+What shows or repeats what the iPhone knows. None of them talks to the pump, except a
+Pebble you have given it to.
 
 ### Garmin {#watch}
 
@@ -125,11 +126,22 @@ What shows or repeats what the iPhone knows. None of them talks to the pump.
 A build without Garmin's SDK says so here. Changes reach the watch at once if it's connected, or the next time it
 connects. See [Garmin watch](../remotes/garmin.md).
 
+**Use it with faBolus** shows once a watch is chosen. Off, the watch stays paired but gets no readings or alerts and can't
+bolus; what it last showed ages and then hides, and a cancel from it still works.
+
 The watch's messages can stop reaching the phone while the phone's still reach the watch (it happened
 after installing the watch app over USB, until the watch was restarted). The watch notices when the phone
 doesn't answer what it always answers, holds its bolus button with "Restart watch: phone can't hear", and
 says the same on the Cancel button of a bolus on its way. **Say when the phone can't hear the watch**, under
 **Set up or change the watch**, turned off turns that notice and the hold off. A watch app older than this setting always shows it.
+
+### Pebble
+
+For a Pebble that runs faBolus's own firmware, which isn't released. **Pair a Pebble** pairs it with the code it shows. Then
+the page has whether it may bolus, **Use it with faBolus**, the watch app's screens (the same ones as the Garmin's), **Pair
+again** and **Forget this Pebble**. Bolusing from it is off by default, and pairing it again turns that off.
+
+You can use both watches at the same time.
 
 ### Mac
 

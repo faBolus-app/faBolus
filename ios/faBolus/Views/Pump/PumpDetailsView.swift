@@ -41,10 +41,11 @@ struct PumpDetailsView: View {
                     Text("While connected, faBolus checks for new history every minute.")
                 }
             }
+            if model.watchHasPump { PumpHolderSection(model: model) }
             Section {
                 if model.pairing == nil {
                     Button("Connect a pump") { showPairing = true }
-                } else {
+                } else if !model.watchHasPump {
                     // Looking for pumps closes a link that is up; the pump picked is checked in the sheet, where the
                     // paired pump itself (a new code) is never held.
                     Button("Pair a different pump or new code") {

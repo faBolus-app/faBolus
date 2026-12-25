@@ -95,6 +95,7 @@ public enum WatchLinkReducer {
         case .received: return "received"
         case .receivedUnreadable: return "received unreadable"
         case .appActive(let a): return a ? "app active" : "app inactive"
+        case .setPaused(let p): return p ? "paused" : "resumed"
         case .setConfig: return "config set"
         case .setStatus: return "status set"
         case .alertsRaised: return "alerts raised"
@@ -189,6 +190,17 @@ private struct Step {
         case .appActive(let active):
             // Coming back to the foreground is when the user may have installed the app or fixed the watch.
             if active { probeSoon(&state) }
+        case .setPaused(let paused):
+            guard paused != state.isPaused else { return }
+            state.isPaused = paused
+            if paused {
+                remove(.status, &state)
+                remove(.history, &state)
+            } else {
+                // What it missed: the newest status, with any alert still showing for it to announce.
+                if state.config != nil { setDue(.config, &state) }
+                if state.status != nil { setDue(.status, &state) }
+            }
         case .setConfig(let config):
             guard config.revision != state.config?.revision else { return }
             state.config = config
@@ -278,9 +290,9 @@ private struct Step {
             case .poll(let poll):
                 if let config = state.config, poll.configRevision != config.revision { setDue(.config, &state) }
                 if state.status != nil { setDue(.status, &state) }
-                if poll.wantsHistory { effects.append(.host(.history)) }
-                if poll.freshGlucose { effects.append(.host(.refreshGlucose)) }
-                if poll.userActed { effects.append(.host(.userInteraction)) }
+                if poll.wantsHistory, !state.isPaused { effects.append(.host(.history)) }
+                if poll.freshGlucose, !state.isPaused { effects.append(.host(.refreshGlucose)) }
+                if poll.userActed, !state.isPaused { effects.append(.host(.userInteraction)) }
                 if poll.noScreenPump != state.peerHandlesNoScreenPump {
                     state.peerHandlesNoScreenPump = poll.noScreenPump
                     effects.append(.host(.watchHandlesNoScreenPump(poll.noScreenPump)))
@@ -493,6 +505,7 @@ private struct Step {
     }
 
     private func waitingOn(_ state: WatchLinkState) -> String? {
+        if state.isPaused { return "the user, who paused the watch" }
         if !state.isReady { return "the watch (\(state.paired ? state.device.rawValue : "not paired"))" }
         if let f = state.inFlight { return "a send in flight for \(Int(now - f.startedAt)) s" }
         if state.stalledHoldUntil != nil || state.alertHoldUntil != nil { return "a stalled send" }
@@ -639,6 +652,8 @@ private struct Step {
     private mutating func setDue(
         _ item: OutboxItem, _ state: inout WatchLinkState, message: RemoteMessage? = nil, legacy: WireValue? = nil
     ) {
+        // The one way anything is queued, so nothing on the way back from a pause's start can slip a reading out.
+        guard !state.isPaused || (item != .status && item != .history) else { return }
         state.contentVersion += 1
         state.due[item] = .init(message: message, legacy: legacy, version: state.contentVersion)
     }

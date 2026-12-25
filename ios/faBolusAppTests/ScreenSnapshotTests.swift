@@ -1,6 +1,8 @@
 import Alerts
 import PhoneApp
 import PumpScript
+import PebbleLink
+import PumpSession
 import SnapshotTesting
 import SwiftUI
 import Testing
@@ -506,6 +508,31 @@ import faBolusCore
             MacPairingSteps(
                 progress: .compare(code: "042917", peerName: "Studio"), problem: nil, accept: {}, again: {}),
             height: 500)
+        check("pebble", NavigationStack { PebbleSettingsView(model: model) })
+        let held = WatchHolding(model: .mobi, serial: 693, link: .ready)
+        check(
+            "pump-holder",
+            NavigationStack {
+                Form {
+                    ForEach(
+                        Array([PumpHolder.phone, .watch(nil), .watch(held), .both(held)].enumerated()), id: \.offset
+                    ) {
+                        PumpHolderRows(
+                            holder: $1, paired: true, offersGiving: $0 == 0 || $0 == 3, working: false, give: {},
+                            take: {})
+                    }
+                }
+            })
+        let watch = FoundWatch(id: UUID(), name: "Pebble Round 2")
+        check(
+            "pebble-pairing",
+            NavigationStack {
+                PebblePairingSteps(
+                    chosen: watch.id, status: .notPaired,
+                    pairing: .failed("That isn't the code the watch showed. Get a new code on the watch."),
+                    found: [watch], code: .constant("0429"),
+                    choose: { _ in }, pair: {})
+            })
         check("watch-chart", NavigationStack { WatchChartView(settings: model.settings) })
         model.settings.watchClock.places = WatchClockChoices.suggested
         check("watch-clock", NavigationStack { WatchClockSettingsView(settings: model.settings) }, height: 1300)

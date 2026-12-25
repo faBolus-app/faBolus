@@ -102,7 +102,7 @@ struct SettingsSearch {
             Entry(title: "Tia mode", place: "Bolus", words: "odd carbs", page: .bolus),
             Entry(
                 title: "Where you can bolus", place: "Bolus",
-                words: "allow bolusing watch garmin mac live activity lock screen", page: .whereToBolus),
+                words: "allow bolusing watch garmin pebble mac live activity lock screen", page: .whereToBolus),
             Entry(
                 title: "Largest bolus from the others", place: "Bolus › Where you can bolus",
                 words: "limit remote bolus size", page: .whereToBolus),
@@ -123,6 +123,9 @@ struct SettingsSearch {
             Entry(
                 title: "Garmin", place: "Connected devices",
                 words: "watch remotes screens complications watch face details rows chart ranges", page: .garmin),
+            Entry(
+                title: "Pebble", place: "Connected devices",
+                words: "watch remotes pair forget screens round has the pump", page: .pebble),
             Entry(
                 title: "faBolus clock", place: "Connected devices › Garmin",
                 words: "clock screen watch face after sending analog digital", page: .watchClock),

@@ -174,32 +174,40 @@ final class Rig {
         model: TestPump = .tslim, asShipped: Bool = false, paired: Bool = true, ledger saved: RemoteBolusLedger? = nil,
         ledgerStore: MemoryLedgerStore? = nil, record: PumpSessionRecord? = nil, sink: (any PumpHistorySink)? = nil,
         configure: (ScriptedPump) -> Void = { _ in },
-        configuration: PumpSession.Configuration = PumpSession.Configuration(), support: PumpSupport? = nil
+        configuration: PumpSession.Configuration = PumpSession.Configuration(), support: PumpSupport? = nil,
+        clock: ScriptClock = ScriptClock(), watch: (ScriptedPump) -> (any WatchHeldPump)? = { _ in nil }
     ) {
         self.model = model
         historySink = sink ?? RecordingSink()
-        clock = ScriptClock()
+        self.clock = clock
         pump = ScriptedPump(clock: clock, profile: model.profile)
         // A paired Mobi keeps the secret of the pairing the stored one came from.
         if model == .mobi, paired || record?.pairing != nil { pump.jpakeSecret = TestPump.mobiSecret }
         configure(pump)
+        let watch = watch(pump)
         transport = ScriptedTransport(pump: pump)
         connection = PumpConnection(
             transport: transport, clock: clock,
             config: asShipped
                 ? PumpSession.linkConfiguration(for: .thisBuild)
                 : support.map(PumpSession.linkConfiguration(for:)) ?? model.linkConfiguration)
+        // It takes over the pump's radio from the phone's own link.
+        let throughWatch = watch == nil ? linkThroughWatch(to: transport, model) : nil
         self.ledgerStore = ledgerStore ?? MemoryLedgerStore(saved)
         let clock = self.clock
         let sessionClock = SessionClock(now: { clock.date }, uptime: { clock.elapsed })
         ledger = DurableBolusLedger(store: self.ledgerStore, now: clock.date, clock: sessionClock)
-        store = MemoryPumpSessionStore(record ?? (paired ? PumpSessionRecord(pairing: model.pairing) : nil))
+        var record = record ?? (paired ? PumpSessionRecord(pairing: model.pairing) : nil)
+        if throughWatch != nil { record?.pairing?.scheme = .watch }
+        store = MemoryPumpSessionStore(record)
         let pairingSecrets = PairingSecrets(store: secrets)
         if paired { try? pairingSecrets.store(model.credentials) }
         var configuration = configuration
         configuration.support = asShipped ? .thisBuild : support ?? model.support
         session = PumpSession(
-            connection: connection, ledger: ledger, store: store, secrets: pairingSecrets, historySink: historySink,
+            connection: connection, watchLink: watch ?? throughWatch, ledger: ledger, store: store,
+            secrets: pairingSecrets,
+            historySink: historySink,
             configuration: configuration, clock: sessionClock)
     }
 

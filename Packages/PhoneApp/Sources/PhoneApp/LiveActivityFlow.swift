@@ -942,6 +942,7 @@ final class LiveActivityFlow {
             switch block {
             case .bolusInProgress: return "Bolus in progress"
             case .unknownOutcome: return "Check last bolus"
+            case .recordsNotRead: return "Reading the pump"
             case .noDurableStore, .ledgerUnreadable, .outcomeNotSaved: return "Delivery locked"
             }
         default:

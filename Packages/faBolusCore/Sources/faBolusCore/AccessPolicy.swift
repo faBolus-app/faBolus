@@ -21,6 +21,8 @@ public enum AccessPolicy {
         case liveActivity
         /// The paired Mac's menu bar app: a remote like the watch, with its own opt-in.
         case mac
+        /// The paired Pebble: a remote like the Garmin watch, with its own opt-in.
+        case pebble
 
         /// Local surfaces are subject to `phoneReadOnly`.
         public var isLocal: Bool { self == .phoneUI }
@@ -30,7 +32,7 @@ public enum AccessPolicy {
         /// Activity is this app's own.
         public var isPairedDevice: Bool {
             switch self {
-            case .garmin, .mac: return true
+            case .garmin, .mac, .pebble: return true
             case .phoneUI, .liveActivity: return false
             }
         }
@@ -53,6 +55,8 @@ public enum AccessPolicy {
         public var liveActivityBolusEnabled: Bool
         /// Bolusing from the Mac, off by default like the watch's. Only consulted for a delivery from `.mac`.
         public var macBolusEnabled: Bool
+        /// Bolusing from the Pebble, off by default like the watch's. Only consulted for a delivery from `.pebble`.
+        public var pebbleBolusEnabled: Bool
 
         public init(
             phoneReadOnly: Bool, remotesReadOnly: Bool,
@@ -65,7 +69,9 @@ public enum AccessPolicy {
             // The same for the Live Activity.
             liveActivityBolusEnabled: Bool = false,
             // And for the Mac.
-            macBolusEnabled: Bool = false
+            macBolusEnabled: Bool = false,
+            // And for the Pebble.
+            pebbleBolusEnabled: Bool = false
         ) {
             self.phoneReadOnly = phoneReadOnly
             self.remotesReadOnly = remotesReadOnly
@@ -73,6 +79,7 @@ public enum AccessPolicy {
             self.garminBolusEnabled = garminBolusEnabled
             self.liveActivityBolusEnabled = liveActivityBolusEnabled
             self.macBolusEnabled = macBolusEnabled
+            self.pebbleBolusEnabled = pebbleBolusEnabled
         }
 
         /// Whether bolusing from `surface` is turned on: each remote has its own switch, and one never opens
@@ -83,6 +90,7 @@ public enum AccessPolicy {
             case .garmin: return garminBolusEnabled
             case .liveActivity: return liveActivityBolusEnabled
             case .mac: return macBolusEnabled
+            case .pebble: return pebbleBolusEnabled
             }
         }
     }

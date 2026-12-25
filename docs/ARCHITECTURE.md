@@ -28,8 +28,9 @@ TandemKit (pinned)
 | `DexcomBLE` | The direct Dexcom readers, from LoopKit's CGMBLEKit (passive mode) and G7SensorKit. They listen alongside the Dexcom app and never write to a sensor. |
 | `ShareClient` | The Dexcom Share client, vendored from LoopKit. |
 | `RemoteProtocol` | The phone↔remote contract, version 2: typed messages, their wire form, and the contract files in `contract/`. It depends on nothing. |
-| `WatchLink` | The phone's link to a remote as an explicit state machine (`WatchLink`), the host that answers the remote from the session, the ledger and the alerts (`RemoteHost`, one for each `RemotePeer`: the watch, and each of up to four places for a Mac), and the Connect IQ adapter (`GarminTransport`). |
+| `WatchLink` | The phone's link to a remote as an explicit state machine (`WatchLink`), the host that answers the remote from the session, the ledger and the alerts (`RemoteHost`, one for each `RemotePeer`: the watch, each of up to four places for a Mac, and the Pebble), and the Connect IQ adapter (`GarminTransport`). |
 | `PeerLink` | The private link between the phone and its paired Mac, with no radio in it: pairing by a six-digit code the user compares, the encrypted session (CryptoKit's HPKE, new keys for each connection, messages counted), and each end's state machine (`PhoneEnd`, `MacEnd`). `MacCentral` is the phone's Bluetooth end, one central shared by a `MacLink` for each Mac, a transport under its own `WatchLink`; the Mac's is `RemoteClient`'s `PhonePeripheral`. |
+| `PebbleLink` | The private link between the phone and a Pebble that runs faBolus's firmware: `CFabolusLink`, the C state machine the firmware compiles too (pairing by a code typed in, the encrypted session, resends), and `PebbleLink`, the phone's end of it with its Bluetooth. Both are copied from faBolusPebble by `scripts/sync-pebble-link.sh` and changed there. `PebbleTransport` is a transport under `WatchLink`. `PebblePump` is `PumpSession`'s way to a pump whose pairing the watch holds (`PumpLink`): it carries reads and clearing an alert, and nothing that changes insulin or the pump's settings. |
 | `RemoteClient` | A Swift remote's own side of the protocol (the Mac app's): what the phone last said and its age, the poll, the bolus being entered and the request sent, an unknown outcome's review and the alerts. `MacContent` is what the Mac app shows of it: the menu bar item, the Details rows, the words and the Mac's own settings. It shows doses by `faBolusCore`'s calculator and reaches no pump code. |
 | `PhoneApp` | The app's state and wiring, tested with `swift test`: `AppModel` (the only app state; views read it and act through it), `AppSettings`, the bolus flow, the first-launch wipe, the diagnostics export and the status publisher. `StatusContent` is what the widgets, the Live Activity and the Siri and Shortcuts actions read. |
 | `HueLights` | Philips Hue lights from the glucose band or the alert conditions (a `PhoneStatusReader`), over the bridge's local CLIP v2 API: the settings, the pure rule from glucose and alerts to a look, the pinned HTTPS client and the controller that takes and restores lights. Informational only; it depends on `faBolusCore` alone. |
@@ -71,6 +72,25 @@ mode, which takes carbs only in odd grams. On a Mobi only, it also keeps these f
 Cancel is never gated. One pause applies to everything, a cancel included: when a Mobi's notice says its communications
 are suspended (qualifying-event bit 19), TandemKit holds what isn't sent yet until the next notice without that bit. On a
 t:slim the bit pauses nothing (`docs/ASSUMPTIONS.md` #22).
+
+### While a watch holds the pump
+
+A Pebble that runs faBolus's firmware can hold the pump's pairing in this phone's place. It then gives every bolus, its own
+and this phone's, with its own checks, its own signing and its own durable record. Steps 1 and 2 above stay as they are for
+a bolus from this phone. In place of steps 3 and 4, `PumpSession` hands the composed dose to the watch
+(`runDeliveryThroughWatch`), under a name that the watch gives only once however often it's asked, and hears from it how it
+went.
+
+- What this phone doesn't hear is unknown and blocks here, until the watch says or, once the pump is back, its records do.
+- The watch's "I never had it" counts only from the record of boluses that was asked, for the newest bolus, with nothing
+  heard of it before (`RemoteBolusLedger.markNotInWatch`).
+- A cancel goes to the watch, which keeps it when the pump is out of reach.
+- When the pump moves, each side says which bolus it gave last, and whoever gets the pump gives none before the pump's own
+  records reach that one.
+
+The watch's code is C, in a repository of its own. It's held to this one by tests: the same checks give the same answers,
+its record follows `DurableBolusLedger`, and this repository's own suites run with it between the session and a scripted
+pump.
 
 ## The pump session
 

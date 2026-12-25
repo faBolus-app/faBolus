@@ -980,6 +980,15 @@ public final class ScriptedTransport: LinkTransport {
     public let clock: ScriptClock
     public private(set) var commands: [TransportCommand] = []
     private var pendingConnect = false
+    /// The pump's one link is this radio's. Another, a watch's, may have it instead.
+    private var isLinked: Bool
+    /// The pump is where it was, and this radio is somewhere else.
+    public var isAway = false {
+        didSet {
+            guard isAway != oldValue else { return }
+            if isAway { drop(code: 6) } else { completeConnectIfPossible() }
+        }
+    }
     /// A delayed connect's start: it doesn't complete before then, pump in range or not.
     private var connectNotBefore: Double?
     private var startDelayTimer: (any LinkClockToken)?
@@ -997,6 +1006,7 @@ public final class ScriptedTransport: LinkTransport {
     public init(pump: ScriptedPump) {
         self.pump = pump
         self.clock = pump.clock
+        isLinked = pump.linked
         pump.transport = self
     }
 
@@ -1039,7 +1049,7 @@ public final class ScriptedTransport: LinkTransport {
         case .cancelConnection:
             pendingConnect = false
             clearStartDelay()
-            if pump.linked {
+            if isLinked {
                 endLink()
                 report?(.disconnected(peripheralID: ScriptedPump.peripheralID, nil))
             }
@@ -1058,6 +1068,8 @@ public final class ScriptedTransport: LinkTransport {
 
     /// The link is gone: the connection's J-PAKE session key and any handshake in progress go with it.
     private func endLink() {
+        guard isLinked else { return }
+        isLinked = false
         pump.linked = false
         sessionKey = nil
         jpake = nil
@@ -1072,11 +1084,13 @@ public final class ScriptedTransport: LinkTransport {
     }
 
     private func completeConnectIfPossible() {
-        guard pendingConnect, pump.inRange, pump.poweredOn, !pump.linked else { return }
+        guard pendingConnect, !isAway, pump.inRange, pump.poweredOn, !pump.linked else { return }
         if let start = connectNotBefore, clock.now < start { return }
         pendingConnect = false
         clearStartDelay()
         pump.linked = true
+        isLinked = true
+        pump.transport = self
         scanning = false
         report?(.connected(peripheralID: ScriptedPump.peripheralID, name: pump.name))
     }
@@ -1086,7 +1100,7 @@ public final class ScriptedTransport: LinkTransport {
 
     /// One sighting of the pump, with its manufacturer data, while a scan runs.
     func advertise() {
-        guard scanning, pump.inRange, pump.poweredOn, !pump.linked else { return }
+        guard scanning, !isAway, pump.inRange, pump.poweredOn, !pump.linked else { return }
         report?(
             .discovered(
                 peripheralID: ScriptedPump.peripheralID, name: pump.name, rssi: -60,
@@ -1117,7 +1131,7 @@ public final class ScriptedTransport: LinkTransport {
     }
 
     public func drop(code: Int = 7) {
-        guard !ended, pump.linked else { return }
+        guard !ended, isLinked else { return }
         endLink()
         report?(
             .disconnected(peripheralID: ScriptedPump.peripheralID, BluetoothError(domain: "CBErrorDomain", code: code)))
@@ -1170,7 +1184,7 @@ public final class ScriptedTransport: LinkTransport {
     // MARK: Requests
 
     private func receive(_ characteristic: Characteristic, _ packets: [[UInt8]]) {
-        guard pump.linked else { return report?(.writeFailed(characteristic, txId: packets.first?[1])) ?? () }
+        guard isLinked else { return report?(.writeFailed(characteristic, txId: packets.first?[1])) ?? () }
         guard characteristic != .qualifyingEvents else {
             // A write of zero is taken as the clear; anything else isn't counted as a clear.
             let bytes = packets.joined()

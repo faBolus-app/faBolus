@@ -1,6 +1,7 @@
 import MacCentral
 import PeerLink
 import PhoneApp
+import RemoteHost
 import SwiftUI
 import UIKit
 
@@ -24,7 +25,7 @@ struct MacSettingsView: View {
                     .disabled(macs?.hasRoom != true)
             } footer: {
                 Text(
-                    "The faBolus app in your Mac’s menu bar works over Bluetooth, within about a room. Pair up to \(MacCentral.limit) Macs."
+                    "The faBolus app in your Mac’s menu bar works over Bluetooth, within about a room. Pair up to \(RemotePeer.macPlaces) Macs."
                 )
             }
         }

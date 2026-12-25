@@ -1,3 +1,4 @@
+import PebbleTransport
 import PhoneApp
 import SwiftUI
 import faBolusCore
@@ -7,6 +8,7 @@ import faBolusCore
 struct GarminSettingsView: View {
     @Bindable var model: AppModel
     @Environment(\.watchSetup) private var watch
+    @Environment(\.pebbleRemote) private var pebble
 
     var body: some View {
         @Bindable var settings = model.settings
@@ -18,43 +20,20 @@ struct GarminSettingsView: View {
                     Label("Garmin not included in this build", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.secondary)
                 }
-                PageRow("Can it bolus?", .whereToBolus, value: model.mayBolusText(settings.garminBolusEnabled))
+                PageRow(
+                    "Can it bolus?", .whereToBolus,
+                    value: model.mayBolusText(settings.garminBolusEnabled, paused: settings.garminPaused))
+                if watch?.deviceName != nil {
+                    Toggle("Use it with faBolus", isOn: settings.uses(\.garminPaused))
+                }
             } footer: {
-                if watch == nil { Text("Add Garmin’s Connect IQ SDK and rebuild to use a watch.") }
-            }
-            Section("The faBolus app on your watch") {
-                NavigationLink {
-                    CustomizeListView(
-                        title: "Watch screens", allIDs: WatchScreen.allIDs,
-                        label: { WatchScreen(rawValue: $0)?.label ?? $0 }, order: $settings.watchScreenOrder,
-                        footer: "In swipe order.")
-                } label: {
-                    LabeledContent("Screens", value: "\(settings.watchScreenOrder.count) shown")
-                }
-                Picker("Opens on", selection: $settings.watchDefaultScreen) {
-                    ForEach(settings.watchScreenOrder, id: \.self) {
-                        Text(WatchScreen(rawValue: $0)?.label ?? $0).tag($0)
-                    }
-                }
-                PageRow("faBolus clock", .watchClock, value: "\(settings.watchClock.shownCount) shown")
-                Picker("Bolus screen opens on", selection: $settings.watchDefaultBolusMode) {
-                    Text("Carbs").tag(BolusEntryMode.carbs)
-                    Text("Units").tag(BolusEntryMode.units)
-                }
-                NavigationLink {
-                    WatchChartView(settings: settings)
-                } label: {
-                    LabeledContent("Chart", value: settings.watchPlotFloor == nil ? "Same as iPhone" : "Its own range")
-                }
-                NavigationLink {
-                    CustomizeListView(
-                        title: "Details rows", allIDs: DetailsField.watchIDs,
-                        label: { DetailsField(rawValue: $0)?.label ?? $0 }, order: $settings.watchDetailsOrder,
-                        footer: "", mayBeEmpty: true)
-                } label: {
-                    LabeledContent("Details rows", value: "\(settings.watchDetailsOrder.count) shown")
+                if watch == nil {
+                    Text("Add Garmin’s Connect IQ SDK and rebuild to use a watch.")
+                } else if watch?.deviceName != nil {
+                    Text(WatchAppSection.unused)
                 }
             }
+            WatchAppSection(settings: settings, shared: pebble?.isPaired == true ? "The Pebble uses these too." : nil)
             Section("Your watch’s own faces") {
                 NavigationLink {
                     WatchFaceValuesView(settings: settings)
@@ -83,6 +62,64 @@ struct GarminSettingsView: View {
         case "basal": return "Basal rate"
         default: return id
         }
+    }
+}
+
+/// What faBolus shows on a watch, the same on both kinds, so each one's page has it.
+struct WatchAppSection: View {
+    @Bindable var settings: AppSettings
+    /// Says that the other watch uses these too, when there is one.
+    var shared: String?
+
+    /// What turning a watch off here means, on each one's page.
+    static let unused =
+        "Off, it stays paired but gets no readings or alerts and can’t bolus. A cancel from it still works."
+
+    var body: some View {
+        Section {
+            NavigationLink {
+                CustomizeListView(
+                    title: "Watch screens", allIDs: WatchScreen.allIDs,
+                    label: { WatchScreen(rawValue: $0)?.label ?? $0 }, order: $settings.watchScreenOrder,
+                    footer: "In swipe order.")
+            } label: {
+                LabeledContent("Screens", value: "\(settings.watchScreenOrder.count) shown")
+            }
+            Picker("Opens on", selection: $settings.watchDefaultScreen) {
+                ForEach(settings.watchScreenOrder, id: \.self) {
+                    Text(WatchScreen(rawValue: $0)?.label ?? $0).tag($0)
+                }
+            }
+            PageRow("faBolus clock", .watchClock, value: "\(settings.watchClock.shownCount) shown")
+            Picker("Bolus screen opens on", selection: $settings.watchDefaultBolusMode) {
+                Text("Carbs").tag(BolusEntryMode.carbs)
+                Text("Units").tag(BolusEntryMode.units)
+            }
+            NavigationLink {
+                WatchChartView(settings: settings)
+            } label: {
+                LabeledContent("Chart", value: settings.watchPlotFloor == nil ? "Same as iPhone" : "Its own range")
+            }
+            NavigationLink {
+                CustomizeListView(
+                    title: "Details rows", allIDs: DetailsField.watchIDs,
+                    label: { DetailsField(rawValue: $0)?.label ?? $0 }, order: $settings.watchDetailsOrder,
+                    footer: "", mayBeEmpty: true)
+            } label: {
+                LabeledContent("Details rows", value: "\(settings.watchDetailsOrder.count) shown")
+            }
+        } header: {
+            Text("The faBolus app on your watch")
+        } footer: {
+            if let shared { Text(shared) }
+        }
+    }
+}
+
+extension AppSettings {
+    /// On is the watch in use; the setting stores the pause.
+    func uses(_ paused: ReferenceWritableKeyPath<AppSettings, Bool>) -> Binding<Bool> {
+        Binding(get: { !self[keyPath: paused] }, set: { self[keyPath: paused] = !$0 })
     }
 }
 

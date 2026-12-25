@@ -35,6 +35,11 @@ public struct AppEnvironment {
     /// Makes a transport for each place the iPhone has for a Mac, paired or empty, as `makeWatchTransport` does the
     /// watch's.
     public var makeMacTransports: () -> [any WatchTransport] = { [] }
+    /// Makes the paired Pebble's transport, as `makeWatchTransport` does the watch's.
+    public var makePebbleTransport: () -> (any WatchTransport)? = { nil }
+    /// The way to a pump that the Pebble holds; `nil` where there's no such Pebble. Called after
+    /// `makePebbleTransport`.
+    public var makeWatchedPump: () -> (any WatchHeldPump)? = { nil }
     public var watchClock: (any WatchLinkClock)?
     /// Background time to finish sending the watch a new alert; `nil` where there is none to ask for.
     public var watchBackgroundTime: (any LinkBackgroundTime)?

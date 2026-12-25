@@ -14,6 +14,9 @@ public enum BolusBlock: Sendable, Hashable {
     /// An earlier bolus's outcome is unknown. Cleared by pump history or by the user confirming
     /// on the pump.
     case unknownOutcome(since: Date)
+    /// The pump was another device's until now, which may have bolused: the pump's own records haven't been read
+    /// since (`RemoteBolusLedger.tookPump`).
+    case recordsNotRead
 
     /// The message, in the words for a pump with its own screen.
     public var userMessage: String { userMessage(.ownScreen) }
@@ -32,7 +35,25 @@ public enum BolusBlock: Sendable, Hashable {
             return "A bolus is already being delivered — wait for it to finish before sending another."
         case .unknownOutcome:
             return wording.unknownOutcomeBlock
+        case .recordsNotRead:
+            return
+                "The pump was with the watch until now. Bolusing resumes once faBolus has read the pump's last bolus."
         }
+    }
+}
+
+/// A bolus that went in, or may have, as the pump numbers it. Two devices tell each other of their last one when the
+/// pump moves between them.
+public struct GivenBolus: Sendable, Hashable, Codable {
+    /// The pump that numbered it (`RemoteBolusLedger.Entry.pumpKey`).
+    public let pumpKey: String
+    public let bolusId: Int
+    /// The pump's clock when it gave its permission.
+    public let pumpClock: UInt32
+    public init(pumpKey: String, bolusId: Int, pumpClock: UInt32) {
+        self.pumpKey = pumpKey
+        self.bolusId = bolusId
+        self.pumpClock = pumpClock
     }
 }
 
@@ -94,6 +115,10 @@ public struct RemoteBolusLedger: Sendable, Codable {
         /// part ended. Kept because that record holds one bolus all now at a time: a bolus started during the
         /// later part takes its place, and then only this says what the now part delivered.
         public fileprivate(set) var nowPartDeliveredUnits: Double?
+        /// A watch that holds the pump gives it (`follow`), and only its record says how that went.
+        public fileprivate(set) var givenByWatch: Bool?
+        /// Which of the watch's records was there when it was asked, by the watch's number for it. `nil` when it hadn't said.
+        public fileprivate(set) var watchRecord: UInt32?
         /// Something that could deliver insulin may have been sent: the pump granted permission, which
         /// is the only way a bolus ID is recorded.
         public var reachedPump: Bool { bolusId != nil }
@@ -159,6 +184,11 @@ public struct RemoteBolusLedger: Sendable, Codable {
         public internal(set) var refusedAt: Date
     }
 
+    /// The pump was another device's until now, and its own records haven't been read since: no bolus starts.
+    public private(set) var awaitsPumpRecords = false
+    /// The last bolus that the other device said it gave.
+    public private(set) var otherGave: GivenBolus?
+
     private var remoteRefusals: [Key: RemoteRefusal] = [:]
     /// Oldest first.
     private var refusalOrder: [Key] = []
@@ -186,7 +216,8 @@ public struct RemoteBolusLedger: Sendable, Codable {
     /// A repeat is answered from its own entry first, so a remote that missed an outcome always gets
     /// it back, even while something else blocks new boluses.
     public mutating func begin(
-        _ request: DoseRequest, usedIncludedStaleBG: Bool = false, now: Date = Date()
+        _ request: DoseRequest, usedIncludedStaleBG: Bool = false, byWatch: Bool = false, watchRecord: UInt32? = nil,
+        now: Date = Date()
     ) -> Decision {
         let key = request.ledgerKey
         if let existing = entries[key] {
@@ -197,7 +228,8 @@ public struct RemoteBolusLedger: Sendable, Codable {
         entries[key] = Entry(
             request: request, outcome: .requested, updatedAt: now, bolusId: nil, pumpKey: nil,
             pumpClockAtAcceptance: nil, usedIncludedStaleBG: usedIncludedStaleBG, confirmedOnPumpAt: nil,
-            laterPartSince: nil, nowPartDeliveredUnits: nil)
+            laterPartSince: nil, nowPartDeliveredUnits: nil, givenByWatch: byWatch ? true : nil,
+            watchRecord: byWatch ? watchRecord : nil)
         order.append(key)
         evictIfNeeded()
         return .proceed
@@ -217,7 +249,50 @@ public struct RemoteBolusLedger: Sendable, Codable {
             if case .unknown(let since) = entry.outcome { return since }
             return nil
         }.min()
-        return since.map { .unknownOutcome(since: $0) }
+        return since.map { .unknownOutcome(since: $0) } ?? (awaitsPumpRecords ? .recordsNotRead : nil)
+    }
+
+    // MARK: - A pump that moves between devices
+
+    /// The pump comes from another device. It may have bolused, so nothing starts before the pump's own records are
+    /// read (`pumpRecordsRead`).
+    public mutating func tookPump() { awaitsPumpRecords = true }
+
+    /// The pump's records were read at least as far as `lastGiven`.
+    public mutating func pumpRecordsRead() { awaitsPumpRecords = false }
+
+    /// The other device's last bolus, as it says. Kept, since it may not be there to ask later.
+    /// Returns whether it's news.
+    public mutating func otherDeviceGave(_ bolus: GivenBolus) -> Bool {
+        guard bolus != otherGave else { return false }
+        otherGave = bolus
+        return true
+    }
+
+    /// The last bolus this device gave with the pump `pumpKey`, or any pump: one that went in or may have.
+    public func ownLastGiven(pumpKey: String? = nil) -> GivenBolus? {
+        allEntries.compactMap { entry -> GivenBolus? in
+            switch entry.outcome {
+            case .delivering, .delivered, .stopped, .unknown: break
+            case .requested, .accepted, .refused, .failed: return nil
+            }
+            guard let key = entry.pumpKey, let id = entry.bolusId, let clock = entry.pumpClockAtAcceptance,
+                pumpKey == nil || pumpKey == key
+            else { return nil }
+            return GivenBolus(pumpKey: key, bolusId: id, pumpClock: clock)
+        }.last
+    }
+
+    /// The last bolus known of the pump `pumpKey`, this device's or the other's.
+    public func lastGiven(pumpKey: String) -> GivenBolus? {
+        [ownLastGiven(pumpKey: pumpKey), otherGave.flatMap { $0.pumpKey == pumpKey ? $0 : nil }].compactMap { $0 }
+            .max { $0.pumpClock < $1.pumpClock }
+    }
+
+    /// Takes over what `other` knows of the pump's coming and going: a ledger read again from its file keeps it.
+    public mutating func keepPumpMoves(from other: RemoteBolusLedger) {
+        if other.awaitsPumpRecords { awaitsPumpRecords = true }
+        if let gave = other.otherGave { otherGave = gave }
     }
 
     // MARK: - Remote refusals
@@ -297,6 +372,50 @@ public struct RemoteBolusLedger: Sendable, Codable {
         entry.nowPartDeliveredUnits = nowDelivered
         entries[key] = entry
         return true
+    }
+
+    /// How a bolus that the watch gives goes, by the watch's own record, which counts whatever this phone had made of
+    /// it. An outcome that's final stays, and so does an unknown one until the watch knows.
+    /// - Parameter bolus: the pump's number for it and the pump's clock then, once there is one.
+    @discardableResult
+    public mutating func follow(
+        _ key: Key, _ outcome: BolusOutcome, bolus: GivenBolus?, nowPartDelivered: Double? = nil, now: Date = Date()
+    ) -> Bool {
+        guard var entry = entries[key], entry.givenByWatch == true, !entry.outcome.isFinal else { return false }
+        let before = entry
+        if let bolus, entry.bolusId == nil {
+            entry.bolusId = bolus.bolusId
+            entry.pumpKey = bolus.pumpKey
+            entry.pumpClockAtAcceptance = bolus.pumpClock
+        }
+        if let nowPartDelivered, entry.laterPartSince == nil, case .extended = entry.request.shape {
+            entry.laterPartSince = now
+            entry.nowPartDeliveredUnits = nowPartDelivered
+        }
+        let steps: [BolusOutcome] = [.requested, .accepted, .delivering]
+        let goesOn = steps.firstIndex(of: outcome).map { $0 > steps.firstIndex(of: entry.outcome) ?? steps.count }
+        if goesOn ?? !(outcome.isUnknown && entry.outcome.isUnknown) {
+            if Self.initiateWent(from: entry.outcome, to: outcome) {
+                recentDeliveries[recencyKey(key.peerId, entry.request.doseKey)] = now
+            }
+            entry.outcome = outcome
+            entry.updatedAt = now
+        }
+        entries[key] = entry
+        return entry != before
+    }
+
+    /// The watch says that its record `watchRecord` never had this bolus. That means it was never given only when it is the
+    /// record that was asked, nothing was ever heard of the bolus, and no newer one was asked for since (an old one makes
+    /// room for new ones). Another watch, or one that lost its record, can't tell: then it's unknown.
+    @discardableResult
+    public mutating func markNotInWatch(_ key: Key, watchRecord: UInt32?, reason: String, now: Date = Date()) -> Bool {
+        guard let entry = entries[key], entry.givenByWatch == true, !entry.outcome.isFinal else { return false }
+        let newest = order.last { entries[$0]?.givenByWatch == true }
+        let isSure =
+            watchRecord != nil && watchRecord != 0 && watchRecord == entry.watchRecord && !entry.reachedPump
+            && entry.outcome != .accepted && entry.outcome != .delivering && newest == key
+        return follow(key, isSure ? .failed(reason: reason) : .unknown(since: now), bolus: nil, now: now)
     }
 
     /// The app lost track after something that could deliver was sent.
@@ -396,7 +515,8 @@ public struct RemoteBolusLedger: Sendable, Codable {
         var changed = false
         for key in order {
             guard let entry = entries[key], entry.outcome.isInFlight else { continue }
-            if entry.outcome == .requested {
+            // One that a watch was asked for may have reached it.
+            if entry.outcome == .requested, entry.givenByWatch != true {
                 move(key, to: .failed(reason: "The app stopped before sending the bolus to the pump."), now: now)
             } else {
                 move(key, to: .unknown(since: entry.updatedAt), now: now)
@@ -577,7 +697,9 @@ public struct RemoteBolusLedger: Sendable, Codable {
     /// doesn't know can't be misread as an empty ledger.
     public static let formatVersion = 1
 
-    private enum CodingKeys: String, CodingKey { case version, cap, entries, remoteRefusals }
+    private enum CodingKeys: String, CodingKey {
+        case version, cap, entries, remoteRefusals, awaitsPumpRecords, otherGave
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -602,6 +724,9 @@ public struct RemoteBolusLedger: Sendable, Codable {
             remoteRefusals[refusal.key] = refusal
             refusalOrder.append(refusal.key)
         }
+        // A file from before the pump could move between devices never saw it move.
+        awaitsPumpRecords = try c.decodeIfPresent(Bool.self, forKey: .awaitsPumpRecords) ?? false
+        otherGave = try c.decodeIfPresent(GivenBolus.self, forKey: .otherGave)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -610,5 +735,7 @@ public struct RemoteBolusLedger: Sendable, Codable {
         try c.encode(cap, forKey: .cap)
         try c.encode(allEntries, forKey: .entries)
         try c.encode(refusalOrder.compactMap { remoteRefusals[$0] }, forKey: .remoteRefusals)
+        if awaitsPumpRecords { try c.encode(true, forKey: .awaitsPumpRecords) }
+        try c.encodeIfPresent(otherGave, forKey: .otherGave)
     }
 }

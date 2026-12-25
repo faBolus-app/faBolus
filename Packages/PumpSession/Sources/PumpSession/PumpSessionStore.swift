@@ -11,7 +11,12 @@ public struct StoredPairing: Sendable, Equatable, Codable {
         case legacy
         /// The 6-digit code; later connections use the derived secret.
         case jpake
+        /// The pairing is the watch's, and the pump is reached through it. This phone holds no secret of the pump's.
+        case watch
     }
+
+    /// Stands for a pump that only the watch connects to: the phone's Bluetooth has no name for it.
+    public static let watchedPumpID = UUID(uuidString: "FAB01000-0000-4000-8000-000000000001")!
 
     public var peripheralID: UUID
     public var model: faBolusCore.PumpModel
@@ -37,7 +42,13 @@ public struct StoredPairing: Sendable, Equatable, Codable {
 
     /// The ledger's name for this pump: its serial, once known. Bolus IDs are per pump, so history is
     /// used to settle a bolus only when it comes from the pump that assigned the ID.
-    public var pumpKey: String? { trustedSerial.map { "tandem|\($0)" } }
+    public var pumpKey: String? { trustedSerial.map(Self.pumpKey(serial:)) }
+
+    private static let pumpKeyPrefix = "tandem|"
+    public static func pumpKey(serial: UInt32) -> String { pumpKeyPrefix + String(serial) }
+    public static func serial(pumpKey: String) -> UInt32? {
+        pumpKey.hasPrefix(pumpKeyPrefix) ? UInt32(pumpKey.dropFirst(pumpKeyPrefix.count)) : nil
+    }
 }
 
 /// Whether a pump acts on a remote clear (DismissNotification, op-184). Answering the request isn't enough:
@@ -79,6 +90,8 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
     /// How many logbook entries faBolus has made for Exercise or Sleep following a Focus: each takes the next
     /// number above `PumpSession.focusEntryEventBase`.
     public var focusEntries: UInt32 = 0
+    /// The user took the pump from a watch that couldn't be asked: when it's back, it's to let go.
+    public var watchIsToLetGo = false
 
     public init(
         pairing: StoredPairing? = nil, support: SupportMatrix = SupportMatrix(),
@@ -95,7 +108,7 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case pairing, support, coverage, lastHistorySync, remoteClearTrials, beforeHistoryRestart, historySearches
-        case profiles, clockChanges, focusEntries
+        case profiles, clockChanges, focusEntries, watchIsToLetGo
     }
 
     /// A record saved before `remoteClearTrials` existed reads as unknown for every unit, one saved before
@@ -117,6 +130,7 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
         profiles = (try? c.decodeIfPresent([PumpUnit: CachedProfile].self, forKey: .profiles)) ?? [:]
         clockChanges = try c.decodeIfPresent(UInt32.self, forKey: .clockChanges) ?? 0
         focusEntries = try c.decodeIfPresent(UInt32.self, forKey: .focusEntries) ?? 0
+        watchIsToLetGo = try c.decodeIfPresent(Bool.self, forKey: .watchIsToLetGo) ?? false
     }
 }
 
@@ -182,8 +196,11 @@ public struct PairingSecrets: Sendable {
     /// The stored credentials for a pairing of `scheme`. A stored secret of the other scheme is ignored:
     /// it belongs to an earlier pairing, and guessing would authenticate with the wrong one.
     public func credentials(for scheme: StoredPairing.Scheme) -> PairingCredentials? {
+        // The watch has its own. An empty code fits no pump.
+        if scheme == .watch { return .legacy(code: "") }
         guard let value = store.secret(for: Self.account) else { return nil }
         switch scheme {
+        case .watch: return nil
         case .legacy:
             guard value.hasPrefix("legacy:") else { return nil }
             return .legacy(code: String(value.dropFirst("legacy:".count)))

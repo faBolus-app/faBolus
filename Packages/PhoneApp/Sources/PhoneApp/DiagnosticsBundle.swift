@@ -88,7 +88,7 @@ struct DiagnosticsBundle {
             out.append(
                 "Re-registrations \(w.reregistrations), probes \(w.probes), late completions \(w.lateCompletions) "
                     + "(delivered \(w.lateDeliveries)), stalled sends awaiting completion \(watch.stalled.count)")
-            out.append("Sends stuck: \(watch.sendsStuck)")
+            out.append("Sends stuck: \(watch.sendsStuck), paused by the user: \(watch.isPaused)")
             if let f = w.lastFailure { out.append("Last failure: \(f)") }
             out.append("Alerts for the watch, newest last (seconds are after the phone raised it):")
             for a in w.alertTimings { out.append("  " + alertTiming(a, iso)) }

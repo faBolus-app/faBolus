@@ -47,6 +47,8 @@ extension AppModel {
         if !cancellableBoluses.isEmpty { return true }
         switch bolusBlock {
         case .unknownOutcome?, .bolusInProgress?, .ledgerUnreadable?, .outcomeNotSaved?: return true
+        // The other device's last bolus may still be going in.
+        case .recordsNotRead?: return true
         case .noDurableStore?, nil: return false
         }
     }
@@ -561,6 +563,12 @@ extension AppModel {
         case .refusedForBolus: return replacing ? PumpWording.pairOtherRefusal : pumpWording.forgetRefusal
         case .alreadyUnderWay: return PumpWording.unpairUnderWay
         }
+        await pumpGone()
+        return nil
+    }
+
+    /// What was kept of a pump that is no longer the paired one goes.
+    func pumpGone() async {
         await alerts.pairingForgotten()
         await forgetDismissResults()
         pairing = nil
@@ -588,7 +596,6 @@ extension AppModel {
         pump = await session.state
         recompute()
         await settingsChanged()
-        return nil
     }
 
     /// Why `forgetPump` refuses now, before anything is sent or forgotten, or nil. `replacing` words a bolus
@@ -781,7 +788,7 @@ extension AppModel {
 
 // MARK: - Remotes
 
-/// A remote the phone answers: the watch or the Mac, each with a link and a host of its own.
+/// A remote the phone answers: the watch, the Mac or the Pebble, each with a link and a host of its own.
 struct ConnectedRemote {
     let peer: RemotePeer
     let link: WatchLink
@@ -802,7 +809,7 @@ extension AppModel {
     /// The dismiss results named the forgotten pump's alerts. A remote with no host running has its file emptied.
     func forgetDismissResults() async {
         for remote in remotes { await remote.host.forgetDismissResults() }
-        for peer in [RemotePeer.watch, .mac(0)] where !remotes.contains(where: { $0.peer == peer }) {
+        for peer in RemotePeer.all where !remotes.contains(where: { $0.peer == peer }) {
             try? dismissResultStore(for: peer)?.save([])
         }
     }
@@ -974,9 +981,8 @@ extension AppModel {
     /// A text export for debugging on-device problems: both links' telemetry and transition logs, the
     /// pump's identity, the alerts and the ledger. No pairing code, password or glucose history.
     public func diagnostics() async -> String {
-        let link = await session.linkState()
         return await DiagnosticsBundle(
-            generatedAt: now, appVersion: Self.appVersion, pairing: pairing, pump: pump, link: link,
+            generatedAt: now, appVersion: Self.appVersion, pairing: pairing, pump: pump, link: connection.state,
             linkNow: connection.now, watch: watch, watchNow: remotes.first { $0.peer == .watch }?.link.now ?? 0,
             alerts: alertSnapshot, ledger: ledger.ledger,
             glucoseProvenance: glucoseProvenance, backupSourceID: backupSourceID, backup: backup,

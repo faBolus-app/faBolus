@@ -60,6 +60,13 @@ These hold for every change. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-dos
 
 - Every dose takes one path: `DoseComposer` (which applies `AccessPolicy`), the durable bolus ledger, `PumpSession`, then
   TandemKit's per-call write grant and a signed message. Never add a delivery path that skips a layer.
+- Only the device that holds the pump's pairing may dose. The pump moves when the user asks: one lets go, then the other
+  pairs. While both say they hold it (`PumpHolder`), this phone only reads.
+- While a Pebble holds the pump, the watch's own code gives every bolus, whoever asks: that is the one other dose path. This
+  phone composes the dose and records it as above, then hands it to the watch (`WatchHeldPump.give`) and sends the pump
+  nothing that delivers. The watch checks it again, records it before anything goes, and gives each request once. Neither
+  side takes the other's silence for "not delivered".
+- A cancel is never refused, by either.
 - The pump's own limits govern. The app's few limits of its own are listed in the architecture document; don't add one
   without discussing it first.
 - An unknown bolus outcome blocks new boluses, across restarts, until the pump's records settle it or the user confirms.

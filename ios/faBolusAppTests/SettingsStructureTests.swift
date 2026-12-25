@@ -15,7 +15,7 @@ import faBolusCore
             ("read-only", .whereToBolus), ("IOB", .display), ("pills", .display),
             ("quick bolus", .buttonBolus), ("prime", .cartridge), ("plot ceiling", .display),
             ("freshness", .oldReadings), ("live activity", .lockScreen), ("auto-accept", .bolus),
-            ("full reset", .deleteData), ("complications", .garmin), ("unit increment", .bolus),
+            ("full reset", .deleteData), ("complications", .garmin), ("pebble", .pebble), ("unit increment", .bolus),
             ("quiet mode", .alerts), ("missed meal", .missedMeal), ("cgm alerts", .lowAlerts)
         ]
         for (query, page) in cases {

@@ -65,6 +65,8 @@ public enum PumpEvent: Sendable, Hashable {
     case bolusOutcome(RemoteBolusLedger.Key, BolusOutcome)
     /// Outcomes the ledger couldn't save before are saved now, so they no longer block a new bolus.
     case bolusOutcomesSaved
+    /// The pump came from the watch, or its records have been read since: whether a bolus may start changed.
+    case bolusBlockChanged
     /// An extended bolus's now part ended and only its later part runs, so a bolus all now may start alongside
     /// it. The ledger records it (`RemoteBolusLedger.markLaterPart`) before this is emitted.
     case bolusLaterPart(RemoteBolusLedger.Key)
@@ -73,6 +75,8 @@ public enum PumpEvent: Sendable, Hashable {
     case pumpFound(peripheralID: UUID, name: String?, model: PumpModel, rssi: Int, pairingStep: PumpPairingStep? = nil)
     /// The link stopped trying on its own.
     case linkFailed(PumpLinkFailure)
+    /// The pump's pairing went from this phone to a watch or back, or both say they have one.
+    case pumpHolderChanged
     /// Pump history sync moved.
     case historySync(HistorySyncState)
 }

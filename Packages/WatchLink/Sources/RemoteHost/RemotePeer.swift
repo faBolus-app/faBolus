@@ -25,4 +25,11 @@ public struct RemotePeer: Sendable, Hashable {
         let name = slot == 0 ? "mac" : "mac-\(slot + 1)"
         return RemotePeer(id: name, surface: .mac, filePrefix: name, appName: "the Mac app", macSlot: slot)
     }
+    /// How many places for a Mac an iPhone has.
+    public static let macPlaces = 4
+    /// The paired Pebble, whichever one it is, as the watch is. It can be used beside a Garmin.
+    public static let pebble = RemotePeer(
+        id: "pebble", surface: .pebble, filePrefix: "pebble", appName: "faBolus on the Pebble", macSlot: nil)
+    /// Every remote there is, with every place for a Mac.
+    public static let all = [watch, pebble] + (0..<macPlaces).map(mac)
 }

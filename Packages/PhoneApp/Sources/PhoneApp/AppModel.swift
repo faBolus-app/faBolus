@@ -124,6 +124,10 @@ public final class AppModel {
     public internal(set) var linkFailure: PumpLinkFailure?
     public internal(set) var lastDisconnect: PumpDisconnectReason?
     public internal(set) var connectionUnstable = false
+    /// Which device holds the pump's pairing.
+    public internal(set) var pumpHolder = PumpHolder.phone
+    /// The connected watch has said that it can hold a pump.
+    public internal(set) var watchCanHoldPump = false
     /// The last temp rate write sent from the phone: until it is answered and a read after it settles what the
     /// pump runs, no other goes.
     public internal(set) var tempBasalWrite: TempBasalWrite?
@@ -268,8 +272,11 @@ public final class AppModel {
             focusDefaults: environment.settingsDefaults,
             disabled: environment.isMock, clock: environment.clock)
         let watch = environment.makeWatchTransport().map { [(peer: RemotePeer.watch, transport: $0)] } ?? []
-        remoteTransports =
-            watch + environment.makeMacTransports().enumerated().map { (peer: .mac($0.offset), transport: $0.element) }
+        let macs = environment.makeMacTransports().enumerated().map {
+            (peer: RemotePeer.mac($0.offset), transport: $0.element)
+        }
+        let pebble = environment.makePebbleTransport().map { [(peer: RemotePeer.pebble, transport: $0)] } ?? []
+        remoteTransports = watch + macs + pebble
         freshness = settings.freshness
         bedtimePlanner = Self.loadBedtimePlanner(environment.settingsDefaults)
         controlIQFocusPlanner = Self.loadControlIQFocusPlanner(environment.settingsDefaults)
@@ -299,7 +306,8 @@ public final class AppModel {
             directory.map { FilePumpSessionStore(url: $0.appendingPathComponent("pump-session.json")) }
             ?? MemoryPumpSessionStore()
         session = PumpSession(
-            connection: connection, ledger: ledger, store: sessionStore, secrets: environment.pairingSecrets,
+            connection: connection, watchLink: environment.makeWatchedPump(), ledger: ledger, store: sessionStore,
+            secrets: environment.pairingSecrets,
             historySink: historyStore.map(HistoryStoreSink.init(store:)), freshness: settings.freshness,
             configuration: sessionConfiguration, clock: sessionClock)
         let alertDirectory = directory ?? FileManager.default.temporaryDirectory
@@ -347,6 +355,7 @@ public final class AppModel {
         await session.start(runTicker: environment.runsTimers)
         await session.setAppActive(sceneActive ?? appActive)
         pairing = await session.pairing
+        pumpHolder = await session.holder
         // The session keeps no readings across launches, so until it reads the pump the widgets and the
         // Siri and Shortcuts actions keep what the last process published, aged on its own times, rather
         // than losing it. A launch iOS makes to answer Siri would otherwise answer "no reading".
@@ -514,7 +523,7 @@ public final class AppModel {
             latestOutcome = BolusStatus(key: key, outcome: outcome, requestedUnits: entry?.request.totalUnits, at: now)
             await refreshBolusBlock()
             liveActivityFlowStorage?.outcomeChanged(key, outcome)
-        case .bolusOutcomesSaved, .bolusLaterPart:
+        case .bolusOutcomesSaved, .bolusLaterPart, .bolusBlockChanged:
             await refreshBolusBlock()
         case .pumpFound(let id, let name, let model, let rssi, let step):
             // 127 is CoreBluetooth's "unknown": listed, after every pump with a reading.
@@ -535,6 +544,8 @@ public final class AppModel {
             if ordered != pumpsFound { pumpsFound = ordered }
         case .linkFailed(let failure):
             linkFailure = failure
+        case .pumpHolderChanged:
+            await pumpHolderChanged()
         case .historySync(let state):
             historySync = state
             if case .idle(let synced?) = state { lastHistorySyncedAt = synced }
@@ -615,6 +626,8 @@ public final class AppModel {
             _ = settings.freshness
             _ = settings.watchPreferences
             _ = settings.macPreferences
+            _ = settings.garminPaused
+            _ = settings.pebblePaused
             _ = settings.access(capabilities: .unknown)
             _ = settings.remoteBolusLimitUnits
             _ = settings.liveActivityEnabled

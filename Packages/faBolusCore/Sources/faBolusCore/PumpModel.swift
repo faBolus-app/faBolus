@@ -47,6 +47,11 @@ public struct PumpSupport: Sendable, Hashable, Codable {
     /// The models a remote (the watch, the Live Activity) may bolus in this build. Never wider than
     /// `delivers`, so a model a remote may bolus still takes no dose until the build delivers to it.
     public var remoteDelivers: Set<PumpModel>
+    /// A watch holds the pump, and this phone reads it through the watch: nothing that changes the pump's settings goes
+    /// that way. Never saved with the value.
+    public var isThroughWatch = false
+    /// The watch gives the boluses this phone asks for. Not while both say that they hold the pump.
+    public var watchGivesBoluses = false
 
     public init(connects: Set<PumpModel>, delivers: Set<PumpModel>, remoteDelivers: Set<PumpModel> = [.tslimX2]) {
         self.connects = connects
@@ -306,11 +311,23 @@ public struct PumpCapabilities: Sendable, Hashable {
     public static func derive(
         model: PumpModel, apiVersion: PumpAPIVersion?, features: PumpFeatures, support: PumpSupport = .thisBuild
     ) -> PumpCapabilities {
+        var derived: PumpCapabilities
         switch model {
-        case .tslimX2: return tslimX2(apiVersion: apiVersion, support: support)
-        case .mobi: return mobi(apiVersion: apiVersion, features: features, support: support)
+        case .tslimX2: derived = tslimX2(apiVersion: apiVersion, support: support)
+        case .mobi: derived = mobi(apiVersion: apiVersion, features: features, support: support)
         case .unknown: return unidentified
         }
+        if support.isThroughWatch {
+            if support.watchGivesBoluses {
+                // The pairing is the watch's to end, and it passes on nothing of the developer menu's.
+                derived.managementActions.subtract([.unpairOnPump, .developerWrites])
+            } else {
+                derived.canDeliverBolus = false
+                derived.offersRemoteBolus = false
+                derived.managementActions = []
+            }
+        }
+        return derived
     }
 
     /// The t:slim X2. No API check: every version connects and delivers.

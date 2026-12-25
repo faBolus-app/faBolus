@@ -198,6 +198,11 @@ struct DashboardBanners: View {
                     Text("The pump keeps dropping the link. Keep the phone close to the pump.").font(.subheadline)
                 }
             }
+            if model.watchHasPump, let text = PumpHolderCopy.explanation(model.pumpHolder) {
+                Card(icon: "applewatch", tint: .secondary, title: PumpHolderCopy.title(model.pumpHolder)) {
+                    Text(text).font(.subheadline)
+                }
+            }
             #if DEBUG
             // The Debug menu's API window, while it differs from the usual one: a build that connects outside it says
             // so on the screen the user looks at most.

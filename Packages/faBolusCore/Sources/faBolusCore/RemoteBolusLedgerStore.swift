@@ -166,7 +166,8 @@ public actor DurableBolusLedger {
     /// - Throws: `LedgerNotSaved` when the request couldn't be saved. It was not recorded and nothing
     ///   may be sent.
     public func begin(
-        _ request: DoseRequest, usedIncludedStaleBG: Bool = false, now: Date = Date()
+        _ request: DoseRequest, usedIncludedStaleBG: Bool = false, byWatch: Bool = false, watchRecord: UInt32? = nil,
+        now: Date = Date()
     ) throws -> RemoteBolusLedger.Decision {
         // A repeat of a recorded request is answered from its own entry, so a remote always gets its
         // outcome back, even while storage problems block new requests. A file unreadable until now is
@@ -177,7 +178,9 @@ public actor DurableBolusLedger {
             return .blocked(block)
         }
         var next = stored
-        let decision = next.begin(request, usedIncludedStaleBG: usedIncludedStaleBG, now: now)
+        let decision = next.begin(
+            request, usedIncludedStaleBG: usedIncludedStaleBG, byWatch: byWatch,
+            watchRecord: watchRecord, now: now)
         guard decision == .proceed else { return decision }
         try save(next, blocksOnFailure: false)
         stored = next
@@ -221,6 +224,22 @@ public actor DurableBolusLedger {
         try save(next, blocksOnFailure: false)
         stored = next
         return true
+    }
+
+    /// `RemoteBolusLedger.follow`, saved.
+    @discardableResult
+    public func follow(
+        _ key: RemoteBolusLedger.Key, _ outcome: BolusOutcome, bolus: GivenBolus?, nowPartDelivered: Double? = nil,
+        now: Date = Date()
+    ) throws -> Bool {
+        try apply({ $0.follow(key, outcome, bolus: bolus, nowPartDelivered: nowPartDelivered, now: $1) }, at: now)
+    }
+
+    @discardableResult
+    public func markNotInWatch(
+        _ key: RemoteBolusLedger.Key, watchRecord: UInt32?, reason: String, now: Date = Date()
+    ) throws -> Bool {
+        try apply({ $0.markNotInWatch(key, watchRecord: watchRecord, reason: reason, now: $1) }, at: now)
     }
 
     @discardableResult
@@ -278,6 +297,27 @@ public actor DurableBolusLedger {
         }
         try save(stored, blocksOnFailure: false)
         return true
+    }
+
+    /// The pump comes from another device (`RemoteBolusLedger.tookPump`). It blocks at once, saved or not.
+    public func tookPump() throws {
+        stored.tookPump()
+        try save(stored)
+    }
+
+    /// `RemoteBolusLedger.pumpRecordsRead`, saved.
+    public func pumpRecordsRead() throws {
+        guard stored.awaitsPumpRecords else { return }
+        var next = stored
+        next.pumpRecordsRead()
+        try save(next, blocksOnFailure: false)
+        stored = next
+    }
+
+    /// `RemoteBolusLedger.otherDeviceGave`, saved. It blocks nothing, so neither does failing to save it.
+    public func otherDeviceGave(_ bolus: GivenBolus) throws {
+        guard stored.otherDeviceGave(bolus) else { return }
+        try save(stored, blocksOnFailure: false)
     }
 
     /// The user checked the pump and confirms one unknown outcome.
@@ -338,6 +378,7 @@ public actor DurableBolusLedger {
         var adopted = loaded.ledger
         let recovered = adopted.recoverAfterRestart(now: clock?.now() ?? Date())
         adopted.keepRemoteRefusals(from: stored)
+        adopted.keepPumpMoves(from: stored)
         stored = adopted
         ledgerUnreadable = false
         if recovered { try? save(adopted) }

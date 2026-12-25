@@ -13,14 +13,18 @@ import faBolusCore
 /// pump: each has its own switch and answers, and there is still one bolus at a time.
 @MainActor
 @Suite struct TwoRemotesTests {
-    private func connected(watch: Bool = true, mac: Bool = true) async -> (Phone, AppModel) {
+    private func connected(
+        watch: Bool = true, mac: Bool = true, pebble: Bool = false
+    ) async -> (Phone, AppModel) {
         let phone = Phone()
         let model = await phone.launch()
         model.settings.garminBolusEnabled = watch
         model.settings.macsMayBolus = mac ? [0] : []
+        model.settings.pebbleBolusEnabled = pebble
         await model.settingsChanged()
         phone.watch.connect()
         phone.mac.connect()
+        phone.pebble.connect()
         #expect(await phone.until(model) { model.phoneBolusAvailability == nil })
         await phone.run(model, for: 5)
         return (phone, model)
@@ -154,12 +158,99 @@ import faBolusCore
         await model.shutdown()
     }
 
-    /// Forgetting the pump empties both remotes' dismiss results, a remote this launch doesn't run included.
-    @Test func forgettingThePumpEmptiesBothRemotesResults() async throws {
+    /// The Pebble has the watch's layout and its own switch and answers, beside a Garmin in use.
+    @Test func thePebbleIsARemoteOfItsOwn() async throws {
+        let (phone, model) = await connected(watch: true, mac: false, pebble: false)
+        let config = try #require(model.remoteLinks[.pebble]?.config)
+        #expect(!config.bolusEnabled)
+        var watchs = try #require(model.remoteLinks[.watch]?.config)
+        #expect(watchs.bolusEnabled)
+        watchs.bolusEnabled = false
+        #expect(config == watchs, "the Garmin's layout and settings, apart from the switch")
+        #expect(lastStatus(phone.pebble)?.bolusBlock == .watchBolusOff)
+        await phone.driving(model) {
+            phone.pebble.receive(bolus("p1", model))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 10)
+        #expect(outcomes(phone.pebble).last?.outcome == .failed && initiated(phone) == 0)
+        model.settings.pebbleBolusEnabled = true
+        await model.settingsChanged()
+        await phone.driving(model) {
+            phone.pebble.receive(bolus("p2", model))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 60)
+        #expect(outcomes(phone.pebble).last?.outcome == .delivered && initiated(phone) == 1)
+        #expect(outcomes(phone.watch).isEmpty && outcomes(phone.mac).isEmpty)
+        await model.shutdown()
+    }
+
+    private func statuses(_ remote: WatchTransportStub) -> Int {
+        remote.sent.filter { if case .status = $0 { true } else { false } }.count
+    }
+
+    /// One watch paused, the other in use: the paused one hears nothing new and is told no, at once and clearly,
+    /// when it asks for a bolus.
+    @Test func aPausedWatchGetsNothingAndCantBolus() async throws {
+        let (phone, model) = await connected(watch: true, mac: false, pebble: true)
+        model.settings.garminPaused = true
+        await model.settingsChanged()
+        await phone.run(model, for: 5)
+        let config = try #require(model.remoteLinks[.watch]?.config)
+        #expect(!config.bolusEnabled && config.muteOneWayNotice, "the phone's silence is no fault to report")
+        #expect(try #require(model.remoteLinks[.pebble]?.config).bolusEnabled, "the other's switch is its own")
+        let before = (statuses(phone.watch), statuses(phone.pebble))
+        await phone.driving(model) {
+            phone.watch.receive(bolus("w1", model))
+            await phone.settle(model)
+        }
+        #expect(outcomes(phone.watch).last?.outcome == .failed && initiated(phone) == 0)
+        await phone.driving(model) {
+            phone.pebble.receive(bolus("p1", model))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 60)
+        #expect(outcomes(phone.pebble).last?.outcome == .delivered)
+        #expect(statuses(phone.watch) == before.0 && statuses(phone.pebble) > before.1)
+        model.settings.garminPaused = false
+        await model.settingsChanged()
+        await phone.settle(model)
+        #expect(statuses(phone.watch) > before.0 && lastStatus(phone.watch)?.bolusBlock == nil)
+        #expect(try #require(model.remoteLinks[.watch]?.config).bolusEnabled, "as it was before")
+        await model.shutdown()
+    }
+
+    /// Paused while its own bolus runs: it can still stop it, and hears how it ended.
+    @Test func aPausedWatchCanStillStopItsBolus() async throws {
+        let (phone, model) = await connected(watch: false, mac: false, pebble: true)
+        await phone.driving(model) {
+            phone.pebble.receive(bolus("p1", model, milliunits: 5000))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 3)
+        #expect(phone.mock.pump.activeBolus != nil)
+        model.settings.pebblePaused = true
+        await model.settingsChanged()
+        await phone.driving(model) {
+            phone.pebble.receive(.cancel(CancelPayload(requestId: "x1", bolusRequestId: "p1")))
+            await phone.settle(model)
+        }
+        await phone.run(model, for: 10)
+        #expect(phone.mock.pump.activeBolus == nil)
+        #expect(outcomes(phone.pebble).last?.outcome == .stopped)
+        await model.shutdown()
+    }
+
+    /// Forgetting the pump empties every remote's dismiss results, a remote this launch doesn't run included.
+    @Test func forgettingThePumpEmptiesEveryRemotesResults() async throws {
         let phone = Phone()
-        let model = await phone.launch(adjust: { $0.makeMacTransports = { [] } })
+        let model = await phone.launch(adjust: {
+            $0.makeMacTransports = { [] }
+            $0.makePebbleTransport = { nil }
+        })
         let stored = [DismissResultPayload(requestId: "r", alertId: "a", result: .cleared)]
-        let stores = try [RemotePeer.watch, .mac(0)].map { try #require(model.dismissResultStore(for: $0)) }
+        let stores = try RemotePeer.all.map { try #require(model.dismissResultStore(for: $0)) }
         for store in stores { try store.save(stored) }
         await model.forgetDismissResults()
         for store in stores { #expect(store.load().isEmpty) }

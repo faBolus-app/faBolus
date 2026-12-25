@@ -37,7 +37,7 @@ open the project.
 ## Step 2: Garmin's SDK (only for the watch) {#garmin-sdk}
 
 **Skip this step if you won't use a Garmin watch.** The app then builds without watch support, and its
-**Settings → Watch** screen says so. You can add the SDK later and build again.
+**Settings → Connected devices → Garmin** screen says so. You can add the SDK later and build again.
 
 The phone app needs Garmin's **Connect IQ companion SDK for iOS**, version **1.8.0**, to talk to the
 watch. Garmin licenses it separately, so it isn't in the repository.
