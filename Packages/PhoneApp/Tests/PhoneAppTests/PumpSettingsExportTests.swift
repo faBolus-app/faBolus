@@ -48,7 +48,7 @@ import faBolusCore
 
     /// It isn't asked what only a Mobi has, and the file says so.
     @Test func aTslimsFileNamesWhatWasNotRead() async throws {
-        let (phone, model) = await connected(.tslim)
+        let (phone, model) = await connected(.tslimX2())
         let text = try await exported(phone, model)
         #expect(text.contains("Profile \"Weekday\", in use (read ") && text.contains("Low insulin and Auto-Off (read "))
         let missing = try #require(text.components(separatedBy: "isn't the same as off:").dropFirst().first)

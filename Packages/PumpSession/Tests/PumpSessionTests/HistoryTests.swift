@@ -682,10 +682,12 @@ func readStart(_ cargo: [UInt8]) -> UInt32 {
         await rig.run(for: 10 * 60, step: 5)
         #expect(rig.store.load()?.coverage.contains(new) == true)
         #expect(rig.pump.arrivals(of: HistoryLogRequest.self).count == asked + 1)
-        #expect(await rig.session.isReadingWholeLogAgain && rig.session.wholeLogWaitsForBattery)
+        #expect(await rig.session.isReadingWholeLogAgain)
+        #expect(await rig.session.wholeLogWaitsForBattery)
         rig.pump.batteryPercent = 31
         await rig.run(for: 10 * 60, step: 5)
-        #expect(await !rig.session.isReadingWholeLogAgain && !rig.session.wholeLogWaitsForBattery)
+        #expect(await !rig.session.isReadingWholeLogAgain)
+        #expect(await !rig.session.wholeLogWaitsForBattery)
     }
 
     /// Records the pump never sends don't keep it going for good.
