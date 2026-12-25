@@ -1,0 +1,135 @@
+import Foundation
+import faBolusCore
+
+/// What the phone holds now, to be compared with what the site has.
+public struct UploadJob: Sendable {
+    /// The pump's records from `start` on, and how much of its log they cover. `nil` when nothing in the history
+    /// changed since a job that sent everything.
+    public struct History: Sendable {
+        public let records: PumpRecords
+        public let coverage: UploadBuilder.Coverage?
+        public let start: Date
+
+        public init(records: PumpRecords, coverage: UploadBuilder.Coverage?, start: Date) {
+            self.records = records
+            self.coverage = coverage
+            self.start = start
+        }
+    }
+
+    public let builder: UploadBuilder
+    public let history: History?
+    public let status: NightscoutStatus?
+    public let profile: NightscoutProfile?
+
+    public init(builder: UploadBuilder, history: History?, status: NightscoutStatus?, profile: NightscoutProfile?) {
+        self.builder = builder
+        self.history = history
+        self.status = status
+        self.profile = profile
+    }
+}
+
+public struct UploadReport: Hashable, Sendable {
+    /// Records the site still has to be sent.
+    public var waiting = 0
+    /// When the site last accepted anything, in this job or before it.
+    public var acceptedAt: Date?
+    /// Why the job stopped, when it did.
+    public var failure: NightscoutFailure?
+
+    public init(waiting: Int = 0, acceptedAt: Date? = nil, failure: NightscoutFailure? = nil) {
+        self.waiting = waiting
+        self.acceptedAt = acceptedAt
+        self.failure = failure
+    }
+}
+
+/// Sends a job's records, one request at a time, and notes each request the site accepted before the next goes out.
+/// The caller runs one job at a time: a second would start from what the first hasn't noted yet.
+public actor NightscoutUploader {
+    private let api: any NightscoutAPI
+    private let site: NightscoutSite
+    private let file: SentLedgerFile
+    private let clock: @Sendable () -> Date
+    private var ledger: SentLedger
+
+    public init(
+        api: any NightscoutAPI, site: NightscoutSite, file: SentLedgerFile, clock: @escaping @Sendable () -> Date
+    ) {
+        self.api = api
+        self.site = site
+        self.file = file
+        self.clock = clock
+        ledger = file.load(site: site.address)
+    }
+
+    /// How long past the window's start the ledger remembers a record.
+    static let margin: TimeInterval = 86_400
+
+    /// It ends at the first failure: whatever stopped one request would stop the next.
+    public func run(_ job: UploadJob) async -> UploadReport {
+        var report = UploadReport()
+        do throws(NightscoutFailure) {
+            try await send(job, &report)
+        } catch {
+            report.failure = error
+        }
+        report.acceptedAt = ledger.acceptedAt
+        return report
+    }
+
+    private func send(
+        _ job: UploadJob, _ report: inout UploadReport
+    ) async throws(NightscoutFailure) {
+        if let history = job.history {
+            let items = job.builder.items(history.records, coverage: history.coverage, from: history.start)
+            // Newest first: after a day offline, what people following the site need most is now.
+            let pending = try encoded { try ledger.pending(items) }.reversed()
+            report.waiting = pending.count
+            for batch in UploadBatch.batches(Array(pending)) {
+                try await add(try encoded { try batch.json() }, to: NightscoutCollection(batch.collection))
+                try encoded { try ledger.accepted(batch) }
+                try note()
+                report.waiting -= batch.items.count
+            }
+            ledger.prune(before: history.start.addingTimeInterval(-Self.margin), keeping: items)
+        }
+        if let profile = job.profile, profile.fingerprint != ledger.profile {
+            try await add(try encoded { try UploadItem.encoder.encode([profile]) }, to: .profile)
+            ledger.profile = profile.fingerprint
+            try note()
+        }
+        if let status = job.status, ledger.isDue(statusFrom: status.at, now: clock()) {
+            try await add(try encoded { try UploadItem.encoder.encode([status]) }, to: .devicestatus)
+            ledger.statusAt = status.at
+            try note()
+        }
+    }
+
+    private func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure) {
+        // A switch turned off or a site disconnected stops the rest at once.
+        guard !Task.isCancelled else { throw .cancelled }
+        try await api.add(body, to: collection)
+    }
+
+    /// Notes what was accepted, even when the job was cancelled meanwhile: the site has it.
+    private func note() throws(NightscoutFailure) {
+        ledger.acceptedAt = clock()
+        do { try file.save(ledger) } catch { throw .notSaved }
+    }
+
+    /// Encoding fails only for a number that isn't one, which the builder leaves out.
+    private func encoded<Value>(_ work: () throws -> Value) throws(NightscoutFailure) -> Value {
+        do { return try work() } catch { throw .notSaved }
+    }
+}
+
+extension NightscoutCollection {
+    init(_ collection: UploadBatch.Collection) {
+        switch collection {
+        case .treatments: self = .treatments
+        case .entries: self = .entries
+        }
+    }
+}

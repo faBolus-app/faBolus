@@ -2,6 +2,7 @@ import Alerts
 import Foundation
 import GlucoseSources
 import HueLights
+import NightscoutUpload
 import PumpSession
 import TandemBLE
 import WatchLink
@@ -29,6 +30,14 @@ public struct AppEnvironment {
     public var glucoseSources: GlucoseSourceRegistry
     /// Where the Hue bridge's application key is kept.
     public var hueSecrets: any SecretStore = KeychainSecretStore(service: HueStore.keychainService)
+    /// Where the Nightscout site's access token is kept.
+    public var nightscoutSecrets: any SecretStore = KeychainSecretStore(service: NightscoutStore.keychainService)
+    /// Makes the requests to a Nightscout site.
+    public var makeNightscoutAPI: @Sendable (NightscoutSite, NightscoutToken) -> any NightscoutAPI = {
+        NightscoutClient(site: $0, token: $1)
+    }
+    /// Background time to finish an upload in; `nil` where there is none to ask for.
+    public var nightscoutBackgroundTime: (any LinkBackgroundTime)?
     /// Makes the watch's transport, `nil` when this build has none. Called once, after the first-launch wipe,
     /// because the transport reads the user's settings.
     public var makeWatchTransport: () -> (any WatchTransport)?
@@ -90,9 +99,11 @@ public struct AppEnvironment {
         #if canImport(UIKit)
         let backgroundTime: (any LinkBackgroundTime)? = PumpBackgroundTime()
         let watchBackgroundTime: (any LinkBackgroundTime)? = PumpBackgroundTime(name: "watch alert")
+        let nightscoutBackgroundTime: (any LinkBackgroundTime)? = PumpBackgroundTime(name: "Nightscout upload")
         #else
         let backgroundTime: (any LinkBackgroundTime)? = nil
         let watchBackgroundTime: (any LinkBackgroundTime)? = nil
+        let nightscoutBackgroundTime: (any LinkBackgroundTime)? = nil
         #endif
         return AppEnvironment(
             appGroupID: group, dataDirectory: directory, settingsDefaults: .standard,
@@ -108,6 +119,7 @@ public struct AppEnvironment {
         ).with {
             $0.makeWatchTransport = makeWatchTransport
             $0.watchBackgroundTime = watchBackgroundTime
+            $0.nightscoutBackgroundTime = nightscoutBackgroundTime
         }
     }
 

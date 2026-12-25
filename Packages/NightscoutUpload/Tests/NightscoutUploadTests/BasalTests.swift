@@ -1,0 +1,87 @@
+import Foundation
+import Testing
+import faBolusCore
+
+@testable import NightscoutUpload
+
+/// Basal as stretches at one rate, sent only where the phone holds every record between a stretch's ends.
+@Suite struct BasalTests {
+    private func basal(
+        _ changes: [DeliveryChange], _ coverage: UploadBuilder.Coverage?, _ choices: UploadChoices = everything()
+    ) -> [NightscoutTreatment] {
+        builder(choices).items(PumpRecords(deliveryChanges: changes), coverage: coverage).compactMap(\.treatment)
+    }
+
+    @Test func eachStretchRunsToTheNextChangeAndTheLastRunsOn() {
+        // t0 is on a five-minute mark.
+        let sent = basal([rate(0.8, at: 0, 1), rate(1.2, at: 30, 5)], held(1...9, syncedAt: 47))
+        #expect(sent.map(\.absolute) == [0.8, 1.2])
+        #expect(sent[0].duration == 30)
+        // Synced at 47: the mark is at 45, and the end 10 minutes on from it.
+        #expect(sent[1].duration == 25)
+    }
+
+    @Test func theRunningRatesEndStaysAheadOfTheSyncAndMovesOnlyEveryFiveMinutes() {
+        var ends: Set<Date> = []
+        for second in stride(from: 0.0, to: 900, by: 7) {
+            let synced = t0.addingTimeInterval(second), end = UploadBuilder.runningEnd(syncedAt: synced)
+            let ahead = end.timeIntervalSince(synced)
+            #expect(ahead > UploadBuilder.runningLead / 2 && ahead <= UploadBuilder.runningLead)
+            ends.insert(end)
+        }
+        #expect(ends.count == 3)
+    }
+
+    @Test func aStopIsZeroUntilTheResumeAndTheRateComesBack() {
+        let sent = basal(
+            [
+                rate(0.8, at: 0, 1), DeliveryChange(date: minutes(10), kind: .suspended, record: record(2)),
+                DeliveryChange(date: minutes(25), kind: .resumed, record: record(3)), rate(1, at: 40, 4)
+            ], held(1...4, syncedAt: 41))
+        #expect(sent.map(\.absolute) == [0.8, 0, 0.8, 1])
+        #expect(sent.prefix(3).map(\.duration) == [10, 15, 15])
+        #expect(sent.map(\.reason) == [nil, "Insulin stopped", nil, nil])
+    }
+
+    /// Control-IQ may command no basal: that isn't insulin stopped.
+    @Test func aRateOfZeroIsSentWithoutCallingItStopped() {
+        let sent = basal([rate(0, at: 0, 1), rate(1, at: 5, 2)], held(1...2, syncedAt: 6))
+        #expect(sent[0].absolute == 0 && sent[0].duration == 5 && sent[0].reason == nil)
+    }
+
+    @Test func aStretchWithRecordsMissingInItIsntSentUntilTheyArrive() {
+        let old = rate(0.8, at: 0, 1), new = rate(1.4, at: 480, 100)
+        let before = basal([old, new], held(1...1, 90...110, syncedAt: 481))
+        #expect(before.map(\.absolute) == [1.4])
+        // The page between arrives, with a change in it: the first stretch ends there, not at the last one.
+        let after = basal([old, rate(0.5, at: 60, 20), new], held(1...110, syncedAt: 481))
+        #expect(after.map(\.absolute) == [0.8, 0.5, 1.4])
+        #expect(after.prefix(2).map(\.duration) == [60, 420])
+        #expect(after[2].identifier == before[0].identifier)
+    }
+
+    @Test func aRunningRateIsntCarriedPastARecordNotYetHeld() {
+        // The newest page is held, but not the ones between it and the last change known.
+        #expect(basal([rate(0.8, at: 0, 1)], held(1...1, 90...110, syncedAt: 481)).isEmpty)
+    }
+
+    /// A change stored before records were kept ends the rate before it, and isn't sent.
+    @Test func aChangeWithNoRecordEndsAStretchAndIsNeverSent() {
+        let unknown = DeliveryChange(date: minutes(20), kind: .basalRate, unitsPerHour: 2)
+        #expect(
+            basal([rate(0.8, at: 0, 1), unknown, rate(1, at: 60, 9)], held(1...9, syncedAt: 61)).map(\.absolute) == [1])
+    }
+
+    @Test func aRateAlreadyRunningWhenTurnedOnIsSentFromThen() {
+        let sent = basal(
+            [rate(0.8, at: 0, 1), rate(1, at: 60, 2)], held(1...2, syncedAt: 61), everything(from: minutes(45)))
+        #expect(sent.first?.createdAt == minutes(45) && sent.first?.duration == 15)
+    }
+
+    @Test func anotherPumpsChangesAndNoCoverageSendNothing() {
+        let other = DeliveryChange(
+            date: t0, kind: .basalRate, unitsPerHour: 1, record: record(1, pump: pumpB))
+        #expect(basal([other], held(1...9, syncedAt: 5)).isEmpty)
+        #expect(basal([rate(1, at: 0, 1)], nil).isEmpty)
+    }
+}

@@ -1,0 +1,203 @@
+import Foundation
+import Synchronization
+import Testing
+import faBolusCore
+
+@testable import NightscoutUpload
+
+/// A site in memory that keeps records as Nightscout does, and fails when told to.
+final class MemorySite: NightscoutAPI {
+    struct State {
+        var site = FakeSite()
+        var requests: [NightscoutCollection] = []
+        var statuses = 0
+        var profiles = 0
+        /// Answers with a failure after taking this many more requests.
+        var failsAfter = Int.max
+        /// Takes the records and loses the answer.
+        var losesAnswer = false
+        var failure = NightscoutFailure.offline
+    }
+    let state = Mutex(State())
+
+    func version() async throws(NightscoutFailure) -> String { "15.0.9" }
+    func isOpenToAnyone() async -> Bool? { false }
+    func holdsOwnTreatments(after date: Date) async throws(NightscoutFailure) -> Bool { false }
+
+    func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure) {
+        let failure = state.withLock { state -> NightscoutFailure? in
+            state.requests.append(collection)
+            let fails = state.failsAfter <= 0
+            state.failsAfter -= 1
+            if !fails || state.losesAnswer {
+                switch collection {
+                case .treatments: try? state.site.take(body, to: .treatments)
+                case .entries: try? state.site.take(body, to: .entries)
+                case .devicestatus: state.statuses += 1
+                case .profile: state.profiles += 1
+                }
+            }
+            return fails ? state.failure : nil
+        }
+        if let failure { throw failure }
+    }
+}
+
+/// Jobs sent to a site through the ledger on disk, as the app runs them.
+@Suite struct UploaderTests {
+    let site = MemorySite()
+    let file = SentLedgerFile(
+        url: FileManager.default.temporaryDirectory.appendingPathComponent("ns-\(UUID().uuidString).json"))
+
+    /// A new one, as after a relaunch.
+    func uploader(at now: Date = minutes(120)) throws -> NightscoutUploader {
+        NightscoutUploader(api: site, site: try NightscoutSite("https://example.com"), file: file, clock: { now })
+    }
+
+    func job(
+        _ records: PumpRecords = PumpRecords(), status: NightscoutStatus? = nil, profile: NightscoutProfile? = nil
+    ) -> UploadJob {
+        UploadJob(
+            builder: builder(), history: .init(records: records, coverage: nil, start: t0.addingTimeInterval(-3600)),
+            status: status, profile: profile)
+    }
+
+    var records: PumpRecords {
+        PumpRecords(
+            glucose: (0..<250).map { .init(date: minutes(Double($0) / 5), mgdl: 100, record: record(UInt32($0))) },
+            boluses: (0..<3).map {
+                PumpBolus(
+                    date: minutes(Double($0)), units: 1, bolusId: nil, detail: nil, record: record(1000 + UInt32($0)))
+            })
+    }
+
+    func status(at date: Date) throws -> NightscoutStatus {
+        var state = PumpState()
+        state.reservoirUnits = Observed(120, measuredAt: date, receivedAt: date)
+        return try #require(NightscoutStatus(state, freshness: .standard, now: date))
+    }
+
+    @Test func everythingIsSentOnceAndNothingAgainAfterARelaunch() async throws {
+        defer { try? file.remove() }
+        let report = try await uploader().run(job(records))
+        #expect(report == UploadReport(waiting: 0, acceptedAt: minutes(120), failure: nil))
+        #expect(site.state.withLock { $0.site.insulin } == 3 && site.state.withLock { $0.site.entries.count } == 250)
+        #expect(site.state.withLock { $0.requests } == [.treatments, .entries, .entries, .entries])
+        let again = try await uploader(at: minutes(130)).run(job(records))
+        #expect(again.acceptedAt == minutes(120) && again.waiting == 0)
+        #expect(site.state.withLock { $0.requests.count } == 4)
+    }
+
+    @Test func aFailureKeepsWhatWasAcceptedAndTheRestGoesNextTime() async throws {
+        defer { try? file.remove() }
+        site.state.withLock { $0.failsAfter = 2 }
+        let report = try await uploader().run(job(records))
+        #expect(report.failure == .offline && report.waiting == 150)
+        // The newest readings went first.
+        #expect(site.state.withLock { $0.site.entries.keys.max() } == NightscoutTime.milliseconds(minutes(249.0 / 5)))
+        site.state.withLock { $0.failsAfter = .max }
+        #expect(try await uploader().run(job(records)).waiting == 0)
+        #expect(site.state.withLock { $0.site.entries.count } == 250 && site.state.withLock { $0.site.insulin } == 3)
+        // Three requests the first time, the refused one among them, and the two left.
+        #expect(site.state.withLock { $0.requests.count } == 5)
+    }
+
+    @Test func aLostAnswerAddsNoInsulin() async throws {
+        defer { try? file.remove() }
+        site.state.withLock {
+            $0.failsAfter = 0
+            $0.losesAnswer = true
+        }
+        #expect(try await uploader().run(job(records)).failure == .offline)
+        site.state.withLock { $0.failsAfter = .max }
+        #expect(try await uploader().run(job(records)).failure == nil)
+        #expect(site.state.withLock { $0.site.insulin } == 3)
+    }
+
+    @Test func aLedgerThatCantBeReadOrIsAnotherSitesCostsOnlyASecondSend() async throws {
+        defer { try? file.remove() }
+        try Data("not a ledger".utf8).write(to: file.url)
+        #expect(try await uploader().run(job(records)).failure == nil)
+        try file.save(SentLedger(site: "https://other.example"))
+        #expect(try await uploader().run(job(records)).failure == nil)
+        #expect(site.state.withLock { $0.site.insulin } == 3 && site.state.withLock { $0.site.entries.count } == 250)
+    }
+
+    @Test func whatCantBeNotedStopsTheUpload() async throws {
+        let nowhere = SentLedgerFile(url: URL(fileURLWithPath: "/nowhere/ledger.json"))
+        let uploader = NightscoutUploader(
+            api: site, site: try NightscoutSite("https://example.com"), file: nowhere, clock: { t0 })
+        #expect(await uploader.run(job(records)).failure == .notSaved)
+        #expect(site.state.withLock { $0.requests.count } == 1)
+    }
+
+    @Test func aStoppedUploadSendsNoMore() async throws {
+        defer { try? file.remove() }
+        let uploader = try uploader()
+        let job = job(records)
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await uploader.run(job)
+        }
+        #expect(await task.value.failure == .cancelled)
+        #expect(site.state.withLock { $0.requests.isEmpty })
+    }
+
+    @Test func aStatusGoesEveryFiveMinutesAtMost() async throws {
+        defer { try? file.remove() }
+        for (minute, count) in [(0.0, 1), (1, 1), (4.9, 1), (5, 2), (9, 2), (10, 3)] {
+            _ = try await uploader(at: minutes(minute)).run(job(status: try status(at: minutes(minute))))
+            #expect(site.state.withLock { $0.statuses } == count, "\(minute)")
+        }
+        // The phone's clock was set back an hour: the status isn't held for that hour.
+        _ = try await uploader(at: minutes(-50)).run(job(status: try status(at: minutes(-50))))
+        #expect(site.state.withLock { $0.statuses } == 4)
+    }
+
+    @Test func aProfileGoesOnlyWhenItChanges() async throws {
+        defer { try? file.remove() }
+        let utc = try #require(TimeZone(identifier: "Etc/UTC"))
+        func profile(_ basal: Double, at minute: Double) throws -> NightscoutProfile {
+            try NightscoutProfile(
+                InsulinDeliveryProfile(
+                    profileID: 0, name: "Day", insulinDurationMinutes: 300, carbEntryEnabled: true,
+                    segments: [
+                        .init(
+                            startMinute: 0, basalUnitsPerHour: basal, carbRatio: 9, targetMgdl: 110,
+                            insulinSensitivity: 45)
+                    ], wallClockOffset: 0), timeZone: utc, from: minutes(minute))
+        }
+        for (basal, minute, count) in [(0.7, 0.0, 1), (0.7, 60, 1), (0.8, 61, 2), (0.7, 62, 3)] {
+            _ = try await uploader().run(job(profile: try profile(basal, at: minute)))
+            #expect(site.state.withLock { $0.profiles } == count, "\(minute)")
+        }
+    }
+}
+
+/// The basal stretch at the start of the week that is read.
+@Suite struct WindowTests {
+    /// A stop and a resume from before the window: only the newest of each kind is read back, the rate from t0 and
+    /// the resume, and the stop between them isn't known.
+    @Test func aStretchFromBeforeTheWindowBeginsAtTheLastChangeKnown() throws {
+        let stopped = DeliveryChange(date: minutes(10), kind: .suspended, record: record(2))
+        let resumed = DeliveryChange(date: minutes(25), kind: .resumed, record: record(3))
+        let coverage = held(1...4, syncedAt: 41)
+        let whole = builder().items(
+            PumpRecords(deliveryChanges: [rate(0.8, at: 0, 1), stopped, resumed]), coverage: coverage)
+        #expect(whole.count == 3)
+        let later = builder().items(
+            PumpRecords(deliveryChanges: [rate(0.8, at: 0, 1), resumed]), coverage: coverage, from: minutes(30))
+        #expect(later == [try #require(whole.last)])
+    }
+
+    @Test func aRateOlderThanTheLedgersMemoryIsntSentEveryTime() throws {
+        let items = builder().items(
+            PumpRecords(deliveryChanges: [rate(0.8, at: 0, 1)]), coverage: held(1...1, syncedAt: 9))
+        var ledger = SentLedger(site: "a")
+        for batch in UploadBatch.batches(items) { try ledger.accepted(batch) }
+        ledger.prune(before: minutes(600), keeping: items)
+        #expect(try ledger.pending(items).isEmpty)
+        ledger.prune(before: minutes(600))
+        #expect(ledger.count == 0)
+    }
+}

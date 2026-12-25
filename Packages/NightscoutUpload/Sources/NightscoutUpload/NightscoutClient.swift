@@ -1,0 +1,203 @@
+import Foundation
+
+/// Where records of one sort go on the site.
+public enum NightscoutCollection: String, Codable, Sendable, CaseIterable {
+    case treatments, entries, devicestatus, profile
+
+    /// The permission a role needs for it, as Nightscout writes it.
+    public var permission: String { "api:\(rawValue):create" }
+}
+
+public enum NightscoutFailure: Error, Hashable, Sendable {
+    /// The work was stopped: background time ran out, or the user changed something.
+    case cancelled
+    case offline
+    case unreachable
+    case timedOut
+    case insecure
+    /// The token is wrong, was deleted, or isn't allowed to do this. Nightscout answers all three alike.
+    case refused
+    case mayNotAdd(NightscoutCollection)
+    /// Something answered, but not a Nightscout: a sign-in page, or an error page in place of data.
+    case notNightscout
+    case redirected(to: String?)
+    case tooOld(String)
+    case server(Int)
+    /// What was accepted couldn't be written down on this phone.
+    case notSaved
+
+    public var message: String {
+        switch self {
+        case .cancelled: "Stopped before it finished."
+        case .offline: "This iPhone is offline."
+        case .unreachable: "The site can’t be reached."
+        case .timedOut: "The site took too long to answer."
+        case .insecure: "The site’s certificate can’t be trusted."
+        case .refused: "The site refused the access token."
+        case .mayNotAdd(let collection): "The token’s role is missing the permission \(collection.permission)."
+        case .notNightscout: "The answer didn’t come from a Nightscout site."
+        case .redirected(let host?): "The site has moved to \(host). Enter that address."
+        case .redirected(nil): "The site sends faBolus to another address. Enter that one."
+        case .tooOld(let version): "The site runs Nightscout \(version). Update it to 15.0.7 or newer."
+        case .server(let code): "The site answered with error \(code)."
+        case .notSaved: "What was sent couldn’t be noted on this iPhone."
+        }
+    }
+}
+
+/// What faBolus asks of a site: to add records, and three questions when connecting. Nothing it returns is shown as
+/// glucose or insulin, and nothing it returns is a command.
+public protocol NightscoutAPI: Sendable {
+    /// The site's version, when it accepts the token.
+    func version() async throws(NightscoutFailure) -> String
+    /// Adds `body`, a JSON list of records. Returns only once the site has answered that it took them.
+    func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure)
+    /// Whether the site shows its data to anyone with the address; `nil` when that couldn't be told.
+    func isOpenToAnyone() async -> Bool?
+    /// Whether the site holds a treatment from faBolus, this phone's or another's, dated after `date`.
+    func holdsOwnTreatments(after date: Date) async throws(NightscoutFailure) -> Bool
+}
+
+/// The requests, over HTTPS. The token goes in a header, never in the address.
+public final class NightscoutClient: NSObject, NightscoutAPI, URLSessionTaskDelegate, @unchecked Sendable {
+    // @unchecked Sendable: every stored property is set once, in `init`.
+    private let site: NightscoutSite
+    private let token: NightscoutToken
+    private let session: URLSession
+
+    /// Nightscout holds each request for 5 seconds after refusing one, so this leaves time for that.
+    static let timeout: TimeInterval = 15
+
+    public convenience init(site: NightscoutSite, token: NightscoutToken) {
+        self.init(site: site, token: token, configuration: .ephemeral)
+    }
+
+    init(site: NightscoutSite, token: NightscoutToken, configuration: URLSessionConfiguration) {
+        self.site = site
+        self.token = token
+        configuration.timeoutIntervalForRequest = Self.timeout
+        configuration.timeoutIntervalForResource = 2 * Self.timeout
+        configuration.waitsForConnectivity = false
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.httpShouldSetCookies = false
+        session = URLSession(configuration: configuration)
+    }
+
+    deinit { session.finishTasksAndInvalidate() }
+
+    /// Redirects aren't followed. The next address would get the token, and a request that adds records would arrive
+    /// there as one that reads them and look as if it had worked.
+    public func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? { nil }
+
+    public func version() async throws(NightscoutFailure) -> String {
+        struct Status: Decodable { let version: String }
+        let data = try await answer("GET", "status.json")
+        guard let status = try? JSONDecoder().decode(Status.self, from: data) else { throw .notNightscout }
+        return status.version
+    }
+
+    public func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure) {
+        _ = try await answer("POST", collection.rawValue, body: body)
+    }
+
+    public func isOpenToAnyone() async -> Bool? {
+        do throws(NightscoutFailure) {
+            _ = try await answer("GET", "entries.json", query: [.init(name: "count", value: "1")], signedIn: false)
+            return true
+        } catch {
+            return error == .refused ? false : nil
+        }
+    }
+
+    public func holdsOwnTreatments(after date: Date) async throws(NightscoutFailure) -> Bool {
+        let data = try await answer(
+            "GET", "treatments.json",
+            query: [
+                .init(name: "count", value: "1"), .init(name: "find[enteredBy]", value: nightscoutAuthor),
+                .init(name: "find[created_at][$gte]", value: NightscoutTime.text(date))
+            ])
+        guard let list = try? JSONSerialization.jsonObject(with: data) as? [Any] else { throw .notNightscout }
+        return !list.isEmpty
+    }
+
+    /// The answer's body, which is JSON: a sign-in page or a proxy's error page can come with a code that says all
+    /// went well, and must never count as records taken.
+    private func answer(
+        _ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, signedIn: Bool = true
+    ) async throws(NightscoutFailure) -> Data {
+        guard let url = site.url(path, query: query) else { throw .unreachable }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if signedIn { request.setValue(token.value, forHTTPHeaderField: "api-secret") }
+        if let body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let data: Data, response: URLResponse
+        do { (data, response) = try await session.data(for: request, delegate: self) } catch {
+            throw Self.failure(error)
+        }
+        guard let http = response as? HTTPURLResponse else { throw .notNightscout }
+        switch http.statusCode {
+        case 200..<300:
+            guard (try? JSONSerialization.jsonObject(with: data)) != nil else { throw .notNightscout }
+            return data
+        case 300..<400:
+            let next = http.value(forHTTPHeaderField: "Location").flatMap { URL(string: $0, relativeTo: url) }
+            throw .redirected(to: next?.host())
+        case 401, 403: throw .refused
+        case 404: throw .notNightscout
+        default: throw .server(http.statusCode)
+        }
+    }
+
+    static func failure(_ error: any Error) -> NightscoutFailure {
+        if error is CancellationError { return .cancelled }
+        guard let error = error as? URLError else { return .unreachable }
+        switch error.code {
+        case .cancelled: return .cancelled
+        case .timedOut: return .timedOut
+        case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff:
+            return .offline
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+            .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot,
+            .appTransportSecurityRequiresSecureConnection:
+            return .insecure
+        default: return .unreachable
+        }
+    }
+}
+
+/// What connecting found out about a site.
+public struct SiteCheck: Hashable, Sendable {
+    public let version: String
+    public let openToAnyone: Bool
+    /// faBolus has sent nothing here in the last day, so that day can be sent too. Another phone's records have other
+    /// names, and sending the same boluses under this phone's would show them twice.
+    public let lastDayIsFree: Bool
+
+    public init(version: String, openToAnyone: Bool, lastDayIsFree: Bool) {
+        self.version = version
+        self.openToAnyone = openToAnyone
+        self.lastDayIsFree = lastDayIsFree
+    }
+
+    /// In this order: an empty list crashes a Nightscout too old to use, so its version is asked for first. A list with
+    /// nothing in it writes nothing, and shows whether the token may add to each collection.
+    public static func run(_ api: any NightscoutAPI, now: Date) async throws(NightscoutFailure) -> SiteCheck {
+        let version = try await api.version()
+        guard let known = NightscoutVersion(version) else { throw .notNightscout }
+        guard known >= .oldest else { throw .tooOld(version) }
+        for collection in NightscoutCollection.allCases {
+            do throws(NightscoutFailure) { try await api.add(Data("[]".utf8), to: collection) } catch {
+                throw error == .refused ? .mayNotAdd(collection) : error
+            }
+        }
+        let held = try await api.holdsOwnTreatments(after: now.addingTimeInterval(-86_400))
+        return SiteCheck(version: version, openToAnyone: await api.isOpenToAnyone() ?? false, lastDayIsFree: !held)
+    }
+}

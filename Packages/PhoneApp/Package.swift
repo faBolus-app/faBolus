@@ -26,6 +26,7 @@ let package = Package(
         .package(path: "../RemoteProtocol"),
         .package(path: "../WatchLink"),
         .package(path: "../HueLights"),
+        .package(path: "../NightscoutUpload"),
         .package(path: "../MealDetection"),
         .package(
             url: "https://github.com/faBolus-app/TandemKit.git", exact: "0.24.0")
@@ -36,7 +37,7 @@ let package = Package(
             name: "PhoneApp",
             dependencies: [
                 "StatusContent", "faBolusCore", "HistoryStore", "Alerts", "GlucoseSources", "RemoteProtocol",
-                "HueLights", "MealDetection",
+                "HueLights", "MealDetection", "NightscoutUpload",
                 .product(name: "DexcomG6", package: "DexcomBLE"),
                 .product(name: "PumpSession", package: "PumpSession"),
                 .product(name: "PumpScript", package: "PumpSession"),
@@ -50,7 +51,7 @@ let package = Package(
             name: "PhoneAppTests",
             dependencies: [
                 "PhoneApp", "StatusContent", "faBolusCore", "HistoryStore", "Alerts", "GlucoseSources",
-                "RemoteProtocol", "HueLights",
+                "RemoteProtocol", "HueLights", "NightscoutUpload",
                 .product(name: "PumpSession", package: "PumpSession"),
                 .product(name: "PumpScript", package: "PumpSession"),
                 .product(name: "WatchLink", package: "WatchLink"),

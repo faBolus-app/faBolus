@@ -37,11 +37,20 @@ public struct PumpBolus: Sendable, Equatable {
     public let units: Double
     public let bolusId: Int?
     public let detail: BolusDetail?
+    /// What was asked for, when it was kept.
+    public let requestedUnits: Double?
+    /// The pump record it came from, when it was kept.
+    public let record: PumpRecordID?
 
-    public init(date: Date, units: Double, bolusId: Int?, detail: BolusDetail?) {
+    public init(
+        date: Date, units: Double, bolusId: Int?, detail: BolusDetail?, requestedUnits: Double? = nil,
+        record: PumpRecordID? = nil
+    ) {
         self.date = date
         self.units = units
         self.bolusId = bolusId
         self.detail = detail
+        self.requestedUnits = requestedUnits
+        self.record = record
     }
 }

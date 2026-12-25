@@ -1791,3 +1791,17 @@ more.
 - **Risk:** for the seconds it takes, a real alarm uses the test's sound; longer when faBolus is closed in the middle.
 - **Verify:** Mobi bench: every kind loud, then low, then vibrate. If the beep changes, one kind at a time finds which it
   follows. Then a real alert at each level (section 83).
+
+## 91. Glucose in the pump's history: LOW, HIGH and late readings
+
+- **The guess:** a Dexcom record's status (types 256 and 399) is 0 for a reading, 1 for HIGH, 2 for LOW and 6 for one not
+  to show. faBolus keeps HIGH as 401 and LOW as 39 whatever the number, and drops any other status. The time beside the
+  number is when the reading was measured, in the pump's seconds; faBolus dates the reading by it, unless it is unset,
+  after the time the pump logged it or over a day before.
+- **Evidence:** the record definitions and tests in tconnectsync, from real pumps: a G6 LOW with 0, a G7 LOW with 38, and
+  a G6 reading logged 300 s after it was measured. In P3's 31 readings the two times are the same.
+- **Unverified:** a HIGH of either sensor, and a late reading from a G7. Libre records (372 and 480) aren't read.
+- **Where:** `glucose(_:)` in `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift`.
+- **Risk:** display, the time-in-range statistics and the missed-meal check only: no dose reads the history. A wrong
+  status would show a LOW as HIGH or leave a gap; a wrong time would move a reading on the chart.
+- **Verify:** on a pump with a sensor, compare the chart with the pump's own after a LOW or HIGH and after a dropout.

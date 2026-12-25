@@ -65,4 +65,5 @@ excluded:
   - Packages/PeerLink/.build
   - Packages/RemoteClient/.build
   - Packages/HueLights/.build
+  - Packages/NightscoutUpload/.build
   - Packages/PhoneApp/.build

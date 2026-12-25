@@ -129,6 +129,9 @@ struct SettingsSearch {
             Entry(title: "Mac", place: "Connected devices", words: "menu bar pair", page: .mac),
             Entry(title: "Hue lights", place: "Connected devices", words: "philips bridge color night", page: .hue),
             Entry(
+                title: "Nightscout", place: "Connected devices", words: "upload site token cloud share follow",
+                page: .nightscout),
+            Entry(
                 title: "Focus & Shortcuts", place: "Settings",
                 words: "quiet during a focus sleep exercise automation filter", page: .focus),
             Entry(title: "Set up a Focus", place: "Focus & Shortcuts", words: "filter ios", page: .focusSetup),

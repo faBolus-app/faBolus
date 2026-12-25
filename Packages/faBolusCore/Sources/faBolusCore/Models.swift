@@ -7,9 +7,12 @@ public struct GlucoseReading: Identifiable, Sendable, Equatable {
     public let id = UUID()
     public let date: Date
     public let mgdl: Int
-    public init(date: Date, mgdl: Int) {
+    /// The pump record it came from, when it comes from the pump's history.
+    public let record: PumpRecordID?
+    public init(date: Date, mgdl: Int, record: PumpRecordID? = nil) {
         self.date = date
         self.mgdl = mgdl
+        self.record = record
     }
 }
 
@@ -31,10 +34,18 @@ public struct BolusMarker: Identifiable, Sendable, Equatable {
     public let units: Double
     /// The pump's bolus ID, when the marker comes from its history; ties it to the bolus's `BolusDetail`.
     public let bolusId: Int?
-    public init(date: Date, units: Double, bolusId: Int? = nil) {
+    /// What was asked for, when the pump's history says.
+    public let requestedUnits: Double?
+    /// The pump record it came from, when it comes from the pump's history.
+    public let record: PumpRecordID?
+    public init(
+        date: Date, units: Double, bolusId: Int? = nil, requestedUnits: Double? = nil, record: PumpRecordID? = nil
+    ) {
         self.date = date
         self.units = units
         self.bolusId = bolusId
+        self.requestedUnits = requestedUnits
+        self.record = record
     }
 }
 

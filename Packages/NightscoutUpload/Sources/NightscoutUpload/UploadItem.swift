@@ -1,0 +1,68 @@
+import CryptoKit
+import Foundation
+
+/// One record the site should hold.
+public struct UploadItem: Hashable, Sendable {
+    public enum Kind: String, Sendable, CaseIterable {
+        case bolus, carbs, basal, glucose, equipment
+    }
+
+    public enum Body: Hashable, Sendable {
+        case treatment(NightscoutTreatment)
+        case entry(NightscoutEntry)
+    }
+
+    /// Stays the same however often the record is built (`RecordIdentity`).
+    public let name: String
+    public let kind: Kind
+    public let date: Date
+    public let body: Body
+
+    /// Nightscout tells readings apart by their time alone, so one sent again at another time is a second reading.
+    /// A treatment is matched by its name, and replaced.
+    var replaceable: Bool { kind != .glucose }
+
+    /// Changes when anything the site would show of the record does.
+    func fingerprint() throws -> String {
+        SHA256.hash(data: try Self.encoder.encode(body)).prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static var encoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return encoder
+    }
+}
+
+extension UploadItem.Body: Encodable {
+    public func encode(to encoder: any Encoder) throws {
+        switch self {
+        case .treatment(let treatment): try treatment.encode(to: encoder)
+        case .entry(let entry): try entry.encode(to: encoder)
+        }
+    }
+}
+
+/// Items that go in one request, all of them to one collection.
+public struct UploadBatch: Hashable, Sendable {
+    public enum Collection: String, Sendable { case treatments, entries }
+
+    public let collection: Collection
+    public let items: [UploadItem]
+
+    /// Few enough that a request finishes in the short time iOS gives an app in the background.
+    public static let limit = 100
+
+    /// The request's body.
+    public func json() throws -> Data { try UploadItem.encoder.encode(items.map(\.body)) }
+
+    /// `items` in requests of at most `limit`, in their order, treatments first.
+    public static func batches(_ items: [UploadItem], limit: Int = limit) -> [UploadBatch] {
+        let entries = items.filter { $0.kind == .glucose }, treatments = items.filter { $0.kind != .glucose }
+        return [(Collection.treatments, treatments), (.entries, entries)].flatMap { collection, items in
+            stride(from: 0, to: items.count, by: max(1, limit)).map {
+                UploadBatch(collection: collection, items: Array(items[$0..<min($0 + max(1, limit), items.count)]))
+            }
+        }
+    }
+}

@@ -12,12 +12,21 @@ import faBolusCore
     public var sourceID: String
     public var priority: Int
     public var recordedAt: Date
-    public init(date: Date, mgdl: Int, sourceID: String, priority: Int, recordedAt: Date) {
+    /// The pump record it came from (`PumpRecordID`); nil for another source, or a row stored before it was kept.
+    public var pumpSerial: Int?
+    public var sequence: Int?
+    public var pumpTime: Int?
+    public init(
+        date: Date, mgdl: Int, sourceID: String, priority: Int, recordedAt: Date, record: PumpRecordID? = nil
+    ) {
         self.date = date
         self.mgdl = mgdl
         self.sourceID = sourceID
         self.priority = priority
         self.recordedAt = recordedAt
+        pumpSerial = record.map { Int($0.pump) }
+        sequence = record.map { Int($0.sequence) }
+        pumpTime = record.map { Int($0.pumpTime) }
     }
 }
 
@@ -28,12 +37,25 @@ import faBolusCore
     public var recordedAt: Date
     /// The pump's bolus ID; nil for a bolus stored before it was kept.
     public var bolusId: Int?
-    public init(date: Date, units: Double, sourceID: String, recordedAt: Date, bolusId: Int? = nil) {
+    /// The pump record it came from (`PumpRecordID`); nil for another source, or a row stored before it was kept.
+    public var pumpSerial: Int?
+    public var sequence: Int?
+    public var pumpTime: Int?
+    /// What was asked for; nil for a bolus stored before it was kept.
+    public var requestedUnits: Double?
+    public init(
+        date: Date, units: Double, sourceID: String, recordedAt: Date, bolusId: Int? = nil,
+        requestedUnits: Double? = nil, record: PumpRecordID? = nil
+    ) {
         self.date = date
         self.units = units
         self.sourceID = sourceID
         self.recordedAt = recordedAt
         self.bolusId = bolusId
+        self.requestedUnits = requestedUnits
+        pumpSerial = record.map { Int($0.pump) }
+        sequence = record.map { Int($0.sequence) }
+        pumpTime = record.map { Int($0.pumpTime) }
     }
 }
 
@@ -65,11 +87,18 @@ import faBolusCore
     public var grams: Double
     public var sourceID: String
     public var recordedAt: Date
-    public init(date: Date, grams: Double, sourceID: String, recordedAt: Date) {
+    /// The pump record it came from (`PumpRecordID`); nil for another source, or a row stored before it was kept.
+    public var pumpSerial: Int?
+    public var sequence: Int?
+    public var pumpTime: Int?
+    public init(date: Date, grams: Double, sourceID: String, recordedAt: Date, record: PumpRecordID? = nil) {
         self.date = date
         self.grams = grams
         self.sourceID = sourceID
         self.recordedAt = recordedAt
+        pumpSerial = record.map { Int($0.pump) }
+        sequence = record.map { Int($0.sequence) }
+        pumpTime = record.map { Int($0.pumpTime) }
     }
 }
 
@@ -81,12 +110,42 @@ import faBolusCore
     public var unitsPerHour: Double
     public var sourceID: String
     public var recordedAt: Date
-    public init(date: Date, kind: String, unitsPerHour: Double, sourceID: String, recordedAt: Date) {
+    /// The pump record it came from (`PumpRecordID`); nil for another source, or a row stored before it was kept.
+    public var pumpSerial: Int?
+    public var sequence: Int?
+    public var pumpTime: Int?
+    public init(
+        date: Date, kind: String, unitsPerHour: Double, sourceID: String, recordedAt: Date, record: PumpRecordID? = nil
+    ) {
         self.date = date
         self.kind = kind
         self.unitsPerHour = unitsPerHour
         self.sourceID = sourceID
         self.recordedAt = recordedAt
+        pumpSerial = record.map { Int($0.pump) }
+        sequence = record.map { Int($0.sequence) }
+        pumpTime = record.map { Int($0.pumpTime) }
+    }
+}
+
+/// A cartridge or cannula fill or a sensor start, from pump history.
+@Model public final class StoredEquipmentChange {
+    public var date: Date
+    /// `EquipmentChange.Kind`'s raw value.
+    public var kind: String
+    public var sourceID: String
+    public var recordedAt: Date
+    public var pumpSerial: Int
+    public var sequence: Int
+    public var pumpTime: Int
+    public init(_ change: EquipmentChange, sourceID: String, recordedAt: Date) {
+        date = change.date
+        kind = change.kind.rawValue
+        self.sourceID = sourceID
+        self.recordedAt = recordedAt
+        pumpSerial = Int(change.record.pump)
+        sequence = Int(change.record.sequence)
+        pumpTime = Int(change.record.pumpTime)
     }
 }
 
@@ -146,5 +205,15 @@ public struct PumpBolusRecord: Sendable, Equatable {
         self.pumpTime = pumpTime
         self.deliveredUnits = deliveredUnits
         self.requestedUnits = requestedUnits
+    }
+}
+
+extension PumpRecordID {
+    /// The record a stored row names, or nil when the row names none.
+    init?(serial: Int?, sequence: Int?, pumpTime: Int?) {
+        guard let serial, let sequence, let pumpTime, let pump = UInt32(exactly: serial),
+            let number = UInt32(exactly: sequence), let time = UInt32(exactly: pumpTime)
+        else { return nil }
+        self.init(pump: pump, sequence: number, pumpTime: time)
     }
 }

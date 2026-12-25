@@ -34,6 +34,8 @@ packages:
     path: Packages/WatchLink
   HueLights:
     path: Packages/HueLights
+  NightscoutUpload:
+    path: Packages/NightscoutUpload
   MealDetection:
     path: Packages/MealDetection
   # Snapshot tests only; never linked into a shipping target.
@@ -86,6 +88,7 @@ targets:
       - package: PeerLink
         product: MacCentral
       - package: HueLights
+      - package: NightscoutUpload
       - package: MealDetection
       # >>> GARMIN
       - package: ConnectIQ
@@ -218,6 +221,7 @@ targets:
       - package: faBolusCore
       - package: Alerts
       - package: GlucoseSources
+      - package: NightscoutUpload
       - package: PumpSession
         product: PumpScript
       - package: SnapshotTesting

@@ -46,8 +46,8 @@ extension AppModel {
     }
 
     /// Deletes the history on this phone: glucose, boluses, carbs and the logbook. The pump pairing and
-    /// the CGM account are kept. The bolus ledger is never erased: it is what keeps an unknown outcome
-    /// blocking.
+    /// the CGM account are kept, and so is what a Nightscout site already has. The bolus ledger is never
+    /// erased: it is what keeps an unknown outcome blocking.
     public func eraseHistory() async -> EraseResult {
         if let refusal = await eraseBlocked() { return .refused(refusal) }
         // The session's logbook first, under its history lock, so a page being saved now can't bring it back.
@@ -60,7 +60,8 @@ extension AppModel {
         return .erased
     }
 
-    /// Everything `eraseHistory` deletes, plus the pump's pairing and the Dexcom Share account.
+    /// Everything `eraseHistory` deletes, plus the pump's pairing, the Dexcom Share account and the Nightscout
+    /// connection.
     /// `chargingPadWarned`: the user was shown `unpairWarning` (`forgetPump`).
     public func fullReset(chargingPadWarned: Bool = false) async -> EraseResult {
         if let refusal = await eraseBlocked() { return .refused(refusal) }
@@ -69,6 +70,7 @@ extension AppModel {
         if let refusal = await forgetPump(chargingPadWarned: chargingPadWarned) { return .refused(refusal) }
         await selectBackupSource(nil)
         try? environment.glucoseSources.account.clear()
+        await nightscout.disconnect()
         return await eraseHistory()
     }
 }

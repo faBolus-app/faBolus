@@ -1,0 +1,71 @@
+import Foundation
+import PumpScript
+import TandemMessages
+import Testing
+
+@testable import PumpSession
+@testable import faBolusCore
+
+/// Each value kept from the pump's history names the record it came from, under the paired pump's serial.
+@MainActor
+@Suite struct HistoryRecordIDTests {
+    private let anchor = PumpClockAnchor(pumpTime: 1_000_000, phoneTime: Date(timeIntervalSince1970: 1_800_000_000))
+
+    private var records: [[UInt8]] {
+        func raw(_ type: Int, _ sequence: UInt32, _ body: [UInt8] = []) -> [UInt8] {
+            ScriptedPump.record(typeId: type, pumpTime: 999_000 + sequence, sequence: sequence, body: body)
+        }
+        return [
+            raw(
+                BolusCompletedHistoryLog.typeId, 1,
+                ScriptedPump.bolusCompletedBody(bolusId: 12, completionStatus: 0, iob: 0, delivered: 0.5, requested: 2)),
+            raw(
+                CarbEnteredHistoryLog.typeId, 2,
+                Array(withUnsafeBytes(of: Float(30).bitPattern.littleEndian, Array.init))),
+            raw(PumpingSuspendedHistoryLog.typeId, 3), raw(PumpingResumedHistoryLog.typeId, 4),
+            raw(CartridgeFilledHistoryLog.typeId, 5), raw(CannulaFilledHistoryLog.typeId, 6),
+            raw(CgmStartSessionHistoryLog.typeId, 7), raw(CgmJoinSessionHistoryLog.typeId, 8),
+            raw(TubingFilledHistoryLog.typeId, 9)
+        ]
+    }
+
+    private func id(_ sequence: UInt32) -> PumpRecordID {
+        PumpRecordID(pump: 77, sequence: sequence, pumpTime: 999_000 + sequence)
+    }
+
+    @Test func valuesNameTheirRecords() {
+        let batch = HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime, pump: 77)
+        #expect(batch.boluses.map(\.record) == [id(1)] && batch.boluses.first?.requestedUnits == 2)
+        #expect(batch.carbs.map(\.record) == [id(2)] && batch.carbs.first?.grams == 30)
+        #expect(batch.deliveryChanges.map(\.record) == [id(3), id(4)])
+    }
+
+    /// Joining a session isn't a new sensor, and filling the tubing isn't a new site.
+    @Test func fillsAndASensorStartAreChanges() {
+        let changes = HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime, pump: 77).equipmentChanges
+        #expect(changes.map(\.kind) == [.cartridgeFilled, .cannulaFilled, .sensorStarted])
+        #expect(changes.map(\.record) == [id(5), id(6), id(7)])
+    }
+
+    @Test func withNoSerialNothingIsNamed() {
+        let batch = HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime)
+        #expect(batch.boluses.count == 1 && batch.boluses.first?.record == nil)
+        #expect(batch.equipmentChanges.isEmpty)
+    }
+
+    @Test func aSyncFilesRecordsUnderThePairedPumpsSerial() async {
+        let rig = Rig(configure: {
+            $0.unsupportedReads = []
+            _ = $0.appendHistory(typeId: PumpingSuspendedHistoryLog.typeId, at: $0.wallClockAtStart - 1800, body: [])
+        })
+        await rig.startHeld()
+        let session = rig.session
+        let sync = Task { await session.syncHistory() }
+        await rig.run(for: 6)
+        await rig.value(of: sync)
+        let serial = await session.pairing?.trustedSerial
+        let kept = await rig.sink.batches.flatMap(\.deliveryChanges)
+        #expect(serial != nil && kept.count == 1)
+        #expect(kept.first?.record?.pump == serial)
+    }
+}
