@@ -65,6 +65,13 @@ public struct HueTarget: Sendable, Hashable, Codable, Identifiable {
     }
 }
 
+/// When an alert lights the lights (`HueSettings.reach`).
+public enum HueAlertReach: Sendable, Hashable, CaseIterable {
+    /// No bridge is paired.
+    case notSetUp
+    case never, byDay, atNight, always
+}
+
 /// How one alert group lights the bulbs.
 public struct HueAlertStyle: Sendable, Hashable, Codable {
     public var enabled: Bool
@@ -126,6 +133,27 @@ public struct HueSettings: Sendable, Hashable, Codable {
     /// Whether night applies, given whether a Focus currently asks for it.
     public func isNight(focusAsksForNight: Bool) -> Bool {
         nightByManualSwitch || (nightFollowsFocus && focusAsksForNight)
+    }
+
+    /// The user has some way to make it night: the switch, or a Focus.
+    public var canBeNight: Bool { nightByManualSwitch || nightFollowsFocus }
+
+    /// When an alert in `group` would light the lights, for the pages that say where an alert reaches the user: the same
+    /// rules as `HueLook.decision`, for a day or a night with nothing more urgent showing.
+    public func reach(of group: HueAlertGroup, paired: Bool) -> HueAlertReach {
+        guard paired else { return .notSetUp }
+        guard enabled, !targets.isEmpty else { return .never }
+        guard style(for: group).enabled else { return .never }
+        // Night by the switch lasts all day.
+        let day = !nightByManualSwitch && dayMode == .alerts
+        let night = canBeNight && nightMode == .alerts
+        switch (day, night) {
+        case (true, true): return .always
+        case (false, true): return nightByManualSwitch ? .always : .atNight
+        // With no way to make it night, by day is always.
+        case (true, false): return canBeNight ? .byDay : .always
+        case (false, false): return .never
+        }
     }
 
     private enum CodingKeys: String, CodingKey {

@@ -30,6 +30,7 @@ experimental and demonstration use.
 - The tabs are Home, Bolus, Pump, History and Settings, on every pump. The Pump tab has everything that changes the pump;
   Settings changes only the app, in six pages. The open alerts are behind the bell on Home.
 - The backup CGM's urgent low sounds in quiet mode on a new install. If you already use faBolus, Home asks you once.
+- Hue lights say when they do nothing by day, and each alert page says when its alerts light them.
 - **Other notices** shows only when there is one to set.
 - A Mobi's own alerts always come to the phone and have no switch there, since that is the only place to clear them.
   They could be turned off before, and then not be cleared.
