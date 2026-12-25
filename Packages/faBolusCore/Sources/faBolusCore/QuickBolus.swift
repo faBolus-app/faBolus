@@ -8,7 +8,7 @@ public enum QuickBolusIncrement: Int, Sendable, Hashable, Codable, CaseIterable 
     case grams = 1
 }
 
-/// The pump's quick bolus settings as it reports them (PumpGlobals): on or off, which step its button uses, and
+/// The pump's button bolus settings as it reports them (PumpGlobals): on or off, which step its button uses, and
 /// both steps, the one not in use included, as the pump keeps both.
 public struct QuickBolusSettings: Sendable, Hashable, Codable {
     public var enabled: Bool
@@ -210,11 +210,11 @@ public struct QuickBolusWrite: Sendable, Hashable {
 
 /// faBolus's words for the quick bolus settings.
 public enum QuickBolusCopy {
-    public static let title = "Quick bolus"
-    public static let toggle = "Quick bolus"
+    public static let title = "Pump button bolus"
+    public static let toggle = "Pump button bolus"
     public static let stepType = "Each press adds"
     public static let step = "Step"
-    public static let save = "Save"
+    public static let save = "Save to pump"
     public static let notRead = "Not read yet"
     public static let units = "U"
     public static let grams = "g"
@@ -236,14 +236,13 @@ public enum QuickBolusCopy {
     }
 
     public static let offHelp =
-        "With quick bolus on, a bolus can be given by pressing the pump's button, without the phone. Each press adds "
-        + "one step."
+        "Lets you bolus by pressing the pump's button, without the phone. Each press adds one step."
     public static let unitsHelp = "Each press adds this much insulin."
     public static let gramsHelp =
         "Each press adds this many grams of carbs. The pump works out the insulin from the carb ratio of the time "
         + "segment running in your active profile."
-    public static let reading = "Reading the quick bolus settings from the pump…"
-    public static let readFailed = "The pump's quick bolus settings couldn't be read. Open this screen again to retry."
+    public static let reading = "Reading the button bolus settings from the pump…"
+    public static let readFailed = "The pump's button bolus settings couldn't be read. Open this screen again to retry."
 
     public static func refusal(_ refusal: QuickBolus.Refusal) -> String? {
         switch refusal {
@@ -258,7 +257,7 @@ public enum QuickBolusCopy {
                 + "was sent."
         case .carbRatioMissing:
             return "Carbs need a carb ratio in the time segment running now in your active profile. Add one under "
-                + "Personal profiles, or use units."
+                + "Profiles, or use units."
         case .busy:
             return "Another change to the pump's settings is still under way. Nothing was sent: try again once it's "
                 + "done."
@@ -267,9 +266,9 @@ public enum QuickBolusCopy {
 
     /// What the pump reports after a save it took, from the read after it.
     public static func saved(_ reported: QuickBolusSettings) -> String {
-        guard reported.enabled else { return "Saved. The pump reports quick bolus off." }
+        guard reported.enabled else { return "Saved. The pump reports button bolus off." }
         let step = QuickBolus.stepText(reported.increment, settings: reported)
-        return "Saved. The pump reports quick bolus on, adding \(step) a press."
+        return "Saved. The pump reports button bolus on, adding \(step) a press."
     }
     public static let notSaved = "The pump didn't save the change. What shows is what the pump has."
     public static let unconfirmed =
@@ -277,7 +276,7 @@ public enum QuickBolusCopy {
         + "report; open this screen again to check."
     public static let notSent = "Nothing was sent to the pump."
     public static let changedOnPump =
-        "The pump's quick bolus settings changed while you were editing. Your changes are kept; the rest now show "
+        "The pump's button bolus settings changed while you were editing. Your changes are kept; the rest now show "
         + "what the pump has."
     public static let notSentBusy =
         "faBolus didn't send it: the pump is out of reach, or busy with a bolus or another change. Try again once "

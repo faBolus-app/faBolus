@@ -515,19 +515,18 @@ extension AppModel {
         found.peripheralID == pairing?.peripheralID ? nil : unpairWarning
     }
 
-    /// What the unpair question says: what forgetting does, how to pair again, the charging-pad warning where it
-    /// applies, and that an unknown outcome outlives it.
+    /// What the unpair question says: what forgetting does, how to pair again, and that an unknown outcome outlives it.
+    /// Where pairing again needs the charging pad (`unpairWarning`), the first part says so in its own words.
     public var forgetMessage: String {
         let wording = pumpWording
-        return [wording.forgetBody, wording.pairingAgain, unpairWarning, wording.unknownOutcomeOutlivesForgetting]
-            .compactMap { $0 }.joined(separator: " ")
+        let again = unpairWarning == nil ? wording.pairingAgain : nil
+        return [wording.forgetBody, again, wording.unknownOutcomeOutlivesForgetting].compactMap { $0 }
+            .joined(separator: " ")
     }
 
-    /// What the second unpair question says, for a pump asked about twice (a Mobi): its own question, then the
-    /// charging-pad warning again, so the last step before the pump is told shows it too. Nil for a pump asked once.
-    public var forgetSecondMessage: String? {
-        pumpWording.forgetSecondQuestion.map { [$0.body, unpairWarning].compactMap { $0 }.joined(separator: " ") }
-    }
+    /// What the second unpair question says, for a pump asked about twice (a Mobi): the charging pad again, so the last
+    /// step before the pump is told shows it too. Nil for a pump asked once.
+    public var forgetSecondMessage: String? { pumpWording.forgetSecondQuestion?.body }
 
     /// Forgets the pump, telling it to unpair first where its capabilities say so (`PumpSession.unpair`). The
     /// ledger is kept: an unknown outcome stays blocking until confirmed on the pump. Returns why it was refused,

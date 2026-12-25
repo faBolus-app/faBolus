@@ -41,7 +41,7 @@ struct StartControlIQActivityIntent: AppIntent {
         IntentDescription(
             """
             Starts Control-IQ Exercise or Sleep on a pump with no screen of its own, as the switch in faBolus's \
-            Actions tab does, and only when that switch could be used. Nothing is kept to send later. Gives True \
+            Pump tab does, and only when that switch could be used. Nothing is kept to send later. Gives True \
             when the pump then reports the activity on; a run that didn't start it posts a notice.
             """)
     }
@@ -72,7 +72,7 @@ struct StopControlIQActivityIntent: AppIntent {
         IntentDescription(
             """
             Stops Control-IQ Exercise or Sleep on a pump with no screen of its own, as the switch in faBolus's \
-            Actions tab does, whoever started it. Gives True when the pump then reports it off; a run that \
+            Pump tab does, whoever started it. Gives True when the pump then reports it off; a run that \
             didn't stop it posts a notice.
             """)
     }

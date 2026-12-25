@@ -584,7 +584,7 @@ public struct AlertEngine: Sendable {
         ) {
             let decision = NotificationBroker.decide(
                 category, severity: severity, policy: policy, quiet: state.quiet, ceiling: state.escalationCeiling,
-                availability: availability)
+                availability: availability, alert: pumpAlert.flatMap(PumpAlertSwitch.init))
             guard var level = decision.level else { return }
             var escalation = decision.escalation ?? .none
             var channel = decision.channel

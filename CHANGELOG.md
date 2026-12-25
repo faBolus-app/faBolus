@@ -8,7 +8,31 @@ experimental and demonstration use.
 
 ## [Unreleased]
 
+### Added
+
+- While the pump reports insulin stopped, faBolus holds a bolus until it's resumed, from the phone, the Lock Screen, the watch
+  and the Mac. Basal-IQ pausing basal doesn't hold one. Home and the Bolus tab say that insulin is stopped.
+- **Change cartridge** goes through the whole change on a Mobi in five steps, and ends by resuming insulin. Each step can
+  still be done on its own. A short moving drawing shows what to do with your hands, and stands still with Reduce Motion.
+- Settings has a search that finds every setting, by its name or by one it had before.
+- **Cancel bolus** is on the Bolus tab too.
+- Alerts are listed by what they warn of. Each says whether the pump or faBolus raised it, and links to its settings. On a
+  t:slim, each of the pump's glucose alerts and its sensor alerts has its own switch, which starts as the old one was set.
+- Leaving a pump page with a change that wasn't saved asks first.
+- History shows sensor sessions and calibrations, with a CGM filter.
+
 ### Changed
+
+- The tabs are Home, Bolus, Pump, History and Settings, on every pump. The Pump tab has everything that changes the pump;
+  Settings changes only the app, in six pages. The open alerts are behind the bell on Home.
+- A Mobi's own alerts always come to the phone and have no switch there, since that is the only place to clear them.
+  They could be turned off before, and then not be cleared.
+- Every place that may bolus is allowed on one page, **Where you can bolus**, with view only.
+- Questions show in the middle of the screen, with Cancel always there and buttons that say what they do.
+- Shorter text throughout, and one name for each thing: Review, Clear, Resume, Fill, View only, Pump button bolus.
+- On a new install, Home starts with its details folded, and faBolus says what its notifications are before iOS asks to
+  allow them.
+- The clock screen's running bolus is one of the choices of each place.
 
 - A new app icon on the iPhone and the Mac: a "b" for bolus with a signal leaving its corner. It follows the light, dark, clear
   and tinted Home Screen looks, and the website's logo matches.

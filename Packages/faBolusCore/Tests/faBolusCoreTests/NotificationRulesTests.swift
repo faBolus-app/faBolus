@@ -64,8 +64,8 @@ import Foundation
         }
     }
 
-    /// CGM alerts, and the alert bits pumpx2 names as CGM alerts or errors, are "CGM alerts & errors";
-    /// other alerts and reminders are "Pump alerts & alarms".
+    /// CGM alerts, and the alert bits pumpx2 names as CGM alerts or errors, are "Pump’s glucose & sensor alerts";
+    /// other alerts and reminders are "Pump problems & Control-IQ".
     @Test func cgmAlertsAndCgmNamedAlertBitsAreCgmAlerts() {
         for id in 0..<64 {
             #expect(R.category(for: PumpAlert(id: id, kind: .cgmAlert, title: "t")) == .pumpCgmAlert)

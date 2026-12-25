@@ -92,6 +92,7 @@ struct QuickBolusView: View {
             }
         }
         .navigationTitle(QuickBolusCopy.title)
+        .asksBeforeLeaving(unsaved: !working && !touched.isEmpty && change?.isEmpty == false)
         .task {
             if readSince == nil { readSince = model.now }
             readFailed = !(await model.refreshQuickBolusSettings())

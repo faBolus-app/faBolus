@@ -3,7 +3,8 @@ import PumpSession
 import SwiftUI
 import faBolusCore
 
-/// Pairing: the phone looks for pumps in pairing mode, the user picks theirs and types the code it shows.
+/// Pairing: the user says which pump they have and gets only that pump's steps, while the phone looks for pumps in pairing
+/// mode; then they pick theirs and type its code.
 struct PairingSheet: View {
     @Bindable var model: AppModel
     let onDone: () -> Void
@@ -20,6 +21,9 @@ struct PairingSheet: View {
     @State private var lettingGo = false
     @State private var code = ""
     @State private var selected: AppModel.FoundPump?
+    /// The pump the user says they have. Picking one that was found says it too.
+    @State private var chosen: PumpModel?
+    @State private var showsHelp = false
     @State private var pairing = false
     @State private var error: String?
     /// Keep the code of a pump whose code doesn't change, to fill in next time.
@@ -27,20 +31,14 @@ struct PairingSheet: View {
     @State private var showRecall = false
     @Environment(\.openURL) private var openURL
 
-    /// The words for the pump picked, or the generic ones before one is.
-    private var wording: PumpWording { PumpWording(selected?.model.capabilities ?? .unknown) }
+    /// The pumps this build pairs with, to choose from.
+    private var offered: [PumpModel] { PumpModel.allCases.filter { model.pump.support.connects.contains($0) } }
 
-    /// The words of a pump that walks the user through pairing (no screen of its own): the one picked, or
-    /// before one is, the first model this build connects to that pairs that way. `nil` keeps the sheet as a
-    /// pump with its own screen has it.
-    private var stepsModel: PumpModel? {
-        if let selected { return PumpWording(selected.model.capabilities).pairingSteps == nil ? nil : selected.model }
-        return PumpModel.allCases.first {
-            model.pump.support.connects.contains($0) && PumpWording($0.capabilities).pairingSteps != nil
-        }
-    }
+    /// The pump being paired, as far as the user has said.
+    private var pumpModel: PumpModel? { selected?.model ?? chosen ?? (offered.count == 1 ? offered.first : nil) }
 
-    private var stepsWording: PumpWording? { stepsModel.map { PumpWording($0.capabilities) } }
+    /// The words for that pump, or the generic ones before it's known.
+    private var wording: PumpWording { PumpWording(pumpModel?.capabilities ?? .unknown) }
 
     /// The step the pumps heard put the user in, from the step they advertise (`nil` while none says).
     private var phase: MobiPairingPhase? {
@@ -52,13 +50,15 @@ struct PairingSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let steps = stepsWording?.pairingSteps {
-                    Section("Pairing a \(stepsModel?.displayName ?? "pump")") {
-                        ForEach(Array(MobiPairingPhase.allCases.enumerated()), id: \.offset) { index, step in
-                            stepRow(index + 1, steps[step] ?? "", step: step)
+                if offered.count > 1 {
+                    Section("Which pump?") {
+                        Picker("Which pump?", selection: $chosen) {
+                            ForEach(offered, id: \.self) { Text($0.displayName).tag(PumpModel?.some($0)) }
                         }
+                        .pickerStyle(.inline).labelsHidden()
                     }
                 }
+                if pumpModel != nil { steps }
                 Section {
                     if model.linkFailure == .pumpNotFound {
                         // The scan stops after a while; the paired pump, if any, has reconnected meanwhile.
@@ -85,16 +85,12 @@ struct PairingSheet: View {
                         .disabled(!pump.model.capabilities.canConnect)
                     }
                 } header: {
-                    Text("Pump")
+                    Text("On this iPhone")
                 } footer: {
                     if let note = model.pumpsFound.lazy.filter({ !$0.model.capabilities.canConnect })
                         .compactMap({ PumpWording.notConnectedYet($0.model) }).first
                     {
                         Text(note)
-                    } else if model.linkFailure == .pumpNotFound || model.pumpsFound.isEmpty,
-                        let help = stepsWording?.pumpNotFoundHelp
-                    {
-                        Text(help)
                     }
                 }
                 Section {
@@ -104,8 +100,6 @@ struct PairingSheet: View {
                     if savesCode { Toggle(wording.saveCodeLabel, isOn: $saveCode) }
                 } header: {
                     Text("Pairing code")
-                } footer: {
-                    Text(wording.pairingInstructions)
                 }
                 if let error { Section { Text(error).foregroundStyle(.red) } }
                 Section {
@@ -121,18 +115,24 @@ struct PairingSheet: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(selected == nil || !PumpPairingCode.isValid(code) || pairing)
                 }
+                Section {
+                    DisclosureGroup("Having trouble?", isExpanded: $showsHelp) {
+                        Text(wording.pumpNotFoundHelp ?? wording.pairingInstructions).font(.subheadline)
+                    }
+                }
             }
-            .navigationTitle("Connect to pump")
-            .confirmationDialog(
-                PumpWording.unreachableBolusTitle, isPresented: $confirmLeaving, titleVisibility: .visible
+            .navigationTitle("Connect your pump")
+            .navigationBarTitleDisplayMode(.inline)
+            .alert(
+                PumpWording.unreachableBolusTitle, isPresented: $confirmLeaving
             ) {
                 Button(PumpWording.pairAnotherAnyway, role: .destructive) { pair(leavingUnsettledBolus: true) }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text(PumpWording.unreachableBolusBody)
             }
-            .confirmationDialog(
-                UnpairAdvisory.replaceTitle, isPresented: $confirmReplacing, titleVisibility: .visible
+            .alert(
+                UnpairAdvisory.replaceTitle, isPresented: $confirmReplacing
             ) {
                 Button(UnpairAdvisory.replaceConfirm, role: .destructive) {
                     pair(leavingUnsettledBolus: replacingLeavesBolus, chargingPadWarned: true)
@@ -147,14 +147,28 @@ struct PairingSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onDone).disabled(lettingGo) }
             }
             .interactiveDismissDisabled(lettingGo)
-            .task { await model.scanForPumps() }
+            .task {
+                // Pairing the same pump again, with a new code, is the likeliest reason to be here with one paired.
+                if chosen == nil { chosen = model.pairing?.model }
+                await model.scanForPumps()
+            }
             // Leaving without pairing (Cancel, a swipe) brings the paired pump back, unless it was let go for the
             // new one.
             .onDisappear { Task { await model.endPairingScan() } }
             .onChange(of: model.pumpsFound) { _, found in
-                if selected == nil, found.count == 1, found[0].model.capabilities.canConnect { selected = found[0] }
+                // The only one found is picked, unless the user said they have the other model.
+                if selected == nil, found.count == 1, found[0].model.capabilities.canConnect,
+                    chosen == nil || chosen == found[0].model
+                {
+                    selected = found[0]
+                }
+            }
+            .onChange(of: chosen) { _, choice in
+                // The user changed their mind: a pump of the other model is no longer the one picked.
+                if let choice, let selected, selected.model != choice { self.selected = nil }
             }
             .onChange(of: selected) { _, pump in
+                if let pump { chosen = pump.model }
                 // A pump whose code doesn't change gets the saved one, if the user kept it.
                 guard pump?.model.capabilities.hasReusablePairingCode == true, let saved = model.savedPairingCode else {
                     return
@@ -164,6 +178,7 @@ struct PairingSheet: View {
             }
             .onChange(of: model.linkFailure) { _, failure in
                 if let failure, !lettingGo {
+                    if failure == .pumpNotFound { showsHelp = true }
                     error = PumpMessages.text(failure, wording: wording)
                     pairing = false
                 }
@@ -186,6 +201,21 @@ struct PairingSheet: View {
                 }
             } message: {
                 Text(model.recallWarning?.message ?? "")
+            }
+        }
+    }
+
+    /// What to do on the pump, a step to a line.
+    @ViewBuilder private var steps: some View {
+        Section("On the pump") {
+            if let steps = wording.pairingSteps {
+                ForEach(Array(MobiPairingPhase.allCases.enumerated()), id: \.offset) { index, step in
+                    stepRow(index + 1, steps[step] ?? "", step: step)
+                }
+            } else {
+                Label("Unpair it from any other app.", systemImage: "1.circle")
+                Label("Open Options › Device Settings › Bluetooth.", systemImage: "2.circle")
+                Label("Tap Pair Device. It shows the code.", systemImage: "3.circle")
             }
         }
     }
@@ -270,7 +300,7 @@ struct PairingSheet: View {
     }
 }
 
-/// Shown once at first launch while no pump is paired. Skippable; the dashboard keeps offering pairing.
+/// Shown once at first launch while no pump is paired. Skippable; Home and the Pump tab keep offering pairing.
 struct ConnectPumpOnboardingView: View {
     @Bindable var model: AppModel
     @State private var showPairing = false
@@ -285,7 +315,7 @@ struct ConnectPumpOnboardingView: View {
                     .accessibilityHidden(true)
                     Text("Connect your pump").font(.title.bold())
                     Text(
-                        "faBolus needs a pump connection to show your glucose and let you give a bolus. Connect now, or skip and connect later from the dashboard."
+                        "faBolus shows your glucose and boluses through your pump. You can also connect it later, from Home."
                     )
                     .multilineTextAlignment(.center).foregroundStyle(.secondary)
                     Text(RegulatoryCopy.firstRun).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(
@@ -299,12 +329,10 @@ struct ConnectPumpOnboardingView: View {
                     Button("Skip for now") { model.settings.hasCompletedOnboarding = true }.foregroundStyle(.secondary)
                     Divider().padding(.vertical, 4)
                     VStack(spacing: 8) {
-                        Text("Optional: a backup glucose feed").font(.headline)
-                        Text(
-                            "faBolus can read Dexcom Share, or a G6 or G7 directly alongside the Dexcom app, as a backup. It's used only while the pump's own reading is stale."
-                        )
-                        .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
-                        NavigationLink("Set up backup CGM") { CgmSettingsView(model: model) }.buttonStyle(.bordered)
+                        Text("Optional: a backup CGM").font(.headline)
+                        Text("From Dexcom Share, a G6 or a G7. Used only while the pump’s own reading is stale.")
+                            .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                        NavigationLink("Set up backup CGM") { BackupCGMView(model: model) }.buttonStyle(.bordered)
                     }
                 }
                 .padding()

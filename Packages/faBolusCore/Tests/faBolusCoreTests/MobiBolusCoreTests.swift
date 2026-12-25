@@ -240,7 +240,8 @@ import Testing
             liveActivityBolusEnabled: true)
         for surface in [AccessPolicy.Surface.garmin, .liveActivity] {
             #expect(
-                DoseComposer.availability(surface: surface, pump: pump, access: access, bolusBlock: nil)
+                DoseComposer.availability(
+                    surface: surface, pump: pump, access: access, bolusBlock: nil, insulinStopped: false)
                     == .unavailable(.accessDenied(.remoteBolusNotOffered)))
             #expect(
                 AccessPolicy.evaluate(.deliverBolus, surface: surface, context: access) == .deny(.remoteBolusNotOffered)
@@ -248,7 +249,9 @@ import Testing
             // Cancelling and dismissing are never gated.
             #expect(AccessPolicy.evaluate(.cancelBolus, surface: surface, context: access).allowed)
         }
-        #expect(DoseComposer.availability(surface: .phoneUI, pump: pump, access: access, bolusBlock: nil) == nil)
+        #expect(
+            DoseComposer.availability(
+                surface: .phoneUI, pump: pump, access: access, bolusBlock: nil, insulinStopped: false) == nil)
     }
 
     // MARK: - A Mobi's reading

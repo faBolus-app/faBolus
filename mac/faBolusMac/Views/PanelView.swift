@@ -386,12 +386,12 @@ struct AlertButtons: View {
                 .disabled(client.startBlock != nil)
                 if isSlim { styled(bolus) } else { bolus.buttonStyle(.borderedProminent) }
             }
-            // A clear acknowledges too, so an alert that offers both needs one button.
+            // Clear, as on the phone, whether the pump clears it or the phone stops repeating it. A clear acknowledges
+            // too, so an alert that offers both needs one button.
             if alert.dismissable {
-                styled(
-                    Button(BolusWords.noPumpScreen(client) ? "Dismiss" : "Clear on pump") { client.clear(alert) })
+                styled(Button("Clear") { client.clear(alert) })
             } else if alert.actions.contains(.acknowledge) {
-                styled(Button("Acknowledge") { client.answer(alert, .acknowledge) })
+                styled(Button("Clear") { client.answer(alert, .acknowledge) })
             }
         }
         // Clearing one brings the next up in its place: a double-click must not clear that one unread.

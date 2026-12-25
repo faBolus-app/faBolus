@@ -199,20 +199,19 @@ public struct PumpSoundsSave: Sendable, Hashable {
 public enum PumpSoundsCopy {
     public static let title = "Pump sounds & volume"
     public static let alertsHeader = "When the pump needs you"
-    public static let save = "Save"
+    public static let save = "Save to pump"
     public static let notRead = "Not read yet"
     public static let footer =
-        "These are the sounds the pump itself makes. They don't change faBolus's alerts on this phone, which keep "
-        + "their own sounds even when the pump is set to vibrate."
+        "The pump's own sounds. faBolus's alerts on this phone keep theirs, even when the pump is set to vibrate."
     /// Said on the screen because a level the pump keeps isn't proof of what it plays.
     public static let volumeFooter =
-        "The medium, low and soft beeps haven't been tested on a real Mobi: after choosing "
-        + "one, make sure you hear it. The pump has one quieter beep for its CGM alerts, which include urgent low."
+        "The medium, low and soft beeps haven't been tested on a real Mobi: after choosing one, make sure you hear it. "
+        + "The CGM alerts' soft beep is for urgent low too."
 
     public static func categoryTitle(_ category: PumpSoundCategory) -> String {
         switch category {
         case .bolus: return "Bolus"
-        case .quickBolus: return "Quick bolus"
+        case .quickBolus: return "Pump button bolus"
         case .alarms: return "Pump alarms"
         case .alerts: return "Pump alerts"
         case .reminders: return "Pump reminders"

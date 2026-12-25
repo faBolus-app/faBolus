@@ -2,14 +2,21 @@ import PhoneApp
 import RemoteHost
 import RemoteProtocol
 import SwiftUI
+import faBolusDesign
 
-/// What the watch app's clock screen shows around the time and glucose. Not the complications other watch faces
-/// show, which are `WatchComplicationsSettingsView`'s.
+/// What the faBolus clock on the watch shows around the time and glucose. Not the values other watch faces show, which are
+/// `WatchFaceValuesView`'s.
 struct WatchClockSettingsView: View {
     @Bindable var settings: AppSettings
     /// A `ClockPlaceToken`'s raw value. From Xcode 27 the app's tests refer to the type of a view's state, and they
     /// don't link RemoteProtocol.
     @State private var editing: String?
+    /// A ready-made layout replaces every place, so it asks first.
+    @State private var replacing: Replacement?
+
+    private enum Replacement: String {
+        case suggested, dateOnly
+    }
 
     var body: some View {
         Form {
@@ -18,15 +25,13 @@ struct WatchClockSettingsView: View {
                     .frame(maxWidth: 280).frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
             } footer: {
-                Text("Example values. Tap a place to change it. An old value shows as “--” on the watch.")
+                Text("Example values. Tap a place to change it.").frame(maxWidth: .infinity)
             }
-            if !settings.watchScreenOrder.contains(WatchScreen.clock.rawValue) {
-                Section {
-                    Button("Show the clock screen on the watch") {
-                        settings.watchScreenOrder.append(WatchScreen.clock.rawValue)
-                    }
-                } footer: {
-                    Text("The watch doesn't show its clock screen now. This adds it after your other screens.")
+            Section {
+                Toggle("Show it on the watch", isOn: shown)
+                Toggle(isOn: afterBolus) {
+                    Text("Go to it after sending a bolus")
+                    Text("The bolus shows there. Tap it for Cancel.")
                 }
             }
             Section {
@@ -48,9 +53,7 @@ struct WatchClockSettingsView: View {
                 Text("Face")
             } footer: {
                 if settings.watchClock.analog {
-                    Text(
-                        "The hands pass over the glucose and the places, so one can hide a value, or a digit of it, for a while. The watch's other screens always show them."
-                    )
+                    Text("A hand can hide a value for a while. The watch’s other screens always show it.")
                 }
             }
             Section("Places") {
@@ -60,23 +63,9 @@ struct WatchClockSettingsView: View {
                     } label: {
                         LabeledContent(
                             place.label(analog: settings.watchClock.analog),
-                            value: settings.watchClock.item(at: place)?.label ?? "Nothing")
+                            value: settings.watchClock.shownLabel(at: place))
                     }
                 }
-            }
-            Section {
-                Picker("Show a bolus", selection: $settings.watchClock.bolusPlace) {
-                    Text("Nowhere").tag(String?.none)
-                    ForEach(ClockPlaceToken.allCases, id: \.self) { place in
-                        Text(place.label(analog: settings.watchClock.analog)).tag(String?.some(place.rawValue))
-                    }
-                }
-            } header: {
-                Text("Bolus")
-            } footer: {
-                Text(
-                    "While a bolus is delivering, a drop fills here in place of what this spot usually shows. One sent from the watch then gets a check for 3 minutes once the pump reports it delivered. Tap the drop for the bolus screen, where Cancel is."
-                )
             }
             Section {
                 Toggle("One color for icons and circles", isOn: $settings.watchClock.plainColors)
@@ -89,16 +78,26 @@ struct WatchClockSettingsView: View {
                     }
                 }
             } footer: {
-                Text(
-                    "Low and empty keep their warning colors. faBolus knows a Mobi's cartridge size; on a t:slim, choose the amount you usually fill, or the reservoir shows without a level."
-                )
+                Text("Low and empty keep their warning colors. On a t:slim, choose the amount you usually fill.")
             }
             Section {
-                Button("Use the suggested layout") { settings.watchClock.places = WatchClockChoices.suggested }
-                Button("Show only the date") { settings.watchClock.places = WatchClockPreferences().places }
+                Button("Use the suggested layout") { replacing = .suggested }
+                Button("Show only the date") { replacing = .dateOnly }
             }
         }
-        .navigationTitle("Clock screen")
+        .navigationTitle("faBolus clock")
+        .alert(
+            replacing == .dateOnly ? "Show only the date?" : "Use the suggested layout?",
+            isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }), presenting: replacing
+        ) { layout in
+            Button("Replace my places", role: .destructive) {
+                settings.watchClock.places =
+                    layout == .dateOnly ? WatchClockPreferences().places : WatchClockChoices.suggested
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("It replaces what every place shows now.")
+        }
         .navigationDestination(item: $editing) { editing in
             if let place = ClockPlaceToken(rawValue: editing) {
                 WatchClockPlaceView(settings: settings, place: place)
@@ -107,7 +106,44 @@ struct WatchClockSettingsView: View {
     }
 }
 
-/// One place of the clock screen: nothing, or a value and how it is drawn.
+extension WatchClockSettingsView {
+    private var shown: Binding<Bool> {
+        Binding(
+            get: { settings.watchScreenOrder.contains(WatchScreen.clock.rawValue) },
+            set: { on in
+                if on {
+                    showClock()
+                } else if settings.watchScreenOrder.count > 1 {
+                    settings.watchScreenOrder.removeAll { $0 == WatchScreen.clock.rawValue }
+                }
+            })
+    }
+
+    /// One switch for the three settings it takes: the watch goes to the clock, has it among its screens, and shows the
+    /// bolus somewhere on it. It reads as on only when all three are.
+    private var afterBolus: Binding<Bool> {
+        Binding(
+            get: {
+                settings.watchClockAfterBolus && settings.watchClock.bolusPlace != nil
+                    && settings.watchScreenOrder.contains(WatchScreen.clock.rawValue)
+            },
+            set: { on in
+                settings.watchClockAfterBolus = on
+                guard on else { return }
+                showClock()
+                if settings.watchClock.bolusPlace == nil {
+                    settings.watchClock.bolusPlace = ClockPlaceToken.bottom.rawValue
+                }
+            })
+    }
+
+    private func showClock() {
+        guard !settings.watchScreenOrder.contains(WatchScreen.clock.rawValue) else { return }
+        settings.watchScreenOrder.append(WatchScreen.clock.rawValue)
+    }
+}
+
+/// One place of the faBolus clock: nothing, or a value and how it is drawn, and whether a running bolus takes it.
 struct WatchClockPlaceView: View {
     @Bindable var settings: AppSettings
     let place: ClockPlaceToken
@@ -116,8 +152,15 @@ struct WatchClockPlaceView: View {
     private var analog: Bool { settings.watchClock.analog }
     private var isLine: Bool { place.isLine(analog: analog) }
 
+    private var takesBolus: Bool { settings.watchClock.bolusPlace == place.rawValue }
+
     var body: some View {
         Form {
+            Section {
+                WatchClockPreview(clock: settings.watchClock, picked: place)
+                    .frame(maxWidth: 240).frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear).allowsHitTesting(false).accessibilityHidden(true)
+            }
             if let item {
                 Section {
                     Picker("Style", selection: style) {
@@ -137,7 +180,11 @@ struct WatchClockPlaceView: View {
             }
             Section { choice(nil) }
             ForEach(WatchClockChoices.groups) { group in
-                Section(group.title) { ForEach(group.items, id: \.self) { choice($0) } }
+                Section(group.title) {
+                    // Beside the values, as it is one more thing the place can show, on top of the one chosen.
+                    if group.items.contains(.lastBolus) { bolusChoice }
+                    ForEach(group.items, id: \.self) { choice($0) }
+                }
             }
         }
         .navigationTitle(place.label(analog: analog))
@@ -148,13 +195,37 @@ struct WatchClockPlaceView: View {
             get: { settings.watchClock.style(at: place) }, set: { settings.watchClock.setStyle($0, at: place) })
     }
 
+    /// A running bolus shows in one place only: choosing it here moves it from any other.
+    private var bolusChoice: some View {
+        Button {
+            settings.watchClock.bolusPlace = takesBolus ? nil : place.rawValue
+        } label: {
+            HStack {
+                Label {
+                    Text("Running bolus")
+                    Text("Takes this place while one runs").font(.caption).foregroundStyle(.secondary)
+                } icon: {
+                    StatusFigure.bolus.symbol
+                }
+                .foregroundStyle(Color.primary)
+                Spacer()
+                if takesBolus { Image(systemName: "checkmark").foregroundStyle(.tint) }
+            }
+        }
+        .accessibilityAddTraits(takesBolus ? .isSelected : [])
+    }
+
     private func choice(_ option: ClockItemToken?) -> some View {
         Button {
             settings.watchClock.show(option, at: place)
         } label: {
             HStack {
-                Label(option?.label ?? "Nothing", systemImage: option?.symbol ?? "circle.dashed")
-                    .foregroundStyle(Color.primary)
+                Label {
+                    Text(option?.label ?? "Nothing")
+                } icon: {
+                    option?.image ?? Image(systemName: "circle.dashed")
+                }
+                .foregroundStyle(Color.primary)
                 Spacer()
                 if option == item { Image(systemName: "checkmark").foregroundStyle(.tint) }
             }
@@ -166,6 +237,8 @@ struct WatchClockPlaceView: View {
 /// The clock screen with example values, laid out as the watch lays it out (faBolusGarmin's `ClockPlaces`).
 struct WatchClockPreview: View {
     let clock: WatchClockPreferences
+    /// The place being changed, ringed. It shows its value rather than the bolus, so the choice is seen as it changes.
+    var picked: ClockPlaceToken?
     var select: ((ClockPlaceToken) -> Void)?
 
     private struct Spot {
@@ -235,6 +308,12 @@ struct WatchClockPreview: View {
                         select?(place)
                     } label: {
                         content(place, radius: s.radius * w, width: w)
+                            .overlay {
+                                if place == picked {
+                                    RoundedRectangle(cornerRadius: w * 0.1).strokeBorder(Color.blue, lineWidth: 3)
+                                        .padding(-w * 0.025)
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(place.label(analog: clock.analog))
@@ -254,7 +333,7 @@ struct WatchClockPreview: View {
     }
 
     @ViewBuilder private func content(_ place: ClockPlaceToken, radius: CGFloat, width w: CGFloat) -> some View {
-        if place == bolusPlace {
+        if place == bolusPlace, place != picked {
             if place.isLine(analog: clock.analog) {
                 HStack(spacing: w * 0.015) {
                     WatchBolusDrop(filled: 0.6, plain: clock.plainColors).frame(width: w * 0.058, height: w * 0.075)
@@ -306,7 +385,7 @@ struct WatchClockPreview: View {
     private func line(_ item: ClockItemToken, _ place: ClockPlaceToken, _ w: CGFloat) -> some View {
         HStack(spacing: w * 0.015) {
             if clock.style(at: place) != .value, item.letters == nil {
-                Image(systemName: item.symbol).foregroundStyle(tint(item))
+                item.image.foregroundStyle(tint(item))
             }
             Text(verbatim: item.example.line).foregroundStyle(.white.opacity(0.7))
         }
@@ -330,7 +409,7 @@ struct WatchClockPreview: View {
                         if let letters = item.letters {
                             Text(verbatim: letters).font(.system(size: r * 0.42))
                         } else {
-                            Image(systemName: item.symbol).font(.system(size: r * iconScale(style)))
+                            item.image.font(.system(size: r * iconScale(style)))
                         }
                     }
                     .foregroundStyle(tint(item))
@@ -541,5 +620,20 @@ private struct WatchHandsPreview: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+extension ClockItemToken {
+    /// The mark the watch draws for it, shared with the rest of the app where there is one.
+    var image: Image {
+        switch self {
+        case .reservoir: return StatusFigure.cartridge(level: example.level).symbol
+        case .iob: return StatusFigure.activeInsulin.symbol
+        case .basal: return StatusFigure.basal.symbol
+        case .controlIQ: return StatusFigure.controlIQ(on: true).symbol
+        case .lastBolus: return StatusFigure.bolus.symbol
+        case .sensorStarted, .sensorLeft: return SensorFigure.generic.symbol
+        default: return Image(systemName: symbol)
+        }
     }
 }

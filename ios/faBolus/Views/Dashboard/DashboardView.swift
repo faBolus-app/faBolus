@@ -4,24 +4,33 @@ import SwiftUI
 import faBolusCore
 import faBolusDesign
 
-/// The dashboard: the glucose ring, the status pills, the chart and the details, with the banners that need
-/// the user above them.
-struct DashboardView: View {
+/// Home: the glucose, anything that needs the user, the chart, the status tiles, then the details, which fold. The bell
+/// opens the full list of alerts.
+struct HomeView: View {
     @Bindable var model: AppModel
+    @Bindable var navigation: AppNavigation
     @Environment(\.scenePhase) private var scenePhase
     @State private var windowHours = 3
     @State private var chartHold = DashboardChartHold()
+    @State private var showPairing = false
     private let windows = [3, 6, 12, 24]
     /// What the cancel line says at first (the snapshot of a cancel waiting).
     private let initialCancelMessage: String?
 
-    init(model: AppModel, cancelMessage: String? = nil) {
+    init(model: AppModel, navigation: AppNavigation = AppNavigation(), cancelMessage: String? = nil) {
         _model = Bindable(wrappedValue: model)
+        _navigation = Bindable(wrappedValue: navigation)
         initialCancelMessage = cancelMessage
     }
 
+    /// The pump's open alerts, and faBolus's own that are showing: what the bell opens.
+    private var openAlerts: Int {
+        (model.display.alerts?.value.count ?? 0)
+            + (model.alertSnapshot?.active ?? []).filter { $0.pumpAlert == nil }.count
+    }
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigation.home) {
             TimelineView(.periodic(from: .now, by: 20)) { _ in
                 let now = model.now
                 let display = model.pumpDisplay(now: now)
@@ -30,39 +39,75 @@ struct DashboardView: View {
                         readings: model.glucoseHistory, iob: model.iobHistory, boluses: model.bolusMarkers,
                         deliveryChanges: model.deliveryChanges, now: now),
                     inBackground: scenePhase == .background)
-                ScrollView {
-                    VStack(spacing: 14) {
-                        StatusRingView(
-                            display: display, failoverSource: model.failoverSourceName,
-                            bolusInProgress: bolusInProgress)
-                        DashboardBanners(model: model, cancelMessage: initialCancelMessage)
-                        // The chart right under the reading, so both fit on the first screen; then the pills, the one
-                        // summary.
-                        chart(plotted).padding(.horizontal)
-                        StatusPillsView(display: display, order: model.settings.pillsOrder).padding(.horizontal)
-                        if !model.settings.detailsOrder.isEmpty {
-                            PumpDetailsCard(
-                                display: display, order: model.settings.detailsOrder,
-                                screenlessPump: model.showsPumpStateCard ? model : nil
-                            )
-                            .padding(.horizontal)
+                // A backup CGM shows glucose with no pump, so only no glucose at all leaves nothing to draw. A banner still
+                // needs its place: a bolus left unsettled on a pump since unpaired is settled from Home.
+                if !model.launched, model.pairing == nil {
+                    // The saved pairing is still being read: nothing yet says there is no pump.
+                    Color.clear
+                } else if model.pairing == nil, model.chosenBackupSourceID == nil, plotted.readings.isEmpty,
+                    (model.alertSnapshot?.banners ?? []).isEmpty, openAlerts == 0
+                {
+                    noPump
+                } else {
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            StatusRingView(
+                                display: display, failoverSource: model.failoverSourceName,
+                                bolusInProgress: bolusInProgress, openAlerts: openAlerts)
+                            DashboardBanners(model: model, cancelMessage: initialCancelMessage)
+                            // The chart right under the reading, so both fit on the first screen; then the tiles, the
+                            // one summary.
+                            chart(plotted).padding(.horizontal)
+                            StatusPillsView(display: display, order: model.settings.pillsOrder).padding(.horizontal)
+                            if !model.settings.detailsOrder.isEmpty { details(display) }
+                            if model.settings.showStats {
+                                StatsCardView(
+                                    history: plotted.readings, unit: model.settings.glucoseUnit,
+                                    showUnitLabels: model.settings.showGlucoseUnitLabels
+                                )
+                                .equatable()
+                                .padding(.horizontal)
+                            }
                         }
-                        if model.settings.showStats {
-                            StatsCardView(
-                                history: plotted.readings, unit: model.settings.glucoseUnit,
-                                showUnitLabels: model.settings.showGlucoseUnitLabels
-                            )
-                            .equatable()
-                            .padding(.horizontal)
-                        }
+                        .padding(.vertical)
                     }
-                    .padding(.vertical)
+                    // With no bar, what scrolls up would run under the clock and the battery.
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        Color.clear.frame(height: 0).background(Color(.systemBackground), ignoresSafeAreaEdges: .top)
+                    }
                 }
             }
-            .navigationTitle("faBolus")
-            .navigationBarTitleDisplayMode(.inline)
+            // No bar over it: the tab says where this is, and the room goes to the chart. The title names the way back.
+            .navigationTitle("Home")
+            .toolbar(.hidden, for: .navigationBar)
+            .opensAppPages(model)
         }
+        .sheet(isPresented: $showPairing) { PairingSheet(model: model) { showPairing = false } }
         .dynamicTypeSize(...DynamicTypeSize.accessibility5)
+    }
+
+    private var noPump: some View {
+        ContentUnavailableView {
+            Label("No pump connected", systemImage: "antenna.radiowaves.left.and.right")
+        } description: {
+            Text("Connect your pump to see glucose and give a bolus.")
+        } actions: {
+            Button("Connect a pump") { showPairing = true }.buttonStyle(.borderedProminent).controlSize(.large)
+        }
+    }
+
+    private func details(_ display: PumpDisplay) -> some View {
+        @Bindable var settings = model.settings
+        return DisclosureGroup(isExpanded: $settings.detailsOpen) {
+            PumpDetailsCard(
+                display: display, order: model.settings.detailsOrder,
+                screenlessPump: model.showsPumpStateCard ? model : nil)
+        } label: {
+            Text("Details").font(.headline).foregroundStyle(Color.primary)
+        }
+        .padding(14)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal)
     }
 
     private var bolusInProgress: Bool {
@@ -84,52 +129,43 @@ struct DashboardView: View {
                 now: plotted.now
             )
             .equatable()
-            Picker("Window", selection: $windowHours) {
-                ForEach(windows, id: \.self) { Text("\($0)h").tag($0) }
-            }
-            .pickerStyle(.segmented)
-            // One row when the four fit, two at large text sizes.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 16) {
+            // Its axis labels run into each other past this; VoiceOver reads the chart's values.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            HStack(spacing: 10) {
+                Picker("Window", selection: $windowHours) {
+                    ForEach(windows, id: \.self) { Text("\($0)h").tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Menu {
                     Toggle("Glucose", isOn: $settings.showGlucoseAxis)
-                    Toggle("IOB", isOn: $settings.showIOBAxis)
-                    Toggle("Bolus", isOn: $settings.showBolusBars)
+                    Toggle("Active insulin", isOn: $settings.showIOBAxis)
+                    Toggle("Boluses", isOn: $settings.showBolusBars)
                     Toggle("Basal", isOn: $settings.showBasal)
+                } label: {
+                    Image(systemName: "slider.horizontal.3").font(.body.weight(.medium)).frame(
+                        minWidth: 32, minHeight: 32)
                 }
-                VStack(spacing: 8) {
-                    HStack(spacing: 16) {
-                        Toggle("Glucose", isOn: $settings.showGlucoseAxis)
-                        Toggle("IOB", isOn: $settings.showIOBAxis)
-                    }
-                    HStack(spacing: 16) {
-                        Toggle("Bolus", isOn: $settings.showBolusBars)
-                        Toggle("Basal", isOn: $settings.showBasal)
-                    }
-                }
+                .menuActionDismissBehavior(.disabled)
+                .accessibilityLabel("Chart lines")
             }
-            .font(.caption).toggleStyle(.button).controlSize(.small)
         }
         // The pump's CGM alert levels are read with their screens; the chart asks once when it is to draw them first.
-        // Again once the pump connects: at launch the dashboard appears before it, and the read then goes nowhere.
+        // Again once the pump connects: at launch Home appears before it, and the read then goes nowhere.
         .task(id: [settings.showPumpCGMAlertLimits, model.pump.link == .connected]) {
             await model.readChartAlertLevelsIfNeeded()
         }
     }
 }
 
-/// The banners above the dashboard's pills, most important first: no pump, why the link stopped, an
-/// unknown bolus outcome to confirm on the pump, notifications off, a bolus in progress or just finished,
-/// and the pump's own alerts.
+/// What needs the user, above Home's chart, most important first: no pump, why the link stopped, an unknown bolus outcome
+/// to confirm on the pump, insulin stopped, notifications off, a bolus in progress or just finished, and the pump's own
+/// alerts.
 struct DashboardBanners: View {
     @Bindable var model: AppModel
+    @Environment(AppNavigation.self) private var navigation: AppNavigation?
+    @Environment(\.timeZone) private var timeZone
     @State private var showPairing = false
-    @State private var cancelMessage: String?
-    /// Counts cancel taps, so only the latest tap's answer and timer change the message.
-    @State private var cancelTaps = 0
-    /// The bolus the last cancel tap named, when it named one.
-    @State private var cancellingBolusId: Int?
-    /// The bolus the last cancel went to, as the session named it.
-    @State private var cancelTarget: Int?
+    private let initialCancelMessage: String?
     @State private var confirmingOnPump = false
     /// The unknown outcomes on record when "I checked the pump" was tapped: only these are confirmed.
     @State private var shownOutcomes: [RemoteBolusLedger.Key] = []
@@ -142,12 +178,12 @@ struct DashboardBanners: View {
     /// - Parameter cancelMessage: what the cancel line says at first (the snapshot of a cancel waiting).
     init(model: AppModel, cancelMessage: String? = nil) {
         _model = Bindable(wrappedValue: model)
-        _cancelMessage = State(initialValue: cancelMessage)
+        initialCancelMessage = cancelMessage
     }
 
     var body: some View {
         VStack(spacing: 10) {
-            if model.pairing == nil {
+            if model.launched, model.pairing == nil {
                 Card(icon: "antenna.radiowaves.left.and.right", tint: .secondary, title: "No pump connected") {
                     Text("Connect your pump to see glucose and give a bolus.").font(.subheadline).foregroundStyle(
                         .secondary)
@@ -178,81 +214,16 @@ struct DashboardBanners: View {
                     Button("Continue with this pump") { model.acknowledgeRecall() }.buttonStyle(.bordered)
                 }
             }
-            ForEach(model.alertSnapshot?.banners ?? [], id: \.self) { banner in
-                Card(icon: "exclamationmark.circle.fill", tint: .orange, title: banner.title) {
-                    Text(banner.body(model.pumpWording)).font(.subheadline)
-                    if banner.opensSettings {
-                        Button("Open Settings") {
-                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-                                UIApplication.shared.open(url)
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                    if banner == .unknownBolusOutcome,
-                        model.display.capabilities.unknownOutcome == .pumpRecordsThenClearInApp
-                    {
-                        // A pump with no screen can't be checked: the outcome is cleared here, beside the
-                        // pump's last bolus and IOB read just now.
-                        Button(model.pumpWording.checkedThePump) {
-                            Task {
-                                if let review = await model.reviewUnknownOutcomes() {
-                                    outcomeReview = review
-                                } else if model.bolusBlock == .ledgerUnreadable {
-                                    // Nothing on record to review while the record can't be read: that
-                                    // banner's question is the one to answer.
-                                    confirmingUnreadable = true
-                                } else if await model.unresolvedOutcomes().isEmpty {
-                                    await model.confirmUnknownOutcomesOnPump([])
-                                } else {
-                                    reviewProblem = Self.couldNotRead
-                                }
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                    } else if banner == .unknownBolusOutcome {
-                        Button(model.pumpWording.checkedThePump) {
-                            Task {
-                                shownOutcomes = await model.unresolvedOutcomes().map(\.key)
-                                if !shownOutcomes.isEmpty {
-                                    confirmingOnPump = true
-                                } else if model.bolusBlock == .ledgerUnreadable {
-                                    // Nothing on record to confirm while the record can't be read: that
-                                    // banner's question is the one to answer.
-                                    confirmingUnreadable = true
-                                } else {
-                                    // Nothing unknown is on record any more: the banner catches up.
-                                    await model.confirmUnknownOutcomesOnPump([])
-                                }
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                    if banner == .bolusRecordUnreadable {
-                        Button(model.pumpWording.checkedThePump) { confirmingUnreadable = true }.buttonStyle(.bordered)
-                    }
-                }
-            }
+            let banners = model.alertSnapshot?.banners ?? []
+            ForEach(banners.filter { $0 != .notificationsOff }, id: \.self) { bannerCard($0) }
+            if model.insulinIsStopped { stoppedCard }
+            if banners.contains(.notificationsOff) { bannerCard(.notificationsOff) }
             if let status = model.latestOutcome, shows(status) {
                 BolusBannerView(
                     banner: BolusBanner.make(
                         status.outcome, requestedUnits: status.requestedUnits, wording: model.pumpWording))
             }
-            if model.cancellableBoluses.count > 1 {
-                // Two boluses at once (one all now during an extended bolus's later part): each has its own
-                // cancel, named for the bolus it stops, and goes to that bolus's ID only.
-                ForEach(model.cancellableBoluses) { bolus in
-                    cancelButton(
-                        cancelInHand && cancellingBolusId == bolus.bolusId ? "Cancelling…" : bolus.cancelLabel,
-                        bolusId: bolus.bolusId)
-                }
-            } else if bolusInProgress {
-                // While the cancel waits for the pump's answer the button says so; pressing it sends again. With one
-                // bolus on record that may still run, it goes to that bolus only, named when it is an extended one.
-                let sole = model.cancellableBoluses.count == 1 ? model.cancellableBoluses.first : nil
-                cancelButton(cancelInHand ? "Cancelling…" : Self.soleCancelTitle(sole), bolusId: sole?.bolusId)
-            }
-            if let cancelMessage { Text(cancelMessage).font(.footnote).foregroundStyle(.secondary) }
+            BolusCancelButtons(model: model, cancelMessage: initialCancelMessage)
             PumpAlertsList(model: model)
         }
         .padding(.horizontal)
@@ -277,9 +248,8 @@ struct DashboardBanners: View {
         ) {
             Button("OK", role: .cancel) {}
         }
-        .confirmationDialog(
-            model.pumpWording.checkedThisBolusQuestion, isPresented: $confirmingOnPump,
-            titleVisibility: .visible
+        .alert(
+            model.pumpWording.checkedThisBolusQuestion, isPresented: $confirmingOnPump
         ) {
             Button(model.pumpWording.yesCheckedThePump) {
                 let shown = shownOutcomes
@@ -291,9 +261,8 @@ struct DashboardBanners: View {
                 "faBolus doesn't know how much of the last bolus went in. Confirming lets you bolus again; the "
                     + "outcome stays unknown until the pump's history settles it.")
         }
-        .confirmationDialog(
-            model.pumpWording.checkedEveryBolusQuestion, isPresented: $confirmingUnreadable,
-            titleVisibility: .visible
+        .alert(
+            model.pumpWording.checkedEveryBolusQuestion, isPresented: $confirmingUnreadable
         ) {
             Button(model.pumpWording.yesCheckedThePump) {
                 Task {
@@ -310,54 +279,106 @@ struct DashboardBanners: View {
         }
     }
 
+    private func bannerCard(_ banner: InAppBanner) -> some View {
+        let problem = banner == .notificationsOff ? notificationProblem : nil
+        return Card(icon: "exclamationmark.circle.fill", tint: .orange, title: problem?.title ?? banner.title) {
+            Text(
+                problem?.body(phoneIsDisplay: model.clearsPumpAlertsHere) ?? banner.body(model.pumpWording)
+            )
+            .font(.subheadline)
+            if banner.opensSettings {
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                .buttonStyle(.bordered)
+            }
+            if banner == .unknownBolusOutcome,
+                model.display.capabilities.unknownOutcome == .pumpRecordsThenClearInApp
+            {
+                // A pump with no screen can't be checked: the outcome is cleared here, beside the
+                // pump's last bolus and IOB read just now.
+                Button(model.pumpWording.checkedThePump) {
+                    Task {
+                        if let review = await model.reviewUnknownOutcomes() {
+                            outcomeReview = review
+                        } else if model.bolusBlock == .ledgerUnreadable {
+                            // Nothing on record to review while the record can't be read: that
+                            // banner's question is the one to answer.
+                            confirmingUnreadable = true
+                        } else if await model.unresolvedOutcomes().isEmpty {
+                            await model.confirmUnknownOutcomesOnPump([])
+                        } else {
+                            reviewProblem = Self.couldNotRead
+                        }
+                    }
+                }
+                .buttonStyle(.bordered)
+            } else if banner == .unknownBolusOutcome {
+                Button(model.pumpWording.checkedThePump) {
+                    Task {
+                        shownOutcomes = await model.unresolvedOutcomes().map(\.key)
+                        if !shownOutcomes.isEmpty {
+                            confirmingOnPump = true
+                        } else if model.bolusBlock == .ledgerUnreadable {
+                            // Nothing on record to confirm while the record can't be read: that
+                            // banner's question is the one to answer.
+                            confirmingUnreadable = true
+                        } else {
+                            // Nothing unknown is on record any more: the banner catches up.
+                            await model.confirmUnknownOutcomesOnPump([])
+                        }
+                    }
+                }
+                .buttonStyle(.bordered)
+            }
+            if banner == .bolusRecordUnreadable {
+                Button(model.pumpWording.checkedThePump) { confirmingUnreadable = true }.buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private var notificationProblem: NotificationProblem? {
+        model.alertSnapshot.flatMap { NotificationProblem($0.permission) }
+    }
+
+    /// No insulin at all is going in, which one tile among six said before. Where it is resumed depends on the pump.
+    private var stoppedCard: some View {
+        HStack(alignment: .top, spacing: 10) {
+            StatusFigure.insulinStopped.symbol.foregroundStyle(AppTheme.low).font(.headline).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(PumpTherapyCopy.insulinIsStopped).font(.headline)
+                if let since = stoppedSince {
+                    Text("Since \(since.formatted(.shortTime(in: timeZone))).").font(.subheadline)
+                }
+                if model.managesInsulin {
+                    if let navigation {
+                        Button("Open Pump") { navigation.tab = .pump }.buttonStyle(.bordered)
+                    }
+                } else {
+                    Text("Resume it on the pump.").font(.subheadline)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding().frame(maxWidth: .infinity)
+        .background(AppTheme.low.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .contain)
+    }
+
+    /// When it stopped, from the pump's history once that has come in; an older stop, since resumed, says nothing.
+    private var stoppedSince: Date? {
+        let changes = model.deliveryChanges.filter { $0.kind != .basalRate }
+        guard let last = changes.max(by: { $0.date < $1.date }), last.kind == .suspended else { return nil }
+        return Calendar.current.isDate(last.date, inSameDayAs: model.now) ? last.date : nil
+    }
+
     static let couldNotRead =
         "faBolus couldn't read the pump's last bolus just now. Keep the phone near the pump and try again."
     static let readTooOld = "The pump's reading is no longer fresh. Review the last bolus again."
     static let bolusStillRunning =
         "The pump is still delivering a bolus. Bolusing can start again once it finishes; to stop it, cancel it."
-
-    private var bolusInProgress: Bool { model.offersBolusCancel }
-
-    /// The single cancel's title: an extended bolus by name, anything else as before.
-    static func soleCancelTitle(_ sole: AppModel.CancellableBolus?) -> String {
-        guard let sole, case .extended = sole.shape else { return "Cancel bolus" }
-        return sole.cancelLabel
-    }
-
-    /// A cancel button: `bolusId` names the one bolus it stops, or `nil` for the bolus in progress. A tap that
-    /// names none while an earlier tap's cancel is still in hand goes to the bolus that one named, so a second
-    /// press never stops another bolus.
-    private func cancelButton(_ title: String, bolusId: Int?) -> some View {
-        Button(role: .destructive) {
-            cancelTaps += 1
-            let tap = cancelTaps
-            let target = bolusId ?? (cancelInHand ? cancelTarget : nil)
-            // Never a finished cancel's bolus: this tap's, until its attempt names the one it went to.
-            cancelTarget = target
-            cancellingBolusId = target
-            cancelMessage = PumpMessages.cancelSent
-            Task {
-                let attempt = await model.cancelBolus(onlyIf: target)
-                // A newer tap made while this one went to the pump goes to the bolus this one named.
-                if let named = attempt.bolusId, cancelTarget == nil || cancelTarget == target { cancelTarget = named }
-                if tap == cancelTaps { cancelMessage = PumpMessages.text(attempt.result, wording: model.pumpWording) }
-            }
-            Task {
-                try? await Task.sleep(for: PumpMessages.cancelSlowAfter)
-                if tap == cancelTaps, cancelMessage == PumpMessages.cancelSent {
-                    cancelMessage = model.pumpWording.cancelSlow
-                }
-            }
-        } label: {
-            Label(title, systemImage: "stop.fill").font(.headline).frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.borderedProminent).tint(.red)
-    }
-
-    /// A cancel was tapped and the pump hasn't answered it yet.
-    private var cancelInHand: Bool {
-        cancelMessage == PumpMessages.cancelSent || cancelMessage == model.pumpWording.cancelSlow
-    }
 
     /// An outcome stays up while it's in flight and for two minutes after it settles; an unknown one
     /// shows as the banner above instead.
@@ -390,8 +411,18 @@ struct Card<Content: View>: View {
 
 struct BolusBannerView: View {
     let banner: BolusBanner
+    /// In a form its row is the card.
+    var isRow = false
 
     var body: some View {
+        if isRow {
+            content
+        } else {
+            content.padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    private var content: some View {
         HStack(alignment: .top, spacing: 10) {
             switch banner.kind {
             case .inProgress: ProgressView()
@@ -404,8 +435,7 @@ struct BolusBannerView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding().frame(maxWidth: .infinity)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
 }

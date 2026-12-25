@@ -181,7 +181,7 @@ import faBolusCore
         let (phone, model) = await connected(.mobi(), automation: false)
         #expect(!model.controlIQShortcutWaits)
         let result = await run(.exercise, on: true, phone, model)
-        let said = "Nothing was sent: Focus and Shortcuts is off in faBolus's Actions tab."
+        let said = "Nothing was sent: “Start Exercise or Sleep” is off in faBolus’s Settings › Focus & Shortcuts."
         #expect(result == ControlIQActivityResult(succeeded: false, message: said))
         await phone.run(model, for: 10)
         #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
@@ -194,7 +194,7 @@ import faBolusCore
         model.settings.phoneReadOnly = true
         await phone.settle(model)
         let result = await run(.sleep, on: true, phone, model)
-        let said = "Nothing was sent: faBolus is read-only on this phone."
+        let said = "Nothing was sent: faBolus is view only on this phone."
         #expect(result == ControlIQActivityResult(succeeded: false, message: said))
         #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
         #expect(await phone.until(model) { await notices(phone).last == "Control-IQ Sleep not started" })
@@ -334,7 +334,7 @@ import faBolusCore
         let result = await runInterrupted(at: ControlIQInfoV2Request.self, phone, model) {
             model.settings.phoneReadOnly = true
         }
-        #expect(result?.message == "Nothing was sent: faBolus is read-only on this phone.")
+        #expect(result?.message == "Nothing was sent: faBolus is view only on this phone.")
         #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
         await model.shutdown()
     }

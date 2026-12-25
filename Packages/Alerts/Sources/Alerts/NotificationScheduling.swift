@@ -143,6 +143,8 @@ extension AlertNotificationCategories {
     public static func content(for request: AlertRequest) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = request.title
+        // Every other notification is faBolus's own.
+        if request.pumpAlert != nil { content.subtitle = "From your pump" }
         content.body = request.body
         content.interruptionLevel = request.presentedLevel.userNotificationLevel
         switch request.presentedLevel {

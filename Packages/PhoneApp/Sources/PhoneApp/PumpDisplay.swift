@@ -121,7 +121,8 @@ public struct PumpDisplay: Sendable {
     public var basal: Value {
         value(pump.basalDeliveryState, window: freshness.pumpStatusStaleAfter) {
             switch $0 {
-            case .suspended, .basalIQSuspended: return "Suspended"
+            case .suspended: return "Stopped"
+            case .basalIQSuspended: return "Paused"
             case .active(let rate), .tempRate(let rate, _): return String(format: "%.2f U/hr", rate)
             }
         }

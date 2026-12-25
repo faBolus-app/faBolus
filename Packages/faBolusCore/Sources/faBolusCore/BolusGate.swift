@@ -17,6 +17,7 @@ public enum BolusBlockReason: Equatable, Sendable {
     case pumpNotLinked  // the pump link is down (disconnected/scanning/connecting/error)
     case bolusInFlight  // a dose is already being delivered — wait for it to finish
     case noCartridge  // cartridge is mid change/load/prime-tubing — dosing is physically impossible
+    case insulinStopped  // the pump reports all insulin stopped: held until it's resumed
     case belowMinimum(Double)  // entered amount is below the minimum deliverable
     case aboveMax(Double)  // entered amount exceeds the pump's configured max
     case accessDenied(AccessPolicy.DenialReason)  // read-only / capability / remote settings
@@ -27,6 +28,7 @@ public enum BolusBlockReason: Equatable, Sendable {
         case .pumpNotLinked: return "Pump not connected."
         case .bolusInFlight: return "A bolus is already being delivered — wait for it to finish."
         case .noCartridge: return "Cartridge isn't loaded — finish the cartridge change first."
+        case .insulinStopped: return "Insulin is stopped. Resume it before you bolus."
         case .belowMinimum(let m): return String(format: "Enter at least %.2f U.", m)
         case .aboveMax(let m): return String(format: "Over the pump's max bolus (%.2f U).", m)
         case .accessDenied(let r): return r.userMessage

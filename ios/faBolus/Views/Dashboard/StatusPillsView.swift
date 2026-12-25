@@ -3,12 +3,17 @@ import SwiftUI
 import faBolusCore
 import faBolusDesign
 
-/// The dashboard's status pills, in the order chosen in settings. Each value comes from `PumpDisplay`,
+/// Home's status tiles, in the order chosen in settings. Each value comes from `PumpDisplay`,
 /// so a value past its window shows "—", the same as everywhere else.
 struct StatusPillsView: View {
     let display: PumpDisplay
     let order: [String]
-    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+    @Environment(\.dynamicTypeSize) private var type
+
+    /// One column at the accessibility sizes, where two would break words.
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 10), count: type.isAccessibilitySize ? 1 : 2)
+    }
 
     var body: some View {
         LazyVGrid(columns: columns, spacing: 10) {
@@ -21,18 +26,20 @@ struct StatusPillsView: View {
         case .iob:
             let v = display.insulinOnBoard
             Pill(
-                icon: "drop.fill", tint: v.isKnown ? AppTheme.insulin : .gray, value: v.text,
-                label: display.insulinActionLeft.map { "IOB · \($0)" } ?? "Active insulin", stale: v.isStale)
+                icon: StatusFigure.activeInsulin.symbol, tint: v.isKnown ? AppTheme.insulin : .gray, value: v.text,
+                label: display.insulinActionLeft.map { "Active insulin · \($0)" } ?? "Active insulin", stale: v.isStale)
         case .reservoir:
             let v = display.reservoir
             Pill(
-                icon: "cross.vial.fill", tint: display.reservoirIsLow ? AppTheme.low : (v.isKnown ? .teal : .gray),
+                icon: StatusFigure.cartridge(level: display.cartridgeFill).symbol,
+                tint: display.reservoirIsLow ? AppTheme.low : (v.isKnown ? .teal : .gray),
                 value: v.text, label: display.reservoirIsLow ? "Reservoir · low" : "Reservoir", stale: v.isStale)
         case .battery:
             let b = BatteryChargingPresentation.make(
                 percent: display.battery?.percent, charging: display.battery?.isCharging == true)
             Pill(
-                icon: b.symbolName, tint: b.usesLowTint ? AppTheme.low : .green, value: b.valueText, label: "Pump",
+                icon: Image(systemName: b.symbolName), tint: b.usesLowTint ? AppTheme.low : .green, value: b.valueText,
+                label: "Pump battery",
                 stale: display.batteryIsStale)
         case .cgm:
             cgm
@@ -43,9 +50,12 @@ struct StatusPillsView: View {
             let basalIQ = display.isBasalIQSuspended
             Pill(
                 icon: display.isSuspended
-                    ? "pause.circle.fill" : basalIQ ? "pause.circle" : temp != nil ? "timer" : "waveform.path.ecg",
+                    ? StatusFigure.insulinStopped.symbol
+                    : basalIQ
+                        ? Image(systemName: "pause.circle")
+                        : temp != nil ? Image(systemName: "timer") : StatusFigure.basal.symbol,
                 tint: display.isSuspended ? AppTheme.low : (v.isKnown ? AppTheme.basal : .gray), value: v.text,
-                label: display.isSuspended ? "Delivery" : basalIQ ? "Basal-IQ" : temp ?? "Basal",
+                label: display.isSuspended ? "Insulin" : basalIQ ? "Basal-IQ" : temp ?? "Basal",
                 stale: v.isStale)
         case .controlIQ:
             let v = display.controlIQText
@@ -55,56 +65,63 @@ struct StatusPillsView: View {
                 label: "Control-IQ", stale: v.isStale)
         case .lastBolus:
             Pill(
-                icon: "drop.triangle.fill", tint: AppTheme.insulin, value: display.lastBolus.text,
+                icon: StatusFigure.bolus.symbol, tint: AppTheme.insulin, value: display.lastBolus.text,
                 label: display.bolusMark ?? "Last bolus")
         case .carbRatio:
             let v = display.carbRatio
             Pill(
-                icon: "fork.knife", tint: v.isKnown ? .orange : .gray, value: v.text, label: "Carb ratio",
+                icon: Image(systemName: "fork.knife"), tint: v.isKnown ? .orange : .gray, value: v.text,
+                label: "Carb ratio",
                 stale: v.isStale)
         case .isf:
             let v = display.correctionFactor
             Pill(
-                icon: "arrow.down.right.circle", tint: v.isKnown ? .purple : .gray, value: v.text, label: "ISF",
+                icon: Image(systemName: "arrow.down.right.circle"), tint: v.isKnown ? .purple : .gray, value: v.text,
+                label: "Correction factor",
                 stale: v.isStale)
         case .target:
             let v = display.target
             Pill(
-                icon: "target", tint: v.isKnown ? AppTheme.inRange : .gray, value: v.text, label: "Target",
+                icon: Image(systemName: "target"), tint: v.isKnown ? AppTheme.inRange : .gray, value: v.text,
+                label: "Target",
                 stale: v.isStale)
         case .maxBolus:
             Pill(
-                icon: "gauge.with.dots.needle.67percent", tint: .teal, value: display.maxBolus.text, label: "Max bolus")
+                icon: Image(systemName: "gauge.with.dots.needle.67percent"), tint: .teal, value: display.maxBolus.text,
+                label: "Max bolus")
         case .sensor:
             let left = display.sensorTimeRemaining
             Pill(
-                icon: "sensor.fill", tint: left == nil ? .gray : AppTheme.inRange, value: left ?? PumpDisplay.unknown,
+                icon: sensor, tint: left == nil ? .gray : AppTheme.inRange, value: left ?? PumpDisplay.unknown,
                 label: "Sensor time left")
         }
     }
 
-    private var controlIQIcon: String {
+    private var controlIQIcon: Image {
         switch display.controlIQ?.activity {
-        case .sleep: return "moon.zzz.fill"
-        case .exercise: return "figure.run"
-        default: return "checkmark.circle.fill"
+        case .sleep: return Image(systemName: "moon.zzz.fill")
+        case .exercise: return Image(systemName: "figure.run")
+        default: return StatusFigure.controlIQ(on: display.controlIQ?.isEnabled != false).symbol
         }
     }
+
+    /// The sensor the pump says it reads.
+    private var sensor: Image { SensorFigure(display.pump.cgmSession?.value.sensor).symbol }
 
     @ViewBuilder private var cgm: some View {
         switch display.glucose {
         case .current(_, _, let at):
             Pill(
-                icon: "sensor.tag.radiowaves.forward.fill", tint: AppTheme.inRange, value: display.age(at),
+                icon: sensor, tint: AppTheme.inRange, value: display.age(at),
                 label: display.cgmMark ?? "CGM")
         case .stale(_, _, let at):
             Pill(
-                icon: "sensor.tag.radiowaves.forward.fill", tint: AppTheme.low, value: display.age(at),
+                icon: sensor, tint: AppTheme.low, value: display.age(at),
                 label: display.cgmMark ?? "CGM", stale: true)
         case .hidden, .none:
             let active = display.cgmSessionActive == true
             Pill(
-                icon: active ? "sensor.tag.radiowaves.forward.fill" : "sensor.tag.radiowaves.forward",
+                icon: sensor,
                 tint: active ? AppTheme.inRange : .gray, value: active ? "OK" : PumpDisplay.unknown,
                 label: display.cgmMark ?? "CGM")
         }
@@ -112,7 +129,7 @@ struct StatusPillsView: View {
 }
 
 struct Pill: View {
-    let icon: String
+    let icon: Image
     let tint: Color
     let value: String
     let label: String
@@ -120,7 +137,7 @@ struct Pill: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: icon).foregroundStyle(tint).accessibilityHidden(true)
+            icon.foregroundStyle(tint).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(value).font(.subheadline.weight(.semibold))
                 Text(stale ? "\(label) · stale" : label).font(.caption2).foregroundStyle(.secondary)
@@ -166,12 +183,12 @@ struct PumpDetailsCard: View {
                             .accessibilityLabel("Cartridge level")
                     }
                 }
-                .font(.subheadline).padding(.horizontal, 14).padding(.vertical, 10)
+                .font(.subheadline).padding(.vertical, 10)
                 .accessibilityElement(children: .combine)
-                if index < rows.count - 1 { Divider().padding(.leading, 14) }
+                if index < rows.count - 1 { Divider() }
             }
         }
-        .padding(.vertical, 4)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 14))
+        // Inside Home's fold, whose card it shares.
+        .padding(.top, 4)
     }
 }

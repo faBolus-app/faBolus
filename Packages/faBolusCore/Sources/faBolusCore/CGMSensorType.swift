@@ -149,7 +149,7 @@ public enum CGMSensorTypeCopy {
             return "The pump's CGM software couldn't set up that sensor. Tandem's support can help. Insulin keeps "
                 + "going as it was."
         case .malfunction:
-            return "The pump reports a malfunction, so it can't take a sensor. The Alerts tab has its details."
+            return "The pump reports a malfunction, so it can't take a sensor. Home has its details."
         case .invalidScreenState, .unknown, nil:
             return "The pump couldn't take the sensor type just now. Make sure it's connected and close by, then "
                 + "try again."

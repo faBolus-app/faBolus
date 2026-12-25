@@ -441,15 +441,6 @@ public enum PumpSoundsAutomationCopy {
         var end: String { self == .focus ? "the Focus ends" : "the test ends" }
     }
 
-    public static let toggle = "Focus and Shortcuts"
-    public static let offFooter =
-        "Off: neither a Focus nor a Shortcut changes the pump's sounds. When on, a Focus with faBolus's filter can set "
-        + "each kind of sound while it lasts, and the Set Pump Sounds action works in Shortcuts."
-    public static let onFooter =
-        "In iOS Settings › Focus, add faBolus's filter and choose a sound for each kind you want changed. When the "
-        + "Focus ends, faBolus puts back what was there before, unless you changed it since. A Shortcut's sounds stay "
-        + "until something changes them. Turning this off puts back what a Focus changed."
-
     /// The sounds screen's line on what a Focus has changed or still has to.
     public static func status(pending: Bool, holdsChanges: Bool) -> String? {
         if pending { return "Waiting to change the pump's sounds for your Focus" }
@@ -503,7 +494,7 @@ public enum PumpSoundsAutomationCopy {
     private static func condition(_ waiting: PumpSoundsFocusPlanner.Waiting) -> String {
         switch waiting {
         case .notConnected: return "the pump connects"
-        case .notAllowed: return "the phone is no longer read-only"
+        case .notAllowed: return "the phone is no longer view only"
         case .bolus: return "the bolus is done"
         }
     }
@@ -521,9 +512,10 @@ public enum PumpSoundsAutomationCopy {
     public static let nothingAsked = "Every sound was left at No Change, so nothing was sent."
     public static let notOffered = "faBolus sets the sounds only of a pump with no screen of its own. Nothing was sent."
     public static let noPump = "faBolus has no pump paired. Nothing was sent."
-    public static let off = "Nothing was sent: Focus and Shortcuts is off in faBolus's Pump sounds & volume."
+    public static let off =
+        "Nothing was sent: “Change the pump’s sounds” is off in faBolus’s Settings › Focus & Shortcuts."
     public static let notConnected = "Nothing was sent: faBolus isn't connected to the pump."
-    public static let notAllowed = "Nothing was sent: faBolus is read-only on this phone."
+    public static let notAllowed = "Nothing was sent: faBolus is view only on this phone."
     public static let cancelled = "Nothing was sent: the run was stopped before it could send."
 
     public static func shortcutTitle(succeeded: Bool) -> String {

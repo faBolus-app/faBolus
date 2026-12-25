@@ -48,10 +48,10 @@ answer:
 ## Exercise and Sleep
 
 On a pump with no screen of its own, **Start Control-IQ Activity** and **Stop Control-IQ Activity** start
-and stop Exercise or Sleep, as the switches in the Actions tab do. Use them in a shortcut, or in a personal
+and stop Exercise or Sleep, as the switches on the Pump tab do. Use them in a shortcut, or in a personal
 automation (a time of day, arriving somewhere, an Apple Watch workout starting and ending).
 
-- Nothing runs until you turn on **Focus and Shortcuts** in faBolus's Actions tab (it's off at first, and the
+- Nothing runs until you turn on **Start Exercise or Sleep** in **Settings → Focus & Shortcuts** (it's off at first, and the
   same switch lets a Focus start and stop them). While it is off, an action sends nothing and says so.
 - Each sends only when the Actions switch could be used: the pump connected, Control-IQ on, a CGM session
   running, no malfunction, and the phone not read-only. It sends once, or not at all, and keeps nothing to
@@ -61,21 +61,21 @@ automation (a time of day, arriving somewhere, an Apple Watch workout starting a
   **Focus and Shortcut problems**.
 - Both run on a locked iPhone, so a workout automation works with the phone in a pocket. Neither has a Siri
   phrase: only a shortcut or automation you made runs them.
-- While an activity a Shortcut or a Focus started runs, the dashboard's pump card and the Live Activity mark it
+- While an activity a Shortcut or a Focus started runs, Home and the Live Activity mark it
   with the activity's symbol and a wand.
 - What a Shortcut starts is yours, as a tap is: a Focus ending later doesn't stop it. Whatever acts last (a
   Focus, a Shortcut, a sleep schedule or the switch) is what the pump runs.
 
-To run Exercise during a workout, see **Settings → Shortcuts & workouts** in faBolus: it walks through an
+To run Exercise during a workout, see **Settings → Focus & Shortcuts → Start Exercise with a workout** in faBolus: it walks through an
 Apple Watch Workout automation in the Shortcuts app. faBolus can't make the automation for you.
 
 ## Pump sounds {#pump-sounds}
 
 On a pump with no screen of its own, **Set Pump Sounds** sets how the pump sounds for each kind of alert: pump
-alarms, pump alerts, CGM alerts, reminders, bolus and quick bolus. Choose a loud, medium or low beep, or vibrate
+alarms, pump alerts, CGM alerts, reminders, bolus and the pump button's bolus. Choose a loud, medium or low beep, or vibrate
 (CGM alerts have their own choices), and leave a kind at **No Change** to keep the pump's.
 
-- It works once you turn on **Focus and Shortcuts** in **Settings → Alerts & sounds → Pump sounds & volume**. That
+- It works once you turn on **Change the pump's sounds** in **Settings → Focus & Shortcuts**. That
   switch is apart from the one for Exercise and Sleep.
 - It sends once, or not at all: the pump connected, no bolus going, and the phone not read-only. It gives True when
   the pump then reports the sounds, and puts each run in the logbook. A run that didn't set them posts a notice.

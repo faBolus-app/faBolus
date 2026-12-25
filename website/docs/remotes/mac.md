@@ -18,7 +18,7 @@ You need macOS 15 or later, and the project already set up for your iPhone
 
 <ol class="cx2-steps">
 <li>On the Mac, click the menu bar item, then <strong>Pair an iPhone…</strong> and <strong>Pair an iPhone</strong>. Allow Bluetooth if macOS asks.</li>
-<li>On the iPhone, open <strong>Settings → Mac</strong> in faBolus and tap <strong>Pair a Mac</strong>.</li>
+<li>On the iPhone, open <strong>Settings → Connected devices → Mac</strong> in faBolus and tap <strong>Pair a Mac</strong>.</li>
 <li>Both show the same six digits. If they match, say so on both. If they don't, cancel on both.</li>
 </ol>
 
@@ -54,7 +54,7 @@ With an alert or a bolus there, a click opens the panel on it, so you can answer
 | Tab | Shows |
 | --- | --- |
 | **Now** | The most serious alert with its buttons, glucose with its trend, age and last 3 hours, active insulin, reservoir and pump battery, the connection, the **Bolus** button, and a bolus under way with **Cancel** |
-| **Alerts** | The alerts the phone shows, with **Clear on pump**, **Dismiss**, **Acknowledge** or **Bolus** as the phone offers |
+| **Alerts** | The alerts the phone shows, with **Clear**, **Dismiss** or **Bolus** as the phone offers |
 | **Chart** | The last 3, 6, 12 or 24 hours. The phone sends about the last 12 |
 | **Details** | Rows you choose in **Settings → Panel** |
 
@@ -75,8 +75,8 @@ back to the glucose. It does everything the full-size panel does:
 
 ## Bolus
 
-Bolusing from the Mac is off until you allow it: on the iPhone, open **Settings → Mac**, tap the Mac, and turn
-on **Allow bolusing from this Mac**. Each Mac has its own switch, and forgetting a Mac or pairing it again
+Bolusing from the Mac is off until you allow it: on the iPhone, open **Settings → Bolus → Where you can bolus** and turn
+on the Mac. Each Mac has its own switch, and forgetting a Mac or pairing it again
 turns its switch off.
 
 Anyone at your Mac while it's unlocked and your iPhone is near could then bolus. The Mac asks you to confirm

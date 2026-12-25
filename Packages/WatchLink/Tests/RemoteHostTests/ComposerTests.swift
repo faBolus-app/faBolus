@@ -363,6 +363,11 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
             #expect(compose(mobi).bolusBlock == nil)
             mobi.apiVersion = nil
             #expect(compose(mobi).bolusBlock == .pumpCannotBolus)
+            // Insulin stopped holds a bolus from a remote too, under a token every watch and Mac app already knows.
+            var stopped = connected
+            stopped.basalDeliveryState = observed(.suspended, age: 1)
+            #expect(compose(stopped).bolusBlock == .pumpCannotBolus)
+            #expect(compose(stopped, block: .unknownOutcome(since: Self.now)).bolusBlock == .outcomeUnknown)
             var loading = connected
             loading.cartridge = observed(CartridgeLoadState(rawValue: 1), age: 1)
             #expect(compose(loading).bolusBlock == .cartridgeNotReady)

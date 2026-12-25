@@ -30,7 +30,7 @@ and what it leaves to the pump.
   acts. faBolus never changes the pump's software.
 - **A Mobi's settings change only when you change them.** On a Mobi, faBolus changes the pump's settings (a temp
   rate, a profile, a limit, an alert) only when you save a change, or when a Focus or a Shortcut you set up asks;
-  each change waits for the pump to report the last one, none is sent while a bolus runs, and read-only mode stops
+  each change waits for the pump to report the last one, none is sent while a bolus runs, and view only stops
   them. The one it makes on its own is keeping the pump's clock on the phone's time. A t:slim's settings are never
   changed.
 
@@ -81,11 +81,12 @@ If the link drops after a bolus starts, faBolus may not know how much was delive
 
 ## Always available
 
-- **Cancel** is never refused: from the dashboard while a bolus delivers, from the watch, the Live
+- **Cancel** is never refused: from Home or the Bolus tab while a bolus delivers, from the watch, the Live
   Activity or a Mac. It goes ahead of everything waiting to be sent, after the one request already on its way to
   the pump.
-- **Stop insulin**, on a Mobi's Actions tab, isn't blocked by read-only mode or by another change under way.
-- **Read-only mode** hides the Bolus tab on the phone. Cancelling and clearing alerts still work.
+- **Stop insulin**, on a Mobi's Pump tab, isn't blocked by view only or by another change under way.
+- **View only** stops the phone from bolusing or changing the pump. Cancelling and clearing alerts still work.
+- **While insulin is stopped**, faBolus holds a bolus from every device until it's resumed.
 
 ## One controller at a time
 

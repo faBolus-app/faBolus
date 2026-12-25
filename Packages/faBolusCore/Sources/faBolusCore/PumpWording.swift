@@ -169,11 +169,8 @@ public struct PumpWording: Sendable, Hashable {
     /// The same, short, without a full stop.
     public var clearOnPumpShort: String { pick("Clear it on the pump", phone: "Can't clear it yet") }
 
-    /// The same, as a button-sized label.
-    public var clearOnPumpLabel: String { pick("Clear on pump", phone: "Can't clear") }
-
-    /// The button that clears an alert from the phone. A pump with no screen is acknowledged on Dismiss.
-    public var clearButton: String { pick("Clear", phone: "Dismiss") }
+    /// The button that clears an alert from the phone. A pump with no screen is acknowledged on it.
+    public var clearButton: String { "Clear" }
 
     /// The pump didn't clear it.
     public var notCleared: String {
@@ -378,9 +375,9 @@ public struct PumpWording: Sendable, Hashable {
     /// What forgetting does, before `pairingAgain`.
     public var forgetBody: String {
         pick(
-            "faBolus disconnects and removes the pairing and the logbook.",
-            phone: "The pump keeps delivering insulin with the settings it has now, but nothing can change them "
-                + "until it's paired again. faBolus removes the pairing and the logbook.")
+            "faBolus disconnects and removes the pairing and the history.",
+            phone: "The pump keeps delivering with its current settings, but nothing can change them until it's "
+                + "paired again. That needs its charging pad. faBolus deletes the pairing and the history.")
     }
 
     /// Why a pump with no screen isn't unpaired while a bolus goes or its outcome is unsettled: only this app
@@ -419,7 +416,7 @@ public struct PumpWording: Sendable, Hashable {
             ? nil
             : (
                 "Really unpair?",
-                "This phone can't control the pump again until you pair them once more.",
+                "You need the pump's charging pad to pair it again, with faBolus or any other app.",
                 "Unpair now"
             )
     }
