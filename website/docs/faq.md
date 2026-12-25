@@ -33,6 +33,10 @@
     Yes, as a backup: Dexcom Share, or a G6 or G7 read directly alongside the Dexcom app. It's used only
     while the pump's reading is old or missing. See [Backup CGM](setup/cgm.md).
 
+??? question "Does it work with Nightscout?"
+    Yes, one way: faBolus can send your pump's records to your own Nightscout site. It takes nothing back, and nobody
+    can bolus through it. See [Nightscout](setup/nightscout.md).
+
 ??? question "Does it show mmol/L?"
     Not in this version: glucose is in mg/dL.
 

@@ -165,7 +165,7 @@ final class HistoryStoreTests: XCTestCase {
             let at = t0.addingTimeInterval(shift)
             try store.ingestPumpHistory(
                 glucose: [GlucoseReading(date: at, mgdl: 140)], boluses: [BolusMarker(date: at, units: 2)],
-                carbs: [(date: at, grams: 30)], sourceID: "pump", glucosePriority: 50)
+                carbs: [CarbMarker(date: at, grams: 30)], sourceID: "pump", glucosePriority: 50)
         }
         XCTAssertEqual(store.boluses(in: range).map(\.units), [2])
         XCTAssertEqual(store.carbs(in: range).map(\.grams), [30])

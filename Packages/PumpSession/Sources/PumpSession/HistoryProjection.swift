@@ -9,9 +9,12 @@ import faBolusCore
 public struct PumpHistoryBatch: Sendable {
     public var glucose: [GlucoseReading] = []
     public var boluses: [BolusMarker] = []
-    public var carbs: [CarbEntry] = []
+    public var carbs: [CarbMarker] = []
     /// Basal rate changes, suspends and resumes, for the chart's basal line.
     public var deliveryChanges: [DeliveryChange] = []
+    /// Cartridge and cannula fills and sensor starts. Only when the pump's serial is known.
+    public var equipmentChanges: [EquipmentChange] = []
+    public var markers: [PumpMarker] = []
     /// Newest first.
     public var events: [HistoryEvent] = []
     /// The sequence numbers the batch holds: every record but those dropped for a time in the future.
@@ -28,13 +31,9 @@ public struct PumpHistoryBatch: Sendable {
     /// The latest profile edit the pump logged in these records, if any: the kept profile is read again.
     public var profileEditedAt: Date?
 
-    public struct CarbEntry: Sendable, Equatable {
-        public let date: Date
-        public let grams: Double
-    }
-
     public var isEmpty: Bool {
-        glucose.isEmpty && boluses.isEmpty && carbs.isEmpty && deliveryChanges.isEmpty && events.isEmpty
+        glucose.isEmpty && boluses.isEmpty && carbs.isEmpty && deliveryChanges.isEmpty
+            && equipmentChanges.isEmpty && markers.isEmpty && events.isEmpty
             && completedBoluses.isEmpty && bolusDetails.isEmpty && profileEditedAt == nil
     }
 }
@@ -69,8 +68,14 @@ enum HistoryProjection {
         records.map { HistoryLogParser.parse(record: $0) }
     }
 
-    static func batch(_ records: [[UInt8]], anchor: PumpClockAnchor, now: Date) -> PumpHistoryBatch {
+    /// - Parameter pump: the serial of the pump the records are from, which each value kept is filed under.
+    static func batch(
+        _ records: [[UInt8]], anchor: PumpClockAnchor, now: Date, pump: UInt32? = nil
+    ) -> PumpHistoryBatch {
         var batch = PumpHistoryBatch()
+        func id(_ sequence: UInt32, _ pumpTime: UInt32) -> PumpRecordID? {
+            pump.map { PumpRecordID(pump: $0, sequence: sequence, pumpTime: pumpTime) }
+        }
         // The last basal rate kept, from either record, so the pump's Basal Delivery record every five
         // minutes adds a change only when it differs from the rate the line is at.
         var lastRate: (date: Date, unitsPerHour: Double)?
@@ -78,28 +83,42 @@ enum HistoryProjection {
             let d = anchor.date(forPumpTime: pumpTime)
             return d <= now.addingTimeInterval(GlucoseFreshness.futureSkewTolerance) ? d : nil
         }
-        let frame = HistoryLogStreamResponse(
-            cargo: [UInt8(min(records.count, 255)), 0] + records.prefix(255).flatMap { $0 })
-        for r in frame.cgmReadings {
-            if let d = date(r.pumpTimeSec) { batch.glucose.append(GlucoseReading(date: d, mgdl: r.glucoseMgdl)) }
-        }
         for e in events(records) {
             // A record dropped for its date isn't kept, so it isn't counted as held either.
             guard let d = date(e.pumpTimeSec) else { continue }
             batch.sequences.insert(e.sequenceNum)
+            let record = id(e.sequenceNum, e.pumpTimeSec)
+            if let record, let kind = equipmentChange(e) {
+                batch.equipmentChanges.append(EquipmentChange(date: d, kind: kind, record: record))
+            }
+            if let record, let marker = marker(e) {
+                batch.markers.append(PumpMarker(date: d, kind: marker.kind, mgdl: marker.mgdl, record: record))
+            }
+            if let reading = glucose(e) {
+                batch.glucose.append(
+                    GlucoseReading(
+                        date: anchor.date(forPumpTime: reading.measuredAt), mgdl: reading.mgdl, record: record))
+            }
             if let completed = completedBolus(e) { batch.completedBoluses.append(completed) }
             if isNotificationRecord(e) { batch.notificationChangedAt = max(batch.notificationChangedAt ?? d, d) }
             switch e {
             case let m as BolusCompletedHistoryLog where m.insulinDelivered > 0:
-                batch.boluses.append(BolusMarker(date: d, units: Double(m.insulinDelivered), bolusId: m.bolusId))
+                batch.boluses.append(
+                    BolusMarker(
+                        date: d, units: Double(m.insulinDelivered), bolusId: m.bolusId,
+                        requestedUnits: Double(m.insulinRequested), record: record))
             case let m as BolexCompletedHistoryLog where m.insulinDelivered > 0:
-                batch.boluses.append(BolusMarker(date: d, units: Double(m.insulinDelivered), bolusId: m.bolusId))
+                batch.boluses.append(
+                    BolusMarker(
+                        date: d, units: Double(m.insulinDelivered), bolusId: m.bolusId,
+                        requestedUnits: Double(m.insulinRequested), record: record))
             case let m as CarbEnteredHistoryLog where m.carbs > 0:
-                batch.carbs.append(.init(date: d, grams: Double(m.carbs)))
+                batch.carbs.append(CarbMarker(date: d, grams: Double(m.carbs), record: record))
             case let m as BasalRateChangeHistoryLog:
                 let rate = Double(m.commandBasalRate)
                 if lastRate.map({ $0.date <= d }) ?? true { lastRate = (d, rate) }
-                batch.deliveryChanges.append(DeliveryChange(date: d, kind: .basalRate, unitsPerHour: rate))
+                batch.deliveryChanges.append(
+                    DeliveryChange(date: d, kind: .basalRate, unitsPerHour: rate, record: record))
             case let m as BasalDeliveryHistoryLog:
                 // With Control-IQ the rate changes every few minutes, and the pump writes few Basal Rate
                 // Change records for it; the Basal Delivery record it writes every five minutes carries the
@@ -107,11 +126,12 @@ enum HistoryProjection {
                 guard let rate = deliveryRate(m) else { break }
                 if let last = lastRate, last.date <= d, abs(last.unitsPerHour - rate) < 0.0005 { break }
                 lastRate = (d, rate)
-                batch.deliveryChanges.append(DeliveryChange(date: d, kind: .basalRate, unitsPerHour: rate))
+                batch.deliveryChanges.append(
+                    DeliveryChange(date: d, kind: .basalRate, unitsPerHour: rate, record: record))
             case is PumpingSuspendedHistoryLog:
-                batch.deliveryChanges.append(DeliveryChange(date: d, kind: .suspended))
+                batch.deliveryChanges.append(DeliveryChange(date: d, kind: .suspended, record: record))
             case is PumpingResumedHistoryLog:
-                batch.deliveryChanges.append(DeliveryChange(date: d, kind: .resumed))
+                batch.deliveryChanges.append(DeliveryChange(date: d, kind: .resumed, record: record))
             default:
                 break
             }
@@ -121,6 +141,67 @@ enum HistoryProjection {
         }
         batch.events.sort { $0.date > $1.date }
         return batch
+    }
+
+    /// The reading a Dexcom G6 or G7 record holds, and the pump time it was measured. LOW and HIGH are the record's
+    /// status, not its number, which is 0 for both on a G6 (tconnectsync's records from real pumps). A reading that
+    /// arrives after a dropout is logged late, beside the time it was measured.
+    static func glucose(_ e: any HistoryLogEvent) -> (mgdl: Int, measuredAt: UInt32)? {
+        let status: Int, number: Int, measured: Int
+        switch e {
+        case let m as DexcomG6CGMHistoryLog:
+            (status, number, measured) = (m.glucoseValueStatusRaw, m.currentGlucoseDisplayValue, m.timeStampSeconds)
+        case let m as DexcomG7CGMHistoryLog:
+            (status, number, measured) = (m.glucoseValueStatusRaw, m.currentGlucoseDisplayValue, m.egvTimestamp)
+        default:
+            return nil
+        }
+        let mgdl: Int
+        switch status {
+        case 0 where number > 0 && number < 1000: mgdl = number
+        case 1: mgdl = GlucoseOutOfRange.high.historyMgdl
+        case 2: mgdl = GlucoseOutOfRange.low.historyMgdl
+        // 6 is "do not show, do not store".
+        default: return nil
+        }
+        // A sensor holds a day of readings at most: any other time isn't this reading's.
+        let logged = Int(e.pumpTimeSec)
+        let isPlausible = measured <= logged && logged - measured <= 24 * 60 * 60
+        return (mgdl, isPlausible ? UInt32(measured) : e.pumpTimeSec)
+    }
+
+    /// The fill or sensor start a record shows. A session joined isn't a start: the pump may join the same sensor again.
+    static func equipmentChange(_ e: any HistoryLogEvent) -> EquipmentChange.Kind? {
+        switch e {
+        case is CartridgeFilledHistoryLog: return .cartridgeFilled
+        case is CannulaFilledHistoryLog: return .cannulaFilled
+        case is CgmStartSessionHistoryLog: return .sensorStarted
+        default: return nil
+        }
+    }
+
+    /// The fingerstick, calibration or Control-IQ mode a record shows.
+    ///
+    /// The BG record names its source, 0 typed in and 1 taken from the CGM by the calculator (Tandem's cloud schema, in
+    /// tconnectsync). One used to calibrate comes with a calibration record of the same BG in the same second (pumpX2's
+    /// captures: 3 of 3, and none of 199 others), which then stands for both.
+    static func marker(_ e: any HistoryLogEvent) -> (kind: PumpMarker.Kind, mgdl: Int?)? {
+        func check(_ kind: PumpMarker.Kind, _ mgdl: Int) -> (kind: PumpMarker.Kind, mgdl: Int?)? {
+            CalculatorGlucose.isValid(mgdl: mgdl) ? (kind, mgdl) : nil
+        }
+        switch e {
+        case let m as BGHistoryLog where m.bgSourceId == 0 && m.cgmCalibration == 0: return check(.fingerstick, m.bg)
+        case let m as CgmCalibrationHistoryLog: return check(.calibration, m.value)
+        case let m as CgmCalibrationGxHistoryLog: return check(.calibration, m.value)
+        case let m as CgmCalibrationG7HistoryLog: return check(.calibration, m.bg)
+        case let m as ControlIQUserModeChangeHistoryLog:
+            switch ControlIQActivity(rawMode: m.currentUserMode) {
+            case .normal: return (.normal, nil)
+            case .sleep: return (.sleep, nil)
+            case .exercise: return (.exercise, nil)
+            }
+        default: return nil
+        }
     }
 
     /// The rate a Basal Delivery record says the pump commanded, U/h: `commandedRate` in milliunits an hour

@@ -22,6 +22,7 @@ Format per row: component · version/revision · SPDX license · source · how f
 | PeerLink | in-repo | MIT | `Packages/PeerLink` | The private link between the phone and its paired Mac: pairing by a compared code, the encrypted session and framing (Apple's CryptoKit), and the phone's Bluetooth end (depends on faBolusCore, RemoteProtocol and WatchLink). |
 | RemoteClient | in-repo | MIT | `Packages/RemoteClient` | A Swift remote's own side of the phone↔remote protocol, for the Mac app: status ageing, the poll, the bolus entry and request, an unknown outcome's review and the alerts (depends on RemoteProtocol and faBolusCore; no pump code). Its rules are faBolusGarmin's. |
 | HueLights | in-repo | MIT | `Packages/HueLights` | Philips Hue lights from the glucose band or the alert conditions, over the bridge's local CLIP v2 API (depends on faBolusCore; informational only) |
+| NightscoutUpload | in-repo | MIT | `Packages/NightscoutUpload` | A one-way copy of the pump's own history on the user's Nightscout site: the records, what has still to be sent, and the client that sends it (depends on faBolusCore) |
 
 ## Vendored source (copied in, LoopKit lineage)
 

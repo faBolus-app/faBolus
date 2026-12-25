@@ -17,7 +17,7 @@ import faBolusCore
             ("quick bolus", .buttonBolus), ("prime", .cartridge), ("plot ceiling", .display),
             ("freshness", .oldReadings), ("live activity", .lockScreen), ("auto-accept", .bolus),
             ("full reset", .deleteData), ("complications", .garmin), ("unit increment", .bolus),
-            ("quiet mode", .alerts), ("missed meal", .missedMeal), ("cgm alerts", .lowAlerts)
+            ("quiet mode", .alerts), ("missed meal", .missedMeal), ("cgm alerts", .lowAlerts), ("upload", .nightscout)
         ]
         for (query, page) in cases {
             #expect(SettingsSearch.results(query, model: model).contains { $0.page == page }, "\(query)")

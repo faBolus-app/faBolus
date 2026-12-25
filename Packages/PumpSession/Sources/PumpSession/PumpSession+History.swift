@@ -33,7 +33,23 @@ enum HistorySearchResult: Equatable {
     case inconclusive
 }
 
+/// Which of the paired pump's records the phone holds.
+public struct HeldHistory: Sendable, Hashable {
+    /// The pump's serial number.
+    public let pump: UInt32
+    /// Sequence numbers: sorted, with neither overlaps nor neighbours.
+    public let ranges: [ClosedRange<UInt32>]
+    /// When the log was last read to its end.
+    public let syncedAt: Date
+}
+
 extension PumpSession {
+    /// `nil` before the first sync has finished, or with no pump paired.
+    public var heldHistory: HeldHistory? {
+        guard let pump = record.pairing?.trustedSerial, let at = record.lastHistorySync else { return nil }
+        return HeldHistory(pump: pump, ranges: record.coverage.ranges, syncedAt: at)
+    }
+
     // MARK: - One history operation at a time
 
     /// Sync and searches share the history stream, so they take turns. Other history jobs go before a
@@ -245,7 +261,8 @@ extension PumpSession {
                 setHistorySync(.error("The pump's clock couldn't be read."))
                 return
             }
-            let batch = HistoryProjection.batch(records, anchor: anchor, now: clock())
+            let batch = HistoryProjection.batch(
+                records, anchor: anchor, now: clock(), pump: record.pairing?.trustedSerial)
             notificationRecordsSeen(newest: batch.notificationChangedAt)
             if let historySink, !batch.isEmpty {
                 do { try await historySink.record(batch) } catch {

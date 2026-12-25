@@ -670,6 +670,7 @@ extension AppModel {
         if let latest = state.latest, latest != previous, let historyStore {
             historyStore.ingest([latest], priority: backupSource?.priority ?? DexcomShareSource.priority)
         }
+        nightscout.backupChanged(state)
         await alerts.backupGlucoseChanged(state)
         for remote in remotes { await remote.host.glucoseChanged() }
         mergeChart()

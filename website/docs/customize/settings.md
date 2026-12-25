@@ -143,6 +143,11 @@ or to forget it. See [Mac](../remotes/mac.md).
 Pairing with a Philips Hue bridge, the lights faBolus may color, and what they show by day and night. See
 [Hue lights](../setup/hue.md).
 
+### Nightscout
+
+Your own Nightscout site, and which of the pump's records faBolus sends it. Nothing comes back. See
+[Nightscout](../setup/nightscout.md).
+
 ## Focus & Shortcuts {#focus}
 
 What a Focus may do: quiet faBolus's alerts, start the bedtime check and dim the Hue lights. On a Mobi, a Focus or a

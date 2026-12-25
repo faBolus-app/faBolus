@@ -1,0 +1,245 @@
+{
+  "about": "Requests a Nightscout 15.0.9 accepted and showed as intended. Made-up data.",
+  "treatments": [
+    {
+      "identifier": "bf1ba93e-57b0-472a-9eb3-810cd2c90306",
+      "created_at": "2026-12-25T03:58:46.000Z",
+      "eventType": "Correction Bolus",
+      "enteredBy": "faBolus",
+      "insulin": 2.35,
+      "programmed": 2.35,
+      "automatic": false
+    },
+    {
+      "identifier": "8cb8d141-5f29-4ab8-a3dc-f168e266dc6d",
+      "created_at": "2026-12-25T04:13:46.000Z",
+      "eventType": "Correction Bolus",
+      "enteredBy": "faBolus",
+      "insulin": 0.6,
+      "programmed": 3,
+      "automatic": false
+    },
+    {
+      "identifier": "68c20906-2d81-4e42-89de-bca65051588d",
+      "created_at": "2026-12-25T04:23:46.000Z",
+      "eventType": "Correction Bolus",
+      "enteredBy": "faBolus",
+      "insulin": 0.5,
+      "programmed": 0.5,
+      "automatic": true
+    },
+    {
+      "identifier": "b33d6034-c561-4632-a658-922df7e9a241",
+      "created_at": "2026-12-25T04:23:46.000Z",
+      "eventType": "Correction Bolus",
+      "enteredBy": "faBolus",
+      "insulin": 1,
+      "programmed": 1,
+      "automatic": false
+    },
+    {
+      "identifier": "dcd0ed38-3346-4b20-a0ee-363d06be43ad",
+      "created_at": "2026-12-25T04:33:46.000Z",
+      "eventType": "Correction Bolus",
+      "enteredBy": "faBolus",
+      "insulin": 1.2,
+      "programmed": 1.2,
+      "automatic": false,
+      "notes": "Extended"
+    },
+    {
+      "identifier": "91b8722b-c40a-4ec9-8ff3-49df2aa83c7e",
+      "created_at": "2026-12-25T03:58:46.000Z",
+      "eventType": "Carb Correction",
+      "enteredBy": "faBolus",
+      "carbs": 30
+    },
+    {
+      "identifier": "de1afeec-da9f-4ffd-9315-c6d71a7d8885",
+      "created_at": "2026-12-25T02:33:46.000Z",
+      "eventType": "Temp Basal",
+      "enteredBy": "faBolus",
+      "duration": 40,
+      "absolute": 0.8,
+      "rate": 0.8,
+      "temp": "absolute",
+      "automatic": true
+    },
+    {
+      "identifier": "f8c69407-5f24-45ff-9a66-2be63a290700",
+      "created_at": "2026-12-25T03:13:46.000Z",
+      "eventType": "Temp Basal",
+      "enteredBy": "faBolus",
+      "duration": 25,
+      "absolute": 1.45,
+      "rate": 1.45,
+      "temp": "absolute",
+      "automatic": true
+    },
+    {
+      "identifier": "97d6967b-0c52-4324-b2a2-961f43b589b9",
+      "created_at": "2026-12-25T03:38:46.000Z",
+      "eventType": "Temp Basal",
+      "enteredBy": "faBolus",
+      "duration": 30,
+      "absolute": 0,
+      "rate": 0,
+      "temp": "absolute",
+      "automatic": true,
+      "reason": "Insulin stopped"
+    },
+    {
+      "identifier": "956b23c0-6502-4ec6-974a-5a1bf58dc5d1",
+      "created_at": "2026-12-25T04:08:46.000Z",
+      "eventType": "Temp Basal",
+      "enteredBy": "faBolus",
+      "duration": 45,
+      "absolute": 0.65,
+      "rate": 0.65,
+      "temp": "absolute",
+      "automatic": true
+    },
+    {
+      "identifier": "406cb997-e9c1-4996-b747-32326859a68a",
+      "created_at": "2026-12-25T04:53:46.000Z",
+      "eventType": "Temp Basal",
+      "enteredBy": "faBolus",
+      "duration": 38,
+      "absolute": 1.1,
+      "rate": 1.1,
+      "temp": "absolute",
+      "automatic": true
+    },
+    {
+      "identifier": "250c6e08-eaa2-42c6-a5d0-86112bbe1f58",
+      "created_at": "2026-12-25T02:13:46.000Z",
+      "eventType": "Insulin Change",
+      "enteredBy": "faBolus"
+    },
+    {
+      "identifier": "1fdb023b-278d-4ae9-89b7-26ebd106260b",
+      "created_at": "2026-12-25T02:15:46.000Z",
+      "eventType": "Site Change",
+      "enteredBy": "faBolus"
+    },
+    {
+      "identifier": "2e710cf3-9b12-4c5d-ad91-4df31e2cb466",
+      "created_at": "2026-12-25T02:03:46.000Z",
+      "eventType": "Sensor Start",
+      "enteredBy": "faBolus"
+    }
+  ],
+  "entries": [
+    {
+      "type": "sgv",
+      "sgv": 39,
+      "date": 1798166326000,
+      "dateString": "2026-12-25T02:38:46.000Z",
+      "device": "faBolus"
+    },
+    {
+      "type": "sgv",
+      "sgv": 401,
+      "date": 1798166626000,
+      "dateString": "2026-12-25T02:43:46.000Z",
+      "device": "faBolus"
+    },
+    {
+      "type": "sgv",
+      "sgv": 120,
+      "date": 1798166926000,
+      "dateString": "2026-12-25T02:48:46.000Z",
+      "device": "faBolus"
+    }
+  ],
+  "devicestatus": [
+    {
+      "device": "faBolus",
+      "created_at": "2026-12-25T05:33:46.000Z",
+      "pump": {
+        "clock": "2026-12-25T05:33:46.000Z",
+        "manufacturer": "Tandem",
+        "model": "t:slim X2",
+        "iob": {
+          "iob": 2.4,
+          "timestamp": "2026-12-25T05:33:46.000Z"
+        },
+        "reservoir": 142,
+        "battery": {
+          "percent": 65
+        },
+        "status": {
+          "status": "normal",
+          "bolusing": false,
+          "suspended": false
+        }
+      }
+    }
+  ],
+  "profile": [
+    {
+      "defaultProfile": "Weekday",
+      "startDate": "2026-12-24T05:33:46.000Z",
+      "mills": 1798090426000,
+      "units": "mg/dl",
+      "enteredBy": "faBolus",
+      "store": {
+        "Weekday": {
+          "dia": 5,
+          "timezone": "Etc/UTC",
+          "units": "mg/dl",
+          "basal": [
+            {
+              "time": "00:00",
+              "value": 0.7,
+              "timeAsSeconds": 0
+            },
+            {
+              "time": "06:00",
+              "value": 0.95,
+              "timeAsSeconds": 21600
+            },
+            {
+              "time": "21:30",
+              "value": 0.8,
+              "timeAsSeconds": 77400
+            }
+          ],
+          "carbratio": [
+            {
+              "time": "00:00",
+              "value": 9,
+              "timeAsSeconds": 0
+            },
+            {
+              "time": "11:00",
+              "value": 11,
+              "timeAsSeconds": 39600
+            }
+          ],
+          "sens": [
+            {
+              "time": "00:00",
+              "value": 45,
+              "timeAsSeconds": 0
+            }
+          ],
+          "target_low": [
+            {
+              "time": "00:00",
+              "value": 110,
+              "timeAsSeconds": 0
+            }
+          ],
+          "target_high": [
+            {
+              "time": "00:00",
+              "value": 110,
+              "timeAsSeconds": 0
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

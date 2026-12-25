@@ -8,7 +8,7 @@ itself is MIT (see `LICENSE`).
 
 | Component | License | Kind | Where |
 |---|---|---|---|
-| faBolusCore, faBolusDesign, HistoryStore, GlucoseSources, PumpSession, Alerts, RemoteProtocol, WatchLink, PeerLink, RemoteClient, HueLights, PhoneApp | MIT (in-repo) | first-party package | `Packages/` |
+| faBolusCore, faBolusDesign, HistoryStore, GlucoseSources, PumpSession, Alerts, RemoteProtocol, WatchLink, PeerLink, RemoteClient, HueLights, NightscoutUpload, PhoneApp | MIT (in-repo) | first-party package | `Packages/` |
 | swift-snapshot-testing (+ swift-custom-dump, xctest-dynamic-overlay MIT; swift-syntax Apache-2.0) | MIT | test-only package dependency, never shipped | `ios/faBolusAppTests` (`project.yml`) |
 | pumpx2 captured message bytes | MIT (© 2022 James Woglom) | copied as test fixtures (jwoglom/pumpx2 `456018a5`) | `Packages/PumpSession/Tests/PumpSessionTests/Support/Captures.swift` |
 | pumpx2 bolus calculator (`BolusCalculator.java`) | MIT (© 2022 James Woglom) | ported (jwoglom/pumpx2 `456018a5`, as vendored in TandemKit); the test rows are its outputs, computed on the JVM | `Packages/faBolusCore` `BolusMath.swift`; `bolus_oracle_fixtures.jsonl` in `Packages/faBolusCore/Tests/faBolusCoreTests/Fixtures` and `Packages/RemoteProtocol/contract` |

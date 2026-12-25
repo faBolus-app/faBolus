@@ -20,6 +20,9 @@ experimental and demonstration use.
   t:slim, each of the pump's glucose alerts and its sensor alerts has its own switch, which starts as the old one was set.
 - Leaving a pump page with a change that wasn't saved asks first.
 - History shows sensor sessions and calibrations, with a CGM filter.
+- faBolus can send a copy of the pump's records to your own Nightscout site (15.0.7 or newer): boluses and carbs, basal,
+  glucose with the pump's trend arrow, fingersticks and calibrations, Exercise and Sleep, pump status and changes, and the
+  active profile, each with its own switch, all off to start. The backup CGM's readings can fill in where the pump has none. Nothing comes back from the site.
 - **Quiet now** asks how long, starting with your wake time, and ends by itself. Home says while alerts are quiet or off, and
   ends it from there.
 - Shortcuts can turn quiet mode on, with an end, and off: **Turn On Quiet** and **Turn Off Quiet**.
@@ -76,6 +79,10 @@ experimental and demonstration use.
 - Exercise, Sleep and pump sound changes made by a Focus or a Shortcut are checked again when their turn to go to the
   pump comes. Before, one held up behind another request could go up to 30 seconds after its minute had passed, its
   Focus had ended or its Shortcut was stopped.
+- LOW and HIGH readings in the pump's history are kept, as 39 and 401 mg/dL. Before, a Dexcom G6's left a gap in the
+  chart and were missing from the time-in-range statistics.
+- Readings the pump gets late, after a sensor dropout, show at the times they were measured. Before, they were all put at
+  the time they arrived, and only one of them showed.
 
 ## [0.4.0] — 2026-11-01
 
