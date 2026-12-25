@@ -26,8 +26,8 @@ extension MockPump {
         }
     }
 
-    /// A pump with three hours of readings, so the chart has something to show. A Mobi also has Control-IQ on and a G7
-    /// running, which its own screens need.
+    /// A pump with three hours of readings, from past the chart's top to an urgent low, so every color and both edges show,
+    /// ending near its current reading. A Mobi also has Control-IQ on and a G7 running, which its own screens need.
     public convenience init(practising model: PracticeModel, origin: Date = Date()) {
         self.init(origin: origin, profile: model == .mobi ? .mobi() : .tslimX2())
         pump.raisesNotices = true
@@ -35,7 +35,7 @@ extension MockPump {
         let local = origin.timeIntervalSince1970 + Double(TimeZone.current.secondsFromGMT(for: origin))
         pump.wallClockAtStart = UInt32(local - 1_199_145_600)
         for i in 0..<36 {
-            let mgdl = 120 + Int(55 * sin(Double(i) / 6))
+            let mgdl = 182 + Int(138 * sin(Double(i) / 6))
             _ = pump.appendHistory(
                 typeId: 256, at: pump.wallClockAtStart - 60 - UInt32((35 - i) * 300),
                 body: [UInt8](repeating: 0, count: 6) + [UInt8(mgdl & 0xff), UInt8(mgdl >> 8)])

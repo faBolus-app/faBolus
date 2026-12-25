@@ -183,8 +183,8 @@ import faBolusCore
         check("cancelling", HomeView(model: model, cancelMessage: PumpMessages.cancelSlow), height: 1700)
     }
 
-    /// The reading with all it can have beside it: a fast arrow, its unit, the backup source, and the bell. The number
-    /// and the arrow stay whole, at the largest text too.
+    /// The reading with all it can have beside it: a fast arrow, its unit and the backup source. The number and the arrow
+    /// stay whole, at the largest text too.
     @Test func glucoseCard() async {
         let model = await SnapshotFixture.model { mock in
             mock.pump.glucose = (312, 60)
@@ -193,7 +193,7 @@ import faBolusCore
         model.settings.showGlucoseUnitLabels = true
         let display = model.pumpDisplay(now: model.now)
         let cards = VStack(spacing: 12) {
-            StatusRingView(display: display, openAlerts: 1)
+            StatusRingView(display: display)
             StatusRingView(display: display, failoverSource: "Dexcom Share", bolusInProgress: true)
         }
         check("card", NavigationStack { cards }, height: 500)

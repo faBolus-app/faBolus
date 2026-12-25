@@ -212,7 +212,8 @@ public struct PumpDisplay: Sendable {
             case .libre2?: "Libre 2"
             default: nil
             }
-        return [sensor ?? "Active", sensorTimeRemaining.map { "\($0) left" }].compactMap { $0 }.joined(separator: " · ")
+        let left = sensorTimeRemaining.map { [Self.expired, Self.endingSoon].contains($0) ? $0 : "\($0) left" }
+        return [sensor ?? "Active", left].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// The pump's max bolus setting: its own read where the plan reads it, else the calculator's.
@@ -296,13 +297,14 @@ public struct PumpDisplay: Sendable {
 
     /// The CGM session's time left, for a G7 or a Libre 2 while the reading is current: whole days rounded up from a
     /// day; under a day "< N hr"; in a G7's grace period "< N hr", "< 1 hr" or "< 30 min". `nil` to leave the row out
-    /// (a G6, no session, or stale).
+    /// (no session, or stale). A G6's is worked out from its start (`g6TimeRemaining`).
     public var sensorTimeRemaining: String? {
+        if let estimate = g6TimeRemaining { return estimate }
         guard let session = pump.cgmSession, !session.isStale(after: freshness.settingsStatusStaleAfter, now: now),
             let end = pump.cgmSessionEnd
         else { return nil }
         let left = Int(end.timeIntervalSince(now).rounded(.down))
-        guard left > 0 else { return "Expired" }
+        guard left > 0 else { return Self.expired }
         let day = 86400
         if left >= day {
             let days = left / day + (left % day > 0 ? 1 : 0)
@@ -315,6 +317,24 @@ public struct PumpDisplay: Sendable {
         }
         return "< \(hours + (hours % 2 == 0 ? 2 : 1)) hr"
     }
+
+    /// About how long a running G6 has left, rounded up: 10 days from when the pump says it started, as the bedtime check
+    /// counts it. Never the time the pump reports for one, which isn't checked. Display only.
+    private var g6TimeRemaining: String? {
+        guard
+            pump.cgmSession?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)?.sensor == .g6,
+            let started = cgmSessionTimes?.sensorStarted
+        else { return nil }
+        let left = started.addingTimeInterval(BedtimeCheck.shortestSensorSession).timeIntervalSince(now)
+        guard left > 0 else { return Self.endingSoon }
+        let days = Int((left / 86400).rounded(.up))
+        return left >= 86400
+            ? "about \(days) day\(days == 1 ? "" : "s")" : "about \(Int((left / 3600).rounded(.up))) hr"
+    }
+
+    private static let expired = "Expired"
+    /// The pump still runs a G6 past its 10 days.
+    private static let endingSoon = "Ending soon"
 
     /// A G6 transmitter's battery, while current; `nil` for any other sensor.
     public var transmitterBattery: String? {

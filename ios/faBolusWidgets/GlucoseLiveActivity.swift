@@ -232,9 +232,18 @@ struct LAView {
 
     /// The glucose's age, with the activity mark after it while there is one, its wand for a Focus's or a
     /// Shortcut's.
-    var ageLine: some View {
+    var ageLine: some View { ageLine(ageText) }
+
+    /// The age line's size with the words it has now. Live text takes all the width it is offered, whatever it says, so
+    /// this, never the line itself, tells the curve where to fade.
+    var ageLineSize: some View {
+        ageLine(ticking ? snapshot.glucose.map { Text(ageFormat($0.measuredAt).format(now)) } ?? ageText : ageText)
+            .fixedSize().hidden()
+    }
+
+    private func ageLine(_ text: Text) -> some View {
         HStack(spacing: 6) {
-            ageText.font(.caption2).foregroundStyle(stale ? .orange : .secondary)
+            text.font(.caption2).foregroundStyle(stale ? .orange : .secondary)
             if let runningActivity {
                 ControlIQAutomationMark(activity: runningActivity, automated: activityAutomated, speaksPlain: true)
                     .font(.caption2)
@@ -394,7 +403,7 @@ struct LockScreenView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 0) {
                     view.glucose(size: 34).overCurve()
-                    view.ageLine.overCurve()
+                    view.ageLine.background(alignment: .leading) { view.ageLineSize.overCurve() }
                     view.bolusLine.overCurve()
                 }
                 Spacer()
@@ -419,15 +428,16 @@ struct LockScreenView: View {
                 GlucoseCurve(view: view).padding(.top, 30).padding(.bottom, view.content.panel == nil ? 0 : 30)
                     .mask {
                         // The curve fades where it runs behind text, so a high or a low never crosses it yet
-                        // still shows: a soft-edged, three-quarter hole just around each piece of text.
+                        // still shows: a soft-edged, three-quarter hole just around each piece of text. It keeps to the
+                        // text, so a curve that only passes near keeps its color.
                         ZStack(alignment: .topLeading) {
                             Rectangle()
                             ForEach(frames.indices, id: \.self) { i in
-                                let r = geo[frames[i]].insetBy(dx: -3, dy: -3)
+                                let r = geo[frames[i]].insetBy(dx: -2, dy: 0)
                                 RoundedRectangle(cornerRadius: 6).frame(width: r.width, height: r.height)
                                     .position(x: r.midX, y: r.midY)
                             }
-                            .opacity(0.75).blur(radius: 4).blendMode(.destinationOut)
+                            .opacity(0.75).blur(radius: 2).blendMode(.destinationOut)
                         }
                         .compositingGroup()
                     }
@@ -683,5 +693,9 @@ extension String {
 /// A reading's age that counts on by itself in whole minutes ("4 min ago"), never seconds: a seconds count
 /// on the Lock Screen or CarPlay reads as busier than the reading is.
 func liveAge(_ at: Date) -> Text {
-    Text(.currentDate, format: .reference(to: at, allowedFields: [.day, .hour, .minute], maxFieldCount: 1))
+    Text(.currentDate, format: ageFormat(at))
+}
+
+private func ageFormat(_ at: Date) -> SystemFormatStyle.DateReference {
+    .reference(to: at, allowedFields: [.day, .hour, .minute], maxFieldCount: 1)
 }

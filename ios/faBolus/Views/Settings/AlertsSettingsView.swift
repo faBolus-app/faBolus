@@ -3,6 +3,7 @@ import HueLights
 import PhoneApp
 import SwiftUI
 import faBolusCore
+import faBolusDesign
 
 /// The stored alert policy as a page edits it: read each time the page shows, so it follows what another page changed,
 /// and saved whole on each change.
@@ -522,7 +523,11 @@ struct StillAlertingView: View {
             }
             Section("faBolus shows an alert") {
                 Label("Home lists the pump’s open alerts even with notifications off.", systemImage: "house")
-                Label("Bolus results always come.", systemImage: "syringe")
+                Label {
+                    Text("Bolus results always come.")
+                } icon: {
+                    StatusFigure.bolus.symbol
+                }
                 if model.clearsPumpAlertsHere {
                     Label("Your pump’s alerts always come, because you clear them here.", systemImage: "iphone")
                     Label("A pump alarm fills the screen until you clear it.", systemImage: "exclamationmark.triangle")
