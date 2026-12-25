@@ -44,6 +44,8 @@ public final class AppModel {
     @ObservationIgnored let pumpLog: PumpLogFile?
     /// The pump's settings are being read for the upload.
     @ObservationIgnored var readingSettingsForUpload = false
+    /// When, by `uptime`, a read of them that failed is tried again.
+    @ObservationIgnored var nextSettingsRead = -Double.infinity
     @ObservationIgnored let connection: PumpConnection
     @ObservationIgnored let diagnosticsHistory: DiagnosticsHistory
     @ObservationIgnored var backupSource: (any GlucoseSource)?

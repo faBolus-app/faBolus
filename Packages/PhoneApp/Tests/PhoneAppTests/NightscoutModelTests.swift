@@ -370,6 +370,28 @@ private final class Site: NightscoutAPI {
         #expect(asked() == 1 && site.read(\.profiles) == sent)
     }
 
+    /// A pump that never gives a profile whole isn't asked for all of it every minute.
+    @Test func settingsThatCannotBeReadAreAskedForSeldom() async throws {
+        phone = Phone(profile: .mobi())
+        setPumpClock()
+        let model = await connected()
+        #expect(await phone.until(model) { model.pump.profile != nil })
+        model.nightscout.set(.profile, on: true)
+        // More segments than a profile can have: the read ends there.
+        let whole = phone.mock.pump.profiles
+        phone.mock.pump.profiles.append(
+            ScriptedProfile(id: 9, name: "Odd", segments: (0..<40).map { .init(startMinute: $0 * 30) }))
+        model.nightscout.set(.settings, on: true)
+        func asked() -> Int { phone.mock.pump.arrivals(of: RemindersRequest.self).count }
+        await phone.run(model, for: 600)
+        #expect(asked() == 1)
+        phone.mock.pump.profiles = whole
+        await phone.run(model, for: 1500)
+        #expect(asked() == 2)
+        await phone.run(model, for: 600)
+        #expect(asked() == 2)
+    }
+
     /// The pump still reports a time left, or none, for a sensor that was stopped.
     @Test(arguments: [0, 2]) func onlyARunningSensorHasTimeLeft(_ state: UInt8) async {
         phone = Phone(profile: .mobi())

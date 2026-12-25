@@ -67,7 +67,7 @@ the site.
 | **Pump alarms and alerts** | Each alarm and alert of the pump's own, such as an occlusion or low insulin, with when it was acknowledged and when it cleared. The site lists them and never sounds an alarm for one. |
 | **Pump's glucose alerts** | The same for the pump's own high, low and sensor alerts. |
 | **Active profile** | Your pump's active profile, now and whenever it changes. Nightscout needs it to draw your scheduled basal. |
-| **Other settings and profiles** | The maximum bolus and basal, whether Control-IQ is on, and the weight and total daily insulin it uses. On a Mobi also the profiles you aren't using, the pump's alert levels, reminders, sleep schedules, sounds, snooze, low-insulin level, Auto-Off and button bolus. All of it is kept with the profile, again each time something changes. Nightscout lists the profiles in its **Profile Editor** and doesn't show the settings. It shows once **Active profile** is on. |
+| **Other settings and profiles** | The maximum bolus and basal, whether Control-IQ is on, the weight and total daily insulin it uses, the sleep schedules, the low-insulin level and Auto-Off. On a Mobi also the profiles you aren't using, the pump's glucose alert levels, reminders, sounds, snooze and button bolus. All of it is kept with the profile, again each time something changes. Nightscout lists the profiles in its **Profile Editor** and doesn't show the settings. It shows once **Active profile** is on. |
 
 Each switch sends from the moment you turn it on. If the site has nothing from faBolus yet, you can also send the day
 before you connected. Don't if another app has already sent the same boluses there: they'd show twice.

@@ -487,4 +487,36 @@ import Testing
         _ = await rig.value(of: rename)
         #expect(rig.pump.tempRatesStopped == 1)
     }
+
+    /// The upload's daily read of everything goes behind the pump's alarms, which a Mobi shows on the phone alone.
+    @Test func theUploadsReadLetsAnAlarmGoFirst() async {
+        let rig = await heldRig {
+            $0.profiles[0].segments = (0..<12).map { .init(startMinute: $0 * 60) }
+            $0.answers[MessageKey(IDPSegmentRequest.self)] = .late(seconds: 1)
+        }
+        let session = rig.session
+        let before = rig.pump.arrivals(of: IDPSegmentRequest.self).count
+        let all = Task { await session.readSettingsForUpload() }
+        #expect(await rig.until { rig.pump.arrivals(of: IDPSegmentRequest.self).count == before + 2 })
+        let alarms = rig.pump.arrivals(of: AlarmStatusRequest.self).count
+        await session.enqueue([AlarmStatusRequest()], priority: .alerts)
+        await rig.run(for: 3)
+        #expect(rig.pump.arrivals(of: AlarmStatusRequest.self).count == alarms + 1)
+        #expect(rig.pump.arrivals(of: IDPSegmentRequest.self).count < before + 8)
+        #expect(await rig.value(of: all) == true)
+        #expect(await profiles(rig).count == 2)
+        let state = await session.state
+        #expect(state.reminders != nil && state.cgmOutOfRangeAlert != nil)
+    }
+
+    @Test func theUploadsReadStopsForABolusAndAsksATslimNothing() async {
+        let rig = await heldRig()
+        await rig.session.setPreparingDose(1)
+        let session = rig.session
+        #expect(await rig.run(upTo: 60) { await session.readSettingsForUpload() } == false)
+        #expect(rig.pump.arrivals(of: RemindersRequest.self).isEmpty)
+        let tslim = await heldRig(.tslim), other = tslim.session
+        #expect(await tslim.run(upTo: 60) { await other.readSettingsForUpload() } == false)
+        #expect(tslim.pump.arrivals(of: RemindersRequest.self).isEmpty)
+    }
 }

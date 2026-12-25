@@ -21,6 +21,6 @@ extension PumpSession {
             guard state.link.isConnected, !bolusUnderway, preparingDose == 0 else { return false }
             _ = await exchange(read, priority: .settings)
         }
-        return await readProfiles()
+        return await readProfiles(at: .settings)
     }
 }

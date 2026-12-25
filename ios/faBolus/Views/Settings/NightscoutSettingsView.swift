@@ -171,9 +171,9 @@ struct NightscoutSettingsView: View {
             if nightscout.isOn(.profile) {
                 toggle(
                     "Other settings and profiles", .settings,
-                    "Limits and Control-IQ’s settings"
+                    "Limits, Control-IQ’s settings, sleep schedules, low-insulin level and Auto-Off"
                         + (model.offersPumpAlerts
-                            ? ", alerts, reminders, sleep schedules, sounds, and the profiles you aren’t using." : "."))
+                            ? ", alerts, reminders, sounds, button bolus and the profiles you aren’t using." : "."))
             }
         } header: {
             Text("Send")
