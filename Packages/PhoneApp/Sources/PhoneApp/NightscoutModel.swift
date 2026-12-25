@@ -29,6 +29,9 @@ public final class NightscoutModel {
         var pump: PumpState
         var freshness: FreshnessThresholds
         var coverage: UploadBuilder.Coverage?
+        /// The sensor's details as the app shows them. The transmitter's ID goes only with its switch.
+        var sensor = NightscoutSensor.Details()
+        var phone: PhoneBattery?
     }
 
     /// How long the phone keeps history while it uploads, and so how long a gap it can make up for.
@@ -165,11 +168,12 @@ public final class NightscoutModel {
         guard !disabled, checking != .running, let saved, !saved.connection.refused else { return }
         guard let status = try? await makeAPI(saved.connection.site, saved.token).status(),
             // Still the site it was asked of.
-            var now = connection, now.site == saved.connection.site,
-            now.version != status.version || now.snoozesAlarms != status.snoozesAlarms
+            var now = connection, now.site == saved.connection.site
         else { return }
         now.version = status.version
         now.snoozesAlarms = status.snoozesAlarms
+        now.showsSensor = status.showsSensor
+        guard now != connection else { return }
         self.saved?.connection = now
         store.save(now)
     }
@@ -345,9 +349,15 @@ public final class NightscoutModel {
             } catch { problem = error }
         }
         profileProblem = problem
-        let status =
-            choices.isOn(.statusAndChanges)
-            ? NightscoutStatus(current.pump, freshness: current.freshness, now: now) : nil
+        var sensor: NightscoutSensor?
+        if choices.isOn(.sensor) {
+            var details = current.sensor
+            if !choices.isOn(.transmitterID) { details.transmitterID = nil }
+            sensor = NightscoutSensor(current.pump, details: details, freshness: current.freshness, now: now)
+        }
+        let status = NightscoutStatus(
+            choices.isOn(.statusAndChanges) ? current.pump : nil, sendsMode: choices.isOn(.modes), sensor: sensor,
+            phone: choices.isOn(.phone) ? current.phone : nil, freshness: current.freshness, now: now)
         guard !Task.isCancelled, history != nil || profile != nil || status != nil else { return }
 
         let uploader =
@@ -392,6 +402,18 @@ extension AppModel {
     /// How far back this phone keeps history: longer while it's uploaded, so a long time offline is made up for.
     var historyRetention: TimeInterval { nightscout.isUploading ? NightscoutModel.window : Self.shortestHistory }
 
+    /// The sensor as the CGM details and Home show it.
+    func sensorDetails(now: Date) -> NightscoutSensor.Details {
+        let shown = pumpDisplay(now: now), isG6 = pump.cgmSession?.value.sensor == .g6
+        let id = pump.cgmHardwareInfo?.value
+        let runs = pump.cgmSessionRunning?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
+        return .init(
+            started: shown.cgmSessionTimes?.sensorStarted, lastCalibration: shown.cgmSessionTimes?.lastCalibration,
+            // One that ended has none left, which would read as expired.
+            timeLeft: runs == true ? shown.sensorTimeRemaining : nil, transmitterBattery: shown.transmitterBattery,
+            transmitterID: isG6 && DexcomSensorEntry.transmitterIsSet(id) ? id : nil)
+    }
+
     func startNightscout() {
         let store = historyStore
         nightscout.start(
@@ -401,7 +423,10 @@ extension AppModel {
                     let held = await session.heldHistory
                     return .init(
                         pump: pump, freshness: freshness,
-                        coverage: held.map { .init(pump: $0.pump, ranges: $0.ranges, syncedAt: $0.syncedAt) })
+                        coverage: held.map { .init(pump: $0.pump, ranges: $0.ranges, syncedAt: $0.syncedAt) },
+                        sensor: sensorDetails(now: environment.clock()),
+                        // Reading it has iOS watch the battery, so only while it's sent.
+                        phone: nightscout.isOn(.phone) ? environment.phoneBattery() : nil)
                 },
                 records: {
                     try await store?.pumpRecordsInBackground(in: $0, sourceID: HistoryStoreSink.sourceID)

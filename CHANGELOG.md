@@ -23,7 +23,7 @@ experimental and demonstration use.
 - faBolus can send a copy of the pump's records to your own Nightscout site (15.0.7 or newer): boluses and carbs, basal,
   glucose with the pump's trend arrow, fingersticks and calibrations, Exercise and Sleep, pump status and changes, and the
   active profile, each with its own switch, all off to start. For a clinic visit it can add what the calculator had for each
-  bolus, the pump's alarms and alerts, and its limits and Control-IQ settings. The backup CGM's readings can fill in where the pump has none. Nothing comes back from the site.
+  bolus, the pump's alarms and alerts, and its limits and Control-IQ settings. It can also send the sensor's state, a G6's transmitter ID and the iPhone's battery. The backup CGM's readings can fill in where the pump has none. Nothing comes back from the site.
 - **Quiet now** asks how long, starting with your wake time, and ends by itself. Home says while alerts are quiet or off, and
   ends it from there.
 - Shortcuts can turn quiet mode on, with an end, and off: **Turn On Quiet** and **Turn Off Quiet**.

@@ -15,6 +15,12 @@ public struct UploadChoices: Codable, Hashable, Sendable {
         case notices
         /// Settings beyond the profile, which go in its record. Only with `profile`.
         case settings
+        /// The CGM sensor's state.
+        case sensor
+        /// A G6 transmitter's ID, which can be enough to connect to it. Only with `sensor`.
+        case transmitterID
+        /// The iPhone's battery.
+        case phone
 
         /// The choice that adds to this one's records, and is off without it.
         var part: Choice? {
@@ -22,6 +28,7 @@ public struct UploadChoices: Codable, Hashable, Sendable {
             case .bolusesAndCarbs: .calculator
             case .glucose: .backupGlucose
             case .profile: .settings
+            case .sensor: .transmitterID
             default: nil
             }
         }

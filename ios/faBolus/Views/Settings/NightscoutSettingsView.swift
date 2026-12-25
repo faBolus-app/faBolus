@@ -151,7 +151,18 @@ struct NightscoutSettingsView: View {
             }
             toggle(
                 "Pump status and changes", .statusAndChanges,
-                "Insulin left, battery, cartridge, tubing, site, sensor and clock.")
+                "Insulin left, battery, Control-IQ, cartridge, tubing, site, sensor and clock.")
+            toggle("Sensor status", .sensor, sensorNote)
+            // Only a G6 has one. A switch left on stays in reach.
+            if nightscout.isOn(.sensor),
+                model.pump.cgmSession?.value.sensor == .g6 || nightscout.isOn(.transmitterID)
+            {
+                toggle(
+                    "Transmitter ID", .transmitterID,
+                    "Someone near you could use it to connect to your transmitter. Leave it off if others can read your "
+                        + "site.")
+            }
+            toggle("iPhone battery", .phone, "Shows followers whether this iPhone is running low.")
             toggle("Fingersticks and calibrations", .fingersticks)
             toggle("Exercise and Sleep", .modes)
             toggle("Pump alarms and alerts", .notices, "Such as an occlusion or low insulin. Not its glucose alerts.")
@@ -170,6 +181,12 @@ struct NightscoutSettingsView: View {
                         ? ". Without the profile, Nightscout may draw basal wrongly where faBolus has sent none." : ".")
             )
         }
+    }
+
+    private var sensorNote: String {
+        "Its state, age, time left and last calibration."
+            + (nightscout.isOn(.sensor) && nightscout.connection?.showsSensor == false
+                ? " Your site doesn’t show most of this yet: add xdripjs to its ENABLE setting." : "")
     }
 
     private var profileNote: String? {
