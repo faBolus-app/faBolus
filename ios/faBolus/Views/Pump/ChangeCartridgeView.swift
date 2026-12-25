@@ -179,6 +179,10 @@ struct CartridgeStepsView: View {
     /// Where to start: the flow's first step, or where the pump already is.
     let start: Step
     let done: (String?) -> Void
+    /// How many seconds without a report from the pump, after a lost connection, before it is asked where it is.
+    let quietSeconds: Int
+    /// Each step the page comes to, for tests.
+    let onStep: (Step) -> Void
 
     enum Step {
         case stopInsulin
@@ -201,6 +205,8 @@ struct CartridgeStepsView: View {
     /// The connection went while the pump was doing a step, so its reports may have been missed: it is asked where it is
     /// once it is back.
     @State private var lostTrack = false
+    /// The pump is being asked where it is after a lost connection. Leaving stays possible meanwhile.
+    @State private var catchingUp = false
     @State private var confirmLeave = false
     /// The pump has been moved from where it was (or was part way already): leaving asks first.
     @State private var moved: Bool
@@ -210,8 +216,10 @@ struct CartridgeStepsView: View {
 
     init(
         model: AppModel, flow: CartridgeFlow, start: Step, partWay: Bool = false, finished: [String] = [],
-        done: @escaping (String?) -> Void
+        quietSeconds: Int = 15, onStep: @escaping (Step) -> Void = { _ in }, done: @escaping (String?) -> Void
     ) {
+        self.quietSeconds = quietSeconds
+        self.onStep = onStep
         self.model = model
         self.flow = flow
         self.start = start
@@ -269,6 +277,7 @@ struct CartridgeStepsView: View {
         .interactiveDismissDisabled(sending || moved)
         .modifier(FillAlertModal(model: model, active: true))
         .onChange(of: model.pump.link, initial: true) { catchUp() }
+        .onChange(of: step) { onStep(step) }
         .onChange(of: model.cartridgeProgress) { _, reports in follow(reports, at: unconfirmed?.next ?? step) }
         .alert(PumpTherapyCopy.leaveTitle, isPresented: $confirmLeave) {
             Button(PumpTherapyCopy.leave, role: .destructive) { done(PumpTherapyCopy.stillStopped) }
@@ -536,7 +545,7 @@ struct CartridgeStepsView: View {
             lostTrack = true
             return
         }
-        guard lostTrack, !sending else { return }
+        guard lostTrack, !sending, !catchingUp else { return }
         guard let write = Self.pumpIsDoing(step) else {
             lostTrack = false
             return
@@ -548,15 +557,17 @@ struct CartridgeStepsView: View {
             return
         }
         let waitingOn = step
-        sending = true
+        catchingUp = true
         Task {
+            // Its state names the stage it is at, not that the stage is done, so its own report comes first.
+            if waitingOn == .preparing || waitingOn == .detecting { await hearFromPump(during: waitingOn) }
             // Just back, the pump may not answer the first time.
-            var found = await askWhereItIs()
+            var found = await askWhereItIs(from: waitingOn)
             for _ in 0..<3 where !found && model.pump.link == .connected {
                 try? await Task.sleep(for: .seconds(2))
-                found = await askWhereItIs()
+                found = await askWhereItIs(from: waitingOn)
             }
-            sending = false
+            catchingUp = false
             // Gone again: it is asked when it is next back.
             guard model.pump.link == .connected else { return }
             lostTrack = false
@@ -568,20 +579,37 @@ struct CartridgeStepsView: View {
         }
     }
 
+    /// Waits while the pump may still be reporting on `waitingOn`: until the page moves on, the connection goes, or the
+    /// pump has been quiet for `quietSeconds`.
+    private func hearFromPump(during waitingOn: Step) async {
+        var heard = model.cartridgeProgress.count
+        var quiet = 0
+        while quiet < quietSeconds, step == waitingOn, model.pump.link == .connected {
+            try? await Task.sleep(for: .seconds(1))
+            quiet = model.cartridgeProgress.count == heard ? quiet + 1 : 0
+            heard = model.cartridgeProgress.count
+        }
+    }
+
     private func checkPump() async {
         sending = true
-        let found = await askWhereItIs()
+        let found = await askWhereItIs(from: step)
         sending = false
         if !found { notKnown = PumpTherapyCopy.stepNotKnown }
         catchUp()
     }
 
-    /// Moves to where the pump says it is; false when it doesn't say.
-    private func askWhereItIs() async -> Bool {
-        guard let procedure = await model.readLoadProcedure(), let at = Self.resume(procedure) else { return false }
+    /// Moves to where the pump says it is; false when it doesn't say. A page the pump's own reports moved on from
+    /// `asked` stays where they put it: they are newer than this answer.
+    private func askWhereItIs(from asked: Step) async -> Bool {
+        guard step == asked else { return true }
+        let procedure = await model.readLoadProcedure()
+        guard step == asked else { return true }
+        guard let procedure, let at = Self.resume(procedure) else { return false }
         unconfirmed = nil
         notKnown = nil
-        step = at.step
+        // Not paused, and the button was down before: it is let go next, not pressed.
+        step = at.step == .pressAndHold && asked == .filling ? .filling : at.step
         return true
     }
 
@@ -601,8 +629,7 @@ struct CartridgeStepsView: View {
         case (.preparing, .readyForCartridge): return .removeInstall
         case (.detecting, .cartridgeDetected(let percent)) where percent >= 100: return .changed
         case (.pressAndHold, .tubingFilling(true)), (.fillingStopped, .tubingFilling(true)): return .filling
-        // From the button too: the press may have been reported while the connection was gone.
-        case (.filling, .tubingFilling(false)), (.pressAndHold, .tubingFilling(false)): return .fillingStopped
+        case (.filling, .tubingFilling(false)): return .fillingStopped
         case (.cannulaFilling, .cannulaFilled): return .finish
         default: return nil
         }

@@ -178,7 +178,8 @@ import faBolusCore
         #expect(CartridgeStepsView.next(after: .detecting, .cartridgeDetected(percent: 100)) == .changed)
         #expect(CartridgeStepsView.next(after: .pressAndHold, .tubingFilling(true)) == .filling)
         #expect(CartridgeStepsView.next(after: .filling, .tubingFilling(false)) == .fillingStopped)
-        #expect(CartridgeStepsView.next(after: .pressAndHold, .tubingFilling(false)) == .fillingStopped)
+        // A button up before any press skips nothing.
+        #expect(CartridgeStepsView.next(after: .pressAndHold, .tubingFilling(false)) == nil)
         #expect(CartridgeStepsView.next(after: .cannulaFilling, .cannulaFilled) == .finish)
         #expect(CartridgeStepsView.next(after: .cannulaAmount, .cannulaFilled) == nil)
     }

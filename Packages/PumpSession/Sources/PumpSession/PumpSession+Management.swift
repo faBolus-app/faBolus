@@ -136,10 +136,21 @@ extension PumpSession {
         _ request: any TandemMessages.Message, deadline: TimeInterval? = nil, notDuringBolus: Bool = true,
         status: (any TandemMessages.Message) -> Int?, stillWanted: (@Sendable () async -> Bool)? = nil
     ) async -> PumpWriteOutcome {
+        Self.writeOutcome(
+            await signedWriteResult(
+                request, deadline: deadline, notDuringBolus: notDuringBolus, stillWanted: stillWanted),
+            status: status)
+    }
+
+    /// `signedWrite` before its status is read: the link's own result, which says why one wasn't sent.
+    func signedWriteResult(
+        _ request: any TandemMessages.Message, deadline: TimeInterval? = nil, notDuringBolus: Bool = true,
+        stillWanted: (@Sendable () async -> Bool)? = nil
+    ) async -> RequestResult {
         let clockRead = await clockBeforeWrite(deadline: deadline, notDuringBolus: notDuringBolus)
         // Withdrawn while it waited its turn, so the write would be too. One the pump left unanswered still lets the
         // write go.
-        if notDuringBolus, case .notSent(.cancelled) = clockRead { return .notSent }
+        if notDuringBolus, case .notSent(.cancelled) = clockRead { return clockRead }
         let cancelled = OSAllocatedUnfairLock(initialState: false)
         let asked = stillWanted.map { stillWanted -> @Sendable () async -> Bool in
             {
@@ -149,14 +160,13 @@ extension PumpSession {
                 }.value
             }
         }
-        let result = await withTaskCancellationHandler {
+        return await withTaskCancellationHandler {
             await exchange(
                 request, allowing: request.operationRisk, priority: .user, deadline: deadline,
                 notDuringBolus: notDuringBolus, longestWait: Self.managementWriteWait, stillWanted: asked)
         } onCancel: {
             cancelled.withLock { $0 = true }
         }
-        return Self.writeOutcome(result, status: status)
     }
 
     /// Sends one signed management write built from the pump's seconds since boot, read first: a signed request is

@@ -21,6 +21,8 @@ public enum ResumeRefusal: Sendable, Hashable {
 /// it refused.
 public enum CartridgeStepProblem: Sendable, Hashable {
     case viewOnly, notConnected, noAnswer, busy, insulinRunning, newCartridgeNotIn, tubingNotFilled
+    /// This pump isn't sent the step at all, as after it rejected the command: another try changes nothing.
+    case notTaken
     /// The pump refused the step, with the condition its alarms show, if any.
     case refused(PumpCondition?)
 
@@ -57,6 +59,10 @@ public enum CartridgeStepProblem: Sendable, Hashable {
         case .newCartridgeNotIn:
             return "The new cartridge isn’t in yet. Leave, then open this again to carry on from there."
         case .tubingNotFilled: return "The pump doesn’t show the tubing as filled. Fill the tubing before the cannula."
+        case .notTaken:
+            return
+                "faBolus can’t send this step to your pump, and trying again won’t help. Use your backup insulin plan, then "
+                + "report this in Help & data."
         case .refused(nil): return "The pump refused this step. Look at its alerts in faBolus before you try again."
         case .refused(.battery):
             return "The pump refused this step, and its battery is very low. Charge it, then try again."

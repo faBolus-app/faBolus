@@ -51,7 +51,11 @@ extension PumpSession {
             case .reply(let reply) = await exchange(LoadStatusRequest(), priority: .user),
             let load = reply.message as? LoadStatusResponse, load.cargo.count >= LoadStatusResponse.props.size
         else { return nil }
-        return LoadProcedure(loadState: load.loadStateId, primeStatus: load.primeStatusId)
+        let procedure = LoadProcedure(loadState: load.loadStateId, primeStatus: load.primeStatusId)
+        // The pump isn't at swapping the cartridge, whatever was last sent from here: the change may never have
+        // happened, or been finished another way.
+        if procedure != .changingCartridge { cartridgeIsOut = false }
+        return procedure
     }
 
     /// Stops all insulin delivery (SuspendPumping), then reads the basal and pump status. It goes during a
@@ -99,18 +103,18 @@ extension PumpSession {
         else { return heldBack(.noAnswer) }
         if load.loadStateId == LoadStatusResponse.primeTubingLoadState {
             if load.needsPrimeTubingSuspend {
-                let paused = await signedWrite(PrimeTubingSuspendRequest()) {
-                    ($0 as? PrimeTubingSuspendResponse)?.statusCode
-                }
+                let result = await signedWriteResult(PrimeTubingSuspendRequest())
+                let paused = Self.writeOutcome(result) { ($0 as? PrimeTubingSuspendResponse)?.statusCode }
                 guard paused == .accepted else {
-                    await noteWhyNot(paused)
+                    await noteWhyNot(paused, result)
                     readTherapyState()
                     return paused
                 }
             }
-            let stopped = await signedWrite(SuspendPumpingRequest()) { ($0 as? SuspendPumpingResponse)?.status }
+            let result = await signedWriteResult(SuspendPumpingRequest())
+            let stopped = Self.writeOutcome(result) { ($0 as? SuspendPumpingResponse)?.status }
             guard stopped == .accepted else {
-                await noteWhyNot(stopped)
+                await noteWhyNot(stopped, result)
                 readTherapyState()
                 return stopped
             }
@@ -186,8 +190,9 @@ extension PumpSession {
             #endif
             return heldBack(problem)
         }
-        let outcome = await signedWrite(request, status: status)
-        await noteWhyNot(outcome)
+        let result = await signedWriteResult(request)
+        let outcome = Self.writeOutcome(result, status: status)
+        await noteWhyNot(outcome, result)
         readTherapyState()
         return outcome
     }
@@ -200,10 +205,12 @@ extension PumpSession {
 
     /// Why a step the session tried didn't go. After a refusal the pump's alarms are read, for a condition that would
     /// explain it: the refusal itself gives no reason.
-    private func noteWhyNot(_ outcome: PumpWriteOutcome) async {
+    private func noteWhyNot(_ outcome: PumpWriteOutcome, _ result: RequestResult) async {
         switch outcome {
         case .accepted, .unconfirmed: cartridgeStepProblem = nil
-        case .notSent: _ = heldBack(.noAnswer)
+        case .notSent:
+            guard case .notSent(let reason) = result else { return }
+            _ = heldBack(Self.problem(notSent: reason))
         case .refused:
             var condition: CartridgeStepProblem.PumpCondition?
             if case .reply(let reply) = await exchange(AlarmStatusRequest(), priority: .user),
@@ -212,6 +219,18 @@ extension PumpSession {
                 condition = .init(alarms: alarms.bitmap)
             }
             cartridgeStepProblem = .refused(condition)
+        }
+    }
+
+    /// A step the link didn't send: it waited too long for its turn, the link wasn't up, or the link never sends it to
+    /// this pump, as after an error the pump answered it with.
+    static func problem(notSent reason: NotSentReason) -> CartridgeStepProblem {
+        switch reason {
+        case .cancelled: return .busy
+        case .notReady, .identityUnknown, .connectionLost: return .notConnected
+        case .writeBlocked, .signedWriteNotAllowed, .unsupported, .sittingOut, .probeStopped,
+            .characteristicUnavailable, .encodingFailed:
+            return .notTaken
         }
     }
 

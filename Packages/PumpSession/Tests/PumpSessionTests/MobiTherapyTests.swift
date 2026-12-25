@@ -1,5 +1,6 @@
 import Foundation
 import PumpScript
+import TandemLink
 import TandemMessages
 import Testing
 
@@ -225,6 +226,31 @@ import Testing
         #expect(await rig.run(upTo: 30) { await session.fillCannula(units: 0.3) } == .accepted)
         #expect(rig.pump.cannulaFills == [300])
         #expect(await rig.run(upTo: 30) { await session.resumeInsulin() } == .sent(.accepted))
+    }
+
+    /// A change that was sent holds the tubing fill back only while the pump is at swapping the cartridge: one it never
+    /// did, or that was finished another way, doesn't.
+    @Test func aChangeThePumpIsPastDoesNotHoldTheTubingFill() async {
+        let rig = await heldRig { $0.suspended = true }
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.startCartridgeChange() } == .accepted)
+        await rig.run(for: 3, step: 0.5)
+        #expect(await rig.run(upTo: 30) { await session.readLoadProcedure() } == .changingCartridge)
+        #expect(await rig.run(upTo: 30) { await session.startFillTubing() } == .notSent)
+        #expect(await session.cartridgeStepProblem == .newCartridgeNotIn)
+        // The new one goes in without faBolus, and the pump doesn't say the change is completed.
+        rig.pump.cartridgeLoaded = true
+        #expect(await rig.run(upTo: 30) { await session.readLoadProcedure() } != .changingCartridge)
+        #expect(await rig.run(upTo: 30) { await session.startFillTubing() } == .accepted)
+    }
+
+    /// A step the link won't send isn't one the pump left unanswered: trying again never helps.
+    @Test func aStepNeverSentToThisPumpIsSaidAsThat() {
+        for reason in [NotSentReason.unsupported, .sittingOut, .probeStopped, .signedWriteNotAllowed] {
+            #expect(PumpSession.problem(notSent: reason) == .notTaken)
+        }
+        #expect(PumpSession.problem(notSent: .cancelled) == .busy)
+        #expect(PumpSession.problem(notSent: .connectionLost) == .notConnected)
     }
 
     /// Opened again part way, with nothing remembered of the change: the pump decides on the tubing fill, but not while

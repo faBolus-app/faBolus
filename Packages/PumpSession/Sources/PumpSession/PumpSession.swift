@@ -1441,6 +1441,7 @@ public actor PumpSession {
         graceReadAsked = false
         basalParts = PumpBasalParts()
         pumpClock = nil
+        cartridgeIsOut = false
         await dropLogbook()
         releaseHistory()
         historySync = .idle(lastSynced: nil)
