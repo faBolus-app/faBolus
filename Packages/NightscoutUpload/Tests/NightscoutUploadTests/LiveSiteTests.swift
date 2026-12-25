@@ -94,7 +94,19 @@ private let environment = ProcessInfo.processInfo.environment
         state.controlIQSettings = Observed(
             ControlIQSettings(enabled: true, weight: 150, weightUnitRaw: 1, totalDailyInsulin: 40), measuredAt: now,
             receivedAt: now)
-        let status = try #require(NightscoutStatus(state, freshness: .standard, now: now))
+        state.battery = Observed(PumpBattery(percent: 65, isCharging: true), measuredAt: now, receivedAt: now)
+        state.controlIQ = Observed(
+            ControlIQStatus(isEnabled: true, activity: .sleep), measuredAt: now, receivedAt: now)
+        state.cgmDisplay = Observed(PumpCGMDisplay(state: .noError, checkBG: false), measuredAt: now, receivedAt: now)
+        let sensor = NightscoutSensor(
+            state,
+            details: .init(
+                started: ago(3 * 1440), lastCalibration: ago(120), timeLeft: "< 5 hr", transmitterBattery: "OK",
+                transmitterID: "8ABC12"), freshness: .standard, now: now)
+        let status = try #require(
+            NightscoutStatus(
+                state, sendsMode: true, sensor: sensor, phone: PhoneBattery(level: 0.42, isCharging: true),
+                freshness: .standard, now: now))
         let zone = try #require(TimeZone(identifier: "Etc/UTC"))
         let profile = try NightscoutProfile(
             InsulinDeliveryProfile(
@@ -141,6 +153,10 @@ private let environment = ProcessInfo.processInfo.environment
             $0["pumpSettings"] as? [String: Any]
         }
         #expect(settings.contains { ($0["controlIQ"] as? [String: Any])?["weight"] as? Int == 150 })
+        let kept = try #require(try await held("devicestatus", "created_at", since: ago(1)).first)
+        #expect(((kept["pump"] as? [String: Any])?["extended"] as? [String: Any])?["Mode"] as? String == "Sleep")
+        #expect((kept["uploader"] as? [String: Any])?["battery"] as? Int == 42 && kept["isCharging"] as? Bool == true)
+        #expect((kept["xdripjs"] as? [String: Any])?["txId"] as? String == "8ABC12")
         let readings = try await held("entries", "date", since: ago(700)).count
         #expect(readings >= 120)
 

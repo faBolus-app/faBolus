@@ -180,13 +180,15 @@ final class ScriptedSite: URLProtocol {
 
     @Test(
         arguments: [
-            (#","settings":{"enable":["treatmentnotify","basal"]}"#, true),
-            (#","settings":{"enable":["basal"]}"#, false),
-            (#","settings":{}"#, nil), ("", nil)
-        ] as [(String, Bool?)]) func aSiteThatSnoozesItsAlarmsIsNoticed(_ more: String, _ snoozes: Bool?) async throws
+            (#","settings":{"enable":["treatmentnotify","basal"]}"#, true, false),
+            (#","settings":{"enable":["basal","xdripjs"]}"#, false, true),
+            (#","settings":{}"#, nil, nil), ("", nil, nil)
+        ] as [(String, Bool?, Bool?)]) func whatASiteHasOnIsNoticed(
+            _ more: String, _ snoozes: Bool?, _ showsSensor: Bool?
+        ) async throws
     {
         let status = try await client(.init(body: #"{"version":"15.0.9""# + more + "}")).status()
-        #expect(status == SiteStatus(version: "15.0.9", snoozesAlarms: snoozes))
+        #expect(status == SiteStatus(version: "15.0.9", snoozesAlarms: snoozes, showsSensor: showsSensor))
     }
 
     /// Another phone sent glucose alone, and whether the site is open can't be told.

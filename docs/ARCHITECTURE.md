@@ -149,8 +149,12 @@ hold, compares that with a ledger of what the site accepted, and sends the rest,
   pump's is waited for, and once the backup's is on the site the pump's isn't sent as well.
 - What Nightscout has no field for goes in fields of faBolus's own, never in text: `calculator` on a bolus, `pumpNotice` on
   an alarm, `filledUnits`, `movedBySeconds`, and `pumpSettings` on a profile. Nightscout keeps them and counts none of them.
-- Nothing the site answers is read but its version, whether a new record mutes its alarms, whether it took the records,
-  whether it holds any from faBolus, and whether it is open to anyone. No command can come back.
+- The status (`NightscoutStatus`) is one record of what is known now: the pump's, the sensor's (`NightscoutSensor`) and the
+  phone's battery, each only with its own switch. The sensor's goes in the fields of Nightscout's `xdripjs`, and what the
+  pump's box has no field for in its `extended` lines.
+- Nothing the site answers is read but its version, whether a new record mutes its alarms, whether it shows the CGM box,
+  whether it took the records, whether it holds any from faBolus, and whether it is open to anyone. No command can come
+  back.
 - A failure waits and shows on the settings page only. The debug mock never uploads.
 
 ## One app, two pumps

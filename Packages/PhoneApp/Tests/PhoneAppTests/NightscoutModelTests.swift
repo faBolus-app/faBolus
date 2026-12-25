@@ -16,9 +16,11 @@ private final class Site: NightscoutAPI {
         var readings: [Int: Int] = [:]
         var arrows: [Int: String] = [:]
         var statuses = 0
+        var status: [String: Any] = [:]
         var profiles = 0
         var requests = 0
         var snoozes: Bool?
+        var showsSensor: Bool?
         var failure: NightscoutFailure?
         /// Never answers, until the request is cancelled.
         var hangs = false
@@ -31,7 +33,7 @@ private final class Site: NightscoutAPI {
     func count(_ type: String) -> Int { read { $0.treatments.values.count { $0["eventType"] as? String == type } } }
 
     func status() async throws(NightscoutFailure) -> SiteStatus {
-        SiteStatus(version: read(\.version), snoozesAlarms: read(\.snoozes))
+        SiteStatus(version: read(\.version), snoozesAlarms: read(\.snoozes), showsSensor: read(\.showsSensor))
     }
     func isOpenToAnyone() async -> Bool? { false }
     func holdsOwnRecords(after date: Date) async throws(NightscoutFailure) -> Bool { read(\.holdsOurs) }
@@ -52,7 +54,9 @@ private final class Site: NightscoutAPI {
                     let date = item["date"] as? Int ?? 0
                     state.readings[date] = item["sgv"] as? Int
                     if let arrow = item["direction"] as? String { state.arrows[date] = arrow }
-                case .devicestatus: state.statuses += 1
+                case .devicestatus:
+                    state.statuses += 1
+                    state.status = item
                 case .profile: state.profiles += 1
                 }
             }
@@ -65,13 +69,16 @@ private final class Site: NightscoutAPI {
 /// The app sending the scripted pump's records to a site.
 @MainActor
 @Suite(.serialized) final class NightscoutModelTests {
-    private let phone = Phone()
+    private var phone = Phone()
     private let site = Site()
     private let secrets = MemorySecretStore()
     /// How far the phone's zone is from the one the scripted pump's clock is set to, in seconds.
     private var zoneOffset = 0
+    private var batteryReads = 0
 
-    init() {
+    init() { setPumpClock() }
+
+    private func setPumpClock() {
         let start = phone.mock.clock.date.timeIntervalSince(InsulinDeliveryProfile.pumpEpoch)
         phone.mock.pump.wallClockAtStart = UInt32(start)
     }
@@ -84,6 +91,10 @@ private final class Site: NightscoutAPI {
             $0.isMock = isMock
             $0.nightscoutSecrets = secrets
             $0.makeNightscoutAPI = { [site] _, _ in site }
+            $0.phoneBattery = { [weak self] in
+                self?.batteryReads += 1
+                return PhoneBattery(level: 0.5, isCharging: false)
+            }
         }
     }
 
@@ -288,6 +299,49 @@ private final class Site: NightscoutAPI {
         #expect(site.read(\.statuses) == 1 && site.read(\.profiles) == 1)
     }
 
+    /// Each of the three goes only with its own switch, the transmitter's ID included, and the battery isn't even read
+    /// without it.
+    @Test func theSensorAndThePhonesBatteryGoOnlyWithTheirSwitches() async throws {
+        // A Mobi names its sensor's type, and this one has a G6.
+        phone = Phone(profile: .mobi())
+        setPumpClock()
+        let model = await connected()
+        #expect(await phone.until(model) { model.pump.reservoirUnits != nil && model.pump.cgmDisplay != nil })
+        func keys() -> Set<String> { site.read { Set($0.status.keys) } }
+        model.nightscout.set(.statusAndChanges, on: true)
+        await settled(model)
+        #expect(keys().contains("pump") && keys().isDisjoint(with: ["xdripjs", "uploader"]) && batteryReads == 0)
+        model.nightscout.set(.statusAndChanges, on: false)
+        model.nightscout.set(.sensor, on: true)
+        model.nightscout.set(.phone, on: true)
+        await phone.run(model, for: 360)
+        await settled(model)
+        #expect(keys().isSuperset(of: ["xdripjs", "uploader"]) && !keys().contains("pump"))
+        #expect(batteryReads > 0)
+        func sent(_ key: String) -> String? {
+            site.read { ($0.status["xdripjs"] as? [String: Any])?[key] as? String }
+        }
+        #expect(model.sensorDetails(now: phone.mock.clock.date).transmitterID == "8KX21P")
+        #expect(sent("stateString") != nil && sent("txId") == nil)
+        model.nightscout.set(.transmitterID, on: true)
+        await phone.run(model, for: 360)
+        await settled(model)
+        #expect(sent("txId") == "8KX21P")
+    }
+
+    /// The pump still reports a time left, or none, for a sensor that was stopped.
+    @Test(arguments: [0, 2]) func onlyARunningSensorHasTimeLeft(_ state: UInt8) async {
+        phone = Phone(profile: .mobi())
+        setPumpClock()
+        phone.mock.pump.cgmSensorType = 3
+        phone.mock.pump.cgmSessionState = state
+        let model = await connected()
+        #expect(await phone.until(model) { model.pump.cgmSession != nil })
+        let details = model.sensorDetails(now: phone.mock.clock.date)
+        #expect((details.timeLeft != nil) == (model.pump.cgmSessionRunning?.value == true))
+        #expect((details.timeLeft != nil) == (state == 2))
+    }
+
     /// A site connected before this was asked, then one whose owner changed its setting.
     @Test func openingThePageAsksTheSiteAgain() async {
         let model = await connected()
@@ -296,6 +350,11 @@ private final class Site: NightscoutAPI {
             site.set { $0.snoozes = answer }
             await model.nightscout.lookAgain()
             #expect(model.nightscout.connection?.snoozesAlarms == answer)
+        }
+        for answer in [false, true] {
+            site.set { $0.showsSensor = answer }
+            await model.nightscout.lookAgain()
+            #expect(model.nightscout.connection?.showsSensor == answer)
         }
         await model.nightscout.disconnect()
         await model.nightscout.lookAgain()

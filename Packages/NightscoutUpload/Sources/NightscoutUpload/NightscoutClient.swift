@@ -51,10 +51,13 @@ public struct SiteStatus: Hashable, Sendable {
     /// A treatment less than 10 minutes old makes the site snooze its own glucose alarms (its `treatmentnotify`), and
     /// basal alone brings one every few minutes. `nil` when it doesn't say.
     public let snoozesAlarms: Bool?
+    /// Its CGM box is on (its `xdripjs`). `nil` when it doesn't say.
+    public let showsSensor: Bool?
 
-    public init(version: String, snoozesAlarms: Bool? = nil) {
+    public init(version: String, snoozesAlarms: Bool? = nil, showsSensor: Bool? = nil) {
         self.version = version
         self.snoozesAlarms = snoozesAlarms
+        self.showsSensor = showsSensor
     }
 }
 
@@ -113,8 +116,10 @@ public final class NightscoutClient: NSObject, NightscoutAPI, URLSessionTaskDele
         }
         let data = try await answer("GET", "status.json")
         guard let status = try? JSONDecoder().decode(Status.self, from: data) else { throw .notNightscout }
+        let enabled = status.settings?.enable
         return SiteStatus(
-            version: status.version, snoozesAlarms: status.settings?.enable?.contains("treatmentnotify"))
+            version: status.version, snoozesAlarms: enabled?.contains("treatmentnotify"),
+            showsSensor: enabled?.contains("xdripjs"))
     }
 
     public func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure) {
@@ -210,9 +215,13 @@ public struct SiteCheck: Hashable, Sendable {
     /// names, and sending the same boluses under this phone's would show them twice.
     public let lastDayIsFree: Bool
     public let snoozesAlarms: Bool?
+    public let showsSensor: Bool?
 
-    public init(version: String, openToAnyone: Bool?, lastDayIsFree: Bool, snoozesAlarms: Bool? = nil) {
+    public init(
+        version: String, openToAnyone: Bool?, lastDayIsFree: Bool, snoozesAlarms: Bool? = nil, showsSensor: Bool? = nil
+    ) {
         self.snoozesAlarms = snoozesAlarms
+        self.showsSensor = showsSensor
         self.version = version
         self.openToAnyone = openToAnyone
         self.lastDayIsFree = lastDayIsFree
@@ -232,6 +241,6 @@ public struct SiteCheck: Hashable, Sendable {
         let held = try await api.holdsOwnRecords(after: now.addingTimeInterval(-86_400))
         return SiteCheck(
             version: version, openToAnyone: await api.isOpenToAnyone(), lastDayIsFree: !held,
-            snoozesAlarms: status.snoozesAlarms)
+            snoozesAlarms: status.snoozesAlarms, showsSensor: status.showsSensor)
     }
 }

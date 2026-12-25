@@ -9,6 +9,10 @@ import WatchLink
 import StatusContent
 import faBolusCore
 
+#if canImport(UIKit)
+import UIKit
+#endif
+
 /// Everything the app's state is built from. The app passes the real parts (`AppEnvironment.device`); tests
 /// and the debug-only mock pass a scripted pump, files in a temporary folder and fakes.
 @MainActor
@@ -38,6 +42,8 @@ public struct AppEnvironment {
     }
     /// Background time to finish an upload in; `nil` where there is none to ask for.
     public var nightscoutBackgroundTime: (any LinkBackgroundTime)?
+    /// This phone's battery now; `nil` where it can't be read.
+    public var phoneBattery: @MainActor () -> PhoneBattery? = { nil }
     /// Makes the watch's transport, `nil` when this build has none. Called once, after the first-launch wipe,
     /// because the transport reads the user's settings.
     public var makeWatchTransport: () -> (any WatchTransport)?
@@ -124,6 +130,14 @@ public struct AppEnvironment {
             $0.makeWatchTransport = makeWatchTransport
             $0.watchBackgroundTime = watchBackgroundTime
             $0.nightscoutBackgroundTime = nightscoutBackgroundTime
+            #if canImport(UIKit)
+            $0.phoneBattery = {
+                UIDevice.current.isBatteryMonitoringEnabled = true
+                return PhoneBattery(
+                    level: UIDevice.current.batteryLevel,
+                    isCharging: [.charging, .full].contains(UIDevice.current.batteryState))
+            }
+            #endif
         }
     }
 

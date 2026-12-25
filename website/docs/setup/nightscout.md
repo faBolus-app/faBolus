@@ -19,7 +19,7 @@ Set these where your site keeps its settings, then restart it:
 | Setting | Value | Why |
 | --- | --- | --- |
 | `AUTH_DEFAULT_ROLES` | `denied` | Without it, anyone with the address can read your data. |
-| `ENABLE` | add `careportal basal iob pump cage iage sage` | Shows boluses and carbs, basal, active insulin, the pump, and how old the site, insulin and sensor are. |
+| `ENABLE` | add `careportal basal iob pump cage iage sage` | Shows boluses and carbs, basal, active insulin, the pump, and how old the site, insulin and sensor are. Add `xdripjs` too for a **CGM** box, if you turn on **Sensor status**. |
 | `BASAL_RENDER` | `default` | Draws the basal line. |
 | `PUMP_FIELDS` | `reservoir battery status clock` | What the pump's box lists. |
 | `DISABLE` | `treatmentnotify` | Keeps the site's own glucose alarms working. See below. |
@@ -58,9 +58,12 @@ the site.
 | **Basal and stops** | The basal the pump delivered, and when insulin was stopped. |
 | **Glucose** | The readings the pump got from a Dexcom sensor, each with the pump's own trend arrow if faBolus was connected when it came in. A reading filled in later has no arrow. A Libre's aren't sent yet. Leave it off if your site already gets glucose another way, or you see two sets of dots. |
 | **Backup CGM's glucose** | Your [backup CGM](cgm.md)'s readings, only for times the pump has none, such as while it's out of reach. Each is sent about 3 minutes after it was taken, in case the pump's own still comes. If the pump's comes later, the site keeps the backup's. It shows once **Glucose** is on. |
-| **Pump status and changes** | Active insulin, insulin left, battery, each new cartridge, tubing fill, site and sensor, and each time the pump's clock was set. |
+| **Pump status and changes** | Active insulin, insulin left, battery and whether it's charging, whether Control-IQ is on, each new cartridge, tubing fill, site and sensor, and each time the pump's clock was set. |
 | **Fingersticks and calibrations** | Each blood glucose typed into the pump or faBolus, and each CGM calibration. A value the bolus calculator took from the CGM isn't sent as a fingerstick. |
-| **Exercise and Sleep** | Each time Control-IQ was in Exercise or Sleep, drawn from its start to its end. |
+| **Exercise and Sleep** | Each time Control-IQ was in Exercise or Sleep, drawn from its start to its end. With **Pump status and changes** on, the pump's box names the one that is on now. |
+| **Sensor status** | The sensor's state, such as OK or warming up, when it was started and when it was last calibrated. With **Pump status and changes** on, the pump's box adds the sensor's time left and a G6 transmitter's battery. |
+| **Transmitter ID** | A Dexcom G6 transmitter's ID. It can be enough to connect to the transmitter from close by, so leave it off if others can read your site. It shows once **Sensor status** is on, with a G6. |
+| **iPhone battery** | How full your iPhone's battery is and whether it's charging, also while the pump is out of reach. iOS can pause faBolus then, if no backup CGM keeps it awake, and the site shows none after 30 minutes. |
 | **Pump alarms and alerts** | Each alarm and alert of the pump's own, such as an occlusion or low insulin, and when it cleared. Its glucose alerts aren't sent. The site lists them and never sounds an alarm for one. |
 | **Active profile** | Your pump's active profile, now and whenever it changes. Nightscout needs it to draw your scheduled basal. |
 | **Other pump settings** | The maximum bolus and basal, whether Control-IQ is on, and the weight and total daily insulin it uses, kept with the profile. Nightscout doesn't show them. It shows once **Active profile** is on. |
@@ -68,12 +71,16 @@ the site.
 Each switch sends from the moment you turn it on. If the site has nothing from faBolus yet, you can also send the day
 before you connected. Don't if another app has already sent the same boluses there: they'd show twice.
 
+The pump's box opens when you tap it, and lists what isn't in `PUMP_FIELDS` there. The **CGM** box is one Nightscout made for
+xDrip, so it says **Unknown** for what the pump doesn't tell faBolus.
+
 The calculator details, alarms and settings are there for a clinic visit: a tool that copies your site's records elsewhere can
 read them.
 
 ## When it sends
 
-After each time faBolus reads the pump's history, about once a minute while it's connected. If the site or the internet is
+After each time faBolus reads the pump's history, about once a minute while it's connected. The status of the pump, the sensor
+and the iPhone goes at most every 5 minutes. If the site or the internet is
 out of reach, it waits and catches up, for up to 7 days. The phone keeps 7 days of history instead of one while something
 is on.
 
