@@ -53,8 +53,9 @@ import faBolusCore
         back(mock)
         for _ in 0..<turns where steps.seen.isEmpty { await turn(3) }
         await turn(10)
-        // The cartridge steps' own commands: a change, a load, a tubing fill's start and end, a cannula fill.
-        #expect(mock.pump.arrivals.allSatisfy { !(144...152).contains($0.opCode) || $0.opCode % 2 == 1 })
+        // The cartridge steps' own commands (a change, a load, a tubing fill's start and end, a cannula fill) are all
+        // signed; a status read shares one's number.
+        #expect(!mock.pump.arrivals.contains { $0.signedTime != nil && (144...152).contains($0.opCode) })
         window.isHidden = true
         await model.shutdown()
         return steps.seen
