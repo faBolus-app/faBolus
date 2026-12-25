@@ -307,6 +307,9 @@ import faBolusCore
     ) async -> ControlIQActivityResult? {
         let asked = phone.mock.pump.arrivals(of: request).count
         var result: ControlIQActivityResult?
+        // The answer waits for the clock, which only `then` and what follows it move. One that came at once could be
+        // acted on before this saw the request.
+        phone.mock.pump.nextAnswers[MessageKey(request)] = [.late(seconds: 1)]
         Task { @MainActor in result = await model.runControlIQShortcut(.exercise, on: true) }
         for _ in 0..<100_000 where phone.mock.pump.arrivals(of: request).count == asked { await Task.yield() }
         #expect(phone.mock.pump.arrivals(of: request).count > asked && result == nil)
