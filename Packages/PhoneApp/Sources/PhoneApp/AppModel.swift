@@ -429,7 +429,6 @@ public final class AppModel {
                         self?.publishSurfaces()
                         self?.bedtimeEvent(.tick)
                         self?.nightscout.sync()
-                        await self?.readSettingsForUpload()
                         if let self, diagnosticsHistory.isDue(now: now) { await saveDiagnostics() }
                     }
                 })
@@ -598,6 +597,8 @@ public final class AppModel {
                 reloadHistory()
                 await checkMissedMeal()
                 nightscout.sync()
+                // Up to a hundred reads: the pump's events go on being handled meanwhile.
+                Task { await readSettingsForUpload() }
             }
         }
         await updatePrimaryHealth()
