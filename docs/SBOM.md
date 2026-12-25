@@ -57,7 +57,7 @@ Format per row: component · version/revision · SPDX license · source · how f
 
 | Component | Version | License (SPDX) | Source | Usage |
 |---|---|---|---|---|
-| TandemKit | 0.23.0 @ `30c2f526ed242859489c0ee077f012b92df46c52`, `exact:` (`Packages/PumpSession` and `Packages/PhoneApp` `Package.swift`) | MIT | github.com/faBolus-app/TandemKit | Tandem BLE protocol / auth / messages |
+| TandemKit | 0.24.0 @ `59fda0d76cbc49e9a4e0716854c0d85a8953fee7`, `exact:` (`Packages/PumpSession` and `Packages/PhoneApp` `Package.swift`) | MIT | github.com/faBolus-app/TandemKit | Tandem BLE protocol / auth / messages |
 
 TandemKit in turn vendors (see its own `NOTICE`):
 
