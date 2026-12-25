@@ -46,6 +46,8 @@ API 3.8 up to below 4.0, and says so if yours is outside that.
 
 ## After pairing
 
+- After a first pairing, faBolus lists a few things worth setting: notifications, a backup CGM, the Live Activity and your
+  devices. All are optional. The list stays in **Settings → Help & data → Set up faBolus**.
 - The pairing stays on the phone. faBolus reconnects by itself when the pump comes back in range, also in
   the background, and after you install a new build.
 - **Pump → Pump details** shows the pump's model, name, status and API version, and why the link last

@@ -60,35 +60,31 @@ struct BolusSettingsView: View {
 extension AppModel {
     /// The devices that may bolus now, named.
     var whereToBolusSummary: String {
-        var places: [String] = settings.phoneReadOnly ? [] : ["iPhone"]
-        if !settings.remotesReadOnly {
-            if settings.garminBolusEnabled { places.append("Garmin") }
-            if !settings.macsMayBolus.isEmpty { places.append("Mac") }
-            if settings.liveActivityEnabled, settings.liveActivityBolusEnabled, !settings.phoneReadOnly {
-                places.append("Live Activity")
-            }
-        }
+        var places: [String] = settings.mayBolus(from: .phone) ? ["iPhone"] : []
+        if settings.mayBolus(from: .garmin) { places.append("Garmin") }
+        if settings.macsMayBolus.contains(where: { settings.mayBolus(from: .mac($0)) }) { places.append("Mac") }
+        if settings.liveActivityEnabled, settings.mayBolus(from: .liveActivity) { places.append("Live Activity") }
         return places.isEmpty ? "Nowhere" : places.joined(separator: ", ")
     }
 
     /// What one device may do, in a word or two, for its own page.
-    func mayBolusText(_ allowed: Bool) -> String {
-        if settings.remotesReadOnly { return "View only" }
-        guard allowed else { return "No" }
-        return settings.remoteBolusLimitUnits.map { "Up to \(unitsText($0))" } ?? "Yes"
+    func mayBolusText(_ place: BolusPlace) -> String {
+        guard settings.mayBolus(from: place) else { return "View only" }
+        return settings.remoteBolusLimitUnits.map { "Up to \(unitsText($0))" } ?? "Can bolus"
     }
 }
 
-/// Every place a bolus can start from, on one page: each device is off until the user allows it, is asked about first,
-/// and shares one size limit. View only stops boluses and pump changes and leaves cancelling and clearing alone.
+/// Every place a bolus can start from, on one page, with one control each: view only until the user allows it, which asks
+/// first, and one size limit for all but the phone. View only leaves cancelling a bolus and clearing alerts alone.
 struct WhereToBolusView: View {
     @Bindable var model: AppModel
     @Environment(\.macCentral) private var macs
     @State private var asking: Device?
 
-    enum Device: Hashable {
-        case garmin, liveActivity
-        case mac(slot: Int, name: String)
+    /// A place and what it is called.
+    struct Device: Hashable {
+        let place: BolusPlace
+        let name: String
     }
 
     private var settings: AppSettings { model.settings }
@@ -97,88 +93,91 @@ struct WhereToBolusView: View {
         @Bindable var settings = settings
         Form {
             Section {
-                LabeledContent("This iPhone", value: settings.phoneReadOnly ? "View only" : "Yes")
-                Toggle(isOn: allowed(.liveActivity)) {
-                    Text("Live Activity")
-                    Text(settings.liveActivityEnabled ? "Lock Screen and Dynamic Island" : "It’s off in Display")
-                }
-                Toggle("Garmin", isOn: allowed(.garmin))
+                control(Device(place: .phone, name: "This iPhone"))
+            } footer: {
+                Text("View only also stops changes to the pump from here.")
+            }
+            Section {
+                control(
+                    Device(place: .liveActivity, name: "Live Activity"),
+                    note: settings.phoneReadOnly
+                        ? "View only while this iPhone is"
+                        : settings.liveActivityEnabled ? "Lock Screen and Dynamic Island" : "It’s off in Display"
+                )
+                .disabled(settings.phoneReadOnly)
+                control(Device(place: .garmin, name: "Garmin"))
                 ForEach(macs?.paired ?? [], id: \.slot) { mac in
-                    Toggle(
-                        mac.peer?.peerName ?? "Mac",
-                        isOn: allowed(.mac(slot: mac.slot, name: mac.peer?.peerName ?? "this Mac")))
+                    control(Device(place: .mac(mac.slot), name: mac.peer?.peerName ?? "Mac"))
                 }
-            } footer: {
-                Text("Turning one on asks you first, and every bolus is confirmed where you start it.")
-            }
-            Section {
                 RemoteBolusLimitRows(settings: settings)
-            } footer: {
-                Text("For the Live Activity, Garmin and Mac together. The pump’s own limits always apply.")
-            }
-            Section {
-                Toggle("This iPhone", isOn: $settings.phoneReadOnly)
-                Toggle("Garmin, Mac and Live Activity", isOn: $settings.remotesReadOnly)
             } header: {
-                Text("View only")
+                Text("Other devices")
             } footer: {
-                Text("Stops boluses and pump changes. Cancelling a bolus and clearing alerts still work.")
+                Text(
+                    "Allowing one asks you first, and every bolus is confirmed where you start it. The largest bolus is for "
+                        + "all of them; the pump’s own limits always apply.\n\nView only can still cancel a bolus and "
+                        + "clear alerts.")
             }
         }
         .navigationTitle("Where you can bolus")
         .alert(
-            asking.map { "Allow bolusing from \(Self.name($0))?" } ?? "",
+            asking.map { "Allow bolusing from \(Self.inQuestion($0))?" } ?? "",
             isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking
         ) { device in
-            Button("Allow bolusing") { set(device, true) }
+            Button("Allow bolusing") { settings.setMayBolus(true, from: device.place) }
             Button("Cancel", role: .cancel) {}
         } message: { device in
             Text(Self.warning(device))
         }
     }
 
-    private static func name(_ device: Device) -> String {
-        switch device {
+    /// One place's one control. Allowing any but the phone asks first; view only takes effect at once.
+    private func control(_ device: Device, note: String? = nil) -> some View {
+        Picker(selection: allowed(device)) {
+            Text("View only").tag(false)
+            Text("Can bolus").tag(true)
+        } label: {
+            Text(device.name)
+            if let note { Text(note) }
+        }
+    }
+
+    private static func inQuestion(_ device: Device) -> String {
+        switch device.place {
+        case .phone: return "this iPhone"
         case .garmin: return "your Garmin"
-        case .liveActivity: return "the Lock Screen"
-        case .mac(_, let name): return name
+        case .liveActivity: return "the Live Activity"
+        case .mac: return device.name == "Mac" ? "this Mac" : device.name
         }
     }
 
     static func warning(_ device: Device) -> String {
-        switch device {
+        switch device.place {
+        case .phone:
+            return "This lets you deliver real insulin from this iPhone."
         case .garmin:
             return "This lets your Garmin deliver real insulin. It can’t tell whether it’s on your wrist, so take care "
                 + "with accidental presses. You still confirm every bolus on the watch."
         case .liveActivity:
             return
                 "This lets you deliver real insulin from the Live Activity on the Lock Screen, in the Dynamic Island and on a Mac that shows your iPhone's Live Activities. Every bolus needs 1 → 2 → 3 on the Live Activity, and iOS asks you to unlock before it goes."
-        case .mac(_, let name):
+        case .mac:
             return
-                "This lets \(name) deliver real insulin. Anyone at it while it’s unlocked and your iPhone is near could "
+                "This lets \(inQuestion(device)) deliver real insulin. Anyone at it while it’s unlocked and your iPhone is near could "
                 + "bolus with one click, with no password or Touch ID. Lock it when you leave."
         }
     }
 
-    private func isAllowed(_ device: Device) -> Bool {
-        switch device {
-        case .garmin: return settings.garminBolusEnabled
-        case .liveActivity: return settings.liveActivityBolusEnabled
-        case .mac(let slot, _): return settings.macsMayBolus.contains(slot)
-        }
-    }
-
-    private func set(_ device: Device, _ on: Bool) {
-        switch device {
-        case .garmin: settings.garminBolusEnabled = on
-        case .liveActivity: settings.liveActivityBolusEnabled = on
-        case .mac(let slot, _):
-            if on { settings.macsMayBolus.insert(slot) } else { settings.macsMayBolus.remove(slot) }
-        }
-    }
-
     private func allowed(_ device: Device) -> Binding<Bool> {
-        Binding(get: { isAllowed(device) }, set: { on in if on { asking = device } else { set(device, false) } })
+        Binding(
+            get: { settings.mayBolus(from: device.place) },
+            set: { on in
+                if on, device.place != .phone {
+                    asking = device
+                } else {
+                    settings.setMayBolus(on, from: device.place)
+                }
+            })
     }
 }
 

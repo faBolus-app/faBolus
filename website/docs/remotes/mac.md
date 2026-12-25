@@ -75,9 +75,9 @@ back to the glucose. It does everything the full-size panel does:
 
 ## Bolus
 
-Bolusing from the Mac is off until you allow it: on the iPhone, open **Settings → Bolus → Where you can bolus** and turn
-on the Mac. Each Mac has its own switch, and forgetting a Mac or pairing it again
-turns its switch off.
+Bolusing from the Mac is off until you allow it: on the iPhone, open **Settings → Bolus → Where you can bolus** and set
+the Mac to **Can bolus**. Each Mac has its own control, and forgetting a Mac or pairing it again
+sets it back to **View only**.
 
 Anyone at your Mac while it's unlocked and your iPhone is near could then bolus. The Mac asks you to confirm
 with one click, not for a password or Touch ID, so lock your Mac when you leave it.

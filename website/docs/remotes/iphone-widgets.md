@@ -51,9 +51,9 @@ Turn it on in **Settings → Display → Live Activity**. It starts at once; if 
   range and last bolus. The Dynamic Island shows the first ones that fit.
 - **Chart lines**: axis lines, ticks, and the 70 and 180 mg/dL range lines.
 
-To bolus from it, turn on **Live Activity** in
-[Settings → Bolus → Where you can bolus](../customize/settings.md#where-you-can-bolus). It's off at first. View only (for
-the phone or for the others) turns it off, and the largest bolus from the others applies.
+To bolus from it, set **Live Activity** to **Can bolus** in
+[Settings → Bolus → Where you can bolus](../customize/settings.md#where-you-can-bolus). It's **View only** at first, and
+while this iPhone is. The largest bolus from other devices applies.
 
 ### Bolusing from the Live Activity
 
