@@ -43,25 +43,35 @@ import faBolusCore
         ],
         carbs: [CarbMarker(date: minutes(2), grams: 30, record: record(3))],
         deliveryChanges: [
-            rate(0.8, at: 0, 4), DeliveryChange(date: minutes(20), kind: .suspended, record: record(5))
+            DeliveryChange(
+                date: t0, kind: .basalRate, unitsPerHour: 0.8, source: .controlIQ, record: record(4)),
+            DeliveryChange(date: minutes(20), kind: .suspended, record: record(5))
         ],
         equipmentChanges: EquipmentChange.Kind.allCases.enumerated().map { i, kind in
             EquipmentChange(date: minutes(3), kind: kind, units: i < 3 ? 1 : nil, record: record(UInt32(10 + i)))
         },
-        markers: [PumpMarker(date: minutes(4), kind: .clockSet, movedBySeconds: 60, record: record(16))],
+        markers: [
+            PumpMarker(date: minutes(4), kind: .clockSet, movedBySeconds: 60, record: record(16)),
+            PumpMarker(
+                date: minutes(5), kind: .controlChange, control: .closedLoop, previousControl: .openLoop,
+                record: record(20))
+        ],
         notices: [
-            PumpNotice(date: minutes(5), kind: .alarm, number: 2, name: "Occlusion", step: .raised, record: record(17)),
+            (5, .raised, 17), (5.5, .acknowledged, 18), (6, .cleared, 19)
+        ].map { (minute: Double, step: PumpNotice.Step, sequence: UInt32) in
             PumpNotice(
-                date: minutes(6), kind: .alarm, number: 2, name: "Occlusion", step: .cleared, record: record(18)),
+                date: minutes(minute), kind: .alarm, number: 2, name: "Occlusion", step: step,
+                record: record(sequence))
+        } + [
             PumpNotice(
-                date: minutes(7), kind: .alert, number: 0, name: "Low insulin", step: .raised, record: record(19))
+                date: minutes(7), kind: .alert, number: 0, name: "Low insulin", step: .raised, record: record(21))
         ])
 
     @Test func everyFieldSentIsOneARealSiteAccepted() throws {
         let fixture = try fixture()
         let accepted = try #require(fixture["treatments"] as? [[String: Any]])
-        let items = builder().items(sample, coverage: held(1...20, syncedAt: 30))
-        #expect(items.count == 14)
+        let items = builder().items(sample, coverage: held(1...21, syncedAt: 30))
+        #expect(items.count == 15)
         for item in items {
             let sent = try object(item.body)
             guard let type = sent["eventType"] as? String else {
