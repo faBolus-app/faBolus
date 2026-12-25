@@ -71,7 +71,8 @@ struct AlertsSettingsView: View {
                 NotificationProblemSection(problem: problem, phoneIsDisplay: model.clearsPumpAlertsHere)
             }
             Section {
-                Toggle("Quiet now", isOn: quietNow)
+                QuietNowRow(model: model)
+                PageRow("Turn on with a Focus", .focus)
                 Toggle(model.clearsPumpAlertsHere ? "faBolus’s own alerts" : "Alerts on this iPhone", isOn: alertsOn)
             } footer: {
                 Text(footer)
@@ -91,7 +92,7 @@ struct AlertsSettingsView: View {
                         value: model.chosenBackupSourceID == nil
                             ? "Not set up" : onOff(policy.isOn(.urgentLowGlucose)))
                     PageRow("Meal & bedtime checks", .checks, value: checksText)
-                    PageRow("Other notices", .otherNotices)
+                    if !model.otherNotices.isEmpty { PageRow("Other notices", .otherNotices) }
                 }
                 .disabled(policy.allAlertsOff)
             } header: {
@@ -124,14 +125,16 @@ struct AlertsSettingsView: View {
     private var footer: String {
         if model.clearsPumpAlertsHere {
             return "Quiet is for this iPhone and your watch: the pump still sounds. Your pump’s alerts always come, "
-                + "because you clear them here."
+                + "because you clear them here. While quiet they arrive silently, even lows, except alarms and any you "
+                + "let through."
         }
         if policy.allAlertsOff {
             return "No alarms or notifications, not even for a pump alarm or an urgent low. Only bolus results still "
                 + "come, here and on the watch. The app still shows pump alerts, and an unknown bolus outcome still "
                 + "blocks the next bolus until it’s settled."
         }
-        return "Quiet is for this iPhone and your watch: the pump still sounds."
+        return "Quiet is for this iPhone and your watch: the pump still sounds. While quiet, its low alerts arrive "
+            + "silently here unless you let them through."
     }
 
     private var checksText: String {
@@ -144,10 +147,6 @@ struct AlertsSettingsView: View {
         AlarmWarning(
             permission: model.alertSnapshot?.permission ?? .notDetermined, policy: policy,
             ceiling: model.alertEscalationCeiling) != nil
-    }
-
-    private var quietNow: Binding<Bool> {
-        Binding(get: { model.settings.quietNow }, set: { model.settings.quietNow = $0 })
     }
 
     private var alertsOn: Binding<Bool> {
@@ -203,7 +202,8 @@ struct GlucoseAlertsView: View {
                 }
             }
             AlertReachSection(
-                model: model, policy: policy, categories: Array(Set(alerts.map(\.category))), light: light)
+                model: model, policy: policy, categories: Array(Set(alerts.map(\.category))), light: light,
+                note: quietNote)
         }
         .navigationTitle(title)
         .task {
@@ -230,6 +230,15 @@ struct GlucoseAlertsView: View {
         case .high: return .highGlucose
         case .sensor: return .other
         }
+    }
+
+    /// What quiet mode does to the pump's lows, the alert it matters most for.
+    private var quietNote: String? {
+        guard topic == .low, !policy.allAlertsOff || model.clearsPumpAlertsHere else { return nil }
+        guard alerts.contains(where: { !policy.alertsWhileQuiet($0.category) }) else { return nil }
+        let all = alerts.allSatisfy { !policy.alertsWhileQuiet($0.category) }
+        return (all ? "Your pump’s low alerts" : "Some of your pump’s low alerts")
+            + " arrive silently on this iPhone while quiet. The pump still sounds."
     }
 
     private var footer: String {
@@ -307,9 +316,10 @@ struct AlertReachSection: View {
     let policy: AlertPolicy
     let categories: [NotificationBroker.Category]
     let light: HueAlertGroup
+    var note: String?
 
     var body: some View {
-        Section("Where they reach you") {
+        Section {
             if model.offersPumpSounds {
                 PageRow("Pump", .pumpSounds, value: "Its own sound")
             } else {
@@ -322,6 +332,10 @@ struct AlertReachSection: View {
             }
             PageRow("When quiet", .alertsWhileQuiet, value: quiet)
             PageRow("Hue lights", .hue, value: lights)
+        } header: {
+            Text("Where they reach you")
+        } footer: {
+            if let note { Text(note) }
         }
     }
 
@@ -429,7 +443,7 @@ struct PumpConnectionAlertsView: View {
                     NotificationBroker.Category.pumpConnectionUnstable.label,
                     isOn: draft.isOn(.pumpConnectionUnstable, model))
             } footer: {
-                Text("Reminds you 15 and 30 minutes after the pump disconnected.")
+                if let reminders = disconnectRemindersText(draft.policy.pumpDisconnectDelay) { Text(reminders) }
             }
         }
         .disabled(draft.policy.allAlertsOff)
@@ -489,17 +503,22 @@ struct ChecksView: View {
     }
 }
 
+extension AppModel {
+    /// The notices with nowhere else to be that this pump and phone can send; with none, their page isn't offered.
+    var otherNotices: [NotificationBroker.Category] {
+        [.pumpClock, .controlIQFocus, .watchStuck].filter(alertSwitches.contains)
+    }
+}
+
 /// The notices with nowhere else to be.
 struct OtherNoticesView: View {
     @Bindable var model: AppModel
     @State private var draft = AlertPolicyDraft()
 
-    static let categories: [NotificationBroker.Category] = [.pumpClock, .controlIQFocus, .watchStuck]
-
     var body: some View {
         Form {
             Section {
-                ForEach(Self.categories.filter(model.alertSwitches.contains), id: \.self) { category in
+                ForEach(model.otherNotices, id: \.self) { category in
                     Toggle(category.label, isOn: draft.isOn(category, model))
                 }
             }
@@ -563,6 +582,16 @@ struct NotificationProblemSection: View {
 }
 
 func onOff(_ on: Bool) -> String { on ? "On" : "Off" }
+
+/// When "Pump disconnected" comes again after the first, which are the steps past the user's delay
+/// (`DisconnectEscalation.schedule`).
+func disconnectRemindersText(_ delay: AlertPolicy.PumpDisconnectDelay) -> String? {
+    guard delay != .never else { return "faBolus won’t tell you when it loses the pump." }
+    let later = DisconnectEscalation.schedule(delay: delay, wording: .ownScreen).dropFirst()
+        .map { "\(Int($0.afterSeconds / 60))" }
+    guard !later.isEmpty else { return nil }
+    return "Reminds you again \(later.joined(separator: " and ")) minutes after the pump disconnected."
+}
 
 func disconnectDelayText(_ delay: AlertPolicy.PumpDisconnectDelay) -> String {
     switch delay {

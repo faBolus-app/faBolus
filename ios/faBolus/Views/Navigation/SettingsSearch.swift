@@ -74,13 +74,18 @@ struct SettingsSearch {
                 title: "Backup CGM urgent low", place: "Alerts", words: "urgent low", page: .backupUrgentLow),
             Entry(title: "Possible missed meal", place: "Alerts", words: "estimate", page: .missedMeal),
             Entry(title: "Bedtime check", place: "Alerts", words: "wake time overnight", page: .bedtimeCheck),
-            Entry(title: "Other notices", place: "Alerts", words: "clock shortcut watch updates", page: .otherNotices),
             Entry(title: "Alerts while quiet", place: "Alerts", words: "quiet mode", page: .alertsWhileQuiet),
             Entry(
                 title: "iPhone permissions", place: "Alerts",
                 words: "notifications time sensitive critical alarms silent mode", page: .permissions),
             Entry(title: "Still getting alerts?", place: "Alerts", words: "why beep vibrate", page: .stillAlerting)
         ]
+        if !model.otherNotices.isEmpty {
+            list.append(
+                Entry(
+                    title: "Other notices", place: "Alerts", words: "clock shortcut watch updates", page: .otherNotices)
+            )
+        }
         if model.alertEscalationCeiling > .none {
             list.append(
                 Entry(

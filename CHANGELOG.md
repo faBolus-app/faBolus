@@ -20,11 +20,17 @@ experimental and demonstration use.
   t:slim, each of the pump's glucose alerts and its sensor alerts has its own switch, which starts as the old one was set.
 - Leaving a pump page with a change that wasn't saved asks first.
 - History shows sensor sessions and calibrations, with a CGM filter.
+- **Quiet now** asks how long, starting with your wake time, and ends by itself. Home says while alerts are quiet or off, and
+  ends it from there.
+- After a Mobi is first paired, faBolus says that its alerts are read and cleared on the iPhone, even if the general note was
+  read before.
 
 ### Changed
 
 - The tabs are Home, Bolus, Pump, History and Settings, on every pump. The Pump tab has everything that changes the pump;
   Settings changes only the app, in six pages. The open alerts are behind the bell on Home.
+- The backup CGM's urgent low sounds in quiet mode on a new install. If you already use faBolus, Home asks you once.
+- **Other notices** shows only when there is one to set.
 - A Mobi's own alerts always come to the phone and have no switch there, since that is the only place to clear them.
   They could be turned off before, and then not be cleared.
 - Every place that may bolus is allowed on one page, **Where you can bolus**, with view only.

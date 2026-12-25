@@ -14,7 +14,7 @@ Two lists: **From your pump** and **From faBolus on this iPhone**. The watch and
 
 | Row | What's there |
 | --- | --- |
-| **Quiet now** | Brings notifications silently. See [Quiet mode](../operate/alerts.md#quiet-mode). |
+| **Quiet now** | Brings notifications silently, for as long as you choose. See [Quiet mode](../operate/alerts.md#quiet-mode). |
 | **Alerts on this iPhone** (on a Mobi, **faBolus's own alerts**) | Turns them off at once, except the bolus result. See [Turning all alerts off](../operate/alerts.md#turning-all-alerts-off). |
 | **Low glucose**, **High glucose**, **Sensor problems**, **Pump problems & reminders** | Every alert that can warn of the same thing, each on its own row, and where it reaches you. See [Your pump's alerts](../operate/alerts.md#your-pumps-alerts). |
 | **Bolus results**, **Pump connection**, **Backup CGM urgent low**, **Meal & bedtime checks**, **Other notices** | faBolus's own. See [Notifications](../operate/alerts.md#notifications). |

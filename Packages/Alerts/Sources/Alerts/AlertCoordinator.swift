@@ -22,6 +22,8 @@ public struct AlertSnapshot: Sendable, Hashable {
     /// When each active notification began showing, by its identifier: for the watch link's alert times in the
     /// diagnostics export. One already showing when the app started has none.
     public var raisedAt: [String: Date] = [:]
+    /// The user's alert settings, for what the screens say about them.
+    public var policy = AlertPolicy()
 }
 
 /// The phone's alert pipeline, the authority for alerts.
@@ -115,7 +117,9 @@ public actor AlertCoordinator {
             startedFresh = false
             stateDeferred = true
         }
-        engine = AlertEngine(state: state, policy: store.loadPolicy() ?? AlertPolicy())
+        // With a state and no settings, faBolus has run here before and nothing was ever chosen.
+        let unsaved = startedFresh ? AlertPolicy() : AlertPolicy.beforeUrgentLowWhileQuiet
+        engine = AlertEngine(state: state, policy: store.loadPolicy() ?? unsaved)
     }
 
     /// Start following `events` (the session's `events()` stream, asked for before the session starts).
@@ -130,6 +134,8 @@ public actor AlertCoordinator {
             // Only this pipeline posts, so everything held is from an earlier process; what is still true
             // is posted again by the launch run below.
             await scheduler.removeAll()
+            // Saved now, so the next launch doesn't take a new install for one from before a default changed.
+            if store.loadPolicy() == nil { savePolicy(engine.policy) }
         }
         permission = await scheduler.permission()
         // Before the launch run, so an alarm the last process left sounding is judged with the channels iOS
@@ -177,9 +183,7 @@ public actor AlertCoordinator {
         stateDeferred = false
         deferredInputs = []
         save()
-        do { try store.savePolicy(engine.policy) } catch {
-            alertsLog.error("alert policy not saved: \(String(describing: error), privacy: .public)")
-        }
+        savePolicy(engine.policy)
     }
 
     // MARK: - Inputs
@@ -223,9 +227,9 @@ public actor AlertCoordinator {
         await run(.bedtime(notice))
     }
 
-    /// faBolus's quiet mode turned on or off. What is already posted keeps its level.
-    public func quietChanged(_ quiet: Bool) async {
-        await run(.quiet(quiet))
+    /// faBolus's quiet mode turned on or off, and when it ends by itself. What is already posted keeps its level.
+    public func quietChanged(_ quiet: Bool, until: Date? = nil) async {
+        await run(.quiet(quiet, until: until))
     }
 
     /// The ledger changed outside a session event: after the user confirms an outcome on the pump.
@@ -321,10 +325,14 @@ public actor AlertCoordinator {
     /// Save and apply new settings. Turning a category off withdraws what it is showing; turning one on
     /// posts what it should be showing now.
     public func setPolicy(_ policy: AlertPolicy) async {
+        savePolicy(policy)
+        await run(.policy(policy))
+    }
+
+    private func savePolicy(_ policy: AlertPolicy) {
         do { try store.savePolicy(policy) } catch {
             alertsLog.error("alert policy not saved: \(String(describing: error), privacy: .public)")
         }
-        await run(.policy(policy))
     }
 
     // MARK: - Reading
@@ -339,7 +347,7 @@ public actor AlertCoordinator {
             cgmLost: engine.state.cgmLost, permission: permission,
             missedMeal: engine.active(now: clock()).contains { $0.category == .missedMeal }
                 ? engine.state.missedMeal : nil,
-            fullScreenAlarm: engine.fullScreenAlarm, raisedAt: raisedAt)
+            fullScreenAlarm: engine.fullScreenAlarm, raisedAt: raisedAt, policy: engine.policy)
     }
 
     /// Every later snapshot. Each call returns its own stream.

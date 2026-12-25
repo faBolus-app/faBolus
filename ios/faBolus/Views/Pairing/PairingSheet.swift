@@ -147,6 +147,7 @@ struct PairingSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onDone).disabled(lettingGo) }
             }
             .interactiveDismissDisabled(lettingGo)
+            .onAppear { model.pairingSheetUp = true }
             .task {
                 // Pairing the same pump again, with a new code, is the likeliest reason to be here with one paired.
                 if chosen == nil { chosen = model.pairing?.model }
@@ -154,7 +155,10 @@ struct PairingSheet: View {
             }
             // Leaving without pairing (Cancel, a swipe) brings the paired pump back, unless it was let go for the
             // new one.
-            .onDisappear { Task { await model.endPairingScan() } }
+            .onDisappear {
+                model.pairingSheetUp = false
+                Task { await model.endPairingScan() }
+            }
             .onChange(of: model.pumpsFound) { _, found in
                 // The only one found is picked, unless the user said they have the other model.
                 if selected == nil, found.count == 1, found[0].model.capabilities.canConnect,
@@ -345,5 +349,7 @@ struct ConnectPumpOnboardingView: View {
                 if model.pairing != nil { model.settings.hasCompletedOnboarding = true }
             }
         }
+        // Pairing closes this screen with the sheet still in it, so the sheet may not say that it went.
+        .onDisappear { model.pairingSheetUp = false }
     }
 }
