@@ -116,7 +116,7 @@ private struct PanelSettings: View {
                 Text("Slim").tag(true)
             }
             .pickerStyle(.segmented).fixedSize()
-            Text("Slim takes less than half the room. Alerts, Chart and Details are in its gear menu.")
+            Text("Slim is the size of the iPhone's Live Activity. Alerts, Chart and Details are in its gear menu.")
                 .font(.callout).foregroundStyle(.secondary)
             Text("Rows in Details").font(.headline)
             ChosenList(all: DetailToken.allCases, label: \.label, chosen: $settings.details)

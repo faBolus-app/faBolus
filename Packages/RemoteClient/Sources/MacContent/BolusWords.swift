@@ -120,6 +120,13 @@ public enum BolusWords {
         return left > 0 ? "\(formatDuration(Double(left))) left" : nil
     }
 
+    /// A cancel is on its way and nothing is wrong with it so far: the button says so, and there is nothing to add. Past
+    /// that, it can be cancelled again.
+    @MainActor public static func isCancelling(_ client: RemoteClient) -> Bool {
+        guard case .sent = client.cancel else { return false }
+        return client.contact.isLive(now: client.now) && !client.cancelIsSlow
+    }
+
     /// Under the Cancel button, while a cancel is on its way or didn't go.
     @MainActor public static func cancelNote(_ client: RemoteClient) -> String? {
         let stop = noPumpScreen(client) ? "Cancel it in faBolus on the iPhone." : "Stop it on the pump."

@@ -68,7 +68,7 @@ struct BolusUnderWay: View {
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             // Above the button, which then never moves from under the pointer.
-            if let note = BolusWords.cancelNote(client) {
+            if !BolusWords.isCancelling(client), let note = BolusWords.cancelNote(client) {
                 Text(note).font(.callout).foregroundStyle(.orange).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -84,12 +84,22 @@ struct CancelButton: View {
     let client: RemoteClient
 
     var body: some View {
-        Button(role: .destructive) {
-            client.cancelBolus()
-        } label: {
-            Text("Cancel bolus").fontWeight(.semibold)
+        CancelAction(client: client).fontWeight(.semibold).buttonStyle(FilledButton(color: BolusColor.cancel))
+    }
+}
+
+/// Cancel, in either panel: never gated and never asked about. While one is on its way it says so, and is there again
+/// when the pump hasn't stopped.
+struct CancelAction: View {
+    let client: RemoteClient
+
+    var body: some View {
+        let isCancelling = BolusWords.isCancelling(client)
+        Button(isCancelling ? "Cancelling…" : "Cancel bolus", role: .destructive) {
+            let event = NSApp.currentEvent
+            client.cancelBolus(clicks: event?.type == .leftMouseUp ? event?.clickCount ?? 1 : 1)
         }
-        .buttonStyle(FilledButton(color: BolusColor.cancel))
+        .disabled(isCancelling)
     }
 }
 
