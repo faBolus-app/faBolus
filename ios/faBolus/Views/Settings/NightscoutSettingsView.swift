@@ -170,8 +170,10 @@ struct NightscoutSettingsView: View {
             toggle("Active profile", .profile, profileNote)
             if nightscout.isOn(.profile) {
                 toggle(
-                    "Other pump settings", .settings,
-                    "Maximum bolus and basal, Control-IQ, and the weight and daily insulin it uses.")
+                    "Other settings and profiles", .settings,
+                    "Limits and Control-IQ’s settings"
+                        + (model.offersPumpAlerts
+                            ? ", alerts, reminders, sleep schedules, sounds, and the profiles you aren’t using." : "."))
             }
         } header: {
             Text("Send")

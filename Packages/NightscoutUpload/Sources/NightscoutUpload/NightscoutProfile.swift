@@ -13,7 +13,7 @@ public struct NightscoutProfile: Encodable, Hashable, Sendable {
         case clocksDiffer
     }
 
-    struct Segment: Hashable, Sendable {
+    struct Segment: Codable, Hashable, Sendable {
         let startMinute: Int
         let basal: Double
         let carbRatio: Double
@@ -21,54 +21,28 @@ public struct NightscoutProfile: Encodable, Hashable, Sendable {
         let target: Int
     }
 
-    /// faBolus's own: the pump's settings beyond the profile, in the profile's record so the site keeps each change with
-    /// its date. Nightscout shows none of it.
-    public struct Settings: Codable, Hashable, Sendable {
-        public struct ControlIQ: Codable, Hashable, Sendable {
-            public let enabled: Bool
-            public let weight: Int?
-            /// `lb` or `kg`.
-            public let weightUnits: String?
-            /// Units.
-            public let totalDailyInsulin: Int?
+    /// A profile the pump holds and isn't using.
+    public struct Other: Codable, Hashable, Sendable {
+        let name: String
+        let insulinDuration: Double
+        let segments: [Segment]
+
+        /// `nil` for one with a value that isn't set: the rest can go without it.
+        init?(_ profile: PersonalProfile) {
+            guard let segments = try? NightscoutProfile.segments(profile.segments), profile.insulinDurationMinutes > 0
+            else { return nil }
+            name = NightscoutProfile.name(profile.name)
+            insulinDuration = Double(profile.insulinDurationMinutes) / 60
+            self.segments = segments
         }
-
-        /// Units.
-        public var maxBolus: Double?
-        /// U/h.
-        public var maxBasal: Double?
-        public var controlIQ: ControlIQ?
-
-        public init(_ state: PumpState) {
-            maxBolus = (state.maxBolusUnits?.value ?? state.bolusCalculator?.value.maxBolusUnits)
-                .flatMap(UploadBuilder.amount)
-            maxBasal = (state.maxBasalUnitsPerHour?.value).flatMap(UploadBuilder.amount)
-            controlIQ = (state.controlIQSettings?.value).map {
-                let weighs = $0.weight > 0
-                return ControlIQ(
-                    enabled: $0.enabled, weight: weighs ? $0.weight : nil,
-                    weightUnits: weighs ? ($0.weightUnitRaw == 2 ? "kg" : "lb") : nil,
-                    totalDailyInsulin: $0.totalDailyInsulinUnits)
-            }
-        }
-
-        /// The pump's settings are read one by one after a launch. What hasn't been read yet is as it was last sent,
-        /// or each launch would add profiles to the site.
-        func filling(from sent: Settings?) -> Settings {
-            var whole = self
-            whole.maxBolus = maxBolus ?? sent?.maxBolus
-            whole.maxBasal = maxBasal ?? sent?.maxBasal
-            whole.controlIQ = controlIQ ?? sent?.controlIQ
-            return whole
-        }
-
-        var isEmpty: Bool { maxBolus == nil && maxBasal == nil && controlIQ == nil }
     }
 
     public let name: String
     public let from: Date
     /// `nil` when they aren't to be sent.
     public internal(set) var settings: Settings?
+    /// The pump's other profiles; `nil` when they haven't been read, or aren't to be sent.
+    public internal(set) var others: [Other]?
     let timeZone: String
     /// Hours.
     let insulinDuration: Double
@@ -78,14 +52,29 @@ public struct NightscoutProfile: Encodable, Hashable, Sendable {
     static let clockTolerance: TimeInterval = 10 * 60
 
     public init(
-        _ profile: InsulinDeliveryProfile, settings: Settings? = nil, timeZone: TimeZone, from: Date
+        _ profile: InsulinDeliveryProfile, settings: Settings? = nil, others: [PersonalProfile]? = nil,
+        timeZone: TimeZone, from: Date
     ) throws(Problem) {
-        guard profile.segments.first?.startMinute == 0, profile.insulinDurationMinutes > 0 else { throw .incomplete }
+        guard profile.insulinDurationMinutes > 0 else { throw .incomplete }
+        segments = try Self.segments(profile.segments)
         // Both clocks count from the same local midnight, so the offset is the phone's own zone when they agree.
         guard abs(profile.wallClockOffset - TimeInterval(timeZone.secondsFromGMT(for: from))) <= Self.clockTolerance
         else { throw .clocksDiffer }
+        self.settings = settings
+        // By the pump's ID: a list read before the active one changed calls another active.
+        self.others = others?.filter { $0.profileID != profile.profileID }.compactMap(Other.init)
+        name = Self.name(profile.name)
+        self.timeZone = timeZone.identifier
+        self.from = from
+        insulinDuration = Double(profile.insulinDurationMinutes) / 60
+    }
+
+    private static func name(_ name: String) -> String { name.isEmpty ? "Pump" : name }
+
+    private static func segments(_ held: [InsulinDeliveryProfile.Segment]) throws(Problem) -> [Segment] {
+        guard held.first?.startMinute == 0 else { throw .incomplete }
         var segments: [Segment] = []
-        for s in profile.segments {
+        for s in held {
             guard let basal = s.basalUnitsPerHour.flatMap(UploadBuilder.amount), let ratio = s.carbRatio, ratio > 0,
                 ratio.isFinite, let sensitivity = s.insulinSensitivity, sensitivity > 0, let target = s.targetMgdl,
                 target > 0
@@ -95,26 +84,24 @@ public struct NightscoutProfile: Encodable, Hashable, Sendable {
                     startMinute: s.startMinute, basal: basal, carbRatio: (ratio * 1000).rounded() / 1000,
                     sensitivity: sensitivity, target: target))
         }
-        self.segments = segments
-        self.settings = settings
-        name = profile.name.isEmpty ? "Pump" : profile.name
-        self.timeZone = timeZone.identifier
-        self.from = from
-        insulinDuration = Double(profile.insulinDurationMinutes) / 60
+        return segments
     }
 
     /// Changes when anything but the time it was sent from does.
     public var fingerprint: String {
-        let values = segments.map { "\($0.startMinute),\($0.basal),\($0.carbRatio),\($0.sensitivity),\($0.target)" }
+        func text(_ segments: [Segment]) -> [String] {
+            segments.map { "\($0.startMinute),\($0.basal),\($0.carbRatio),\($0.sensitivity),\($0.target)" }
+        }
         // As it was before there were settings when there are none, so an update sends no profile again.
         let more = settings.map { s in
             let iq = s.controlIQ.map {
                 "\($0.enabled),\($0.weight ?? 0)\($0.weightUnits ?? ""),\($0.totalDailyInsulin ?? 0)"
             }
-            return ["\(s.maxBolus ?? -1),\(s.maxBasal ?? -1),\(iq ?? "")"]
+            return ["\(s.maxBolus ?? -1),\(s.maxBasal ?? -1),\(iq ?? "")"] + (s.more.map { [$0] } ?? [])
         }
-        let text = ([name, timeZone, "\(insulinDuration)"] + values + (more ?? [])).joined(separator: "|")
-        return SHA256.hash(data: Data(text.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+        let rest = others.map { $0.flatMap { [$0.name, "\($0.insulinDuration)"] + text($0.segments) } }
+        let whole = [name, timeZone, "\(insulinDuration)"] + text(segments) + (more ?? []) + (rest ?? [])
+        return SHA256.hash(data: Data(whole.joined(separator: "|").utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
     }
 
     private struct Value<Amount: Encodable>: Encodable {
@@ -139,7 +126,7 @@ public struct NightscoutProfile: Encodable, Hashable, Sendable {
     }
 
     public func encode(to encoder: any Encoder) throws {
-        func values<Amount: Encodable>(_ amount: (Segment) -> Amount) -> [Value<Amount>] {
+        func values<Amount: Encodable>(_ segments: [Segment], _ amount: (Segment) -> Amount) -> [Value<Amount>] {
             segments.map {
                 Value(
                     time: String(format: "%02d:%02d", $0.startMinute / 60, $0.startMinute % 60),
@@ -152,10 +139,22 @@ public struct NightscoutProfile: Encodable, Hashable, Sendable {
         try c.encode(NightscoutTime.milliseconds(from), forKey: .mills)
         try c.encode("mg/dl", forKey: .units)
         try c.encode(nightscoutAuthor, forKey: .enteredBy)
-        let store = Store(
-            dia: insulinDuration, timezone: timeZone, basal: values(\.basal), carbratio: values(\.carbRatio),
-            sens: values(\.sensitivity), target_low: values(\.target), target_high: values(\.target))
-        try c.encode([name: store], forKey: .store)
+        func store(_ hours: Double, _ s: [Segment]) -> Store {
+            Store(
+                dia: hours, timezone: timeZone, basal: values(s, \.basal), carbratio: values(s, \.carbRatio),
+                sens: values(s, \.sensitivity), target_low: values(s, \.target), target_high: values(s, \.target))
+        }
+        var stores = [name: store(insulinDuration, segments)]
+        for other in others ?? [] {
+            // The pump may have two of one name, and the site keeps them by it.
+            var name = other.name, count = 1
+            while stores[name] != nil {
+                count += 1
+                name = "\(other.name) (\(count))"
+            }
+            stores[name] = store(other.insulinDuration, other.segments)
+        }
+        try c.encode(stores, forKey: .store)
         try c.encodeIfPresent(settings, forKey: .pumpSettings)
     }
 }

@@ -25,6 +25,8 @@ public struct SentLedger: Codable, Equatable, Sendable {
     /// The settings last sent with a profile, and the serial of the pump they are. They stay on this phone.
     var settings: NightscoutProfile.Settings?
     var settingsPump: UInt32?
+    /// The other profiles last sent, of that pump.
+    var others: [NightscoutProfile.Other]?
     /// When the site last accepted anything.
     public internal(set) var acceptedAt: Date?
 
@@ -74,6 +76,8 @@ public struct SentLedger: Codable, Equatable, Sendable {
         var whole = profile
         let settings = now.filling(from: settingsPump == pump ? settings : nil)
         whole.settings = settings.isEmpty ? nil : settings
+        // Those last sent may have the one that is active now.
+        whole.others = profile.others ?? (settingsPump == pump ? others?.filter { $0.name != profile.name } : nil)
         return whole
     }
 

@@ -29,6 +29,29 @@ public struct NightscoutConnection: Codable, Hashable, Sendable {
     }
 }
 
+/// A read of the pump's other settings and profiles, for the upload alone: it is done again a day later, and sooner for
+/// another pump or once another profile is active.
+public struct SettingsRead: Codable, Hashable, Sendable {
+    public var pump: UInt32
+    public var activeProfile: Int
+    public var at: Date
+
+    public init(pump: UInt32, activeProfile: Int, at: Date) {
+        self.pump = pump
+        self.activeProfile = activeProfile
+        self.at = at
+    }
+
+    public static let interval: TimeInterval = 86_400
+
+    /// Whether this read still does for `pump` with `activeProfile`. One from after `now` was noted before the phone's
+    /// clock was set back.
+    public func isEnough(pump: UInt32, activeProfile: Int, now: Date) -> Bool {
+        pump == self.pump && activeProfile == self.activeProfile && at <= now
+            && now.timeIntervalSince(at) < Self.interval
+    }
+}
+
 /// Where the connection is kept: the site and the choices in the app's defaults, the token and the key records are
 /// named under in the Keychain.
 public struct NightscoutStore: @unchecked Sendable {
@@ -45,7 +68,10 @@ public struct NightscoutStore: @unchecked Sendable {
     private let defaults: UserDefaults
     private let secrets: any SecretStore
 
-    private enum Key: String { case connection = "nightscout.connection", choices = "nightscout.choices" }
+    private enum Key: String {
+        case connection = "nightscout.connection", choices = "nightscout.choices"
+        case settingsRead = "nightscout.settingsRead"
+    }
     private enum Secret: String { case token = "accessToken", identity = "identityKey" }
 
     public init(defaults: UserDefaults, secrets: any SecretStore = KeychainSecretStore(service: Self.keychainService)) {
@@ -81,11 +107,18 @@ public struct NightscoutStore: @unchecked Sendable {
     public func save(_ connection: NightscoutConnection) { set(connection, .connection) }
     public func save(_ choices: UploadChoices) { set(choices, .choices) }
 
+    /// When the settings no routine read brings were last read for the upload; `nil` for never.
+    public var settingsRead: SettingsRead? { value(.settingsRead) }
+    public func save(_ read: SettingsRead?) {
+        if let read { set(read, .settingsRead) } else { defaults.removeObject(forKey: Key.settingsRead.rawValue) }
+    }
+
     /// Forgets the site, its token and the choices. The key stays: with it, records sent again to the same site
     /// replace themselves.
     public func disconnect() throws {
         defaults.removeObject(forKey: Key.connection.rawValue)
         defaults.removeObject(forKey: Key.choices.rawValue)
+        save(nil as SettingsRead?)
         try secrets.setSecret(nil, for: Secret.token.rawValue)
     }
 

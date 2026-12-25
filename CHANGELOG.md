@@ -24,7 +24,8 @@ experimental and demonstration use.
   glucose with the pump's trend arrow, fingersticks and calibrations, Exercise and Sleep, pump status and changes, and the
   active profile, each with its own switch, all off to start. For a clinic visit it can add what the calculator had for each
   bolus, who set each basal rate, the pump's alarms and alerts,
-  its glucose alerts, when each was acknowledged, and its limits and Control-IQ settings. It can also send the sensor's state, a G6's transmitter ID and the iPhone's battery. The backup CGM's readings can fill in where the pump has none. Nothing comes back from the site.
+  its glucose alerts, when each was acknowledged, its limits, alerts, reminders and other
+  settings, and the profiles not in use. It can also send the sensor's state, a G6's transmitter ID and the iPhone's battery. The backup CGM's readings can fill in where the pump has none. Nothing comes back from the site.
 - **Keep the pump's whole log** in Help & data keeps every record as the pump wrote it, from the oldest it still has, and
   exports them as a CSV file. It's off to start.
 - **Quiet now** asks how long, starting with your wake time, and ends by itself. Home says while alerts are quiet or off, and

@@ -153,6 +153,9 @@ hold, compares that with a ledger of what the site accepted, and sends the rest,
 - The status (`NightscoutStatus`) is one record of what is known now: the pump's, the sensor's (`NightscoutSensor`) and the
   phone's battery, each only with its own switch. The sensor's goes in the fields of Nightscout's `xdripjs`, and what the
   pump's box has no field for in its `extended` lines.
+- The profile's record carries the pump's other profiles and settings (`NightscoutProfile.Settings`). No routine read brings
+  most of them, so while their switch is on the app asks for them once a day, on a pump set from the phone, with faBolus on
+  the screen and no bolus about (`readSettingsForUpload`). What hasn't been read yet goes as it was last sent.
 - Nothing the site answers is read but its version, whether a new record mutes its alarms, whether it shows the CGM box,
   whether it took the records, whether it holds any from faBolus, and whether it is open to anyone. No command can come
   back.

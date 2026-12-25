@@ -15,7 +15,7 @@ public struct UploadChoices: Codable, Hashable, Sendable {
         case notices
         /// Its CGM alerts, the glucose ones among them.
         case cgmAlerts
-        /// Settings beyond the profile, which go in its record. Only with `profile`.
+        /// Settings beyond the profile, and the profiles not in use, which go in its record. Only with `profile`.
         case settings
         /// The CGM sensor's state.
         case sensor

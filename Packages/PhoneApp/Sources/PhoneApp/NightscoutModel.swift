@@ -220,6 +220,8 @@ public final class NightscoutModel {
             task.cancel()
         }
         if choice == .profile { profileProblem = nil }
+        // Those kept from before may never have been sent.
+        if choice == .settings { store.save(nil as SettingsRead?) }
         sync()
     }
 
@@ -261,6 +263,18 @@ public final class NightscoutModel {
         for reading in state.history { backupReadings[reading.date] = reading.mgdl }
         if let low = state.belowRangeAt { backupReadings[low] = GlucoseOutOfRange.low.historyMgdl }
         backupReadings = backupReadings.filter { now.timeIntervalSince($0.key) < Self.window }
+        sync()
+    }
+
+    // MARK: Settings only the upload needs
+
+    func needsSettings(pump: UInt32, activeProfile: Int) -> Bool {
+        guard !disabled, isOn(.settings) else { return false }
+        return store.settingsRead?.isEnough(pump: pump, activeProfile: activeProfile, now: clock()) != true
+    }
+
+    func settingsWereRead(pump: UInt32, activeProfile: Int) {
+        store.save(SettingsRead(pump: pump, activeProfile: activeProfile, at: clock()))
         sync()
     }
 
@@ -344,8 +358,9 @@ public final class NightscoutModel {
         if choices.isOn(.profile), let value = current.pump.profile?.value {
             do throws(NightscoutProfile.Problem) {
                 profile = try NightscoutProfile(
-                    value, settings: choices.isOn(.settings) ? .init(current.pump) : nil, timeZone: timeZone(),
-                    from: now)
+                    value, settings: choices.isOn(.settings) ? .init(current.pump) : nil,
+                    others: choices.isOn(.settings) ? current.pump.personalProfiles?.value : nil,
+                    timeZone: timeZone(), from: now)
             } catch { problem = error }
         }
         profileProblem = problem

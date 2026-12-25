@@ -67,13 +67,15 @@ the site.
 | **Pump alarms and alerts** | Each alarm and alert of the pump's own, such as an occlusion or low insulin, with when it was acknowledged and when it cleared. The site lists them and never sounds an alarm for one. |
 | **Pump's glucose alerts** | The same for the pump's own high, low and sensor alerts. |
 | **Active profile** | Your pump's active profile, now and whenever it changes. Nightscout needs it to draw your scheduled basal. |
-| **Other pump settings** | The maximum bolus and basal, whether Control-IQ is on, and the weight and total daily insulin it uses, kept with the profile. Nightscout doesn't show them. It shows once **Active profile** is on. |
+| **Other settings and profiles** | The maximum bolus and basal, whether Control-IQ is on, and the weight and total daily insulin it uses. On a Mobi also the profiles you aren't using, the pump's alert levels, reminders, sleep schedules, sounds, snooze, low-insulin level, Auto-Off and button bolus. All of it is kept with the profile, again each time something changes. Nightscout lists the profiles in its **Profile Editor** and doesn't show the settings. It shows once **Active profile** is on. |
 
 Each switch sends from the moment you turn it on. If the site has nothing from faBolus yet, you can also send the day
 before you connected. Don't if another app has already sent the same boluses there: they'd show twice.
 
 The pump's box opens when you tap it, and lists what isn't in `PUMP_FIELDS` there. The **CGM** box is one Nightscout made for
 xDrip, so it says **Unknown** for what the pump doesn't tell faBolus.
+
+For the other settings and profiles, faBolus asks a Mobi once a day, while faBolus is open on the screen. It only reads them.
 
 The calculator details, alarms and settings are there for a clinic visit: a tool that copies your site's records elsewhere can
 read them.

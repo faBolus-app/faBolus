@@ -42,6 +42,8 @@ public final class AppModel {
     @ObservationIgnored let historyStore: GlucoseHistoryStore?
     /// `nil` when this phone has nowhere to keep files.
     @ObservationIgnored let pumpLog: PumpLogFile?
+    /// The pump's settings are being read for the upload.
+    @ObservationIgnored var readingSettingsForUpload = false
     @ObservationIgnored let connection: PumpConnection
     @ObservationIgnored let diagnosticsHistory: DiagnosticsHistory
     @ObservationIgnored var backupSource: (any GlucoseSource)?
@@ -427,6 +429,7 @@ public final class AppModel {
                         self?.publishSurfaces()
                         self?.bedtimeEvent(.tick)
                         self?.nightscout.sync()
+                        await self?.readSettingsForUpload()
                         if let self, diagnosticsHistory.isDue(now: now) { await saveDiagnostics() }
                     }
                 })

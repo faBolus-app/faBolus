@@ -1,6 +1,7 @@
 import Foundation
 import NightscoutUpload
 import PumpScript
+import TandemMessages
 import Synchronization
 import Testing
 import faBolusCore
@@ -18,6 +19,7 @@ private final class Site: NightscoutAPI {
         var statuses = 0
         var status: [String: Any] = [:]
         var profiles = 0
+        var profile: [String: Any] = [:]
         var requests = 0
         var snoozes: Bool?
         var showsSensor: Bool?
@@ -57,7 +59,9 @@ private final class Site: NightscoutAPI {
                 case .devicestatus:
                     state.statuses += 1
                     state.status = item
-                case .profile: state.profiles += 1
+                case .profile:
+                    state.profiles += 1
+                    state.profile = item
                 }
             }
             return nil
@@ -327,6 +331,42 @@ private final class Site: NightscoutAPI {
         await phone.run(model, for: 360)
         await settled(model)
         #expect(sent("txId") == "8KX21P")
+    }
+
+    /// The profiles not in use and the settings no routine read brings: asked for once a day, only with their switch on and
+    /// faBolus on the screen.
+    @Test func theOtherSettingsAreReadOnceADay() async throws {
+        phone = Phone(profile: .mobi())
+        setPumpClock()
+        phone.mock.pump.profiles = [
+            ScriptedProfile(id: 1, name: "Weekday"), ScriptedProfile(id: 4, name: "Sick")
+        ]
+        let model = await connected()
+        #expect(await phone.until(model) { model.pump.profile != nil })
+        func asked() -> Int { phone.mock.pump.arrivals(of: RemindersRequest.self).count }
+        func names() -> [String] { site.read { ($0.profile["store"] as? [String: Any])?.keys.sorted() ?? [] } }
+        model.nightscout.set(.profile, on: true)
+        await phone.run(model, for: 130)
+        #expect(asked() == 0 && names() == ["Weekday"])
+
+        await model.sceneChanged(active: false)
+        model.nightscout.set(.settings, on: true)
+        await phone.run(model, for: 130)
+        #expect(asked() == 0)
+        await model.sceneChanged(active: true)
+        await phone.run(model, for: 130)
+        await settled(model)
+        #expect(asked() == 1 && names() == ["Sick", "Weekday"])
+        #expect(site.read { ($0.profile["pumpSettings"] as? [String: Any])?["reminders"] != nil })
+
+        // Not again the same day, nor after a launch, which sends no other profile.
+        let sent = site.read(\.profiles)
+        await phone.run(model, for: 300)
+        let again = await launch()
+        #expect(await phone.until(again) { again.pump.profile != nil })
+        await phone.run(again, for: 130)
+        await settled(again)
+        #expect(asked() == 1 && site.read(\.profiles) == sent)
     }
 
     /// The pump still reports a time left, or none, for a sensor that was stopped.

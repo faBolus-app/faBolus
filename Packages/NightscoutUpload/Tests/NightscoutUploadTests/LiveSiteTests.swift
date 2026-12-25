@@ -112,6 +112,10 @@ private let environment = ProcessInfo.processInfo.environment
             details: .init(
                 started: ago(3 * 1440), lastCalibration: ago(120), timeLeft: "< 5 hr", transmitterBattery: "OK",
                 transmitterID: "8ABC12"), freshness: .standard, now: now)
+        state.alertSnooze = Observed(PumpAlertSnooze(enabled: true, minutes: 10), measuredAt: now, receivedAt: now)
+        state.sleepSchedules = Observed(
+            [ControlIQSleepSchedule(enabled: true, days: 3, startMinutes: 1380, endMinutes: 420)], measuredAt: now,
+            receivedAt: now)
         let status = try #require(
             NightscoutStatus(
                 state, sendsMode: true, sensor: sensor, phone: PhoneBattery(level: 0.42, isCharging: true),
@@ -123,7 +127,15 @@ private let environment = ProcessInfo.processInfo.environment
                 segments: [
                     .init(
                         startMinute: 0, basalUnitsPerHour: 0.8, carbRatio: 9, targetMgdl: 110, insulinSensitivity: 45)
-                ], wallClockOffset: 0), settings: .init(state), timeZone: zone, from: now)
+                ], wallClockOffset: 0), settings: .init(state),
+            others: ["Sick", "1.5x $day.", "Weekend"].enumerated().map { i, name in
+                PersonalProfile(
+                    profileID: i + 1, slot: i + 1, name: name, insulinDurationMinutes: 300, carbEntryEnabled: true,
+                    segments: [
+                        .init(
+                            startMinute: 0, basalUnitsPerHour: 1, carbRatio: 8, targetMgdl: 110, insulinSensitivity: 40)
+                    ])
+            }, timeZone: zone, from: now)
 
         var arrows = ReadingArrows()
         func send() async throws {
@@ -167,6 +179,9 @@ private let environment = ProcessInfo.processInfo.environment
             $0["pumpSettings"] as? [String: Any]
         }
         #expect(settings.contains { ($0["controlIQ"] as? [String: Any])?["weight"] as? Int == 150 })
+        #expect(settings.contains { ($0["sleepSchedules"] as? [[String: Any]])?.first?["from"] as? String == "23:00" })
+        let stored = try await held("profile", "startDate", since: ago(1)).first { $0["defaultProfile"] as? String == "Live \(pump)" }
+        #expect((stored?["store"] as? [String: Any])?.count == 4, "\(stored ?? [:])")
         let kept = try #require(try await held("devicestatus", "created_at", since: ago(1)).first)
         #expect(((kept["pump"] as? [String: Any])?["extended"] as? [String: Any])?["Mode"] as? String == "Sleep")
         #expect((kept["uploader"] as? [String: Any])?["battery"] as? Int == 42 && kept["isCharging"] as? Bool == true)

@@ -120,6 +120,7 @@ public actor NightscoutUploader {
             ledger.profile = profile.fingerprint
             if let settings = profile.settings, let pump = job.pump {
                 ledger.settings = settings
+                ledger.others = profile.others
                 ledger.settingsPump = pump
             }
             try note()
