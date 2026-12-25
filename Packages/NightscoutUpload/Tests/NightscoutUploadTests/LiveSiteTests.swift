@@ -192,7 +192,8 @@ private let environment = ProcessInfo.processInfo.environment
         try await send()
         there = try await ours()
         #expect(there.count == 18 && insulin(there) == 3.75)
-        let given = there.filter { $0["insulin"] != nil }
+        // The site gives every treatment an insulin, null for most.
+        let given = there.filter { $0["insulin"] is Double }
         #expect(given.compactMap { $0["automatic"] as? Bool } == [true], "\(given)")
         // An automatic bolus has no calculator behind it, so what was sent for it is gone.
         #expect(calculators().isEmpty)

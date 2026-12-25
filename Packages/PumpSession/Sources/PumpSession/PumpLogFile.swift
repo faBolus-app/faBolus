@@ -4,7 +4,8 @@ import faBolusCore
 
 /// The pump's own log, record by record as the pump wrote it, for a user who wants nothing of it lost: the history store
 /// keeps days, and only what faBolus understands. One file a pump, of 26-byte records and nothing else, only ever added
-/// to. A record read twice is there twice, and told apart when it is read back.
+/// to. A record read twice is there twice, and told apart when it is read back. Only adding and removing take turns: a sync
+/// waits for its records to be added, and mustn't for years of them to be read.
 public actor PumpLogFile {
     public static let recordLength = 26
 
@@ -31,6 +32,7 @@ public actor PumpLogFile {
     }
 
     private let folder: URL
+    private static let hex = (0...255).map { String(format: "%02x", $0) }
 
     /// - Parameter folder: a folder for these files alone.
     public init(folder: URL) { self.folder = folder }
@@ -58,7 +60,7 @@ public actor PumpLogFile {
         try handle.synchronize()
     }
 
-    public func summary() -> Summary {
+    public nonisolated func summary() async -> Summary {
         pumps().reduce(into: Summary()) { sum, pump in
             let entries = entries(pump)
             sum.records += entries.count
@@ -71,7 +73,7 @@ public actor PumpLogFile {
 
     /// Writes every record once to a CSV file at `url`, each pump's in the pump's order: the pump's serial, the record's
     /// number, type and name, the pump's clock when it was written, and the 26 bytes as hexadecimal digits.
-    public func export(to url: URL) throws {
+    public nonisolated func export(to url: URL) async throws {
         try Data("pump,sequence,type,name,pump_time,record\n".utf8).write(to: url, options: .atomic)
         let handle = try FileHandle(forWritingTo: url)
         defer { try? handle.close() }
@@ -82,7 +84,7 @@ public actor PumpLogFile {
                 let event = HistoryLogParser.parse(record: Array(entry.bytes))
                 let type = (Int(entry.bytes[entry.bytes.startIndex]) | Int(entry.bytes[entry.bytes.startIndex + 1]) << 8)
                 let name = event is UnknownHistoryLog ? "" : String(describing: Swift.type(of: event))
-                let hex = entry.bytes.map { String(format: "%02x", $0) }.joined()
+                let hex = entry.bytes.map { Self.hex[Int($0)] }.joined()
                 lines += "\(pump),\(entry.sequence),\(type & 0x0FFF),\(name.replacing("HistoryLog", with: "")),"
                 lines += "\(Self.clock(entry.pumpTime)),\(hex)\n"
                 // In pieces: years of records are too much to hold as text.
@@ -106,14 +108,14 @@ public actor PumpLogFile {
             .formatted(Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day().time(includingFractionalSeconds: false))
     }
 
-    private func file(_ pump: UInt32) -> URL { folder.appendingPathComponent("\(pump).log") }
+    private nonisolated func file(_ pump: UInt32) -> URL { folder.appendingPathComponent("\(pump).log") }
 
-    private func pumps() -> [UInt32] {
+    private nonisolated func pumps() -> [UInt32] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         return names.compactMap { $0.hasSuffix(".log") ? UInt32($0.dropLast(4)) : nil }.sorted()
     }
 
-    private func entries(_ pump: UInt32) -> [Entry] {
+    private nonisolated func entries(_ pump: UInt32) -> [Entry] {
         guard let data = try? Data(contentsOf: file(pump)) else { return [] }
         var seen: Set<Entry> = []
         for start in stride(from: 0, through: data.count - Self.recordLength, by: Self.recordLength) {

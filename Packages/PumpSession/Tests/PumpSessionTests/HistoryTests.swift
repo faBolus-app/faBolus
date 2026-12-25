@@ -623,3 +623,59 @@ func readStart(_ cargo: [UInt8]) -> UInt32 {
         #expect(rig.store.load()?.coverage.ranges == [first...last])
     }
 }
+
+/// Reading the whole log again, for the copy of it.
+@MainActor
+@Suite struct WholeLogTests {
+    private func filler(_ pump: ScriptedPump, count: Int) {
+        for i in 0..<count {
+            _ = pump.appendHistory(typeId: 4000, at: pump.wallClockAtStart - UInt32(10_000 - i), body: [])
+        }
+    }
+
+    private func sequences(_ batches: [PumpHistoryBatch]) -> [UInt32] { batches.flatMap { Array($0.sequences) } }
+
+    /// It goes on in turns between the syncs, so a sync ends on time and a new record comes with the next one.
+    @Test func itIsReadAgainWhileSyncsGoOn() async {
+        let rig = Rig(configure: {
+            $0.unsupportedReads = []
+            filler($0, count: 400)
+        })
+        await rig.startHeld()
+        await rig.run(for: 60, step: 1)
+        let held = rig.store.load()?.coverage, synced = rig.store.load()?.lastHistorySync
+        #expect(held?.ranges.count == 1 && synced != nil)
+        let before = await rig.sink.batches.count
+
+        await rig.session.readWholeLogAgain()
+        await rig.run(for: 3, step: 0.5)
+        // What is held is never in doubt meanwhile.
+        #expect(rig.store.load()?.coverage == held)
+        let new = rig.pump.appendHistory(
+            typeId: 4001, at: rig.pump.wallClockAtStart + UInt32(rig.clock.elapsed), body: [])
+        await rig.run(for: 150, step: 1)
+        #expect((rig.store.load()?.lastHistorySync ?? .distantPast) > (synced ?? .distantFuture))
+        #expect(rig.store.load()?.coverage.contains(new) == true)
+        #expect(await !rig.session.isReadingWholeLogAgain && rig.store.load()?.readAgain == nil)
+        let again = Set(sequences(Array(await rig.sink.batches.dropFirst(before))))
+        #expect(held?.ranges.first.map { Set($0).isSubset(of: again) } == true)
+        // Once is enough.
+        let asked = rig.pump.arrivals(of: HistoryLogRequest.self).count
+        await rig.run(for: 130, step: 1)
+        #expect(rig.pump.arrivals(of: HistoryLogRequest.self).count == asked)
+    }
+
+    /// Records the pump never sends don't keep it going for good.
+    @Test func recordsThePumpNeverSendsAreGivenUp() async {
+        let rig = Rig(configure: {
+            $0.unsupportedReads = []
+            filler($0, count: 20)
+        })
+        await rig.startHeld()
+        await rig.run(for: 20, step: 1)
+        rig.pump.historyRecordsPerRequest = 0
+        await rig.session.readWholeLogAgain()
+        await rig.run(for: 130, step: 1)
+        #expect(await !rig.session.isReadingWholeLogAgain)
+    }
+}

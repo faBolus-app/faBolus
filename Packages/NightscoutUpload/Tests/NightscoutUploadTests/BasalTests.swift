@@ -72,6 +72,20 @@ import faBolusCore
         #expect(sources(3, 0.9) == [nil, "controlIQ"] && sources(20, 0.8) == [nil, "controlIQ"])
     }
 
+    /// One kept before the source was, between two that say.
+    @Test func aRateThatGoesOnKeepsWhoSetIt() {
+        func said(_ source: DeliveryChange.Source, at minute: Double, _ sequence: UInt32) -> DeliveryChange {
+            DeliveryChange(
+                date: minutes(minute), kind: .basalRate, unitsPerHour: 0.8, source: source, record: record(sequence))
+        }
+        let sent = basal(
+            [
+                said(.controlIQ, at: 0, 1), rate(0.8, at: 60, 2), rate(0.8, at: 120, 3), rate(0.9, at: 180, 4),
+                said(.profile, at: 240, 5)
+            ], held(1...5, syncedAt: 250))
+        #expect(sent.map(\.rateSource) == ["controlIQ", "controlIQ", "controlIQ", nil, "profile"])
+    }
+
     @Test func aStopIsNobodysRate() {
         let after = DeliveryChange(
             date: minutes(3), kind: .basalRate, unitsPerHour: 0, source: .controlIQ, record: record(4))

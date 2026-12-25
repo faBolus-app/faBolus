@@ -23,7 +23,10 @@ import faBolusCore
         #expect(!model.settings.keepsPumpLog)
         #expect(await model.pumpLogSummary().records == 0)
         #expect(await model.setKeepsPumpLog(true) == nil)
+        #expect(await model.isReadingPumpLog())
         await phone.mock.syncHistory(model)
+        await phone.run(model, for: 10)
+        #expect(await !model.isReadingPumpLog())
         let whole = await model.pumpLogSummary().records
         #expect(whole >= 12)
         let glucose = model.historyStore?.glucoseCount()
@@ -44,8 +47,11 @@ import faBolusCore
         #expect(try String(contentsOf: url, encoding: .utf8).split(separator: "\n").count == whole + 2)
         try FileManager.default.removeItem(at: url)
 
+        #expect(await model.setKeepsPumpLog(true) == nil)
         #expect(await model.eraseHistory() == .erased)
         #expect(await model.pumpLogSummary().records == 0)
+        // Going on from here would leave a copy that looks whole.
+        #expect(await !model.settings.keepsPumpLog && !model.isReadingPumpLog())
     }
 
     /// The history goes on, and the page says so and offers to read the log again.
@@ -58,11 +64,13 @@ import faBolusCore
         let before = model.lastHistorySyncedAt
         await phone.run(model, for: 5)
         await phone.mock.syncHistory(model)
+        await phone.run(model, for: 10)
         #expect(model.settings.pumpLogHasGap)
         #expect(try #require(model.lastHistorySyncedAt) > (before ?? .distantPast))
         try FileManager.default.removeItem(at: folder)
         #expect(await model.readPumpLogAgain() == nil)
         await phone.mock.syncHistory(model)
+        await phone.run(model, for: 10)
         #expect(await model.pumpLogSummary().records >= 12 && !model.settings.pumpLogHasGap)
     }
 }

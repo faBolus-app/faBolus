@@ -14,6 +14,7 @@ struct HelpDataView: View {
     @State private var reporting = false
     @State private var pumpLog = PumpLogFile.Summary()
     @State private var pumpLogProblem: String?
+    @State private var pumpLogReading = false
     @State private var pumpLogShared: SharedFile?
     @Environment(\.openURL) private var openURL
 
@@ -99,7 +100,10 @@ struct HelpDataView: View {
         .navigationTitle("Help & data")
         .sheet(item: $export) { e in ShareSheet(items: [e.fileURL]) }
         .sheet(item: $pumpLogShared) { file in ShareSheet(items: [file.url]) }
-        .task(id: model.lastHistorySyncedAt) { pumpLog = await model.pumpLogSummary() }
+        .task(id: "\(model.settings.keepsPumpLog) \(model.lastHistorySyncedAt?.timeIntervalSince1970 ?? 0)") {
+            pumpLogReading = await model.isReadingPumpLog()
+            pumpLog = await model.pumpLogSummary()
+        }
         .alert("Report a problem", isPresented: $reporting) {
             Button("Save diagnostics first") { exportDiagnostics() }
             Button("Open the feedback page") { openURL(Self.feedbackPage) }
@@ -128,6 +132,7 @@ extension HelpDataView {
                     Task { pumpLogProblem = await model.readPumpLogAgain() }
                 }
             }
+            if pumpLogReading { Text("Reading older records…").foregroundStyle(.secondary) }
             if pumpLog.records > 0 {
                 LabeledContent("Records kept", value: pumpLog.records.formatted())
                 Button {

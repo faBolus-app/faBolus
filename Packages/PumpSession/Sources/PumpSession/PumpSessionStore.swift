@@ -79,9 +79,9 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
     /// How many logbook entries faBolus has made for Exercise or Sleep following a Focus: each takes the next
     /// number above `PumpSession.focusEntryEventBase`.
     public var focusEntries: UInt32 = 0
-    /// The newest record held when the whole log was asked for again (`PumpSession.readWholeLogAgain`), so a log that
-    /// restarts before its newest page is read is still noticed.
-    public var heldBeforeRereading: UInt32?
+    /// What has been read again since the whole log was asked for again (`PumpSession.readWholeLogAgain`); nil when it
+    /// isn't, or once all of it was. Apart from `coverage`, which stays as it is meanwhile.
+    public var readAgain: HistoryCoverage?
 
     public init(
         pairing: StoredPairing? = nil, support: SupportMatrix = SupportMatrix(),
@@ -98,7 +98,7 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case pairing, support, coverage, lastHistorySync, remoteClearTrials, beforeHistoryRestart, historySearches
-        case profiles, clockChanges, focusEntries, heldBeforeRereading
+        case profiles, clockChanges, focusEntries, readAgain
     }
 
     /// A record saved before `remoteClearTrials` existed reads as unknown for every unit, one saved before
@@ -120,7 +120,7 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
         profiles = (try? c.decodeIfPresent([PumpUnit: CachedProfile].self, forKey: .profiles)) ?? [:]
         clockChanges = try c.decodeIfPresent(UInt32.self, forKey: .clockChanges) ?? 0
         focusEntries = try c.decodeIfPresent(UInt32.self, forKey: .focusEntries) ?? 0
-        heldBeforeRereading = try c.decodeIfPresent(UInt32.self, forKey: .heldBeforeRereading)
+        readAgain = try c.decodeIfPresent(HistoryCoverage.self, forKey: .readAgain)
     }
 }
 

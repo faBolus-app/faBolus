@@ -190,8 +190,8 @@ public struct UploadBuilder: Sendable {
     }
 
     /// Each time the pump raised an alarm or an alert, named by that record, with when it was acknowledged and when it
-    /// cleared once those are known. Either counts only when the phone holds every record between: one still to come may have cleared it sooner.
-    /// Once the site has it, it stays: a log that restarted or another pump's covers neither.
+    /// cleared once those are known. Either counts only when the phone holds every record between: one still to come may
+    /// have cleared it sooner. Once the site has it, it stays: a log that restarted or another pump's covers neither.
     private func notices(
         _ notices: [PumpNotice], coverage: Coverage?, since: Date, sentWhole: (String) -> Bool
     ) -> [UploadItem] {
@@ -289,7 +289,8 @@ public struct UploadBuilder: Sendable {
             began[change.date] = began[change.date].map { $0.sequence <= record.sequence ? $0 : record } ?? record
         }
         let delivered = DeliveredBasal(changes: changes, from: first, to: end)
-        return delivered.steps.enumerated().compactMap { i, step -> UploadItem? in
+        let sources = Self.sources(delivered)
+        return zip(delivered.steps, sources).compactMap { step, source -> UploadItem? in
             guard step.end > since, let from = began[step.start], let rate = Self.amount(step.unitsPerHour) else {
                 return nil
             }
@@ -306,27 +307,34 @@ public struct UploadBuilder: Sendable {
             return treatment(from, .basal, .tempBasal, at: start) {
                 $0.duration = minutes
                 $0.absolute = rate
-                if delivered.suspensions.contains(where: { $0.lowerBound <= step.start && step.start < $0.upperBound })
-                {
-                    $0.reason = "Insulin stopped"
-                    return
-                }
-                let source = step.source ?? Self.source(of: step, before: delivered.steps.dropFirst(i + 1).first)
+                if delivered.isStopped(step) { $0.reason = "Insulin stopped" }
                 $0.rateSource = source?.rawValue
                 $0.automatic = source?.isAutomatic
             }
         }
     }
 
-    /// Who set the rate of a step that a Basal Rate Change record began, which doesn't say: the Basal Delivery record
-    /// after it does, within its five minutes, while the rate is the same.
-    private static func source(
-        of step: DeliveredBasal.Step, before next: DeliveredBasal.Step?
-    ) -> DeliveryChange.Source? {
-        guard let next, next.start == step.end, step.end.timeIntervalSince(step.start) <= 330,
-            abs(next.unitsPerHour - step.unitsPerHour) < 0.0005
-        else { return nil }
-        return next.source
+    /// Who set each step's rate, and nobody while insulin is stopped. A Basal Rate Change record doesn't say: the Basal
+    /// Delivery record after it does, within its five minutes, while the rate is the same. A record kept before this was
+    /// doesn't either, and one read again only where something changed: while the rate stays the same, so does who set it.
+    private static func sources(_ delivered: DeliveredBasal) -> [DeliveryChange.Source?] {
+        let steps = delivered.steps
+        func goesOn(_ a: DeliveredBasal.Step, _ b: DeliveredBasal.Step) -> Bool {
+            a.end == b.start && abs(a.unitsPerHour - b.unitsPerHour) < 0.0005
+                && !delivered.isStopped(a) && !delivered.isStopped(b)
+        }
+        var sources: [DeliveryChange.Source?] = []
+        for (i, step) in steps.enumerated() {
+            var source = step.source
+            if source == nil, i + 1 < steps.count, goesOn(step, steps[i + 1]),
+                step.end.timeIntervalSince(step.start) <= 330
+            {
+                source = steps[i + 1].source
+            }
+            if source == nil, i > 0, goesOn(steps[i - 1], step) { source = sources[i - 1] }
+            sources.append(source)
+        }
+        return sources
     }
 
     /// The end a rate still running is sent with: a mark of the clock, so it changes only every `runningLead` / 2.
@@ -341,4 +349,11 @@ public struct UploadBuilder: Sendable {
 
     /// The same for one that may be below 0.
     static func signed(_ value: Double) -> Double? { value.isFinite ? (value * 1000).rounded() / 1000 : nil }
+}
+
+extension DeliveredBasal {
+    /// Pumping was suspended through `step`, as against a rate of 0 that Control-IQ chose.
+    fileprivate func isStopped(_ step: Step) -> Bool {
+        suspensions.contains { $0.lowerBound <= step.start && step.start < $0.upperBound }
+    }
 }

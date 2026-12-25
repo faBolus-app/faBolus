@@ -300,6 +300,7 @@ extension PumpSession {
         }
         if !unanswered { emptySyncRetries = 0 }
         finishSync(savedRecords: saved)
+        if record.readAgain != nil { await readOnInWholeLog(status) }
     }
 
     /// The pump's log holds a notification raised, cleared, acknowledged or dismissed on this connection: its
@@ -339,7 +340,7 @@ extension PumpSession {
             await historyRestarted(status)
         else { return (status, false) }
         record.coverage = HistoryCoverage()
-        record.heldBeforeRereading = nil
+        if record.readAgain != nil { record.readAgain = HistoryCoverage() }
         saveRecord()
         await dropLogbook()
         return (status, true)
@@ -349,8 +350,7 @@ extension PumpSession {
     /// boluses then are from before the restart, and the new log can't show they never started, so they
     /// are marked to stay unknown until the pump confirms them.
     func historyRestarted(_ status: HistoryLogStatusResponse) async -> Bool {
-        let tops = [record.coverage.ranges.last?.upperBound, record.heldBeforeRereading].compactMap { $0 }
-        guard let heldTop = tops.max(), status.lastSequenceNum < heldTop else {
+        guard let heldTop = record.coverage.ranges.last?.upperBound, status.lastSequenceNum < heldTop else {
             return false
         }
         let newest = status.lastSequenceNum
@@ -408,15 +408,50 @@ extension PumpSession {
         addEvents(await historySink.loadEvents(limit: Self.logbookLimit))
     }
 
-    /// Has the next sync ask for every record of the pump's log, held or not, newest first. What is held stays, and a
-    /// record read again is kept once.
-    public func readWholeLogAgain() async {
-        await acquireHistory()
-        record.heldBeforeRereading = record.coverage.ranges.last?.upperBound ?? record.heldBeforeRereading
-        record.coverage = HistoryCoverage()
+    /// Has every record of the pump's log read again, held or not, newest first, in turns after each sync. What is held
+    /// stays, and a record read again is kept once.
+    public func readWholeLogAgain() {
+        record.readAgain = HistoryCoverage()
         saveRecord()
         due[.history] = uptime()
-        releaseHistory()
+    }
+
+    public func stopReadingWholeLogAgain() {
+        guard record.readAgain != nil else { return }
+        record.readAgain = nil
+        saveRecord()
+    }
+
+    public var isReadingWholeLogAgain: Bool { record.readAgain != nil }
+
+    /// Reads on in the log asked for again, until the next sync is due or another history job waits. The sync before it
+    /// has ended, so new records, the logbook and an upload never wait for this. A failure leaves the rest for the turn
+    /// after the next sync.
+    private func readOnInWholeLog(_ status: HistoryLogStatusResponse) async {
+        guard status.numEntries > 0, status.lastSequenceNum >= status.firstSequenceNum else { return }
+        var short: UInt32?
+        while let window = record.readAgain?.missing(first: status.firstSequenceNum, last: status.lastSequenceNum).last {
+            guard state.link.isConnected, identityTrusted, let anchor, let historySink,
+                due[.history].map({ $0 > uptime() }) ?? true, !historyPausedForBattery(), !historyJobWaiting,
+                !historyPagesHeld
+            else { return }
+            let top = window.upperBound
+            let count = Int(min(pageCount(config.historySyncBatch), UInt64(top - window.lowerBound) + 1))
+            guard let records = await fetchPage(top: top, count: count, priority: .history) else { return }
+            // Asked for once more when some didn't come; the pump may not send what is still missing then.
+            if records.count < count, short != top {
+                short = top
+                continue
+            }
+            let batch = HistoryProjection.batch(
+                records, anchor: anchor, now: clock(), pump: record.pairing?.trustedSerial)
+            if !batch.isEmpty {
+                do { try await historySink.record(batch) } catch { return }
+            }
+            record.readAgain = record.readAgain?.inserting((top - UInt32(count - 1))...top)
+            saveRecord()
+        }
+        stopReadingWholeLogAgain()
     }
 
     /// Empties the logbook, in memory and saved, as when the user erases the phone's history. A new

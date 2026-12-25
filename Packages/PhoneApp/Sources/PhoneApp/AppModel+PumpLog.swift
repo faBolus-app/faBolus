@@ -13,6 +13,7 @@ extension AppModel {
         guard on != settings.keepsPumpLog else { return nil }
         guard on else {
             settings.keepsPumpLog = false
+            await session.stopReadingWholeLogAgain()
             return nil
         }
         return await readPumpLogAgain()
@@ -21,10 +22,6 @@ extension AppModel {
     /// Reads the pump's whole log again into the copy, as after a record couldn't be added.
     public func readPumpLogAgain() async -> String? {
         guard pumpLog != nil else { return "This iPhone has nowhere to keep it." }
-        // The log's own bounds help tell whether a bolus of unknown outcome was given.
-        guard await !bolusGoingOrUnsettled() else {
-            return "Not while a bolus is going, or while its outcome is unknown. Try again after."
-        }
         settings.keepsPumpLog = true
         settings.pumpLogHasGap = false
         await session.readWholeLogAgain()
@@ -42,6 +39,9 @@ extension AppModel {
         }
     }
 
+    /// Older records are still being read into it.
+    public func isReadingPumpLog() async -> Bool { await session.isReadingWholeLogAgain }
+
     public func pumpLogSummary() async -> PumpLogFile.Summary { await pumpLog?.summary() ?? .init() }
 
     /// The copy as a CSV file to share; `nil` when it couldn't be written.
@@ -58,7 +58,11 @@ extension AppModel {
         }
     }
 
-    public func deletePumpLog() async {
+    /// Deletes the copy and turns the switch off: what was added after would look whole and not be.
+    func deletePumpLog() async {
+        settings.keepsPumpLog = false
+        settings.pumpLogHasGap = false
+        await session.stopReadingWholeLogAgain()
         do { try await pumpLog?.remove() } catch { appLog.error("pump log not deleted: \(error)") }
     }
 }

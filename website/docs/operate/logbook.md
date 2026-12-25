@@ -26,10 +26,10 @@ correction.
 faBolus normally keeps only the last days of history, and only what it can show. To lose nothing, turn on **Keep the
 pump's whole log** in **Settings → Help & data**. Every record is then kept on your iPhone as the pump wrote it.
 
-- Turning it on reads the pump's log again from its oldest record. That can take a while, and goes on by itself while the
-  pump is connected.
+- Turning it on reads the pump's whole log again, newest first, back to its oldest record. That can take hours. It goes on
+  by itself while the pump is connected, and the page says so until it's done.
 - **Export the pump's log** makes a CSV file with one line for each record: the pump's serial number, the record's number,
   type and name, the pump's clock, and the record itself in hexadecimal. The clock is the pump's own local time.
-- The copy stays until you [delete the history](erase.md). Turning the switch off adds nothing more to it and deletes
+- The copy stays until you [delete the history](erase.md), which also turns the switch off. Turning the switch off yourself adds nothing more to it and deletes
   nothing.
 - It isn't sent anywhere. The exported file is health data: share it only with people you trust.
