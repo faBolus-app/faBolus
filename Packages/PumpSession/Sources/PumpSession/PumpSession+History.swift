@@ -430,7 +430,9 @@ extension PumpSession {
     private func readOnInWholeLog(_ status: HistoryLogStatusResponse) async {
         guard status.numEntries > 0, status.lastSequenceNum >= status.firstSequenceNum else { return }
         var short: UInt32?
-        while let window = record.readAgain?.missing(first: status.firstSequenceNum, last: status.lastSequenceNum).last {
+        while let window = record.readAgain?
+            .missing(first: status.firstSequenceNum, last: status.lastSequenceNum).last
+        {
             guard state.link.isConnected, identityTrusted, let anchor, let historySink,
                 due[.history].map({ $0 > uptime() }) ?? true, !historyPausedForBattery(), !historyJobWaiting,
                 !historyPagesHeld

@@ -82,7 +82,8 @@ public actor PumpLogFile {
             var lines = ""
             for (i, entry) in entries(pump).enumerated() {
                 let event = HistoryLogParser.parse(record: Array(entry.bytes))
-                let type = (Int(entry.bytes[entry.bytes.startIndex]) | Int(entry.bytes[entry.bytes.startIndex + 1]) << 8)
+                let first = entry.bytes.startIndex
+                let type = Int(entry.bytes[first]) | Int(entry.bytes[first + 1]) << 8
                 let name = event is UnknownHistoryLog ? "" : String(describing: Swift.type(of: event))
                 let hex = entry.bytes.map { Self.hex[Int($0)] }.joined()
                 lines += "\(pump),\(entry.sequence),\(type & 0x0FFF),\(name.replacing("HistoryLog", with: "")),"
@@ -105,7 +106,9 @@ public actor PumpLogFile {
     /// The pump's clock as text. It is the pump's local time, and the log doesn't say of which zone.
     static func clock(_ pumpTime: UInt32) -> String {
         InsulinDeliveryProfile.pumpEpoch.addingTimeInterval(TimeInterval(pumpTime))
-            .formatted(Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day().time(includingFractionalSeconds: false))
+            .formatted(
+                Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day()
+                    .time(includingFractionalSeconds: false))
     }
 
     private nonisolated func file(_ pump: UInt32) -> URL { folder.appendingPathComponent("\(pump).log") }
