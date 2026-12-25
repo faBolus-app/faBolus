@@ -8,7 +8,8 @@ import faBolusCore
 
 /// The pump's settings and profiles as a text file.
 @MainActor
-@Suite struct PumpSettingsExportTests {
+// One at a time: the file is named by its day alone.
+@Suite(.serialized) struct PumpSettingsExportTests {
     private func connected(_ profile: ScriptedPump.Profile) async -> (Phone, AppModel) {
         let phone = Phone(profile: profile)
         phone.mock.pump.profiles = [
