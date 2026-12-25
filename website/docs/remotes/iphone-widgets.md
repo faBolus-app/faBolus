@@ -37,7 +37,7 @@ pump reports the dose, not how much has gone in yet. It shows for up to 3 minute
 the pump's bolus status (about once a minute while connected), so a bolus that ended while the phone lost
 the pump doesn't stay up.
 
-Turn it on in **Settings → Display → Lock Screen**. It starts the next time you open the app. There you choose:
+Turn it on in **Settings → Display → Lock Screen**. It starts at once; if iOS ends it, it starts again when you open the app. There you choose:
 
 - **Style**: **Curve** (a full-width glucose curve, with a value of your choice in the top right),
   **Chips** (the number with a grid of values), or **Slim** (one short row). The Mac shows the same card

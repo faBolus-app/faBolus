@@ -151,8 +151,8 @@ struct FreshnessSections: View {
             Text("Glucose")
         } footer: {
             Text(
-                "Counted from when it was measured. An old reading is greyed and never fills a correction, then shows as "
-                    + "“—”.")
+                "Counted from when it was measured. An old reading is greyed and never fills a correction"
+                    + (settings.glucoseHideDelayMinutes == nil ? "." : ", then shows as “—”."))
         }
         Section {
             Picker("Mark as old after", selection: $settings.pumpStatusStaleMinutes) {

@@ -76,15 +76,42 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
     public static let offByDefault: Set<NotificationBroker.Category> = [.missedMeal]
 
     /// What alerts while quiet until the user changes it: the bedtime check, which comes as the user goes to
-    /// sleep, often as the same Focus turns quiet mode on, and would go unseen if it came silently.
-    public static let defaultAlertWhileQuiet: Set<NotificationBroker.Category> = [.bedtimeCheck]
+    /// sleep, often as the same Focus turns quiet mode on, and would go unseen if it came silently; and the backup
+    /// CGM's urgent low, which comes only while the pump has no reading and so can't warn of the low itself.
+    public static let defaultAlertWhileQuiet: Set<NotificationBroker.Category> = [.bedtimeCheck, .urgentLowGlucose]
+
+    /// What alerted while quiet before the urgent low was among the defaults. A policy saved then holds this whether
+    /// the user chose it or never looked, so nothing is changed for them: they are asked (`asksAboutUrgentLow`).
+    static let earlierAlertWhileQuiet: Set<NotificationBroker.Category> = [.bedtimeCheck]
+
+    /// The user has been asked whether the backup CGM's urgent low sounds while quiet, or started with it so.
+    private var askedAboutUrgentLow = true
 
     /// Every category on but the `offByDefault` ones, with the standard disconnect delay, and only the bedtime
-    /// check alerting while quiet.
+    /// check and the backup CGM's urgent low alerting while quiet.
     public init(pumpDisconnectDelay: PumpDisconnectDelay = .standard) {
         self.pumpDisconnectDelay = pumpDisconnectDelay
         off = []
         alertWhileQuiet = Self.defaultAlertWhileQuiet
+    }
+
+    /// The settings of someone who used faBolus before the urgent low alerted while quiet and never saved any.
+    public static var beforeUrgentLowWhileQuiet: AlertPolicy {
+        var policy = AlertPolicy()
+        policy.alertWhileQuiet = earlierAlertWhileQuiet
+        policy.askedAboutUrgentLow = false
+        return policy
+    }
+
+    /// Whether to ask, once, if the backup CGM's urgent low should sound while quiet: it is on, it comes silently
+    /// while quiet, and the user may never have chosen that.
+    public var asksAboutUrgentLow: Bool {
+        !askedAboutUrgentLow && notifies(.urgentLowGlucose) && !alertsWhileQuiet(.urgentLowGlucose)
+    }
+
+    /// The user's answer: they aren't asked again.
+    public mutating func answerUrgentLowWhileQuiet(_ sounds: Bool) {
+        setAlertsWhileQuiet(sounds, for: .urgentLowGlucose)
     }
 
     /// Whether `category` still alerts while quiet mode is on. The bolus result always does: nothing
@@ -96,6 +123,8 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
     /// Let `category` alert while quiet, or not. The bolus result can't be quieted.
     public mutating func setAlertsWhileQuiet(_ on: Bool, for category: NotificationBroker.Category) {
         guard category != .bolusReconciliation else { return }
+        // Setting it anywhere answers the question.
+        if category == .urgentLowGlucose { askedAboutUrgentLow = true }
         if on { alertWhileQuiet.insert(category) } else { alertWhileQuiet.remove(category) }
     }
 
@@ -186,7 +215,7 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
     // dropped instead of failing the whole decode, which would turn every category back on unnoticed.
     private enum CodingKeys: String, CodingKey {
         case pumpDisconnectDelay, off, on, alertWhileQuiet, allAlertsOff, escalationLimits, channelsOff,
-            repeatInterval, pumpSwitches
+            repeatInterval, pumpSwitches, askedAboutUrgentLow
     }
 
     public init(from decoder: Decoder) throws {
@@ -206,8 +235,9 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         if let quiet = (try? c.decodeIfPresent([String].self, forKey: .alertWhileQuiet)) ?? nil {
             alertWhileQuiet = Set(quiet.compactMap(NotificationBroker.Category.init(rawValue:)))
         } else {
-            alertWhileQuiet = Self.defaultAlertWhileQuiet
+            alertWhileQuiet = Self.earlierAlertWhileQuiet
         }
+        askedAboutUrgentLow = (try? c.decodeIfPresent(Bool.self, forKey: .askedAboutUrgentLow)) ?? false
         allAlertsOff = (try? c.decodeIfPresent(Bool.self, forKey: .allAlertsOff)) ?? false
         // A limit for an unknown category or of an unknown level is dropped: that category asks as far as it
         // does, the safe side of a setting that can't be read.
@@ -236,6 +266,7 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         try c.encode(off.map(\.rawValue).sorted(), forKey: .off)
         try c.encode(on.map(\.rawValue).sorted(), forKey: .on)
         try c.encode(alertWhileQuiet.map(\.rawValue).sorted(), forKey: .alertWhileQuiet)
+        try c.encode(askedAboutUrgentLow, forKey: .askedAboutUrgentLow)
         try c.encode(allAlertsOff, forKey: .allAlertsOff)
         try c.encode(
             Dictionary(uniqueKeysWithValues: escalationLimits.map { ($0.key.rawValue, $0.value.rawValue) }),

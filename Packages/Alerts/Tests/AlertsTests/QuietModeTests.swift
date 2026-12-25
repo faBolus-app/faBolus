@@ -82,14 +82,91 @@ import faBolusCore
 
     @Test func thePolicyKeepsWhatAlertsWhileQuiet() throws {
         var policy = AlertPolicy()
-        #expect(!policy.alertsWhileQuiet(.urgentLowGlucose))
-        policy.setAlertsWhileQuiet(true, for: .urgentLowGlucose)
+        #expect(!policy.alertsWhileQuiet(.pumpDisconnect))
+        policy.setAlertsWhileQuiet(true, for: .pumpDisconnect)
         let back = try JSONDecoder().decode(AlertPolicy.self, from: JSONEncoder().encode(policy))
-        #expect(back.alertsWhileQuiet(.urgentLowGlucose) && !back.alertsWhileQuiet(.pumpAlert))
+        #expect(back.alertsWhileQuiet(.pumpDisconnect) && !back.alertsWhileQuiet(.pumpAlert))
         // A policy saved before quiet mode existed: only the bolus result and the bedtime check alert while quiet.
         let old = try JSONDecoder().decode(AlertPolicy.self, from: Data(#"{"off":[]}"#.utf8))
         #expect(!old.alertsWhileQuiet(.pumpDisconnect) && old.alertsWhileQuiet(.bolusReconciliation))
         #expect(old.alertsWhileQuiet(.bedtimeCheck))
+    }
+
+    /// Quiet mode with an end is over at that time even if nothing says so: iOS may have the app suspended then.
+    @Test func alertsAreLoudAgainFromTheEndTime() throws {
+        let urgent = PumpAlert(id: 17, kind: .alert, title: "Low power")
+        var e = engine()
+        e.handle(.quiet(true, until: t0 + 3600), now: t0)
+        #expect(posts(e.handle(.pump(.alertsChanged([lowInsulin])), now: t0 + 3599)).first?.level == .passive)
+        // Kept over a relaunch, the end with it.
+        let saved = try JSONDecoder().decode(AlertEngine.State.self, from: JSONEncoder().encode(e.state))
+        var again = AlertEngine(state: saved, policy: AlertPolicy())
+        let after = posts(again.handle(.pump(.alertsChanged([lowInsulin, urgent])), now: t0 + 3600))
+        // The one posted while quiet isn't sounded again; the new one is loud.
+        #expect(after.count == 1 && after.first?.level == .active)
+        // Turned on again with no end, it lasts.
+        again.handle(.quiet(true), now: t0 + 3700)
+        #expect(again.state.quietUntil == nil && again.isQuiet(at: t0 + 90 * 86400))
+    }
+
+    /// A notice still to fire is judged by when it fires: "Pump disconnected" due after quiet mode's end sounds.
+    @Test func aNoticeDueAfterTheEndSounds() {
+        var policy = AlertPolicy(pumpDisconnectDelay: .fifteenMinutes)
+        policy.setAlertsWhileQuiet(false, for: .pumpDisconnect)
+        var e = engine(policy)
+        e.handle(.quiet(true, until: t0 + 20 * 60), now: t0)
+        let held = posts(e.handle(.pump(.disconnected(.linkLost(code: nil))), now: t0)).filter {
+            $0.category == .pumpDisconnect
+        }
+        #expect(held.count == 2)
+        for post in held {
+            let expected: AlertInterruptionLevel = post.fireDate! < t0 + 20 * 60 ? .passive : .timeSensitive
+            #expect(post.level == expected)
+        }
+    }
+
+    /// The backup CGM's urgent low sounds while quiet on a new install. Someone from before keeps what they had, since
+    /// it can't be told from a choice, and is asked once.
+    @Test func theUrgentLowSoundsWhileQuietAndEarlierUsersAreAskedOnce() throws {
+        let new = AlertPolicy()
+        #expect(NotificationBroker.decide(.urgentLowGlucose, policy: new, quiet: true).level == .timeSensitive)
+        #expect(!new.asksAboutUrgentLow)
+        var old = try JSONDecoder().decode(
+            AlertPolicy.self, from: Data(#"{"off":[],"alertWhileQuiet":["bedtimeCheck"]}"#.utf8))
+        #expect(NotificationBroker.decide(.urgentLowGlucose, policy: old, quiet: true).level == .passive)
+        #expect(old.asksAboutUrgentLow && AlertPolicy.beforeUrgentLowWhileQuiet.asksAboutUrgentLow)
+        // Changing something else doesn't answer it.
+        old.setOn(false, for: .pumpClock)
+        old = try JSONDecoder().decode(AlertPolicy.self, from: JSONEncoder().encode(old))
+        #expect(old.asksAboutUrgentLow)
+        old.answerUrgentLowWhileQuiet(false)
+        old = try JSONDecoder().decode(AlertPolicy.self, from: JSONEncoder().encode(old))
+        #expect(!old.asksAboutUrgentLow && !old.alertsWhileQuiet(.urgentLowGlucose))
+        // Nothing to ask of someone who turned the alert off.
+        var off = AlertPolicy.beforeUrgentLowWhileQuiet
+        off.setOn(false, for: .urgentLowGlucose)
+        #expect(!off.asksAboutUrgentLow)
+    }
+
+    /// A new install's settings are saved as it starts, so its second launch isn't taken for an earlier user's.
+    @Test func aNewInstallIsNotAskedOnItsSecondLaunch() async {
+        let store = MemoryAlertStore()
+        func launch() async -> AlertCoordinator {
+            let c = AlertCoordinator(
+                store: store, scheduler: FakeScheduler(), ledger: DurableBolusLedger(store: nil, now: t0),
+                tickInterval: nil, clock: { [t0] in t0 })
+            await c.start(events: AsyncStream { _ in })
+            return c
+        }
+        _ = await launch()
+        #expect(await launch().policy == AlertPolicy())
+        // A state from before with no settings saved is someone who never changed any.
+        let earlier = MemoryAlertStore()
+        try? earlier.saveState(AlertEngine.State())
+        let c = AlertCoordinator(
+            store: earlier, scheduler: FakeScheduler(), ledger: DurableBolusLedger(store: nil, now: t0),
+            tickInterval: nil, clock: { [t0] in t0 })
+        #expect(await c.policy.asksAboutUrgentLow)
     }
 
     /// The bedtime check alerts while quiet until the user turns that off, and a choice to quiet it is kept.

@@ -52,8 +52,9 @@ public enum AlertInput: Sendable {
     case notificationsAllowed
     /// What the bedtime check holds now (`BedtimePlanner.notice`), or nothing.
     case bedtime(BedtimeNotice?)
-    /// faBolus's quiet mode turned on or off (a Focus asking for it, or the user's switch).
-    case quiet(Bool)
+    /// faBolus's quiet mode turned on or off (a Focus asking for it, or the user's switch), and when it ends by
+    /// itself, if it does.
+    case quiet(Bool, until: Date? = nil)
     /// The user acknowledged the alert with this identifier (a tap or swipe on its notification, Stop on its
     /// alarm, or Acknowledge in the app): it stops repeating and its alarm stops. Its notification stays
     /// while the condition holds.
@@ -145,6 +146,9 @@ public struct AlertEngine: Sendable {
         public internal(set) var bedtime: BedtimeNotice?
         /// faBolus's quiet mode is on: what the user hasn't let alert while quiet is posted passive.
         public internal(set) var quiet = false
+        /// When quiet mode ends by itself; nil while it lasts until it is turned off. Judged here, not only by the
+        /// app turning it off, so an alert is loud again from that time even if no timer ran to say so.
+        public internal(set) var quietUntil: Date?
         /// The missed meal announced and not yet addressed or expired.
         public internal(set) var missedMeal: MissedMealNotice?
         /// The alerts (by identifier) the user acknowledged while they still hold: they don't repeat. One
@@ -168,7 +172,7 @@ public struct AlertEngine: Sendable {
             case boluses, ledgerUnreadable, linkDownSince, linkDownGrace, closedAfterFailure, connectionUnstable
             case urgentLow, cgmLost, pumpAlerts, clearFailed, posted, outbox, refused, recentlyAnnounced, nextSequence
             case bedtime, quiet, missedMeal, connectionUnstableRaisedAt, acknowledged, escalationCeiling
-            case controlIQFocusScheduled, watchStuck
+            case controlIQFocusScheduled, watchStuck, quietUntil
         }
 
         public init(from decoder: Decoder) throws {
@@ -193,6 +197,7 @@ public struct AlertEngine: Sendable {
             refused = field(.refused, [:])
             bedtime = (try? c.decodeIfPresent(BedtimeNotice.self, forKey: .bedtime)) ?? nil
             quiet = field(.quiet, false)
+            quietUntil = (try? c.decodeIfPresent(Date.self, forKey: .quietUntil)) ?? nil
             missedMeal = (try? c.decodeIfPresent(MissedMealNotice.self, forKey: .missedMeal)) ?? nil
             acknowledged = field(.acknowledged, [])
             escalationCeiling = field(.escalationCeiling, .none)
@@ -255,7 +260,7 @@ public struct AlertEngine: Sendable {
             // A new process reports no drop for a pump it never reached (a pending connect never fails), so
             // a paired pump is down from launch until it connects.
             if pumpPaired, state.linkDownSince == nil { linkWentDown(now, grace: Self.expectedRecoveryGrace) }
-            reconcile(ledger, afterRelaunch: true, into: &announcements)
+            reconcile(ledger, afterRelaunch: true, now: now, into: &announcements)
         case .unpaired:
             state.linkDownSince = nil
             state.linkDownGrace = 0
@@ -267,7 +272,7 @@ public struct AlertEngine: Sendable {
             // The next pump sets its own.
             state.escalationCeiling = .none
         case .ledger(let ledger):
-            reconcile(ledger, afterRelaunch: false, into: &announcements)
+            reconcile(ledger, afterRelaunch: false, now: now, into: &announcements)
         case .pump(let event):
             apply(event, now: now, into: &announcements)
         case .glucose(let urgentLow, let cgmLost):
@@ -283,10 +288,11 @@ public struct AlertEngine: Sendable {
             if !state.recentlyAnnounced.contains(id) {
                 remember(id)
                 announcements += announce(
-                    .remoteBolusRejected, .warning, id: id, title: "Remote bolus not delivered", body: reason)
+                    .remoteBolusRejected, .warning, id: id, title: "Remote bolus not delivered", body: reason,
+                    now: now)
             }
         case .controlIQFocus(let identifier, let title, let body):
-            announcements += announce(.controlIQFocus, .info, id: identifier, title: title, body: body)
+            announcements += announce(.controlIQFocus, .info, id: identifier, title: title, body: body, now: now)
         case .controlIQFocusScheduled(let notices):
             state.controlIQFocusScheduled = notices
         case .watchStuck(let stuck):
@@ -300,8 +306,9 @@ public struct AlertEngine: Sendable {
             if let meal = state.missedMeal, meal.expiresAt <= now { state.missedMeal = nil }
         case .bedtime(let notice):
             state.bedtime = notice
-        case .quiet(let quiet):
+        case .quiet(let quiet, let until):
             state.quiet = quiet
+            state.quietUntil = quiet ? until : nil
         case .missedMeal(let notice):
             state.missedMeal = notice.flatMap { $0.expiresAt > now ? $0 : nil }
         case .acknowledged(let identifier):
@@ -385,13 +392,13 @@ public struct AlertEngine: Sendable {
             state.pumpAlerts = alerts
             state.clearFailed.formIntersection(alerts.map(Self.pumpAlertIdentifier))
         case .bolusOutcome(let key, let outcome):
-            bolusMoved(key, to: outcome, into: &announcements)
+            bolusMoved(key, to: outcome, now: now, into: &announcements)
         case .pumpClockSet(let change):
             let id = "pumpClock-\(Int(change.at.timeIntervalSince1970))"
             if !state.recentlyAnnounced.contains(id) {
                 remember(id)
                 announcements += announce(
-                    .pumpClock, .info, id: id, title: PumpClockChange.logbookTitle, body: change.notice)
+                    .pumpClock, .info, id: id, title: PumpClockChange.logbookTitle, body: change.notice, now: now)
             }
         case .linkFailed, .identified, .readingsChanged, .alertDismissed, .pumpFound, .historySync,
             .bolusOutcomesSaved, .bolusLaterPart, .cartridgeProgress:
@@ -426,7 +433,7 @@ public struct AlertEngine: Sendable {
     // MARK: - Boluses
 
     private mutating func bolusMoved(
-        _ key: RemoteBolusLedger.Key, to outcome: BolusOutcome, into announcements: inout [AlertRequest]
+        _ key: RemoteBolusLedger.Key, to outcome: BolusOutcome, now: Date, into announcements: inout [AlertRequest]
     ) {
         let tracked = state.boluses[key]
         // A bolus already settled from a ledger read that ran ahead of the events (the session records
@@ -441,7 +448,7 @@ public struct AlertEngine: Sendable {
             guard let tracked else { return }
             state.boluses[key] = nil
             remember(Self.bolusIdentifier(key))
-            announcements += settled(key, from: tracked.phase, to: outcome, afterRelaunch: false)
+            announcements += settled(key, from: tracked.phase, to: outcome, afterRelaunch: false, now: now)
         }
     }
 
@@ -449,7 +456,7 @@ public struct AlertEngine: Sendable {
     /// engine never saw (a restart turned an in-flight request unknown, or a crash cut off the event) gets
     /// its notice; a tracked one that settled is announced; one the user confirmed loses its notice.
     private mutating func reconcile(
-        _ ledger: LedgerView, afterRelaunch: Bool, into announcements: inout [AlertRequest]
+        _ ledger: LedgerView, afterRelaunch: Bool, now: Date, into announcements: inout [AlertRequest]
     ) {
         state.ledgerUnreadable = ledger.unreadable
         var seen = Set<RemoteBolusLedger.Key>()
@@ -468,7 +475,8 @@ public struct AlertEngine: Sendable {
                 guard let tracked else { continue }
                 state.boluses[key] = nil
                 remember(Self.bolusIdentifier(key))
-                announcements += settled(key, from: tracked.phase, to: entry.outcome, afterRelaunch: afterRelaunch)
+                announcements += settled(
+                    key, from: tracked.phase, to: entry.outcome, afterRelaunch: afterRelaunch, now: now)
             }
         }
         // An unreadable ledger, or one with no store, says nothing about what it doesn't hold: keep following.
@@ -484,14 +492,16 @@ public struct AlertEngine: Sendable {
     /// asked for; only a refusal or failure is also posted, as "Bolus not delivered", for a user who
     /// isn't looking at the screen or the watch.
     private func settled(
-        _ key: RemoteBolusLedger.Key, from phase: BolusPhase, to outcome: BolusOutcome, afterRelaunch: Bool
+        _ key: RemoteBolusLedger.Key, from phase: BolusPhase, to outcome: BolusOutcome, afterRelaunch: Bool,
+        now: Date
     ) -> [AlertRequest] {
         let id = Self.bolusIdentifier(key)
         let wasUnknown = phase == .unknown || phase == .confirmed
         if !wasUnknown && !afterRelaunch {
             switch outcome {
             case .refused(let reason), .failed(let reason):
-                return announce(.bolusDeliveryFailed, .warning, id: id, title: "Bolus not delivered", body: reason)
+                return announce(
+                    .bolusDeliveryFailed, .warning, id: id, title: "Bolus not delivered", body: reason, now: now)
             default:
                 return []
             }
@@ -524,7 +534,7 @@ public struct AlertEngine: Sendable {
         }
         return announce(
             .bolusReconciliation, outcome.deliveredUnits.map { $0 > 0 } == true ? .info : .warning,
-            id: id, title: title, body: body)
+            id: id, title: title, body: body, now: now)
     }
 
     /// The bolus result notification's identifier: one per request, shared by the unknown notice and the
@@ -583,7 +593,8 @@ public struct AlertEngine: Sendable {
             body: String, watchBody: String? = nil, fireDate: Date? = nil, pumpAlert: PumpAlert? = nil
         ) {
             let decision = NotificationBroker.decide(
-                category, severity: severity, policy: policy, quiet: state.quiet, ceiling: state.escalationCeiling,
+                category, severity: severity, policy: policy, quiet: isQuiet(at: max(fireDate ?? now, now)),
+                ceiling: state.escalationCeiling,
                 availability: availability, alert: pumpAlert.flatMap(PumpAlertSwitch.init))
             guard var level = decision.level else { return }
             var escalation = decision.escalation ?? .none
@@ -710,11 +721,17 @@ public struct AlertEngine: Sendable {
         return out
     }
 
+    /// Whether quiet mode is on at `date`. A notice still to fire is judged by the time it fires, so one due after
+    /// quiet mode ends sounds.
+    func isQuiet(at date: Date) -> Bool { state.quiet && state.quietUntil.map { date < $0 } ?? true }
+
     /// A one-off announcement: it isn't a condition anyone acknowledges, so it never repeats.
     private func announce(
-        _ category: NotificationBroker.Category, _ severity: AlertSeverity, id: String, title: String, body: String
+        _ category: NotificationBroker.Category, _ severity: AlertSeverity, id: String, title: String, body: String,
+        now: Date
     ) -> [AlertRequest] {
-        let decision = NotificationBroker.decide(category, severity: severity, policy: policy, quiet: state.quiet)
+        let decision = NotificationBroker.decide(
+            category, severity: severity, policy: policy, quiet: isQuiet(at: now))
         guard let level = decision.level else { return [] }
         return [
             AlertRequest(

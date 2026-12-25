@@ -1,4 +1,5 @@
 import PhoneApp
+import PumpScript
 import SwiftUI
 import Testing
 import faBolusCore
@@ -43,6 +44,34 @@ import faBolusCore
         for page in [AppPage.cartridge, .limits, .tempRate, .pumpSounds, .buttonBolus, .repeats] {
             #expect(!pages.contains(page), "\(page)")
         }
+    }
+
+    /// A page with nothing on it isn't offered: a t:slim with no watch has no other notices, a Mobi sets its clock.
+    @Test func otherNoticesAreOfferedOnlyWithOneToSet() async {
+        for (profile, offered) in [(ScriptedPump.Profile.tslimX2(), false), (.mobi(), true)] {
+            let model = await SnapshotFixture.model(profile: profile)
+            #expect(model.otherNotices.isEmpty != offered)
+            #expect(SettingsSearch.entries(model).contains { $0.page == .otherNotices } == offered)
+        }
+    }
+
+    /// The reminders named are the ones the chosen delay leaves.
+    @Test func theDisconnectFooterFollowsTheDelay() {
+        #expect(
+            disconnectRemindersText(.immediately) == "Reminds you again 15 and 30 minutes after the pump disconnected.")
+        #expect(disconnectRemindersText(.fifteenMinutes) == "Reminds you again 30 minutes after the pump disconnected.")
+        #expect(disconnectRemindersText(.thirtyMinutes) == nil)
+        #expect(disconnectRemindersText(.never) == "faBolus won’t tell you when it loses the pump.")
+    }
+
+    /// Quiet mode's end names the day only when the time alone could be taken for today's.
+    @Test func quietsEndNamesTomorrowOnlyWhenItCouldBeMistaken() {
+        let utc = TimeZone(identifier: "UTC")!
+        let evening = Date(
+            timeIntervalSince1970: 1_800_000_000 - 1_800_000_000.truncatingRemainder(dividingBy: 86400) + 79200)
+        #expect(!quietEndText(evening + 9 * 3600, now: evening, in: utc).contains("tomorrow"))
+        #expect(quietEndText(evening + 9 * 3600, now: evening - 12 * 3600, in: utc).contains("tomorrow"))
+        #expect(!quietEndText(evening, now: evening - 3600, in: utc).contains("tomorrow"))
     }
 
     /// Every page a link opens is on the tab that shows it.

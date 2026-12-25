@@ -205,7 +205,8 @@ import Foundation
         for alert in PumpAlertSwitch.allCases {
             #expect(decoded.isOn(alert) == (alert.category != .pumpAlert), "\(alert.rawValue)")
         }
-        // An empty blob is every category on.
-        #expect(try JSONDecoder().decode(AlertPolicy.self, from: Data("{}".utf8)) == AlertPolicy())
+        // An empty blob is every category on, from before the urgent low alerted while quiet.
+        #expect(
+            try JSONDecoder().decode(AlertPolicy.self, from: Data("{}".utf8)) == AlertPolicy.beforeUrgentLowWhileQuiet)
     }
 }

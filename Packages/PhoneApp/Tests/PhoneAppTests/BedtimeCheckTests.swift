@@ -143,6 +143,47 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// Quiet mode turned on by hand ends by itself at its time, over a relaunch too.
+    @Test func quietTurnedOnByHandEndsAtItsTime() async {
+        let phone = Phone()
+        phone.mock.pump.raisesNotices = true
+        let model = await phone.launch()
+        #expect(await phone.until(model) { model.pump.battery != nil })
+        let end = model.now.addingTimeInterval(600)
+        model.turnOnQuiet(until: end)
+        await phone.settle(model)
+        #expect(model.quietReason == .byHand(until: end))
+        await model.shutdown()
+        let again = await phone.launch()
+        #expect(again.quietReason == .byHand(until: end))
+        await phone.run(again, for: 601)
+        #expect(!again.isQuiet)
+        phone.mock.pump.alertBitmap = 1  // Low insulin
+        #expect(await phone.until(again) { await phone.notifications.added.contains { $0.category == .pumpAlert } })
+        #expect(await phone.notifications.added.first { $0.category == .pumpAlert }?.level == .active)
+        // The switch follows once the app looks again.
+        await again.sceneChanged(active: true)
+        #expect(!again.settings.quietNow && again.settings.quietUntil == nil)
+        await again.shutdown()
+    }
+
+    /// With both on, the Focus is why: ending the one turned on by hand changes nothing until the Focus ends.
+    @Test func aFocusComesBeforeQuietTurnedOnByHand() async {
+        let phone = Phone()
+        let model = await phone.launch()
+        model.turnOnQuiet(until: nil)
+        NightFocus(quietAlerts: true).save(phone.settings)
+        await phone.settle(model)
+        // The switch still shows what goes on after the Focus.
+        #expect(model.quietReason == .focus && model.quietSetByHand)
+        NightFocus().save(phone.settings)
+        await phone.settle(model)
+        #expect(model.quietReason == .byHand(until: nil))
+        model.turnOffQuiet()
+        #expect(!model.isQuiet)
+        await model.shutdown()
+    }
+
     /// A kind faBolus won't send has nothing to alert while quiet: its switch is greyed out. The bedtime check
     /// sends only once something starts it.
     @Test func aKindThatIsntSentHasNothingToAlertWhileQuiet() async {

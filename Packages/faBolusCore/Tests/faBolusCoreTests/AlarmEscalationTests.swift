@@ -95,11 +95,15 @@ import Testing
         let alert = decide(.pumpAlert, .warning, quiet: true)
         #expect(alert.level == .passive && alert.escalation == AlertEscalation.none && alert.channel == nil)
         #expect(decide(.urgentLowGlucose, quiet: true).channel == .criticalAlert)
+        // The urgent low is let through until the user says not to.
         var lowered = AlertPolicy()
+        lowered.setAlertsWhileQuiet(false, for: .urgentLowGlucose)
+        #expect(decide(.urgentLowGlucose, policy: lowered, quiet: true).channel == .criticalAlert)
+        // Under a t:slim's ceiling nothing is an alarm, so quiet mode quiets it.
+        #expect(
+            decide(.urgentLowGlucose, policy: lowered, ceiling: AlertEscalation.none, quiet: true).level == .passive)
         lowered.setEscalationLimit(.repeat, for: .urgentLowGlucose)
         #expect(decide(.urgentLowGlucose, policy: lowered, quiet: true).level == .passive)
-        // Under a t:slim's ceiling nothing is an alarm, so quiet mode quiets everything as before.
-        #expect(decide(.urgentLowGlucose, ceiling: AlertEscalation.none, quiet: true).level == .passive)
         var whileQuiet = AlertPolicy()
         whileQuiet.setAlertsWhileQuiet(true, for: .pumpAlert)
         #expect(decide(.pumpAlert, .warning, policy: whileQuiet, quiet: true).escalation == .repeat)

@@ -17,7 +17,12 @@ struct HueLightsSettingsView: View {
                 Toggle("Hue lights", isOn: $hue.settings.enabled)
                 statusRow
             } footer: {
-                Text("Extra only: they never replace the app’s or the pump’s alerts.")
+                if nothingByDay {
+                    Text(
+                        "\(Self.nothingByDayText)\n\nExtra only: they never replace the app’s or the pump’s alerts.")
+                } else {
+                    Text("Extra only: they never replace the app’s or the pump’s alerts.")
+                }
             }
             bridgeSection
             if hue.bridge != nil {
@@ -31,6 +36,11 @@ struct HueLightsSettingsView: View {
         .navigationTitle("Hue lights")
         .task { if hue.bridge != nil && hue.available.isEmpty { await hue.loadTargets() } }
     }
+
+    /// Set up, and still dark by day: what the page starts with, so it says so.
+    private var nothingByDay: Bool { hue.bridge != nil && hue.settings.enabled && hue.settings.dayMode == .off }
+    private static let nothingByDayText =
+        "The lights do nothing by day. Choose Alerts only or Glucose color under Day to use them."
 
     // MARK: Status
 
@@ -144,7 +154,15 @@ struct HueLightsSettingsView: View {
         } header: {
             Text("Day")
         } footer: {
-            Text("The lights change only for an alert, then go back.")
+            Text(dayFooter)
+        }
+    }
+
+    private var dayFooter: String {
+        switch hue.settings.dayMode {
+        case .off: "The lights do nothing by day. Choose Alerts only or Glucose color to use them."
+        case .alerts: "The lights change only for an alert, then go back."
+        case .glucose: "The lights show your glucose all day, not alerts."
         }
     }
 
