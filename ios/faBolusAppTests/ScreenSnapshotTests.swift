@@ -1,4 +1,5 @@
 import Alerts
+import NightscoutUpload
 import PhoneApp
 import PumpScript
 import SnapshotTesting
@@ -540,6 +541,35 @@ import faBolusCore
         check("help", NavigationStack { HelpDataView(model: model, version: "1.2.3 (45)", build: "0123456789+") })
         check("delete-data", NavigationStack { DeleteDataView(model: model) })
         check("hue", NavigationStack { HueLightsSettingsView(hue: model.hueLights) })
+        check("nightscout", NavigationStack { NightscoutSettingsView(model: model) })
+    }
+
+    /// A site connected and boluses, basal and glucose on: the mock sends nothing, so none has gone yet. Then one that
+    /// refused its token.
+    @Test func nightscoutConnected() async throws {
+        let secrets = MemorySecretStore()
+        let site = try NightscoutSite("https://my-site.example")
+        let token = try #require(NightscoutToken("fabolus-0123456789abcdef"))
+        let found = SiteCheck(version: "15.0.9", openToAnyone: true, lastDayIsFree: true)
+        func model(refused: Bool) async -> AppModel {
+            await SnapshotFixture.modelAndPump(adjust: {
+                let store = NightscoutStore(defaults: $0.settingsDefaults, secrets: secrets)
+                var connection = NightscoutConnection(site: site, check: found, connectedAt: SnapshotFixture.origin)
+                connection.refused = refused
+                _ = try? store.connect(connection, token: token)
+                var choices = UploadChoices()
+                for choice in [UploadChoices.Choice.bolusesAndCarbs, .basal, .glucose] {
+                    choices.turnOn(choice, from: SnapshotFixture.origin)
+                }
+                store.save(choices)
+                $0.nightscoutSecrets = secrets
+            }).model
+        }
+        let connected = await model(refused: false)
+        #expect(connected.nightscout.connection != nil)
+        check("connected", NavigationStack { NightscoutSettingsView(model: connected) }, height: 1100)
+        let refused = await model(refused: true)
+        check("refused", NavigationStack { NightscoutSettingsView(model: refused) }, height: 1200)
     }
 
     /// The alarm settings for a pump without its own screen, under a test's own ceiling: no pump raises it yet.

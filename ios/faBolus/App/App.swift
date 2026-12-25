@@ -227,6 +227,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             env.makeMacTransports = makeMacs
             env.makeAppleWatchTransport = makeAppleWatch
             env.reloadControls = reloadControls
+            env.appRevision = AppRevision.commit
             return env
         }
         #endif
@@ -235,6 +236,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         env.makeMacTransports = makeMacs
         env.makeAppleWatchTransport = makeAppleWatch
         env.reloadControls = reloadControls
+        env.appRevision = AppRevision.commit
         return env
     }
 

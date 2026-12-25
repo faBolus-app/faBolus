@@ -51,12 +51,21 @@ refused.
 |---|---|---|
 | `status` | on every change, as the answer to a poll, when the remote connects | live values, the bolus gate, the alerts |
 | `config` | in full when the remote connects, on any change, and when a poll names another revision | the remote's preferences |
-| `history` | only when a poll asks | glucose points, oldest first, at most 144 |
+| `history` | only when a poll asks | glucose points, oldest first, at most 144: the whole chart, or only what the remote missed |
 | `bolusOutcome` | on every move of a request, and when a poll names it | where the request stands |
 | `dismissResult` | in answer to a dismiss | the pump's answer |
 | `incompatible` | in answer to a message of another version | the version it sent |
 | `unknownReview` | in answer to a `reviewUnknown` | the unknown outcomes beside the pump's last bolus and IOB, read just now, or why there's none |
 | `clearUnknownResult` | in answer to a `clearUnknown` | whether the block was cleared |
+
+### `history`
+
+| Field | Meaning |
+|---|---|
+| `sentAt` | when the phone built it |
+| `base` | the first point's time; `sentAt` when there is none |
+| `points` | one number each: the seconds after `base` times 1024, plus the reading in mg/dL (0 to 1000), the times rising |
+| `after` | the poll's `historyAfter`: the points are only those after it, to go beside what the remote holds. Absent, the points are the whole chart and replace it. The phone sends the whole chart when what was missed doesn't fit |
 
 ### `status`
 
@@ -128,7 +137,7 @@ arrive. A remote stops waiting once the request would be refused as too old.
 
 | Kind | Payload |
 |---|---|
-| `poll` | `configRevision` (absent when the remote has none: first launch or wiped storage), `awaiting` (the request it's waiting on), `history`, `freshGlucose`, `appVersion`, `userActed` (true when the user opened the remote's app, tapped it or pressed a button since its last poll, never for staying open or refreshing; absent is false), `noScreenPump` (true: the remote handles a pump with no screen of its own, its words pointing to faBolus and its review and clear of an unknown outcome; absent, such a pump shows `remoteBolusNotOffered`) |
+| `poll` | `configRevision` (absent when the remote has none: first launch or wiped storage), `awaiting` (the request it's waiting on), `history` (it wants the chart), `historyAfter` (it holds the chart up to then and needs only what came after; absent asks for all of it), `freshGlucose`, `appVersion`, `userActed` (true when the user opened the remote's app, tapped it or pressed a button since its last poll, never for staying open or refreshing; absent is false), `noScreenPump` (true: the remote handles a pump with no screen of its own, its words pointing to faBolus and its review and clear of an unknown outcome; absent, such a pump shows `remoteBolusNotOffered`) |
 | `bolus` | `requestId`, `sentAt` (when the user confirmed, by the remote's clock), `mode` (`units` with `mU`, or `carbs` with `estimateMU` and either `carbsG` or, with carbs off on the pump, `foodMU`, the insulin for the food), `glucoseMgdl` (the reading the estimate used, or the one the user declined to correct from), `includeStaleGlucose`, `confirmed` (absent when none), `declineCorrection` (absent is false), `extended` (absent: all now; see below), `noScreenPump` (as in `poll`: a request without it is refused with the phone-only words on a pump with no screen, so an older remote never boluses one it can't follow) |
 | `cancel` | `requestId`, `bolusRequestId` (when the remote started the bolus) |
 | `dismiss` | `requestId`, `alertId` |

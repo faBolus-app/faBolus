@@ -67,4 +67,5 @@ excluded:
   - Packages/RemoteClient/.build
   - Packages/WatchConnection/.build
   - Packages/HueLights/.build
+  - Packages/NightscoutUpload/.build
   - Packages/PhoneApp/.build

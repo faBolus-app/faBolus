@@ -11,7 +11,7 @@ enum AppPage: Hashable {
     case alertsWhileQuiet, repeats, permissions, stillAlerting
     case bolus, whereToBolus
     case display, oldReadings, lockScreen, widgets
-    case devices, garmin, watchClock, appleWatch, mac, hue
+    case devices, garmin, watchClock, appleWatch, mac, hue, nightscout
     /// One paired Mac, by its slot.
     case oneMac(Int)
     case focus, focusSetup, workouts, siri
@@ -69,7 +69,8 @@ struct AppPageView: View {
             .permissions, .stillAlerting:
             alertPage
         case .bolus, .whereToBolus, .display, .oldReadings, .lockScreen, .widgets, .devices, .garmin, .watchClock,
-            .appleWatch, .mac, .oneMac, .hue, .focus, .focusSetup, .workouts, .siri, .help, .setup, .deleteData:
+            .appleWatch, .mac, .oneMac, .hue, .nightscout, .focus, .focusSetup, .workouts, .siri, .help, .setup,
+            .deleteData:
             settingsPage
         default:
             pumpPage
@@ -112,6 +113,7 @@ struct AppPageView: View {
         case .mac: MacSettingsView(model: model)
         case .oneMac(let slot): MacPageView(model: model, slot: slot)
         case .hue: HueLightsSettingsView(hue: model.hueLights)
+        case .nightscout: NightscoutSettingsView(model: model)
         case .focus: FocusShortcutsView(model: model)
         case .focusSetup: FocusSetupView(model: model)
         case .workouts: WorkoutsGuideView()

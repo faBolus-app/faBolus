@@ -35,6 +35,7 @@ TandemKit (pinned)
 | `WatchConnection` | The link between the phone and the Apple Watch: `Connectivity` (what is used of Apple's WatchConnectivity, behind a protocol), the phone's end (`AppleWatchTransport`, a transport under its own `WatchLink`) and the watch's (`PhoneConnection`, `RemoteClient`'s transport). `OwnGlucose` is the watch's own look at Dexcom Share. |
 | `PhoneApp` | The app's state and wiring, tested with `swift test`: `AppModel` (the only app state; views read it and act through it), `AppSettings`, the bolus flow, the first-launch wipe, the diagnostics export and the status publisher. `StatusContent` is what the widgets, the Live Activity and the Siri and Shortcuts actions read. |
 | `HueLights` | Philips Hue lights from the glucose band or the alert conditions (a `PhoneStatusReader`), over the bridge's local CLIP v2 API: the settings, the pure rule from glucose and alerts to a look, the pinned HTTPS client and the controller that takes and restores lights. Informational only; it depends on `faBolusCore` alone. |
+| `NightscoutUpload` | What a user's Nightscout site should hold of the pump's own records: each record's fields and lasting name, basal as stretches at one rate, and the comparison with what the site has accepted, which says what is still to send, the client that adds it, and the saved connection. It depends on `faBolusCore` alone. |
 | `GlucoseEffects` | LoopAlgorithm's glucose-effect math, copied and kept general: insulin effects from doses relative to the scheduled basal, the counteraction glucose shows against them, and carb absorption. No dose recommendation is in it. |
 | `MealDetection` | Loop's missed meal detector and notification rules, and `MissedMealCheck`, which maps the pump's history, profile and the stored glucose to Loop's inputs and skips the check when one is missing or stale. Advice only: it depends on `GlucoseEffects` and `faBolusCore` and can't reach the pump. |
 | `faBolusDesign` | Glucose-band colours and the other shared presentation tokens. |
@@ -162,6 +163,27 @@ a `PhoneStatusReader` (`PhoneApp`). On every change and every minute the app han
 (`AlertSnapshot.conditions`). A reader judges nothing a second way, is never waited on, and can't reach
 back into the app. A new reader is its own package against faBolusCore, listed in
 `AppModel.statusReaders`.
+
+## The Nightscout upload
+
+A one-way copy of the pump's records on the user's own Nightscout site. `NightscoutModel` (`PhoneApp`) is told after each
+history sync and each minute that there may be something to send, and returns at once. In a task of its own it reads the
+records from `HistoryStore` off the main actor and hands them to `NightscoutUpload`, which builds what the site should
+hold, compares that with a ledger of what the site accepted, and sends the rest, newest first.
+
+- It compares rather than remembering the newest record sent, because history arrives newest first and older records
+  come later.
+- Each treatment's identifier is made from the pump record it came from (`RecordIdentity`), so one sent twice replaces
+  itself. Nightscout honours that from 15.0.7 on, so an older site is refused.
+- A reading's trend arrow is the pump's own, never worked out. The history has none, so `ReadingArrows` notes it when the
+  home screen's mirror is read, for the reading that is current then. One that comes after its reading was sent is added
+  to it in place, and never changed or taken away.
+- The backup CGM's readings fill in where the pump has none (`BackupGlucose`). Nightscout tells readings apart by their
+  exact time alone, and the two time the same one a little apart, so each time gets a reading from one of them only: the
+  pump's is waited for, and once the backup's is on the site the pump's isn't sent as well.
+- Nothing the site answers is read but its version, whether it took the records, whether it holds any from faBolus, and
+  whether it is open to anyone. No command can come back.
+- A failure waits and shows on the settings page only. The debug mock never uploads.
 
 ## One app, two pumps
 

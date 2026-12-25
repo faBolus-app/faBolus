@@ -17,6 +17,7 @@ struct ConnectedDevicesView: View {
                 row("Garmin", .garmin, garmin, "applewatch")
                 row("Mac", .mac, mac, "menubar.dock.rectangle")
                 row("Hue lights", .hue, onOff(model.hueLights.settings.enabled), "lightbulb.led")
+                row("Nightscout", .nightscout, nightscout, "arrow.up.circle")
             } footer: {
                 Text("They get everything from this iPhone, never from the pump.")
             }
@@ -34,6 +35,12 @@ struct ConnectedDevicesView: View {
         guard let watch else { return "Not in this build" }
         guard watch.deviceName != nil else { return "Not set up" }
         return model.watch?.settingsText ?? "—"
+    }
+
+    private var nightscout: String {
+        guard model.nightscout.connection != nil else { return "Not connected" }
+        if model.nightscout.problem != nil { return "Not sending" }
+        return onOff(model.nightscout.isUploading)
     }
 
     private var mac: String {

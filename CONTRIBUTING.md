@@ -31,8 +31,11 @@ releases may not talk to each other. Each repository's `CHANGELOG.md` lists its 
 
 ## The gates
 
-`./scripts/check.sh` runs every gate, and CI runs the same script, one gate per step. Name gates to run
-only those (`./scripts/check.sh build test`).
+`./scripts/check.sh` runs every gate. Name gates to run only those (`./scripts/check.sh build test`).
+
+CI runs the same script, one gate per step, once a night on `main` if the newest commit hasn't passed yet. **It doesn't run
+on a pull request or a merge**, so run every gate yourself before one. To run CI on a branch, choose **Run workflow** under
+Actions, CI, or use `gh workflow run ci.yml --ref <branch>`. Run it before a release. CodeQL runs weekly, or by hand the same way.
 
 | Gate | What fails it |
 | --- | --- |
@@ -91,7 +94,7 @@ and the largest watch and with large text. Look at them after changing one; no g
 screens is `WatchFlow`, tested with `swift test`.
 
 A changed screen needs its snapshots recorded again at iOS 27.2: with Xcode 27.2,
-`TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all ./scripts/test-ios.sh`. Without it, open the pull request and take the
+`TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all ./scripts/test-ios.sh`. Without it, run CI on your branch by hand and take the
 failed run's `snapshots-ios-27.2` artifact, whose folders go into `ios/faBolusAppTests/__Snapshots__/`. Look at
 every image before you commit it.
 

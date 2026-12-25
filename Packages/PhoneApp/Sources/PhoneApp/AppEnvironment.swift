@@ -2,6 +2,7 @@ import Alerts
 import Foundation
 import GlucoseSources
 import HueLights
+import NightscoutUpload
 import PumpSession
 import TandemBLE
 import WatchLink
@@ -29,6 +30,14 @@ public struct AppEnvironment {
     public var glucoseSources: GlucoseSourceRegistry
     /// Where the Hue bridge's application key is kept.
     public var hueSecrets: any SecretStore = KeychainSecretStore(service: HueStore.keychainService)
+    /// Where the Nightscout site's access token is kept.
+    public var nightscoutSecrets: any SecretStore = KeychainSecretStore(service: NightscoutStore.keychainService)
+    /// Makes the requests to a Nightscout site.
+    public var makeNightscoutAPI: @Sendable (NightscoutSite, NightscoutToken) -> any NightscoutAPI = {
+        NightscoutClient(site: $0, token: $1)
+    }
+    /// Background time to finish an upload in; `nil` where there is none to ask for.
+    public var nightscoutBackgroundTime: (any LinkBackgroundTime)?
     /// Makes the watch's transport, `nil` when this build has none. Called once, after the first-launch wipe,
     /// because the transport reads the user's settings.
     public var makeWatchTransport: () -> (any WatchTransport)?
@@ -39,6 +48,8 @@ public struct AppEnvironment {
     /// Garmin's.
     public var makeAppleWatchTransport: () -> (any WatchTransport)? = { nil }
     public var watchClock: (any WatchLinkClock)?
+    /// How the Garmin watch's link is paced; an Apple Watch's and a Mac's keep the plain one.
+    public var watchLinkConfiguration = WatchLinkConfiguration.garmin
     /// Background time to finish sending the watch a new alert; `nil` where there is none to ask for.
     public var watchBackgroundTime: (any LinkBackgroundTime)?
     public var statusStore: StatusSnapshotStore
@@ -57,6 +68,8 @@ public struct AppEnvironment {
     /// Waits this many seconds on the app's clock: real time in the app, the scripted clock in the mock and
     /// tests, so a retry's wait moves with the pump it waits for.
     public var wait: @Sendable (Double) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
+    /// The commit this build was made from, for the diagnostics.
+    public var appRevision = ""
     /// Turned on by the debug-only mock pump.
     public var isMock = false
 
@@ -95,9 +108,11 @@ public struct AppEnvironment {
         #if canImport(UIKit)
         let backgroundTime: (any LinkBackgroundTime)? = PumpBackgroundTime()
         let watchBackgroundTime: (any LinkBackgroundTime)? = PumpBackgroundTime(name: "watch alert")
+        let nightscoutBackgroundTime: (any LinkBackgroundTime)? = PumpBackgroundTime(name: "Nightscout upload")
         #else
         let backgroundTime: (any LinkBackgroundTime)? = nil
         let watchBackgroundTime: (any LinkBackgroundTime)? = nil
+        let nightscoutBackgroundTime: (any LinkBackgroundTime)? = nil
         #endif
         return AppEnvironment(
             appGroupID: group, dataDirectory: directory, settingsDefaults: .standard,
@@ -113,6 +128,7 @@ public struct AppEnvironment {
         ).with {
             $0.makeWatchTransport = makeWatchTransport
             $0.watchBackgroundTime = watchBackgroundTime
+            $0.nightscoutBackgroundTime = nightscoutBackgroundTime
         }
     }
 
@@ -140,6 +156,9 @@ public protocol LiveActivityHosting: AnyObject {
     var isRunning: Bool { get }
     /// Whether iOS lists any, an ended one still on the Lock Screen included.
     var anyListed: Bool { get }
+    /// Whether the one showing is due to be replaced or ended for its age (`LiveActivityPlan`), so `show` is worth
+    /// calling though nothing in it changed.
+    func isDue(_ content: LiveActivityContent, appActive: Bool) -> Bool
     /// Shows `content`, starting the Live Activity if there is none. Starting only works with the app in
     /// the foreground; an update works in the background too.
     func show(_ content: LiveActivityContent, staleDate: Date?, appActive: Bool)
@@ -150,5 +169,6 @@ public protocol LiveActivityHosting: AnyObject {
 
 extension LiveActivityHosting {
     public var anyListed: Bool { isRunning }
+    public func isDue(_ content: LiveActivityContent, appActive: Bool) -> Bool { false }
     public func flush() async {}
 }

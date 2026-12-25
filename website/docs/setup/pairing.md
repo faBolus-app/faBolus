@@ -65,7 +65,8 @@ history now** reads it at once.
 
 ## Using another app
 
-faBolus doesn't upload your pump's data anywhere. To use another app for a while, pair it, then pair faBolus again (a
+faBolus doesn't upload your pump's data to Tandem. It goes only to your own [Nightscout](nightscout.md) site, if you set one
+up. To use another app for a while, pair it, then pair faBolus again (a
 t:slim shows a new code; a Mobi goes back on its charging pad).
 
 !!! tip "Nothing connects?"

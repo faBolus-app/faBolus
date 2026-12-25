@@ -34,6 +34,9 @@ public struct PumpGlucose: Sendable, Hashable, Codable {
 
 public enum GlucoseOutOfRange: String, Sendable, Hashable, Codable {
     case low, high
+
+    /// The number history keeps for it: one past the 40 to 400 mg/dL a sensor measures. Never a dose input.
+    public var historyMgdl: Int { self == .low ? 39 : 401 }
 }
 
 /// The CGM state the pump's home screen shows. Only `noError` shows the reading; the others replace it.

@@ -16,12 +16,9 @@
 name: CodeQL
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   schedule:
-    # Weekly, so a newly published query reaches the default branch without waiting for a push.
+    # Weekly on main, and by hand on any branch. Not on each push or pull request: it compiles the packages and
+    # takes the same macOS runners as CI.
     - cron: '41 6 * * 1'
   workflow_dispatch:
 

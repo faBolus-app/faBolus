@@ -110,6 +110,7 @@ nav:
       - Pair your pump: setup/pairing.md
       - Backup CGM: setup/cgm.md
       - Hue lights: setup/hue.md
+      - Nightscout: setup/nightscout.md
   - Using the app:
       - Home: operate/status.md
       - Bolus and cancel: operate/bolus.md

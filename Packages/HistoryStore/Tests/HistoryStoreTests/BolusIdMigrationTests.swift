@@ -38,5 +38,12 @@ import faBolusCore
         let boluses = store.pumpBoluses(in: t0...t0)
         #expect(boluses.map(\.units) == [1.5])
         #expect(boluses.first?.bolusId == nil && boluses.first?.detail == nil)
+        // Nor does it name its pump record; one stored now does.
+        let record = PumpRecordID(pump: 1, sequence: 2, pumpTime: 3)
+        try store.ingestPumpHistory(
+            glucose: [], boluses: [BolusMarker(date: t0.addingTimeInterval(60), units: 2, record: record)], carbs: [],
+            sourceID: "pump", glucosePriority: 50)
+        let recorded = try store.pumpRecords(in: t0...t0.addingTimeInterval(60), sourceID: "pump").boluses
+        #expect(recorded.map(\.record) == [record])
     }
 }

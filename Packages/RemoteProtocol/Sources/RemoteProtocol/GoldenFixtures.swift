@@ -240,6 +240,10 @@ public enum GoldenFixtures {
             HistoryPayload.Point(at: now - 1500 + $0 * 300, mgdl: [118, 121, 127, 133, 138, 142][$0])
         })
 
+    /// The answer to `poll-history-after`: the last two of `history`'s points.
+    public static let historyAfter = HistoryPayload(
+        sentAt: now, points: Array(history.points.suffix(2)), after: now - 600)
+
     public static let fixtures: [Fixture] = [
         v2("status", .status(status)),
         v2("status-minimal", .status(statusMinimal)),
@@ -266,6 +270,7 @@ public enum GoldenFixtures {
         v2("config-check-wearer", .config(configCheckWearer)),
         v2("config-odd-carbs", .config(configOddCarbs)),
         v2("history", .history(history)),
+        v2("history-after", .history(historyAfter)),
         v2(
             "bolusOutcome-delivering",
             .bolusOutcome(
@@ -365,6 +370,13 @@ public enum GoldenFixtures {
                 PollPayload(
                     configRevision: config.revision, awaitingRequestId: "1793534390-7-118220", wantsHistory: true,
                     freshGlucose: false, appVersion: "0.4.0"))),
+        // A watch that holds the chart up to a time and missed what came after.
+        v2(
+            "poll-history-after",
+            .poll(
+                PollPayload(
+                    configRevision: config.revision, awaitingRequestId: nil, wantsHistory: true, freshGlucose: false,
+                    appVersion: "0.4.0", historyAfter: now - 600))),
         // The user opened the watch app or pressed something since the last poll.
         v2(
             "poll-user-acted",

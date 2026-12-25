@@ -58,7 +58,7 @@ struct HelpDataView: View {
                 }
             } footer: {
                 Text(
-                    "The diagnostics file has your connection history, the pump’s identity, alerts and bolus outcomes. No pairing code, password or "
+                    "The diagnostics file has your connection history, the pump’s identity, alerts and bolus outcomes, and how the connections did in earlier runs of the app. No pairing code, password or "
                         + "glucose readings. Share it only with people you trust.")
             }
             if let id = model.backupSourceID, [GlucoseSourceRegistry.g6ID, GlucoseSourceRegistry.g7ID].contains(id) {

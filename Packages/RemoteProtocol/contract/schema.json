@@ -1642,8 +1642,8 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "at",
-        "mgdl",
+        "base",
+        "points",
         "sentAt"
       ],
       "properties": {
@@ -1652,23 +1652,24 @@
           "minimum": 1577836800,
           "maximum": 2147483647
         },
-        "at": {
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "minimum": 1577836800,
-            "maximum": 2147483647
-          },
-          "maxItems": 144
+        "base": {
+          "type": "integer",
+          "minimum": 1577836800,
+          "maximum": 2147483647
         },
-        "mgdl": {
+        "points": {
           "type": "array",
           "items": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000
+            "maximum": 2147483647
           },
           "maxItems": 144
+        },
+        "after": {
+          "type": "integer",
+          "minimum": 1577836800,
+          "maximum": 2147483647
         }
       }
     },
@@ -1960,6 +1961,11 @@
         },
         "history": {
           "type": "boolean"
+        },
+        "historyAfter": {
+          "type": "integer",
+          "minimum": 1577836800,
+          "maximum": 2147483647
         },
         "freshGlucose": {
           "type": "boolean"

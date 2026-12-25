@@ -20,6 +20,9 @@ experimental and demonstration use.
   t:slim, each of the pump's glucose alerts and its sensor alerts has its own switch, which starts as the old one was set.
 - Leaving a pump page with a change that wasn't saved asks first.
 - History shows sensor sessions and calibrations, with a CGM filter.
+- faBolus can send a copy of the pump's records to your own Nightscout site (15.0.7 or newer): boluses and carbs, basal,
+  glucose with the pump's trend arrow, fingersticks and calibrations, Exercise and Sleep, pump status and changes, and the
+  active profile, each with its own switch, all off to start. The backup CGM's readings can fill in where the pump has none. Nothing comes back from the site.
 - **Quiet now** asks how long, starting with your wake time, and ends by itself. Home says while alerts are quiet or off, and
   ends it from there.
 - Shortcuts can turn quiet mode on, with an end, and off: **Turn On Quiet** and **Turn Off Quiet**.
@@ -43,9 +46,19 @@ experimental and demonstration use.
   values.
 - **Controls** for Control Center, the Lock Screen and the Action button: quiet mode, and Exercise and Sleep on a pump with no
   screen of its own. An Apple Watch on watchOS 26 can offer them too, along with one that opens its bolus screen.
+- The diagnostics export keeps the app's earlier runs: for each, its build, how the watch link did and when it was stuck. A
+  restart no longer clears what led up to it.
 
 ### Changed
 
+- Less is sent to a Garmin watch, above all when it has just come back in reach, as Garmin's iPhone software can stop sending
+  when Bluetooth drops during a message: its settings only when it lacks them, the chart once the connection has held, and
+  the pump's newer readings alone at most every 10 seconds. A new glucose, alerts, bolus results and answers to the watch
+  still go at once.
+- A Garmin watch that missed readings is sent only those, not its whole chart, and the chart takes half the room it did. The
+  phone, the watch and the Mac app must be updated together: an older one can't read the new chart.
+- Opening faBolus replaces a Live Activity over an hour old, so iOS's 8 hours start again. Shortly before they are up, faBolus
+  ends the card itself, saying to open faBolus, rather than leave an old reading on the Lock Screen.
 - The tabs are Home, Bolus, Pump, History and Settings, on every pump. The Pump tab has everything that changes the pump;
   Settings changes only the app, in six pages. The open alerts are behind the bell on Home.
 - The backup CGM's urgent low sounds in quiet mode on a new install. If you already use faBolus, Home asks you once.
@@ -81,6 +94,10 @@ experimental and demonstration use.
 - Exercise, Sleep and pump sound changes made by a Focus or a Shortcut are checked again when their turn to go to the
   pump comes. Before, one held up behind another request could go up to 30 seconds after its minute had passed, its
   Focus had ended or its Shortcut was stopped.
+- LOW and HIGH readings in the pump's history are kept, as 39 and 401 mg/dL. Before, a Dexcom G6's left a gap in the
+  chart and were missing from the time-in-range statistics.
+- Readings the pump gets late, after a sensor dropout, show at the times they were measured. Before, they were all put at
+  the time they arrived, and only one of them showed.
 
 ## [0.4.0] — 2026-11-01
 

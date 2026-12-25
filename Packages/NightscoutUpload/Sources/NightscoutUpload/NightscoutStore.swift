@@ -1,0 +1,99 @@
+import Foundation
+import faBolusCore
+
+/// The connected site, as saved between launches. Its token is in the Keychain.
+public struct NightscoutConnection: Codable, Hashable, Sendable {
+    public let site: NightscoutSite
+    public var version: String
+    /// `nil` when it couldn't be told.
+    public var openToAnyone: Bool?
+    public var connectedAt: Date
+    /// The day before connecting can be sent too (`SiteCheck.lastDayIsFree`), and hasn't been.
+    public var lastDayIsFree: Bool
+    /// The site refused the token. Nothing more is sent until the user saves one again: Nightscout slows every request
+    /// from an address that keeps failing.
+    public var refused = false
+
+    public init(site: NightscoutSite, check: SiteCheck, connectedAt: Date) {
+        self.site = site
+        version = check.version
+        openToAnyone = check.openToAnyone
+        lastDayIsFree = check.lastDayIsFree
+        self.connectedAt = connectedAt
+    }
+}
+
+/// Where the connection is kept: the site and the choices in the app's defaults, the token and the key records are
+/// named under in the Keychain.
+public struct NightscoutStore: @unchecked Sendable {
+    // @unchecked Sendable: UserDefaults is thread-safe; it just isn't annotated on every SDK this builds with.
+    public static let keychainService = "com.fabolus.app.nightscout"
+
+    public struct Saved: Sendable {
+        public var connection: NightscoutConnection
+        public var token: NightscoutToken
+        public var identity: RecordIdentity
+        public var choices: UploadChoices
+    }
+
+    private let defaults: UserDefaults
+    private let secrets: any SecretStore
+
+    private enum Key: String { case connection = "nightscout.connection", choices = "nightscout.choices" }
+    private enum Secret: String { case token = "accessToken", identity = "identityKey" }
+
+    public init(defaults: UserDefaults, secrets: any SecretStore = KeychainSecretStore(service: Self.keychainService)) {
+        self.defaults = defaults
+        self.secrets = secrets
+    }
+
+    /// The saved connection, or `nil` when any part of it is missing. The choices alone must not count: on a new phone
+    /// restored from a backup the Keychain's items are gone, and records already sent would go again under new names.
+    public func load() -> Saved? {
+        guard let connection: NightscoutConnection = value(.connection),
+            let token = secrets.secret(for: Secret.token.rawValue).flatMap(NightscoutToken.init),
+            let identity = identityKey().flatMap(RecordIdentity.init(key:))
+        else { return nil }
+        return Saved(
+            connection: connection, token: token, identity: identity, choices: value(.choices) ?? UploadChoices())
+    }
+
+    /// Saves a site just checked. The switches stay as they are only for the site already connected; another starts
+    /// with everything off. The secrets are written first, so a connection saved always has them.
+    public func connect(_ connection: NightscoutConnection, token: NightscoutToken) throws -> Saved {
+        let held = load()
+        let choices = held?.connection.site == connection.site ? held?.choices ?? UploadChoices() : UploadChoices()
+        let key = identityKey() ?? RecordIdentity.newKey()
+        guard let identity = RecordIdentity(key: key) else { throw CocoaError(.coderInvalidValue) }
+        try secrets.setSecret(key.base64EncodedString(), for: Secret.identity.rawValue)
+        try secrets.setSecret(token.value, for: Secret.token.rawValue)
+        save(choices)
+        save(connection)
+        return Saved(connection: connection, token: token, identity: identity, choices: choices)
+    }
+
+    public func save(_ connection: NightscoutConnection) { set(connection, .connection) }
+    public func save(_ choices: UploadChoices) { set(choices, .choices) }
+
+    /// Forgets the site, its token and the choices. The key stays: with it, records sent again to the same site
+    /// replace themselves.
+    public func disconnect() throws {
+        defaults.removeObject(forKey: Key.connection.rawValue)
+        defaults.removeObject(forKey: Key.choices.rawValue)
+        try secrets.setSecret(nil, for: Secret.token.rawValue)
+    }
+
+    private func identityKey() -> Data? {
+        secrets.secret(for: Secret.identity.rawValue).flatMap { Data(base64Encoded: $0) }
+            .flatMap { $0.count == RecordIdentity.keyLength ? $0 : nil }
+    }
+
+    private func value<Value: Decodable>(_ key: Key) -> Value? {
+        defaults.data(forKey: key.rawValue).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
+    }
+
+    private func set(_ value: some Encodable, _ key: Key) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        defaults.set(data, forKey: key.rawValue)
+    }
+}

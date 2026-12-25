@@ -1774,7 +1774,12 @@ more.
   complete until the app is relaunched; faBolus has no way to reset the SDK. The watch's own messages still arrive
   and registering again doesn't help, by a second report there. faBolus takes three sends without a completion, with
   the watch heard anew around each, for this state (`WatchLinkState.sendsStuck`), and says so. That a later send's "delivered" means
-  an earlier stalled one is no longer with the SDK is a guess: if it's wrong, one more send joins it.
+  an earlier stalled one is no longer with the SDK is a guess: if it's wrong, one more send joins it. The export counts the
+  drops seen during a send (`dropsDuringSend`) and when sends were stuck, for each of the app's last runs.
+- **Sending less:** the reports have it after a drop 2 to 5 s into a message of about 58 packets, and a status or a
+  config is that large. So Garmin's link (`WatchLinkConfiguration.garmin`) sends the config again only to a watch not known to
+  hold it, holds the chart until the connection has lasted 20 s (30 s after it was asked for at most), and puts 10 s between
+  statuses that differ only by newer readings of the pump, a new glucose never among them. That this makes the state rarer is a guess; the export's counts will tell.
 - **Where:** `WatchLinkReducer.swift` (`newAlertMayGo`, `endWaits`), `WatchAlertBackgroundTime.swift`,
   `GarminTransport.swift`; `BgService.mc` in faBolusGarmin.
 - **Risk:** an alert shows late on the watch, up to five minutes with its app closed. The phone's own notification
@@ -1795,7 +1800,39 @@ more.
 - **Verify:** Mobi bench: every kind loud, then low, then vibrate. If the beep changes, one kind at a time finds which it
   follows. Then a real alert at each level (section 83).
 
-## 91. What WatchConnectivity does on a real Apple Watch
+## 91. Glucose in the pump's history: LOW, HIGH and late readings
+
+- **The guess:** a Dexcom record's status (types 256 and 399) is 0 for a reading, 1 for HIGH, 2 for LOW and 6 for one not
+  to show. faBolus keeps HIGH as 401 and LOW as 39 whatever the number, and drops any other status. The time beside the
+  number is when the reading was measured, in the pump's seconds; faBolus dates the reading by it, unless it is unset,
+  after the time the pump logged it or over a day before.
+- **Evidence:** the record definitions and tests in tconnectsync, from real pumps: a G6 LOW with 0, a G7 LOW with 38, and
+  a G6 reading logged 300 s after it was measured. In P3's 31 readings the two times are the same.
+- **Unverified:** a HIGH of either sensor, and a late reading from a G7. Libre records (372 and 480) aren't read.
+- **Where:** `glucose(_:)` in `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift`.
+- **Risk:** display, the time-in-range statistics and the missed-meal check only: no dose reads the history. A wrong
+  status would show a LOW as HIGH or leave a gap; a wrong time would move a reading on the chart.
+- **Verify:** on a pump with a sensor, compare the chart with the pump's own after a LOW or HIGH and after a dropout.
+
+## 92. Fingersticks, calibrations and Control-IQ's modes in the pump's history
+
+- **The guess:** the BG record (type 16) names its source, 0 typed in and 1 taken from the CGM by the calculator, and
+  faBolus takes only 0 for a fingerstick. One marked as used to calibrate is left out: the calibration record beside it
+  (types 160, 210 and 438) stands for both. The user mode record (type 229) names the mode Control-IQ is in from then on,
+  0 none, 1 Sleep and 2 Exercise, whatever began or ended it.
+- **Evidence:** Tandem's cloud schema, in tconnectsync, names every value. In pumpX2's captures each of 3 BG records
+  marked as a calibration was written in the same second as a calibration record with the same BG, and none of 199
+  others was.
+- **Unverified:** whether every end of a mode is on record, Control-IQ being turned off or the pump restarting among
+  them. One with no end is drawn for a day at most.
+- **Where:** `marker(_:)` in `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift`, and `modes` in
+  `Packages/NightscoutUpload/Sources/NightscoutUpload/UploadBuilder.swift`.
+- **Risk:** the user's Nightscout site only: no dose, alert or screen of faBolus reads these. A wrong source would show
+  a CGM value as a fingerstick.
+- **Verify:** type a BG in, use the CGM's in a bolus, calibrate, and start and stop Exercise and Sleep; compare the
+  site with the pump's history.
+
+## 93. What WatchConnectivity does on a real Apple Watch
 
 - **The guess:** Apple documents that a watch's `sendMessage` wakes the iPhone app in the background, that the application
   context keeps only the newest, and that complication transfers are limited per day. How soon each comes, whether the
@@ -1809,7 +1846,7 @@ more.
   wrist and the range at every step of a bolus on the scripted pump; raise alerts with the phone locked and unlocked and
   the watch app open and closed; wear it for a week and watch the complication's age.
 
-## 92. The Apple Watch's passcode check, its background reads and the controls
+## 94. The Apple Watch's passcode check, its background reads and the controls
 
 - **The guess:** three things Apple describes, none of them seen on a device. That
   `deviceOwnerAuthenticationWithWristDetection` answers at once on a watch unlocked on the wrist, and brings up the passcode
@@ -1825,7 +1862,7 @@ more.
   no passcode. Leave the iPhone at home for an hour and watch the face's age. Tap each control with the iPhone locked, from
   Control Center and from the watch.
 
-## 93. Reading a G7 on the Apple Watch, and the Crown
+## 95. Reading a G7 on the Apple Watch, and the Crown
 
 - **The guess:** Dexcom's watch app, set to Direct to Apple Watch, holds a link that watchOS shares with faBolus, as iOS shares
   the Dexcom app's on the phone, so that faBolus sees its sign-in and the readings after it. That watchOS starts faBolus again

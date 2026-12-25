@@ -15,6 +15,7 @@ flowchart LR
   phone -- "what to show" --> widgets["Widgets and Live Activity"]
   phone -- "status" --> mac["Mac menu bar app"]
   mac -- "bolus request, cancel" --> phone
+  phone -- "pump records, if you turn it on" --> nightscout["Your Nightscout site"]
   cgm["Dexcom Share, G6 or G7 (optional backup)"] --> phone
 ```
 
@@ -31,6 +32,8 @@ flowchart LR
 - **Widgets only show.** They display what the app last published, with its age, and open the app when
   tapped. **The Live Activity is a remote** too, when allowed: its buttons ask the phone to bolus, cancel
   or clear an alert, and the phone checks every request as it checks the watch's.
+- **A Nightscout site only receives.** If you connect one of your own, the phone sends it a copy of the pump's records.
+  Nothing on it can reach the pump. See [Nightscout](setup/nightscout.md).
 
 ## Where glucose comes from
 

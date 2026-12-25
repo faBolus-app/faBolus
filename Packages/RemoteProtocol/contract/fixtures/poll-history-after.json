@@ -1,0 +1,11 @@
+{
+  "kind": "poll",
+  "payload": {
+    "appVersion": "0.4.0",
+    "configRevision": "81cee7f84ea2a9d1",
+    "freshGlucose": false,
+    "history": true,
+    "historyAfter": 1793533800
+  },
+  "version": 2
+}

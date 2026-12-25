@@ -22,7 +22,8 @@ enum SnapshotFixture {
 
     /// `model`, with the mock pump it runs over, for a screen that needs the pump to move on after launch.
     static func modelAndPump(
-        paired: Bool = true, profile: ScriptedPump.Profile = .tslimX2(), configure: (MockPump) -> Void = { _ in }
+        paired: Bool = true, profile: ScriptedPump.Profile = .tslimX2(), configure: (MockPump) -> Void = { _ in },
+        adjust: (inout AppEnvironment) -> Void = { _ in }
     ) async -> (model: AppModel, mock: MockPump) {
         // Times and numbers render the same on any machine, CI's UTC included.
         NSTimeZone.default = timeZone
@@ -51,6 +52,7 @@ enum SnapshotFixture {
         // The phone's zone the pump's clock follows: the one the screens render in, not the machine's.
         let zone = timeZone
         env.sessionConfiguration.timeZone = { zone }
+        adjust(&env)
         let model = AppModel(environment: env)
         await model.launch(appActive: true)
         await mock.run(model, for: paired ? 15 : 2)

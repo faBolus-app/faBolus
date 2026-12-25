@@ -1,0 +1,41 @@
+import Foundation
+
+/// What the user lets faBolus send, each from the moment it was turned on. Everything starts off.
+public struct UploadChoices: Codable, Hashable, Sendable {
+    public enum Choice: String, Codable, Sendable, CaseIterable, CodingKeyRepresentable {
+        case bolusesAndCarbs, basal, glucose, statusAndChanges, profile
+        /// The backup CGM's readings where the pump has none. Only with `glucose`.
+        case backupGlucose
+        case fingersticks
+        /// Control-IQ's Exercise and Sleep.
+        case modes
+
+        /// Those with records in the pump's history.
+        static let fromHistory: [Choice] = [
+            .bolusesAndCarbs, .basal, .glucose, .backupGlucose, .statusAndChanges, .fingersticks, .modes
+        ]
+    }
+
+    /// When each choice that is on starts from. Nothing older is sent.
+    public private(set) var since: [Choice: Date] = [:]
+
+    public init() {}
+
+    public func isOn(_ choice: Choice) -> Bool { since[choice] != nil }
+
+    /// Turns `choice` on from `date`. One already on keeps the time it started from.
+    public mutating func turnOn(_ choice: Choice, from date: Date) {
+        if since[choice] == nil { since[choice] = date }
+    }
+
+    /// Has everything that is on start from `date`, where that is earlier.
+    public mutating func startEarlier(_ date: Date) { since = since.mapValues { min($0, date) } }
+
+    /// The earliest time anything of the history is wanted from; `nil` when none of it is.
+    public var earliest: Date? { Choice.fromHistory.compactMap { since[$0] }.min() }
+
+    public mutating func turnOff(_ choice: Choice) {
+        since[choice] = nil
+        if choice == .glucose { since[.backupGlucose] = nil }
+    }
+}

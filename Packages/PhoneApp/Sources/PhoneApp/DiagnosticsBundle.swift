@@ -27,11 +27,12 @@ struct DiagnosticsBundle {
     let backup: GlucoseSourceState?
     let historySync: HistorySyncState
     let logbookCount: Int
+    /// The runs before this one (`DiagnosticsHistory.text`).
+    var earlierRuns: [String] = []
 
     var text: String {
         var out: [String] = []
         func section(_ title: String) { out.append("\n## \(title)") }
-        func ago(_ t: LinkTime) -> String { String(format: "%.0fs ago", linkNow - t) }
         let iso = ISO8601DateFormatter()
 
         out.append("faBolus diagnostics \(iso.string(from: generatedAt))")
@@ -51,56 +52,10 @@ struct DiagnosticsBundle {
         if let identity = link.connection?.identity ?? link.lastIdentity { out.append("Identity: \(identity)") }
 
         section("Pump link")
-        out.append("Phase: \(link.phase)")
-        out.append("Bluetooth: \(link.power)")
-        out.append("App active (as the link knows it): \(link.appActive)")
-        out.append("Reconnect ladder: flaps \(link.ladder.flaps), unstable reported \(link.ladder.reportedUnstable)")
-        let t = link.telemetry
-        out.append(
-            "Connect attempts \(t.connectAttempts), connects \(t.connects), failed \(t.failedConnects), "
-                + "disconnects \(t.disconnects)")
-        out.append(String(format: "Uptime (closed spans): %.0fs", t.closedUptime))
-        if let down = t.downSince { out.append("Down since: \(ago(down))") }
-        if let r = t.lastReconnectDuration { out.append(String(format: "Last reconnect took %.1fs", r)) }
-        out.append(
-            "Sitting out (this connection, or after a drop until retested): \(link.sittingOut.map { "\($0)" }.sorted().joined(separator: ", "))"
-        )
-        out.append("Connections, newest last (up, held, reason, flaps after):")
-        for span in t.spans.suffix(50) {
-            out.append(
-                String(
-                    format: "  %@: %.0fs %@ %@ %@ flaps=%d", ago(span.closedAt), span.duration,
-                    span.authenticated ? "auth" : "unauth", span.held ? "held" : "not-held",
-                    String(describing: span.reason), span.flapsAfter))
-        }
-        out.append("Support matrix: \(link.support)")
+        out += pumpLinkLines
 
         section("Watch link")
-        if let watch {
-            out.append("Phase: \(watch.phase.rawValue), device: \(watch.device.rawValue), paired: \(watch.paired)")
-            out.append(
-                "App installed: \(watch.appInstalled.map { "\($0)" } ?? "unknown"), legacy peer: \(watch.peerIsLegacy)")
-            let w = watch.telemetry
-            out.append(
-                "Transmits \(w.transmits), delivered \(w.delivered), transient failures \(w.transientFailures), "
-                    + "undeliverable \(w.undeliverable), app not found \(w.appNotFound), stalls \(w.stalls)")
-            out.append(
-                "Received \(w.received) (v1 \(w.receivedLegacy), other version \(w.receivedOtherVersion), "
-                    + "malformed \(w.receivedMalformed), unexpected \(w.receivedUnexpected)), dropped \(w.dropped)")
-            out.append(
-                "Re-registrations \(w.reregistrations), probes \(w.probes), late completions \(w.lateCompletions) "
-                    + "(delivered \(w.lateDeliveries)), stalled sends awaiting completion \(watch.stalled.count)")
-            out.append("Sends stuck: \(watch.sendsStuck)")
-            if let f = w.lastFailure { out.append("Last failure: \(f)") }
-            out.append("Alerts for the watch, newest last (seconds are after the phone raised it):")
-            for a in w.alertTimings { out.append("  " + alertTiming(a, iso)) }
-            out.append("Transitions, newest last:")
-            for tr in w.transitions {
-                out.append("  \(Int(tr.at))s: \(tr.from.rawValue) → \(tr.to.rawValue) (\(tr.reason))")
-            }
-        } else {
-            out.append("No watch transport in this build")
-        }
+        out += watchLinkLines
 
         if !appleWatch.isEmpty {
             section("Apple Watch")
@@ -134,7 +89,76 @@ struct DiagnosticsBundle {
         }
         out.append("Backup CGM: \(backupSourceID ?? "none") \(backup.map { "\($0.status)" } ?? "")")
         out.append("History sync: \(historySync), logbook events: \(logbookCount)")
+
+        section("Earlier runs of the app")
+        out += earlierRuns
         return out.joined(separator: "\n")
+    }
+
+    /// Both links' sections, as a later run's export shows them (`DiagnosticsRun.details`).
+    var linkLines: [String] { ["Pump link:"] + pumpLinkLines + ["Watch link:"] + watchLinkLines }
+
+    private var pumpLinkLines: [String] {
+        func ago(_ t: LinkTime) -> String { String(format: "%.0fs ago", linkNow - t) }
+        var out: [String] = []
+        out.append("Phase: \(link.phase)")
+        out.append("Bluetooth: \(link.power)")
+        out.append("App active (as the link knows it): \(link.appActive)")
+        out.append("Reconnect ladder: flaps \(link.ladder.flaps), unstable reported \(link.ladder.reportedUnstable)")
+        let t = link.telemetry
+        out.append(
+            "Connect attempts \(t.connectAttempts), connects \(t.connects), failed \(t.failedConnects), "
+                + "disconnects \(t.disconnects)")
+        out.append(String(format: "Uptime (closed spans): %.0fs", t.closedUptime))
+        if let down = t.downSince { out.append("Down since: \(ago(down))") }
+        if let r = t.lastReconnectDuration { out.append(String(format: "Last reconnect took %.1fs", r)) }
+        out.append(
+            "Sitting out (this connection, or after a drop until retested): \(link.sittingOut.map { "\($0)" }.sorted().joined(separator: ", "))"
+        )
+        out.append("Connections, newest last (up, held, reason, flaps after):")
+        for span in t.spans.suffix(50) {
+            out.append(
+                String(
+                    format: "  %@: %.0fs %@ %@ %@ flaps=%d", ago(span.closedAt), span.duration,
+                    span.authenticated ? "auth" : "unauth", span.held ? "held" : "not-held",
+                    String(describing: span.reason), span.flapsAfter))
+        }
+        out.append("Support matrix: \(link.support)")
+        return out
+    }
+
+    private var watchLinkLines: [String] {
+        let iso = ISO8601DateFormatter()
+        var out: [String] = []
+        if let watch {
+            out.append("Phase: \(watch.phase.rawValue), device: \(watch.device.rawValue), paired: \(watch.paired)")
+            out.append(
+                "App installed: \(watch.appInstalled.map { "\($0)" } ?? "unknown"), legacy peer: \(watch.peerIsLegacy)")
+            let w = watch.telemetry
+            out.append(
+                "Transmits \(w.transmits), delivered \(w.delivered), transient failures \(w.transientFailures), "
+                    + "undeliverable \(w.undeliverable), app not found \(w.appNotFound), stalls \(w.stalls)")
+            out.append(
+                "Received \(w.received) (v1 \(w.receivedLegacy), other version \(w.receivedOtherVersion), "
+                    + "malformed \(w.receivedMalformed), unexpected \(w.receivedUnexpected)), dropped \(w.dropped)")
+            out.append(
+                "Re-registrations \(w.reregistrations), probes \(w.probes), late completions \(w.lateCompletions) "
+                    + "(delivered \(w.lateDeliveries)), stalled sends awaiting completion \(watch.stalled.count)")
+            out.append("Sends stuck: \(watch.sendsStuck)")
+            out.append(
+                "Bluetooth drops during a send: \(w.dropsDuringSend)"
+                    + (w.lastDropDuringSend.map { " (last: \($0))" } ?? ""))
+            if let f = w.lastFailure { out.append("Last failure: \(f)") }
+            out.append("Alerts for the watch, newest last (seconds are after the phone raised it):")
+            for a in w.alertTimings { out.append("  " + alertTiming(a, iso)) }
+            out.append("Transitions, newest last:")
+            for tr in w.transitions {
+                out.append("  \(Int(tr.at))s: \(tr.from.rawValue) → \(tr.to.rawValue) (\(tr.reason))")
+            }
+        } else {
+            out.append("No watch transport in this build")
+        }
+        return out
     }
 
     /// One alert's way to the watch. No title or identifier: only how severe it is and when each step happened.

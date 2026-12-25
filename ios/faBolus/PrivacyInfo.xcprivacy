@@ -2,8 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- faBolus does no cross-app or cross-site tracking; therapy data stays on the phone and the
-         user's own watch. -->
+    <!-- faBolus does no cross-app or cross-site tracking; therapy data stays on the phone, the
+         user's own watch and Mac, and a Nightscout site of the user's own if they connect one. The
+         developer collects nothing. -->
     <key>NSPrivacyTracking</key>
     <false/>
     <key>NSPrivacyTrackingDomains</key>

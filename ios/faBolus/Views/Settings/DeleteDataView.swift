@@ -18,13 +18,15 @@ struct DeleteDataView: View {
             } footer: {
                 Text(
                     "Glucose, boluses, carbs and pump events. Keeps the pairing, the CGM account and the pump’s own "
-                        + "history.")
+                        + "history." + sentStays)
             }
             Section {
                 Button("Forget the pump and delete data", role: .destructive) { confirmReset = true }
             } footer: {
                 Text(
-                    "Also removes the Dexcom Share account. Keeps your settings. " + model.pumpWording.pairingAgain)
+                    "Also removes the Dexcom Share account"
+                        + (model.nightscout.connection == nil ? "" : " and the Nightscout connection")
+                        + ". Keeps your settings. " + model.pumpWording.pairingAgain)
             }
             if let message { Section { Text(message).font(.footnote) } }
         }
@@ -48,6 +50,10 @@ struct DeleteDataView: View {
             // it was.
             if let warning = model.unpairWarning { Text(warning) }
         }
+    }
+
+    private var sentStays: String {
+        model.nightscout.connection == nil ? "" : " What was sent to Nightscout stays there."
     }
 
     private func text(_ result: AppModel.EraseResult, _ done: String) -> String {

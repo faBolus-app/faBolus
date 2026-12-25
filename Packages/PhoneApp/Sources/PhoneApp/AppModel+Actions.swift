@@ -670,6 +670,7 @@ extension AppModel {
         if let latest = state.latest, latest != previous, let historyStore {
             historyStore.ingest([latest], priority: backupSource?.priority ?? DexcomShareSource.priority)
         }
+        nightscout.backupChanged(state)
         await alerts.backupGlucoseChanged(state)
         for remote in remotes { await remote.host.glucoseChanged() }
         mergeChart()
@@ -723,6 +724,7 @@ extension AppModel {
     /// The process is ending in order: the backup source's recovery policy counts this launch as clean.
     public func willTerminate() {
         if backupSource != nil { environment.glucoseSources.markCleanShutdown() }
+        diagnosticsHistory.save(now: now)
     }
 
     private func switchBackupSource(to id: String?) async {
@@ -829,12 +831,20 @@ extension AppModel {
     }
 
     private func start(_ peer: RemotePeer, _ transport: any WatchTransport, appActive: Bool) {
-        let link = WatchLink(transport: transport, clock: environment.watchClock ?? SystemWatchLinkClock())
+        let link = WatchLink(
+            transport: transport, clock: environment.watchClock ?? SystemWatchLinkClock(),
+            configuration: peer == .watch ? environment.watchLinkConfiguration : .init())
         let alertTime = environment.watchBackgroundTime.map(WatchAlertBackgroundTime.init)
         link.onChange = { [weak self] state in
             let wasStuck = self?.remoteLinks[peer]?.sendsStuck ?? false
             self?.remoteLinks[peer] = state
-            if peer == .watch, state.sendsStuck != wasStuck { self?.tellWatchStuck() }
+            if peer == .watch, let self {
+                diagnosticsHistory.take(state, now: now)
+                if state.sendsStuck != wasStuck {
+                    tellWatchStuck()
+                    Task { await self.saveDiagnostics() }
+                }
+            }
             alertTime?.follow(
                 state.alertsOnTheirWay(),
                 connected: state.paired && state.device == .connected && state.appInstalled != false)
@@ -928,13 +938,14 @@ extension AppModel {
             let content = LiveActivityContent.make(
                 from: plotted, layout: layout, panel: flow.panel, alerts: flow.alertSummary, now: now)
             // Started whenever none is showing (iOS allows it only in the foreground); otherwise updated
-            // on the widgets' rule, so routine pump reads don't flood ActivityKit with identical updates.
+            // on the widgets' rule, so routine pump reads don't flood ActivityKit with identical updates. One due to
+            // be replaced or ended for its age doesn't wait for something to change.
+            let active = appActive ?? sceneActive ?? false
             guard
-                !liveActivity.isRunning
+                !liveActivity.isRunning || liveActivity.isDue(content, appActive: active)
                     || StatusPublisher.needsLiveActivityUpdate(content, last: lastLiveActivityUpdate, now: now)
             else { return }
-            liveActivity.show(
-                content, staleDate: content.staleDate(now: now), appActive: appActive ?? sceneActive ?? false)
+            liveActivity.show(content, staleDate: content.staleDate(now: now), appActive: active)
             if liveActivity.isRunning { lastLiveActivityUpdate = (content, now) }
         } else if liveActivity.anyListed {
             // An ended card iOS still shows counts too: switching off takes it off the Lock Screen.
@@ -983,6 +994,18 @@ extension AppModel {
     /// A text export for debugging on-device problems: both links' telemetry and transition logs, the
     /// pump's identity, the alerts and the ledger. No pairing code, password or glucose history.
     public func diagnostics() async -> String {
+        var bundle = await diagnosticsBundle()
+        bundle.earlierRuns = diagnosticsHistory.text
+        return bundle.text
+    }
+
+    /// Writes this run's diagnostics to the file the next runs' exports read.
+    func saveDiagnostics() async {
+        let details = await diagnosticsBundle().linkLines
+        diagnosticsHistory.save(details: details, now: now)
+    }
+
+    private func diagnosticsBundle() async -> DiagnosticsBundle {
         let link = await session.linkState()
         return await DiagnosticsBundle(
             generatedAt: now, appVersion: Self.appVersion, pairing: pairing, pump: pump, link: link,
@@ -990,8 +1013,7 @@ extension AppModel {
             appleWatch: remoteTransports.first { $0.peer == .appleWatch }?.transport.diagnostics ?? [],
             alerts: alertSnapshot, ledger: ledger.ledger,
             glucoseProvenance: glucoseProvenance, backupSourceID: backupSourceID, backup: backup,
-            historySync: historySync, logbookCount: logbook.count
-        ).text
+            historySync: historySync, logbookCount: logbook.count)
     }
 
     public static var appVersion: String {

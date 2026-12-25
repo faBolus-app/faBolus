@@ -1,0 +1,180 @@
+import NightscoutUpload
+import PhoneApp
+import StatusContent
+import SwiftUI
+import faBolusCore
+import faBolusDesign
+
+/// Nightscout: the user's own site, and which of the pump's records and the backup CGM's readings
+/// faBolus copies to it. Nothing on it changes the pump, and nothing comes back from the site. A problem with sending shows here only, never as an alert.
+struct NightscoutSettingsView: View {
+    @Bindable var model: AppModel
+    @State private var address = ""
+    @State private var token = ""
+    @State private var changingToken = false
+    @State private var confirmDisconnect = false
+
+    private var nightscout: NightscoutModel { model.nightscout }
+    static let guide = URL(string: "https://fabolus.org/setup/nightscout/")!
+
+    var body: some View {
+        Form {
+            if let connection = nightscout.connection {
+                siteSection(connection)
+                choicesSection
+                if nightscout.offersLastDay { lastDaySection }
+                if connection.refused || changingToken { tokenSection(connection) }
+                Section {
+                    if !connection.refused && !changingToken {
+                        Button("Change the access token") { changingToken = true }
+                    }
+                    Button("Disconnect", role: .destructive) { confirmDisconnect = true }
+                } footer: {
+                    Text("What was sent stays on the site.")
+                }
+            } else {
+                connectSection
+            }
+            Section { Link("Set up your site", destination: Self.guide) }
+        }
+        .navigationTitle("Nightscout")
+        .alert("Disconnect Nightscout?", isPresented: $confirmDisconnect) {
+            Button("Disconnect", role: .destructive) { Task { await nightscout.disconnect() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("faBolus stops sending and forgets the site and its token. What was sent stays there.")
+        }
+    }
+
+    // MARK: Connecting
+
+    private var connectSection: some View {
+        Section {
+            TextField("Site address", text: $address)
+                .keyboardType(.URL).textContentType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            tokenField
+            saveButton { address }
+        } footer: {
+            Text(
+                "Sends a copy of the pump’s records to your own Nightscout site. Nothing on the site can change the "
+                    + "pump, and faBolus shows nothing from it.")
+        }
+    }
+
+    private func tokenSection(_ connection: NightscoutConnection) -> some View {
+        Section("Access token") {
+            tokenField
+            saveButton { connection.site.address }
+        }
+    }
+
+    private var tokenField: some View {
+        SecureField("Access token", text: $token).textInputAutocapitalization(.never).autocorrectionDisabled()
+    }
+
+    @ViewBuilder private func saveButton(_ address: @escaping () -> String) -> some View {
+        if case .failed(let why) = nightscout.checking { Text(why).foregroundStyle(.orange) }
+        Button {
+            Task {
+                await nightscout.connect(address: address(), token: token)
+                guard nightscout.checking == .idle else { return }
+                token = ""
+                changingToken = false
+            }
+        } label: {
+            if nightscout.checking == .running {
+                HStack {
+                    ProgressView()
+                    Text("Checking…")
+                }
+            } else {
+                Text("Save and check")
+            }
+        }
+        .disabled(nightscout.checking == .running || token.isEmpty || address().isEmpty)
+    }
+
+    // MARK: The site
+
+    private func siteSection(_ connection: NightscoutConnection) -> some View {
+        Section {
+            LabeledContent("Site", value: connection.site.host)
+            TimelineView(.periodic(from: .now, by: 20)) { _ in
+                LabeledContent("Last sent", value: lastSent)
+            }
+            if nightscout.report.waiting > 0 {
+                LabeledContent("Waiting to be sent", value: "\(nightscout.report.waiting)")
+            }
+            if let problem = nightscout.problem {
+                Text(problem).foregroundStyle(.orange)
+                if !connection.refused { Button("Try again") { nightscout.tryAgain() } }
+            }
+        } footer: {
+            switch connection.openToAnyone {
+            case true?: Text("Anyone with the address can read this site. The setup guide says how to close it.")
+            case nil: Text("faBolus couldn’t check whether anyone with the address can read this site.")
+            case false?: EmptyView()
+            }
+        }
+    }
+
+    private var lastSent: String {
+        guard nightscout.isUploading else { return "Nothing is on" }
+        return nightscout.report.acceptedAt.map { SpokenTime.ago($0, now: model.now) } ?? "Nothing yet"
+    }
+
+    // MARK: What is sent
+
+    private var choicesSection: some View {
+        Section {
+            toggle("Boluses and carbs", .bolusesAndCarbs)
+            toggle("Basal and stops", .basal)
+            toggle("Glucose", .glucose, "The pump’s own readings. Leave it off if your site already gets glucose.")
+            if nightscout.isOn(.glucose) {
+                toggle(
+                    "Backup CGM’s glucose", .backupGlucose,
+                    model.chosenBackupSourceID == nil
+                        ? "No backup CGM is set up." : "Only for times the pump has no reading.")
+            }
+            toggle("Pump status and changes", .statusAndChanges, "Insulin left, battery, cartridge, site and sensor.")
+            toggle("Fingersticks and calibrations", .fingersticks)
+            toggle("Exercise and Sleep", .modes)
+            toggle("Active profile", .profile, profileNote)
+        } header: {
+            Text("Send")
+        } footer: {
+            Text(
+                "Each sends from when you turn it on. After a time offline, up to 7 days catch up"
+                    + (nightscout.isOn(.basal) && !nightscout.isOn(.profile)
+                        ? ". Without the profile, Nightscout may draw basal wrongly where faBolus has sent none." : ".")
+            )
+        }
+    }
+
+    private var profileNote: String? {
+        switch nightscout.profileProblem {
+        case .incomplete: "Not sent: the pump’s active profile has a value that isn’t set."
+        case .clocksDiffer: "Waiting: the pump’s clock and this iPhone’s don’t agree."
+        case nil: nil
+        }
+    }
+
+    private func toggle(_ title: String, _ choice: UploadChoices.Choice, _ note: String? = nil) -> some View {
+        Toggle(isOn: Binding(get: { nightscout.isOn(choice) }, set: { nightscout.set(choice, on: $0) })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    private var lastDaySection: some View {
+        Section {
+            Button("Also send the day before connecting") { nightscout.sendLastDay() }
+        } footer: {
+            Text(
+                "Your site has nothing from faBolus for that day. Don’t use this if another app sent the same boluses, "
+                    + "or they show twice.")
+        }
+    }
+}

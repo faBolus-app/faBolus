@@ -18,8 +18,8 @@ public struct HistoryStoreSink: PumpHistorySink {
         try await MainActor.run {
             try store.ingestPumpHistory(
                 glucose: batch.glucose, boluses: batch.boluses,
-                carbs: batch.carbs.map { (date: $0.date, grams: $0.grams) }, deliveryChanges: batch.deliveryChanges,
-                events: batch.events, eventLimit: PumpSession.logbookLimit,
+                carbs: batch.carbs, deliveryChanges: batch.deliveryChanges, equipmentChanges: batch.equipmentChanges,
+                markers: batch.markers, events: batch.events, eventLimit: PumpSession.logbookLimit,
                 bolusRecords: batch.completedBoluses, bolusDetails: batch.bolusDetails,
                 sourceID: Self.sourceID, glucosePriority: Self.glucosePriority)
         }

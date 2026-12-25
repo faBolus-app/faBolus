@@ -5,11 +5,13 @@ Both are in **Settings → Help & data → Delete data**.
 ## Delete history on this phone
 
 Deletes the glucose, bolus and carb history and the pump's events. Your pump pairing, CGM account and settings
-are kept. The pump's own history is untouched, and faBolus reads it again on the next sync.
+are kept. The pump's own history is untouched, and faBolus reads it again on the next sync. What was sent to
+[Nightscout](../setup/nightscout.md) stays there.
 
 ## Forget the pump and delete data {#full-reset}
 
-Deletes the history, forgets the pump and removes the Dexcom Share account, from an Apple Watch that was lent it too. Your settings are kept. To
+Deletes the history, forgets the pump and removes the Dexcom Share account, from an Apple Watch that was lent it too, and the
+Nightscout connection. Your settings are kept. To
 use the pump again, you pair with a new code. On a Mobi, faBolus first warns that pairing it again needs its charging
 pad (see [Pair a Mobi](../setup/pairing.md#pair-a-mobi)).
 

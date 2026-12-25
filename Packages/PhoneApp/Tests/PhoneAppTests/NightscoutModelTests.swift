@@ -1,0 +1,422 @@
+import Foundation
+import NightscoutUpload
+import PumpScript
+import Synchronization
+import Testing
+import faBolusCore
+
+@testable import PhoneApp
+
+/// A Nightscout in memory: a treatment replaces the one with its identifier, a reading the one at its time.
+private final class Site: NightscoutAPI {
+    struct State {
+        var version = "15.0.9"
+        var holdsOurs = false
+        var treatments: [String: [String: Any]] = [:]
+        var readings: [Int: Int] = [:]
+        var arrows: [Int: String] = [:]
+        var statuses = 0
+        var profiles = 0
+        var requests = 0
+        var failure: NightscoutFailure?
+        /// Never answers, until the request is cancelled.
+        var hangs = false
+    }
+    private let state = Mutex(State())
+    func set(_ change: @Sendable (inout State) -> Void) { state.withLock { change(&$0) } }
+    func read<Value: Sendable>(_ value: @Sendable (borrowing State) -> Value) -> Value { state.withLock { value($0) } }
+
+    var insulin: Double { read { $0.treatments.values.reduce(0) { $0 + ($1["insulin"] as? Double ?? 0) } } }
+    func count(_ type: String) -> Int { read { $0.treatments.values.count { $0["eventType"] as? String == type } } }
+
+    func version() async throws(NightscoutFailure) -> String { read(\.version) }
+    func isOpenToAnyone() async -> Bool? { false }
+    func holdsOwnRecords(after date: Date) async throws(NightscoutFailure) -> Bool { read(\.holdsOurs) }
+
+    func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure) {
+        if read(\.hangs) {
+            do { try await Task.sleep(for: .seconds(600)) } catch { throw .cancelled }
+        }
+        let failure = state.withLock { state -> NightscoutFailure? in
+            let list = (try? JSONSerialization.jsonObject(with: body)) as? [[String: Any]] ?? []
+            guard !list.isEmpty else { return nil }
+            state.requests += 1
+            if let failure = state.failure { return failure }
+            for item in list {
+                switch collection {
+                case .treatments: state.treatments[item["identifier"] as? String ?? "none"] = item
+                case .entries:
+                    let date = item["date"] as? Int ?? 0
+                    state.readings[date] = item["sgv"] as? Int
+                    if let arrow = item["direction"] as? String { state.arrows[date] = arrow }
+                case .devicestatus: state.statuses += 1
+                case .profile: state.profiles += 1
+                }
+            }
+            return nil
+        }
+        if let failure { throw failure }
+    }
+}
+
+/// The app sending the scripted pump's records to a site.
+@MainActor
+@Suite(.serialized) final class NightscoutModelTests {
+    private let phone = Phone()
+    private let site = Site()
+    private let secrets = MemorySecretStore()
+    /// How far the phone's zone is from the one the scripted pump's clock is set to, in seconds.
+    private var zoneOffset = 0
+
+    init() {
+        let start = phone.mock.clock.date.timeIntervalSince(InsulinDeliveryProfile.pumpEpoch)
+        phone.mock.pump.wallClockAtStart = UInt32(start)
+    }
+    private static let token = "fabolus-0123456789abcdef"
+
+    private func launch(isMock: Bool = false) async -> AppModel {
+        let zone = TimeZone(secondsFromGMT: zoneOffset) ?? .gmt
+        return await phone.launch {
+            $0.sessionConfiguration.timeZone = { zone }
+            $0.isMock = isMock
+            $0.nightscoutSecrets = secrets
+            $0.makeNightscoutAPI = { [site] _, _ in site }
+        }
+    }
+
+    /// A launched app whose first sync is done, connected to the site.
+    private func connected() async -> AppModel {
+        addGlucoseHistory(phone.mock.pump, count: 12)
+        let model = await launch()
+        #expect(await phone.until(model) { model.lastHistorySyncedAt != nil })
+        await model.nightscout.connect(address: "site.example", token: Self.token)
+        #expect(model.nightscout.connection?.site.host == "site.example" && model.nightscout.checking == .idle)
+        return model
+    }
+
+    private func addBolus(_ units: Float, id: Int, secondsAgo: Double = 0) {
+        let pump = phone.mock.pump
+        _ = pump.appendHistory(
+            typeId: 20, at: UInt32(Double(pump.wallClockAtStart) + phone.mock.clock.elapsed - secondsAgo),
+            body: ScriptedPump.bolusCompletedBody(
+                bolusId: id, completionStatus: 3, iob: 1, delivered: units, requested: units))
+    }
+
+    private func addRate(_ rate: Float, secondsAgo: Double = 0) {
+        let pump = phone.mock.pump
+        let bits = rate.bitPattern
+        _ = pump.appendHistory(
+            typeId: 3, at: UInt32(Double(pump.wallClockAtStart) + phone.mock.clock.elapsed - secondsAgo),
+            body: (0..<4).map { UInt8(truncatingIfNeeded: bits >> (8 * $0)) } + [UInt8](repeating: 0, count: 12))
+    }
+
+    private func sync(_ model: AppModel) async {
+        await phone.mock.syncHistory(model)
+        await settled(model)
+    }
+
+    private func settled(_ model: AppModel) async {
+        for _ in 0..<20 {
+            await model.nightscout.task?.value
+            await phone.settle(model, rounds: 20)
+            if model.nightscout.task == nil { return }
+        }
+    }
+
+    @Test func aReadingGoesWithTheArrowThePumpGaveIt() async throws {
+        let model = await connected()
+        model.nightscout.set(.glucose, on: true)
+        let since = try #require(model.nightscout.choices.since[.glucose])
+        // This pump raises no notices, so its next reading waits for the timed read.
+        await phone.run(model, for: 180)
+        #expect(await phone.until(model) { model.pump.glucose.map { $0.measuredAt > since } ?? false })
+        let live = try #require(model.pump.glucose)
+        #expect(live.value.trend == .flat)
+        let at = live.measuredAt.timeIntervalSince(InsulinDeliveryProfile.pumpEpoch)
+        _ = phone.mock.pump.appendHistory(
+            typeId: 256, at: UInt32(at.rounded()), body: [UInt8](repeating: 0, count: 6) + le16(120))
+        await sync(model)
+        #expect(site.read { Array($0.readings.values) } == [120])
+        #expect(site.read { Array($0.arrows.values) } == ["Flat"])
+    }
+
+    @Test func theBackupFillsInWhereThePumpHasNoReading() async throws {
+        let model = await connected()
+        model.nightscout.set(.glucose, on: true)
+        model.nightscout.set(.backupGlucose, on: true)
+        await phone.run(model, for: 60)
+        func backup(_ mgdl: Int) async throws -> Date {
+            let at = phone.mock.clock.date.addingTimeInterval(-10)
+            let sample = try #require(GlucoseSample(mgdl: mgdl, date: at, trend: .down, sourceID: "dexcom-share"))
+            await model.apply(GlucoseSourceState(latest: sample, history: [sample.reading], status: .connected))
+            return at
+        }
+        // The pump has a reading of its own from about then.
+        _ = try await backup(90)
+        phone.mock.pump.glucose = nil
+        await phone.run(model, for: 420)
+        await settled(model)
+        #expect(site.read(\.readings).isEmpty)
+
+        let at = try await backup(70)
+        await phone.run(model, for: 100)
+        await settled(model)
+        #expect(site.read(\.readings).isEmpty)
+        await phone.run(model, for: 180)
+        await settled(model)
+        #expect(site.read { Array($0.readings.values) } == [70])
+        #expect(site.read { Array($0.arrows.values) } == ["SingleDown"])
+
+        // The pump's reading for that time turns up after all, and the next one with it.
+        for (mgdl, seconds) in [(71, 40.0), (75, 340)] {
+            let pumpTime = at.addingTimeInterval(seconds).timeIntervalSince(InsulinDeliveryProfile.pumpEpoch)
+            _ = phone.mock.pump.appendHistory(
+                typeId: 256, at: UInt32(pumpTime), body: [UInt8](repeating: 0, count: 6) + le16(mgdl))
+        }
+        await phone.run(model, for: 120)
+        await sync(model)
+        #expect(site.read { $0.readings.values.sorted() } == [70, 75])
+
+        model.nightscout.set(.glucose, on: false)
+        #expect(!model.nightscout.isOn(.backupGlucose))
+    }
+
+    /// With the pump away the app may be awake for one reading at a time, and the source keeps only its newest LOW.
+    @Test func eachBackupLowGoesAtOnceWhileThePumpIsAway() async throws {
+        let model = await connected()
+        model.nightscout.set(.glucose, on: true)
+        model.nightscout.set(.backupGlucose, on: true)
+        await phone.run(model, for: 360)
+        phone.mock.transport.pumpWalksAway()
+        await phone.settle(model, rounds: 50)
+        for i in 1...3 {
+            phone.mock.clock.advance(by: 300)
+            #expect(!model.pump.link.isConnected)
+            // The second can't be sent, and has been replaced in the source by the time the site is back.
+            site.set { $0.failure = i == 2 ? .offline : nil }
+            await model.apply(
+                GlucoseSourceState(latest: nil, status: .connected, belowRangeAt: phone.mock.clock.date))
+            await settled(model)
+            #expect(site.read(\.readings.count) == [1, 1, 3][i - 1])
+        }
+        #expect(site.read { $0.readings.values.allSatisfy { $0 == 39 } })
+    }
+
+    /// Disconnected while the upload under way was being stopped for the new token.
+    @Test func disconnectingWhileATokenIsSavedStaysDisconnected() async {
+        let model = await connected()
+        model.nightscout.set(.bolusesAndCarbs, on: true)
+        let connecting = Task { await model.nightscout.connect(address: "site.example", token: Self.token) }
+        while model.nightscout.checking != .running { await Task.yield() }
+        await model.nightscout.disconnect()
+        await connecting.value
+        #expect(model.nightscout.connection == nil && secrets.secret(for: "accessToken") == nil)
+    }
+
+    @Test func nothingIsSentUntilASwitchIsOnAndThenOnlyFromThen() async {
+        let model = await connected()
+        await phone.run(model, for: 60)
+        #expect(site.read(\.requests) == 0)
+        addBolus(1, id: 1)
+        await sync(model)
+        await phone.run(model, for: 30)
+        model.nightscout.set(.bolusesAndCarbs, on: true)
+        addBolus(2, id: 2, secondsAgo: -5)
+        await sync(model)
+        #expect(site.insulin == 2 && site.read(\.readings).isEmpty)
+        // Nothing new, nothing sent.
+        let requests = site.read(\.requests)
+        await sync(model)
+        #expect(site.read(\.requests) == requests)
+        model.nightscout.set(.bolusesAndCarbs, on: false)
+        addBolus(4, id: 3)
+        await sync(model)
+        #expect(site.insulin == 2)
+    }
+
+    @Test func theDayBeforeCanBeSentWhenTheSiteHasNothingOfOurs() async {
+        addBolus(3, id: 1, secondsAgo: 3600)
+        let model = await connected()
+        #expect(!model.nightscout.offersLastDay)
+        model.nightscout.set(.bolusesAndCarbs, on: true)
+        model.nightscout.set(.glucose, on: true)
+        await sync(model)
+        #expect(site.insulin == 0 && model.nightscout.offersLastDay)
+        model.nightscout.sendLastDay()
+        await settled(model)
+        #expect(site.insulin == 3 && site.read(\.readings.count) == 12 && !model.nightscout.offersLastDay)
+    }
+
+    @Test func aSiteWithOurRecordsIsntOfferedTheDayBefore() async {
+        site.set { $0.holdsOurs = true }
+        let model = await connected()
+        model.nightscout.set(.bolusesAndCarbs, on: true)
+        #expect(!model.nightscout.offersLastDay)
+    }
+
+    @Test func aRelaunchGoesOnWithoutSendingAnythingTwice() async {
+        let model = await connected()
+        model.nightscout.set(.bolusesAndCarbs, on: true)
+        addBolus(2, id: 1, secondsAgo: -5)
+        await sync(model)
+        #expect(site.insulin == 2)
+        let requests = site.read(\.requests)
+        await model.shutdown()
+        let again = await launch()
+        #expect(again.nightscout.isOn(.bolusesAndCarbs))
+        await phone.run(again, for: 5)
+        await sync(again)
+        #expect(site.insulin == 2 && site.read(\.requests) == requests)
+    }
+
+    @Test func statusAndProfileAreSent() async {
+        let model = await connected()
+        #expect(await phone.until(model) { model.pump.reservoirUnits != nil && model.pump.profile != nil })
+        model.nightscout.set(.statusAndChanges, on: true)
+        await settled(model)
+        #expect(site.read(\.statuses) == 1 && site.read(\.profiles) == 0)
+        model.nightscout.set(.profile, on: true)
+        await settled(model)
+        #expect(model.nightscout.profileProblem == nil && site.read(\.profiles) == 1)
+        // The same profile isn't sent again, nor a status within five minutes.
+        model.nightscout.set(.profile, on: false)
+        model.nightscout.set(.profile, on: true)
+        await settled(model)
+        #expect(site.read(\.statuses) == 1 && site.read(\.profiles) == 1)
+    }
+
+    @Test func aProfileWaitsWhileTheClocksDiffer() async {
+        zoneOffset = 3 * 3600
+        let model = await connected()
+        #expect(await phone.until(model) { model.pump.profile != nil })
+        model.nightscout.set(.profile, on: true)
+        await settled(model)
+        #expect(model.nightscout.profileProblem == .clocksDiffer && site.read(\.profiles) == 0)
+    }
+
+    /// Basal, a stop and the glucose with it, from the pump's log through the store to the site.
+    @Test func basalAndAStopReachTheSite() async {
+        let model = await connected()
+        model.nightscout.set(.basal, on: true)
+        addRate(0.8, secondsAgo: -1)
+        await phone.run(model, for: 60)
+        addRate(1.2)
+        await sync(model)
+        await phone.run(model, for: 5)
+        await settled(model)
+        #expect(site.count("Temp Basal") == 2)
+        let rates = site.read { $0.treatments.values.compactMap { $0["absolute"] as? Double }.sorted() }
+        #expect(rates == [0.8, 1.2])
+    }
+
+    /// The user gives up on a site that is still being checked.
+    @Test func disconnectingDuringACheckConnectsNothing() async {
+        let model = await launch()
+        site.set { $0.hangs = true }
+        let connecting = Task { await model.nightscout.connect(address: "site.example", token: Self.token) }
+        #expect(await phone.until(model) { model.nightscout.checking == .running })
+        await model.nightscout.disconnect()
+        site.set { $0.hangs = false }
+        connecting.cancel()
+        await connecting.value
+        #expect(model.nightscout.connection == nil && model.nightscout.checking == .idle)
+    }
+
+    @Test func aFailureWaitsLongerEachTimeAndLosesNothing() async {
+        let model = await connected()
+        model.nightscout.set(.bolusesAndCarbs, on: true)
+        site.set { $0.failure = .offline }
+        addBolus(2, id: 1, secondsAgo: -5)
+        await sync(model)
+        #expect(model.nightscout.problem == NightscoutFailure.offline.message && model.nightscout.report.waiting == 1)
+        let requests = site.read(\.requests)
+        model.nightscout.sync()
+        await settled(model)
+        #expect(site.read(\.requests) == requests)
+        site.set { $0.failure = nil }
+        model.nightscout.tryAgain()
+        await settled(model)
+        #expect(site.insulin == 2 && model.nightscout.problem == nil && model.nightscout.report.waiting == 0)
+        #expect([1, 2, 3, 6, 50].map(NightscoutModel.wait(afterFailures:)) == [60, 120, 240, 1800, 1800])
+    }
+
+    @Test func aRefusedTokenStopsItEvenAfterARelaunchUntilOneIsSaved() async {
+        let model = await connected()
+        model.nightscout.set(.bolusesAndCarbs, on: true)
+        site.set { $0.failure = .refused }
+        addBolus(2, id: 1, secondsAgo: -5)
+        await sync(model)
+        let requests = site.read(\.requests)
+        await model.shutdown()
+        site.set { $0.failure = nil }
+        let again = await launch()
+        await sync(again)
+        again.nightscout.tryAgain()
+        await settled(again)
+        #expect(site.read(\.requests) == requests && again.nightscout.problem != nil)
+        await again.nightscout.connect(address: "https://site.example", token: Self.token)
+        await settled(again)
+        // The switch stayed on from when it was, so the bolus still goes.
+        #expect(site.insulin == 2 && again.nightscout.problem == nil)
+    }
+
+    /// The upload has a task of its own: the pump is still read, and history still saved.
+    @Test func aSiteThatNeverAnswersHoldsUpNothing() async {
+        let model = await connected()
+        model.nightscout.set(.bolusesAndCarbs, on: true)
+        site.set { $0.hangs = true }
+        addBolus(2, id: 1, secondsAgo: -5)
+        await phone.mock.syncHistory(model)
+        await phone.run(model, for: 5)
+        #expect(model.nightscout.task != nil)
+        let synced = model.lastHistorySyncedAt
+        addBolus(1, id: 2)
+        await phone.mock.syncHistory(model)
+        #expect(model.lastHistorySyncedAt != synced)
+        #expect(model.bolusMarkers.count == 2)
+        // Disconnecting doesn't wait for the site either.
+        await phone.driving(model) { await model.nightscout.disconnect() }
+        #expect(model.nightscout.connection == nil && model.nightscout.task == nil)
+    }
+
+    @Test func disconnectingStopsAndForgets() async {
+        let model = await connected()
+        model.nightscout.set(.bolusesAndCarbs, on: true)
+        let file = phone.directory.appendingPathComponent("nightscout-sent.json")
+        addBolus(2, id: 1, secondsAgo: -5)
+        await sync(model)
+        #expect(FileManager.default.fileExists(atPath: file.path))
+        #expect(model.historyRetention == NightscoutModel.window)
+        await model.nightscout.disconnect()
+        #expect(!FileManager.default.fileExists(atPath: file.path) && secrets.secret(for: "accessToken") == nil)
+        #expect(model.historyRetention == AppModel.shortestHistory)
+        addBolus(4, id: 2)
+        await sync(model)
+        #expect(site.insulin == 2)
+    }
+
+    @Test func aFullResetDisconnects() async {
+        let model = await connected()
+        await phone.driving(model) { _ = await model.fullReset(chargingPadWarned: true) }
+        #expect(model.nightscout.connection == nil)
+    }
+
+    @Test func aBadAddressTokenOrVersionConnectsNothing() async {
+        let model = await launch()
+        func problem(_ address: String, _ token: String) async -> NightscoutModel.Checking {
+            await model.nightscout.connect(address: address, token: token)
+            return model.nightscout.checking
+        }
+        #expect(await problem("http://site.example", Self.token) == .failed("The address must start with https://."))
+        #expect(await problem("site.example", "my api secret") == .failed(NightscoutToken.shapeMessage))
+        site.set { $0.version = "15.0.6" }
+        #expect(await problem("site.example", Self.token) == .failed(NightscoutFailure.tooOld("15.0.6").message))
+        #expect(model.nightscout.connection == nil && site.read(\.requests) == 0)
+    }
+
+    @Test func theMockPumpNeverConnects() async {
+        let model = await launch(isMock: true)
+        await model.nightscout.connect(address: "site.example", token: Self.token)
+        #expect(model.nightscout.connection == nil && model.nightscout.checking != .idle)
+    }
+}

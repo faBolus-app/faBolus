@@ -10,11 +10,19 @@ public struct DeliveryChange: Sendable, Equatable {
     public let kind: Kind
     /// The new rate in U/h, for `basalRate`; 0 otherwise.
     public let unitsPerHour: Double
+    /// The pump record it came from, when it was kept.
+    public let record: PumpRecordID?
 
-    public init(date: Date, kind: Kind, unitsPerHour: Double = 0) {
+    public init(date: Date, kind: Kind, unitsPerHour: Double = 0, record: PumpRecordID? = nil) {
         self.date = date
         self.kind = kind
         self.unitsPerHour = kind == .basalRate ? unitsPerHour : 0
+        self.record = record
+    }
+
+    /// The same change when what changed, when and to what match; which record said so is bookkeeping.
+    public static func == (lhs: DeliveryChange, rhs: DeliveryChange) -> Bool {
+        lhs.date == rhs.date && lhs.kind == rhs.kind && lhs.unitsPerHour == rhs.unitsPerHour
     }
 }
 
