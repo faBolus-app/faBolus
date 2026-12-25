@@ -32,8 +32,14 @@ public struct PumpHistoryBatch: Sendable {
     public var bolusDetails: [BolusDetail] = []
     /// The latest profile edit the pump logged in these records, if any: the kept profile is read again.
     public var profileEditedAt: Date?
+    /// Every record held, as the pump sent it, and the serial of its pump. None when the serial isn't known.
+    public var log: [[UInt8]] = []
+    public var pump: UInt32?
 
-    public var isEmpty: Bool {
+    public var isEmpty: Bool { log.isEmpty && saysNothing }
+
+    /// None of the records means anything to the history store.
+    var saysNothing: Bool {
         glucose.isEmpty && boluses.isEmpty && carbs.isEmpty && deliveryChanges.isEmpty
             && equipmentChanges.isEmpty && markers.isEmpty && notices.isEmpty && events.isEmpty
             && completedBoluses.isEmpty && bolusDetails.isEmpty && profileEditedAt == nil
@@ -75,6 +81,7 @@ enum HistoryProjection {
         _ records: [[UInt8]], anchor: PumpClockAnchor, now: Date, pump: UInt32? = nil
     ) -> PumpHistoryBatch {
         var batch = PumpHistoryBatch()
+        batch.pump = pump
         func id(_ sequence: UInt32, _ pumpTime: UInt32) -> PumpRecordID? {
             pump.map { PumpRecordID(pump: $0, sequence: sequence, pumpTime: pumpTime) }
         }
@@ -85,10 +92,11 @@ enum HistoryProjection {
             let d = anchor.date(forPumpTime: pumpTime)
             return d <= now.addingTimeInterval(GlucoseFreshness.futureSkewTolerance) ? d : nil
         }
-        for e in events(records) {
+        for (e, raw) in zip(events(records), records) {
             // A record dropped for its date isn't kept, so it isn't counted as held either.
             guard let d = date(e.pumpTimeSec) else { continue }
             batch.sequences.insert(e.sequenceNum)
+            if pump != nil { batch.log.append(raw) }
             let record = id(e.sequenceNum, e.pumpTimeSec)
             if let record {
                 if let change = equipmentChange(e) {

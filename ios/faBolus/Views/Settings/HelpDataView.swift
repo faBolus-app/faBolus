@@ -12,6 +12,9 @@ struct HelpDataView: View {
     var build = AppRevision.commit
     @State private var export: DiagnosticsExport?
     @State private var reporting = false
+    @State private var pumpLog = PumpLogFile.Summary()
+    @State private var pumpLogProblem: String?
+    @State private var pumpLogShared: SharedFile?
     @Environment(\.openURL) private var openURL
 
     /// The ways to reach faBolus, which say what to include.
@@ -76,6 +79,7 @@ struct HelpDataView: View {
                         "What the transmitter sent since faBolus started, with glucose readings and its identity.")
                 }
             }
+            pumpLogSection
             Section { PageRow("Set up faBolus", .setup, note: "Notifications, backup CGM, Live Activity, devices") }
             Section { PageRow("Delete data", .deleteData) }
             #if DEBUG
@@ -94,6 +98,8 @@ struct HelpDataView: View {
         }
         .navigationTitle("Help & data")
         .sheet(item: $export) { e in ShareSheet(items: [e.fileURL]) }
+        .sheet(item: $pumpLogShared) { file in ShareSheet(items: [file.url]) }
+        .task(id: model.lastHistorySyncedAt) { pumpLog = await model.pumpLogSummary() }
         .alert("Report a problem", isPresented: $reporting) {
             Button("Save diagnostics first") { exportDiagnostics() }
             Button("Open the feedback page") { openURL(Self.feedbackPage) }
@@ -104,6 +110,44 @@ struct HelpDataView: View {
                     + "feedback page. A report on GitHub is public.")
         }
     }
+}
+
+extension HelpDataView {
+    /// The copy of the pump's whole log: the switch, how much there is, and the export.
+    private var pumpLogSection: some View {
+        Section {
+            Toggle(
+                "Keep the pump’s whole log",
+                isOn: Binding(
+                    get: { model.settings.keepsPumpLog },
+                    set: { on in Task { pumpLogProblem = await model.setKeepsPumpLog(on) } }))
+            if let pumpLogProblem { Text(pumpLogProblem).foregroundStyle(.orange) }
+            if model.settings.pumpLogHasGap {
+                Text("Some records couldn’t be saved.").foregroundStyle(.orange)
+                Button("Read the pump’s log again") {
+                    Task { pumpLogProblem = await model.readPumpLogAgain() }
+                }
+            }
+            if pumpLog.records > 0 {
+                LabeledContent("Records kept", value: pumpLog.records.formatted())
+                Button {
+                    Task { pumpLogShared = await model.exportPumpLog().map(SharedFile.init) }
+                } label: {
+                    Label("Export the pump’s log", systemImage: "square.and.arrow.up")
+                }
+            }
+        } footer: {
+            Text(
+                "Every record the pump wrote, kept on this iPhone until you delete the history. Turning it on reads the "
+                    + "pump’s log from its oldest record, which can take a while. The exported file has your insulin, "
+                    + "carbs, glucose and the pump’s serial number.")
+        }
+    }
+}
+
+struct SharedFile: Identifiable {
+    let url: URL
+    var id: URL { url }
 }
 
 struct DiagnosticsExport: Identifiable {

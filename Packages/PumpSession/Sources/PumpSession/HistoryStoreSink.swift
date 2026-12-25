@@ -10,10 +10,21 @@ public struct HistoryStoreSink: PumpHistorySink {
     public static let glucosePriority = 50
 
     private let store: GlucoseHistoryStore
+    /// Takes every record as the pump sent it, when the user wants them kept. It says for itself when it couldn't: that
+    /// must never hold back the history, which a bolus's outcome may be waiting for.
+    private let keepLog: (@Sendable (_ records: [[UInt8]], _ pump: UInt32) async -> Void)?
 
-    public init(store: GlucoseHistoryStore) { self.store = store }
+    public init(
+        store: GlucoseHistoryStore,
+        keepLog: (@Sendable (_ records: [[UInt8]], _ pump: UInt32) async -> Void)? = nil
+    ) {
+        self.store = store
+        self.keepLog = keepLog
+    }
 
     public func record(_ batch: PumpHistoryBatch) async throws {
+        if let keepLog, let pump = batch.pump, !batch.log.isEmpty { await keepLog(batch.log, pump) }
+        guard !batch.saysNothing else { return }
         let store = self.store
         try await MainActor.run {
             try store.ingestPumpHistory(

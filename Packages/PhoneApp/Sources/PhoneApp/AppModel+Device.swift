@@ -53,6 +53,7 @@ extension AppModel {
         // The session's logbook first, under its history lock, so a page being saved now can't bring it back.
         await session.clearLogbook()
         historyStore?.clear()
+        await deletePumpLog()
         logbook = []
         liveGlucose = []
         iobHistory = []

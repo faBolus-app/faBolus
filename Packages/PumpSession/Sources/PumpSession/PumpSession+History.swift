@@ -339,6 +339,7 @@ extension PumpSession {
             await historyRestarted(status)
         else { return (status, false) }
         record.coverage = HistoryCoverage()
+        record.heldBeforeRereading = nil
         saveRecord()
         await dropLogbook()
         return (status, true)
@@ -348,7 +349,8 @@ extension PumpSession {
     /// boluses then are from before the restart, and the new log can't show they never started, so they
     /// are marked to stay unknown until the pump confirms them.
     func historyRestarted(_ status: HistoryLogStatusResponse) async -> Bool {
-        guard let heldTop = record.coverage.ranges.last?.upperBound, status.lastSequenceNum < heldTop else {
+        let tops = [record.coverage.ranges.last?.upperBound, record.heldBeforeRereading].compactMap { $0 }
+        guard let heldTop = tops.max(), status.lastSequenceNum < heldTop else {
             return false
         }
         let newest = status.lastSequenceNum
@@ -404,6 +406,17 @@ extension PumpSession {
             return
         }
         addEvents(await historySink.loadEvents(limit: Self.logbookLimit))
+    }
+
+    /// Has the next sync ask for every record of the pump's log, held or not, newest first. What is held stays, and a
+    /// record read again is kept once.
+    public func readWholeLogAgain() async {
+        await acquireHistory()
+        record.heldBeforeRereading = record.coverage.ranges.last?.upperBound ?? record.heldBeforeRereading
+        record.coverage = HistoryCoverage()
+        saveRecord()
+        due[.history] = uptime()
+        releaseHistory()
     }
 
     /// Empties the logbook, in memory and saved, as when the user erases the phone's history. A new
