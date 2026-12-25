@@ -76,6 +76,13 @@ extension AppModel {
             calendar: BedtimeWording().calendar)
     }
 
+    /// The next time the clock shows `picked`'s hour and minute: a time picked for quiet mode's end has no day.
+    public func nextTime(of picked: Date) -> Date {
+        let calendar = BedtimeWording().calendar
+        let time = calendar.dateComponents([.hour, .minute], from: picked)
+        return BedtimePlanner.next((time.hour ?? 0) * 60 + (time.minute ?? 0), after: now, calendar: calendar)
+    }
+
     /// Whether faBolus can send a notification of `category` at all under `policy`: it is on, and for the
     /// bedtime check a trigger is on too. Where it can't, whether it alerts while quiet doesn't matter, and the
     /// Alert while quiet switch is shown greyed out (its saved choice kept).

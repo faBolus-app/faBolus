@@ -72,7 +72,7 @@ struct AlertsSettingsView: View {
             }
             Section {
                 QuietNowRow(model: model)
-                PageRow("Turn on with a Focus", .focus)
+                PageRow("Turn on with a Focus or Shortcut", .focus)
                 Toggle(model.clearsPumpAlertsHere ? "faBolus’s own alerts" : "Alerts on this iPhone", isOn: alertsOn)
             } footer: {
                 Text(footer)

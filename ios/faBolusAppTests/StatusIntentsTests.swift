@@ -51,6 +51,34 @@ import faBolusCore
         return s
     }
 
+    /// The quiet actions set what Quiet now sets, with the end chosen.
+    @Test func quietActionsSetQuietNow() async throws {
+        let model = await SnapshotFixture.model()
+        let before = IntentHost.model
+        IntentHost.model = model
+        defer { IntentHost.model = before }
+        let hour = TurnOnQuietIntent()
+        hour.length = .oneHour
+        _ = try await hour.perform()
+        #expect(model.quietReason == .byHand(until: model.now.addingTimeInterval(3600)))
+        let picked = TurnOnQuietIntent()
+        picked.length = .time
+        picked.time = model.now.addingTimeInterval(-3600)
+        _ = try await picked.perform()
+        // An hour ago by the clock is that time tomorrow.
+        guard case .byHand(let end?) = model.quietReason else {
+            Issue.record("no end")
+            return
+        }
+        #expect(end > model.now && end <= model.now.addingTimeInterval(86400))
+        let open = TurnOnQuietIntent()
+        open.length = .untilOff
+        _ = try await open.perform()
+        #expect(model.quietReason == .byHand(until: nil))
+        _ = try await TurnOffQuietIntent().perform()
+        #expect(!model.isQuiet)
+    }
+
     @Test func freshGlucose() async throws {
         let g = try #require(
             try await run(GetGlucoseIntent(), Self.snapshot(glucoseAge: 120), as: GlucoseReadingEntity.self))
