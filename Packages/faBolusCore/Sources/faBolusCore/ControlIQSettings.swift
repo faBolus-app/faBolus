@@ -205,7 +205,7 @@ public enum ControlIQSettingsCopy {
     public static let pounds = "lb"
     public static let totalDailyInsulin = "Total daily insulin"
     public static let units = "U"
-    public static let save = "Save"
+    public static let save = "Save to pump"
     public static let notSet = "Not set"
     public static let notRead = "Not read yet"
     public static let on = "On"
@@ -214,8 +214,7 @@ public enum ControlIQSettingsCopy {
     public static func kilograms(pounds: Int) -> String { "about \(ControlIQ.kilogramsText(pounds: pounds)) kg" }
 
     public static let valuesHelp =
-        "Control-IQ works from these two values. Weight is 20 to 440 lb and total daily insulin 5 to 200 U, both in "
-        + "whole numbers. The pump takes weight in pounds; kilograms are shown only as a guide."
+        "Control-IQ works from both. Whole numbers: 20 to 440 lb, and 5 to 200 U a day."
     public static let offHelp = "Control-IQ is off. Turn it on to set your weight and total daily insulin."
     public static let readingProfiles = "Reading your profiles to check the active one…"
 
@@ -235,7 +234,7 @@ public enum ControlIQSettingsCopy {
             return "faBolus couldn't read your profiles to check the active one. Nothing was sent."
         case .activeProfileIncomplete:
             return "Control-IQ can't go on yet: your active profile needs carbs on, and each of its time segments "
-                + "needs its basal rate, carb ratio, correction factor and target. Finish it under Personal profiles."
+                + "needs its basal rate, carb ratio, correction factor and target. Finish it under Profiles."
         case .busy:
             return "Another change to the pump's settings is still under way. Nothing was sent: try again once it's "
                 + "done."

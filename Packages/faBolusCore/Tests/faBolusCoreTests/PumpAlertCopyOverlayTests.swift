@@ -39,4 +39,17 @@ struct PumpAlertCopyOverlayTests {
         #expect(copy.title == "Some other name")
         #expect(copy.detail == "already named")
     }
+
+    /// Fixed low keeps the pump's name and says what it is in plain words; another CGM alert, and another kind with
+    /// its id, keep the decoded text.
+    @Test func fixedLowIsSaidInPlainWords() {
+        let copy = PumpAlertCopyOverlay.resolve(
+            kind: .cgmAlert, id: 1, decodedTitle: "Fixed low", decodedDetail: "at the fixed low threshold (urgent)")
+        #expect(copy.title == "Fixed low")
+        #expect(copy.detail == "Urgent low: your glucose is at or below the pump's built-in low level.")
+        for (kind, id) in [(PumpAlertKind.cgmAlert, 3), (.alert, 1), (.alarm, 1)] {
+            #expect(
+                PumpAlertCopyOverlay.resolve(kind: kind, id: id, decodedTitle: "A", decodedDetail: "b").detail == "b")
+        }
+    }
 }

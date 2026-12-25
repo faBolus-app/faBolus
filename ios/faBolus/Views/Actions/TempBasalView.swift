@@ -10,6 +10,8 @@ struct TempBasalView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var percent = TempBasal.defaultPercent
     @State private var minutes = TempBasal.defaultMinutes
+    /// The percent is being typed: Start waits for the whole number.
+    @State private var typing = false
     @State private var note: String?
     @State private var message: String?
     @State private var confirmingStop = false
@@ -42,7 +44,7 @@ struct TempBasalView: View {
                 }
             }
             .navigationTitle("Temp rate")
-            .confirmationDialog(TempBasalCopy.stopQuestion, isPresented: $confirmingStop, titleVisibility: .visible) {
+            .alert(TempBasalCopy.stopQuestion, isPresented: $confirmingStop) {
                 Button(TempBasalCopy.stop, role: .destructive) { stop() }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -110,19 +112,22 @@ struct TempBasalView: View {
 
     private var setSection: some View {
         Section {
-            Picker(TempBasalCopy.percent, selection: $percent) {
-                ForEach(Array(TempBasal.percentRange), id: \.self) { Text("\($0)%").tag($0) }
-            }
+            NumberField(
+                title: TempBasalCopy.percent, value: $percent, range: TempBasal.percentRange, suffix: "%",
+                isEditing: $typing
+            )
             .onChange(of: percent) { _, picked in applyPlan(picked) }
             DurationPicker(minutes: $minutes)
                 .onChange(of: minutes) { _, _ in applyPlan(percent) }
             Button(TempBasalCopy.start) { start() }
-                .disabled(!plan.canStart || !model.canStartTempBasal)
+                .disabled(typing || !plan.canStart || !model.canStartTempBasal)
         } footer: {
             if let note {
                 Text(note)
             } else if !plan.canStart, let planNote = plan.note {
                 Text(planNote)
+            } else if percent == 100 {
+                Text("Choose a rate other than 100%.")
             } else if let why = model.tempBasalWriteClosed, model.pump.link == .connected {
                 Text(why)
             }

@@ -25,6 +25,17 @@ struct SleepSchedulesView: View {
                     Text(SleepScheduleCopy.footer)
                 }
             }
+            if model.offersControlIQActivities {
+                Section {
+                    PageRow("A Focus or Shortcut", .focus, value: onOff(model.settings.controlIQFollowsFocus))
+                } header: {
+                    Text("Sleep can also start with")
+                } footer: {
+                    Text(
+                        "A Focus that ends during a schedule leaves Sleep on. A schedule may end a Sleep your Focus "
+                            + "started.")
+                }
+            }
         }
         .navigationTitle("Sleep schedules")
         .task { await model.refreshSleepSchedules() }
@@ -83,6 +94,7 @@ struct SleepScheduleDetailView: View {
             }
         }
         .navigationTitle(SleepScheduleCopy.slot(slot))
+        .asksBeforeLeaving(unsaved: !working && edit != nil && edit != read)
     }
 
     /// The slot as the pump last reported it.

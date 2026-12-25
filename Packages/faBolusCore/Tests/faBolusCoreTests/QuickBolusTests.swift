@@ -120,12 +120,12 @@ import Testing
     @Test func theSavedWordsNameWhatThePumpReports() {
         let on = QuickBolusSettings(
             enabled: true, increment: .units, unitsIncrementMilliunits: 500, carbsIncrementMilligrams: 2000)
-        #expect(QuickBolusCopy.saved(on) == "Saved. The pump reports quick bolus on, adding 0.5 U a press.")
+        #expect(QuickBolusCopy.saved(on) == "Saved. The pump reports button bolus on, adding 0.5 U a press.")
         var grams = on
         grams.increment = .grams
         grams.carbsIncrementMilligrams = 15_000
-        #expect(QuickBolusCopy.saved(grams) == "Saved. The pump reports quick bolus on, adding 15 g a press.")
-        #expect(QuickBolusCopy.saved(pump) == "Saved. The pump reports quick bolus off.")
+        #expect(QuickBolusCopy.saved(grams) == "Saved. The pump reports button bolus on, adding 15 g a press.")
+        #expect(QuickBolusCopy.saved(pump) == "Saved. The pump reports button bolus off.")
         #expect(QuickBolusCopy.refusal(.unchanged) == nil)
         #expect(QuickBolusCopy.refusal(.busy)?.contains("Nothing was sent") == true)
     }

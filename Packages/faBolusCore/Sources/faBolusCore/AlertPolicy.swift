@@ -68,6 +68,9 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
     private var escalationLimits: [NotificationBroker.Category: AlertEscalation] = [:]
     /// The alarm channels the user turned off.
     private var channelsOff: Set<AlarmChannel> = []
+    /// The pump's glucose and sensor alerts whose own switch the user has set. One absent follows its category's
+    /// switch, which covered it before it had its own, so an update changes nothing by itself.
+    private var pumpSwitches: [PumpAlertSwitch: Bool] = [:]
 
     /// Categories that start off: advice rather than safety, which the user asks for.
     public static let offByDefault: Set<NotificationBroker.Category> = [.missedMeal]
@@ -110,6 +113,11 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
     /// when its delay is `never`, so turning it off sets `never` and turning it back on restores the
     /// standard delay.
     public mutating func setOn(_ on: Bool, for category: NotificationBroker.Category) {
+        for alert in PumpAlertSwitch.allCases where alert.category == category {
+            // "Pump problems" is every other pump alert, so the Control-IQ ones, which have switches of their own,
+            // keep what they show now. The CGM category is only its alerts, so setting it sets them all.
+            pumpSwitches[alert] = category == .pumpAlert ? isOn(alert) : nil
+        }
         switch category {
         case .bolusReconciliation:
             return
@@ -124,6 +132,17 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         default:
             if on { off.remove(category) } else { off.insert(category) }
         }
+    }
+
+    /// Whether the phone shows `alert`, on a pump whose alerts are cleared on its own screen.
+    public func isOn(_ alert: PumpAlertSwitch) -> Bool { pumpSwitches[alert] ?? isOn(alert.category) }
+
+    public mutating func setOn(_ on: Bool, for alert: PumpAlertSwitch) { pumpSwitches[alert] = on }
+
+    /// Whether `category` is posted for a pump with this `ceiling` (`PumpCapabilities.maxAlertEscalation`): as
+    /// `notifies(_:)`, except that a pump alert that can only be cleared from the phone always is.
+    public func notifies(_ category: NotificationBroker.Category, ceiling: AlertEscalation) -> Bool {
+        category.mustBeCleared(ceiling: ceiling) || notifies(category)
     }
 
     /// Whether `category` is posted at all: the category on, and all alerts on unless it is the bolus result,
@@ -167,7 +186,7 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
     // dropped instead of failing the whole decode, which would turn every category back on unnoticed.
     private enum CodingKeys: String, CodingKey {
         case pumpDisconnectDelay, off, on, alertWhileQuiet, allAlertsOff, escalationLimits, channelsOff,
-            repeatInterval
+            repeatInterval, pumpSwitches
     }
 
     public init(from decoder: Decoder) throws {
@@ -206,6 +225,9 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         // standard interval.
         let interval = try? c.decodeIfPresent(String.self, forKey: .repeatInterval)
         repeatInterval = interval.flatMap(RepeatInterval.init(rawValue:)) ?? .standard
+        // One a later build added is dropped: that alert follows its category.
+        let switches = (try? c.decodeIfPresent([String: Bool].self, forKey: .pumpSwitches)) ?? [:]
+        for (raw, on) in switches { if let alert = PumpAlertSwitch(rawValue: raw) { pumpSwitches[alert] = on } }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -220,5 +242,7 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
             forKey: .escalationLimits)
         try c.encode(channelsOff.map(\.rawValue).sorted(), forKey: .channelsOff)
         try c.encode(repeatInterval.rawValue, forKey: .repeatInterval)
+        try c.encode(
+            Dictionary(uniqueKeysWithValues: pumpSwitches.map { ($0.key.rawValue, $0.value) }), forKey: .pumpSwitches)
     }
 }

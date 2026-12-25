@@ -115,7 +115,7 @@ public enum DeliveryLimitsCopy {
     public static let basalLimit = "Basal limit"
     public static let units = "U"
     public static let unitsPerHour = "U/hr"
-    public static let save = "Save"
+    public static let save = "Save to pump"
     public static let notRead = "Not read yet"
 
     public static let maxBolusHelp = "The largest single bolus the pump will give: 1 to 25 units, in whole units."

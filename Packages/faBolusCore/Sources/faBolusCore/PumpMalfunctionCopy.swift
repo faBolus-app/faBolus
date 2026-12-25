@@ -35,12 +35,12 @@ public enum PumpMalfunctionCopy {
     public static let supportPhoneURL = URL(string: "tel:18778016901")
 
     /// The button that sends the acknowledgement again from the Alerts tab.
-    public static let acknowledgeButton = "Acknowledge"
+    public static let acknowledgeButton = "Clear"
 
     /// How the acknowledgement to the pump went, for the malfunction's Alerts row.
     public static func acknowledgement(_ outcome: DismissOutcome) -> String {
         switch outcome {
-        case .cleared: return "Acknowledged on the pump."
+        case .cleared: return "Cleared on the pump."
         case .notCleared: return "The pump still lists it as not acknowledged."
         case .refused: return "The pump refused the acknowledgement."
         case .unconfirmed: return "The pump didn't answer the acknowledgement."

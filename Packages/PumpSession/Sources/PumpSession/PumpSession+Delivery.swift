@@ -107,6 +107,7 @@ struct TrackedBolus {
 }
 
 extension PumpSession {
+    static let insulinStoppedReason = "Insulin is stopped, so nothing was delivered. Resume it before you bolus."
     static let cancelledBeforeStartReason = "Cancelled before the bolus was sent to the pump."
     static let permissionRevokedReason = "The pump took back the bolus permission, so nothing was delivered."
 
@@ -206,6 +207,14 @@ extension PumpSession {
         guard case .reply(let firstClock) = await send(TimeSinceResetRequest(), allowing: .read),
             firstClock.message is TimeSinceResetResponse
         else { return await settle(key, .failed("The pump's clock couldn't be read. Nothing was sent.")) }
+
+        // Insulin stopped since the dose was reviewed holds it here too. A pump the phone stops insulin on is asked now;
+        // no answer, or a pump with its own screen, leaves the last recent report to say. The pump refuses a bolus
+        // while stopped either way: this only keeps faBolus from sending one.
+        if manages(.suspendResume) { _ = await send(CurrentBasalStatusRequest(), allowing: .read) }
+        if state.reportsInsulinStopped(within: freshness.pumpStatusStaleAfter, now: clock()) {
+            return await settle(key, .failed(Self.insulinStoppedReason))
+        }
 
         if delivery?.cancelRequested == true {
             return await settle(key, .failed(Self.cancelledBeforeStartReason))

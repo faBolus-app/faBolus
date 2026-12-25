@@ -135,13 +135,13 @@ public enum ControlIQShortcutCopy {
 
     static func reason(_ why: ControlIQShortcut.NotSent) -> String {
         switch why {
-        case .automationOff: return "Focus and Shortcuts is off in faBolus's Actions tab"
+        case .automationOff: return "“Start Exercise or Sleep” is off in faBolus’s Settings › Focus & Shortcuts"
         case .notConnected: return "faBolus isn't connected to the pump"
         case .closed(.notRead): return "the pump hasn't reported Control-IQ and the CGM session yet"
         case .closed(.controlIQOff): return "Control-IQ is off"
         case .closed(.noCGMSession): return "no CGM session is running"
         case .closed(.malfunction): return "the pump reports a malfunction"
-        case .notAllowed: return "faBolus is read-only on this phone"
+        case .notAllowed: return "faBolus is view only on this phone"
         case .cancelled: return "the run was stopped before it could send"
         case .notRead: return "the pump didn't answer a read of Control-IQ, so faBolus couldn't tell what runs"
         case .bolus: return "a bolus is going or being prepared"

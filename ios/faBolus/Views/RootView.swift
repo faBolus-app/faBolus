@@ -2,17 +2,13 @@ import Alerts
 import PhoneApp
 import SwiftUI
 import faBolusCore
+import faBolusDesign
 
-/// The tabs: Dashboard, Bolus, Actions, Alerts, Logbook, Settings, never more than five at once. The Bolus tab is
-/// there only when the phone may bolus this pump (not read-only, and a model that takes a dose or none paired yet);
-/// the Actions tab only for a pump with no screen of its own, whose actions have nowhere else to be. With Actions
-/// there's no room for Logbook, which Settings then opens as History: a sixth tab would make iOS add a "More" tab,
-/// whose navigation bar wraps Settings' own and shows two back buttons.
+/// The tabs: Home, Bolus, Pump, History and Settings, the same five for every pump and before one is paired, so nothing
+/// moves as a pump connects. The Pump tab changes the pump; Settings changes only the app.
 struct RootView: View {
     @Bindable var model: AppModel
-    @State private var selection = Tab.dashboard
-
-    enum Tab: Hashable { case dashboard, bolus, actions, alerts, logbook, settings }
+    @State private var navigation = AppNavigation()
 
     var body: some View {
         // Read here, in the body, so a change re-renders and the cover and sheet follow it.
@@ -20,46 +16,33 @@ struct RootView: View {
         let showDisclosure =
             model.launched && model.settings.hasCompletedOnboarding
             && !model.settings.notificationDisclosureShown
-        return TabView(selection: $selection) {
-            DashboardView(model: model)
-                .tabItem { Label("Dashboard", systemImage: "gauge.with.dots.needle.bottom.50percent") }.tag(
-                    Tab.dashboard)
-            if showsBolus {
-                NavigationStack { BolusEntryView(model: model) }
-                    .tabItem { Label("Bolus", systemImage: "drop.fill") }.tag(Tab.bolus)
-            }
-            if model.offersActionsTab {
-                ActionsView(model: model)
-                    .tabItem { Label("Actions", systemImage: "slider.horizontal.3") }.tag(Tab.actions)
-            }
-            AlertsScreenView(model: model)
-                .tabItem { Label("Alerts", systemImage: "bell.fill") }
-                .badge(model.display.alerts?.value.count ?? 0).tag(Tab.alerts)
-            if Self.showsLogbookTab(model) {
-                LogbookView(model: model)
-                    .tabItem { Label("Logbook", systemImage: "clock.arrow.circlepath") }.tag(Tab.logbook)
-            }
-            SettingsView(model: model)
-                .tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag(Tab.settings)
+        return TabView(selection: $navigation.tab) {
+            HomeView(model: model, navigation: navigation)
+                .tabItem { Label("Home", systemImage: "house.fill") }
+                .badge(model.display.alerts?.value.count ?? 0).tag(AppTab.home)
+            BolusTabView(model: model)
+                .tabItem { Label("Bolus", systemImage: "syringe.fill") }.tag(AppTab.bolus)
+            PumpTabView(model: model, navigation: navigation)
+                .tabItem {
+                    Label {
+                        Text("Pump")
+                    } icon: {
+                        PumpFigure(model.pairing?.model ?? .unknown).symbol
+                    }
+                }
+                .tag(AppTab.pump)
+            HistoryView(model: model)
+                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }.tag(AppTab.history)
+            SettingsView(model: model, navigation: navigation)
+                .tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag(AppTab.settings)
         }
+        .environment(navigation)
         .onChange(of: model.openBolusRequested) { _, requested in
             guard requested else { return }
-            if showsBolus {
-                selection = .bolus
-            } else {
-                // No bolus screen to take a missed-meal pre-fill: it goes, rather than fill a later opening.
-                _ = model.takeBolusPrefill()
-            }
+            navigation.tab = .bolus
+            // No entry to take a missed-meal pre-fill: it goes, rather than fill a later opening.
+            if !model.showsBolusTab { _ = model.takeBolusPrefill() }
             model.openBolusRequested = false
-        }
-        .onChange(of: showsBolus) { _, shows in
-            if !shows, selection == .bolus { selection = .dashboard }
-        }
-        .onChange(of: model.offersActionsTab) { _, shows in
-            if !shows, selection == .actions { selection = .dashboard }
-        }
-        .onChange(of: Self.showsLogbookTab(model)) { _, shows in
-            if !shows, selection == .logbook { selection = .dashboard }
         }
         .fullScreenCover(isPresented: .init(get: { showOnboarding }, set: { _ in })) {
             ConnectPumpOnboardingView(model: model)
@@ -73,46 +56,54 @@ struct RootView: View {
                 PumpMessageView(model: model, message: $0)
             }
         }
-        .sheet(
-            isPresented: .init(
-                get: { showDisclosure }, set: { if !$0 { model.settings.notificationDisclosureShown = true } })
-        ) {
-            NotificationDisclosureView { model.settings.notificationDisclosureShown = true }
+        .sheet(isPresented: .init(get: { showDisclosure }, set: { if !$0 { disclosed() } })) {
+            NotificationDisclosureView(pumpHasNoScreen: model.pumpHasNoScreen) { disclosed() }
         }
+    }
+
+    /// The note was read: iOS asks now, with the reason fresh. Closed another way counts the same, once.
+    private func disclosed() {
+        guard !model.settings.notificationDisclosureShown else { return }
+        model.settings.notificationDisclosureShown = true
+        Task { await AppDelegate.askToNotify() }
     }
 
     private var pumpMessage: PumpMessage? {
         model.malfunctionScreen.map(PumpMessage.malfunction) ?? model.alarmScreen.map(PumpMessage.alarm)
     }
-
-    private var showsBolus: Bool { model.showsBolusTab }
-
-    /// Logbook is a tab while five tabs fit (iPhone moves a sixth into a "More" tab, whose own navigation bar nests
-    /// around the tab's); otherwise it's History at the top of Settings.
-    static func showsLogbookTab(_ model: AppModel) -> Bool { !(model.offersActionsTab && model.showsBolusTab) }
 }
 
-/// Shown once, after onboarding: what faBolus's notifications are and aren't.
+/// Shown once, after onboarding and before iOS asks to allow them: what faBolus's notifications are and aren't.
 struct NotificationDisclosureView: View {
+    /// The pump's alerts can only be read and cleared on this phone.
+    var pumpHasNoScreen = false
     let onDismiss: () -> Void
 
     var body: some View {
-        VStack(spacing: 20) {
-            Spacer()
-            Image(systemName: "bell.badge").font(.system(size: 48)).foregroundStyle(.tint).accessibilityHidden(true)
-            Text("About faBolus notifications").font(.title2).bold()
-            Text(
-                "Your pump sounds its own alarms and alerts, with or without a paired phone. A t:slim also shows them on its screen. That's what keeps you safe. faBolus mirrors the pump's alerts here but doesn't replace them, and adds its own for a few things only it can see, like a bolus whose outcome is unknown."
-            )
-            .foregroundStyle(.secondary)
-            Text(
-                "Bolus results, a pump that stays disconnected and the backup urgent low can break through Focus when iOS allows it. Turn each kind on or off in Settings → Alerts & sounds."
-            )
-            .foregroundStyle(.secondary)
-            Spacer()
-            Button("Got it", action: onDismiss).buttonStyle(.borderedProminent)
+        ScrollView {
+            VStack(spacing: 20) {
+                Image(systemName: "bell.badge").font(.system(size: 48)).foregroundStyle(.tint)
+                    .accessibilityHidden(true).padding(.top, 40)
+                Text("About faBolus notifications").font(.title2).bold().multilineTextAlignment(.center)
+                Text(
+                    pumpHasNoScreen
+                        ? "Your pump sounds its own alarms, with or without this phone. That’s what keeps you safe. It has "
+                            + "no screen, so you read and clear them here. faBolus adds a few of its own, like a bolus "
+                            + "whose outcome is unknown."
+                        : "Your pump sounds its own alarms, with or without this phone. That’s what keeps you safe. "
+                            + "faBolus repeats them here but doesn’t replace them, and adds a few of its own, like a "
+                            + "bolus whose outcome is unknown."
+                )
+                .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                Text("Next, iPhone asks to allow them. You can change each kind in Settings › Alerts.")
+                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding()
         }
-        .padding()
+        .safeAreaInset(edge: .bottom) {
+            Button(action: onDismiss) { Text("Continue").frame(maxWidth: .infinity) }
+                .buttonStyle(.borderedProminent).controlSize(.large).padding()
+        }
     }
 }
 

@@ -110,12 +110,12 @@ nav:
       - Backup CGM: setup/cgm.md
       - Hue lights: setup/hue.md
   - Using the app:
-      - Dashboard: operate/status.md
+      - Home: operate/status.md
       - Bolus and cancel: operate/bolus.md
-      - Actions (Mobi): operate/actions.md
+      - The Pump tab: operate/actions.md
       - Managing a Mobi: operate/mobi-settings.md
       - Alerts and notifications: operate/alerts.md
-      - Logbook: operate/logbook.md
+      - History: operate/logbook.md
       - Widgets and Live Activity: remotes/iphone-widgets.md
       - Siri and Shortcuts: remotes/siri-shortcuts.md
       - Settings: customize/settings.md

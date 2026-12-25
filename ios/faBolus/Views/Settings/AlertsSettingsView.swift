@@ -1,0 +1,572 @@
+import Alerts
+import HueLights
+import PhoneApp
+import SwiftUI
+import faBolusCore
+
+/// The stored alert policy as a page edits it: read each time the page shows, so it follows what another page changed,
+/// and saved whole on each change.
+@MainActor @Observable
+final class AlertPolicyDraft {
+    private(set) var policy: AlertPolicy
+    private var loaded = false
+
+    /// `policy` is what shows until the model's is read.
+    init(_ policy: AlertPolicy = AlertPolicy()) { self.policy = policy }
+
+    func load(_ model: AppModel) async {
+        policy = await model.alertPolicy()
+        loaded = true
+    }
+
+    func change(_ model: AppModel, _ edit: (inout AlertPolicy) -> Void) {
+        edit(&policy)
+        guard loaded else { return }
+        let policy = policy
+        Task { await model.setAlertPolicy(policy) }
+    }
+
+    /// One category's switch.
+    func isOn(_ category: NotificationBroker.Category, _ model: AppModel) -> Binding<Bool> {
+        Binding(
+            get: { self.policy.isOn(category) }, set: { on in self.change(model) { $0.setOn(on, for: category) } })
+    }
+
+    /// The switch of one of the pump's own alerts, on a pump that clears them on its own screen.
+    func isOn(_ alert: PumpAlertSwitch, _ model: AppModel) -> Binding<Bool> {
+        Binding(get: { self.policy.isOn(alert) }, set: { on in self.change(model) { $0.setOn(on, for: alert) } })
+    }
+}
+
+extension AppModel {
+    /// A pump is paired and hasn't said yet what it is, as after each launch until it connects. What it can do isn't known,
+    /// so a page says it is waiting rather than show the wrong pump's.
+    var awaitsPumpModel: Bool { pairing != nil && pump.model == .unknown }
+
+    /// The pump has no screen of its own, by what it says or, until it connects, by the pairing.
+    var pumpHasNoScreen: Bool {
+        guard let pairing else { return false }
+        return (awaitsPumpModel ? pairing.model.capabilities : pump.capabilities).controls == .phoneIsDisplay
+    }
+
+    /// The pump's alerts can only be cleared here, so none can be turned off here.
+    var clearsPumpAlertsHere: Bool {
+        guard awaitsPumpModel else { return alertEscalationCeiling > .none }
+        return (pairing?.model.capabilities.maxAlertEscalation ?? .none) > .none
+    }
+}
+
+/// Settings › Alerts: the pump's alerts by what they warn of, then faBolus's own. No two are ever joined: a page lists
+/// each alert that can warn of the same thing.
+struct AlertsSettingsView: View {
+    @Bindable var model: AppModel
+    @State private var draft = AlertPolicyDraft()
+
+    private var policy: AlertPolicy { draft.policy }
+
+    var body: some View {
+        Form {
+            if let problem = model.alertSnapshot.flatMap({ NotificationProblem($0.permission) }) {
+                NotificationProblemSection(problem: problem, phoneIsDisplay: model.clearsPumpAlertsHere)
+            }
+            Section {
+                Toggle("Quiet now", isOn: quietNow)
+                Toggle(model.clearsPumpAlertsHere ? "faBolus’s own alerts" : "Alerts on this iPhone", isOn: alertsOn)
+            } footer: {
+                Text(footer)
+            }
+            Section("From your pump") {
+                PageRow("Low glucose", .lowAlerts)
+                PageRow("High glucose", .highAlerts)
+                PageRow("Sensor problems", .sensorAlerts)
+                PageRow("Pump problems & reminders", .pumpProblemAlerts)
+            }
+            Section {
+                PageRow("Bolus results", .bolusResults, value: "Always on")
+                Group {
+                    PageRow("Pump connection", .pumpConnection, value: disconnectDelayText(policy.pumpDisconnectDelay))
+                    PageRow(
+                        "Backup CGM urgent low", .backupUrgentLow,
+                        value: model.chosenBackupSourceID == nil
+                            ? "Not set up" : onOff(policy.isOn(.urgentLowGlucose)))
+                    PageRow("Meal & bedtime checks", .checks, value: checksText)
+                    PageRow("Other notices", .otherNotices)
+                }
+                .disabled(policy.allAlertsOff)
+            } header: {
+                Text("From faBolus on this iPhone")
+            } footer: {
+                Text("Your watch and Mac repeat what this iPhone announces.")
+            }
+            Section {
+                PageRow("Alerts while quiet", .alertsWhileQuiet)
+                if model.clearsPumpAlertsHere {
+                    PageRow(
+                        AlertRepeatSettingsView.title(model.alertEscalationCeiling), .repeats,
+                        value: repeatIntervalText(policy.repeatInterval))
+                }
+                NavigationLink(value: AppPage.permissions) {
+                    LabeledContent("iPhone permissions") {
+                        if warnsOfAlarms {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                .accessibilityLabel("Needs attention")
+                        }
+                    }
+                }
+                PageRow("Still getting alerts?", .stillAlerting)
+            }
+        }
+        .navigationTitle("Alerts")
+        .task { await draft.load(model) }
+    }
+
+    private var footer: String {
+        if model.clearsPumpAlertsHere {
+            return "Quiet is for this iPhone and your watch: the pump still sounds. Your pump’s alerts always come, "
+                + "because you clear them here."
+        }
+        if policy.allAlertsOff {
+            return "No alarms or notifications, not even for a pump alarm or an urgent low. Only bolus results still "
+                + "come, here and on the watch. The app still shows pump alerts, and an unknown bolus outcome still "
+                + "blocks the next bolus until it’s settled."
+        }
+        return "Quiet is for this iPhone and your watch: the pump still sounds."
+    }
+
+    private var checksText: String {
+        let on = [policy.isOn(.missedMeal), model.settings.bedtimeCheck.isOn].filter { $0 }.count
+        return on == 0 ? "Off" : "\(on) on"
+    }
+
+    /// The permissions page's warning that an alarm has nothing to sound through silent mode, shown here too.
+    private var warnsOfAlarms: Bool {
+        AlarmWarning(
+            permission: model.alertSnapshot?.permission ?? .notDetermined, policy: policy,
+            ceiling: model.alertEscalationCeiling) != nil
+    }
+
+    private var quietNow: Binding<Bool> {
+        Binding(get: { model.settings.quietNow }, set: { model.settings.quietNow = $0 })
+    }
+
+    private var alertsOn: Binding<Bool> {
+        Binding(get: { !policy.allAlertsOff }, set: { on in draft.change(model) { $0.allAlertsOff = !on } })
+    }
+}
+
+/// The pump's alerts for lows, for highs or for the sensor, each on its own row, and where they reach the user. A pump
+/// with no screen gets no switches: one hidden here couldn't be cleared. Its alerts are turned off on the pump itself,
+/// from the same rows.
+struct GlucoseAlertsView: View {
+    @Bindable var model: AppModel
+    let topic: PumpAlertSwitch.Topic
+    @State private var draft: AlertPolicyDraft
+    @State private var readSince: Date?
+
+    init(model: AppModel, topic: PumpAlertSwitch.Topic, policy: AlertPolicy = AlertPolicy(), readSince: Date? = nil) {
+        self.model = model
+        self.topic = topic
+        _draft = State(initialValue: AlertPolicyDraft(policy))
+        _readSince = State(initialValue: readSince)
+    }
+
+    private var policy: AlertPolicy { draft.policy }
+    private var alerts: [PumpAlertSwitch] { PumpAlertSwitch.allCases.filter { $0.topic == topic } }
+
+    var body: some View {
+        Form {
+            Section {
+                if model.clearsPumpAlertsHere {
+                    ForEach(alerts, id: \.self) { pumpRow($0) }
+                } else {
+                    ForEach(alerts, id: \.self) { alert in
+                        Toggle(isOn: draft.isOn(alert, model)) {
+                            Text(alert.label)
+                            Text(note(alert))
+                        }
+                    }
+                    .disabled(policy.allAlertsOff)
+                }
+            } header: {
+                Text(model.clearsPumpAlertsHere ? "From your pump" : "Pump alerts to show here")
+            } footer: {
+                Text(footer)
+            }
+            if topic == .low {
+                Section("From faBolus") {
+                    PageRow(
+                        "Backup CGM", .backupUrgentLow,
+                        value: model.chosenBackupSourceID == nil
+                            ? "Not set up" : onOff(policy.isOn(.urgentLowGlucose) && !policy.allAlertsOff),
+                        note: "Only while the pump has no reading")
+                }
+            }
+            AlertReachSection(
+                model: model, policy: policy, categories: Array(Set(alerts.map(\.category))), light: light)
+        }
+        .navigationTitle(title)
+        .task {
+            await draft.load(model)
+            guard model.offersPumpCGMAlerts else { return }
+            await readCGMAlertsFromNow($readSince, model)
+        }
+        .onChange(of: model.pump.link) { _, link in
+            if model.offersPumpCGMAlerts { readCGMAlertsAgain(on: link, model) }
+        }
+    }
+
+    private var title: String {
+        switch topic {
+        case .low: return "Low glucose"
+        case .high: return "High glucose"
+        case .sensor: return "Sensor problems"
+        }
+    }
+
+    private var light: HueAlertGroup {
+        switch topic {
+        case .low: return .lowGlucose
+        case .high: return .highGlucose
+        case .sensor: return .other
+        }
+    }
+
+    private var footer: String {
+        let several =
+            topic == .low ? "One low can set off several. " : topic == .high ? "One high can set off several. " : ""
+        if model.clearsPumpAlertsHere { return several + "Clear them here in faBolus." }
+        if policy.allAlertsOff { return "Alerts on this iPhone are off. The pump still sounds and shows its own." }
+        return several + "The pump sounds and shows them even if they’re off here."
+    }
+
+    /// When the pump raises it.
+    private func note(_ alert: PumpAlertSwitch) -> String {
+        let here = model.offersPumpCGMAlerts
+        switch alert {
+        case .controlIQLow: return "Expects a low in 15 min"
+        case .controlIQHigh: return "High despite more insulin"
+        case .lowGlucose: return here ? "Under your level" : "Level set on the pump"
+        case .highGlucose: return here ? "Over your level" : "Level set on the pump"
+        case .fixedLow: return "The pump’s own level"
+        case .falling, .rising: return here ? "Over your rate" : "Rate set on the pump"
+        case .sensor: return "No readings, or a sensor that ends or fails"
+        }
+    }
+
+    /// A row for a pump with no screen: one that can be set on the pump opens its page, the rest always come.
+    @ViewBuilder private func pumpRow(_ alert: PumpAlertSwitch) -> some View {
+        switch alert {
+        case .lowGlucose where model.offersPumpCGMAlerts: level(alert, .low)
+        case .highGlucose where model.offersPumpCGMAlerts: level(alert, .high)
+        case .falling where model.offersPumpCGMAlerts: rate(alert, .fall)
+        case .rising where model.offersPumpCGMAlerts: rate(alert, .rise)
+        case .sensor where model.offersPumpCGMAlerts:
+            NavigationLink {
+                CGMOutOfRangeAlertView(model: model)
+            } label: {
+                LabeledContent("No sensor readings", value: model.cgmOutOfRangeSummary(readSince: readSince))
+            }
+            fixed("Other sensor problems", "A sensor that ends or fails")
+        default: fixed(alert.label, note(alert))
+        }
+    }
+
+    private func level(_ alert: PumpAlertSwitch, _ kind: PumpCGMGlucoseAlertKind) -> some View {
+        NavigationLink {
+            CGMGlucoseAlertView(model: model, kind: kind)
+        } label: {
+            row(alert.label, note(alert), model.cgmGlucoseSummary(kind, readSince: readSince))
+        }
+    }
+
+    private func rate(_ alert: PumpAlertSwitch, _ kind: PumpCGMRateAlertKind) -> some View {
+        NavigationLink {
+            CGMRateAlertView(model: model, kind: kind)
+        } label: {
+            row(alert.label, note(alert), model.cgmRateSummary(kind, readSince: readSince))
+        }
+    }
+
+    private func fixed(_ title: String, _ note: String) -> some View { row(title, note, "Always shown here") }
+
+    private func row(_ title: String, _ note: String, _ value: String) -> some View {
+        LabeledContent {
+            Text(value)
+        } label: {
+            Text(title)
+            Text(note)
+        }
+    }
+}
+
+/// Where a page's alerts reach the user: the pump, the phone and watch, while quiet, and the lights. The last three are
+/// set for a whole kind of alert, so the rows open the page that sets them.
+struct AlertReachSection: View {
+    @Bindable var model: AppModel
+    let policy: AlertPolicy
+    let categories: [NotificationBroker.Category]
+    let light: HueAlertGroup
+
+    var body: some View {
+        Section("Where they reach you") {
+            if model.offersPumpSounds {
+                PageRow("Pump", .pumpSounds, value: "Its own sound")
+            } else {
+                LabeledContent("Pump", value: "Its own sound")
+            }
+            if model.clearsPumpAlertsHere {
+                PageRow("iPhone and watch", .repeats, value: phone)
+            } else {
+                LabeledContent("iPhone and watch", value: policy.allAlertsOff ? "Off" : "Once")
+            }
+            PageRow("When quiet", .alertsWhileQuiet, value: quiet)
+            PageRow("Hue lights", .hue, value: lights)
+        }
+    }
+
+    private var phone: String {
+        let ceiling = model.alertEscalationCeiling
+        let most =
+            categories.map { min(policy.escalationLimit(for: $0), $0.maxEscalation, ceiling) }.max() ?? .none
+        guard most > .none, policy.repeatInterval != .never else { return "Once" }
+        return "Every " + repeatIntervalText(policy.repeatInterval)
+    }
+
+    private var quiet: String {
+        let alerting = categories.filter(policy.alertsWhileQuiet)
+        if alerting.isEmpty { return "Silent" }
+        return alerting.count == categories.count ? "Still alerts" : "Some still alert"
+    }
+
+    private var lights: String {
+        let settings = model.hueLights.settings
+        let style = settings.style(for: light)
+        return settings.enabled && style.enabled ? style.color.label : "Off"
+    }
+}
+
+/// Every other pump alert: alarms, malfunctions, low insulin, the battery and the pump's reminders.
+struct PumpProblemAlertsView: View {
+    @Bindable var model: AppModel
+    @State private var draft = AlertPolicyDraft()
+
+    var body: some View {
+        Form {
+            Section {
+                if model.clearsPumpAlertsHere {
+                    LabeledContent("Alarms, alerts and reminders", value: "Always shown here")
+                } else {
+                    Toggle(isOn: draft.isOn(.pumpAlert, model)) {
+                        Text("Pump problems & reminders")
+                        Text("Alarms, low insulin, battery and more")
+                    }
+                    .disabled(draft.policy.allAlertsOff)
+                }
+            } header: {
+                Text(model.clearsPumpAlertsHere ? "From your pump" : "Pump alerts to show here")
+            } footer: {
+                Text(
+                    model.clearsPumpAlertsHere
+                        ? "Clear them here in faBolus." : "The pump sounds and shows them even if they’re off here.")
+            }
+            if model.offersPumpAlerts {
+                Section("Set on your pump") {
+                    PageRow("Low insulin, Auto-Off & reminders", .pumpReminders)
+                }
+            }
+            AlertReachSection(model: model, policy: draft.policy, categories: [.pumpAlert], light: .pumpAlarm)
+        }
+        .navigationTitle("Pump problems")
+        .task { await draft.load(model) }
+    }
+}
+
+/// How a bolus ended. The result itself has no switch: no other app can tell the user.
+struct BolusResultAlertsView: View {
+    @Bindable var model: AppModel
+    @State private var draft = AlertPolicyDraft()
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent(NotificationBroker.Category.bolusReconciliation.label, value: "Always on")
+                Group {
+                    Toggle(isOn: draft.isOn(.bolusDeliveryFailed, model)) {
+                        Text(NotificationBroker.Category.bolusDeliveryFailed.label)
+                    }
+                    Toggle(isOn: draft.isOn(.remoteBolusRejected, model)) {
+                        Text(NotificationBroker.Category.remoteBolusRejected.label)
+                        Text("Asked for on the watch or Mac")
+                    }
+                }
+                .disabled(draft.policy.allAlertsOff)
+            } footer: {
+                Text(
+                    "A bolus’s result, and the notice when its outcome is unknown, always come: no other app can tell "
+                        + "you how your bolus ended.")
+            }
+        }
+        .navigationTitle("Bolus results")
+        .task { await draft.load(model) }
+    }
+}
+
+/// The pump out of reach, or its link dropping again and again.
+struct PumpConnectionAlertsView: View {
+    @Bindable var model: AppModel
+    @State private var draft = AlertPolicyDraft()
+
+    var body: some View {
+        Form {
+            Section {
+                Picker(NotificationBroker.Category.pumpDisconnect.label, selection: delay) {
+                    ForEach(AlertPolicy.PumpDisconnectDelay.allCases, id: \.self) {
+                        Text(disconnectDelayText($0)).tag($0)
+                    }
+                }
+                Toggle(
+                    NotificationBroker.Category.pumpConnectionUnstable.label,
+                    isOn: draft.isOn(.pumpConnectionUnstable, model))
+            } footer: {
+                Text("Reminds you 15 and 30 minutes after the pump disconnected.")
+            }
+        }
+        .disabled(draft.policy.allAlertsOff)
+        .navigationTitle("Pump connection")
+        .task { await draft.load(model) }
+    }
+
+    private var delay: Binding<AlertPolicy.PumpDisconnectDelay> {
+        Binding(
+            get: { draft.policy.pumpDisconnectDelay },
+            set: { delay in draft.change(model) { $0.pumpDisconnectDelay = delay } })
+    }
+}
+
+/// faBolus's one glucose alert of its own.
+struct BackupUrgentLowView: View {
+    @Bindable var model: AppModel
+    @State private var draft = AlertPolicyDraft()
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Urgent low", isOn: draft.isOn(.urgentLowGlucose, model))
+                    .disabled(draft.policy.allAlertsOff)
+            } footer: {
+                Text(
+                    "At \(model.settings.glucoseUnit.format(mgdl: 55)) mg/dL or lower on the backup CGM, only while "
+                        + "the pump has no reading.")
+            }
+            Section { PageRow("Backup CGM", .backupCGM, value: model.backupCGMName ?? "Not set up") }
+            AlertReachSection(
+                model: model, policy: draft.policy, categories: [.urgentLowGlucose], light: .lowGlucose)
+        }
+        .navigationTitle("Backup CGM urgent low")
+        .task { await draft.load(model) }
+    }
+}
+
+/// The two checks faBolus makes when asked to.
+struct ChecksView: View {
+    @Bindable var model: AppModel
+    @State private var draft = AlertPolicyDraft()
+
+    var body: some View {
+        Form {
+            Section {
+                PageRow(
+                    NotificationBroker.Category.missedMeal.label, .missedMeal,
+                    value: onOff(draft.policy.isOn(.missedMeal)), note: "Glucose rises as if you ate")
+                PageRow(
+                    NotificationBroker.Category.bedtimeCheck.label, .bedtimeCheck,
+                    value: onOff(model.settings.bedtimeCheck.isOn), note: "What may alert overnight")
+            }
+        }
+        .navigationTitle("Meal & bedtime checks")
+        .task { await draft.load(model) }
+    }
+}
+
+/// The notices with nowhere else to be.
+struct OtherNoticesView: View {
+    @Bindable var model: AppModel
+    @State private var draft = AlertPolicyDraft()
+
+    static let categories: [NotificationBroker.Category] = [.pumpClock, .controlIQFocus, .watchStuck]
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(Self.categories.filter(model.alertSwitches.contains), id: \.self) { category in
+                    Toggle(category.label, isOn: draft.isOn(category, model))
+                }
+            }
+        }
+        .disabled(draft.policy.allAlertsOff)
+        .navigationTitle("Other notices")
+        .task { await draft.load(model) }
+    }
+}
+
+/// Why an alert can still come with everything here off, which no single switch explains.
+struct StillAlertingView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        List {
+            Section("The pump beeps or vibrates") {
+                Label("It sounds its own alerts, whatever is set here.", systemImage: "speaker.wave.2")
+                Label("Control-IQ high and low alerts can’t be turned off.", systemImage: "lock")
+                if model.offersPumpSounds { PageRow("Pump sounds & snooze", .pumpSounds) }
+            }
+            Section("faBolus shows an alert") {
+                Label("Home lists the pump’s open alerts even with notifications off.", systemImage: "house")
+                Label("Bolus results always come.", systemImage: "syringe")
+                if model.clearsPumpAlertsHere {
+                    Label("Your pump’s alerts always come, because you clear them here.", systemImage: "iphone")
+                    Label("A pump alarm fills the screen until you clear it.", systemImage: "exclamationmark.triangle")
+                }
+            }
+            Section("Something else alerts you") {
+                Label("Your CGM’s own app has separate alerts.", systemImage: "app.badge")
+                Label("Hue lights follow the pump, not these switches.", systemImage: "lightbulb")
+                PageRow("Hue lights", .hue)
+            }
+        }
+        .navigationTitle("Still getting alerts?")
+    }
+}
+
+/// What iOS has off for faBolus's notifications, with the way to turn it back on.
+struct NotificationProblemSection: View {
+    let problem: NotificationProblem
+    let phoneIsDisplay: Bool
+
+    var body: some View {
+        Section {
+            Text(problem.body(phoneIsDisplay: phoneIsDisplay))
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+        } header: {
+            Text(problem.title)
+        }
+    }
+}
+
+func onOff(_ on: Bool) -> String { on ? "On" : "Off" }
+
+func disconnectDelayText(_ delay: AlertPolicy.PumpDisconnectDelay) -> String {
+    switch delay {
+    case .immediately: return "Immediately"
+    case .oneMinute: return "After 1 min"
+    case .fiveMinutes: return "After 5 min"
+    case .tenMinutes: return "After 10 min"
+    case .fifteenMinutes: return "After 15 min"
+    case .thirtyMinutes: return "After 30 min"
+    case .never: return "Never"
+    }
+}

@@ -6,7 +6,7 @@ reached changes nothing else in the app.
 
 ## Pair the bridge
 
-1. Open Settings → Hue lights and tap **Find bridges**. iOS asks for Local Network access the first time;
+1. Open Settings → Connected devices → Hue lights and tap **Find bridges**. iOS asks for Local Network access the first time;
    allow it. You can also type the bridge's IP address.
 2. Press the round link button on the bridge, then tap the bridge (or **Pair**) within 30 seconds.
 3. Choose the rooms, zones or single lights faBolus may color.
@@ -55,7 +55,7 @@ be changed or turned off.
 | Every other alert | Off | Reminders, every other pump or CGM alert, no CGM data, a pump link that keeps dropping |
 
 The lights don't follow your notification settings. They read the pump's alerts and the app's own checks
-directly, so a notification you turned off under Settings → Alerts & sounds → Notifications still lights its color here, and
+directly, so a notification you turned off under Settings → Alerts still lights its color here, and
 the 15 minutes before "pump out of reach" lights is fixed, whatever the disconnect delay you chose.
 
 ## When faBolus lets go

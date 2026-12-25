@@ -4,16 +4,20 @@ import SwiftUI
 import faBolusCore
 import faBolusDesign
 
-/// The bolus screen. Carbs (with the pump's calculator) or units; Confirm reads the dose inputs fresh from
-/// the pump, asks what the dose code asks, and shows the dose with its notices before it's sent.
+/// The Bolus tab. Carbs (with the pump's calculator) or units; Review reads the dose inputs fresh from the pump, asks what the dose code asks, and shows the dose with its notices before it's sent.
 struct BolusEntryView: View {
     @Bindable var model: AppModel
     @State private var flow: BolusFlow?
     var initialFlow: BolusFlow?
     @State private var showReasoning = false
     @FocusState private var focus: Field?
+    @Environment(AppNavigation.self) private var navigation: AppNavigation?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     enum Field { case carbs, glucose, units }
+
+    /// How wide a number's field may be: the row's whole width where `EntryRow` stacks.
+    private func fieldWidth(_ usual: CGFloat) -> CGFloat { textSize.isAccessibilitySize ? .infinity : usual }
 
     var body: some View {
         Group {
@@ -43,6 +47,19 @@ struct BolusEntryView: View {
     @ViewBuilder private func form(_ flow: BolusFlow) -> some View {
         @Bindable var flow = flow
         Form {
+            // The bolus just sent or still going, with its Cancel, before anything about the next one.
+            if shownOutcome != nil || BolusCancelButtons.shows(model) {
+                Section {
+                    if let status = shownOutcome {
+                        BolusBannerView(
+                            banner: BolusBanner.make(
+                                status.outcome, requestedUnits: status.requestedUnits, wording: model.pumpWording),
+                            isRow: true)
+                    }
+                    if BolusCancelButtons.shows(model) { BolusCancelButtons(model: model) }
+                }
+            }
+            if model.insulinIsStopped { stoppedSection }
             // Carbs on or off is the pump's own setting, read with its calculator settings.
             Picker("Mode", selection: $flow.mode) {
                 // With carbs off the calculator still corrects from the glucose; its food entry is units.
@@ -58,12 +75,10 @@ struct BolusEntryView: View {
                     // Each entry row the same way: its name, then the value with its unit right after it, then the
                     // stepper. With carbs off on the pump the field takes the food insulin in units.
                     let insulin = flow.carbsOff
-                    HStack(spacing: 6) {
-                        Text(insulin ? "Insulin" : "Carbs")
-                        Spacer(minLength: 8)
+                    EntryRow(insulin ? "Insulin" : "Carbs") {
                         TextField("0", text: $flow.carbsText).keyboardType(insulin ? .decimalPad : .numberPad)
                             .multilineTextAlignment(.trailing).font(.title3.weight(.semibold))
-                            .frame(maxWidth: 70).focused($focus, equals: .carbs)
+                            .frame(maxWidth: fieldWidth(70)).focused($focus, equals: .carbs)
                             .accessibilityLabel(insulin ? "Food insulin, units" : "Carbs, grams")
                         Text(insulin ? "U" : "g").foregroundStyle(.secondary)
                         if !insulin, model.settings.tiaMode {
@@ -93,9 +108,7 @@ struct BolusEntryView: View {
                     }
                     // The CGM caption on its own line, the row's full width, so it fits with its unit.
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text("Blood glucose")
-                            Spacer(minLength: 8)
+                        EntryRow("Blood glucose") {
                             TextField("Blood glucose", text: $flow.glucoseText, prompt: placeholder(flow))
                                 .keyboardType(.numberPad).font(.title3.weight(.semibold))
                                 // The CGM value the dose uses, in plain text while nothing is typed (a
@@ -107,8 +120,8 @@ struct BolusEntryView: View {
                                 }
                                 .multilineTextAlignment(.trailing).focused($focus, equals: .glucose)
                                 .accessibilityLabel("Blood glucose, mg/dL")
-                                .frame(maxWidth: 110)
-                            Text("mg/dL").foregroundStyle(.secondary)
+                                .frame(maxWidth: fieldWidth(110))
+                            Text("mg/dL").foregroundStyle(.secondary).fixedSize()
                         }
                         cgmLine(flow).font(.subheadline)
                         if let note = flow.oldFingerstickNote {
@@ -122,16 +135,14 @@ struct BolusEntryView: View {
                 recommendation(flow)
             }
             Section {
-                HStack(spacing: 6) {
-                    Text("Dose")
-                    Spacer(minLength: 8)
+                EntryRow("Dose") {
                     // A dash while a card is still to be chosen: the line above the cards says to choose.
                     TextField(
                         flow.unavailableReason == BolusFlow.chooseText ? "–" : "0",
                         text: Binding(get: { flow.unitsText }, set: { flow.unitsTyped($0) })
                     )
                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing).font(.title3.weight(.semibold))
-                    .frame(maxWidth: 70).focused($focus, equals: .units).accessibilityLabel("Bolus, units")
+                    .frame(maxWidth: fieldWidth(70)).focused($focus, equals: .units).accessibilityLabel("Bolus, units")
                     Text("U").foregroundStyle(.secondary)
                     Stepper("", value: unitsStep(flow), in: 0...100, step: model.settings.bolusIncrement)
                         .labelsHidden().accessibilityLabel("Bolus units").padding(.leading, 6)
@@ -148,7 +159,8 @@ struct BolusEntryView: View {
                         .font(.footnote)
                     }
                 }
-                if let reason = flow.blockingReason {
+                // The section at the top says that insulin is stopped; anything else that blocks a bolus is still said here.
+                if let reason = flow.blockingReason, model.phoneBolusAvailability != .unavailable(.insulinStopped) {
                     Label(reason, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(
                         .secondary)
                 }
@@ -161,24 +173,13 @@ struct BolusEntryView: View {
                         if flow.phase == .composing {
                             ProgressView()
                         } else {
-                            Text("Confirm \(flow.units.map { formatUnits($0) } ?? "")")
+                            Text("Review \(flow.units.map { formatUnits($0) } ?? "")")
                         }
                         Spacer()
                     }
                 }
                 .buttonStyle(.borderedProminent).tint(AppTheme.insulin)
                 .disabled(flow.unavailableReason != nil || flow.phase != .editing)
-            }
-            // A dose handed back to editing is followed here, in flight and for two minutes after it settles, so
-            // a refusal or stop that comes later is seen too.
-            if let status = model.latestOutcome,
-                status.outcome.isInFlight || model.now.timeIntervalSince(status.at) < 120
-            {
-                Section {
-                    BolusBannerView(
-                        banner: BolusBanner.make(
-                            status.outcome, requestedUnits: status.requestedUnits, wording: model.pumpWording))
-                }
             }
             if case .refused(let message) = flow.phase {
                 Section {
@@ -218,7 +219,7 @@ struct BolusEntryView: View {
             } onCancel: {
                 flow.cancel()
             }
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.large])
         }
         // The units follow a new reading or IOB as they follow typing, so the dose field never shows an
         // older number than the suggestion above it.
@@ -296,6 +297,35 @@ struct BolusEntryView: View {
         .transition(.opacity)
     }
 
+    /// The latest bolus, in flight and for two minutes after it settles, so a refusal or stop that comes later is seen.
+    private var shownOutcome: AppModel.BolusStatus? {
+        model.latestOutcome.flatMap {
+            $0.outcome.isInFlight || model.now.timeIntervalSince($0.at) < 120 ? $0 : nil
+        }
+    }
+
+    private func hasEntry(_ flow: BolusFlow) -> Bool { (flow.carbs ?? 0) > 0 || !flow.glucoseText.isEmpty }
+
+    /// Insulin is stopped, said before the entry: Review waits until it is resumed, and here is where.
+    private var stoppedSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                Label {
+                    Text(PumpTherapyCopy.insulinIsStopped)
+                } icon: {
+                    StatusFigure.insulinStopped.symbol
+                }
+                .font(.headline).foregroundStyle(AppTheme.low)
+                Text(
+                    model.managesInsulin
+                        ? "Resume insulin before you bolus." : "Resume insulin on the pump before you bolus."
+                )
+                .font(.subheadline)
+            }
+            if model.managesInsulin, let navigation { Button("Open Pump") { navigation.tab = .pump } }
+        }
+    }
+
     private struct DialogButton {
         let label: String
         let prominent: Bool
@@ -371,7 +401,8 @@ struct BolusEntryView: View {
                 LabeledContent("Suggested dose", value: formatUnits(r.units)).fontWeight(.semibold)
             }
             if r.displaysNumericDose {
-                if let message = r.message {
+                // Nothing entered yet: a correction that isn't needed is nothing to say.
+                if let message = r.message, message != .iobCoversCorrection || hasEntry(flow) {
                     Label(message.text, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
                 }
                 if model.settings.showBolusReasoning, let c = r.calculation {
@@ -380,7 +411,7 @@ struct BolusEntryView: View {
                         LabeledContent("Correction", value: formatUnits(c.fromBG))
                         LabeledContent("Active insulin", value: "−" + formatUnits(c.fromIOB))
                         if !r.inputs.isVerified {
-                            Text("faBolus reads the pump's settings and active insulin again when you confirm.")
+                            Text("faBolus reads the pump's settings and active insulin again when you review.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -434,7 +465,7 @@ struct BolusEntryView: View {
             case .noQuestion, nil:
                 if flow.autoCorrection != nil {
                     Text(
-                        "\(q.above ? "Corrected" : "Reduced") is chosen for you (Settings → Bolus). Each is "
+                        "\(q.above ? "Corrected" : "Reduced") is chosen for you (Settings › Bolus). Each is "
                             + "the whole dose; tap the other to use it."
                     )
                     .font(.footnote).foregroundStyle(.secondary)
@@ -524,6 +555,32 @@ struct BolusEntryView: View {
     }
 }
 
+/// One thing to enter: its name, then its value, its unit and its stepper. At the largest text sizes the name goes above
+/// them, so no word breaks and a dose is never cut.
+private struct EntryRow<Value: View>: View {
+    let title: String
+    @ViewBuilder let value: Value
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    init(_ title: String, @ViewBuilder value: () -> Value) {
+        self.title = title
+        self.value = value()
+    }
+
+    var body: some View {
+        // One layout or the other around the same field, so a change of text size never drops what is being typed.
+        let stacked = textSize.isAccessibilitySize
+        let layout =
+            stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+        layout {
+            Text(title)
+            if !stacked { Spacer(minLength: 8) }
+            HStack(spacing: 6) { value }
+        }
+    }
+}
+
 /// The last look before a dose is sent: the dose, what it's for, and its notices above the button. On a pump
 /// that takes an extended bolus, a switch to spread the food's insulin, which is shown for review again
 /// before it goes.
@@ -556,47 +613,52 @@ struct BolusReviewSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 16) {
-                Text(formatUnits(dose.units)).font(.system(size: 48, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity)
-                if case .extended(let now, let later, let duration) = dose.request.shape, choice == extendedChoice {
-                    Text("\(formatUnits(now)) now, \(formatUnits(later)) over \(formatDuration(duration))")
-                        .font(.headline).foregroundStyle(.secondary)
-                }
-                // What the dose is for, as rows, once: carbs, the correction (or none), and the IOB counted.
-                if !details.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(Array(details.enumerated()), id: \.offset) { index, row in
-                            if index > 0 { Divider() }
-                            HStack(alignment: .firstTextBaseline) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(row.label)
-                                    row.detail.font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(row.units ?? "").monospacedDigit()
-                            }
-                            .font(.subheadline)
-                            .padding(.vertical, 8)
-                        }
+            ScrollView {
+                VStack(spacing: 16) {
+                    Text(formatUnits(dose.units)).font(.system(size: 48, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity)
+                    if case .extended(let now, let later, let duration) = dose.request.shape, choice == extendedChoice {
+                        Text("\(formatUnits(now)) now, \(formatUnits(later)) over \(formatDuration(duration))")
+                            .font(.headline).foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 14)
-                    .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 12))
+                    // What the dose is for, as rows, once: carbs, the correction (or none), and the IOB counted.
+                    if !details.isEmpty {
+                        VStack(spacing: 0) {
+                            ForEach(Array(details.enumerated()), id: \.offset) { index, row in
+                                if index > 0 { Divider() }
+                                HStack(alignment: .firstTextBaseline) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(row.label)
+                                        row.detail.font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Text(row.units ?? "").monospacedDigit()
+                                }
+                                .font(.subheadline)
+                                .padding(.vertical, 8)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 12))
+                    }
+                    ForEach(notices, id: \.self) { notice in
+                        Label(notice, systemImage: "exclamationmark.triangle.fill").font(.footnote)
+                            .foregroundStyle(.orange)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if let offer = extendedOffer { extendedSection(offer) }
+                    if alongsideExtended {
+                        // Said here because the extended switch is then off.
+                        Label(Self.alongsideExtendedNote, systemImage: "info.circle").font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
-                ForEach(notices, id: \.self) { notice in
-                    Label(notice, systemImage: "exclamationmark.triangle.fill").font(.footnote)
-                        .foregroundStyle(.orange)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                if let offer = extendedOffer { extendedSection(offer) }
-                if alongsideExtended {
-                    // Said here because the extended switch is then off.
-                    Label(Self.alongsideExtendedNote, systemImage: "info.circle").font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                Spacer(minLength: 0)
+                .padding()
+            }
+            // Always on screen and never over the dose, whatever is extended and however large the text.
+            .safeAreaInset(edge: .bottom) {
                 // The sheet closes when the flow leaves the review; dismissing here first would read as a cancel.
                 Button {
                     onDeliver(choice)
@@ -604,8 +666,9 @@ struct BolusReviewSheet: View {
                     Text(deliverLabel).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent).tint(AppTheme.insulin).controlSize(.large)
+                .padding()
+                .background(Color(.systemGroupedBackground))
             }
-            .padding()
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Deliver bolus?")
             .navigationBarTitleDisplayMode(.inline)

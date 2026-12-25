@@ -20,7 +20,7 @@
 
     A Mobi has no screen of its own, so faBolus also manages it, when you ask: temp rates,
     stopping and resuming insulin, loading a cartridge, Exercise and Sleep, sleep schedules, personal profiles,
-    delivery limits, Control-IQ settings, quick bolus, the pump's alerts, reminders and sounds, and the Dexcom
+    delivery limits, Control-IQ settings, the pump button's bolus, the pump's alerts, reminders and sounds, and the Dexcom
     sensor. On its own it only keeps the pump's clock on the phone's time. See
     [Managing a Mobi](operate/mobi-settings.md).
 
@@ -61,7 +61,7 @@
 
 ??? question "Can a widget or the Live Activity bolus?"
     The widgets can't: they show glucose and status. The Live Activity can, once you allow it in
-    **Settings → Live Activity**, with the watch's steps: the amount, a review, then 1, 2, 3. See
+    **Settings → Bolus → Where you can bolus**, with the watch's steps: the amount, a review, then 1, 2, 3. See
     [Widgets and Live Activity](remotes/iphone-widgets.md#bolusing-from-the-live-activity).
 
 ??? question "Can I bolus by carbs?"

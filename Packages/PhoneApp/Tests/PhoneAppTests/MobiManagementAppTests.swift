@@ -57,11 +57,14 @@ import faBolusCore
         #expect(model.pumpWording.forgetSecondQuestion?.confirm == "Unpair now")
         let warning = try #require(model.unpairWarning)
         #expect(warning == UnpairAdvisory.chargingPadWarning(for: .mobi))
-        #expect(model.forgetMessage.contains(warning))
-        // The second question, the last before the pump is told, shows it again after its own words.
+        // The questions say it in fewer words than the warning, which the other ways of letting go of a pump show.
+        #expect(model.forgetMessage.contains("nothing can change them until it's paired again"))
+        #expect(model.forgetMessage.contains("needs its charging pad"))
+        #expect(model.forgetMessage.contains(model.pumpWording.unknownOutcomeOutlivesForgetting))
+        // The second question, the last before the pump is told, says it again.
         let second = try #require(model.forgetSecondMessage)
-        #expect(second.hasPrefix(try #require(model.pumpWording.forgetSecondQuestion?.body)))
-        #expect(second.contains(warning))
+        #expect(second.contains("charging pad"))
+        #expect(second.contains("any other app"))
 
         var refusal: String?
         await phone.driving(model) { refusal = await model.forgetPump() }

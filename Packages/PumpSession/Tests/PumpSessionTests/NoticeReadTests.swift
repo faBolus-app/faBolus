@@ -54,9 +54,14 @@ import faBolusCore
     }
 
     @Test func aSuspendOrResumeNoticeReadsTheCartridgeAndTheIOB() async {
-        await expectRead(.pumpSuspend, [InsulinStatusRequest.self, ControlIQIOBRequest.self])
         await expectRead(
-            .pumpResume, [InsulinStatusRequest.self, ControlIQIOBRequest.self, CurrentEGVGuiDataRequest.self])
+            .pumpSuspend, [InsulinStatusRequest.self, ControlIQIOBRequest.self, HomeScreenMirrorRequest.self])
+        await expectRead(
+            .pumpResume,
+            [
+                InsulinStatusRequest.self, ControlIQIOBRequest.self, CurrentEGVGuiDataRequest.self,
+                HomeScreenMirrorRequest.self
+            ])
     }
 
     @Test func aHomeScreenOrBasalNoticeReadsTheBasal() async {

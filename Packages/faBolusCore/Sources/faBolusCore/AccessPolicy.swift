@@ -100,7 +100,7 @@ public enum AccessPolicy {
 
         public var userMessage: String {
             switch self {
-            case .phoneReadOnly: return "This action is disabled — the app is in read-only mode."
+            case .phoneReadOnly: return "View only is on, so this iPhone can’t do that."
             case .remotesReadOnly: return "Remote control is turned off — remotes are read-only."
             case .capabilityUnavailable: return "This pump doesn't support that action."
             case .remoteBolusDisabled:

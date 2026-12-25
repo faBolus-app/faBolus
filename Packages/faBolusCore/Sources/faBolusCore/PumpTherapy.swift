@@ -8,18 +8,11 @@ public enum ResumeRefusal: Sendable, Hashable {
     case cartridgeNotInstalled
     case tubingNotFilled
 
-    public var title: String {
-        switch self {
-        case .cartridgeNotInstalled: return "No cartridge"
-        case .tubingNotFilled: return "Tubing not primed"
-        }
-    }
-
     public var message: String {
         switch self {
         case .cartridgeNotInstalled:
-            return "Put in a new cartridge filled with insulin before insulin can restart."
-        case .tubingNotFilled: return "Prime the cartridge's tubing with insulin before insulin can restart."
+            return "Put in a filled cartridge before insulin can resume."
+        case .tubingNotFilled: return "Fill the tubing before insulin can resume."
         }
     }
 }
@@ -50,63 +43,70 @@ public enum CannulaFill {
     }
 }
 
-/// The words for stopping and resuming insulin and loading a cartridge: the steps and warnings.
+/// The words for stopping and resuming insulin and changing a cartridge: the steps and warnings. One word each:
+/// insulin is stopped and resumed, tubing and cannula are filled.
 public enum PumpTherapyCopy {
-    public static let stopInsulin = "Stop insulin delivery"
-    public static let stopInsulinMessage =
-        "Every insulin delivery stops until you restart it.\n\nStop insulin delivery now?"
-    public static let resumeInsulin = "Restart insulin delivery"
-    public static let resumeInsulinMessage =
-        "The pump goes back to delivering insulin.\n\nRestart insulin delivery now?"
+    public static let stopInsulin = "Stop insulin"
+    public static let stopInsulinQuestion = "Stop insulin?"
+    public static let stopInsulinMessage = "All insulin stops until you resume it."
+    public static let resumeInsulin = "Resume insulin"
+    public static let resumeInsulinQuestion = "Resume insulin?"
+    public static let resumeInsulinMessage = "The pump goes back to delivering insulin."
+    public static let insulinIsStopped = "Insulin is stopped"
     public static let stopped = "Insulin is stopped."
     public static let notStopped = "The pump didn't stop insulin."
-    public static let resumed = "Insulin has restarted."
-    public static let resumedTestBG = "Insulin has restarted.\nCheck your glucose in 1 to 2 hours."
-    public static let notResumed = "The pump didn't restart insulin."
+    public static let resumed = "Insulin has resumed."
+    public static let resumedTestBG = "Insulin has resumed.\nCheck your glucose in 1 to 2 hours."
+    public static let notResumed = "The pump didn't resume insulin."
     public static let testBG = "Check your glucose in 1 to 2 hours."
+    public static let insulinNotRead = "Insulin delivery hasn't been read recently."
 
-    public static let loadCartridge = "Cartridge and priming"
-    public static let changeCartridge = "Replace the cartridge"
-    public static let fillTubing = "Prime the tubing"
-    public static let fillCannula = "Prime the cannula"
+    public static let changeTitle = "Change cartridge"
+    public static let changeCartridge = "Change the cartridge"
+    public static let fillTubing = "Fill the tubing"
+    public static let fillCannula = "Fill the cannula"
+    public static let haveReady = "Have a filled cartridge and a new infusion set ready."
+    public static let oneStepOnly = "One step only"
     public static let start = "Start"
 
-    public static func stopToContinue(_ step: String) -> String {
-        switch step {
-        case changeCartridge:
-            return "Insulin has to stop before the cartridge is replaced.\n\nStop it and go on?"
-        case fillTubing: return "Insulin has to stop before the tubing is primed.\n\nStop it and go on?"
-        default: return "Insulin has to stop before the cannula is primed.\n\nStop it and go on?"
-        }
-    }
+    public static let stopStepBody = "All insulin stops until you resume it in the last step."
+    /// Before one step on its own, while insulin is going.
+    public static let stopToContinue = "Insulin has to stop for this step. It stays stopped until you resume it."
 
     public static let disconnectTitle = "Take off the infusion set"
-    public static let disconnectBody =
-        "Disconnect the infusion set from your body first, and have a new cartridge filled and ready."
+    public static let disconnectBody = "Have a new cartridge filled and ready."
     public static let preparing = "Getting the pump ready…"
     public static let removeInstallTitle = "Swap the cartridge"
     public static let removeInstallBody = "Turn the old cartridge to take it out, then put the filled one in."
+    public static let newCartridgeIn = "The new cartridge is in"
     public static let detecting = "Checking the new cartridge…"
-    public static let cartridgeChanged = "New cartridge in"
-    public static let connectTubingTitle = "Attach the tubing"
+    public static let cartridgeChanged = "Cartridge changed"
     public static let connectTubingBody = "Connect the tubing firmly to the new cartridge."
-    public static let disconnectedQuestion = "Is the infusion set off your body?"
-    public static let pressAndHold =
-        "Hold down the pump's button to push insulin through the tubing.\n\nLet go as soon as insulin drips from "
-        + "the end."
-    public static let filling = "Priming…"
-    public static let fillingBody = "Let go of the pump's button once insulin drips from the end of the tubing."
-    public static let fillingStopped = "Priming paused"
-    public static let seeDrops = "Is insulin dripping from the end of the tubing?"
-    public static let insertSetTitle = "Put on a new infusion set"
-    public static let insertSetBody = "Insert the new infusion set and connect it to the primed tubing."
-    public static let cannulaAmount = "How much insulin primes the cannula?"
+    /// Both a cartridge change and a tubing fill can push insulin through a set that is still on.
+    public static let setOffWarning = "Check that the infusion set is off your body."
+    public static let setIsOff = "It’s off my body"
+    public static let pressAndHold = "Hold down the pump’s button. Let go after three drops of insulin."
+    public static let waitingForButton = "Waiting for the pump’s button"
+    public static let filling = "Filling…"
+    public static let fillingBody = "Let go of the pump’s button after three drops of insulin."
+    public static let seeDrops = "The pump paused. Is insulin dripping from the end of the tubing?"
+    public static let dripping = "Insulin is dripping"
+    public static let notDripping = "Not yet, keep filling"
+    public static let tubingFilled = "Tubing filled"
+    /// The cannula fill goes into the body, so the new set has to be on before it. Some sets come with the tubing on.
+    public static let setOnWarning = "Put on the new infusion set first. Connect the tubing if it’s separate."
+    public static let steelNeedle = "A steel needle set has no cannula. Skip this step."
     public static let fillAmount = "Amount"
-    public static let cannulaFilled = "Cannula primed"
-    public static let mayFillCannula = "Tubing primed. Next, prime the cannula or restart insulin."
-    public static let cannulaFilledResume = "Cannula primed. You can restart insulin now."
+    public static func setIsOn(_ units: Double) -> String { String(format: "Set is on, fill %.1f U", units) }
+    public static let skipStep = "Skip this step"
+    /// Under the two drawings of putting on a set, which name the kinds.
+    public static let separateTubing = "Tubing separate"
+    public static let joinedTubing = "Tubing already on"
+    public static let cannulaFilled = "Cannula filled"
+    public static let stillStopped = "Insulin is still stopped."
+    public static let leaveStopped = "Leave insulin stopped"
     public static let stepFailed = "That didn't work. Try again."
-    /// A stop, restart or step whose answer didn't come: it may have been done.
+    /// A stop, resume or step whose answer didn't come: it may have been done.
     public static let unconfirmed =
         "The pump's answer didn't arrive, so it isn't known yet whether it did this. Check the pump's state before "
         + "doing it again."
@@ -115,12 +115,18 @@ public enum PumpTherapyCopy {
         "The pump didn't say where it is. If you aren't sure the step was done, don't repeat it: open this again "
         + "later to carry on from where the pump is."
     public static let cannulaNotKnown =
-        "It isn't known whether the cannula primed. Don't prime it again unless you're sure it didn't."
-    public static let insulinNotRead = "Insulin delivery hasn't been read recently."
+        "It isn't known whether the cannula filled. Don't fill it again unless you're sure it didn't."
     public static let leaveTitle = "Leave this step?"
     public static let leaveBody =
         "The pump stays where this leaves it, with insulin stopped. Open this again to carry on from there."
+    /// Leaving between two parts: the pump doesn't say that it is there, so opening this again starts from the first.
+    public static func leaveBefore(_ part: String?) -> String {
+        "Insulin stays stopped." + (part.map { " Later, choose “\($0)” under “\(oneStepOnly)” to carry on." } ?? "")
+    }
     public static let leave = "Leave"
+    public static let stay = "Stay"
+    /// Leaving the cartridge page while the pump can't say whether insulin runs.
+    public static let leaveUnread = "faBolus can’t tell whether insulin is stopped. Check it once the pump connects."
 }
 
 /// The two pump alerts answered with a modal during a tubing fill, each acknowledged by its OK: an ordinary alert
@@ -158,9 +164,9 @@ public enum FillAlert: Sendable, Hashable, CaseIterable {
     public var message: String {
         switch self {
         case .primeLimit:
-            return "The pump paused priming so you can look for insulin at the end of the tubing.\n\nIt may pause "
-                + "again before insulin appears."
-        case .incompleteTubing: return "Priming the tubing was started but not finished."
+            return "The pump paused so you can look for insulin at the end of the tubing. It may pause again before "
+                + "insulin appears."
+        case .incompleteTubing: return "Filling the tubing was started but not finished."
         }
     }
 }

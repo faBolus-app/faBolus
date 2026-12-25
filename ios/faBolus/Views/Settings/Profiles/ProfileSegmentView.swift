@@ -18,6 +18,8 @@ struct ProfileSegmentView: View {
     @State private var correctionFactor = ""
     @State private var target: Int?
     @State private var loaded = false
+    /// `entered` as the screen opened.
+    @State private var openedAs: [String] = []
     @State private var note: String?
     /// What the user has still to answer before the segment is saved, the first one asked now.
     @State private var questions: [PersonalProfiles.SegmentQuestion] = []
@@ -108,17 +110,18 @@ struct ProfileSegmentView: View {
             }
         }
         .navigationTitle(editing ? ProfilesCopy.segment : ProfilesCopy.newSegment)
+        .asksBeforeLeaving(unsaved: loaded && !working && !unsure && !gone && entered != openedAs)
         .onAppear(perform: load)
-        .confirmationDialog(
-            questions.first.map(ProfilesCopy.question) ?? "", isPresented: $asking, titleVisibility: .visible
+        .alert(
+            questions.first.map(ProfilesCopy.question) ?? "", isPresented: $asking
         ) {
             Button(ProfilesCopy.saveAnyway) { savesAnyway = true }
             Button(ProfilesCopy.goBack, role: .cancel) {}
         }
         .onChange(of: asking) { _, isAsking in if !isAsking { questionClosed() } }
-        .confirmationDialog(
+        .alert(
             ProfilesCopy.deleteSegmentQuestion(profileClock(opened?.startMinute ?? 0)),
-            isPresented: $confirmingDelete, titleVisibility: .visible
+            isPresented: $confirmingDelete
         ) {
             Button(ProfilesCopy.deleteSegment, role: .destructive) { deleteSegment() }
             Button("Cancel", role: .cancel) {}
@@ -161,9 +164,15 @@ struct ProfileSegmentView: View {
     /// an existing one keeps what it has, unset included.
     private var fixedTarget: Int? { PersonalProfiles.controlIQTarget(keeping: original, isNew: !editing) }
 
+    /// The fields as typed, to tell whether the user changed any since the screen opened.
+    private var entered: [String] {
+        ["\(startMinute)", basal, carbRatio, correctionFactor, target.map(String.init) ?? ""]
+    }
+
     private func load() {
         guard !loaded else { return }
         loaded = true
+        defer { openedAs = entered }
         opened = atIndex
         guard let original = opened else {
             // A new segment starts an hour after the latest one, a time no other segment has.

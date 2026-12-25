@@ -17,9 +17,7 @@ struct HueLightsSettingsView: View {
                 Toggle("Hue lights", isOn: $hue.settings.enabled)
                 statusRow
             } footer: {
-                Text(
-                    "Colors your Philips Hue lights from glucose and alerts. Informational only: it never replaces the app's or the pump's alerts, and a light that can't be reached changes nothing else."
-                )
+                Text("Extra only: they never replace the app’s or the pump’s alerts.")
             }
             bridgeSection
             if hue.bridge != nil {
@@ -83,9 +81,7 @@ struct HueLightsSettingsView: View {
             } header: {
                 Text("Pair a bridge")
             } footer: {
-                Text(
-                    "Press the bridge's round link button, then tap a bridge or Pair within 30 seconds. faBolus asks for Local Network access the first time."
-                )
+                Text("Press the bridge’s round button, then tap the bridge within 30 seconds.")
             }
         }
     }
@@ -120,9 +116,7 @@ struct HueLightsSettingsView: View {
         } header: {
             Text("Lights")
         } footer: {
-            Text(
-                "Each light goes back to how it was when faBolus lets go of it. Switch one off while faBolus lights it and it stays off until something more urgent, or, for glucose, until you switch it on."
-            )
+            Text("Each light goes back to how it was. Switch one off and it stays off until something more urgent.")
         }
     }
 
@@ -150,7 +144,7 @@ struct HueLightsSettingsView: View {
         } header: {
             Text("Day")
         } footer: {
-            Text("Alerts only: the lights stay as you left them until an alert, show its color, then go back.")
+            Text("The lights change only for an alert, then go back.")
         }
     }
 
@@ -168,16 +162,14 @@ struct HueLightsSettingsView: View {
                 .monospacedDigit()
             }
             Toggle("Night now", isOn: $hue.settings.nightByManualSwitch)
-            Toggle("Night during a Focus", isOn: $hue.settings.nightFollowsFocus)
-            if hue.settings.nightFollowsFocus {
-                LabeledContent("Focus", value: hue.focusAsksForNight ? "Asking for night" : "Not asking")
-            }
+            PageRow(
+                "Night during a Focus", .focus,
+                value: hue.settings.nightFollowsFocus
+                    ? (hue.focusAsksForNight ? "On, asking for night" : "On, not asking") : "Off")
         } header: {
             Text("Night")
         } footer: {
-            Text(
-                "At night, lights that are on are left alone, and lights faBolus lets go of go off. Faintest is each bulb's lowest brightness. For a Focus, add the faBolus filter in iOS Settings > Focus and turn on Hue night lights."
-            )
+            Text("Lights that are on are left alone, and lights faBolus lets go of turn off.")
         }
     }
 
@@ -191,7 +183,7 @@ struct HueLightsSettingsView: View {
             Text("Glucose color")
         } footer: {
             Text(
-                "Below 54 deep red, 54–69 red, 70–180 green, 181–250 yellow, above 250 orange. A stale reading never shows its color: staleness is from when it was measured."
+                "Below 54 deep red, 54–69 red, 70–180 green, 181–250 yellow, above 250 orange. An old reading never shows its color."
             )
         }
     }
@@ -204,9 +196,7 @@ struct HueLightsSettingsView: View {
         } header: {
             Text("Alert colors")
         } footer: {
-            Text(
-                "Highest first: the first one showing that's on colors the lights. These follow the pump and the app's checks, so a notification turned off still lights its color."
-            )
+            Text("The first one showing wins. They follow the pump, even for an alert that’s off on this iPhone.")
         }
     }
 

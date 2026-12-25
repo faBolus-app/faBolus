@@ -62,9 +62,11 @@ extension WatchClockPreferences {
         places[place.rawValue]?.style = style.rawValue
     }
 
-    /// Where a bolus shows, in words.
-    public var bolusPlaceLabel: String {
-        bolusPlace.flatMap(ClockPlaceToken.init(rawValue:))?.label(analog: analog) ?? "Nowhere"
+    /// What a place shows, in words: its value, and a running bolus where that takes it.
+    public func shownLabel(at place: ClockPlaceToken) -> String {
+        let value = item(at: place)?.label
+        guard bolusPlace == place.rawValue else { return value ?? "Nothing" }
+        return value.map { "\($0), bolus" } ?? "Running bolus"
     }
 
     /// The places in use, of the ones this app knows.
@@ -123,7 +125,7 @@ extension ClockItemToken {
         switch self {
         case .reservoir: return "Reservoir"
         case .battery: return "Pump battery"
-        case .iob: return "Active insulin (IOB)"
+        case .iob: return "Active insulin"
         case .basal: return "Basal rate"
         case .controlIQ: return "Control-IQ"
         case .lastBolus: return "Last bolus"
@@ -133,7 +135,7 @@ extension ClockItemToken {
         case .sensorLeft: return "Sensor time left"
         case .lastCalibration: return "Time since calibration"
         case .carbRatio: return "Carb ratio"
-        case .isf: return "Correction factor (ISF)"
+        case .isf: return "Correction factor"
         case .target: return "Target glucose"
         case .alerts: return "Open alerts"
         case .link: return "Phone and pump link"

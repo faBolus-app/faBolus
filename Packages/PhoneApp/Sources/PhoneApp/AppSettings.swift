@@ -62,6 +62,9 @@ public final class AppSettings {
     /// Dots or a line, on every plot: the chart, the widgets, the Live Activity and the watch.
     public var glucosePlotStyle: GlucosePlotStyle { didSet { set(glucosePlotStyle.rawValue, .glucosePlotStyle) } }
     public var showStats: Bool { didSet { set(showStats, .showStats) } }
+    /// Home's Details card is unfolded. It starts folded on a new install, whose tiles say the most needed already, and
+    /// open on one from before it could fold.
+    public var detailsOpen: Bool { didSet { set(detailsOpen, .detailsOpen) } }
     /// The chart draws the pump's own high and low CGM alert levels as lines, on a pump whose CGM alerts are set
     /// from the phone. Off by default.
     public var showPumpCGMAlertLimits: Bool { didSet { set(showPumpCGMAlertLimits, .showPumpCGMAlertLimits) } }
@@ -220,6 +223,10 @@ public final class AppSettings {
         }
         glucosePlotStyle = value(.glucosePlotStyle).flatMap(GlucosePlotStyle.init(rawValue:)) ?? .default
         showStats = value(.showStats) ?? false
+        let open: Bool = value(.detailsOpen) ?? value(.hasCompletedOnboarding) ?? false
+        detailsOpen = open
+        // Kept at once: by the next launch a new install has been set up, and would read as an old one.
+        if d.object(forKey: Key.detailsOpen.rawValue) == nil { d.set(open, forKey: Key.detailsOpen.rawValue) }
         showPumpCGMAlertLimits = value(.showPumpCGMAlertLimits) ?? false
         missedMealPrefill = value(.missedMealPrefill) ?? false
         detailsOrder = Self.restoreOrder(
@@ -314,7 +321,7 @@ public final class AppSettings {
         case watchPlotFloor = "glucosePlotFloorSmall"
         case watchPlotCeiling = "glucosePlotCeilingSmall"
         case glucosePlotStyle
-        case showStats, detailsOrder, pillsOrder
+        case showStats, detailsOrder, detailsOpen, pillsOrder
         case glucoseStaleMinutes, glucoseHideDelayMinutes, pumpStatusStaleMinutes
         case phoneReadOnly, remotesReadOnly, garminBolusEnabled, macBolusEnabled, macsMayBolus, muteWatchOneWayNotice
         case remoteBolusLimitUnits = "remoteBolusCeiling"
@@ -372,19 +379,19 @@ public enum DetailsField: String, CaseIterable, Sendable {
 
     public var label: String {
         switch self {
-        case .iob: return "Active insulin (IOB)"
+        case .iob: return "Active insulin"
         case .reservoir: return "Reservoir"
         case .battery: return "Pump battery"
         case .cgm: return "CGM"
         case .lastBolus: return "Last bolus"
         case .carbRatio: return "Carb ratio"
-        case .isf: return "Correction factor (ISF)"
+        case .isf: return "Correction factor"
         case .target: return "Target glucose"
         case .maxBolus: return "Max bolus"
         case .autoCorrection: return "Last auto-correction"
         case .sensorStarted: return "Sensor started"
         case .lastCalibration: return "Last calibration"
-        case .sensorTimeRemaining: return "Sensor time remaining"
+        case .sensorTimeRemaining: return "Sensor time left"
         case .transmitterBattery: return "Transmitter battery"
         case .lowInsulinAlert: return "Low insulin alert"
         case .autoOff: return "Auto-Off"
@@ -413,11 +420,11 @@ public enum StatusPill: String, CaseIterable, Sendable {
         case .reservoir: return "Reservoir"
         case .battery: return "Pump battery"
         case .cgm: return "CGM"
-        case .basal: return "Basal / Suspended"
+        case .basal: return "Basal rate"
         case .controlIQ: return "Control-IQ"
         case .lastBolus: return "Last bolus"
         case .carbRatio: return "Carb ratio"
-        case .isf: return "Correction (ISF)"
+        case .isf: return "Correction factor"
         case .target: return "Target glucose"
         case .maxBolus: return "Max bolus"
         case .sensor: return "Sensor time left"

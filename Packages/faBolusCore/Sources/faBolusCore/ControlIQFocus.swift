@@ -711,38 +711,39 @@ public enum ControlIQFocusCopy {
         case .refused:
             return report.on
                 ? "The pump refused to start \(name) for your Focus."
-                : "The pump refused to stop \(name). Stop it in Actions if you want it off."
+                : "The pump refused to stop \(name). Stop it on the Pump tab if you want it off."
         case .notConfirmed:
             let verb = report.on ? "started" : "stopped"
-            return "faBolus tried twice, and the pump still doesn't report \(name) \(verb). Check Actions."
+            return "faBolus tried twice, and the pump still doesn't report \(name) \(verb). Check the Pump tab."
         case .focusUnanswered:
             return report.on
                 ? "iOS didn't say whether your Focus is still on, so faBolus hasn't started \(name). It asks again "
                     + "when you open faBolus."
                 : "iOS didn't say whether your Focus is still on, so faBolus can't tell whether to stop \(name). "
-                    + "Stop it in Actions if you want it off."
+                    + "Stop it on the Pump tab if you want it off."
         case .otherOn:
             let other = ControlIQActivityCopy.name(report.activity == .sleep ? .exercise : .sleep)
             return "\(other) is on, and the pump runs one at a time, so faBolus left it and didn't start \(name) "
                 + "for your Focus."
         case .leftForSchedule:
             return "Your Focus ended while a sleep schedule on the pump runs, so faBolus left \(name) on for it. "
-                + "If it's still on once the schedule ends, stop it in Actions."
+                + "If it's still on once the schedule ends, stop it on the Pump tab."
         case .stopOverdue(let why):
             let minutes = Int(ControlIQFocusPlanner.stopNoticeAfter / 60)
             let ended = "Your Focus ended \(minutes) minutes ago, and faBolus hasn't been able to stop \(name) yet."
-            guard let why else { return ended + " It keeps trying. Check Actions." }
+            guard let why else { return ended + " It keeps trying. Check the Pump tab." }
             return ended + " It will once \(condition(why))."
         case .turnedOffMeanwhile(let outcome):
             let doing = report.on ? "starting" : "stopping"
             let sent = "Focus and Shortcuts was turned off while faBolus was \(doing) \(name) for your Focus. "
             switch (outcome, report.on) {
             case (.accepted, true):
-                return sent + "The pump took it, and faBolus won't stop it. Stop it in Actions if you want it off."
+                return sent + "The pump took it, and faBolus won't stop it. Stop it on the Pump tab if you want it off."
             case (.accepted, false): return sent + "The pump took it."
             case (.unconfirmed, true):
-                return sent + "The pump didn't answer, so it may be on. faBolus won't stop it. Check Actions."
-            case (.unconfirmed, false): return sent + "The pump didn't answer, so it may still be on. Check Actions."
+                return sent + "The pump didn't answer, so it may be on. faBolus won't stop it. Check the Pump tab."
+            case (.unconfirmed, false):
+                return sent + "The pump didn't answer, so it may still be on. Check the Pump tab."
             case (.refused, _), (.notSent, _): return sent + "The pump didn't take it."
             }
         case .bothAsked:
@@ -773,7 +774,7 @@ public enum ControlIQFocusCopy {
         case .closed(.controlIQOff): return "Control-IQ is on"
         case .closed(.noCGMSession): return "a CGM session is running"
         case .closed(.malfunction): return "the pump no longer reports a malfunction"
-        case .notAllowed: return "the phone is no longer read-only"
+        case .notAllowed: return "the phone is no longer view only"
         case .focusUnknown: return "iOS says which Focus is on"
         case .bolus: return "the bolus is done"
         case .busy: return "the last change is settled"

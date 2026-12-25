@@ -3,28 +3,26 @@ import SwiftUI
 import StatusContent
 import faBolusCore
 
-/// The glucose Live Activity on the Lock Screen and in the Dynamic Island.
+/// The Live Activity, on the Lock Screen and in the Dynamic Island.
 struct LiveActivitySettingsView: View {
     @Bindable var settings: AppSettings
-    @State private var confirmBolus = false
 
     var body: some View {
         Form {
-            Section {
-                Toggle("Show Live Activity", isOn: $settings.liveActivityEnabled)
-            } footer: {
-                Text(
-                    "Glucose on the Lock Screen, in the Dynamic Island, and on a Mac, in CarPlay or on an Apple Watch that mirrors your iPhone's Live Activities, while faBolus runs. It starts the next time you open the app and shows stale if updates stop."
-                )
-            }
             if settings.liveActivityEnabled {
                 Section {
-                    Toggle("Allow bolusing from the Live Activity", isOn: bolusBinding)
-                } header: {
-                    Text("Bolusing")
+                    LiveActivityPicture(settings: settings)
                 } footer: {
-                    Text(bolusFooter)
+                    Text("Example values. Tap a part to change it.").frame(maxWidth: .infinity)
                 }
+                .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+            }
+            Section {
+                Toggle("Show on the Lock Screen", isOn: $settings.liveActivityEnabled)
+            } footer: {
+                Text("Starts the next time you open faBolus. Shows stale if updates stop.")
+            }
+            if settings.liveActivityEnabled {
                 Section {
                     Picker("Style", selection: layout(\.style)) {
                         Text("Curve").tag(LiveActivityLayout.Style.fullBleed)
@@ -39,26 +37,26 @@ struct LiveActivitySettingsView: View {
                     }
                     NavigationLink {
                         CustomizeListView(
-                            title: "Fields", allIDs: LiveActivityField.allCases.map(\.rawValue),
+                            title: "Values below", allIDs: LiveActivityField.allCases.map(\.rawValue),
                             label: { LiveActivityField(rawValue: $0)?.label ?? $0 }, order: fields,
                             footer:
-                                "What the Live Activity shows, in order. The Dynamic Island shows the first ones that fit."
+                                "The Dynamic Island shows the first ones that fit."
                         )
                     } label: {
-                        LabeledContent("Fields", value: "\(settings.liveActivityLayout.fields.count) shown")
+                        LabeledContent("Values below", value: "\(settings.liveActivityLayout.fields.count) shown")
                     }
                 } header: {
                     Text("Layout")
                 }
                 Section {
-                    Picker("Chart span", selection: layout(\.plotRangeHours)) {
+                    Picker("Chart hours", selection: layout(\.plotRangeHours)) {
                         ForEach(LiveActivityLayout.plotRangeOptions, id: \.self) { Text("\($0) h").tag($0) }
                     }
                     NavigationLink {
                         LiveActivityChartLinesView(settings: settings)
                     } label: {
                         LabeledContent(
-                            "Axes and range lines", value: "\(LiveActivityChartLinesView.onCount(settings)) on")
+                            "Chart lines", value: "\(LiveActivityChartLinesView.onCount(settings)) on")
                     }
                 } header: {
                     Text("Chart")
@@ -71,44 +69,18 @@ struct LiveActivitySettingsView: View {
                     Text("Dynamic Island and Mac menu bar")
                 } footer: {
                     Text(
-                        "The small view shows the glucose, a ⚠ while a pump alert is open, and this. During a bolus from the Live Activity it shows the bolus instead."
+                        "Also shows ⚠ while a pump alert is open, and a bolus from the Lock Screen while it runs."
                     )
                 }
             }
         }
-        .navigationTitle("Live Activity")
-        .confirmationDialog(
-            "Allow bolusing from the Live Activity?", isPresented: $confirmBolus, titleVisibility: .visible
-        ) {
-            Button("Allow bolusing") { settings.liveActivityBolusEnabled = true }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(
-                "This lets you deliver real insulin from the Live Activity on the Lock Screen, in the Dynamic Island and on a Mac that shows your iPhone's Live Activities. Every bolus needs 1 → 2 → 3 on the Live Activity, and iOS asks you to unlock before it goes. You can turn this off any time."
-            )
-        }
+        .navigationTitle("Lock Screen")
     }
 
     /// The compact view's choice, the trend arrow when none was made.
     private var compact: Binding<LiveActivityCompact> {
         Binding(
             get: { settings.liveActivityLayout.compact ?? .arrow }, set: { settings.liveActivityLayout.compact = $0 })
-    }
-
-    private var bolusBinding: Binding<Bool> {
-        Binding(
-            get: { settings.liveActivityBolusEnabled },
-            set: { on in if on { confirmBolus = true } else { settings.liveActivityBolusEnabled = false } })
-    }
-
-    private var bolusFooter: String {
-        if settings.remotesReadOnly || settings.phoneReadOnly {
-            return "Read-only is on, so the Live Activity can't bolus. Cancel and clearing alerts still work."
-        }
-        let limit =
-            settings.remoteBolusLimitUnits.map { " The remote limit of \(formatUnits($0)) a dose applies." } ?? ""
-        return
-            "Off until you allow it. Every bolus needs 1 → 2 → 3 on the Live Activity, and cancel and pump alerts are always there.\(limit)"
     }
 
     private func layout<V>(_ key: WritableKeyPath<LiveActivityLayout, V>) -> Binding<V> {
@@ -143,11 +115,73 @@ struct LiveActivityChartLinesView: View {
                 Toggle("Range lines (70 and 180)", isOn: layout(\.showRangeLines))
             }
         }
-        .navigationTitle("Axes and range lines")
+        .navigationTitle("Chart lines")
     }
 
     private func layout(_ key: WritableKeyPath<LiveActivityLayout, Bool>) -> Binding<Bool> {
         Binding(
             get: { settings.liveActivityLayout[keyPath: key] }, set: { settings.liveActivityLayout[keyPath: key] = $0 })
     }
+}
+
+/// The card as the Lock Screen shows it, with example values, following each choice. A tap on its corner or its chart opens
+/// that part's choices; the rows below hold the same ones, so VoiceOver has only those.
+private struct LiveActivityPicture: View {
+    @Bindable var settings: AppSettings
+
+    private var card: LAView {
+        let now = Date.now
+        var snapshot = StatusSnapshot.placeholder(now: now)
+        snapshot.unit = settings.glucoseUnit
+        snapshot.plotStyle = settings.glucosePlotStyle
+        return LAView(
+            content: LiveActivityContent(snapshot: snapshot, layout: settings.liveActivityLayout), systemStale: false,
+            now: now, ticking: false)
+    }
+
+    var body: some View {
+        LockScreenView(view: card)
+            .frame(maxWidth: .infinity).frame(height: settings.liveActivityLayout.style == .slim ? 90 : 160)
+            .background(Color.black.opacity(0.88)).clipShape(RoundedRectangle(cornerRadius: 22))
+            .environment(\.colorScheme, .dark).dynamicTypeSize(.large).allowsHitTesting(false)
+            .overlay { parts }
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var parts: some View {
+        if settings.liveActivityLayout.style == .fullBleed {
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Color.clear.allowsHitTesting(false)
+                    menu("Top right", $settings.liveActivityLayout.topRight, LiveActivityTopRight.allCases, \.label)
+                }
+                .frame(height: 60)
+                hours
+            }
+        } else if settings.liveActivityLayout.style == .classic {
+            hours
+        }
+    }
+
+    private var hours: some View {
+        menu(
+            "Chart hours", $settings.liveActivityLayout.plotRangeHours, LiveActivityLayout.plotRangeOptions, \.hoursText
+        )
+    }
+
+    private func menu<Value: Hashable>(
+        _ title: String, _ value: Binding<Value>, _ options: [Value], _ label: KeyPath<Value, String>
+    ) -> some View {
+        Menu {
+            Picker(title, selection: value) {
+                ForEach(options, id: \.self) { Text($0[keyPath: label]).tag($0) }
+            }
+        } label: {
+            Color.clear.contentShape(Rectangle())
+        }
+    }
+}
+
+extension Int {
+    fileprivate var hoursText: String { "\(self) h" }
 }

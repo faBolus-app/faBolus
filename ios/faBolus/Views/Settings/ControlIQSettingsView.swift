@@ -79,6 +79,7 @@ struct ControlIQSettingsView: View {
             }
         }
         .navigationTitle("Control-IQ")
+        .asksBeforeLeaving(unsaved: !working && edited && change?.isEmpty != true)
         .alert(ControlIQSettingsCopy.turnOffTitle, isPresented: $confirmingOff) {
             Button(ControlIQSettingsCopy.turnOff, role: .destructive) {
                 enabled = false

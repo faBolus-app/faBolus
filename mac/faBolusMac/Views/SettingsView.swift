@@ -230,7 +230,7 @@ private struct IPhoneSettings: View {
                         Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     }
                 } footer: {
-                    Text("Have your iPhone beside this Mac, with faBolus open at Settings › Mac.")
+                    Text("Have your iPhone beside this Mac, with faBolus open at Settings › Connected devices › Mac.")
                 }
             }
         }
@@ -262,7 +262,7 @@ struct PairingSteps: View {
             case .looking:
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text("On your iPhone, open faBolus › Settings › Mac and tap Pair a Mac.")
+                    Text("On your iPhone, open faBolus › Settings › Connected devices › Mac and tap Pair a Mac.")
                 }
             case .compare(let code, let name):
                 Text("Does \(name) show this code?")
