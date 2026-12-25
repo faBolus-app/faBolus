@@ -361,8 +361,8 @@ public actor RemoteHost {
             Task { await self.refreshStatus() }
         case .outcome(let id):
             Task { await self.resendOutcome(id) }
-        case .history:
-            Task { await self.sendHistory() }
+        case .history(let after):
+            Task { await self.sendHistory(after: after) }
         case .refreshGlucose:
             Task {
                 await self.services.refreshGlucose()
@@ -861,14 +861,24 @@ public actor RemoteHost {
             readAt: readAt, outcomes: outcomes, lastBolus: last, lastExtended: later, insulinOnBoardMilliunits: iob)
     }
 
-    private func sendHistory() async {
+    /// - Parameter after: the watch holds the chart up to then, and is sent only what came after. If that is more than
+    ///   one message holds, or a time that makes no sense, it gets the whole chart.
+    private func sendHistory(after: Int?) async {
         let readings = await services.glucoseHistory(since: now.addingTimeInterval(-Self.historySpan))
         let points = readings.compactMap { r in epoch(r.date).map { HistoryPayload.Point(at: $0, mgdl: r.mgdl) } }
             .filter { (0...WireLimits.maxGlucose).contains($0.mgdl) }
         // One point per time, so the watch's strictly increasing check holds.
         var seen = Set<Int>()
         let unique = points.sorted { $0.at > $1.at }.filter { seen.insert($0.at).inserted }
-        await submit(.setHistory(.newest(unique, sentAt: wireEpoch(now))))
+        var history = HistoryPayload.newest(unique, sentAt: wireEpoch(now))
+        if let after, after <= history.sentAt {
+            let missed = unique.filter { $0.at > after }
+            if missed.count < WireLimits.maxHistoryPoints {
+                history = .newest(missed, sentAt: history.sentAt)
+                history.after = after
+            }
+        }
+        await submit(.setHistory(history))
     }
 
     // MARK: Status

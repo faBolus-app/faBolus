@@ -462,12 +462,14 @@ import Testing
     }
 
     @Test func historyMustBeAlignedAndInOrder() {
+        // Twice the same time, a reading over the range, and a time before the first.
+        for points in [[100, 110], [100, 300 * 1024 + 1001], [300 * 1024 + 100, 110], [-1]] {
+            var p = payload(of: "history")
+            p["points"] = .array(points.map { .int($0) })
+            #expect(refused(message("history", p)), "\(points)")
+        }
         var p = payload(of: "history")
-        p["mgdl"] = .array([.int(100)])
-        #expect(refused(message("history", p)))
-        p = payload(of: "history")
-        p["at"] = .array([.int(GoldenFixtures.now), .int(GoldenFixtures.now - 300)])
-        p["mgdl"] = .array([.int(100), .int(110)])
+        p["base"] = nil
         #expect(refused(message("history", p)))
     }
 
@@ -478,6 +480,21 @@ import Testing
         #expect(h.points.last?.at == GoldenFixtures.now)
         #expect(h.points == h.points.sorted { $0.at < $1.at })
         #expect(RemoteMessage.receive(RemoteMessage.history(h).wire) == .message(.history(h)))
+    }
+
+    /// A whole day's span and the highest reading still fit the watch's 32-bit numbers, and an empty answer reads.
+    @Test func historyKeepsItsPointsAtTheEdges() {
+        for h in [
+            HistoryPayload(
+                sentAt: GoldenFixtures.now,
+                points: [
+                    .init(at: GoldenFixtures.now - 86_400, mgdl: 0),
+                    .init(at: GoldenFixtures.now, mgdl: WireLimits.glucose.upperBound)
+                ]),
+            HistoryPayload(sentAt: GoldenFixtures.now, points: [], after: GoldenFixtures.now - 600)
+        ] {
+            #expect(RemoteMessage.receive(RemoteMessage.history(h).wire) == .message(.history(h)))
+        }
     }
 
     @Test func tooManyAlertsAreRefused() {

@@ -85,7 +85,8 @@ public enum HostRequest: Sendable, Hashable {
     case clearUnknown(ClearUnknownPayload)
     /// The watch is waiting on this request's outcome; send it again.
     case outcome(requestId: String)
-    case history
+    /// The chart; with a time, only what came after it.
+    case history(after: Int?)
     case refreshGlucose
     /// The user acted on the watch on purpose (opened the app, tapped it or pressed a button).
     case userInteraction
@@ -140,7 +141,34 @@ public struct WatchLinkConfiguration: Sendable {
     public var maxQueuedResults = 16
     public var maxQueuedLegacyReplies = 4
     public var transitionLogLimit = 50
+    /// The chart waits until the connection has held this long: it's the largest message, and a watch just back in
+    /// reach may go again.
+    public var historySettles: LinkSeconds = 0
+    /// One of this many points or fewer is a small message, and doesn't wait: what was missed in an hour or two.
+    public var smallHistory = 24
+    /// But no longer than this after it was first wanted. The watch says the phone can't hear it once four asks have
+    /// gone 45 s without an answer.
+    public var historyWaitsAtMost: LinkSeconds = 30
+    /// A status that differs from the last one sent only by newer readings goes no sooner than this after it, so a
+    /// round of pump reads is one message or two and not one each.
+    public var routineStatusSpacing: LinkSeconds = 0
+    /// None waits for this long after the watch asked for fresh values: someone is working out a bolus on it, and the
+    /// phone refuses a dose worked out from old ones.
+    public var freshLasts: LinkSeconds = 60
+    /// The config goes on a new connection only if the watch isn't known to hold it. Its poll names the one it has,
+    /// so one it lost is sent again.
+    public var keepsConfigAcrossConnections = false
     public init() {}
+
+    /// Garmin's iOS SDK can stop sending for good when Bluetooth drops during a send (docs/ASSUMPTIONS.md, 89), so
+    /// less is sent, and least when the watch has only just come back.
+    public static let garmin: WatchLinkConfiguration = {
+        var c = WatchLinkConfiguration()
+        c.historySettles = 20
+        c.routineStatusSpacing = 10
+        c.keepsConfigAcrossConnections = true
+        return c
+    }()
 }
 
 /// When one alert for the watch to announce passed each step on its way, for the diagnostics export. Times
@@ -188,6 +216,11 @@ public struct WatchLinkTelemetry: Sendable, Hashable {
     /// Late completions that said delivered: the message got there after all and isn't sent again.
     public var lateDeliveries = 0
     public var reregistrations = 0
+    /// Times the watch's connection went while a send was with the transport: what is reported to leave Garmin's SDK
+    /// stuck (docs/ASSUMPTIONS.md, 89).
+    public var dropsDuringSend = 0
+    /// What was going the last time, and for how long.
+    public var lastDropDuringSend: String?
     public var probes = 0
     /// Messages dropped after `maxAttempts`, or pushed out of a full queue.
     public var dropped = 0

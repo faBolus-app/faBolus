@@ -37,7 +37,11 @@ pump reports the dose, not how much has gone in yet. It shows for up to 3 minute
 the pump's bolus status (about once a minute while connected), so a bolus that ended while the phone lost
 the pump doesn't stay up.
 
-Turn it on in **Settings → Display → Live Activity**. It starts at once; if iOS ends it, it starts again when you open the app. There you choose:
+Turn it on in **Settings → Display → Live Activity**. It starts at once. iOS ends a Live Activity after 8 hours and
+lets an app start one only while it's open, so each time you open faBolus it replaces one that's over an hour old. Shortly
+before the 8 hours are up, faBolus ends it itself, and the card says **Open faBolus to restart it** rather than leave an
+old reading up. If iOS has paused faBolus just then, the last reading stays, grayed, with its age. In **Live Activity**
+you choose:
 
 - **Style**: **Curve** (a full-width glucose curve, with a value of your choice in the top right),
   **Chips** (the number with a grid of values), or **Slim** (one short row). The Mac shows the same card

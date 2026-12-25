@@ -53,7 +53,30 @@ public enum WatchLinkReducer {
         if let until = state.stalledHoldUntil { deadlines.append(until) }
         if let until = state.alertHoldUntil { deadlines.append(until) }
         if let at = probeTime(state, configuration: configuration) { deadlines.append(at) }
+        // What waits only for its own time. Behind anything else, that is looked at when the other wait ends.
+        if state.isReady, !state.peerIsLegacy, state.inFlight == nil, state.backoffUntil == nil,
+            state.stalledHoldUntil == nil, state.alertHoldUntil == nil
+        {
+            deadlines += [.status, .history].compactMap { heldUntil($0, state, configuration: configuration) }
+        }
         return deadlines.min()
+    }
+
+    /// When an item that is due may go, if it has a time of its own to wait for; the time may have passed.
+    static func heldUntil(_ item: OutboxItem, _ state: WatchLinkState, configuration: WatchLinkConfiguration)
+        -> LinkSeconds?
+    {
+        guard let pending = state.due[item] else { return nil }
+        switch item {
+        case .history
+        where configuration.historySettles > 0
+            && (state.history?.points.count ?? 0) > configuration.smallHistory:
+            let settled = state.readySince + configuration.historySettles
+            return state.historyWantedAt.map { min(settled, $0 + configuration.historyWaitsAtMost) } ?? settled
+        case .status where pending.isRoutine && configuration.routineStatusSpacing > 0:
+            return state.statusSentAt.map { $0 + configuration.routineStatusSpacing }
+        default: return nil
+        }
     }
 
     /// The items waiting, in the order they'll be sent: results first (a bolus outcome mustn't wait behind a
@@ -152,6 +175,10 @@ private struct Step {
             if !paired { forget(&state) }
         case .deviceStatus(let status):
             let reconnected = status == .connected && state.device != .connected
+            if status != .connected, state.device == .connected, let f = state.inFlight {
+                state.telemetry.dropsDuringSend += 1
+                state.telemetry.lastDropDuringSend = "\(f.item.kind), \(Int(now - f.startedAt)) s in"
+            }
             state.device = status
             if status != .connected {
                 state.shownReady = false
@@ -195,7 +222,12 @@ private struct Step {
             setDue(.config, &state)
         case .setStatus(let status):
             state.status = status
+            // One already waiting for a better reason keeps it.
+            let waiting = state.due[.status]
+            let routine = waiting?.isRoutine ?? true && isRoutine(status, state)
             setDue(.status, &state)
+            state.due[.status]?.isRoutine = routine
+            state.due[.status]?.isAnswer = waiting?.isAnswer ?? false
             followAlerts(&state)
         case .alertsRaised(let ages):
             // The first time told stands.
@@ -210,6 +242,12 @@ private struct Step {
         case .tick:
             break
         }
+    }
+
+    /// Nothing in it is news, and nobody on the watch is waiting for fresh values.
+    private func isRoutine(_ status: StatusPayload, _ state: WatchLinkState) -> Bool {
+        if let until = state.freshUntil, now < until { return false }
+        return state.sentStatus.map { status.differsOnlyByReadings(from: $0) } ?? false
     }
 
     private mutating func completed(send: Int, _ result: WatchSendResult, _ state: inout WatchLinkState) {
@@ -230,7 +268,13 @@ private struct Step {
             // Handed over after any stalled one and answered: the transport is past those, so nothing waits on.
             endWaits(&state)
             if state.due[f.item]?.version == f.version { remove(f.item, &state) }
+            if f.item == .status, let status = state.status, state.due[.status]?.isAnswer == false {
+                // What came in while this one went is judged against what the watch now has.
+                let routine = isRoutine(status, state)
+                state.due[.status]?.isRoutine = routine
+            }
             if f.item == .status { statusDelivered(f.alerts, send: send, &state) }
+            if f.item == .config { state.heldConfigRevision = f.configRevision }
         case .transientFailure(let why):
             state.telemetry.transientFailures += 1
             state.telemetry.lastFailure = why
@@ -276,9 +320,14 @@ private struct Step {
             state.peerIsLegacy = false
             switch message {
             case .poll(let poll):
+                state.heldConfigRevision = poll.configRevision
                 if let config = state.config, poll.configRevision != config.revision { setDue(.config, &state) }
-                if state.status != nil { setDue(.status, &state) }
-                if poll.wantsHistory { effects.append(.host(.history)) }
+                if state.status != nil {
+                    setDue(.status, &state)
+                    state.due[.status]?.isAnswer = true
+                }
+                if poll.freshGlucose { state.freshUntil = now + configuration.freshLasts }
+                if poll.wantsHistory { effects.append(.host(.history(after: poll.historyAfter))) }
                 if poll.freshGlucose { effects.append(.host(.refreshGlucose)) }
                 if poll.userActed { effects.append(.host(.userInteraction)) }
                 if poll.noScreenPump != state.peerHandlesNoScreenPump {
@@ -354,6 +403,7 @@ private struct Step {
         state.telemetry.lastDeliveredAt = now
         if state.due[s.item]?.version == s.version, state.inFlight?.item != s.item { remove(s.item, &state) }
         if s.item == .status { statusDelivered(s.alerts, send: send, &state) }
+        if s.item == .config { state.heldConfigRevision = s.configRevision }
     }
 
     // MARK: Readiness
@@ -366,7 +416,8 @@ private struct Step {
         markShownReady(&state)
     }
 
-    /// The watch just became able to take messages: it gets the config in full and a status.
+    /// The watch just became able to take messages: it gets a status, and the config in full unless it is known to
+    /// hold it already (`keepsConfigAcrossConnections`).
     mutating func becameReady(_ state: inout WatchLinkState) {
         reason = "ready"
         state.backoffLevel = 0
@@ -374,7 +425,12 @@ private struct Step {
         // when a later send's late answer moves the hold to the newest stalled one. It's still kept, so a late
         // answer that it got there settles it.
         endWaits(&state)
-        if state.config != nil { setDue(.config, &state) }
+        state.readySince = now
+        if let config = state.config,
+            !configuration.keepsConfigAcrossConnections || state.heldConfigRevision != config.revision
+        {
+            setDue(.config, &state)
+        }
         if state.status != nil { setDue(.status, &state) }
     }
 
@@ -431,6 +487,9 @@ private struct Step {
                 }
             } else {
                 guard !(waiting || held) || (alertGoes && item == .status) else { continue }
+                if let until = WatchLinkReducer.heldUntil(item, state, configuration: configuration), now < until {
+                    continue
+                }
             }
             guard let wire = wire(for: item, pending, state) else {
                 remove(item, &state)
@@ -438,7 +497,12 @@ private struct Step {
             }
             state.inFlight = .init(
                 send: state.nextSend, item: item, version: pending.version, startedAt: now, lastProgressAt: now)
-            if item == .status { alertsSent(pastWait: waiting || held, &state) }
+            if item == .config { state.inFlight?.configRevision = state.config?.revision }
+            if item == .status {
+                state.sentStatus = state.status
+                state.statusSentAt = now
+                alertsSent(pastWait: waiting || held, &state)
+            }
             state.nextSend += 1
             state.telemetry.transmits += 1
             effects.append(.transmit(send: state.nextSend - 1, wire))
@@ -567,7 +631,7 @@ private struct Step {
         state.stalled.append(
             .init(
                 send: f.send, item: f.item, version: f.version, holdUntil: holdUntil, alerts: f.alerts,
-                pastWait: f.pastWait))
+                pastWait: f.pastWait, configRevision: f.configRevision))
         if state.stalled.count > configuration.maxStalledKept {
             state.stalled.removeFirst(state.stalled.count - configuration.maxStalledKept)
         }
@@ -640,6 +704,7 @@ private struct Step {
         _ item: OutboxItem, _ state: inout WatchLinkState, message: RemoteMessage? = nil, legacy: WireValue? = nil
     ) {
         state.contentVersion += 1
+        if item == .history, state.due[.history] == nil { state.historyWantedAt = now }
         state.due[item] = .init(message: message, legacy: legacy, version: state.contentVersion)
     }
 
@@ -682,7 +747,8 @@ private struct Step {
         switch item {
         case .outcome, .dismissResult, .unknownOutcomeAnswer: state.resultOrder.removeAll { $0 == item }
         case .legacyReply(let n): state.legacyOrder.removeAll { $0 == n }
-        case .incompatible, .config, .status, .history: break
+        case .history: state.historyWantedAt = nil
+        case .incompatible, .config, .status: break
         }
     }
 
@@ -712,6 +778,11 @@ private struct Step {
         state.deliveredAlerts = []
         state.alertTries = [:]
         state.leftAtSend = [:]
+        state.historyWantedAt = nil
+        state.sentStatus = nil
+        state.statusSentAt = nil
+        state.freshUntil = nil
+        state.heldConfigRevision = nil
         state.probeOutstanding = false
         state.nextProbeAt = nil
         state.probeRequested = false

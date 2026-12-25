@@ -83,4 +83,17 @@ struct SendsStuckTests {
         h.send(.paired(false))
         #expect(!h.state.sendsStuck)
     }
+
+    /// A connection lost while a send is going is counted, with what was going; one lost with none isn't.
+    @Test func aDropDuringASendIsCounted() {
+        var h = Harness.ready()
+        h.send(.setStatus(Fixture.status(GoldenFixtures.now)))
+        #expect(h.state.inFlight != nil)
+        let item = h.state.inFlight?.item.kind ?? ""
+        h.advance(3)
+        h.send(.deviceStatus(.notConnected))
+        h.send(.deviceStatus(.notFound))
+        #expect(h.state.telemetry.dropsDuringSend == 1)
+        #expect(h.state.telemetry.lastDropDuringSend == "\(item), 3 s in")
+    }
 }

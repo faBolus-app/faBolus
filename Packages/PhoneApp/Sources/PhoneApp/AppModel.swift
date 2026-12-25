@@ -37,6 +37,7 @@ public final class AppModel {
     @ObservationIgnored let alerts: AlertCoordinator
     @ObservationIgnored let historyStore: GlucoseHistoryStore?
     @ObservationIgnored let connection: PumpConnection
+    @ObservationIgnored let diagnosticsHistory: DiagnosticsHistory
     @ObservationIgnored var backupSource: (any GlucoseSource)?
     @ObservationIgnored var backupTask: Task<Void, Never>?
     /// The backup-source switch under way, so switches run one at a time.
@@ -301,6 +302,8 @@ public final class AppModel {
         let sessionConfiguration = environment.sessionConfiguration
         #endif
         connection = environment.makeConnection(sessionConfiguration.support)
+        diagnosticsHistory = DiagnosticsHistory(
+            directory: directory, build: "\(Self.appVersion) \(environment.appRevision)", now: environment.clock())
         let sessionStore: any PumpSessionPersisting =
             directory.map { FilePumpSessionStore(url: $0.appendingPathComponent("pump-session.json")) }
             ?? MemoryPumpSessionStore()
@@ -398,6 +401,7 @@ public final class AppModel {
                         self?.applyQuiet()
                         self?.publishSurfaces()
                         self?.bedtimeEvent(.tick)
+                        if let self, diagnosticsHistory.isDue(now: now) { await saveDiagnostics() }
                     }
                 })
         }
@@ -419,6 +423,8 @@ public final class AppModel {
             await refreshBolusBlock()
         }
         publishSurfaces(appActive: active)
+        // Closing the app from the app switcher leaves it first, so what led up to that is kept.
+        if launched { await saveDiagnostics() }
     }
 
     /// An orderly stop (tests, and the debug mock's switch).
@@ -433,6 +439,7 @@ public final class AppModel {
             environment.glucoseSources.markCleanShutdown()
         }
         for reader in statusReaders { reader.stop() }
+        await saveDiagnostics()
         await alerts.stop()
         await session.stop()
     }
