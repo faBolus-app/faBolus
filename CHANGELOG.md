@@ -77,6 +77,10 @@ experimental and demonstration use.
 
 ### Fixed
 
+- On a Mobi, **Fill the tubing** works right after the new cartridge goes in. faBolus held the step back and said that it
+  didn't work.
+- **Change cartridge** says why a step didn't go, and what to do about it. If the connection drops while the pump is doing
+  one, faBolus says so, and finds out how far the pump got once it's back.
 - Exercise, Sleep and pump sound changes made by a Focus or a Shortcut are checked again when their turn to go to the
   pump comes. Before, one held up behind another request could go up to 30 seconds after its minute had passed, its
   Focus had ended or its Shortcut was stopped.

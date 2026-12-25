@@ -998,8 +998,13 @@ more.
   (ready for the old cartridge to come out), 227's percent (100: the new one detected), 229 (the pump button
   held, 1, or let go, 0), 231 state 2 (cannula filled); a stream message whose signature doesn't verify is
   ignored. faBolus refuses a resume itself only for PumpStatus bits 14 (cartridge in) and 15 (ready for therapy),
-  and sends no cartridge step while bit 0 (delivering therapy) is set or, for a fill, before bit 4 (change
-  completed); other reasons to refuse (no profile, battery, temperature, a stuck button, an invalid date) would
+  and sends no cartridge step while bit 0 (delivering therapy) is set. A tubing fill isn't sent between the old
+  cartridge coming out and the new one going in, and is otherwise the pump's to refuse: on 2026-12-25 a real Mobi
+  took ops 144 and 146 and logged the cartridge inserted, and faBolus's check for bit 4 (change completed) then most
+  likely held the fill back (it was never sent; the bits themselves weren't recorded). A cannula fill needs bit 4, or
+  14 and 15. A step held back is in a debug build's control message log with the bits. After a refusal faBolus reads
+  AlarmStatus and names a very low battery (bits 12 and 33), a temperature (10, 11 and 15), a stuck button (22) or a
+  wrong date (14) as what the pump also reports, never as the pump's own reason. Other reasons to refuse (no profile, battery, temperature, a stuck button, an invalid date) would
   need alarm bits whose numbering faBolus can't confirm, so the pump's own refusal stands for them. A change
   reads LoadStatus first and, with a tubing fill under way (byte 1 = 2), sends PrimeTubingSuspend (op 238, empty
   cargo) unless the fill is already paused (byte 2 = 4), then SuspendPumping, then the change. No capture shows a
