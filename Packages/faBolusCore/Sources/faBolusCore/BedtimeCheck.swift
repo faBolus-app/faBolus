@@ -18,6 +18,8 @@ public struct BedtimeCheckSettings: Sendable, Hashable, Codable {
     public var bedtimeMinutes: Int
     /// When the user gets up, minutes after midnight: the night the check looks over ends then.
     public var wakeMinutes: Int
+    /// What started the check when it was last turned off.
+    private var lastTriggers: Set<Trigger> = []
     public var checksInsulin: Bool
     public var checksBattery: Bool
     public var checksCGM: Bool
@@ -76,8 +78,31 @@ public struct BedtimeCheckSettings: Sendable, Hashable, Codable {
         return s
     }
 
-    /// The check runs only when something can start it.
-    public var isOn: Bool { !triggers.isEmpty }
+    /// The check runs only when something can start it. Turning it off keeps what started it for when it is turned on
+    /// again; the first time, that is the set time, which needs nothing else set up.
+    public var isOn: Bool {
+        get { !triggers.isEmpty }
+        set {
+            guard newValue != isOn else { return }
+            if newValue {
+                triggers = lastTriggers.isEmpty ? [.time] : lastTriggers
+            } else {
+                lastTriggers = triggers
+                triggers = []
+            }
+        }
+    }
+
+    /// Lets `trigger` start the check, or not. Taking away the last one turns the check off.
+    public mutating func setTrigger(_ trigger: Trigger, on: Bool) {
+        if on {
+            triggers.insert(trigger)
+        } else if triggers == [trigger] {
+            isOn = false
+        } else {
+            triggers.remove(trigger)
+        }
+    }
 
     static func clampedMinutes(_ m: Int) -> Int { ((m % 1440) + 1440) % 1440 }
 
@@ -85,7 +110,7 @@ public struct BedtimeCheckSettings: Sendable, Hashable, Codable {
     // a damaged value, never loses the rest.
     private enum CodingKeys: String, CodingKey {
         case triggers, bedtimeMinutes, wakeMinutes, checksInsulin, checksBattery, checksCGM, checksAutoOff
-        case wakeFollowsSleepSchedule, sendsAllClear, lowBatteryPercent
+        case wakeFollowsSleepSchedule, sendsAllClear, lowBatteryPercent, lastTriggers
     }
 
     public init(from decoder: any Decoder) throws {
@@ -96,6 +121,8 @@ public struct BedtimeCheckSettings: Sendable, Hashable, Codable {
         }
         let raw: [String] = field(.triggers, [])
         triggers = Set(raw.compactMap(Trigger.init(rawValue:)))
+        let last: [String] = field(.lastTriggers, [])
+        lastTriggers = Set(last.compactMap(Trigger.init(rawValue:)))
         bedtimeMinutes = Self.clampedMinutes(field(.bedtimeMinutes, d.bedtimeMinutes))
         wakeMinutes = Self.clampedMinutes(field(.wakeMinutes, d.wakeMinutes))
         checksInsulin = field(.checksInsulin, d.checksInsulin)
@@ -110,6 +137,7 @@ public struct BedtimeCheckSettings: Sendable, Hashable, Codable {
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(triggers.map(\.rawValue).sorted(), forKey: .triggers)
+        try c.encode(lastTriggers.map(\.rawValue).sorted(), forKey: .lastTriggers)
         try c.encode(bedtimeMinutes, forKey: .bedtimeMinutes)
         try c.encode(wakeMinutes, forKey: .wakeMinutes)
         try c.encode(checksInsulin, forKey: .checksInsulin)
