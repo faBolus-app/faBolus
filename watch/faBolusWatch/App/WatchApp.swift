@@ -1,5 +1,6 @@
 import Connectivity
 import Foundation
+import OwnGlucose
 import PhoneConnection
 import RemoteClient
 import StatusContent
@@ -20,21 +21,35 @@ final class WatchApp: NSObject, WKApplicationDelegate {
     let flow: WatchFlow
     private let face = StatusSnapshotStore()
     private var lastFace: (snapshot: StatusSnapshot, at: Date)?
+    /// Glucose with no iPhone to ask, when the iPhone has lent its Dexcom Share sign-in.
+    private let own = OwnGlucose()
+    private var lookedAt: Date?
+    /// The iPhone is given this long to answer before the watch looks for itself.
+    private static let phoneSeconds: TimeInterval = 4
+    /// watchOS decides when the app really runs, and at most a few times an hour.
+    private static let backgroundSeconds: TimeInterval = 15 * 60
     private var ticker: Task<Void, Never>?
     private var connectivityTasks: [WKWatchConnectivityRefreshBackgroundTask] = []
     /// A notification opened before the phone has listed its alert.
     private var opened: (names: [String], bolus: Bool, at: Date)?
 
     override init() {
+        let connection = PhoneConnection(session: SystemConnectivity())
         let client = RemoteClient(
-            transport: PhoneConnection(session: SystemConnectivity()), store: RequestStore(),
+            transport: connection, store: RequestStore(),
             appVersion: Bundle.main.appVersion)
         flow = WatchFlow(
-            client: client, introSeen: { UserDefaults.standard.bool(forKey: Self.introKey) },
+            client: client, wearer: PasscodeCheck(), introSeen: { UserDefaults.standard.bool(forKey: Self.introKey) },
             sawIntro: { UserDefaults.standard.set(true, forKey: Self.introKey) })
         super.init()
         client.onStatus = { [weak self] in self?.statusChanged() }
         flow.onBuzz = { Self.buzz($0) }
+        connection.onLogin = { [weak self] in self?.own.take($0) }
+        own.onChange = { [weak self] in
+            self?.showOwn()
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        showOwn()
     }
 
     func applicationDidFinishLaunching() {
@@ -47,7 +62,8 @@ final class WatchApp: NSObject, WKApplicationDelegate {
         ticker?.cancel()
         ticker = nil
         flow.looking(on)
-        guard on else { return }
+        lookedAt = on ? Date() : nil
+        guard on else { return readLaterInBackground() }
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
@@ -59,10 +75,59 @@ final class WatchApp: NSObject, WKApplicationDelegate {
 
     private func tick() {
         flow.tick()
+        openAskedBolus()
+        if !flow.phoneAnswers, let lookedAt, Date().timeIntervalSince(lookedAt) >= Self.phoneSeconds {
+            Task { await own.readIfDue(known: phoneReadingAt) }
+        }
         guard let opened else { return }
         // The phone's first status lists it, or it has gone.
         if flow.openNotification(opened.names, bolus: opened.bolus) || Date().timeIntervalSince(opened.at) > 15 {
             self.opened = nil
+        }
+    }
+
+    /// The Bolus control opened the app. Not one from too long ago: the entry then comes up under a finger that has moved on.
+    private func openAskedBolus() {
+        guard let asked = OpenBolus.askedAt else { return }
+        let isLate = abs(Date().timeIntervalSince(asked)) > 15
+        if isLate || flow.openEntryWhenReady() { OpenBolus.askedAt = nil }
+    }
+
+    // MARK: Glucose without the iPhone
+
+    private func showOwn() {
+        flow.ownReading = own.reading
+        flow.ownReadingProblem = own.isRefused ? "Dexcom refused the sign-in" : nil
+    }
+
+    /// Of the readings the phone sent, the last one saved.
+    private var phoneReadingAt: Date? {
+        (flow.client.facts.snapshot() ?? face.load())?.glucose?.agedFrom
+    }
+
+    /// For the watch face, with the app closed.
+    private func readLaterInBackground() {
+        guard own.isOn else { return }
+        WKApplication.shared().scheduleBackgroundRefresh(
+            withPreferredDate: Date().addingTimeInterval(Self.backgroundSeconds), userInfo: nil
+        ) { _ in }
+    }
+
+    private func readInBackground(_ task: WKApplicationRefreshBackgroundTask) {
+        readLaterInBackground()
+        // Given back once, when the reading came or before watchOS would end the app for keeping it.
+        var held: WKApplicationRefreshBackgroundTask? = task
+        let finish = {
+            held?.setTaskCompletedWithSnapshot(false)
+            held = nil
+        }
+        Task {
+            await own.readIfDue(known: phoneReadingAt)
+            finish()
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(12))
+            finish()
         }
     }
 
@@ -82,6 +147,10 @@ final class WatchApp: NSObject, WKApplicationDelegate {
 
     func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
         for task in backgroundTasks {
+            if let refresh = task as? WKApplicationRefreshBackgroundTask {
+                readInBackground(refresh)
+                continue
+            }
             guard let connectivity = task as? WKWatchConnectivityRefreshBackgroundTask else {
                 task.setTaskCompletedWithSnapshot(false)
                 continue

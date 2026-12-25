@@ -149,6 +149,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         center.removeDeliveredNotifications(withIdentifiers: [Self.waitingNotice])
         let model = AppModel(environment: environment())
         self.model = model
+        appleWatch?.lendDexcom(from: model)
         if let url = pendingURL {
             pendingURL = nil
             open(url)
@@ -156,6 +157,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // Before the launch, so a Live Activity tap that launched the app waits for no one. The model
         // judges each tap from its own state, whatever that is when it arrives.
         LiveActivityActions.handler = { tap, unlocked in await model.liveActivityTapped(tap, unlocked: unlocked) }
+        StatusControlActions.handler = { control, on in try await model.setControl(control, on: on) }
         model.readFocusFilter = { await NightFocusFilter.resync() }
         IntentHost.model = model
         // Stop on one of faBolus's alarms acknowledges its alert, as a tap on its notification does.
@@ -209,6 +211,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             appleWatch = AppleWatchSetup.make()
             return appleWatch?.transport
         }
+        let reloadControls = { ControlCenter.shared.reloadAllControls() }
         #if DEBUG
         if DebugMock.isOn {
             let mock = DebugMock.pump
@@ -223,6 +226,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             env.makeWatchTransport = makeWatch
             env.makeMacTransports = makeMacs
             env.makeAppleWatchTransport = makeAppleWatch
+            env.reloadControls = reloadControls
             return env
         }
         #endif
@@ -230,6 +234,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             makeWatchTransport: makeWatch, reloadWidgets: reload, liveActivity: liveActivity)
         env.makeMacTransports = makeMacs
         env.makeAppleWatchTransport = makeAppleWatch
+        env.reloadControls = reloadControls
         return env
     }
 

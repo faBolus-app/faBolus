@@ -23,6 +23,20 @@ public final class AppleWatchTransport: WatchTransport {
     @ObservationIgnored private var toldReachable = false
     @ObservationIgnored private var left = LeftForWatch()
     @ObservationIgnored private var face = ComplicationBudget()
+    @ObservationIgnored private var toldLogin: Int?
+    @ObservationIgnored private var lastLink: WatchLinkState?
+
+    /// The Dexcom Share sign-in the watch may keep, or that it may keep none; `nil` before there ever was one. It goes live, at
+    /// once or when the watch app is next open. Its end is also left for the app to find.
+    @ObservationIgnored public var glucoseLogin: GlucoseLogin? {
+        didSet {
+            guard glucoseLogin != oldValue else { return }
+            sendLogin()
+            guard glucoseLogin?.account == nil, let lastLink else { return }
+            left = LeftForWatch()
+            linkChanged(lastLink)
+        }
+    }
 
     /// WatchConnectivity refuses a live message over 65,536 bytes; this leaves room for its own wrapping.
     static let maxMessageBytes = 60_000
@@ -50,7 +64,7 @@ public final class AppleWatchTransport: WatchTransport {
             stayAwake()
             handler?((try? WireValue(json: data)).map(WatchTransportEvent.received) ?? .receivedUnreadable)
         // The phone leaves things for the watch, never the other way round.
-        case .kept: break
+        case .kept, .login: break
         }
     }
 
@@ -63,11 +77,23 @@ public final class AppleWatchTransport: WatchTransport {
             toldReachable = false
             handler?(.paired(paired))
         }
+        // Another watch, or the app put on this one again, holds none.
+        if !paired || !state.installed { toldLogin = nil }
         guard paired else { return }
         handler?(.deviceStatus(state.reachable ? .connected : .notConnected))
         // Reachable is the watch app open and ready for messages; there is nothing more to wait for.
         if state.reachable, !toldReachable { handler?(.characteristicsDiscovered) }
         toldReachable = state.reachable
+        sendLogin()
+    }
+
+    private func sendLogin() {
+        guard let login = glucoseLogin, login.revision != toldLogin, session.state.reachable else { return }
+        // Before the answer, so that no second one goes meanwhile.
+        toldLogin = login.revision
+        session.send(login) { [weak self] answered in
+            if !answered, self?.toldLogin == login.revision { self?.toldLogin = nil }
+        }
     }
 
     public func transmit(_ message: WireValue, send: Int) {
@@ -96,12 +122,17 @@ public final class AppleWatchTransport: WatchTransport {
     public func reregister() {}
 
     public func linkChanged(_ link: WatchLinkState) {
+        lastLink = link
         guard let status = link.status else { return }
         let now = session.state
         // Open, it gets everything live and saves it itself.
         guard now.activated, now.paired, now.installed, !now.reachable else { return }
         let date = clock()
-        let messages = { KeptMessages(config: link.config.map { RemoteMessage.config($0).wire.json }, status: $0) }
+        let ended = glucoseLogin.flatMap { $0.account == nil ? $0.revision : nil }
+        let messages = {
+            KeptMessages(
+                config: link.config.map { RemoteMessage.config($0).wire.json }, status: $0, loginEnded: ended)
+        }
         let wire = { RemoteMessage.status(status).wire.json }
         if left.isDue(status, configRevision: link.config?.revision, now: date) { session.keep(messages(wire())) }
         if now.complicationShown,

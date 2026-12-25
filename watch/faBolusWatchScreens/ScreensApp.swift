@@ -70,6 +70,16 @@ enum States {
         case "glance-away":
             s.live()
             s.quiet()
+        case "glance-dexcom", "glance-dexcom-old":
+            s.age = 40 * 60
+            s.live()
+            s.quiet()
+            s.ownReading(171, age: state == "glance-dexcom" ? 130 : 12 * 60)
+        case "glance-dexcom-refused":
+            s.age = 11 * 60
+            s.live()
+            s.quiet()
+            s.flow.ownReadingProblem = "Dexcom refused the sign-in"
         case "glance-delivering":
             (s.mgdl, s.trend) = (262, .up)
             s.active = ActiveBolus(requestedMilliunits: 4500, deliveredMilliunits: nil, startedAt: Script.now - 20)
@@ -81,6 +91,11 @@ enum States {
         case "glucose":
             s.screens = [.glucose]
             s.live()
+        case "no-passcode":
+            s.wearer.isPossible = false
+            s.checksWearer = true
+            s.live()
+            s.flow.pressStart()
         case "bolus-only":
             s.screens = [.bolusOnly]
             s.live()
@@ -140,6 +155,7 @@ enum States {
         if state.hasPrefix("extend") || state == "confirm-extended" {
             (s.noPumpScreen, s.offer) = (true, ExtendedBolusOffer(longestSeconds: 8 * 3600, stepMilliunits: 50))
         }
+        s.checksWearer = state == "checking" || state == "not-you"
         if state == "review" { (s.noPumpScreen, s.block, s.reviewable) = (true, .outcomeUnknown, true) }
         s.live()
         s.flow.pressStart()
@@ -166,10 +182,12 @@ enum States {
         case "expired":
             s.block = .pumpNotConnected
             return s.hear()
-        default: await s.confirm()
+        case "checking", "not-you": s.wearer.says = state == "checking" ? nil : false
+        default: break
         }
+        await s.confirm()
         switch state {
-        case "sending": break
+        case "sending", "checking", "not-you": break
         case "delivered": s.outcome(.delivered, delivered: s.client.sent?.requestedMilliunits)
         case "refused": s.outcome(.refused, "The pump is changing its cartridge.")
         case "asks":
@@ -187,7 +205,9 @@ enum States {
 struct FaceGallery: View {
     let age: TimeInterval
 
-    static let ages: [String: TimeInterval] = ["face-current": 60, "face-old": 11 * 60, "face-gone": 45 * 60]
+    static let ages: [String: TimeInterval] = [
+        "face-current": 60, "face-old": 11 * 60, "face-gone": 45 * 60, "face-dexcom": 45 * 60
+    ]
 
     var body: some View {
         let entry = Self.entry(age)
@@ -211,6 +231,10 @@ struct FaceGallery: View {
         let now = Date()
         var snapshot = StatusSnapshot.placeholder(now: now.addingTimeInterval(-age))
         snapshot.freshness.glucoseHideAfter = 30 * 60
-        return FaceEntry(date: now, snapshot: snapshot)
+        guard ScreensApp.state == "face-dexcom" else { return FaceEntry(date: now, snapshot: snapshot) }
+        let own = OwnReading(
+            mgdl: 171, trend: .rising, measuredAt: now.addingTimeInterval(-130),
+            receivedAt: now.addingTimeInterval(-100))
+        return FaceEntry(date: now, snapshot: OwnReading.fill(snapshot, with: own, at: now))
     }
 }

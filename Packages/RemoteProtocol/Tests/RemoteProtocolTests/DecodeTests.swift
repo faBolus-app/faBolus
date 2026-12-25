@@ -421,6 +421,25 @@ import Testing
         #expect(refused(message("config", p)))
     }
 
+    /// The wearer's check is written only when on, so every other remote's config, and any from before it, reads as off.
+    @Test func theWearerIsCheckedOnlyIfTheConfigSaysSo() {
+        guard case .message(.config(let off)) = RemoteMessage.receive(message("config", payload(of: "config"))),
+            case .message(.config(let on)) = RemoteMessage.receive(
+                message("config", payload(of: "config-check-wearer"))),
+            case .object(let bolus)? = payload(of: "config")["bolus"]
+        else {
+            Issue.record("a golden config didn't read")
+            return
+        }
+        #expect(!off.checkWearer && on.checkWearer && on.revision != off.revision)
+        #expect(bolus["checkWearer"] == nil)
+        var p = payload(of: "config-check-wearer")
+        guard case .object(var b)? = p["bolus"] else { return }
+        b["checkWearer"] = .string("yes")
+        p["bolus"] = .object(b)
+        #expect(refused(message("config", p)))
+    }
+
     /// Tia mode is written only when on, so a config without it (every config before the field) reads, and
     /// digests, as off. A rounding the watch doesn't know refuses the config.
     @Test func tiaModeIsOffUnlessTheConfigTurnsItOn() {

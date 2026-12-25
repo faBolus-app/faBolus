@@ -32,11 +32,22 @@ final class ScriptedPhone: ClientTransport, ClientStore {
     func saveRequest(_ data: Data?) {}
 }
 
+/// A simulator has no wrist: what the watch says of its wearer is the script's.
+@MainActor
+final class ScriptedWearer: WearerCheck {
+    var isPossible = true
+    /// `nil` never answers, as while the passcode is being entered.
+    var says: Bool? = true
+    func ask(_ answer: @escaping @MainActor (Bool) -> Void) { if let says { answer(says) } }
+    func stop() {}
+}
+
 /// The watch app's flow over that phone, and what the phone says. The clock is the system's, so ages are given as seconds
 /// before now.
 @MainActor
 final class Script {
     let phone = ScriptedPhone()
+    let wearer = ScriptedWearer()
     let flow: WatchFlow
     var client: RemoteClient { flow.client }
 
@@ -53,12 +64,13 @@ final class Script {
     var bolusEnabled = true
     var readOnly = false
     var mode = BolusModeToken.carbs
+    var checksWearer = false
     var screens: [ScreenToken] = [.glance, .alerts, .history, .details]
     private var ticker: Task<Void, Never>?
 
     init(introSeen: Bool = true) {
         let client = RemoteClient(transport: phone, store: phone, appVersion: Bundle.main.appVersion)
-        flow = WatchFlow(client: client, introSeen: { introSeen }, sawIntro: {})
+        flow = WatchFlow(client: client, wearer: wearer, introSeen: { introSeen }, sawIntro: {})
         client.start()
     }
 
@@ -86,6 +98,12 @@ final class Script {
         flow.tick()
     }
 
+    /// The watch read this from Dexcom Share itself.
+    func ownReading(_ mgdl: Int, age: TimeInterval) {
+        let at = Date().addingTimeInterval(-age)
+        flow.ownReading = OwnReading(mgdl: mgdl, trend: .rising, measuredAt: at, receivedAt: at)
+    }
+
     func hear(kept: Bool = false) {
         let config = WatchConfig(
             bolusEnabled: bolusEnabled, readOnly: readOnly, defaultBolusMode: mode, unitsStepMilliunits: 50,
@@ -93,7 +111,7 @@ final class Script {
             detailsOrder: DetailToken.allCases, chartHours: [3, 6, 12, 24], complicationSlots: [],
             complicationLabels: false, glucoseUnit: .mgdl, glucoseStaleMinutes: 6, iobStaleMinutes: 5,
             therapyStaleMinutes: 15, pumpStatusStaleMinutes: 15, glucoseHideDelayMinutes: 30,
-            glucoseIncludableMinutes: 15, plotFloorMgdl: 40, plotCeilingMgdl: 400)
+            glucoseIncludableMinutes: 15, plotFloorMgdl: 40, plotCeilingMgdl: 400, checkWearer: checksWearer)
         let now = Self.now
         phone.say(.config(config), kept: kept)
         phone.say(

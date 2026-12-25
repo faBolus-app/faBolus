@@ -1808,3 +1808,19 @@ more.
 - **Verify:** on a watch, open the app over a day with faBolus in the background and closed by iOS on the phone; drop the
   wrist and the range at every step of a bolus on the scripted pump; raise alerts with the phone locked and unlocked and
   the watch app open and closed; wear it for a week and watch the complication's age.
+
+## 92. The Apple Watch's passcode check, its background reads and the controls
+
+- **The guess:** three things Apple describes, none of them seen on a device. That
+  `deviceOwnerAuthenticationWithWristDetection` answers at once on a watch unlocked on the wrist, and brings up the passcode
+  otherwise. That a background refresh leaves time to sign in to Dexcom Share and read it. That a control's tap runs in the
+  iPhone app's process as a `LiveActivityIntent`, on a locked iPhone and from a watch, and that the watch still offers the
+  iPhone's controls when it has an app with one of its own.
+- **Where:** `PasscodeCheck` and `WatchApp` in `watch/faBolusWatch`; `Packages/WatchConnection/Sources/OwnGlucose`;
+  `ios/Shared/StatusControlIntent.swift`; `watch/Shared/OpenBolusIntent.swift`.
+- **Risk:** with the check on, a bolus from the watch isn't sent, or the passcode is asked for more often than needed. The watch
+  face stays as old as it was. A control does nothing, and its switch goes back. None of these can send a dose: a request
+  goes only on the check's yes, and a watch reading is never used in one.
+- **Verify:** on a watch with the check on: bolus on the bench pump while worn, just taken off, with Wrist Detection off and with
+  no passcode. Leave the iPhone at home for an hour and watch the face's age. Tap each control with the iPhone locked, from
+  Control Center and from the watch.

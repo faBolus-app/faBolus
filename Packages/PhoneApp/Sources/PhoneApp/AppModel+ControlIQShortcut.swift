@@ -93,8 +93,10 @@ extension AppModel {
     /// A run that is cancelled (the user stops the shortcut, or iOS ends it at its time limit) sends nothing from
     /// then on: Shortcuts has already said it failed, so a change reaching the pump afterwards would be unseen.
     /// Either posts the notice: both reach the run as the same task cancellation, and a run iOS ended went unseen.
-    public func runControlIQShortcut(_ activity: ControlIQSwitch, on: Bool) async -> ControlIQActivityResult {
-        await runControlIQShortcut(activity, on: on, sleep: Self.controlIQShortcutPause)
+    public func runControlIQShortcut(
+        _ activity: ControlIQSwitch, on: Bool, origin: ControlIQShortcutCopy.Origin = .shortcut
+    ) async -> ControlIQActivityResult {
+        await runControlIQShortcut(activity, on: on, origin: origin, sleep: Self.controlIQShortcutPause)
     }
 
     /// A function, not a closure as `sleep`'s default argument: built with Xcode 26.6 (Swift 6.3.3), a run that waited
@@ -106,7 +108,8 @@ extension AppModel {
     /// `runControlIQShortcut(_:on:)`, with `sleep` waiting between looks at the pump; tests pass one that moves
     /// their clock.
     func runControlIQShortcut(
-        _ activity: ControlIQSwitch, on: Bool, sleep: (Duration) async throws -> Void
+        _ activity: ControlIQSwitch, on: Bool, origin: ControlIQShortcutCopy.Origin = .shortcut,
+        sleep: (Duration) async throws -> Void
     ) async -> ControlIQActivityResult {
         let startedAt = now
         var cancelled = false
@@ -160,7 +163,7 @@ extension AppModel {
         tellControlIQActivity(
             identifier: "controlIQFocus-\(activity.rawValue)",
             title: ControlIQShortcutCopy.title(activity, on: on, outcome: outcome),
-            body: ControlIQShortcutCopy.body(activity, on: on, outcome: outcome, before: before),
+            body: ControlIQShortcutCopy.body(activity, on: on, outcome: outcome, before: before, origin: origin),
             notice: outcome.isFailure)
         return ControlIQActivityResult(
             succeeded: outcome.succeeded,

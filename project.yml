@@ -337,6 +337,7 @@ targets:
     deploymentTarget: "11.0"
     sources:
       - path: watch/faBolusWatch
+      - path: watch/Shared
       - path: icon/AppIcon.icon
     dependencies:
       - package: RemoteClient
@@ -349,6 +350,8 @@ targets:
         product: Connectivity
       - package: WatchConnection
         product: PhoneConnection
+      - package: WatchConnection
+        product: OwnGlucose
       - package: RemoteProtocol
       - package: PhoneApp
         product: StatusContent
@@ -385,6 +388,7 @@ targets:
     deploymentTarget: "11.0"
     sources:
       - watch/faBolusWatchWidgets
+      - watch/Shared
     dependencies:
       - package: RemoteClient
         product: WatchContent

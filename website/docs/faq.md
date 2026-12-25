@@ -62,7 +62,8 @@
     on a real watch yet.
 
 ??? question "Can the Apple Watch work without the iPhone?"
-    No. It shows what the iPhone sends and asks it to act. watchOS doesn't let an app keep a pump connected all day.
+    Only to look at glucose, from [Dexcom Share](remotes/apple-watch.md#dexcom), if you turn that on. Everything else, and every
+    bolus, needs the iPhone: watchOS doesn't let an app keep a pump connected all day.
 
 ??? question "Can a widget or the Live Activity bolus?"
     The widgets can't: they show glucose and status. The Live Activity can, once you allow it in

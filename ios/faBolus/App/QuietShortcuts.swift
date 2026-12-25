@@ -56,13 +56,10 @@ struct TurnOnQuietIntent: AppIntent {
         let end: Date?
         switch length {
         case .wakeTime:
-            // Quiet at once, by what is known. A run that launched the app then gives the pump a few seconds to say when
-            // its Sleep schedule ends, which isn't kept between launches.
-            model.turnOnQuiet(until: model.quietWakeTime.date)
-            for _ in 0..<10 where model.pump.sleepSchedules == nil && model.isAwaitingFirstPumpRead {
-                try? await Task.sleep(for: .seconds(1))
+            guard let wake = await model.turnOnQuietUntilWake() else {
+                return .result(dialog: "Quiet mode was changed meanwhile.")
             }
-            end = model.quietWakeTime.date
+            return .result(dialog: "\(Self.text(until: wake, model))")
         case .oneHour: end = model.now.addingTimeInterval(3600)
         case .fourHours: end = model.now.addingTimeInterval(4 * 3600)
         case .time:
@@ -71,8 +68,11 @@ struct TurnOnQuietIntent: AppIntent {
         case .untilOff: end = nil
         }
         model.turnOnQuiet(until: end)
-        let text = end.map { "Quiet until \(quietEndText($0, now: model.now, in: .current))." }
-        return .result(dialog: "\(text ?? "Quiet until you turn it off.")")
+        return .result(dialog: "\(end.map { Self.text(until: $0, model) } ?? "Quiet until you turn it off.")")
+    }
+
+    @MainActor private static func text(until end: Date, _ model: AppModel) -> String {
+        "Quiet until \(quietEndText(end, now: model.now, in: .current))."
     }
 }
 

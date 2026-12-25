@@ -75,7 +75,7 @@ struct GlucoseFaceView: View {
 
     @ViewBuilder private func label(_ face: GlucoseFace) -> some View {
         if let at = face.measuredAt {
-            Text(face.isOld ? "Old · " : "At ") + Text(at, style: .time)
+            Text(face.isOld ? "Old · " : face.source.map { "\($0) " } ?? "At ") + Text(at, style: .time)
         } else {
             Text("No reading")
         }

@@ -47,6 +47,9 @@ public final class AppModel {
     @ObservationIgnored var remotes: [ConnectedRemote] = []
     @ObservationIgnored var lastAppliedFreshness: FreshnessThresholds?
     @ObservationIgnored var lastWidgetReload: (snapshot: StatusSnapshot, at: Date)?
+    /// What the controls were last given, and what iOS last drew of it (`publishControls`).
+    @ObservationIgnored var savedControls: ControlsState?
+    @ObservationIgnored var shownControls: [ControlsState.Shown]?
     /// The snapshot the last process published, kept until this one first reads the pump (`carrying`).
     @ObservationIgnored var carriedSnapshot: StatusSnapshot?
     /// When this process's launch began (`isAwaitingFirstPumpRead`).

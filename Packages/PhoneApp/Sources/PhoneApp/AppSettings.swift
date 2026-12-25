@@ -117,6 +117,9 @@ public final class AppSettings {
     }
     /// The Apple Watch may send boluses. Off by default, as the Garmin's is, and under the same limit and switch.
     public var appleWatchBolusEnabled: Bool { didSet { set(appleWatchBolusEnabled, .appleWatchBolusEnabled) } }
+    /// The Apple Watch asks for its passcode before a bolus, unless it has stayed on the wrist since it was unlocked. Off by
+    /// default: 1, 2, 3 is enough.
+    public var appleWatchChecksWearer: Bool { didSet { set(appleWatchChecksWearer, .appleWatchChecksWearer) } }
     /// The watch doesn't say when the phone can't hear it (its messages stopped reaching the phone while the
     /// phone's still arrive), and doesn't hold its bolus button for it. Off by default: the notice shows.
     public var muteWatchOneWayNotice: Bool { didSet { set(muteWatchOneWayNotice, .muteWatchOneWayNotice) } }
@@ -148,6 +151,9 @@ public final class AppSettings {
 
     public var appleWatchLayout: AppleWatchLayout {
         didSet { set(try? JSONEncoder().encode(appleWatchLayout), .appleWatchLayout) }
+    }
+    public var appleWatchDexcom: AppleWatchDexcom {
+        didSet { set(try? JSONEncoder().encode(appleWatchDexcom), .appleWatchDexcom) }
     }
 
     // MARK: Live Activity
@@ -273,6 +279,7 @@ public final class AppSettings {
         garminBolusEnabled = value(.garminBolusEnabled) ?? false
         macsMayBolus = Set(value(.macsMayBolus) ?? (value(.macBolusEnabled) == true ? [0] : []))
         appleWatchBolusEnabled = value(.appleWatchBolusEnabled) ?? false
+        appleWatchChecksWearer = value(.appleWatchChecksWearer) ?? false
         muteWatchOneWayNotice = value(.muteWatchOneWayNotice) ?? false
         remoteBolusLimitUnits = value(.remoteBolusLimitUnits).flatMap { (v: Double) in v.isFinite && v > 0 ? v : nil }
 
@@ -300,6 +307,9 @@ public final class AppSettings {
         appleWatchLayout =
             ((value(.appleWatchLayout) as Data?).flatMap { try? JSONDecoder().decode(AppleWatchLayout.self, from: $0) }
             ?? AppleWatchLayout()).cleaned
+        appleWatchDexcom =
+            (value(.appleWatchDexcom) as Data?).flatMap { try? JSONDecoder().decode(AppleWatchDexcom.self, from: $0) }
+            ?? AppleWatchDexcom()
 
         liveActivityEnabled = value(.liveActivityEnabled) ?? false
         liveActivityBolusEnabled = value(.liveActivityBolusEnabled) ?? false
@@ -366,7 +376,7 @@ public final class AppSettings {
         case watchDetailsOrder, watchClock, watchClockAfterBolus, watchChartRanges
         case complicationSlots = "garminComplicationSlots"
         case complicationNames = "garminComplicationNames"
-        case appleWatchBolusEnabled, appleWatchLayout
+        case appleWatchBolusEnabled, appleWatchChecksWearer, appleWatchLayout, appleWatchDexcom
         case liveActivityEnabled, liveActivityLayout, liveActivityBolusEnabled
         case bedtimeCheck, quietNow, quietUntil, quietFollowsFocus, controlIQFollowsFocus, pumpSoundsFollowFocus
         case hasCompletedOnboarding, notificationDisclosureShown, screenlessNoteShown, setupStepsShown

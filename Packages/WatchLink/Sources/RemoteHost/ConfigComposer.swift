@@ -31,6 +31,8 @@ public struct WatchPreferences: Sendable, Hashable {
     public var autoAcceptCorrection = false
     /// The watch doesn't say when the phone can't hear it.
     public var muteOneWayNotice = false
+    /// The remote makes sure of its user before each bolus request.
+    public var checkWearer = false
     /// Tia mode: odd carb amounts only, an even one rounded this way. Off when `nil`.
     public var oddCarbs: OddCarbs?
     public var clock = WatchClockPreferences()
@@ -122,7 +124,8 @@ public enum ConfigComposer {
             plotStyle: PlotStyleToken(rawValue: p.glucosePlotStyle) ?? .dots,
             autoAcceptCorrection: p.autoAcceptCorrection, muteOneWayNotice: p.muteOneWayNotice,
             oddCarbs: p.oddCarbs.flatMap { OddCarbsToken(rawValue: $0.rounding.rawValue) },
-            clock: clock(p.clock, freshness: freshness), afterSend: p.clockAfterBolus ? .clock : nil)
+            clock: clock(p.clock, freshness: freshness), afterSend: p.clockAfterBolus ? .clock : nil,
+            checkWearer: p.checkWearer)
     }
 
     /// `nil` while the time is digital, the places are the usual ones and none shows a bolus, so such a config reads, and

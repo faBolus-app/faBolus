@@ -44,6 +44,8 @@ public struct AppEnvironment {
     public var statusStore: StatusSnapshotStore
     /// Asks WidgetKit to re-read the snapshot.
     public var reloadWidgets: () -> Void
+    /// Asks WidgetKit to draw the controls again.
+    public var reloadControls: () -> Void = {}
     public var liveActivity: (any LiveActivityHosting)?
     public var sessionConfiguration = PumpSession.Configuration()
     /// The session and alerts run their own timers; tests drive them instead.

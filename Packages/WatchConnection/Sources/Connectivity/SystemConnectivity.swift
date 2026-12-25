@@ -9,6 +9,7 @@ import os
 @MainActor
 public final class SystemConnectivity: NSObject, ConnectivitySession {
     nonisolated private static let messageKey = "message"
+    nonisolated private static let loginKey = "login"
     private var handler: (@MainActor (ConnectivityEvent) -> Void)?
     private let log = Logger(subsystem: "com.fabolus.app", category: "WatchConnectivity")
 
@@ -40,8 +41,17 @@ public final class SystemConnectivity: NSObject, ConnectivitySession {
     }
 
     public func send(_ message: Data, completion: @escaping @MainActor (Bool) -> Void) {
+        send([Self.messageKey: message], completion)
+    }
+
+    public func send(_ login: GlucoseLogin, completion: @escaping @MainActor (Bool) -> Void) {
+        guard let data = try? JSONEncoder().encode(login) else { return completion(false) }
+        send([Self.loginKey: data], completion)
+    }
+
+    private func send(_ message: [String: Any], _ completion: @escaping @MainActor (Bool) -> Void) {
         // Both come on WatchConnectivity's own queue, and only one of them comes.
-        session.sendMessage([Self.messageKey: message]) { _ in
+        session.sendMessage(message) { _ in
             Self.onMain { completion(true) }
         } errorHandler: { [log] error in
             log.notice("a message wasn't answered: \((error as NSError).code)")
@@ -88,11 +98,12 @@ extension SystemConnectivity: WCSessionDelegate {
         _ session: WCSession, didReceiveMessage message: [String: Any],
         replyHandler: @escaping ([String: Any]) -> Void
     ) {
-        let data = message[Self.messageKey] as? Data ?? Data()
+        let login = (message[Self.loginKey] as? Data).flatMap { try? JSONDecoder().decode(GlucoseLogin.self, from: $0) }
+        let event = login.map(ConnectivityEvent.login) ?? .received(message[Self.messageKey] as? Data ?? Data())
         // Called once, after the app has the message, and used nowhere else.
         nonisolated(unsafe) let reply = replyHandler
         Self.onMain {
-            self.handler?(.received(data))
+            self.handler?(event)
             reply([:])
         }
     }

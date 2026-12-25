@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import PhoneApp
 import UIKit
 import WatchLink
 #if APPLE_WATCH
@@ -30,6 +31,22 @@ final class AppleWatchSetup {
         watch = AppleWatchTransport(session: SystemConnectivity(), stayAwake: { awake.extend() })
     }
 
+    /// Lends the watch the Dexcom Share sign-in while the user has that on, and takes it back once they don't, from now on.
+    func lendDexcom(from model: AppModel) {
+        let revision = withObservationTracking {
+            model.settings.appleWatchDexcom.revision
+        } onChange: { [weak self] in
+            // Told before the change is made.
+            Task { @MainActor in self?.lendDexcom(from: model) }
+        }
+        guard revision > 0 else { return }
+        watch.glucoseLogin = GlucoseLogin(
+            revision: revision,
+            account: model.dexcomForWatch.map {
+                .init(username: $0.username, password: $0.password, server: $0.region.server.rawValue)
+            })
+    }
+
     var stage: Stage {
         let state = watch.state
         guard state.activated, state.paired else { return .noWatch }
@@ -41,6 +58,7 @@ final class AppleWatchSetup {
     let stage: Stage
 
     static func make() -> AppleWatchSetup? { nil }
+    func lendDexcom(from model: AppModel) {}
 
     /// For a page's snapshot, in a build with no watch app.
     init(stage: Stage) { self.stage = stage }

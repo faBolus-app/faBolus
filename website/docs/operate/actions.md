@@ -98,7 +98,9 @@ it lets:
 - **a Focus** start Exercise or Sleep: in iOS Settings, **Focus → your Focus → Add Filter → faBolus**. When the Focus
   ends, faBolus stops what it started. A Focus set to both starts neither;
 - **faBolus's Shortcuts actions** start and stop them, for example from an Apple Watch workout automation. See
-  [Siri and Shortcuts](../remotes/siri-shortcuts.md#exercise-and-sleep); the same page in Settings has the steps.
+  [Siri and Shortcuts](../remotes/siri-shortcuts.md#exercise-and-sleep); the same page in Settings has the steps;
+- **faBolus's controls** start and stop them from Control Center, the Lock Screen, the Action button or an Apple Watch, on a
+  locked phone too. See [Controls](../remotes/siri-shortcuts.md#controls).
 
 While an activity a Focus or a Shortcut started is running, Home and the Live Activity mark it with a wand.
 Every step goes in History, and a failure posts a notice, including a stop still waiting for the pump 15 minutes

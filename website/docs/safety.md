@@ -29,7 +29,8 @@ and what it leaves to the pump.
 - **Only signed commands deliver.** A bolus is a signed Bluetooth message the pump checks before it
   acts. faBolus never changes the pump's software.
 - **A Mobi's settings change only when you change them.** On a Mobi, faBolus changes the pump's settings (a temp
-  rate, a profile, a limit, an alert) only when you save a change, or when a Focus or a Shortcut you set up asks;
+  rate, a profile, a limit, an alert) only when you save a change, when a Focus or a Shortcut you set up asks, or when
+  [a control](remotes/siri-shortcuts.md#controls) you added to Control Center or the Lock Screen is tapped, even on a locked phone;
   each change waits for the pump to report the last one, none is sent while a bolus runs, and view only stops
   them. The one it makes on its own is keeping the pump's clock on the phone's time. A t:slim's settings are never
   changed.

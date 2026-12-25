@@ -148,7 +148,7 @@ struct BannerView: View {
                         Text(message.text).font(.system(size: 15, weight: .semibold))
                         Text(message.text).font(.system(size: 12, weight: .semibold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.white).layoutPriority(1)
                     Text("Tap to close").font(.caption2).foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(.center)

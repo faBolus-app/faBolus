@@ -751,6 +751,7 @@ extension AppModel {
     /// mistake shows straight away.
     public func saveShareAccount(username: String, password: String?, region: ShareRegion) async throws {
         _ = try environment.glucoseSources.account.save(username: username, password: password, region: region)
+        dexcomAccountChanged()
         if let share = backupSource as? PollingGlucoseSource { await share.pollNow() }
     }
 
@@ -917,6 +918,7 @@ extension AppModel {
             lastWidgetReload = (snapshot, now)
             environment.reloadWidgets()
         }
+        publishControls()
         guard let liveActivity = environment.liveActivity else { return }
         if settings.liveActivityEnabled {
             let layout = settings.liveActivityLayout

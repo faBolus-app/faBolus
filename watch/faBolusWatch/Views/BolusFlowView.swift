@@ -301,7 +301,8 @@ struct ConfirmView: View {
                     .font(.caption2).multilineTextAlignment(.center)
                     HStack(spacing: 8) { ForEach(1...3, id: \.self, content: number) }
                     if room != .compact {
-                        Text("Tap 1, 2, 3 in order").font(.caption2).foregroundStyle(.secondary)
+                        Text(flow.isChecking ? "Checking it’s you" : "Tap 1, 2, 3 in order").font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }

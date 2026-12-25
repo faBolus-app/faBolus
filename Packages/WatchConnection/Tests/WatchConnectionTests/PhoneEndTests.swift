@@ -15,12 +15,17 @@ import faBolusCore
         var state = ConnectivityState()
         var answers = true
         private(set) var sent: [Data] = []
+        private(set) var logins: [GlucoseLogin] = []
         private(set) var kept: [KeptMessages] = []
         private(set) var face: [KeptMessages] = []
         private var handler: (@MainActor (ConnectivityEvent) -> Void)?
         func start(_ handler: @escaping @MainActor (ConnectivityEvent) -> Void) { self.handler = handler }
         func send(_ message: Data, completion: @escaping @MainActor (Bool) -> Void) {
             sent.append(message)
+            completion(answers)
+        }
+        func send(_ login: GlucoseLogin, completion: @escaping @MainActor (Bool) -> Void) {
+            logins.append(login)
             completion(answers)
         }
         func keep(_ messages: KeptMessages) { kept.append(messages) }

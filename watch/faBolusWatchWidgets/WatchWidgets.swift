@@ -11,6 +11,7 @@ struct WatchWidgets: WidgetBundle {
         ActiveInsulinComplication()
         ReservoirComplication()
         BatteryComplication()
+        if #available(watchOS 26.0, *) { BolusControl() }
     }
 }
 
@@ -18,14 +19,18 @@ struct FaceProvider: TimelineProvider {
     func placeholder(in context: Context) -> FaceEntry { FaceEntry(date: .now, snapshot: .placeholder()) }
 
     func getSnapshot(in context: Context, completion: @escaping (FaceEntry) -> Void) {
-        completion(FaceEntry(date: .now, snapshot: context.isPreview ? .placeholder() : StatusSnapshotStore().load()))
+        let entry = Self.entries()[0]
+        completion(context.isPreview ? FaceEntry(date: .now, snapshot: .placeholder()) : entry)
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<FaceEntry>) -> Void) {
-        let snapshot = StatusSnapshotStore().load()
-        let entries = FaceTimeline.dates(snapshot, now: .now).map { FaceEntry(date: $0, snapshot: snapshot) }
         // Drawn again when the watch app has something new.
-        completion(Timeline(entries: entries, policy: .never))
+        completion(Timeline(entries: Self.entries(), policy: .never))
+    }
+
+    private static func entries() -> [FaceEntry] {
+        FaceTimeline.entries(StatusSnapshotStore().load(), own: OwnReadingStore().load(), now: .now)
+            .map { FaceEntry(date: $0.0, snapshot: $0.1) }
     }
 }
 

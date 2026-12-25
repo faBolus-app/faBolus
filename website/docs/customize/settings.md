@@ -136,7 +136,8 @@ says the same on the Cancel button of a bolus on its way. **Say when the phone c
 ### Apple Watch
 
 Only in a build made with the [Apple Watch app](../build/apple-watch-build.md): whether faBolus is on the watch, **Can it
-bolus?**, and the watch app's **Screens**, **Opens on**, **Bolus screen opens on**, **Chart** and **Details rows**, set
+bolus?**, whether it has to [**Ask for the passcode**](../remotes/apple-watch.md#bolus-from-the-watch) first (off at first),
+whether it may [**Read Dexcom Share**](../remotes/apple-watch.md#dexcom) by itself (off at first), and the watch app's **Screens**, **Opens on**, **Bolus screen opens on**, **Chart** and **Details rows**, set
 apart from the Garmin's. See [Apple Watch](../remotes/apple-watch.md).
 
 ### Mac

@@ -10,6 +10,8 @@ public final class PhoneConnection: ClientTransport {
     private let session: any ConnectivitySession
     private var handler: (@MainActor (ClientTransportEvent) -> Void)?
     private var toldConnected: Bool?
+    /// The iPhone's Dexcom Share sign-in for this watch, or its end.
+    public var onLogin: (GlucoseLogin) -> Void = { _ in }
 
     public init(session: any ConnectivitySession) { self.session = session }
 
@@ -30,7 +32,11 @@ public final class PhoneConnection: ClientTransport {
             // It came from the phone just now, whatever was last said about the connection.
             report()
             if let wire = try? WireValue(json: data) { handler?(.received(wire)) }
+        case .login(let login):
+            report()
+            onLogin(login)
         case .kept(let messages):
+            if let ended = messages.loginEnded { onLogin(GlucoseLogin(revision: ended, account: nil)) }
             // The settings first: the status is judged by them.
             for data in [messages.config, messages.status].compactMap({ $0 }) {
                 if let wire = try? WireValue(json: data) { handler?(.kept(wire)) }

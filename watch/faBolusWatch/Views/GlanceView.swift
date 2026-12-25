@@ -19,7 +19,7 @@ struct GlanceView: View {
 
     private func content(_ date: Date) -> some View {
         let facts = flow.client.facts(at: date)
-        let face = GlucoseFace(facts.snapshot(), at: date)
+        let face = GlucoseFace(flow.snapshot(at: date), at: date)
         let line = isDimmed || !showsBolus ? nil : WatchWords.line(flow.client)
         let suspended = isDimmed || saysSuspended ? nil : WatchWords.suspended(facts)
         return VStack(spacing: 4) {
@@ -38,6 +38,9 @@ struct GlanceView: View {
             Spacer(minLength: 0)
             if !isDimmed {
                 if showsBolus {
+                    if let problem = flow.ownReadingProblem, !flow.phoneAnswers {
+                        Text(problem).font(.caption2).foregroundStyle(.yellow).neverCut()
+                    }
                     BolusButtonView(flow: flow)
                 } else {
                     Text(link).font(.caption2).foregroundStyle(.secondary)
@@ -115,7 +118,7 @@ struct AgeChip: View {
     let now: Date
 
     var body: some View {
-        if let age = face.age(now) {
+        if let age = face.ageAndSource(now) {
             Chip(text: age, color: face.isOld ? .orange : .secondary).accessibilityHidden(true)
         }
     }

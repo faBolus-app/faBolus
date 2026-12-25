@@ -9,6 +9,7 @@ struct AppleWatchSettingsView: View {
     @Environment(\.appleWatchSetup) private var watch
 
     var body: some View {
+        @Bindable var settings = model.settings
         Form {
             Section {
                 LabeledContent("faBolus on the watch", value: watch?.stageText ?? "Not in this build")
@@ -16,6 +17,15 @@ struct AppleWatchSettingsView: View {
                     "Can it bolus?", .whereToBolus, value: model.mayBolusText(.appleWatch))
             } footer: {
                 if let help = watch?.help { Text(help) }
+            }
+            Section {
+                Toggle("Ask for the passcode", isOn: $settings.appleWatchChecksWearer)
+            } header: {
+                Text("Before a bolus")
+            } footer: {
+                Text(
+                    "Only when the watch has been off your wrist since you unlocked it. A watch with no passcode can’t "
+                        + "bolus while this is on.")
             }
             Section("The faBolus app on your watch") {
                 NavigationLink {
@@ -52,9 +62,28 @@ struct AppleWatchSettingsView: View {
                     LabeledContent("Details rows", value: "\(layout.wrappedValue.details.count) shown")
                 }
             }
+            Section {
+                if model.canLendDexcomToWatch {
+                    Toggle(
+                        "Read Dexcom Share",
+                        isOn: Binding(
+                            get: { model.settings.appleWatchDexcom.isOn }, set: { model.setAppleWatchDexcom($0) }))
+                } else {
+                    PageRow("Add your Dexcom account", .backupCGM)
+                }
+            } header: {
+                Text("Without the iPhone")
+            } footer: {
+                Text(
+                    "Shows glucose from Dexcom Share when the watch can’t reach this iPhone but has Wi-Fi or cellular. It "
+                        + "brings no alerts and allows no bolus. Your Dexcom sign-in is copied to the watch.")
+            }
             Section("Your watch face") {
-                Text("Touch and hold the watch face, tap Edit, and choose a faBolus complication.")
-                    .font(.callout).foregroundStyle(.secondary)
+                Text(
+                    "Touch and hold the watch face, tap Edit, and choose a faBolus complication. faBolus also has buttons "
+                        + "for the watch’s Control Center."
+                )
+                .font(.callout).foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Apple Watch")

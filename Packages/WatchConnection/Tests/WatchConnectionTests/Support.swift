@@ -51,6 +51,7 @@ final class PairedDevices {
             onStart()
         }
         func send(_ message: Data, completion: @escaping @MainActor (Bool) -> Void) { onSend(message, completion) }
+        func send(_ login: GlucoseLogin, completion: @escaping @MainActor (Bool) -> Void) { completion(false) }
         func keep(_ messages: KeptMessages) { onKeep(messages) }
         func updateComplication(_ messages: KeptMessages) { onFace(messages) }
         fileprivate func tell(_ event: ConnectivityEvent) { handler?(event) }
@@ -163,6 +164,14 @@ final class PairedDevices {
     }
 
     private func later(_ body: @escaping @MainActor () -> Void) { Task { @MainActor in body() } }
+}
+
+/// On the wrist and unlocked.
+@MainActor
+final class Worn: WearerCheck {
+    let isPossible = true
+    func ask(_ answer: @escaping @MainActor (Bool) -> Void) { answer(true) }
+    func stop() {}
 }
 
 @MainActor
@@ -292,7 +301,7 @@ final class WatchLoop {
     }
 
     @discardableResult func useFlow() -> WatchFlow {
-        let flow = WatchFlow(client: watch, introSeen: { true }, sawIntro: {})
+        let flow = WatchFlow(client: watch, wearer: Worn(), introSeen: { true }, sawIntro: {})
         self.flow = flow
         return flow
     }

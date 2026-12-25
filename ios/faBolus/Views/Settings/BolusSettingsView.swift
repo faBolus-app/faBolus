@@ -164,8 +164,8 @@ struct WhereToBolusView: View {
                 + "with accidental presses. You still confirm every bolus on the watch."
         case .appleWatch:
             return
-                "This lets your Apple Watch deliver real insulin. While it’s unlocked on a wrist, whoever wears it could "
-                + "bolus with no passcode asked. You still confirm every bolus on the watch."
+                "This lets your Apple Watch deliver real insulin. Whoever has it unlocked could bolus. You still confirm every "
+                + "bolus on the watch, and its page here can have it ask for the watch’s passcode too."
         case .liveActivity:
             return
                 "This lets you deliver real insulin from the Live Activity on the Lock Screen, in the Dynamic Island and on a Mac that shows your iPhone's Live Activities. Every bolus needs 1 → 2 → 3 on the Live Activity, and iOS asks you to unlock before it goes."

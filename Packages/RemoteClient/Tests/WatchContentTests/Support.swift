@@ -48,10 +48,30 @@ final class ScriptedPhone: ClientTransport, ClientStore {
     func saveRequest(_ data: Data?) { self.data = data }
 }
 
+/// The watch's answer about its wearer: at once, or when the test gives it.
+@MainActor
+final class ScriptedWearer: WearerCheck {
+    var isPossible = true
+    /// `nil` waits for `answer`, as while the passcode is being entered.
+    var says: Bool? = true
+    private(set) var asked = 0
+    private(set) var stopped = 0
+    private var waiting: (@MainActor (Bool) -> Void)?
+
+    func ask(_ answer: @escaping @MainActor (Bool) -> Void) {
+        asked += 1
+        if let says { answer(says) } else { waiting = answer }
+    }
+    func stop() { stopped += 1 }
+    /// Even one asked for a dose since given up, which a real watch may still send.
+    func answer(_ mayBolus: Bool) { waiting?(mayBolus) }
+}
+
 /// The flow on a watch in the hand, its clock moved by the test.
 @MainActor
 final class Watch {
     let phone = ScriptedPhone()
+    let wearer = ScriptedWearer()
     let flow: WatchFlow
     var client: RemoteClient { flow.client }
     private(set) var buzzes: [WatchFlow.Buzz] = []
@@ -76,6 +96,7 @@ final class Watch {
     var opensOn = ScreenToken.glance
     var enabled = true
     var autoAccept = false
+    var checksWearer = false
 
     init(introSeen: Bool = true, live: Bool = true) {
         seen.intro = introSeen
@@ -84,7 +105,8 @@ final class Watch {
         let client = RemoteClient(transport: phone, store: phone, appVersion: "1") {
             ClientTime(wall: start + Int(clock.seconds), uptime: clock.seconds)
         }
-        flow = WatchFlow(client: client, introSeen: { seen.intro }, sawIntro: { seen.intro = true })
+        flow = WatchFlow(
+            client: client, wearer: wearer, introSeen: { seen.intro }, sawIntro: { seen.intro = true })
         flow.onBuzz = { [weak self] in self?.buzzes.append($0) }
         client.start()
         guard live else { return }
@@ -122,7 +144,7 @@ final class Watch {
                     chartHours: [3, 6], complicationSlots: [], complicationLabels: false, glucoseUnit: .mgdl,
                     glucoseStaleMinutes: 6, iobStaleMinutes: 5, therapyStaleMinutes: 15, pumpStatusStaleMinutes: 15,
                     glucoseHideDelayMinutes: nil, glucoseIncludableMinutes: 15, plotFloorMgdl: 40,
-                    plotCeilingMgdl: 400, autoAcceptCorrection: autoAccept)))
+                    plotCeilingMgdl: 400, autoAcceptCorrection: autoAccept, checkWearer: checksWearer)))
     }
 
     func status() {

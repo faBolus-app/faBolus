@@ -41,6 +41,18 @@ public enum FaceTimeline {
         return [now] + Set(snapshot.decayCrossings(asOf: now).map { $0.addingTimeInterval(1) }).sorted()
     }
 
+    /// The same with a reading of the watch's own to fall back on, which takes over and ages by itself too.
+    public static func entries(_ phone: StatusSnapshot?, own: OwnReading?, now: Date) -> [(Date, StatusSnapshot?)] {
+        let alone = OwnReading.fill(nil, with: own, at: now).map { own in
+            var own = own
+            if let phone { own.freshness = phone.freshness }
+            return own
+        }
+        return Set(dates(phone, now: now) + dates(alone, now: now)).sorted().map {
+            ($0, OwnReading.fill(phone, with: own, at: $0))
+        }
+    }
+
     /// The face is due again: another reading, or anything else once a minute, as statuses come far more often.
     public static func isDue(_ next: StatusSnapshot, after last: (snapshot: StatusSnapshot, at: Date)?, now: Date)
         -> Bool

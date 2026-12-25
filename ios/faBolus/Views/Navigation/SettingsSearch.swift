@@ -161,7 +161,8 @@ struct SettingsSearch {
             list.append(
                 Entry(
                     title: "Apple Watch", place: "Connected devices",
-                    words: "watch remotes screens complications details rows chart ranges", page: .appleWatch))
+                    words: "watch remotes screens complications details rows chart ranges passcode wrist dexcom share",
+                    page: .appleWatch))
         }
         if model.offersControlIQActivities {
             list.append(

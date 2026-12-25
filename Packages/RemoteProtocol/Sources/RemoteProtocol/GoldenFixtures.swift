@@ -47,6 +47,13 @@ public enum GoldenFixtures {
         return c
     }()
 
+    /// The same config with the remote making sure of its user before a bolus, the one value written.
+    public static let configCheckWearer: WatchConfig = {
+        var c = config
+        c.checkWearer = true
+        return c
+    }()
+
     /// The same config with its Details rows the user's own: the alert count moved up, the app's version removed.
     public static let configDetailRows: WatchConfig = {
         var c = config
@@ -256,6 +263,7 @@ public enum GoldenFixtures {
         v2("config-detail-rows", .config(configDetailRows)),
         v2("config-auto-correction", .config(configAutoCorrection)),
         v2("config-mute-one-way", .config(configMuteOneWay)),
+        v2("config-check-wearer", .config(configCheckWearer)),
         v2("config-odd-carbs", .config(configOddCarbs)),
         v2("history", .history(history)),
         v2(

@@ -32,7 +32,7 @@ TandemKit (pinned)
 | `WatchLink` | The phone's link to a remote as an explicit state machine (`WatchLink`), the host that answers the remote from the session, the ledger and the alerts (`RemoteHost`, one for each `RemotePeer`: the Garmin, the Apple Watch, and each of up to four places for a Mac), and the Connect IQ adapter (`GarminTransport`). |
 | `PeerLink` | The private link between the phone and its paired Mac, with no radio in it: pairing by a six-digit code the user compares, the encrypted session (CryptoKit's HPKE, new keys for each connection, messages counted), and each end's state machine (`PhoneEnd`, `MacEnd`). `MacCentral` is the phone's Bluetooth end, one central shared by a `MacLink` for each Mac, a transport under its own `WatchLink`; the Mac's is `RemoteClient`'s `PhonePeripheral`. |
 | `RemoteClient` | A Swift remote's own side of the protocol (the Mac's and the Apple Watch's): what the phone last said and its age, the poll, the bolus being entered and the request sent, an unknown outcome's review and the alerts. `RemoteContent` is what both show of it: the words, the Details rows, the values. `MacContent` adds the menu bar item and the Mac's own settings, and `WatchContent` the watch's screen flow (`WatchFlow`, the Garmin app's rules), its short words and its complications' timeline. It shows doses by `faBolusCore`'s calculator and reaches no pump code. |
-| `WatchConnection` | The link between the phone and the Apple Watch: `Connectivity` (what is used of Apple's WatchConnectivity, behind a protocol), the phone's end (`AppleWatchTransport`, a transport under its own `WatchLink`) and the watch's (`PhoneConnection`, `RemoteClient`'s transport). |
+| `WatchConnection` | The link between the phone and the Apple Watch: `Connectivity` (what is used of Apple's WatchConnectivity, behind a protocol), the phone's end (`AppleWatchTransport`, a transport under its own `WatchLink`) and the watch's (`PhoneConnection`, `RemoteClient`'s transport). `OwnGlucose` is the watch's own look at Dexcom Share. |
 | `PhoneApp` | The app's state and wiring, tested with `swift test`: `AppModel` (the only app state; views read it and act through it), `AppSettings`, the bolus flow, the first-launch wipe, the diagnostics export and the status publisher. `StatusContent` is what the widgets, the Live Activity and the Siri and Shortcuts actions read. |
 | `HueLights` | Philips Hue lights from the glucose band or the alert conditions (a `PhoneStatusReader`), over the bridge's local CLIP v2 API: the settings, the pure rule from glucose and alerts to a look, the pinned HTTPS client and the controller that takes and restores lights. Informational only; it depends on `faBolusCore` alone. |
 | `GlucoseEffects` | LoopAlgorithm's glucose-effect math, copied and kept general: insulin effects from doses relative to the scheduled basal, the counteraction glucose shows against them, and carb absorption. No dose recommendation is in it. |
@@ -126,6 +126,15 @@ stand in for. What goes how:
   a day as a complication update. It is *kept*, not received (`ClientTransportEvent.kept`): it shows with its age, but never
   counts as the phone answering, carries no alerts and starts no bolus.
 - **There is no pairing.** iOS joins the app only to its own copy on the paired watch.
+- **The Dexcom Share sign-in goes live only**, when the user lends it, and is never left in the application context. Its end is
+  left there too, by its revision, so a closed watch app hears of it and no older message brings the sign-in back.
+
+`OwnGlucose` reads the newest Share value on the watch while the phone's is old. `OwnReading.fill` puts it in what the glance
+and the complications draw, marked with its source, and nowhere else: `ClientFacts`, which every dose is worked out from, never
+holds it, and no bolus starts while the phone doesn't answer.
+
+With `WatchConfig.checkWearer` the watch asks watchOS who wears it before it sends a bolus request (`WearerCheck`). That guards
+the watch, not the phone: the phone judges every request the same.
 
 An iPhone notification reaches the watch by itself, so the watch app posts none. It is an optional part of the build
 (`FABOLUS_APPLE_WATCH=1`).

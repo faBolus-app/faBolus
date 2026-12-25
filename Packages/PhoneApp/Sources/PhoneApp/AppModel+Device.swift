@@ -69,6 +69,7 @@ extension AppModel {
         if let refusal = await forgetPump(chargingPadWarned: chargingPadWarned) { return .refused(refusal) }
         await selectBackupSource(nil)
         try? environment.glucoseSources.account.clear()
+        dexcomAccountChanged()
         return await eraseHistory()
     }
 }

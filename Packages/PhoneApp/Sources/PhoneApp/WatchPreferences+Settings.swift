@@ -53,6 +53,7 @@ extension AppSettings {
         p.watchChartRanges = layout.chartHours
         p.glucosePlotFloorSmall = layout.plotFloor
         p.glucosePlotCeilingSmall = layout.plotCeiling
+        p.checkWearer = appleWatchChecksWearer
         return p
     }
 

@@ -36,11 +36,19 @@ and then `--` by itself, and the other values turn to `--`, never staying as a n
 
 faBolus's [Live Activity](iphone-widgets.md) shows in the watch's Smart Stack too, with or without the watch app.
 
+## Buttons outside the app {#controls}
+
+With **watchOS 26 or later** you can add faBolus's buttons to the watch's Control Center, its Smart Stack or an Ultra's
+Action button.
+
+- **Bolus** opens the watch app at the bolus screen. It never sends a dose: you enter and confirm it there.
+- **Quiet**, **Exercise** and **Sleep** are the iPhone's own [controls](siri-shortcuts.md#controls), which watchOS can offer
+  on the watch too. A tap runs on the iPhone, which has to be nearby.
+
 ## Bolus from the watch
 
-Bolusing from the watch is **off** until you turn on **Apple Watch** in **Settings → Bolus → Where you can bolus** on the
-phone. The phone asks you to confirm each time you turn it on. With **View only** on for the remotes, the watch can't
-bolus at all.
+The watch is **View only** until you set **Apple Watch** to **Can bolus** in **Settings → Bolus → Where you can bolus** on the
+phone, which asks you to confirm each time.
 
 <ol class="cx2-steps">
 <li>Tap <strong>Bolus</strong>. The screen opens in <strong>Carbs</strong> or <strong>Units</strong>, as set on the phone. Tap that word to change it.</li>
@@ -53,6 +61,9 @@ The phone then checks the request as it does [the Garmin's](garmin.md#bolus-from
 and says why. The line over the bolus button says what the bolus is doing, and for a minute how it ended. If the phone
 refuses it, asks something, or can't tell what happened, the request's screen comes up with a buzz.
 
+- **Ask for the passcode**, on the phone's Apple Watch page, is off at first. With it on, the watch asks for its passcode after
+  **1 → 2 → 3**, unless it has stayed on your wrist since you unlocked it. A watch with no passcode then can't bolus, and
+  with the watch's Wrist Detection off it asks every time. Cancelling never asks.
 - If the phone can't be reached the watch says **Not sent**, and that request never goes later.
 - If a request went and the phone hasn't answered, the watch says **Sending** and sends the same one again for up to 2
   minutes while the app is open. The phone delivers it at most once, and refuses it when it is older than that.
@@ -72,7 +83,26 @@ notification for one.
 [Alerts](../operate/alerts.md#clearing-an-alert-from-the-phone)); closing the card clears nothing. An alarm that repeats
 on the phone until it's acknowledged has to be answered with the card's button.
 
-## The phone has to be nearby
+## When the phone isn't nearby
 
-The watch asks the phone, and the phone talks to the pump. Out of its range the watch keeps showing the last values with
-their age, says **iPhone not connected**, and offers no bolus.
+The watch asks the phone, and the phone talks to the pump. The two reach each other over Bluetooth, or over Wi-Fi when both
+are on the same network, so another room is usually fine. Farther away the watch keeps showing the last values with their
+age, says **iPhone not connected**, and offers no bolus.
+
+### Glucose without the phone {#dexcom}
+
+The watch can then read glucose from **Dexcom Share** by itself, over Wi-Fi it knows or its own cellular. Turn on **Read
+Dexcom Share** in **Settings → Connected devices → Apple Watch** on the phone. It is off at first, and needs your account
+saved under [Backup CGM](../setup/cgm.md#dexcom-share), whether or not you use that as a source.
+
+- A reading the watch fetched says **Dexcom** beside its age. It shows only while the phone's own is old or the phone
+  doesn't answer, and it turns grey and goes like any other.
+- **It is for looking only.** The watch works out no dose from it, and can't bolus without the phone. Active insulin and
+  everything else from the pump stay as the phone last sent them.
+- **It brings no alerts.** For a low with the phone left behind, rely on the Dexcom app.
+- The watch looks when you open the app. For the watch face it looks a few times an hour at most, when watchOS lets it.
+- Your Dexcom username and password are copied to the watch's Keychain. Turning the switch off, or removing the account on the
+  phone, deletes them from the watch: at once if its app is open, or else when it next hears from the phone. If you lose the
+  watch, change your Dexcom password.
+- If Dexcom refuses the sign-in the watch says so and stops trying, so that your account isn't locked. Save the account on
+  the phone again.

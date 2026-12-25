@@ -3,6 +3,7 @@ import Observation
 import RemoteClient
 import RemoteContent
 import RemoteProtocol
+import StatusContent
 import faBolusCore
 
 /// Which of the watch app's screens is up and what a tap on it does: the Garmin app's flow (faBolusGarmin `Nav`,
@@ -20,6 +21,9 @@ public final class WatchFlow {
     public enum QuestionChange: Sendable, Equatable { case otherDoses, gone }
     /// How many of 1, 2, 3 have been tapped, in order.
     public private(set) var taps = 0
+    /// All three are tapped, and the watch is asked whether its wearer may bolus. Nothing has been sent yet.
+    public private(set) var isChecking = false
+    @ObservationIgnored private var check = 0
     /// The dose came from a question, which going back returns to.
     private var confirmFollowsQuestion = false
     /// The request on a screen of its own: it needs the user, or it couldn't be sent.
@@ -31,12 +35,17 @@ public final class WatchFlow {
     public private(set) var banner = Banner()
     /// The screen shown under all of these.
     public var screen: ScreenToken = .glance
+    /// The watch's own reading, shown while the phone doesn't answer. Nothing about a bolus is worked out from it.
+    public var ownReading: OwnReading?
+    /// Why there's none, when the user can do something about it.
+    public var ownReadingProblem: String?
     /// The span the chart shows, by its place in the phone's list.
     private var chartIndex = 0
 
     public enum Buzz: Sendable, Equatable { case critical, warning }
     @ObservationIgnored public var onBuzz: (Buzz) -> Void = { _ in }
 
+    @ObservationIgnored private let wearer: any WearerCheck
     @ObservationIgnored private let introSeen: () -> Bool
     @ObservationIgnored private let sawIntro: () -> Void
     /// The state the request's screen last came up for, so it comes once for each.
@@ -46,6 +55,7 @@ public final class WatchFlow {
     @ObservationIgnored private var toldCancelLost = false
     @ObservationIgnored private var lookedAwayAt: ClientTime?
     @ObservationIgnored private var settledScreen = false
+    @ObservationIgnored private var waitsToOpenEntry = false
 
     /// The screens this app has. The phone's own order may name the clock, which a watch app can't be.
     static let screens: [ScreenToken] = [.glance, .glucose, .bolusOnly, .alerts, .history, .details]
@@ -53,10 +63,15 @@ public final class WatchFlow {
     static let notSentSeconds = 3
 
     /// - Parameters:
+    ///   - wearer: asked before each bolus request is sent, when the phone has that on. A cancel never waits for it.
     ///   - introSeen: the first bolus's note has been shown on this watch.
     ///   - sawIntro: remembers that it was.
-    public init(client: RemoteClient, introSeen: @escaping () -> Bool, sawIntro: @escaping () -> Void) {
+    public init(
+        client: RemoteClient, wearer: any WearerCheck, introSeen: @escaping () -> Bool,
+        sawIntro: @escaping () -> Void
+    ) {
         self.client = client
+        self.wearer = wearer
         self.introSeen = introSeen
         self.sawIntro = sawIntro
         client.onAlerts = { [weak self] in self?.announce($0) }
@@ -97,6 +112,16 @@ public final class WatchFlow {
         chartIndex = (chartIndex + 1) % max(1, client.config?.chartHours.count ?? 1)
     }
 
+    /// The phone speaks for itself now, so its reading is shown however old it is.
+    public var phoneAnswers: Bool { client.contact.isLive(now: client.now) && client.status?.isKept == false }
+
+    /// What the glucose is drawn from at `date`: what the phone said, or the watch's own reading while the phone is away and
+    /// that is newer.
+    public func snapshot(at date: Date) -> StatusSnapshot? {
+        let phone = client.facts(at: date).snapshot()
+        return phoneAnswers ? phone : OwnReading.fill(phone, with: ownReading, at: date)
+    }
+
     // MARK: Time
 
     /// The app came to the front or left it, the wrist's turns included. A bolus being entered stays through a glance
@@ -121,7 +146,7 @@ public final class WatchFlow {
         banner.tick(now)
         openFirstScreen()
         closeClearedCard()
-        if step == .confirm, client.armBlock != nil { taps = 0 }
+        if step == .confirm, client.armBlock != nil { startOver() }
         if let ask, askText(ask) == nil { self.ask = nil }
         noticeLostCancel()
         noticeRequest()
@@ -150,6 +175,27 @@ public final class WatchFlow {
         case .phoneNotAnswering, .phoneCantHear, .phoneNotConnected: ask = (client.now, client.askNow())
         default: break
         }
+    }
+
+    /// The user asked for the entry from outside the app, before the phone has answered. It opens only where the button would
+    /// open it, over a screen with nothing else going on.
+    /// - Returns: false while the phone's answer may still allow it.
+    public func openEntryWhenReady() -> Bool {
+        let isWaiting = waitsToOpenEntry
+        waitsToOpenEntry = false
+        guard step == nil, cards.isEmpty, !showsRequest, client.review == nil else { return true }
+        // Moved to another screen while it waited: they no longer want it.
+        if isWaiting, screen != bolusScreen { return true }
+        screen = bolusScreen
+        switch client.startBlock {
+        case nil: openEntry()
+        case .phoneNotAnswering, .phoneNotConnected:
+            waitsToOpenEntry = true
+            return false
+        // The button on the screen says why not.
+        default: break
+        }
+        return true
     }
 
     public func pressCancel() {
@@ -188,12 +234,15 @@ public final class WatchFlow {
     // MARK: Entering a bolus
 
     private func openEntry(from alert: AlertItem? = nil) {
+        guard !checksWearer || wearer.isPossible else {
+            return banner.warn("To bolus, first set a passcode on this watch", client.now)
+        }
         if let alert { client.answer(alert, .bolus) } else { client.beginBolus() }
         guard client.draft != nil else { return }
         showsRequest = false
         cantConfirm = false
         asked = nil
-        taps = 0
+        startOver()
         step = introSeen() ? .entry : .intro
     }
 
@@ -255,21 +304,49 @@ public final class WatchFlow {
     }
 
     private func confirm(afterQuestion: Bool) {
-        taps = 0
+        startOver()
         confirmFollowsQuestion = afterQuestion
         step = client.arm() ? .confirm : .entry
     }
 
     // MARK: Confirming
 
-    /// A tap on 1, 2 or 3. In order it counts, out of order it starts over; the third sends.
+    /// A tap on 1, 2 or 3. In order it counts, out of order it starts over; the third sends, once the watch says its wearer
+    /// may when the phone wants that asked.
     public func tap(_ number: Int) {
-        guard step == .confirm, client.armBlock == nil else { return taps = 0 }
-        guard number == taps + 1 else { return taps = 0 }
+        guard step == .confirm, client.armBlock == nil else { return startOver() }
+        guard !isChecking else { return }
+        guard number == taps + 1 else { return startOver() }
         taps += 1
-        guard taps == 3 else { return }
+        guard taps == 3, let dose = client.armed else { return }
+        isChecking = true
+        guard checksWearer else { return checked(true, dose, check) }
+        check += 1
+        wearer.ask { [weak self, check] mayBolus in self?.checked(mayBolus, dose, check) }
+    }
+
+    /// Set on the phone, off at first.
+    private var checksWearer: Bool { client.config?.checkWearer == true }
+
+    /// 1 is next again. Nothing asked for the taps so far is sent.
+    private func startOver() {
         taps = 0
-        guard client.deliver() else { return }
+        guard isChecking else { return }
+        isChecking = false
+        wearer.stop()
+    }
+
+    /// Only the dose the three taps confirmed goes, with nothing having come up over it while the passcode was entered.
+    /// Whatever else would hold it back is judged again as it is sent.
+    private func checked(_ mayBolus: Bool, _ dose: ArmedDose, _ number: Int) {
+        guard isChecking, number == check else { return }
+        isChecking = false
+        taps = 0
+        guard mayBolus else {
+            return banner.warn("Not sent. The watch needs its passcode before a bolus", client.now)
+        }
+        guard cards.isEmpty else { return banner.note("Not sent. Confirm it again", client.now) }
+        guard step == .confirm, client.armed == dose, client.deliver() else { return }
         step = nil
         asked = nil
         // Nothing went: that is said on a screen of its own. Otherwise the bolus button's screen shows it from here.
@@ -282,7 +359,7 @@ public final class WatchFlow {
 
     public func openExtend() {
         guard step == .confirm, !extendChoices.isEmpty else { return }
-        taps = 0
+        startOver()
         step = .extend
     }
 
@@ -316,7 +393,7 @@ public final class WatchFlow {
     public func extend(_ choice: ExtendedBolus.Choice?) {
         guard step == .extend || step == .confirm else { return }
         guard client.extend(choice) else { return }
-        taps = 0
+        startOver()
         step = .confirm
     }
 
@@ -327,11 +404,11 @@ public final class WatchFlow {
         client.acted()
         switch step {
         case .extend:
-            taps = 0
+            startOver()
             step = .confirm
         case .confirm:
             client.disarm()
-            taps = 0
+            startOver()
             guard client.draft != nil else { return leaveBolus() }
             client.edit { draft, _ in draft.askAgain() }
             asked = confirmFollowsQuestion ? client.draft?.question(client.facts) : nil
@@ -346,7 +423,7 @@ public final class WatchFlow {
         client.endBolus()
         step = nil
         asked = nil
-        taps = 0
+        startOver()
     }
 
     // MARK: The request
@@ -374,7 +451,7 @@ public final class WatchFlow {
         guard showsRequest, offersGoOn else { return }
         guard client.goOn() else { return cantConfirm = true }
         showsRequest = false
-        taps = 0
+        startOver()
         confirmFollowsQuestion = false
         step = .confirm
     }
