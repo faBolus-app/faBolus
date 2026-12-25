@@ -230,16 +230,24 @@ struct LAView {
         runningActivity != nil && snapshot.controlIQAutomatedIfFresh(asOf: now) == runningActivity
     }
 
-    /// The glucose's age, with the activity mark after it while there is one, its wand for a Focus's or a
-    /// Shortcut's.
+    /// The glucose's age, with the activity mark before it while there is one, its wand for a Focus's or a Shortcut's.
+    /// Before, not after: live text takes all the width it is offered, which would push the mark to the card's middle.
     var ageLine: some View {
-        HStack(spacing: 6) {
-            ageText.font(.caption2).foregroundStyle(stale ? .orange : .secondary)
+        HStack(spacing: 4) {
             if let runningActivity {
                 ControlIQAutomationMark(activity: runningActivity, automated: activityAutomated, speaksPlain: true)
-                    .font(.caption2)
+                    .font(.caption2).overCurve()
             }
+            ageText.font(.caption2).foregroundStyle(stale ? .orange : .secondary)
+                .background(alignment: .leading) { ageSize.overCurve() }
         }
+    }
+
+    /// The age's size with the words it has now. Live text takes all the width it is offered, whatever it says, so this,
+    /// never the text itself, tells the curve where to fade.
+    private var ageSize: some View {
+        (ticking ? snapshot.glucose.map { Text(ageFormat($0.measuredAt).format(now)) } ?? ageText : ageText)
+            .font(.caption2).fixedSize().hidden()
     }
 
     var ageText: Text {
@@ -394,7 +402,7 @@ struct LockScreenView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 0) {
                     view.glucose(size: 34).overCurve()
-                    view.ageLine.overCurve()
+                    view.ageLine
                     view.bolusLine.overCurve()
                 }
                 Spacer()
@@ -419,15 +427,16 @@ struct LockScreenView: View {
                 GlucoseCurve(view: view).padding(.top, 30).padding(.bottom, view.content.panel == nil ? 0 : 30)
                     .mask {
                         // The curve fades where it runs behind text, so a high or a low never crosses it yet
-                        // still shows: a soft-edged, three-quarter hole just around each piece of text.
+                        // still shows: a soft-edged, three-quarter hole just around each piece of text. It keeps to the
+                        // text, so a curve that only passes near keeps its color.
                         ZStack(alignment: .topLeading) {
                             Rectangle()
                             ForEach(frames.indices, id: \.self) { i in
-                                let r = geo[frames[i]].insetBy(dx: -3, dy: -3)
+                                let r = geo[frames[i]].insetBy(dx: -2, dy: 0)
                                 RoundedRectangle(cornerRadius: 6).frame(width: r.width, height: r.height)
                                     .position(x: r.midX, y: r.midY)
                             }
-                            .opacity(0.75).blur(radius: 4).blendMode(.destinationOut)
+                            .opacity(0.75).blur(radius: 2).blendMode(.destinationOut)
                         }
                         .compositingGroup()
                     }
@@ -671,7 +680,7 @@ private struct TextOverCurve: PreferenceKey {
 
 extension View {
     /// Marks text the Curve card's curve fades behind.
-    fileprivate func overCurve() -> some View {
+    nonisolated fileprivate func overCurve() -> some View {
         anchorPreference(key: TextOverCurve.self, value: .bounds) { [$0] }
     }
 }
@@ -683,5 +692,9 @@ extension String {
 /// A reading's age that counts on by itself in whole minutes ("4 min ago"), never seconds: a seconds count
 /// on the Lock Screen or CarPlay reads as busier than the reading is.
 func liveAge(_ at: Date) -> Text {
-    Text(.currentDate, format: .reference(to: at, allowedFields: [.day, .hour, .minute], maxFieldCount: 1))
+    Text(.currentDate, format: ageFormat(at))
+}
+
+private func ageFormat(_ at: Date) -> SystemFormatStyle.DateReference {
+    .reference(to: at, allowedFields: [.day, .hour, .minute], maxFieldCount: 1)
 }

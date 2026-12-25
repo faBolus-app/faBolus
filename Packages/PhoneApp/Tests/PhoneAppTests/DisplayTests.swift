@@ -205,9 +205,31 @@ import faBolusCore
         #expect(left(session(.g7, left: 3 * 3600, grace: true)) == "< 4 hr (grace period)")
         #expect(left(session(.g7, left: 1200, grace: true)) == "< 30 min (grace period)")
         #expect(left(session(.libre2, left: 0)) == "Expired")
-        // Hidden for a G6, and once the reading is past the pump-status window.
+        // None for a G6 with no start, and once the reading is past the pump-status window.
         #expect(left(session(.g6, left: 86400)) == nil)
         #expect(left(session(.libre2, left: 5 * 86400), age: 3600) == nil)
+    }
+
+    /// A G6's is 10 days from its start, said as about, whatever time left the pump gives.
+    @Test func aG6sTimeLeftIsWorkedOutFromItsStart() {
+        func g6(startedAgo: TimeInterval, running: Bool = true, age: TimeInterval = 0) -> PumpDisplay {
+            display {
+                $0.cgmSession = at(session(.g6, left: 86400), age: age)
+                $0.cgmSessionActive = at(running, age: age)
+                $0.cgmSessionTimes = at(
+                    PumpCGMSessionTimes(sensorStarted: now.addingTimeInterval(-startedAgo), lastCalibration: nil),
+                    age: age)
+            }
+        }
+        func left(_ d: PumpDisplay) -> String? { d.detail(.sensorTimeRemaining) }
+        #expect(left(g6(startedAgo: 6.5 * 86400)) == "about 4 days")
+        #expect(left(g6(startedAgo: 9 * 86400)) == "about 1 day")
+        #expect(left(g6(startedAgo: 10 * 86400 - 4.5 * 3600)) == "about 5 hr")
+        #expect(left(g6(startedAgo: 10 * 86400 + 60)) == "Ending soon")
+        #expect(g6(startedAgo: 6.5 * 86400).cgmSession == "Dexcom G6 · about 4 days left")
+        #expect(g6(startedAgo: 10 * 86400 + 60).cgmSession == "Dexcom G6 · Ending soon")
+        #expect(left(g6(startedAgo: 86400, running: false)) == nil)
+        #expect(left(g6(startedAgo: 86400, age: 3600)) == nil)
     }
 
     @Test func theTransmitterBatteryShowsForAG6Only() {

@@ -1,7 +1,7 @@
 # Home
 
 The app's tabs are **Home**, **Bolus**, [**Pump**](actions.md), [**History**](logbook.md) and
-[**Settings**](../customize/settings.md), the same for every pump. The bell beside the glucose on Home opens the list of
+[**Settings**](../customize/settings.md), the same for every pump. The bell at the top of Home opens the list of
 [open alerts](alerts.md#open-alerts).
 
 <figure class="cx2-shot phone" markdown="span">
@@ -19,7 +19,7 @@ The app's tabs are **Home**, **Bolus**, [**Pump**](actions.md), [**History**](lo
 | **Chart** | Glucose over 3, 6, 12 or 24 hours, with a 70–180 mg/dL band, the active insulin line, bolus bars, and the basal rate with suspensions below it. The button beside the hours turns each line on or off. |
 | **Status tiles** | By default active insulin, reservoir, pump battery, CGM, basal and Control-IQ. You choose which, and their order. On a Mobi, the basal tile shows a running temp rate, and the Control-IQ tile marks Exercise or Sleep (with a wand when a Focus or a Shortcut started it). |
 | **Statistics** | Optional: time in range, average, GMI and variability over the last day. Off by default. |
-| **Details** | Folds open and closed. The rows you choose, in your order. By default the sensor's start and last calibration, last bolus, carb ratio, correction factor, target and max bolus. |
+| **Details** | Folds open and closed. The rows you choose, in your order. By default the sensor's start and last calibration, last bolus, carb ratio, correction factor, target and max bolus. **Sensor time left** is the pump's own for a G7 or a Libre 2. For a G6 it is an estimate, 10 days from when the sensor started. |
 
 Choose tiles, details rows and chart options in
 [Settings → Display](../customize/settings.md#display).

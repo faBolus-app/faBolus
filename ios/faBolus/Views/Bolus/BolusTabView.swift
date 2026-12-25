@@ -1,6 +1,7 @@
 import PhoneApp
 import SwiftUI
 import faBolusCore
+import faBolusDesign
 
 /// The Bolus tab, there for every pump. Where the phone can't bolus it says why and opens the setting, rather than
 /// leaving the tab bar; a bolus going from a watch or the Mac can still be cancelled from it.
@@ -35,9 +36,15 @@ struct BolusTabView: View {
                     "Waiting for your pump", systemImage: "antenna.radiowaves.left.and.right",
                     description: Text("You can bolus once it connects. Keep your iPhone near it."))
             } else {
-                ContentUnavailableView(
-                    "No bolus from this iPhone", systemImage: "syringe",
-                    description: Text("faBolus can’t bolus this pump."))
+                ContentUnavailableView {
+                    Label {
+                        Text("No bolus from this iPhone")
+                    } icon: {
+                        StatusFigure.bolus.symbol
+                    }
+                } description: {
+                    Text("faBolus can’t bolus this pump.")
+                }
             }
         }
     }

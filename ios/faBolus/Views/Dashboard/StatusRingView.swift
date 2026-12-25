@@ -11,36 +11,25 @@ struct StatusRingView: View {
     let display: PumpDisplay
     var failoverSource: String?
     var bolusInProgress = false
-    /// How many alerts are open, on the bell that opens their list.
-    var openAlerts = 0
 
     @ScaledMetric(relativeTo: .largeTitle) private var glucoseFontSize: CGFloat = 56
 
     private var link: PumpLinkState { display.pump.link }
 
     var body: some View {
-        // The number and its arrow are never cut or split between lines: at the largest text the rest goes under them,
-        // and the bell stays beside them.
+        // The number and its arrow are never cut or split between lines: at the largest text the rest goes under them.
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: 12) {
-                HStack(alignment: .center, spacing: 12) {
-                    // Its own width whole: a row shares out what it has, and would clip the arrow first.
-                    reading.fixedSize()
-                    Spacer(minLength: 8)
-                    status(.trailing)
-                }
-                .accessibilityElement(children: .ignore).accessibilityLabel(spoken)
-                bell
+                // Its own width whole: a row shares out what it has, and would clip the arrow first.
+                reading.fixedSize()
+                Spacer(minLength: 8)
+                status(.trailing)
             }
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 6) {
-                    reading
-                    status(.leading)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .ignore).accessibilityLabel(spoken)
-                bell
+            VStack(alignment: .leading, spacing: 6) {
+                reading
+                status(.leading)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 16))
@@ -53,17 +42,8 @@ struct StatusRingView: View {
                 .animation(.easeInOut, value: link)
         }
         .padding(.horizontal)
-    }
-
-    private var bell: some View {
-        NavigationLink(value: AppPage.openAlerts) {
-            Image(systemName: openAlerts == 0 ? "bell" : "bell.badge.fill")
-                .font(.system(size: 20, weight: .medium)).frame(width: 44, height: 44)
-                .background(.quaternary.opacity(0.6), in: Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Alerts")
-        .accessibilityValue(openAlerts == 0 ? "None open" : "\(openAlerts) open")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
     }
 
     /// The reading and its trend, as large as the row allows.

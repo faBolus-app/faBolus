@@ -29,6 +29,16 @@ import faBolusCore
         await model.shutdown()
     }
 
+    /// The chart shows every color and both its edges: an urgent low, and a high past the default top of 300.
+    @Test(arguments: MockPump.PracticeModel.allCases)
+    func itsReadingsRunFromAnUrgentLowToPastTheTop(practice: MockPump.PracticeModel) async {
+        let (mock, model) = await launch(practice)
+        await mock.run(model, for: 60)
+        let readings = model.glucoseHistory.map(\.mgdl)
+        #expect(readings.contains { $0 < 54 } && readings.contains { $0 > 300 })
+        await model.shutdown()
+    }
+
     @Test func aLowRaisesThreeAlertsAndClears() async {
         let (mock, model) = await launch(.mobi)
         mock.run(.lows)
