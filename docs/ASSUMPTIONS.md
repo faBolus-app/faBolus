@@ -1857,3 +1857,19 @@ more.
 - **Risk:** the user's Nightscout site and what is copied from it only: no dose, alert or screen of faBolus reads these.
 - **Verify:** on a Mobi, compare the site with the pump after a carb bolus, one with a changed amount, one from the phone, an
   extended bolus, a tubing fill and an alert.
+
+## 94. Who set a basal rate, Control-IQ's own state and the CGM's alerts in the pump's history
+
+- **The guess:** a Basal Delivery record's source (type 279, bytes 10-11) is 1 the profile, 2 a temp rate, 3 Control-IQ and
+  4 Control-IQ during a temp rate. A Basal Rate Change record (type 3) doesn't say, so it takes the source of a Basal
+  Delivery record at the same rate within five and a half minutes after it. Type 230's bytes 10 and 11 are what Control-IQ
+  may do now and before: 0 nothing, 1 open loop, 2 "pining", 3 closed loop. The CGM alerts' numbers in the log are the ones
+  the pump's CGM alert list uses, for a Dexcom and a Libre alike.
+- **Evidence:** pumpX2 names the sources, and Tandem's own app the four states. Neither was captured by us.
+- **Unverified:** what "pining" means to a user; whether a Libre's alerts share the numbers.
+- **Where:** `rateSource(_:)`, `controlChange(_:)` and `notice(_:date:record:)` in
+  `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift`; `source(of:before:)` in
+  `Packages/NightscoutUpload/Sources/NightscoutUpload/UploadBuilder.swift`.
+- **Risk:** the user's Nightscout site and what is copied from it only: no dose, alert or screen of faBolus reads these.
+- **Verify:** on a Mobi, compare a day of the site with the pump: Control-IQ's share of basal, a temp rate, a sensor lost and
+  found again, and a high alert acknowledged.

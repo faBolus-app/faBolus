@@ -148,7 +148,8 @@ hold, compares that with a ledger of what the site accepted, and sends the rest,
   exact time alone, and the two time the same one a little apart, so each time gets a reading from one of them only: the
   pump's is waited for, and once the backup's is on the site the pump's isn't sent as well.
 - What Nightscout has no field for goes in fields of faBolus's own, never in text: `calculator` on a bolus, `pumpNotice` on
-  an alarm, `filledUnits`, `movedBySeconds`, and `pumpSettings` on a profile. Nightscout keeps them and counts none of them.
+  an alarm, `filledUnits`, `movedBySeconds`, `rateSource` on a basal rate,
+  `controlIQChange`, and `pumpSettings` on a profile. Nightscout keeps them and counts none of them.
 - The status (`NightscoutStatus`) is one record of what is known now: the pump's, the sensor's (`NightscoutSensor`) and the
   phone's battery, each only with its own switch. The sensor's goes in the fields of Nightscout's `xdripjs`, and what the
   pump's box has no field for in its `extended` lines.

@@ -7,12 +7,14 @@ public struct UploadChoices: Codable, Hashable, Sendable {
         /// The backup CGM's readings where the pump has none. Only with `glucose`.
         case backupGlucose
         case fingersticks
-        /// Control-IQ's Exercise and Sleep.
+        /// Control-IQ's Exercise and Sleep, and when it took over the insulin or let go of it.
         case modes
         /// What the pump's calculator had for each bolus. Only with `bolusesAndCarbs`.
         case calculator
         /// The pump's own alarms and alerts.
         case notices
+        /// Its CGM alerts, the glucose ones among them.
+        case cgmAlerts
         /// Settings beyond the profile, which go in its record. Only with `profile`.
         case settings
         /// The CGM sensor's state.
@@ -36,7 +38,7 @@ public struct UploadChoices: Codable, Hashable, Sendable {
         /// Those with records in the pump's history.
         static let fromHistory: [Choice] = [
             .bolusesAndCarbs, .basal, .glucose, .backupGlucose, .statusAndChanges, .fingersticks, .modes,
-            .calculator, .notices
+            .calculator, .notices, .cgmAlerts
         ]
     }
 

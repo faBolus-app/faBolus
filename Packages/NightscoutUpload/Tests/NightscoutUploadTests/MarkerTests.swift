@@ -40,6 +40,19 @@ import faBolusCore
         #expect(sent.map(\.createdAt) == [minutes(10), minutes(70)] && sent.map(\.duration) == [60, 30])
     }
 
+    @Test func controlIQsOwnChangesSayWhatItMayDo() throws {
+        let marker = PumpMarker(
+            date: t0, kind: .controlChange, control: .closedLoop, previousControl: .openLoop, record: record(1))
+        let items = builder().items(PumpRecords(markers: [marker]), coverage: held(1...1, syncedAt: 1))
+        let sent = try object(#require(items.first).body)
+        #expect(items.count == 1 && sent["eventType"] as? String == "Control-IQ Change")
+        #expect(sent["controlIQChange"] as? [String: String] == ["state": "closedLoop", "previous": "openLoop"])
+        #expect(sent["duration"] == nil && sent["insulin"] == nil)
+        var choices = everything()
+        choices.turnOff(.modes)
+        #expect(builder(choices).items(PumpRecords(markers: [marker]), coverage: nil).isEmpty)
+    }
+
     @Test func oneStillRunningGrowsUnderOneName() throws {
         let start = [mode(.sleep, at: 10, 2)]
         var site = FakeSite(), ledger = SentLedger(site: "a")

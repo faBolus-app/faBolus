@@ -62,7 +62,11 @@ public struct PumpNotice: Sendable, Equatable {
         case alarm, alert
         /// A hardware fault. The pump has no record of one clearing.
         case malfunction
+        /// The CGM's: a glucose alert, or one about the sensor or its transmitter.
+        case cgmAlert
     }
+
+    public enum Step: Sendable, CaseIterable { case raised, acknowledged, cleared }
 
     public let date: Date
     public let kind: Kind
@@ -70,16 +74,16 @@ public struct PumpNotice: Sendable, Equatable {
     public let number: Int
     /// What it is called; nil for one with no known name.
     public let name: String?
-    /// False when it cleared.
-    public let raised: Bool
+    public let step: Step
+    public var raised: Bool { step == .raised }
     public let record: PumpRecordID
 
-    public init(date: Date, kind: Kind, number: Int, name: String?, raised: Bool, record: PumpRecordID) {
+    public init(date: Date, kind: Kind, number: Int, name: String?, step: Step, record: PumpRecordID) {
         self.date = date
         self.kind = kind
         self.number = number
         self.name = name
-        self.raised = raised
+        self.step = step
         self.record = record
     }
 }
@@ -95,6 +99,13 @@ public struct PumpMarker: Sendable, Equatable {
         case sleep, exercise, normal
         /// Its clock was set. Records from before it may be placed off by as much as it moved.
         case clockSet
+        /// Control-IQ took over the insulin or let go of it (`control`).
+        case controlChange
+    }
+
+    /// What Control-IQ may do with the insulin, by the names Tandem gives it.
+    public enum Control: String, Sendable, CaseIterable {
+        case none, openLoop, pining, closedLoop
     }
 
     public let date: Date
@@ -103,13 +114,21 @@ public struct PumpMarker: Sendable, Equatable {
     public let mgdl: Int?
     /// How far the clock moved, back when negative.
     public let movedBySeconds: Int?
+    /// What Control-IQ changed to, and from.
+    public let control: Control?
+    public let previousControl: Control?
     public let record: PumpRecordID
 
-    public init(date: Date, kind: Kind, mgdl: Int? = nil, movedBySeconds: Int? = nil, record: PumpRecordID) {
+    public init(
+        date: Date, kind: Kind, mgdl: Int? = nil, movedBySeconds: Int? = nil, control: Control? = nil,
+        previousControl: Control? = nil, record: PumpRecordID
+    ) {
         self.date = date
         self.kind = kind
         self.mgdl = mgdl
         self.movedBySeconds = movedBySeconds
+        self.control = control
+        self.previousControl = previousControl
         self.record = record
     }
 }

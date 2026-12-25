@@ -135,15 +135,21 @@ public final class GlucoseHistoryStore {
                 StoredCarb(
                     date: c.date, grams: c.grams, sourceID: sourceID, recordedAt: recordedAt, record: c.record))
         }
-        for d in deliveryChanges
-        where !isHeld(
-            heldChanges.filter { $0.kind == d.kind.rawValue }.map { (date: $0.date, amount: $0.unitsPerHour) },
-            d.date, d.unitsPerHour)
-        {
+        for d in deliveryChanges {
+            let held = heldChanges.first {
+                $0.kind == d.kind.rawValue && abs($0.date.timeIntervalSince(d.date)) <= slack
+                    && abs($0.unitsPerHour - d.unitsPerHour) < 0.0005
+                    && ($0.source == nil || d.source == nil || $0.source == d.source?.rawValue)
+            }
+            if let held {
+                // The record beside it, or a second read of a row kept before this was, says who set the rate.
+                if held.source == nil, let source = d.source { held.source = source.rawValue }
+                continue
+            }
             context.insert(
                 StoredDeliveryChange(
-                    date: d.date, kind: d.kind.rawValue, unitsPerHour: d.unitsPerHour, sourceID: sourceID,
-                    recordedAt: recordedAt, record: d.record))
+                    date: d.date, kind: d.kind.rawValue, unitsPerHour: d.unitsPerHour, source: d.source?.rawValue,
+                    sourceID: sourceID, recordedAt: recordedAt, record: d.record))
         }
         // One read twice is stored twice and told apart by its record when read back (`pumpRecords`).
         for change in equipmentChanges {
@@ -393,6 +399,7 @@ public final class GlucoseHistoryStore {
         DeliveryChange.Kind(rawValue: s.kind).map {
             DeliveryChange(
                 date: s.date, kind: $0, unitsPerHour: s.unitsPerHour,
+                source: s.source.flatMap(DeliveryChange.Source.init),
                 record: PumpRecordID(serial: s.pumpSerial, sequence: s.sequence, pumpTime: s.pumpTime))
         }
     }

@@ -72,13 +72,21 @@ public struct UploadBuilder: Sendable {
             items += records.markers.filter { $0.date >= since }.compactMap(clockSet)
         }
         if let since = choices.since[.notices] {
-            items += notices(records.notices, coverage: coverage, since: since, sentWhole: sentWhole)
+            let own = records.notices.filter { $0.kind != .cgmAlert }
+            items += notices(own, coverage: coverage, since: since, sentWhole: sentWhole)
+        }
+        if let since = choices.since[.cgmAlerts] {
+            let cgm = records.notices.filter { $0.kind == .cgmAlert }
+            items += notices(cgm, coverage: coverage, since: since, sentWhole: sentWhole)
         }
         if let since = choices.since[.fingersticks] {
             items += records.markers.filter { $0.date >= since }.compactMap(check)
         }
         if let since = choices.since[.modes], let coverage {
             items += modes(records.markers, coverage: coverage, since: since)
+        }
+        if let since = choices.since[.modes] {
+            items += records.markers.filter { $0.date >= since }.compactMap(controlChange)
         }
         return items.sorted { ($0.date, $0.name) < ($1.date, $1.name) }
     }
@@ -174,32 +182,49 @@ public struct UploadBuilder: Sendable {
         return treatment(marker.record, .clock, .clockSet, at: marker.date) { $0.movedBySeconds = moved }
     }
 
-    /// Each time the pump raised an alarm or an alert, named by that record, with when it cleared once that is known.
-    /// A clear counts only when the phone holds every record between: one still to come may have cleared it sooner.
+    private func controlChange(_ marker: PumpMarker) -> UploadItem? {
+        guard marker.kind == .controlChange, let control = marker.control else { return nil }
+        return treatment(marker.record, .control, .controlChange, at: marker.date) {
+            $0.controlIQChange = .init(state: control.rawValue, previous: marker.previousControl?.rawValue)
+        }
+    }
+
+    /// Each time the pump raised an alarm or an alert, named by that record, with when it was acknowledged and when it
+    /// cleared once those are known. Either counts only when the phone holds every record between: one still to come may have cleared it sooner.
     /// Once the site has it, it stays: a log that restarted or another pump's covers neither.
     private func notices(
         _ notices: [PumpNotice], coverage: Coverage?, since: Date, sentWhole: (String) -> Bool
     ) -> [UploadItem] {
         notices.enumerated().compactMap { i, raised -> UploadItem? in
             guard raised.raised, raised.date >= since else { return nil }
-            let cleared = notices[(i + 1)...].first {
-                !$0.raised && $0.kind == raised.kind && $0.number == raised.number
-                    && $0.record.pump == raised.record.pump && $0.record.sequence > raised.record.sequence
+            let after = notices[(i + 1)...].filter {
+                $0.kind == raised.kind && $0.number == raised.number && $0.record.pump == raised.record.pump
+                    && $0.record.sequence > raised.record.sequence
             }
-            let known = cleared.flatMap { cleared -> Date? in
-                if sentWhole(identity.name(raised.record, .notice)) { return cleared.date }
-                guard let coverage, coverage.pump == raised.record.pump,
-                    coverage.ranges.contains(where: {
-                        $0.contains(raised.record.sequence) && $0.contains(cleared.record.sequence)
-                    })
-                else { return nil }
-                return cleared.date
+            func known(_ found: PumpNotice?) -> String? {
+                guard let found else { return nil }
+                if !sentWhole(identity.name(raised.record, .notice)) {
+                    guard let coverage, coverage.pump == raised.record.pump,
+                        coverage.ranges.contains(where: {
+                            $0.contains(raised.record.sequence) && $0.contains(found.record.sequence)
+                        })
+                    else { return nil }
+                }
+                return NightscoutTime.text(found.date)
             }
-            let words = raised.kind == .alert ? "Alert" : raised.kind == .alarm ? "Alarm" : "Malfunction"
-            return treatment(raised.record, .notice, raised.kind == .alert ? .alert : .alarm, at: raised.date) {
+            let (words, type): (String, NightscoutTreatment.EventType) =
+                switch raised.kind {
+                case .alarm: ("Alarm", .alarm)
+                case .alert: ("Alert", .alert)
+                case .malfunction: ("Malfunction", .alarm)
+                case .cgmAlert: ("CGM alert", .alert)
+                }
+            return treatment(raised.record, .notice, type, at: raised.date) {
                 $0.pumpNotice = .init(
                     kind: raised.kind.rawValue, number: raised.number, name: raised.name,
-                    clearedAt: known.map(NightscoutTime.text))
+                    // An answer is to the latest time it was raised; a clear ends them all.
+                    acknowledgedAt: known(after.prefix { !$0.raised }.first { $0.step == .acknowledged }),
+                    clearedAt: known(after.first { $0.step == .cleared }))
                 $0.notes = raised.name ?? "\(words) \(raised.number)"
             }
         }
@@ -264,7 +289,7 @@ public struct UploadBuilder: Sendable {
             began[change.date] = began[change.date].map { $0.sequence <= record.sequence ? $0 : record } ?? record
         }
         let delivered = DeliveredBasal(changes: changes, from: first, to: end)
-        return delivered.steps.compactMap { step -> UploadItem? in
+        return delivered.steps.enumerated().compactMap { i, step -> UploadItem? in
             guard step.end > since, let from = began[step.start], let rate = Self.amount(step.unitsPerHour) else {
                 return nil
             }
@@ -284,9 +309,24 @@ public struct UploadBuilder: Sendable {
                 if delivered.suspensions.contains(where: { $0.lowerBound <= step.start && step.start < $0.upperBound })
                 {
                     $0.reason = "Insulin stopped"
+                    return
                 }
+                let source = step.source ?? Self.source(of: step, before: delivered.steps.dropFirst(i + 1).first)
+                $0.rateSource = source?.rawValue
+                $0.automatic = source?.isAutomatic
             }
         }
+    }
+
+    /// Who set the rate of a step that a Basal Rate Change record began, which doesn't say: the Basal Delivery record
+    /// after it does, within its five minutes, while the rate is the same.
+    private static func source(
+        of step: DeliveredBasal.Step, before next: DeliveredBasal.Step?
+    ) -> DeliveryChange.Source? {
+        guard let next, next.start == step.end, step.end.timeIntervalSince(step.start) <= 330,
+            abs(next.unitsPerHour - step.unitsPerHour) < 0.0005
+        else { return nil }
+        return next.source
     }
 
     /// The end a rate still running is sent with: a mark of the clock, so it changes only every `runningLead` / 2.

@@ -164,8 +164,9 @@ struct NightscoutSettingsView: View {
             }
             toggle("iPhone battery", .phone, "Shows followers whether this iPhone is running low.")
             toggle("Fingersticks and calibrations", .fingersticks)
-            toggle("Exercise and Sleep", .modes)
+            toggle("Exercise and Sleep", .modes, "Also when Control-IQ starts or stops adjusting your insulin.")
             toggle("Pump alarms and alerts", .notices, "Such as an occlusion or low insulin. Not its glucose alerts.")
+            toggle("Pump’s glucose alerts", .cgmAlerts, "Highs, lows and sensor alerts the pump raised.")
             toggle("Active profile", .profile, profileNote)
             if nightscout.isOn(.profile) {
                 toggle(

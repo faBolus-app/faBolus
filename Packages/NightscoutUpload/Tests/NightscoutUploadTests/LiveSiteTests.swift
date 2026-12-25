@@ -86,7 +86,7 @@ private let environment = ProcessInfo.processInfo.environment
                 PumpMarker(date: ago(65), kind: .clockSet, movedBySeconds: -3600, record: id(18))
             ],
             notices: [
-                PumpNotice(date: ago(110), kind: .alarm, number: 2, name: "Occlusion", raised: true, record: id(19))
+                PumpNotice(date: ago(110), kind: .alarm, number: 2, name: "Occlusion", step: .raised, record: id(19))
             ])
         var state = PumpState()
         state.reservoirUnits = Observed(120, measuredAt: now, receivedAt: now)
@@ -172,7 +172,7 @@ private let environment = ProcessInfo.processInfo.environment
             date: ago(30), units: 2, bolusId: 3, detail: BolusDetail(bolusId: 3, automatic: true), record: id(12))
         // So does the end of the alarm.
         records.notices.append(
-            PumpNotice(date: ago(100), kind: .alarm, number: 2, name: "Occlusion", raised: false, record: id(23)))
+            PumpNotice(date: ago(100), kind: .alarm, number: 2, name: "Occlusion", step: .cleared, record: id(23)))
         // So does the newest reading's arrow, and it adds no reading. Sent again without one, it keeps it.
         arrows.note(.rising, for: ago(1), now: now)
         try await send()

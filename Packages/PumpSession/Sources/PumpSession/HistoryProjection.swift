@@ -79,8 +79,8 @@ enum HistoryProjection {
             pump.map { PumpRecordID(pump: $0, sequence: sequence, pumpTime: pumpTime) }
         }
         // The last basal rate kept, from either record, so the pump's Basal Delivery record every five
-        // minutes adds a change only when it differs from the rate the line is at.
-        var lastRate: (date: Date, unitsPerHour: Double)?
+        // minutes adds a change only when the rate the line is at, or who set it, is another.
+        var lastRate: (date: Date, unitsPerHour: Double, source: DeliveryChange.Source?)?
         func date(_ pumpTime: UInt32) -> Date? {
             let d = anchor.date(forPumpTime: pumpTime)
             return d <= now.addingTimeInterval(GlucoseFreshness.futureSkewTolerance) ? d : nil
@@ -100,6 +100,12 @@ enum HistoryProjection {
                 }
                 if let moved = clockMove(e) {
                     batch.markers.append(PumpMarker(date: d, kind: .clockSet, movedBySeconds: moved, record: record))
+                }
+                if let change = controlChange(e) {
+                    batch.markers.append(
+                        PumpMarker(
+                            date: d, kind: .controlChange, control: change.now, previousControl: change.before,
+                            record: record))
                 }
                 if let notice = notice(e, date: d, record: record) { batch.notices.append(notice) }
             }
@@ -125,7 +131,7 @@ enum HistoryProjection {
                 batch.carbs.append(CarbMarker(date: d, grams: Double(m.carbs), record: record))
             case let m as BasalRateChangeHistoryLog:
                 let rate = Double(m.commandBasalRate)
-                if lastRate.map({ $0.date <= d }) ?? true { lastRate = (d, rate) }
+                if lastRate.map({ $0.date <= d }) ?? true { lastRate = (d, rate, nil) }
                 batch.deliveryChanges.append(
                     DeliveryChange(date: d, kind: .basalRate, unitsPerHour: rate, record: record))
             case let m as BasalDeliveryHistoryLog:
@@ -133,10 +139,15 @@ enum HistoryProjection {
                 // Change records for it; the Basal Delivery record it writes every five minutes carries the
                 // rate it commanded. Suspended (source 0) is left to the suspend and resume records.
                 guard let rate = deliveryRate(m) else { break }
-                if let last = lastRate, last.date <= d, abs(last.unitsPerHour - rate) < 0.0005 { break }
-                lastRate = (d, rate)
+                let source = rateSource(m)
+                if let last = lastRate, last.date <= d, last.source == source,
+                    abs(last.unitsPerHour - rate) < 0.0005
+                {
+                    break
+                }
+                lastRate = (d, rate, source)
                 batch.deliveryChanges.append(
-                    DeliveryChange(date: d, kind: .basalRate, unitsPerHour: rate, record: record))
+                    DeliveryChange(date: d, kind: .basalRate, unitsPerHour: rate, source: source, record: record))
             case is PumpingSuspendedHistoryLog:
                 batch.deliveryChanges.append(DeliveryChange(date: d, kind: .suspended, record: record))
             case is PumpingResumedHistoryLog:
@@ -203,13 +214,29 @@ enum HistoryProjection {
         }
     }
 
-    /// The alarm, alert or malfunction of the pump's own that a record says was raised or cleared, under the name the
+    /// What Control-IQ may do with the insulin, now and before, when a record says that changed. Nil for a number
+    /// Tandem doesn't name.
+    static func controlChange(_ e: any HistoryLogEvent) -> (now: PumpMarker.Control, before: PumpMarker.Control?)? {
+        func control(_ id: Int) -> PumpMarker.Control? {
+            switch id {
+            case 0: PumpMarker.Control.none
+            case 1: .openLoop
+            case 2: .pining
+            case 3: .closedLoop
+            default: nil
+            }
+        }
+        guard let m = e as? ControlIQPcmChangeHistoryLog, let now = control(m.currentPcmId) else { return nil }
+        return (now, control(m.previousPcmId))
+    }
+
+    /// The alarm, alert or malfunction that a record says was raised, acknowledged or cleared, under the name the
     /// logbook gives it.
     static func notice(_ e: any HistoryLogEvent, date: Date, record: PumpRecordID) -> PumpNotice? {
-        func notice(_ kind: PumpNotice.Kind, _ number: Int, _ name: String?, _ raised: Bool) -> PumpNotice {
-            PumpNotice(date: date, kind: kind, number: number, name: name, raised: raised, record: record)
+        func notice(_ kind: PumpNotice.Kind, _ number: Int, _ name: String?, _ step: PumpNotice.Step) -> PumpNotice {
+            PumpNotice(date: date, kind: kind, number: number, name: name, step: step, record: record)
         }
-        func alert(_ number: Int, _ raised: Bool) -> PumpNotice {
+        func alert(_ number: Int, _ step: PumpNotice.Step) -> PumpNotice {
             var name = AlertStatusResponse.name(for: number)?.title
             if name == nil {
                 let copy = PumpAlertCopyOverlay.resolve(
@@ -217,16 +244,35 @@ enum HistoryProjection {
                 ).title
                 name = copy.isEmpty ? nil : copy
             }
-            return notice(.alert, number, name, raised)
+            return notice(.alert, number, name, step)
+        }
+        func alarm(_ number: Int, _ step: PumpNotice.Step) -> PumpNotice {
+            notice(.alarm, number, AlarmStatusResponse.name(for: number)?.title, step)
+        }
+        func cgm(_ number: Int, _ step: PumpNotice.Step) -> PumpNotice {
+            let name = CGMAlertStatusResponse.name(for: number).map {
+                PumpAlertCopyOverlay.resolve(
+                    kind: .cgmAlert, id: number, decodedTitle: $0.title, decodedDetail: $0.detail
+                ).title
+            }
+            return notice(.cgmAlert, number, name, step)
         }
         switch e {
-        case let m as AlarmActivatedHistoryLog:
-            return notice(.alarm, m.alarmId, AlarmStatusResponse.name(for: m.alarmId)?.title, true)
-        case let m as AlarmClearedHistoryLog:
-            return notice(.alarm, m.alarmId, AlarmStatusResponse.name(for: m.alarmId)?.title, false)
-        case let m as AlertActivatedHistoryLog: return alert(m.alertId, true)
-        case let m as AlertClearedHistoryLog: return alert(m.alertId, false)
-        case let m as MalfunctionHistoryLog: return notice(.malfunction, m.malfId, nil, true)
+        case let m as AlarmActivatedHistoryLog: return alarm(m.alarmId, .raised)
+        case let m as AlarmAckHistoryLog: return alarm(m.alarmId, .acknowledged)
+        case let m as AlarmClearedHistoryLog: return alarm(m.alarmId, .cleared)
+        case let m as AlertActivatedHistoryLog: return alert(m.alertId, .raised)
+        case let m as AlertAckHistoryLog: return alert(m.alertId, .acknowledged)
+        case let m as AlertClearedHistoryLog: return alert(m.alertId, .cleared)
+        case let m as MalfunctionHistoryLog: return notice(.malfunction, m.malfId, nil, .raised)
+        case let m as CgmAlertActivatedHistoryLog: return cgm(m.alertId, .raised)
+        case let m as CgmAlertActivatedDexHistoryLog: return cgm(m.alertId, .raised)
+        case let m as CgmAlertActivatedFsl2HistoryLog: return cgm(m.alertId, .raised)
+        case let m as CgmAlertAckHistoryLog: return cgm(m.alertId, .acknowledged)
+        case let m as CgmAlertAckDexHistoryLog: return cgm(m.alertId, .acknowledged)
+        case let m as CgmAlertClearedHistoryLog: return cgm(m.alertId, .cleared)
+        case let m as CgmAlertClearedDexHistoryLog: return cgm(m.alertId, .cleared)
+        case let m as CgmAlertClearedFsl2HistoryLog: return cgm(m.alertId, .cleared)
         default: return nil
         }
     }
@@ -261,6 +307,17 @@ enum HistoryProjection {
     static func deliveryRate(_ m: BasalDeliveryHistoryLog) -> Double? {
         guard (1...4).contains(m.commandedRateSource), m.commandedRate != 0xFFFF else { return nil }
         return Double(m.commandedRate) / 1000
+    }
+
+    /// Who set a Basal Delivery record's rate. Nil for suspended (0), and for a number pumpX2 doesn't name.
+    static func rateSource(_ m: BasalDeliveryHistoryLog) -> DeliveryChange.Source? {
+        switch m.commandedRateSource {
+        case 1: .profile
+        case 2: .tempRate
+        case 3: .controlIQ
+        case 4: .tempRateWithControlIQ
+        default: nil
+        }
     }
 
     /// A record of a pump notification raised, cleared, acknowledged, dismissed or snoozed, of any kind: an

@@ -50,9 +50,11 @@ import faBolusCore
         },
         markers: [PumpMarker(date: minutes(4), kind: .clockSet, movedBySeconds: 60, record: record(16))],
         notices: [
-            PumpNotice(date: minutes(5), kind: .alarm, number: 2, name: "Occlusion", raised: true, record: record(17)),
-            PumpNotice(date: minutes(6), kind: .alarm, number: 2, name: "Occlusion", raised: false, record: record(18)),
-            PumpNotice(date: minutes(7), kind: .alert, number: 0, name: "Low insulin", raised: true, record: record(19))
+            PumpNotice(date: minutes(5), kind: .alarm, number: 2, name: "Occlusion", step: .raised, record: record(17)),
+            PumpNotice(
+                date: minutes(6), kind: .alarm, number: 2, name: "Occlusion", step: .cleared, record: record(18)),
+            PumpNotice(
+                date: minutes(7), kind: .alert, number: 0, name: "Low insulin", step: .raised, record: record(19))
         ])
 
     @Test func everyFieldSentIsOneARealSiteAccepted() throws {

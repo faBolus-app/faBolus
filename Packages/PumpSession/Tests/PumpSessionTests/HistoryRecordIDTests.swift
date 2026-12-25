@@ -83,15 +83,26 @@ import Testing
             raw(AlertActivatedHistoryLog.typeId, 3, le32(0)), raw(AlertClearedHistoryLog.typeId, 4, le32(0)),
             raw(MalfunctionHistoryLog.typeId, 5, le32(9)), raw(AlarmAckHistoryLog.typeId, 6, le32(2)),
             raw(TimeChangedHistoryLog.typeId, 7, le32(7_200_000) + le32(3_600_000)),
-            raw(DateChangeHistoryLog.typeId, 8, le32(6000) + le32(6001))
+            raw(DateChangeHistoryLog.typeId, 8, le32(6000) + le32(6001)),
+            raw(AlertAckHistoryLog.typeId, 9, le32(0)),
+            raw(CgmAlertActivatedDexHistoryLog.typeId, 10, [2]), raw(CgmAlertAckDexHistoryLog.typeId, 11, [2]),
+            raw(CgmAlertClearedDexHistoryLog.typeId, 12, [2]),
+            raw(ControlIQPcmChangeHistoryLog.typeId, 13, [3, 1]), raw(ControlIQPcmChangeHistoryLog.typeId, 14, [0, 9]),
+            raw(ControlIQPcmChangeHistoryLog.typeId, 15, [9, 3])
         ]
         let batch = HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime, pump: 77)
-        #expect(batch.notices.map(\.kind) == [.alarm, .alarm, .alert, .alert, .malfunction])
-        #expect(batch.notices.map(\.name) == ["Occlusion", "Occlusion", "Low insulin", "Low insulin", nil])
-        #expect(batch.notices.map(\.raised) == [true, false, true, false, true])
-        #expect(batch.notices.map(\.record) == (1...5).map(id))
-        #expect(batch.markers.map(\.movedBySeconds) == [-3600, 86_400])
-        #expect(batch.markers.map(\.kind) == [.clockSet, .clockSet])
+        let own = batch.notices.filter { $0.kind != .cgmAlert }, cgm = batch.notices.filter { $0.kind == .cgmAlert }
+        #expect(own.map(\.kind) == [.alarm, .alarm, .alert, .alert, .malfunction, .alarm, .alert])
+        #expect(own.prefix(5).map(\.name) == ["Occlusion", "Occlusion", "Low insulin", "Low insulin", nil])
+        #expect(own.map(\.step) == [.raised, .cleared, .raised, .cleared, .raised, .acknowledged, .acknowledged])
+        #expect(own.map(\.record) == [1, 2, 3, 4, 5, 6, 9].map(id))
+        #expect(cgm.map(\.step) == [.raised, .acknowledged, .cleared] && cgm.allSatisfy { $0.number == 2 })
+        #expect(cgm.first?.name?.isEmpty == false)
+        let moves = batch.markers.filter { $0.kind == .clockSet }, control = batch.markers.filter { $0.control != nil }
+        #expect(moves.map(\.movedBySeconds) == [-3600, 86_400])
+        // A number Tandem doesn't name is no state.
+        #expect(control.map(\.control) == [.closedLoop, PumpMarker.Control.none])
+        #expect(control.map(\.previousControl) == [.openLoop, nil] && batch.markers.count == 4)
         #expect(HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime).notices.isEmpty)
     }
 

@@ -25,7 +25,8 @@ import faBolusCore
         _ kind: PumpNotice.Kind = .alarm, _ number: Int = 2, raised: Bool, at minute: Double, _ sequence: UInt32
     ) -> PumpNotice {
         PumpNotice(
-            date: minutes(minute), kind: kind, number: number, name: number == 2 ? "Occlusion" : nil, raised: raised,
+            date: minutes(minute), kind: kind, number: number, name: number == 2 ? "Occlusion" : nil,
+            step: raised ? .raised : .cleared,
             record: record(sequence))
     }
 
@@ -191,6 +192,39 @@ import faBolusCore
         let whole = notices(some, held(1...30, syncedAt: 10))
         #expect(whole.map { $0.pumpNotice?.clearedAt } == [NightscoutTime.text(minutes(4))])
         #expect(notices(some, held(1...5, 15...30, syncedAt: 10)).map { $0.pumpNotice?.clearedAt } == [nil])
+    }
+
+    @Test func anAnswerIsKeptWithTheTimeItAnswered() {
+        func step(_ step: PumpNotice.Step, at minute: Double, _ sequence: UInt32) -> PumpNotice {
+            PumpNotice(
+                date: minutes(minute), kind: .alert, number: 0, name: "Low insulin", step: step,
+                record: record(sequence))
+        }
+        let sent = notices(
+            [
+                step(.raised, at: 1, 1), step(.acknowledged, at: 2, 2), step(.raised, at: 30, 3),
+                step(.acknowledged, at: 31, 4), step(.raised, at: 60, 5), step(.cleared, at: 70, 6)
+            ], held(1...9, syncedAt: 80))
+        #expect(
+            sent.map { $0.pumpNotice?.acknowledgedAt }
+                == [minutes(2), minutes(31), nil].map { $0.map(NightscoutTime.text) })
+        // An answer is no clear.
+        #expect(Set(sent.map { $0.pumpNotice?.clearedAt }) == [NightscoutTime.text(minutes(70))])
+    }
+
+    /// The glucose alerts have a switch of their own.
+    @Test func theCGMsAlertsGoOnlyWithTheirSwitch() {
+        let both = PumpRecords(notices: [
+            PumpNotice(date: t0, kind: .cgmAlert, number: 2, name: "High glucose", step: .raised, record: record(1)),
+            PumpNotice(date: minutes(1), kind: .alarm, number: 2, name: "Occlusion", step: .raised, record: record(2))
+        ])
+        func kinds(_ on: UploadChoices.Choice...) -> [String?] {
+            var choices = UploadChoices()
+            for choice in on { choices.turnOn(choice, from: .distantPast) }
+            return builder(choices).items(both, coverage: nil).map { $0.treatment?.pumpNotice?.kind }
+        }
+        #expect(kinds(.notices) == ["alarm"] && kinds(.cgmAlerts) == ["cgmAlert"])
+        #expect(kinds() == [])
     }
 
     @Test func oneWithNoKnownNameIsNamedByItsNumber() {
