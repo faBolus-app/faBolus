@@ -7,11 +7,11 @@ public struct UploadChoices: Codable, Hashable, Sendable {
         /// The backup CGM's readings where the pump has none. Only with `glucose`.
         case backupGlucose
         case fingersticks
-        /// Control-IQ's Exercise and Sleep, and when it took over the insulin or let go of it.
+        /// Control-IQ's Exercise and Sleep, when it took over the insulin or let go of it, and its boluses refused.
         case modes
         /// What the pump's calculator had for each bolus. Only with `bolusesAndCarbs`.
         case calculator
-        /// The pump's own alarms and alerts.
+        /// The pump's own alarms, alerts and reminders.
         case notices
         /// Its CGM alerts, the glucose ones among them.
         case cgmAlerts

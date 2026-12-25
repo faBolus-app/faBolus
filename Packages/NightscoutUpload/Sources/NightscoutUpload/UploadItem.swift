@@ -5,6 +5,7 @@ import Foundation
 public struct UploadItem: Hashable, Sendable {
     public enum Kind: String, Sendable, CaseIterable {
         case bolus, carbs, basal, glucose, backupGlucose, equipment, check, mode, notice, clock, control
+        case autoBolus, charging
 
         var isReading: Bool { self == .glucose || self == .backupGlucose }
     }
@@ -31,11 +32,11 @@ public struct UploadItem: Hashable, Sendable {
     }
 
     /// It says something that a later build of it could lack: what a bolus was worked out from, or when an alarm was
-    /// acknowledged or cleared.
+    /// answered or cleared.
     var isWhole: Bool {
         guard case .treatment(let treatment) = body else { return false }
         return treatment.calculator != nil || treatment.pumpNotice?.clearedAt != nil
-            || treatment.pumpNotice?.acknowledgedAt != nil
+            || treatment.pumpNotice?.acknowledgedAt != nil || treatment.pumpNotice?.snoozedAt != nil
     }
 
     /// Changes when anything the site would show of the record does.

@@ -12,10 +12,13 @@ struct HelpDataView: View {
     var build = AppRevision.commit
     @State private var export: DiagnosticsExport?
     @State private var reporting = false
-    @State private var pumpLog = PumpLogFile.Summary()
+    @State private var pumpLogRecords = 0
     @State private var pumpLogProblem: String?
     @State private var pumpLogReading = false
-    @State private var pumpLogShared: SharedFile?
+    @State private var pumpLogWaits = false
+    @State private var settingsExporting = false
+    @State private var settingsProblem: String?
+    @State private var shared: SharedFile?
     @Environment(\.openURL) private var openURL
 
     /// The ways to reach faBolus, which say what to include.
@@ -80,6 +83,7 @@ struct HelpDataView: View {
                         "What the transmitter sent since faBolus started, with glucose readings and its identity.")
                 }
             }
+            pumpSettingsSection
             pumpLogSection
             Section { PageRow("Set up faBolus", .setup, note: "Notifications, backup CGM, Live Activity, devices") }
             Section { PageRow("Delete data", .deleteData) }
@@ -99,10 +103,11 @@ struct HelpDataView: View {
         }
         .navigationTitle("Help & data")
         .sheet(item: $export) { e in ShareSheet(items: [e.fileURL]) }
-        .sheet(item: $pumpLogShared) { file in ShareSheet(items: [file.url]) }
+        .sheet(item: $shared) { file in ShareSheet(items: [file.url]) }
         .task(id: "\(model.settings.keepsPumpLog) \(model.lastHistorySyncedAt?.timeIntervalSince1970 ?? 0)") {
             pumpLogReading = await model.isReadingPumpLog()
-            pumpLog = await model.pumpLogSummary()
+            pumpLogWaits = await model.pumpLogWaitsForBattery()
+            pumpLogRecords = await model.pumpLogSummary().records
         }
         .alert("Report a problem", isPresented: $reporting) {
             Button("Save diagnostics first") { exportDiagnostics() }
@@ -117,6 +122,36 @@ struct HelpDataView: View {
 }
 
 extension HelpDataView {
+    /// The settings and profiles as a file to read, which the log doesn't have.
+    private var pumpSettingsSection: some View {
+        Section {
+            Button {
+                settingsExporting = true
+                settingsProblem = nil
+                Task {
+                    switch await model.exportPumpSettings() {
+                    case .file(let url): shared = SharedFile(url: url)
+                    case .failed(let why): settingsProblem = why
+                    }
+                    settingsExporting = false
+                }
+            } label: {
+                if settingsExporting {
+                    HStack {
+                        ProgressView()
+                        Text("Reading the pump’s settings…")
+                    }
+                } else {
+                    Label("Export settings and profiles", systemImage: "square.and.arrow.up")
+                }
+            }
+            .disabled(settingsExporting)
+            if let settingsProblem { Text(settingsProblem).foregroundStyle(.orange) }
+        } footer: {
+            Text("A text file of the pump’s profiles, limits, alerts, reminders and other settings.")
+        }
+    }
+
     /// The copy of the pump's whole log: the switch, how much there is, and the export.
     private var pumpLogSection: some View {
         Section {
@@ -132,11 +167,14 @@ extension HelpDataView {
                     Task { pumpLogProblem = await model.readPumpLogAgain() }
                 }
             }
-            if pumpLogReading { Text("Reading older records…").foregroundStyle(.secondary) }
-            if pumpLog.records > 0 {
-                LabeledContent("Records kept", value: pumpLog.records.formatted())
+            if pumpLogReading {
+                Text(pumpLogWaits ? "Waiting for the pump’s battery to be charged" : "Reading older records…")
+                    .foregroundStyle(.secondary)
+            }
+            if pumpLogRecords > 0 {
+                LabeledContent("Records kept", value: pumpLogRecords.formatted())
                 Button {
-                    Task { pumpLogShared = await model.exportPumpLog().map(SharedFile.init) }
+                    Task { shared = await model.exportPumpLog().map(SharedFile.init) }
                 } label: {
                     Label("Export the pump’s log", systemImage: "square.and.arrow.up")
                 }
@@ -144,8 +182,9 @@ extension HelpDataView {
         } footer: {
             Text(
                 "Every record the pump wrote, kept on this iPhone until you delete the history. Turning it on reads the "
-                    + "pump’s log from its oldest record, which can take a while. The exported file has your insulin, "
-                    + "carbs, glucose and the pump’s serial number.")
+                    + "pump’s log from its oldest record. That can take hours and uses more of the pump’s battery, so "
+                    + "charge the pump first. The exported file has your insulin, carbs, glucose and the pump’s serial "
+                    + "number.")
         }
     }
 }

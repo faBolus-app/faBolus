@@ -148,14 +148,14 @@ hold, compares that with a ledger of what the site accepted, and sends the rest,
   exact time alone, and the two time the same one a little apart, so each time gets a reading from one of them only: the
   pump's is waited for, and once the backup's is on the site the pump's isn't sent as well.
 - What Nightscout has no field for goes in fields of faBolus's own, never in text: `calculator` on a bolus, `pumpNotice` on
-  an alarm, `filledUnits`, `movedBySeconds`, `rateSource` on a basal rate,
+  an alarm, `filledUnits`, `movedBySeconds`, `rateSource` on a basal rate, `stopReason` on a stop or a bolus cut short, `modeStart` on Exercise or Sleep,
   `controlIQChange`, and `pumpSettings` on a profile. Nightscout keeps them and counts none of them.
 - The status (`NightscoutStatus`) is one record of what is known now: the pump's, the sensor's (`NightscoutSensor`) and the
   phone's battery, each only with its own switch. The sensor's goes in the fields of Nightscout's `xdripjs`, and what the
   pump's box has no field for in its `extended` lines.
 - The profile's record carries the pump's other profiles and settings (`NightscoutProfile.Settings`). No routine read brings
   most of them, so while their switch is on the app asks for them once a day, on a pump set from the phone, with faBolus on
-  the screen and no bolus about (`readSettingsForUpload`). What hasn't been read yet goes as it was last sent.
+  the screen and no bolus about (`readAllSettings`). What hasn't been read yet goes as it was last sent.
 - Nothing the site answers is read but its version, whether a new record mutes its alarms, whether it shows the CGM box,
   whether it took the records, whether it holds any from faBolus, and whether it is open to anyone. No command can come
   back.

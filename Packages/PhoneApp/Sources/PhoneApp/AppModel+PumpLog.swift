@@ -42,6 +42,9 @@ extension AppModel {
     /// Older records are still being read into it.
     public func isReadingPumpLog() async -> Bool { await session.isReadingWholeLogAgain }
 
+    /// They wait until the pump's battery is charged.
+    public func pumpLogWaitsForBattery() async -> Bool { await session.wholeLogWaitsForBattery }
+
     public func pumpLogSummary() async -> PumpLogFile.Summary { await pumpLog?.summary() ?? .init() }
 
     /// The copy as a CSV file to share; `nil` when it couldn't be written.
@@ -55,6 +58,33 @@ extension AppModel {
         } catch {
             appLog.error("pump log not exported: \(error)")
             return nil
+        }
+    }
+
+    public enum SettingsExport: Equatable, Sendable {
+        case file(URL)
+        case failed(String)
+    }
+
+    /// The pump's settings and profiles as a text file to share. On a pump set from the phone they are read first, which
+    /// only asks. Else, and what can't be read now, is as the pump last said.
+    public func exportPumpSettings() async -> SettingsExport {
+        if offersPumpAlerts, pump.link == .connected, await !bolusGoingOrUnsettled() {
+            _ = await session.readAllSettings()
+        }
+        // The session's own: what it just read reaches `pump` a little later.
+        let state = await session.state
+        guard state.profile != nil || state.pumpSettings != nil else {
+            return .failed("Nothing has been read from the pump yet. Try again once it’s connected.")
+        }
+        let day = now.formatted(.iso8601.year().month().day())
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("faBolus-pump-settings-\(day).txt")
+        do {
+            try PumpSettingsText.text(state, now: now).write(to: url, atomically: true, encoding: .utf8)
+            return .file(url)
+        } catch {
+            appLog.error("pump settings not exported: \(error)")
+            return .failed("The file couldn’t be made.")
         }
     }
 

@@ -227,6 +227,37 @@ import faBolusCore
         #expect(kinds() == [])
     }
 
+    @Test func aReminderSaysWhenItWasPutOffAndDismissed() throws {
+        func step(_ step: PumpNotice.Step, at minute: Double, _ sequence: UInt32) -> PumpNotice {
+            PumpNotice(
+                date: minutes(minute), kind: .reminder, number: 2, name: "Site change reminder", step: step,
+                record: record(sequence))
+        }
+        let sent = notices(
+            [
+                step(.raised, at: 1, 1), step(.snoozed, at: 2, 2), step(.raised, at: 17, 3),
+                step(.acknowledged, at: 18, 4)
+            ], held(1...9, syncedAt: 80))
+        #expect(sent.map(\.eventType) == [.reminder, .reminder])
+        #expect(sent.map(\.notes) == ["Site change reminder", "Site change reminder"])
+        #expect(sent.map { $0.pumpNotice?.snoozedAt } == [NightscoutTime.text(minutes(2)), nil])
+        #expect(sent.map { $0.pumpNotice?.acknowledgedAt } == [nil, NightscoutTime.text(minutes(18))])
+        #expect(sent.allSatisfy { $0.pumpNotice?.clearedAt == nil })
+    }
+
+    /// The two parts of an extended bolus share its reason, and only the one cut short was stopped.
+    @Test func onlyABolusThatEndedShortSaysWhy() {
+        func bolus(_ units: Double, of requested: Double?, _ sequence: UInt32) -> PumpBolus {
+            PumpBolus(
+                date: minutes(Double(sequence)), units: units, bolusId: 7,
+                detail: BolusDetail(bolusId: 7, extended: true, stopReason: .alarm), requestedUnits: requested,
+                record: record(sequence))
+        }
+        let boluses = [bolus(2, of: 2, 1), bolus(0.5, of: 3, 2), bolus(0.5, of: nil, 3)]
+        let sent = builder().items(PumpRecords(boluses: boluses), coverage: nil).compactMap(\.treatment)
+        #expect(sent.map(\.stopReason) == [nil, "alarm", nil])
+    }
+
     @Test func oneWithNoKnownNameIsNamedByItsNumber() {
         let sent = notices(
             [notice(.alert, 60, raised: true, at: 1, 1), notice(.malfunction, 9, raised: true, at: 2, 2)], nil)

@@ -70,6 +70,7 @@ public struct UploadBuilder: Sendable {
         if let since = choices.since[.statusAndChanges] {
             items += records.equipmentChanges.filter { $0.date >= since }.map(equipment)
             items += records.markers.filter { $0.date >= since }.compactMap(clockSet)
+            items += records.markers.filter { $0.date >= since }.compactMap(charging)
         }
         if let since = choices.since[.notices] {
             let own = records.notices.filter { $0.kind != .cgmAlert }
@@ -87,6 +88,7 @@ public struct UploadBuilder: Sendable {
         }
         if let since = choices.since[.modes] {
             items += records.markers.filter { $0.date >= since }.compactMap(controlChange)
+            items += records.markers.filter { $0.date >= since }.compactMap(autoBolusRejected)
         }
         return items.sorted { ($0.date, $0.name) < ($1.date, $1.name) }
     }
@@ -142,6 +144,12 @@ public struct UploadBuilder: Sendable {
             $0.programmed = bolus.requestedUnits.flatMap(Self.amount)
             $0.automatic = bolus.detail?.automatic
             if bolus.detail?.extended == true { $0.notes = "Extended" }
+            // The two parts of an extended one share the reason, and only a part that went in short was stopped.
+            if let requested = bolus.requestedUnits,
+                case .stopped = BolusOutcome.settled(deliveredUnits: bolus.units, requestedUnits: requested)
+            {
+                $0.stopReason = bolus.detail?.stopReason?.rawValue
+            }
             // Control-IQ's own has no calculator behind it. One sent with its details keeps them, whatever the switch
             // says now.
             let isWanted = choices.since[.calculator].map { bolus.date >= $0 } ?? false
@@ -182,6 +190,18 @@ public struct UploadBuilder: Sendable {
         return treatment(marker.record, .clock, .clockSet, at: marker.date) { $0.movedBySeconds = moved }
     }
 
+    private func charging(_ marker: PumpMarker) -> UploadItem? {
+        guard marker.kind == .chargingStarted || marker.kind == .chargingStopped else { return nil }
+        let type: NightscoutTreatment.EventType =
+            marker.kind == .chargingStarted ? .chargingStarted : .chargingStopped
+        return treatment(marker.record, .charging, type, at: marker.date)
+    }
+
+    private func autoBolusRejected(_ marker: PumpMarker) -> UploadItem? {
+        guard marker.kind == .autoBolusRejected else { return nil }
+        return treatment(marker.record, .autoBolus, .autoBolusRejected, at: marker.date)
+    }
+
     private func controlChange(_ marker: PumpMarker) -> UploadItem? {
         guard marker.kind == .controlChange, let control = marker.control else { return nil }
         return treatment(marker.record, .control, .controlChange, at: marker.date) {
@@ -189,8 +209,8 @@ public struct UploadBuilder: Sendable {
         }
     }
 
-    /// Each time the pump raised an alarm or an alert, named by that record, with when it was acknowledged and when it
-    /// cleared once those are known. Either counts only when the phone holds every record between: one still to come may
+    /// Each time the pump raised an alarm, an alert or a reminder, named by that record, with when it was answered and when
+    /// it cleared once those are known. Each counts only when the phone holds every record between: one still to come may
     /// have cleared it sooner. Once the site has it, it stays: a log that restarted or another pump's covers neither.
     private func notices(
         _ notices: [PumpNotice], coverage: Coverage?, since: Date, sentWhole: (String) -> Bool
@@ -218,12 +238,15 @@ public struct UploadBuilder: Sendable {
                 case .alert: ("Alert", .alert)
                 case .malfunction: ("Malfunction", .alarm)
                 case .cgmAlert: ("CGM alert", .alert)
+                case .reminder: ("Reminder", .reminder)
                 }
+            // An answer is to the latest time it was raised; a clear ends them all.
+            let answers = after.prefix { !$0.raised }
             return treatment(raised.record, .notice, type, at: raised.date) {
                 $0.pumpNotice = .init(
                     kind: raised.kind.rawValue, number: raised.number, name: raised.name,
-                    // An answer is to the latest time it was raised; a clear ends them all.
-                    acknowledgedAt: known(after.prefix { !$0.raised }.first { $0.step == .acknowledged }),
+                    acknowledgedAt: known(answers.first { $0.step == .acknowledged }),
+                    snoozedAt: known(answers.first { $0.step == .snoozed }),
                     clearedAt: known(after.first { $0.step == .cleared }))
                 $0.notes = raised.name ?? "\(words) \(raised.number)"
             }
@@ -263,6 +286,11 @@ public struct UploadBuilder: Sendable {
             guard minutes > 0 else { return nil }
             return treatment(start.record, .mode, start.kind == .sleep ? .sleep : .exercise, at: start.date) {
                 $0.duration = minutes
+                if start.bySchedule != nil || start.plannedMinutes != nil {
+                    $0.modeStart = .init(
+                        startedBy: start.bySchedule.map { $0 ? "schedule" : "user" },
+                        plannedMinutes: start.plannedMinutes)
+                }
             }
         }
     }
@@ -308,6 +336,7 @@ public struct UploadBuilder: Sendable {
                 $0.duration = minutes
                 $0.absolute = rate
                 if delivered.isStopped(step) { $0.reason = "Insulin stopped" }
+                $0.stopReason = step.stopReason?.rawValue
                 $0.rateSource = source?.rawValue
                 $0.automatic = source?.isAutomatic
             }

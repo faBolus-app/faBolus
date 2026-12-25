@@ -156,6 +156,9 @@ struct SettingsSearch {
             Entry(title: "Set up faBolus", place: "Help & data", words: "start first steps guide", page: .setup),
             Entry(title: "Export diagnostics", place: "Help & data", words: "log dexcom", page: .help),
             Entry(
+                title: "Export settings and profiles", place: "Help & data",
+                words: "pump copy share file basal ratio backup clinic", page: .help),
+            Entry(
                 title: "Keep the pump’s whole log", place: "Help & data",
                 words: "history records raw copy export csv tandem source", page: .help),
             Entry(title: "Version and licences", place: "Help & data", words: "about build fda", page: .help),

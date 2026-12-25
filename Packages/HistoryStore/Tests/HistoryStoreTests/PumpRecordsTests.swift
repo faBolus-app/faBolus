@@ -8,6 +8,39 @@ import faBolusCore
 /// Each value comes back with the pump record it came from, once however often the record was stored.
 @MainActor
 @Suite struct PumpRecordsTests {
+    /// Why it stopped, how a mode began, and a reminder put off all come back, also when a record kept without its
+    /// reason is read again.
+    @Test func reasonsModesAndRemindersComeBack() throws {
+        let store = try GlucoseHistoryStore(inMemory: true)
+        func ingest(_ reason: StopReason?) throws {
+            try store.ingestPumpHistory(
+                glucose: [],
+                boluses: [BolusMarker(date: t0, units: 1, bolusId: 7, requestedUnits: 2, record: id(1))], carbs: [],
+                deliveryChanges: [
+                    DeliveryChange(date: t0, kind: .suspended, stopReason: reason, record: id(2))
+                ],
+                markers: [
+                    PumpMarker(date: t0, kind: .sleep, bySchedule: true, record: id(3)),
+                    PumpMarker(date: t0, kind: .exercise, plannedMinutes: 45, record: id(4)),
+                    PumpMarker(date: t0, kind: .chargingStarted, record: id(5))
+                ],
+                notices: [
+                    PumpNotice(date: t0, kind: .reminder, number: 2, name: "Site", step: .snoozed, record: id(6))
+                ], bolusDetails: [BolusDetail(bolusId: 7, extended: false, stopReason: reason)], sourceID: "pump",
+                glucosePriority: 1, recordedAt: t0)
+        }
+        try ingest(nil)
+        #expect(try store.pumpRecords(in: all, sourceID: "pump").deliveryChanges.map(\.stopReason) == [nil])
+        try ingest(.alarm)
+        let held = try store.pumpRecords(in: all, sourceID: "pump")
+        #expect(held.deliveryChanges.map(\.stopReason) == [.alarm])
+        #expect(held.boluses.map(\.detail?.stopReason) == [.alarm])
+        #expect(held.markers.map(\.bySchedule) == [true, nil, nil])
+        #expect(held.markers.map(\.plannedMinutes) == [nil, 45, nil])
+        #expect(held.markers.map(\.kind) == [.sleep, .exercise, .chargingStarted])
+        #expect(held.notices.map(\.step) == [.snoozed] && held.notices.map(\.kind) == [.reminder])
+    }
+
     private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     private var all: ClosedRange<Date> { t0.addingTimeInterval(-86_400)...t0.addingTimeInterval(86_400) }
 

@@ -499,7 +499,7 @@ import Testing
         await rig.run(for: 40, step: 0.5)
         func segments() -> Int { rig.pump.arrivals(of: IDPSegmentRequest.self).count }
         let before = segments()
-        let all = Task { await session.readSettingsForUpload() }
+        let all = Task { await session.readAllSettings() }
         for _ in 0..<60 where segments() < before + 2 { await rig.run(for: 0.5, step: 0.5) }
         #expect(segments() == before + 2)
         let alarms = rig.pump.arrivals(of: AlarmStatusRequest.self).count
@@ -518,10 +518,10 @@ import Testing
         let rig = await heldRig()
         await rig.session.setPreparingDose(1)
         let session = rig.session
-        #expect(await rig.run(upTo: 60) { await session.readSettingsForUpload() } == false)
+        #expect(await rig.run(upTo: 60) { await session.readAllSettings() } == false)
         #expect(rig.pump.arrivals(of: RemindersRequest.self).isEmpty)
         let tslim = await heldRig(.tslim), other = tslim.session
-        #expect(await tslim.run(upTo: 60) { await other.readSettingsForUpload() } == false)
+        #expect(await tslim.run(upTo: 60) { await other.readAllSettings() } == false)
         #expect(tslim.pump.arrivals(of: RemindersRequest.self).isEmpty)
     }
 }

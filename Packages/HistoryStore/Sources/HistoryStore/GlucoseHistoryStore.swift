@@ -142,14 +142,16 @@ public final class GlucoseHistoryStore {
                     && ($0.source == nil || d.source == nil || $0.source == d.source?.rawValue)
             }
             if let held {
-                // The record beside it, or a second read of a row kept before this was, says who set the rate.
+                // The record beside it, or a second read of a row kept before this was, says who set the rate, or
+                // why it stopped.
                 if held.source == nil, let source = d.source { held.source = source.rawValue }
+                if held.stopReason == nil, let reason = d.stopReason { held.stopReason = reason.rawValue }
                 continue
             }
             context.insert(
                 StoredDeliveryChange(
                     date: d.date, kind: d.kind.rawValue, unitsPerHour: d.unitsPerHour, source: d.source?.rawValue,
-                    sourceID: sourceID, recordedAt: recordedAt, record: d.record))
+                    stopReason: d.stopReason?.rawValue, sourceID: sourceID, recordedAt: recordedAt, record: d.record))
         }
         // One read twice is stored twice and told apart by its record when read back (`pumpRecords`).
         for change in equipmentChanges {
@@ -327,6 +329,7 @@ public final class GlucoseHistoryStore {
         row.extended = merged.extended
         row.calculation = StoredBolusDetail.encoded(merged.calculation)
         row.phoneCalculation = StoredBolusDetail.encoded(merged.phoneCalculation)
+        row.stopReason = merged.stopReason?.rawValue
         row.recordedAt = recordedAt
     }
 
@@ -400,6 +403,7 @@ public final class GlucoseHistoryStore {
             DeliveryChange(
                 date: s.date, kind: $0, unitsPerHour: s.unitsPerHour,
                 source: s.source.flatMap(DeliveryChange.Source.init),
+                stopReason: s.stopReason.flatMap(StopReason.init),
                 record: PumpRecordID(serial: s.pumpSerial, sequence: s.sequence, pumpTime: s.pumpTime))
         }
     }

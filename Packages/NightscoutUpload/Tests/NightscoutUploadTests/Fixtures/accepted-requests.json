@@ -207,6 +207,80 @@
         "state": "closedLoop",
         "previous": "openLoop"
       }
+    },
+    {
+      "identifier": "5b0c7a10-0000-4000-8000-000000000001",
+      "created_at": "2026-12-25T04:20:00.000Z",
+      "eventType": "Correction Bolus",
+      "enteredBy": "faBolus",
+      "insulin": 0.5,
+      "programmed": 2,
+      "automatic": false,
+      "stopReason": "user"
+    },
+    {
+      "identifier": "5b0c7a10-0000-4000-8000-000000000002",
+      "created_at": "2026-12-25T04:21:00.000Z",
+      "eventType": "Temp Basal",
+      "enteredBy": "faBolus",
+      "duration": 5,
+      "absolute": 0,
+      "rate": 0,
+      "temp": "absolute",
+      "reason": "Insulin stopped",
+      "stopReason": "alarm"
+    },
+    {
+      "identifier": "5b0c7a10-0000-4000-8000-000000000003",
+      "created_at": "2026-12-25T04:22:00.000Z",
+      "eventType": "Sleep",
+      "enteredBy": "faBolus",
+      "duration": 60,
+      "modeStart": {
+        "startedBy": "schedule"
+      }
+    },
+    {
+      "identifier": "5b0c7a10-0000-4000-8000-000000000004",
+      "created_at": "2026-12-25T04:23:00.000Z",
+      "eventType": "Exercise",
+      "enteredBy": "faBolus",
+      "duration": 30,
+      "modeStart": {
+        "plannedMinutes": 30
+      }
+    },
+    {
+      "identifier": "5b0c7a10-0000-4000-8000-000000000005",
+      "created_at": "2026-12-25T04:24:00.000Z",
+      "eventType": "Control-IQ Bolus Rejected",
+      "enteredBy": "faBolus"
+    },
+    {
+      "identifier": "5b0c7a10-0000-4000-8000-000000000006",
+      "created_at": "2026-12-25T04:25:00.000Z",
+      "eventType": "Pump Charging Started",
+      "enteredBy": "faBolus"
+    },
+    {
+      "identifier": "5b0c7a10-0000-4000-8000-000000000007",
+      "created_at": "2026-12-25T04:26:00.000Z",
+      "eventType": "Pump Charging Stopped",
+      "enteredBy": "faBolus"
+    },
+    {
+      "identifier": "5b0c7a10-0000-4000-8000-000000000008",
+      "created_at": "2026-12-25T04:27:00.000Z",
+      "eventType": "Pump Reminder",
+      "enteredBy": "faBolus",
+      "notes": "Site change reminder",
+      "pumpNotice": {
+        "kind": "reminder",
+        "number": 2,
+        "name": "Site change reminder",
+        "snoozedAt": "2026-12-25T04:28:00.000Z",
+        "acknowledgedAt": "2026-12-25T04:29:00.000Z"
+      }
     }
   ],
   "entries": [

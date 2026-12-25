@@ -38,14 +38,15 @@ import faBolusCore
                     calculation: BolusCalculation(
                         glucose: 150, insulinOnBoard: 1, carbRatio: 9, correctionFactor: 45, targetMgdl: 110,
                         foodUnits: 3, correctionUnits: 0.5, totalUnits: 3.5, overridden: true,
-                        correctionDeclined: false, fromPhone: false)),
+                        correctionDeclined: false, fromPhone: false),
+                    stopReason: .user),
                 requestedUnits: 2, record: record(2))
         ],
         carbs: [CarbMarker(date: minutes(2), grams: 30, record: record(3))],
         deliveryChanges: [
             DeliveryChange(
                 date: t0, kind: .basalRate, unitsPerHour: 0.8, source: .controlIQ, record: record(4)),
-            DeliveryChange(date: minutes(20), kind: .suspended, record: record(5))
+            DeliveryChange(date: minutes(20), kind: .suspended, stopReason: .alarm, record: record(5))
         ],
         equipmentChanges: EquipmentChange.Kind.allCases.enumerated().map { i, kind in
             EquipmentChange(date: minutes(3), kind: kind, units: i < 3 ? 1 : nil, record: record(UInt32(10 + i)))
@@ -54,7 +55,13 @@ import faBolusCore
             PumpMarker(date: minutes(4), kind: .clockSet, movedBySeconds: 60, record: record(16)),
             PumpMarker(
                 date: minutes(5), kind: .controlChange, control: .closedLoop, previousControl: .openLoop,
-                record: record(20))
+                record: record(20)),
+            PumpMarker(date: minutes(8), kind: .autoBolusRejected, record: record(22)),
+            PumpMarker(date: minutes(9), kind: .chargingStarted, record: record(23)),
+            PumpMarker(date: minutes(10), kind: .chargingStopped, record: record(24)),
+            PumpMarker(date: minutes(11), kind: .sleep, bySchedule: true, record: record(25)),
+            PumpMarker(date: minutes(12), kind: .exercise, plannedMinutes: 30, record: record(26)),
+            PumpMarker(date: minutes(13), kind: .normal, record: record(27))
         ],
         notices: [
             (5, .raised, 17), (5.5, .acknowledged, 18), (6, .cleared, 19)
@@ -64,14 +71,20 @@ import faBolusCore
                 record: record(sequence))
         } + [
             PumpNotice(
-                date: minutes(7), kind: .alert, number: 0, name: "Low insulin", step: .raised, record: record(21))
+                date: minutes(7), kind: .alert, number: 0, name: "Low insulin", step: .raised, record: record(21)),
+            PumpNotice(
+                date: minutes(14), kind: .reminder, number: 2, name: "Site change reminder", step: .raised,
+                record: record(28)),
+            PumpNotice(
+                date: minutes(15), kind: .reminder, number: 2, name: "Site change reminder", step: .snoozed,
+                record: record(29))
         ])
 
     @Test func everyFieldSentIsOneARealSiteAccepted() throws {
         let fixture = try fixture()
         let accepted = try #require(fixture["treatments"] as? [[String: Any]])
-        let items = builder().items(sample, coverage: held(1...21, syncedAt: 30))
-        #expect(items.count == 15)
+        let items = builder().items(sample, coverage: held(1...29, syncedAt: 30))
+        #expect(items.count == 21)
         for item in items {
             let sent = try object(item.body)
             guard let type = sent["eventType"] as? String else {
@@ -123,7 +136,7 @@ import faBolusCore
     }
 
     @Test func nothingSentHoldsTheSerial() throws {
-        for item in builder().items(sample, coverage: held(1...20, syncedAt: 30)) {
+        for item in builder().items(sample, coverage: held(1...29, syncedAt: 30)) {
             #expect(!String(decoding: try UploadItem.encoder.encode(item.body), as: UTF8.self).contains("\(pumpA)"))
         }
     }

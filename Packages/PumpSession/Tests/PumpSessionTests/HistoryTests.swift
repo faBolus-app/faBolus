@@ -665,6 +665,29 @@ func readStart(_ cargo: [UInt8]) -> UInt32 {
         #expect(rig.pump.arrivals(of: HistoryLogRequest.self).count == asked)
     }
 
+    /// Hours of reading would run a low battery down, also with faBolus open. The syncs go on there.
+    @Test func aLowBatteryHoldsItInTheForegroundToo() async {
+        let rig = Rig(configure: {
+            $0.unsupportedReads = []
+            $0.batteryPercent = 20
+            filler($0, count: 90)
+        })
+        await rig.session.setAppActive(true)
+        await rig.startHeld()
+        await rig.run(for: 60, step: 1)
+        await rig.session.readWholeLogAgain()
+        let asked = rig.pump.arrivals(of: HistoryLogRequest.self).count
+        let new = rig.pump.appendHistory(
+            typeId: 4001, at: rig.pump.wallClockAtStart + UInt32(rig.clock.elapsed), body: [])
+        await rig.run(for: 10 * 60, step: 5)
+        #expect(rig.store.load()?.coverage.contains(new) == true)
+        #expect(rig.pump.arrivals(of: HistoryLogRequest.self).count == asked + 1)
+        #expect(await rig.session.isReadingWholeLogAgain && rig.session.wholeLogWaitsForBattery)
+        rig.pump.batteryPercent = 31
+        await rig.run(for: 10 * 60, step: 5)
+        #expect(await !rig.session.isReadingWholeLogAgain && !rig.session.wholeLogWaitsForBattery)
+    }
+
     /// Records the pump never sends don't keep it going for good.
     @Test func recordsThePumpNeverSendsAreGivenUp() async {
         let rig = Rig(configure: {

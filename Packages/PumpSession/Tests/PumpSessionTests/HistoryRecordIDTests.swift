@@ -106,6 +106,44 @@ import Testing
         #expect(HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime).notices.isEmpty)
     }
 
+    @Test func reasonsRemindersModesAndChargingAreKept() {
+        func raw(_ type: Int, _ sequence: UInt32, _ body: [UInt8]) -> [UInt8] {
+            ScriptedPump.record(typeId: type, pumpTime: 999_000 + sequence, sequence: sequence, body: body)
+        }
+        func mode(_ sequence: UInt32, _ bytes: [Int: UInt8]) -> [UInt8] {
+            raw(ControlIQUserModeChangeHistoryLog.typeId, sequence, (0..<16).map { bytes[$0] ?? 0 })
+        }
+        func suspended(_ sequence: UInt32, _ reason: UInt8) -> [UInt8] {
+            raw(PumpingSuspendedHistoryLog.typeId, sequence, [0, 0, 0, 0, 0, 0, reason, 0])
+        }
+        func bolus(_ sequence: UInt32, _ status: Int) -> [UInt8] {
+            raw(
+                BolusCompletedHistoryLog.typeId, sequence,
+                ScriptedPump.bolusCompletedBody(
+                    bolusId: Int(sequence), completionStatus: status, iob: 0, delivered: 1, requested: 2))
+        }
+        let records = [
+            suspended(1, 0), suspended(2, 1), suspended(3, 6), suspended(4, 9), bolus(5, 0), bolus(6, 3), bolus(7, 4),
+            raw(ReminderActivatedHistoryLog.typeId, 8, [2, 0, 0, 0]),
+            raw(ReminderSnoozedHistoryLog.typeId, 9, [2, 0, 0, 0]),
+            raw(ReminderDismissedHistoryLog.typeId, 10, [40, 0, 0, 0]),
+            // Asked for, on the pump's screen, by its schedule, and with a request that doesn't fit.
+            mode(11, [0: 1, 2: 1]), mode(12, [0: 1, 4: 1]), mode(13, [0: 1, 5: 1]), mode(14, [0: 1, 2: 4]),
+            mode(15, [0: 2, 2: 3, 9: 1, 10: 90]), mode(16, [0: 2, 2: 3, 10: 90]), mode(17, [1: 2]),
+            raw(AaAutoBolusRejectedHistoryLog.typeId, 18, []), raw(ChargingStartedHistoryLog.typeId, 19, []),
+            raw(ChargingStoppedHistoryLog.typeId, 20, [])
+        ]
+        let batch = HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime, pump: 77)
+        #expect(batch.deliveryChanges.map(\.stopReason) == [.user, .alarm, .predictedLow, nil])
+        #expect(batch.bolusDetails.map(\.stopReason) == [.user, .phone] && batch.bolusDetails.map(\.bolusId) == [5, 7])
+        #expect(batch.notices.map(\.step) == [.raised, .snoozed, .acknowledged])
+        #expect(batch.notices.map(\.name) == ["Site change reminder", "Site change reminder", nil])
+        #expect(batch.notices.allSatisfy { $0.kind == .reminder })
+        #expect(batch.markers.map(\.bySchedule) == [false, false, true] + [Bool?](repeating: nil, count: 7))
+        #expect(batch.markers.compactMap(\.plannedMinutes) == [90] && batch.markers[4].plannedMinutes == 90)
+        #expect(batch.markers.suffix(3).map(\.kind) == [.autoBolusRejected, .chargingStarted, .chargingStopped])
+    }
+
     @Test func withNoSerialNothingIsNamed() {
         let batch = HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime)
         #expect(batch.boluses.count == 1 && batch.boluses.first?.record == nil)

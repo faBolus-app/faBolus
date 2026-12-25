@@ -35,12 +35,14 @@ import faBolusCore
     @Test func aStopIsZeroUntilTheResumeAndTheRateComesBack() {
         let sent = basal(
             [
-                rate(0.8, at: 0, 1), DeliveryChange(date: minutes(10), kind: .suspended, record: record(2)),
+                rate(0.8, at: 0, 1),
+                DeliveryChange(date: minutes(10), kind: .suspended, stopReason: .predictedLow, record: record(2)),
                 DeliveryChange(date: minutes(25), kind: .resumed, record: record(3)), rate(1, at: 40, 4)
             ], held(1...4, syncedAt: 41))
         #expect(sent.map(\.absolute) == [0.8, 0, 0.8, 1])
         #expect(sent.prefix(3).map(\.duration) == [10, 15, 15])
         #expect(sent.map(\.reason) == [nil, "Insulin stopped", nil, nil])
+        #expect(sent.map(\.stopReason) == [nil, "predictedLow", nil, nil])
     }
 
     /// The rate can stay the same while who sets it changes.

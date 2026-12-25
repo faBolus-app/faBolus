@@ -61,7 +61,9 @@ private let environment = ProcessInfo.processInfo.environment
             glucose: (0..<120).map { .init(date: ago(Double($0) * 5 + 1), mgdl: 110, record: id(1000 + UInt32($0))) },
             boluses: [
                 // Two in one second, which a site before 15.0.7 would make one of.
-                PumpBolus(date: ago(90), units: 1.25, bolusId: 1, detail: nil, record: id(10)),
+                PumpBolus(
+                    date: ago(90), units: 1.25, bolusId: 1, detail: BolusDetail(bolusId: 1, stopReason: .user),
+                    requestedUnits: 2, record: id(10)),
                 PumpBolus(date: ago(90), units: 0.5, bolusId: 2, detail: nil, record: id(11)),
                 PumpBolus(
                     date: ago(30), units: 2, bolusId: 3, detail: BolusDetail(bolusId: 3, calculation: had),
@@ -70,7 +72,7 @@ private let environment = ProcessInfo.processInfo.environment
             deliveryChanges: [
                 DeliveryChange(
                     date: ago(120), kind: .basalRate, unitsPerHour: 0.8, source: .controlIQ, record: id(1)),
-                DeliveryChange(date: ago(60), kind: .suspended, record: id(14)),
+                DeliveryChange(date: ago(60), kind: .suspended, stopReason: .alarm, record: id(14)),
                 DeliveryChange(date: ago(45), kind: .resumed, record: id(15))
             ],
             equipmentChanges: [
@@ -80,14 +82,17 @@ private let environment = ProcessInfo.processInfo.environment
                 EquipmentChange(date: ago(203), kind: .sensorJoined, record: id(22))
             ],
             markers: [
-                PumpMarker(date: ago(190), kind: .sleep, record: id(3)),
+                PumpMarker(date: ago(190), kind: .sleep, bySchedule: true, record: id(3)),
                 PumpMarker(date: ago(130), kind: .normal, record: id(4)),
                 PumpMarker(date: ago(80), kind: .fingerstick, mgdl: 104, record: id(16)),
                 PumpMarker(date: ago(70), kind: .calibration, mgdl: 108, record: id(17)),
                 PumpMarker(date: ago(65), kind: .clockSet, movedBySeconds: -3600, record: id(18)),
                 PumpMarker(
                     date: ago(121), kind: .controlChange, control: .closedLoop, previousControl: .openLoop,
-                    record: id(24))
+                    record: id(24)),
+                PumpMarker(date: ago(119), kind: .autoBolusRejected, record: id(29)),
+                PumpMarker(date: ago(118), kind: .chargingStarted, record: id(30)),
+                PumpMarker(date: ago(117), kind: .chargingStopped, record: id(31))
             ],
             notices: [
                 PumpNotice(date: ago(110), kind: .alarm, number: 2, name: "Occlusion", step: .raised, record: id(19)),
@@ -95,7 +100,13 @@ private let environment = ProcessInfo.processInfo.environment
                     date: ago(95), kind: .cgmAlert, number: 2, name: "High glucose", step: .raised, record: id(25)),
                 PumpNotice(
                     date: ago(94), kind: .cgmAlert, number: 2, name: "High glucose", step: .acknowledged,
-                    record: id(26))
+                    record: id(26)),
+                PumpNotice(
+                    date: ago(93), kind: .reminder, number: 2, name: "Site change reminder", step: .raised,
+                    record: id(27)),
+                PumpNotice(
+                    date: ago(92), kind: .reminder, number: 2, name: "Site change reminder", step: .snoozed,
+                    record: id(28))
             ])
         var state = PumpState()
         state.reservoirUnits = Observed(120, measuredAt: now, receivedAt: now)
@@ -161,14 +172,21 @@ private let environment = ProcessInfo.processInfo.environment
 
         try await send()
         // Three boluses, the carbs, three stretches of basal, the site change, two fingersticks and the time in Sleep;
-        // then the tubing, the sensor's stop and join, the clock, the alarm, the glucose alert and Control-IQ's change.
+        // then the tubing, the sensor's stop and join, the clock, the alarm, the glucose alert and Control-IQ's change;
+        // and the refused bolus, charging's start and end, and the reminder.
         var there = try await ours()
-        #expect(there.count == 18 && insulin(there) == 3.75)
+        #expect(there.count == 22 && insulin(there) == 3.75)
         func calculators() -> [NSDictionary] { there.compactMap { $0["calculator"] as? NSDictionary } }
         let calculator = try #require(calculators().first)
         #expect(calculator["correctionUnits"] as? Double == -0.2 && calculator["overridden"] as? Bool == true)
         #expect(there.compactMap { $0["carbs"] as? Double }.reduce(0, +) == 30)
         #expect(there.compactMap { $0["filledUnits"] as? Double }.sorted() == [0.3, 12.5])
+        #expect(there.compactMap { $0["stopReason"] as? String }.sorted() == ["alarm", "user"])
+        #expect(
+            there.compactMap { ($0["modeStart"] as? [String: Any])?["startedBy"] as? String } == ["schedule"])
+        #expect(
+            there.compactMap { ($0["pumpNotice"] as? [String: Any])?["snoozedAt"] as? String }
+                == [NightscoutTime.text(ago(92))])
         #expect(there.compactMap { $0["movedBySeconds"] as? Int } == [-3600])
         #expect(there.compactMap { $0["rateSource"] as? String } == ["controlIQ", "controlIQ"])
         #expect(there.compactMap { ($0["controlIQChange"] as? [String: Any])?["state"] as? String } == ["closedLoop"])
@@ -195,7 +213,7 @@ private let environment = ProcessInfo.processInfo.environment
         try file.remove()
         try await send()
         there = try await ours()
-        #expect(there.count == 18 && insulin(there) == 3.75)
+        #expect(there.count == 22 && insulin(there) == 3.75)
         #expect(try await held("entries", "date", since: ago(700)).count == readings)
 
         // The automatic flag arrives late, and corrects the bolus in place.
@@ -208,7 +226,7 @@ private let environment = ProcessInfo.processInfo.environment
         arrows.note(.rising, for: ago(1), now: now)
         try await send()
         there = try await ours()
-        #expect(there.count == 18 && insulin(there) == 3.75)
+        #expect(there.count == 22 && insulin(there) == 3.75)
         // The site gives every treatment an insulin, null for most.
         let given = there.filter { $0["insulin"] is Double }
         #expect(given.compactMap { $0["automatic"] as? Bool } == [true], "\(given)")

@@ -70,6 +70,8 @@ import faBolusCore
     /// `BolusCalculation`, encoded; nil when no request record named it, or for a row stored before it was kept.
     public var calculation: Data?
     public var phoneCalculation: Data?
+    /// `StopReason`'s raw value. Nil when it wasn't cut short, or for a row stored before it was kept.
+    public var stopReason: String?
     public var recordedAt: Date
     public init(_ detail: BolusDetail, sourceID: String, recordedAt: Date) {
         bolusId = detail.bolusId
@@ -79,6 +81,7 @@ import faBolusCore
         extended = detail.extended
         calculation = Self.encoded(detail.calculation)
         phoneCalculation = Self.encoded(detail.phoneCalculation)
+        stopReason = detail.stopReason?.rawValue
         self.recordedAt = recordedAt
     }
 
@@ -93,7 +96,8 @@ import faBolusCore
     var detail: BolusDetail {
         BolusDetail(
             bolusId: bolusId, automatic: automatic, carbGrams: carbGrams, extended: extended,
-            calculation: Self.decoded(calculation), phoneCalculation: Self.decoded(phoneCalculation))
+            calculation: Self.decoded(calculation), phoneCalculation: Self.decoded(phoneCalculation),
+            stopReason: stopReason.flatMap(StopReason.init))
     }
 }
 
@@ -125,6 +129,8 @@ import faBolusCore
     public var unitsPerHour: Double
     /// `DeliveryChange.Source`'s raw value: who set the rate. Nil when the record doesn't say, or in an older row.
     public var source: String?
+    /// `StopReason`'s raw value, of a suspend. Nil when the record doesn't say, or in an older row.
+    public var stopReason: String?
     public var sourceID: String
     public var recordedAt: Date
     /// The pump record it came from (`PumpRecordID`); nil for another source, or a row stored before it was kept.
@@ -132,13 +138,14 @@ import faBolusCore
     public var sequence: Int?
     public var pumpTime: Int?
     public init(
-        date: Date, kind: String, unitsPerHour: Double, source: String? = nil, sourceID: String, recordedAt: Date,
-        record: PumpRecordID? = nil
+        date: Date, kind: String, unitsPerHour: Double, source: String? = nil, stopReason: String? = nil,
+        sourceID: String, recordedAt: Date, record: PumpRecordID? = nil
     ) {
         self.date = date
         self.kind = kind
         self.unitsPerHour = unitsPerHour
         self.source = source
+        self.stopReason = stopReason
         self.sourceID = sourceID
         self.recordedAt = recordedAt
         pumpSerial = record.map { Int($0.pump) }
@@ -170,7 +177,7 @@ import faBolusCore
     }
 }
 
-/// A fingerstick, a calibration, a change of Control-IQ's mode or the clock being set, from pump history.
+/// A fingerstick, a calibration, a change of Control-IQ's mode, the clock being set or charging, from pump history.
 @Model public final class StoredPumpMarker {
     public var date: Date
     /// `PumpMarker.Kind`'s raw value.
@@ -180,6 +187,9 @@ import faBolusCore
     /// `PumpMarker.Control`'s raw values.
     public var control: String?
     public var previousControl: String?
+    /// How Sleep began and how long Exercise was set for. Nil in a row from before these were kept.
+    public var bySchedule: Bool?
+    public var plannedMinutes: Int?
     public var sourceID: String
     public var recordedAt: Date
     public var pumpSerial: Int
@@ -192,6 +202,8 @@ import faBolusCore
         movedBySeconds = marker.movedBySeconds
         control = marker.control?.rawValue
         previousControl = marker.previousControl?.rawValue
+        bySchedule = marker.bySchedule
+        plannedMinutes = marker.plannedMinutes
         self.sourceID = sourceID
         self.recordedAt = recordedAt
         pumpSerial = Int(marker.record.pump)
@@ -200,7 +212,7 @@ import faBolusCore
     }
 }
 
-/// A pump alarm or alert raised, acknowledged or cleared, from pump history.
+/// A pump alarm, alert or reminder raised, answered or cleared, from pump history.
 @Model public final class StoredPumpNotice {
     public var date: Date
     /// `PumpNotice.Kind`'s raw value.
@@ -208,8 +220,9 @@ import faBolusCore
     public var number: Int
     public var name: String?
     public var raised: Bool
-    /// It was acknowledged: neither raised nor cleared. Nil in a row from before this was kept.
+    /// It was acknowledged, or snoozed: neither raised nor cleared. Nil in a row from before these were kept.
     public var acknowledged: Bool?
+    public var snoozed: Bool?
     public var sourceID: String
     public var recordedAt: Date
     public var pumpSerial: Int
@@ -222,6 +235,7 @@ import faBolusCore
         name = notice.name
         raised = notice.raised
         acknowledged = notice.step == .acknowledged
+        snoozed = notice.step == .snoozed
         self.sourceID = sourceID
         self.recordedAt = recordedAt
         pumpSerial = Int(notice.record.pump)

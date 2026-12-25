@@ -17,7 +17,7 @@ extension AppModel {
         else { return }
         readingSettingsForUpload = true
         defer { readingSettingsForUpload = false }
-        guard await session.readSettingsForUpload() else {
+        guard await session.readAllSettings() else {
             nextSettingsRead = environment.uptime() + 30 * 60
             return
         }

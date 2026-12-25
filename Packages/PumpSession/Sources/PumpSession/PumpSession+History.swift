@@ -423,10 +423,12 @@ extension PumpSession {
     }
 
     public var isReadingWholeLogAgain: Bool { record.readAgain != nil }
+    /// The pump's battery is low, so that waits (`readOnInWholeLog`).
+    public var wholeLogWaitsForBattery: Bool { record.readAgain != nil && batteryLow }
 
     /// Reads on in the log asked for again, until the next sync is due or another history job waits. The sync before it
     /// has ended, so new records, the logbook and an upload never wait for this. A failure leaves the rest for the turn
-    /// after the next sync.
+    /// after the next sync. It keeps the radio busy for hours, so a low pump battery stops it in the foreground too.
     private func readOnInWholeLog(_ status: HistoryLogStatusResponse) async {
         guard status.numEntries > 0, status.lastSequenceNum >= status.firstSequenceNum else { return }
         var short: UInt32?
@@ -434,8 +436,8 @@ extension PumpSession {
             .missing(first: status.firstSequenceNum, last: status.lastSequenceNum).last
         {
             guard state.link.isConnected, identityTrusted, let anchor, let historySink,
-                due[.history].map({ $0 > uptime() }) ?? true, !historyPausedForBattery(), !historyJobWaiting,
-                !historyPagesHeld
+                due[.history].map({ $0 > uptime() }) ?? true, !historyPausedForBattery(), !batteryLow,
+                !historyJobWaiting, !historyPagesHeld
             else { return }
             let top = window.upperBound
             let count = Int(min(pageCount(config.historySyncBatch), UInt64(top - window.lowerBound) + 1))
