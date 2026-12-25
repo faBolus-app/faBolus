@@ -25,8 +25,9 @@ Alerts → Low glucose** lists each one, and **High glucose** and **Sensor probl
 
 - **t:slim X2:** you clear its alerts on the pump, so you choose which ones the phone shows too. The pump sounds and shows
   them either way.
-- **Mobi:** you clear its alerts in faBolus, so they always come and have no switch here. To stop a low or high alert, turn it
-  off on the pump itself, from the same page. Control-IQ's high and low alerts can't be turned off.
+- **Mobi:** you clear its alerts in faBolus, so they always come and have no switch here. Each page lists the ones that
+  **Always alert you**, such as Control-IQ's high and low and Fixed low, then the ones **You can change**: open one to set its
+  level, or turn it off, on the pump itself.
 
 ## Clearing an alert from the phone
 

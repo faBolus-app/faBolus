@@ -57,6 +57,25 @@ extension AppModel {
     }
 }
 
+extension AppModel {
+    /// The pump's own setting for `alert` is changed from faBolus, so the alert can be turned off there. The rest a pump
+    /// with no screen always raises, and always shows here.
+    func canChangeOnPump(_ alert: PumpAlertSwitch) -> Bool {
+        guard offersPumpCGMAlerts else { return false }
+        switch alert {
+        case .controlIQLow, .controlIQHigh, .fixedLow: return false
+        case .lowGlucose, .falling, .highGlucose, .rising, .sensor: return true
+        }
+    }
+}
+
+/// The first thing a page of the pump's alerts says on a pump with its own screen: what choosing here doesn't do.
+struct PumpSoundsAnywayNote: View {
+    static let text = "The pump sounds these whatever you choose here. Choose which this iPhone shows too."
+
+    var body: some View { Section { Text(Self.text).font(.subheadline) } }
+}
+
 /// Settings › Alerts: the pump's alerts by what they warn of, then faBolus's own. No two are ever joined: a page lists
 /// each alert that can warn of the same thing.
 struct AlertsSettingsView: View {
@@ -78,10 +97,10 @@ struct AlertsSettingsView: View {
                 Text(footer)
             }
             Section("From your pump") {
-                PageRow(PumpAlertSwitch.Topic.low.title, .lowAlerts)
-                PageRow(PumpAlertSwitch.Topic.high.title, .highAlerts)
-                PageRow(PumpAlertSwitch.Topic.sensor.title, .sensorAlerts)
-                PageRow("Pump problems & reminders", .pumpProblemAlerts)
+                PageRow(PumpAlertSwitch.Topic.low.title, .lowAlerts, note: shown(.low))
+                PageRow(PumpAlertSwitch.Topic.high.title, .highAlerts, note: shown(.high))
+                PageRow(PumpAlertSwitch.Topic.sensor.title, .sensorAlerts, note: shown(.sensor))
+                PageRow("Pump problems & reminders", .pumpProblemAlerts, note: problemsShown)
             }
             Section {
                 PageRow("Bolus results", .bolusResults, value: "Always on")
@@ -137,6 +156,27 @@ struct AlertsSettingsView: View {
             + "silently here unless you let them through."
     }
 
+    /// How many of a page's alerts come, never just "Off": the pump sounds them whatever is set here.
+    private func shown(_ topic: PumpAlertSwitch.Topic) -> String {
+        if model.clearsPumpAlertsHere {
+            let settable = topic.alerts.filter { model.canChangeOnPump($0) }.count
+            // The sensor's row stands for several alerts, one of which can be set.
+            let always = topic == .sensor ? 1 : topic.alerts.count - settable
+            return settable == 0 ? "Always alert you" : "\(always) always on, \(settable) you can change"
+        }
+        return shownText(hidden: topic.alerts.filter { !policy.isOn($0) }.count, of: topic.alerts.count)
+    }
+
+    private var problemsShown: String {
+        model.clearsPumpAlertsHere ? "Always alert you" : shownText(hidden: policy.isOn(.pumpAlert) ? 0 : 1, of: 1)
+    }
+
+    private func shownText(hidden: Int, of count: Int) -> String {
+        if policy.allAlertsOff || hidden == count { return count == 1 ? "Hidden here" : "All hidden here" }
+        if hidden == 0 { return count == 1 ? "Shown here" : "All shown here" }
+        return "\(hidden) hidden here"
+    }
+
     private var checksText: String {
         let on = [policy.isOn(.missedMeal), model.settings.bedtimeCheck.isOn].filter { $0 }.count
         return on == 0 ? "Off" : "\(on) on"
@@ -175,10 +215,25 @@ struct GlucoseAlertsView: View {
 
     var body: some View {
         Form {
-            Section {
-                if model.clearsPumpAlertsHere {
-                    ForEach(alerts, id: \.self) { pumpRow($0) }
-                } else {
+            if model.clearsPumpAlertsHere {
+                Section {
+                    ForEach(alerts.filter { !model.canChangeOnPump($0) }, id: \.self) { always($0.label, note($0)) }
+                    if topic == .sensor, model.offersPumpCGMAlerts {
+                        always("Other sensor problems", "A sensor that ends or fails")
+                    }
+                } header: {
+                    Text("Always alert you")
+                } footer: {
+                    Text(several + "Clear them here in faBolus.")
+                }
+                if alerts.contains(where: model.canChangeOnPump) {
+                    Section("You can change") {
+                        ForEach(alerts.filter(model.canChangeOnPump), id: \.self) { pumpRow($0) }
+                    }
+                }
+            } else {
+                PumpSoundsAnywayNote()
+                Section {
                     ForEach(alerts, id: \.self) { alert in
                         Toggle(isOn: draft.isOn(alert, model)) {
                             Text(alert.label)
@@ -186,11 +241,15 @@ struct GlucoseAlertsView: View {
                         }
                     }
                     .disabled(policy.allAlertsOff)
+                } header: {
+                    Text("Show on this iPhone")
+                } footer: {
+                    if policy.allAlertsOff {
+                        Text("Alerts on this iPhone are off.")
+                    } else if !several.isEmpty {
+                        Text(several)
+                    }
                 }
-            } header: {
-                Text(model.clearsPumpAlertsHere ? "From your pump" : "Pump alerts to show here")
-            } footer: {
-                Text(footer)
             }
             if topic == .low {
                 Section("From faBolus") {
@@ -235,12 +294,8 @@ struct GlucoseAlertsView: View {
             + " arrive silently on this iPhone while quiet. The pump still sounds."
     }
 
-    private var footer: String {
-        let several =
-            topic == .low ? "One low can set off several. " : topic == .high ? "One high can set off several. " : ""
-        if model.clearsPumpAlertsHere { return several + "Clear them here in faBolus." }
-        if policy.allAlertsOff { return "Alerts on this iPhone are off. The pump still sounds and shows its own." }
-        return several + "The pump sounds and shows them even if they’re off here."
+    private var several: String {
+        topic == .low ? "One low can set off several. " : topic == .high ? "One high can set off several. " : ""
     }
 
     /// When the pump raises it.
@@ -257,21 +312,20 @@ struct GlucoseAlertsView: View {
         }
     }
 
-    /// A row for a pump with no screen: one that can be set on the pump opens its page, the rest always come.
+    /// An alert that can be set, or turned off, on the pump opens its page there (`canChangeOnPump`).
     @ViewBuilder private func pumpRow(_ alert: PumpAlertSwitch) -> some View {
         switch alert {
-        case .lowGlucose where model.offersPumpCGMAlerts: level(alert, .low)
-        case .highGlucose where model.offersPumpCGMAlerts: level(alert, .high)
-        case .falling where model.offersPumpCGMAlerts: rate(alert, .fall)
-        case .rising where model.offersPumpCGMAlerts: rate(alert, .rise)
-        case .sensor where model.offersPumpCGMAlerts:
+        case .lowGlucose: level(alert, .low)
+        case .highGlucose: level(alert, .high)
+        case .falling: rate(alert, .fall)
+        case .rising: rate(alert, .rise)
+        case .sensor:
             NavigationLink {
                 CGMOutOfRangeAlertView(model: model)
             } label: {
                 LabeledContent("No sensor readings", value: model.cgmOutOfRangeSummary(readSince: readSince))
             }
-            fixed("Other sensor problems", "A sensor that ends or fails")
-        default: fixed(alert.label, note(alert))
+        case .controlIQLow, .controlIQHigh, .fixedLow: always(alert.label, note(alert))
         }
     }
 
@@ -291,7 +345,13 @@ struct GlucoseAlertsView: View {
         }
     }
 
-    private func fixed(_ title: String, _ note: String) -> some View { row(title, note, "Always shown here") }
+    private func always(_ title: String, _ note: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            Text(note).font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
 
     private func row(_ title: String, _ note: String, _ value: String) -> some View {
         LabeledContent {
@@ -391,26 +451,35 @@ struct PumpProblemAlertsView: View {
 
     var body: some View {
         Form {
-            Section {
-                if model.clearsPumpAlertsHere {
-                    LabeledContent("Alarms, alerts and reminders", value: "Always shown here")
-                } else {
+            if model.clearsPumpAlertsHere {
+                Section {
+                    Text("Alarms, malfunctions and other pump alerts")
+                } header: {
+                    Text("Always alert you")
+                } footer: {
+                    Text("Clear them here in faBolus.")
+                }
+                if model.offersPumpAlerts {
+                    Section {
+                        PageRow("Low insulin & reminders", .pumpReminders)
+                    } header: {
+                        Text("You can change")
+                    } footer: {
+                        Text("Saved on your pump.")
+                    }
+                }
+            } else {
+                PumpSoundsAnywayNote()
+                Section {
                     Toggle(isOn: draft.isOn(.pumpAlert, model)) {
                         Text("Pump problems & reminders")
                         Text("Alarms, low insulin, battery and more")
                     }
                     .disabled(draft.policy.allAlertsOff)
-                }
-            } header: {
-                Text(model.clearsPumpAlertsHere ? "From your pump" : "Pump alerts to show here")
-            } footer: {
-                Text(
-                    model.clearsPumpAlertsHere
-                        ? "Clear them here in faBolus." : "The pump sounds and shows them even if they’re off here.")
-            }
-            if model.offersPumpAlerts {
-                Section("Set on your pump") {
-                    PageRow("Low insulin & reminders", .pumpReminders)
+                } header: {
+                    Text("Show on this iPhone")
+                } footer: {
+                    if draft.policy.allAlertsOff { Text("Alerts on this iPhone are off.") }
                 }
             }
             AlertReachSection(
