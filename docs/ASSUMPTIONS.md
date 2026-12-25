@@ -554,6 +554,8 @@ more.
     which faBolus takes off outside the grace period), the sensor type at byte 18 and the transmitter battery
     at byte 9. Above 4.0, form C (op 204 → 205) is expected when the pump reports dynamic CGM warm-up;
     TandemKit 0.16 has it, but faBolus doesn't read it on a t:slim yet, so form A stays there.
+  - A G6's session is taken as 10 days from the start the pump reports, here and for the phone's "about" time left. The
+    time left form B gives for a G6 isn't used: it is unconfirmed.
   - The Control-IQ Sleep schedules are op 106 → 107, four of 6 bytes (on, days with Monday bit 0, start and end
     in minutes after midnight), read hourly and on the Control-IQ notices.
   - The overnight insulin is the higher of the rate the pump delivers now and what it delivered over the same

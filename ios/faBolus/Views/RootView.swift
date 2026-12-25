@@ -21,7 +21,14 @@ struct RootView: View {
                 .tabItem { Label("Home", systemImage: "house.fill") }
                 .badge(model.display.alerts?.value.count ?? 0).tag(AppTab.home)
             BolusTabView(model: model)
-                .tabItem { Label("Bolus", systemImage: "syringe.fill") }.tag(AppTab.bolus)
+                .tabItem {
+                    Label {
+                        Text("Bolus")
+                    } icon: {
+                        StatusFigure.bolus.symbol
+                    }
+                }
+                .tag(AppTab.bolus)
             PumpTabView(model: model, navigation: navigation)
                 .tabItem {
                     Label {

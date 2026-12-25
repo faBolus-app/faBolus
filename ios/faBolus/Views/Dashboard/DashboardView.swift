@@ -45,7 +45,7 @@ struct HomeView: View {
                     // The saved pairing is still being read: nothing yet says there is no pump.
                     Color.clear
                 } else if model.pairing == nil, model.chosenBackupSourceID == nil, plotted.readings.isEmpty,
-                    (model.alertSnapshot?.banners ?? []).isEmpty, openAlerts == 0
+                    (model.alertSnapshot?.banners ?? []).isEmpty
                 {
                     noPump
                 } else {
@@ -53,7 +53,7 @@ struct HomeView: View {
                         VStack(spacing: 14) {
                             StatusRingView(
                                 display: display, failoverSource: model.failoverSourceName,
-                                bolusInProgress: bolusInProgress, openAlerts: openAlerts)
+                                bolusInProgress: bolusInProgress)
                             DashboardBanners(model: model, cancelMessage: initialCancelMessage)
                             // The chart right under the reading, so both fit on the first screen; then the tiles, the
                             // one summary.
@@ -71,15 +71,19 @@ struct HomeView: View {
                         }
                         .padding(.vertical)
                     }
-                    // With no bar, what scrolls up would run under the clock and the battery.
-                    .safeAreaInset(edge: .top, spacing: 0) {
-                        Color.clear.frame(height: 0).background(Color(.systemBackground), ignoresSafeAreaEdges: .top)
-                    }
                 }
             }
-            // No bar over it: the tab says where this is, and the room goes to the chart. The title names the way back.
-            .navigationTitle("Home")
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle("faBolus")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(value: AppPage.openAlerts) {
+                        Image(systemName: openAlerts == 0 ? "bell" : "bell.badge.fill")
+                    }
+                    .accessibilityLabel("Alerts")
+                    .accessibilityValue(openAlerts == 0 ? "None open" : "\(openAlerts) open")
+                }
+            }
             .opensAppPages(model)
         }
         .sheet(isPresented: $showPairing) { PairingSheet(model: model) { showPairing = false } }

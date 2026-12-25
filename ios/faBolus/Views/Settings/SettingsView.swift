@@ -1,6 +1,7 @@
 import PhoneApp
 import SwiftUI
 import faBolusCore
+import faBolusDesign
 
 /// Settings: what the app does, in six rows, and a search over every setting. What changes the pump is on the Pump tab.
 struct SettingsView: View {
@@ -28,7 +29,7 @@ struct SettingsView: View {
     @ViewBuilder private var pages: some View {
         Section {
             PageRow("Alerts", .alerts, symbol: "bell.and.waves.left.and.right")
-            PageRow("Bolus", .bolus, symbol: "syringe.fill")
+            PageRow("Bolus", .bolus, icon: StatusFigure.bolus.symbol)
             PageRow("Display", .display, symbol: "chart.xyaxis.line")
         }
         Section {

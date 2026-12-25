@@ -6,7 +6,7 @@ only it can see.
 
 ## Open alerts {#open-alerts}
 
-Home shows the pump's open alerts, most urgent first, and the bell beside the glucose opens the full list with any of faBolus's
+Home shows the pump's open alerts, most urgent first, and the bell at the top opens the full list with any of faBolus's
 own alerts that are showing. Each says who raised it, and in the list links to its settings. If the list is older than your
 pump-status window, it says when it was read: check the pump for its current alerts.
 
