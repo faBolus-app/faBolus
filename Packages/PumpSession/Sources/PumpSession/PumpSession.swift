@@ -356,6 +356,10 @@ public actor PumpSession {
     var clockReadMissed = false
     /// What the app's settings allow the session to write on its own (the pump's clock); nil until told.
     var managementAccess: AccessPolicy.AccessContext?
+    /// The pump took a cartridge change from here and hasn't been told that the new cartridge is in, so no fill goes.
+    var cartridgeIsOut = false
+    /// Why the last cartridge step didn't go, nil once one is taken or its answer is only missing.
+    public internal(set) var cartridgeStepProblem: CartridgeStepProblem?
     #if DEBUG
     /// DEBUG builds only: the control messages sent, newest last (`ControlMessageLogEntry`).
     public internal(set) var controlMessageLog: [ControlMessageLogEntry] = []

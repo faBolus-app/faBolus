@@ -178,7 +178,19 @@ import faBolusCore
         #expect(CartridgeStepsView.next(after: .detecting, .cartridgeDetected(percent: 100)) == .changed)
         #expect(CartridgeStepsView.next(after: .pressAndHold, .tubingFilling(true)) == .filling)
         #expect(CartridgeStepsView.next(after: .filling, .tubingFilling(false)) == .fillingStopped)
+        #expect(CartridgeStepsView.next(after: .pressAndHold, .tubingFilling(false)) == .fillingStopped)
         #expect(CartridgeStepsView.next(after: .cannulaFilling, .cannulaFilled) == .finish)
         #expect(CartridgeStepsView.next(after: .cannulaAmount, .cannulaFilled) == nil)
+    }
+
+    /// A lost connection matters only while the pump is doing a step, not while the page waits for the user.
+    @Test func onlyThePumpsOwnStepsAreCheckedAfterALostConnection() {
+        let own: [CartridgeStepsView.Step] = [.preparing, .detecting, .pressAndHold, .filling, .cannulaFilling]
+        let users: [CartridgeStepsView.Step] = [
+            .stopInsulin, .disconnect, .removeInstall, .changed, .connectTubing, .fillingStopped, .cannulaAmount,
+            .finish
+        ]
+        #expect(own.allSatisfy { CartridgeStepsView.pumpIsDoing($0) != nil })
+        #expect(users.allSatisfy { CartridgeStepsView.pumpIsDoing($0) == nil })
     }
 }

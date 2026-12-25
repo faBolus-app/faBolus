@@ -208,6 +208,46 @@ import Testing
         #expect(rig.pump.arrivals(of: SuspendPumpingRequest.self).isEmpty)
     }
 
+    /// A real Mobi with its new cartridge in and detected didn't get past the check for "change completed", so the
+    /// tubing fill was never sent. The fill goes without it, and the rest of the change after it.
+    @Test func theTubingFillsBeforeThePumpSaysTheChangeIsCompleted() async {
+        let rig = await heldRig { $0.suspended = true }
+        let session = rig.session
+        #expect(await rig.run(upTo: 30) { await session.startCartridgeChange() } == .accepted)
+        await rig.run(for: 3, step: 0.5)
+        #expect(await rig.run(upTo: 30) { await session.loadCartridge() } == .accepted)
+        await rig.run(for: 4, step: 0.5)
+        rig.pump.cartridgeChangeCompleted = false
+        // The cannula fill goes into the body: not before the tubing is filled.
+        #expect(await rig.run(upTo: 30) { await session.fillCannula(units: 0.3) } == .notSent)
+        #expect(await rig.run(upTo: 30) { await session.startFillTubing() } == .accepted)
+        #expect(await rig.run(upTo: 30) { await session.finishFillTubing() } == .accepted)
+        #expect(await rig.run(upTo: 30) { await session.fillCannula(units: 0.3) } == .accepted)
+        #expect(rig.pump.cannulaFills == [300])
+        #expect(await rig.run(upTo: 30) { await session.resumeInsulin() } == .sent(.accepted))
+    }
+
+    /// Opened again part way, with nothing remembered of the change: the pump decides on the tubing fill, but not while
+    /// it delivers.
+    @Test func aTubingFillAfterARelaunchIsThePumpsToDecide() async {
+        let rig = await heldRig {
+            $0.suspended = true
+            $0.cartridgeChangeCompleted = false
+            $0.tubingFilled = false
+        }
+        #expect(await rig.run(upTo: 30) { await rig.session.startFillTubing() } == .accepted)
+        let refusing = await heldRig {
+            $0.suspended = true
+            $0.cartridgeChangeCompleted = false
+            $0.therapyWriteStatus = 1
+        }
+        #expect(await refusing.run(upTo: 30) { await refusing.session.startFillTubing() } == .refused)
+        let delivering = await heldRig { $0.cartridgeChangeCompleted = false }
+        #expect(await delivering.run(upTo: 30) { await delivering.session.startFillTubing() } == .notSent)
+        #expect(delivering.pump.arrivals(of: EnterFillTubingModeRequest.self).isEmpty)
+        #expect(await delivering.session.controlMessageLog.contains { $0.request == "EnterFillTubingModeRequest" })
+    }
+
     /// A change while a tubing fill is under way ends the fill first: PrimeTubingSuspend, then SuspendPumping, then
     /// ChangeCartridge. A fill already paused isn't paused again.
     @Test func aChangeDuringAFillEndsTheFillFirst() async {
