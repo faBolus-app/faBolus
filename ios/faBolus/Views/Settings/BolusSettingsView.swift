@@ -33,11 +33,14 @@ struct BolusSettingsView: View {
             } footer: {
                 Text(
                     "Picks the added or reduced dose for you; on the phone, tap the other to change it. The watch, Mac "
-                        + "and Lock Screen don’t ask. A stale or flagged reading still adds no correction, and every "
+                        + "and Live Activity don’t ask. A stale or flagged reading still adds no correction, and every "
                         + "other check stays.")
             }
             Section {
-                Toggle("Tia mode", isOn: $settings.tiaMode)
+                Toggle(isOn: $settings.tiaMode) {
+                    Text("Tia mode")
+                    Text("Carbs in odd grams only")
+                }
                 if settings.tiaMode {
                     Picker("Even amounts", selection: $settings.tiaModeRounding) {
                         Text("Round down").tag(OddCarbs.Rounding.down)
@@ -62,7 +65,7 @@ extension AppModel {
             if settings.garminBolusEnabled { places.append("Garmin") }
             if !settings.macsMayBolus.isEmpty { places.append("Mac") }
             if settings.liveActivityEnabled, settings.liveActivityBolusEnabled, !settings.phoneReadOnly {
-                places.append("Lock Screen")
+                places.append("Live Activity")
             }
         }
         return places.isEmpty ? "Nowhere" : places.joined(separator: ", ")
@@ -96,8 +99,8 @@ struct WhereToBolusView: View {
             Section {
                 LabeledContent("This iPhone", value: settings.phoneReadOnly ? "View only" : "Yes")
                 Toggle(isOn: allowed(.liveActivity)) {
-                    Text("Lock Screen")
-                    Text(settings.liveActivityEnabled ? "Live Activity" : "The Live Activity is off")
+                    Text("Live Activity")
+                    Text(settings.liveActivityEnabled ? "Lock Screen and Dynamic Island" : "It’s off in Display")
                 }
                 Toggle("Garmin", isOn: allowed(.garmin))
                 ForEach(macs?.paired ?? [], id: \.slot) { mac in
@@ -111,11 +114,11 @@ struct WhereToBolusView: View {
             Section {
                 RemoteBolusLimitRows(settings: settings)
             } footer: {
-                Text("For the Lock Screen, Garmin and Mac together. The pump’s own limits always apply.")
+                Text("For the Live Activity, Garmin and Mac together. The pump’s own limits always apply.")
             }
             Section {
                 Toggle("This iPhone", isOn: $settings.phoneReadOnly)
-                Toggle("Garmin, Mac and Lock Screen", isOn: $settings.remotesReadOnly)
+                Toggle("Garmin, Mac and Live Activity", isOn: $settings.remotesReadOnly)
             } header: {
                 Text("View only")
             } footer: {
@@ -184,7 +187,7 @@ struct RemoteBolusLimitRows: View {
     @Bindable var settings: AppSettings
 
     var body: some View {
-        Picker("Largest bolus from the others", selection: $settings.remoteBolusLimitUnits) {
+        Picker("Largest bolus from other devices", selection: $settings.remoteBolusLimitUnits) {
             Text("No limit").tag(Double?.none)
             ForEach(options, id: \.self) { Text(unitsText($0)).tag(Double?.some($0)) }
         }

@@ -12,7 +12,21 @@ public enum PumpAlertSwitch: String, Sendable, Hashable, Codable, CaseIterable {
     case sensor
 
     /// What the alert warns of: the settings page it is on.
-    public enum Topic: Sendable, Hashable, CaseIterable { case low, high, sensor }
+    public enum Topic: Sendable, Hashable, CaseIterable {
+        case low, high, sensor
+
+        /// The name of its page, and of its row wherever it has one.
+        public var title: String {
+            switch self {
+            case .low: return "Low glucose"
+            case .high: return "High glucose"
+            case .sensor: return "Sensor problems"
+            }
+        }
+
+        /// The alerts that warn of it, in settings order.
+        public var alerts: [PumpAlertSwitch] { PumpAlertSwitch.allCases.filter { $0.topic == self } }
+    }
 
     /// The switch `alert` follows, or nil for one under "Pump problems" (alarms, reminders and every other alert).
     /// The ids are the pump's notification bits as TandemKit names them.

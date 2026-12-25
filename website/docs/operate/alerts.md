@@ -55,8 +55,8 @@ comes from the pump says **From your pump** under its title.
 | **Bolus result** | A bolus finished, stopped, was refused, or its outcome is unknown. Can't be turned off. |
 | **Pump disconnected** | The pump stayed out of reach for the delay you choose (immediately up to 30 minutes, or never), with reminders 15 and 30 minutes after the drop. |
 | **Connection unstable** | The pump connected and dropped the link three times in a row without it holding. Being out of range doesn't count: that's **Pump disconnected**. Shown at most once every 4 hours. |
-| **Urgent low (backup CGM)** | The [backup CGM](../setup/cgm.md) reads an urgent low while the pump's glucose is down. |
-| **Pump problems & Control-IQ** | The pump raised an alarm, reminder, malfunction or any other alert. |
+| **Backup CGM urgent low** | The [backup CGM](../setup/cgm.md) reads an urgent low while the pump's glucose is down. |
+| **Pump problems & reminders** | The pump raised an alarm, reminder, malfunction or any other alert. |
 | **Pump's glucose & sensor alerts** | The pump raised a low, high, rising, falling or sensor alert. |
 | **Bolus not delivered** | A bolus couldn't be delivered. |
 | **Remote bolus refused** | The phone refused a bolus request from the watch. |
@@ -132,7 +132,7 @@ An alarm sounds on the first of these that iOS allows and you left on:
 With none of them, the alert repeats as a Time Sensitive notification, which silent mode and a Focus can
 hold.
 
-In **Settings → Alerts → Repeats & alarm sounds**, for such a pump:
+In **Settings → Alerts → Repeats & alarms**, for such a pump:
 
 - **Repeat until cleared** sets each kind to **Alarm**, **Repeat** or **Once**, and **Repeat every**
   sets how often a repeating alert comes again: 2, 5 (the default), 10 or 30 minutes, or **Don't

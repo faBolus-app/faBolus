@@ -57,7 +57,7 @@ reading, or what's wrong.
   [freshness window](../customize/settings.md#freshness).
 - An old reading is greyed and never shown as current, whatever its source.
 - If the backup reads an urgent low while the pump's feed is down, faBolus sends one
-  "Urgent low (backup CGM)" notification, and withdraws it when the low clears. This works only while
+  "Backup CGM urgent low" notification, and withdraws it when the low clears. This works only while
   faBolus is running. Your pump and the Dexcom app keep their own alarms.
 
 !!! note "Helping check the direct G6 and G7 readers"

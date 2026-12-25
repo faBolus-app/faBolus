@@ -56,8 +56,8 @@ struct DisplaySettingsView: View {
             }
             Section {
                 PageRow(
-                    "Lock Screen", .lockScreen, value: onOff(settings.liveActivityEnabled),
-                    note: "Live Activity and Dynamic Island")
+                    "Live Activity", .lockScreen, value: onOff(settings.liveActivityEnabled),
+                    note: "Lock Screen and Dynamic Island")
                 PageRow("Widgets", .widgets)
                 PageRow("Old readings", .oldReadings, value: "After \(settings.glucoseStaleMinutes) min")
             }

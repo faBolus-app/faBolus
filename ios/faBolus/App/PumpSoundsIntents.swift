@@ -3,7 +3,7 @@ import PhoneApp
 import faBolusCore
 
 // The pump's own sounds from a Shortcut or a Focus, on a pump whose sounds are set from the phone: each kind chosen
-// on its own, or left as the pump has it. The write is the Pump sounds & volume screen's, through the same policy
+// on its own, or left as the pump has it. The write is the Pump sounds & snooze screen's, through the same policy
 // and session (`AppModel.runPumpSoundsShortcut`, `AppModel.pumpSoundsFocusChanged`).
 
 /// One kind's sound. "No Change" is a choice of its own, and the default, so a kind the user didn't set is never sent.

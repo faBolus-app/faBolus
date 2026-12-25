@@ -169,6 +169,26 @@ import faBolusCore
         #expect(await c.policy.asksAboutUrgentLow)
     }
 
+    /// Each of the pump's glucose alerts has its own choice while quiet, starting as its category's was: Control-IQ low is
+    /// a low, though the pump sends it with its own problems.
+    @Test func eachPumpAlertHasItsOwnChoiceWhileQuiet() throws {
+        func level(_ alert: PumpAlertSwitch, _ policy: AlertPolicy) -> AlertInterruptionLevel? {
+            NotificationBroker.decide(alert.category, policy: policy, quiet: true, alert: alert).level
+        }
+        // As stored before: only the pump's glucose alerts let through.
+        var policy = try JSONDecoder().decode(
+            AlertPolicy.self, from: Data(#"{"off":[],"alertWhileQuiet":["pumpCgmAlert"]}"#.utf8))
+        #expect(level(.lowGlucose, policy) == .active && level(.controlIQLow, policy) == .passive)
+        for alert in PumpAlertSwitch.Topic.low.alerts { policy.setAlertsWhileQuiet(true, for: alert) }
+        // Other pump problems have their own row, which leaves Control-IQ's alerts as they are.
+        policy.setAlertsWhileQuiet(true, for: .pumpAlert)
+        policy.setAlertsWhileQuiet(false, for: .pumpAlert)
+        policy = try JSONDecoder().decode(AlertPolicy.self, from: JSONEncoder().encode(policy))
+        #expect(PumpAlertSwitch.Topic.low.alerts.allSatisfy { level($0, policy) == .active })
+        #expect(level(.controlIQHigh, policy) == .passive && level(.highGlucose, policy) == .active)
+        #expect(!policy.alertsWhileQuiet(.pumpAlert))
+    }
+
     /// The bedtime check alerts while quiet until the user turns that off, and a choice to quiet it is kept.
     @Test func theBedtimeCheckAlertsWhileQuietByDefault() throws {
         var policy = AlertPolicy()
