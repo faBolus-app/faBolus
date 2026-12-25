@@ -53,7 +53,7 @@ the site.
 
 | Switch | What it sends |
 | --- | --- |
-| **Boluses and carbs** | Each bolus as delivered, Control-IQ's among them, and each carb entry. The later part of an extended bolus is sent when it ends. One that ended short says why. |
+| **Boluses and carbs** | Each bolus as delivered, Control-IQ's among them, and each carb entry. The later part of an extended bolus is sent when it ends. One that ended short says why. One stopped before any insulin went in isn't sent. |
 | **Bolus calculator details** | What each bolus was worked out from: the glucose and carbs entered, active insulin, carb ratio, correction factor and target, the food and correction units, and whether you changed the amount. Nightscout keeps these but doesn't show them. For a bolus sent from faBolus these are what faBolus's calculator used. One dialed in units has no ratio, factor or target, and a Control-IQ bolus has no details. It shows once **Boluses and carbs** is on. |
 | **Basal and stops** | The basal the pump delivered, who set each rate (your profile, a temp rate or Control-IQ), and when insulin was stopped and why. |
 | **Glucose** | The readings the pump got from a Dexcom sensor, each with the pump's own trend arrow if faBolus was connected when it came in. A reading filled in later has no arrow. A Libre's aren't sent yet. Leave it off if your site already gets glucose another way, or you see two sets of dots. |

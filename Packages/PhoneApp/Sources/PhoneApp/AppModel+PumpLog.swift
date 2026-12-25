@@ -50,7 +50,7 @@ extension AppModel {
     /// The copy as a CSV file to share; `nil` when it couldn't be written.
     public func exportPumpLog() async -> URL? {
         guard let pumpLog else { return nil }
-        let day = now.formatted(.iso8601.year().month().day())
+        let day = now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("faBolus-pump-log-\(day).csv")
         do {
             try await pumpLog.export(to: url)
@@ -77,7 +77,7 @@ extension AppModel {
         guard state.profile != nil || state.pumpSettings != nil else {
             return .failed("Nothing has been read from the pump yet. Try again once it’s connected.")
         }
-        let day = now.formatted(.iso8601.year().month().day())
+        let day = now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("faBolus-pump-settings-\(day).txt")
         do {
             try PumpSettingsText.text(state, now: now).write(to: url, atomically: true, encoding: .utf8)

@@ -67,15 +67,17 @@ enum PumpSettingsText {
 
     private static func settings(_ pump: PumpState, _ group: Group) {
         let s = NightscoutProfile.Settings(pump)
+        // Two replies, so one can be there without the other.
         let limits = [
-            s.maxBolus.map { "Maximum bolus: \(number($0)) U" }, s.maxBasal.map { "Maximum basal: \(number($0)) U/h" }
-        ].compactMap { $0 }
+            "Maximum bolus: \(s.maxBolus.map { "\(number($0)) U" } ?? "not read")",
+            "Maximum basal: \(s.maxBasal.map { "\(number($0)) U/h" } ?? "not read")"
+        ]
         group(
             "Limits",
             [
                 pump.maxBolusUnits?.receivedAt ?? pump.bolusCalculator?.receivedAt,
                 pump.maxBasalUnitsPerHour?.receivedAt
-            ], limits)
+            ], s.maxBolus == nil && s.maxBasal == nil ? nil : limits)
         group(
             "Control-IQ", [pump.controlIQSettings?.receivedAt],
             s.controlIQ.map { iq in

@@ -424,7 +424,11 @@ extension PumpSession {
 
     public var isReadingWholeLogAgain: Bool { record.readAgain != nil }
     /// The pump's battery is low, so that waits (`readOnInWholeLog`).
-    public var wholeLogWaitsForBattery: Bool { record.readAgain != nil && batteryLow }
+    public var wholeLogWaitsForBattery: Bool {
+        // Works `batteryLow` out from the newest reading.
+        _ = historyPausedForBattery()
+        return record.readAgain != nil && batteryLow
+    }
 
     /// Reads on in the log asked for again, until the next sync is due or another history job waits. The sync before it
     /// has ended, so new records, the logbook and an upload never wait for this. A failure leaves the rest for the turn
