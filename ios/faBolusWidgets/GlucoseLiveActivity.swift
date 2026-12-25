@@ -232,23 +232,22 @@ struct LAView {
 
     /// The glucose's age, with the activity mark after it while there is one, its wand for a Focus's or a
     /// Shortcut's.
-    var ageLine: some View { ageLine(ageText) }
-
-    /// The age line's size with the words it has now. Live text takes all the width it is offered, whatever it says, so
-    /// this, never the line itself, tells the curve where to fade.
-    var ageLineSize: some View {
-        ageLine(ticking ? snapshot.glucose.map { Text(ageFormat($0.measuredAt).format(now)) } ?? ageText : ageText)
-            .fixedSize().hidden()
-    }
-
-    private func ageLine(_ text: Text) -> some View {
+    var ageLine: some View {
         HStack(spacing: 6) {
-            text.font(.caption2).foregroundStyle(stale ? .orange : .secondary)
+            ageText.font(.caption2).foregroundStyle(stale ? .orange : .secondary)
+                .background(alignment: .leading) { ageSize.overCurve() }
             if let runningActivity {
                 ControlIQAutomationMark(activity: runningActivity, automated: activityAutomated, speaksPlain: true)
-                    .font(.caption2)
+                    .font(.caption2).overCurve()
             }
         }
+    }
+
+    /// The age's size with the words it has now. Live text takes all the width it is offered, whatever it says, so this,
+    /// never the text itself, tells the curve where to fade.
+    private var ageSize: some View {
+        (ticking ? snapshot.glucose.map { Text(ageFormat($0.measuredAt).format(now)) } ?? ageText : ageText)
+            .font(.caption2).fixedSize().hidden()
     }
 
     var ageText: Text {
@@ -403,7 +402,7 @@ struct LockScreenView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 0) {
                     view.glucose(size: 34).overCurve()
-                    view.ageLine.background(alignment: .leading) { view.ageLineSize.overCurve() }
+                    view.ageLine
                     view.bolusLine.overCurve()
                 }
                 Spacer()
@@ -681,7 +680,7 @@ private struct TextOverCurve: PreferenceKey {
 
 extension View {
     /// Marks text the Curve card's curve fades behind.
-    fileprivate func overCurve() -> some View {
+    nonisolated fileprivate func overCurve() -> some View {
         anchorPreference(key: TextOverCurve.self, value: .bounds) { [$0] }
     }
 }
