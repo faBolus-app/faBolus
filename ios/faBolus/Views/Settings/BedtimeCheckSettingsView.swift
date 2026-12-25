@@ -16,16 +16,23 @@ struct BedtimeCheckSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Control-IQ Sleep starts", isOn: trigger(.controlIQSleep))
-                Toggle("At a set time", isOn: trigger(.time))
-                if settings.bedtimeCheck.triggers.contains(.time) {
-                    DatePicker("Time", selection: minutes(\.bedtimeMinutes), displayedComponents: .hourAndMinute)
-                }
-                PageRow("A Focus turns on", .focus, value: onOff(settings.bedtimeCheck.triggers.contains(.focus)))
-            } header: {
-                Text("Start the check when")
+                Toggle("Bedtime check", isOn: flag(\.isOn))
             } footer: {
-                Text("You’re told at most once a night.")
+                Text("Tells you before bed what may alert overnight, so you can deal with it first.")
+            }
+            if settings.bedtimeCheck.isOn {
+                Section {
+                    Toggle("Control-IQ Sleep starts", isOn: trigger(.controlIQSleep))
+                    Toggle("At a set time", isOn: trigger(.time))
+                    if settings.bedtimeCheck.triggers.contains(.time) {
+                        DatePicker("Time", selection: minutes(\.bedtimeMinutes), displayedComponents: .hourAndMinute)
+                    }
+                    PageRow("A Focus turns on", .focus, value: onOff(settings.bedtimeCheck.triggers.contains(.focus)))
+                } header: {
+                    Text("Start the check when")
+                } footer: {
+                    Text("You’re told at most once a night.")
+                }
             }
             Section {
                 Toggle("Follow the Sleep schedule", isOn: flag(\.wakeFollowsSleepSchedule))
@@ -35,41 +42,43 @@ struct BedtimeCheckSettingsView: View {
                     DatePicker("Wake time", selection: minutes(\.wakeMinutes), displayedComponents: .hourAndMinute)
                 }
             } footer: {
-                Text("The check looks ahead to this time.")
+                Text("The check looks ahead to this time, and Quiet now suggests it.")
             }
-            Section("Look at") {
-                Toggle("Insulin", isOn: flag(\.checksInsulin))
-                Toggle("Pump battery", isOn: flag(\.checksBattery))
-                if settings.bedtimeCheck.checksBattery {
-                    Stepper(
-                        "Your pump warns at \(settings.bedtimeCheck.lowBatteryPercent)%", value: lowBattery,
-                        in: BedtimeCheckSettings.lowBatteryRange, step: 5)
-                }
-                Toggle("CGM sensor", isOn: flag(\.checksCGM))
-                Toggle("Auto-Off", isOn: flag(\.checksAutoOff))
-            }
-            Section {
-                Toggle("Send a notification", isOn: notifies)
-                Toggle("Also when all is clear", isOn: flag(\.sendsAllClear))
-                    .disabled(!policy.isOn(.bedtimeCheck))
-            } header: {
-                Text("Tell me")
-            } footer: {
-                Text("Off, the check still runs for the Hue lights and Shortcuts.")
-            }
-            Section {
-                let report = model.bedtimeReport()
-                if report.issues.isEmpty {
-                    Text("Nothing looks likely to alert before morning.")
-                } else {
-                    ForEach(Array(report.issues.enumerated()), id: \.offset) { _, issue in
-                        Text(BedtimeWording(pump: model.pumpWording).line(issue))
+            if settings.bedtimeCheck.isOn {
+                Section("Look at") {
+                    Toggle("Insulin", isOn: flag(\.checksInsulin))
+                    Toggle("Pump battery", isOn: flag(\.checksBattery))
+                    if settings.bedtimeCheck.checksBattery {
+                        Stepper(
+                            "Your pump warns at \(settings.bedtimeCheck.lowBatteryPercent)%", value: lowBattery,
+                            in: BedtimeCheckSettings.lowBatteryRange, step: 5)
                     }
+                    Toggle("CGM sensor", isOn: flag(\.checksCGM))
+                    Toggle("Auto-Off", isOn: flag(\.checksAutoOff))
                 }
-            } header: {
-                Text("If it ran now")
-            } footer: {
-                Text("Based on recent use and the same hours last night, plus a quarter.")
+                Section {
+                    Toggle("Send a notification", isOn: notifies)
+                    Toggle("Also when all is clear", isOn: flag(\.sendsAllClear))
+                        .disabled(!policy.isOn(.bedtimeCheck))
+                } header: {
+                    Text("Tell me")
+                } footer: {
+                    Text("Off, the check still runs for the Hue lights and Shortcuts.")
+                }
+                Section {
+                    let report = model.bedtimeReport()
+                    if report.issues.isEmpty {
+                        Text("Nothing looks likely to alert before morning.")
+                    } else {
+                        ForEach(Array(report.issues.enumerated()), id: \.offset) { _, issue in
+                            Text(BedtimeWording(pump: model.pumpWording).line(issue))
+                        }
+                    }
+                } header: {
+                    Text("If it ran now")
+                } footer: {
+                    Text("Based on recent use and the same hours last night, plus a quarter.")
+                }
             }
         }
         .navigationTitle("Bedtime check")
@@ -82,13 +91,7 @@ struct BedtimeCheckSettingsView: View {
     private func trigger(_ trigger: BedtimeCheckSettings.Trigger) -> Binding<Bool> {
         Binding(
             get: { settings.bedtimeCheck.triggers.contains(trigger) },
-            set: { on in
-                if on {
-                    settings.bedtimeCheck.triggers.insert(trigger)
-                } else {
-                    settings.bedtimeCheck.triggers.remove(trigger)
-                }
-            })
+            set: { settings.bedtimeCheck.setTrigger(trigger, on: $0) })
     }
 
     private var lowBattery: Binding<Int> {

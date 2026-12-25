@@ -197,9 +197,8 @@ public struct PumpSoundsSave: Sendable, Hashable {
 /// faBolus's words for the pump's sounds and snooze. The screen says that they are the pump's alone: a Mobi's alerts
 /// also come to the phone, and those keep faBolus's own sounds.
 public enum PumpSoundsCopy {
-    public static let title = "Pump sounds & volume"
+    public static let title = "Pump sounds & snooze"
     public static let alertsHeader = "When the pump needs you"
-    public static let save = "Save to pump"
     public static let notRead = "Not read yet"
     public static let footer =
         "The pump's own sounds. faBolus's alerts on this phone keep theirs, even when the pump is set to vibrate."
@@ -219,6 +218,9 @@ public enum PumpSoundsCopy {
     }
     public static let cgmTitle = "CGM alerts"
     public static let snoozeTitle = "Snooze"
+    /// What Tandem says of it, and no more: it doesn't say whether the alert sounds again (ASSUMPTIONS #83).
+    public static let snoozeFooter =
+        "While an alert or alarm sounds, press the pump’s button three times quickly to silence the pump for this long."
 
     /// A sound as the pump keeps it. Each beep is named by its volume, so a value the pump holds shows as it is.
     public static func soundText(_ raw: Int) -> String {

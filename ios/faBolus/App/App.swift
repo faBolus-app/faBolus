@@ -169,7 +169,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             await model.rereadFocusFilter()
             // After the alert pipeline has started, so a first-launch prompt can't race its clean-up. A new install is
             // told what the notifications are first, and asked as that note closes.
-            if model.settings.notificationDisclosureShown { await Self.askToNotify() }
+            // So is someone whose newly paired pump has no screen, whose note says more.
+            if model.settings.notificationDisclosureShown, !model.owesScreenlessNote { await Self.askToNotify() }
         }
     }
 

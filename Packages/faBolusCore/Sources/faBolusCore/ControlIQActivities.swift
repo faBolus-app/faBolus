@@ -263,7 +263,6 @@ public enum SleepScheduleCopy {
     public static let end = "Ends"
     public static let days = "Days"
     public static let everyDay = "Every day"
-    public static let save = "Save to pump"
     public static let controlIQOff = "Control-IQ off"
     public static let footer =
         "Control-IQ uses Sleep during these hours on the days picked. Turning a schedule off keeps its times."

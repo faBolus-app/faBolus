@@ -1510,6 +1510,9 @@ more.
   sounds, the CGM alerts' sound, then a mask with bit 0 the button through bit 6 fill tubing and bit 7 the CGM
   sound) from faBolus. pumpX2's captures show both answered with status 0, and the sounds' bit 7 for the CGM
   sound (pumpX2's own enum says 0x40, which is fill tubing's bit).
+- **What the snooze does:** Tandem's support article for the Mobi (ZD-000319_A, 2024-02-13) says three quick presses of the
+  pump's button silence an active alert or alarm for the time set, and the screen says only that. It doesn't say whether
+  the alert sounds again after it, nor name a kind it leaves alone.
 - **The reply:** status alone for the snooze, status and `accepted` for the sounds; a short or empty reply to
   either never counts as saved (TandemKit fails it closed). faBolus counts each as saved only on status 0 and a whole read of
   what it changed after it; a status-0 write whose read fails shows as unconfirmed. The words and the screen show
@@ -1735,7 +1738,7 @@ more.
 
 - **The guess:** the write is section 83's SetPumpSounds, sent with no tap: by the faBolus Focus filter while its
   Focus is on, or by the Set Pump Sounds action, each only once the user has turned on Focus and Shortcuts in
-  Pump sounds & volume (off by default). No record shows a Mobi taking the write this way or as often. Each kind
+  Pump sounds & snooze (off by default). No record shows a Mobi taking the write this way or as often. Each kind
   of sound is chosen on its own or left alone, alarms and CGM alerts included, by design.
 - **Putting back:** faBolus reads the sounds just before it writes, saves what each kind was before the write
   goes, and when the Focus ends puts each back unless it no longer holds a sound faBolus sent for it. A change

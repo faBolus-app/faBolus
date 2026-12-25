@@ -27,12 +27,10 @@ struct PumpAlertsView: View {
         Form {
             alarmsSection
             remindersSection
-            if let message {
-                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            }
         }
-        .navigationTitle("Pump reminders")
+        .navigationTitle("Low insulin & reminders")
         .asksBeforeLeaving(unsaved: !working && changed)
+        .savesToPump(changed && model.canEditPumpAlerts, working: working, answer: message) { saveAlarms() }
         .task { await readFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
         .alert(
@@ -106,8 +104,6 @@ struct PumpAlertsView: View {
             }
             // Nothing is edited until the pump's own values are in: a default shown as the pump's would be saved.
             .disabled(settings == nil)
-            Button(PumpAlertsCopy.save) { saveAlarms() }
-                .disabled(working || !changed || !model.canEditPumpAlerts)
         } header: {
             Text(PumpAlertsCopy.alertsHeader)
         } footer: {
@@ -226,8 +222,6 @@ struct GlucoseReminderView: View {
                         title: PumpAlertsCopy.glucoseMinutesLabel(kind), range: kind.minutesRange,
                         minutes: Binding(get: { shownMinutes }, set: { minutes = $0 }))
                 }
-                Button(PumpAlertsCopy.save) { save() }
-                    .disabled(working || !changed || !model.canEditPumpAlerts)
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     if let heldText { Text(heldText) }
@@ -235,12 +229,10 @@ struct GlucoseReminderView: View {
                 }
             }
             .disabled(reminders == nil)
-            if let message {
-                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            }
         }
         .navigationTitle(PumpAlertsCopy.glucoseTitle(kind))
         .asksBeforeLeaving(unsaved: !working && changed)
+        .savesToPump(changed && model.canEditPumpAlerts, working: working, answer: message) { save() }
         .task { await readFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
     }
@@ -373,8 +365,6 @@ struct MealReminderView: View {
                     title: PumpAlertsCopy.mealLength, range: PumpAlertRules.mealWindowMinutesRange,
                     minutes: Binding(get: { shownMinutes }, set: { minutes = $0 }))
                 DayChips(days: Binding(get: { shownDays }, set: { days = $0 }))
-                Button(PumpAlertsCopy.save) { save() }
-                    .disabled(working || !changed || !model.canEditPumpAlerts)
             } footer: {
                 if reminders == nil {
                     Text(PumpAlertsCopy.notRead)
@@ -386,12 +376,10 @@ struct MealReminderView: View {
                 }
             }
             .disabled(reminders == nil)
-            if let message {
-                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            }
         }
         .navigationTitle(PumpAlertsCopy.mealSlot(index))
         .asksBeforeLeaving(unsaved: !working && changed)
+        .savesToPump(changed && model.canEditPumpAlerts, working: working, answer: message) { save() }
         .task { await readFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
     }
@@ -457,19 +445,16 @@ struct SiteReminderView: View {
                 }
                 MinuteOfDayPicker(
                     title: PumpAlertsCopy.siteTime, minute: Binding(get: { shownMinute }, set: { minute = $0 }))
-                // Every field is sent each time, so Save needs only the read.
-                Button(PumpAlertsCopy.save) { save() }
-                    .disabled(working || !model.canEditPumpAlerts)
             } footer: {
                 Text(reminders == nil ? PumpAlertsCopy.notRead : PumpAlertsCopy.siteFooter)
             }
             .disabled(reminders == nil)
-            if let message {
-                Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            }
         }
         .navigationTitle(siteReminderTitle)
         .asksBeforeLeaving(unsaved: !working && changed)
+        // Every field is sent each time, and a cartridge change ends here to start the count again: Save needs only the
+        // read.
+        .savesToPump(reminders != nil && model.canEditPumpAlerts, working: working, answer: message) { save() }
         .task { await readFromNow($readSince, model) }
         .onChange(of: model.pump.link) { _, link in readAgain(on: link, model) }
     }

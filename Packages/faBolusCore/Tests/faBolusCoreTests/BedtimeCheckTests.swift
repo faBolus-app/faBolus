@@ -476,3 +476,36 @@ import Testing
         #expect(BedtimeWording.couldNotCheckWatchBody.count < 60)
     }
 }
+
+/// The check's one switch: on while something can start it, and off without forgetting what did.
+@Suite struct BedtimeCheckSwitchTests {
+    @Test func turningItOffKeepsWhatStartedIt() throws {
+        var s = BedtimeCheckSettings(triggers: [.controlIQSleep, .focus])
+        s.isOn = false
+        #expect(s.triggers.isEmpty && !s.isOn)
+        s = try JSONDecoder().decode(BedtimeCheckSettings.self, from: JSONEncoder().encode(s))
+        s.isOn = true
+        #expect(s.triggers == [.controlIQSleep, .focus])
+    }
+
+    @Test func theFirstTimeItStartsAtTheSetTime() {
+        var s = BedtimeCheckSettings()
+        s.isOn = true
+        #expect(s.triggers == [.time])
+        // Saying so again changes nothing.
+        s.setTrigger(.focus, on: true)
+        s.isOn = true
+        #expect(s.triggers == [.time, .focus])
+    }
+
+    @Test func takingAwayTheLastTriggerTurnsItOff() {
+        var s = BedtimeCheckSettings(triggers: [.focus, .time])
+        s.setTrigger(.time, on: false)
+        #expect(s.isOn)
+        s.setTrigger(.focus, on: false)
+        #expect(!s.isOn)
+        s.setTrigger(.time, on: false)
+        s.isOn = true
+        #expect(s.triggers == [.focus])
+    }
+}

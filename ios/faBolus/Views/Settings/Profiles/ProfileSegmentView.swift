@@ -95,15 +95,10 @@ struct ProfileSegmentView: View {
                     if startIsFixed { Text(ProfilesCopy.firstAtMidnight) }
                     if model.controlIQOn { Text(ProfilesCopy.fixedTarget(unit)) }
                     if gone, note == nil { Text(ProfilesCopy.segmentGone) }
-                    if let note { Text(note) }
                 }
             }
-            Section {
-                Button(ProfilesCopy.save) { save() }
-                    .disabled(working || unsure || gone || model.pump.link != .connected)
-                if let profile, let current,
-                    PersonalProfiles.segmentDeletion(index: current.index, in: profile) != nil
-                {
+            if let profile, let current, PersonalProfiles.segmentDeletion(index: current.index, in: profile) != nil {
+                Section {
                     Button(ProfilesCopy.deleteSegment, role: .destructive) { confirmingDelete = true }
                         .disabled(working || unsure || model.pump.link != .connected)
                 }
@@ -111,6 +106,10 @@ struct ProfileSegmentView: View {
         }
         .navigationTitle(editing ? ProfilesCopy.segment : ProfilesCopy.newSegment)
         .asksBeforeLeaving(unsaved: loaded && !working && !unsure && !gone && entered != openedAs)
+        .savesToPump(
+            !unsure && !gone && (!editing || entered != openedAs) && model.pump.link == .connected, working: working,
+            answer: note
+        ) { save() }
         .onAppear(perform: load)
         .alert(
             questions.first.map(ProfilesCopy.question) ?? "", isPresented: $asking

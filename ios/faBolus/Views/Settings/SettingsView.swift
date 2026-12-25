@@ -41,10 +41,14 @@ struct SettingsView: View {
 
     @ViewBuilder private var results: some View {
         let found = SettingsSearch.results(query, model: model)
-        if found.isEmpty {
+        let onThePump = SettingsSearch.onThePump(query, model: model)
+        if found.isEmpty, onThePump.isEmpty {
             ContentUnavailableView.search(text: query).listRowBackground(Color.clear)
         } else {
             ForEach(found) { PageRow($0.title, $0.page, note: $0.place) }
+            if !onThePump.isEmpty {
+                Section("Change this on your pump") { ForEach(onThePump) { Text($0.title) } }
+            }
         }
     }
 }

@@ -71,6 +71,9 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
     /// The pump's glucose and sensor alerts whose own switch the user has set. One absent follows its category's
     /// switch, which covered it before it had its own, so an update changes nothing by itself.
     private var pumpSwitches: [PumpAlertSwitch: Bool] = [:]
+    /// The pump's glucose and sensor alerts whose own choice while quiet the user has set. One absent follows its
+    /// category's, which covered it before it had its own.
+    private var quietSwitches: [PumpAlertSwitch: Bool] = [:]
 
     /// Categories that start off: advice rather than safety, which the user asks for.
     public static let offByDefault: Set<NotificationBroker.Category> = [.missedMeal]
@@ -125,8 +128,19 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         guard category != .bolusReconciliation else { return }
         // Setting it anywhere answers the question.
         if category == .urgentLowGlucose { askedAboutUrgentLow = true }
+        // As for the switches (`setOn`): "Pump problems & reminders" leaves the Control-IQ alerts as they are.
+        for alert in PumpAlertSwitch.allCases where alert.category == category {
+            quietSwitches[alert] = category == .pumpAlert ? alertsWhileQuiet(alert) : nil
+        }
         if on { alertWhileQuiet.insert(category) } else { alertWhileQuiet.remove(category) }
     }
+
+    /// Whether `alert` still alerts while quiet mode is on.
+    public func alertsWhileQuiet(_ alert: PumpAlertSwitch) -> Bool {
+        quietSwitches[alert] ?? alertsWhileQuiet(alert.category)
+    }
+
+    public mutating func setAlertsWhileQuiet(_ on: Bool, for alert: PumpAlertSwitch) { quietSwitches[alert] = on }
 
     /// Whether `category` notifies. The bolus result is always on.
     public func isOn(_ category: NotificationBroker.Category) -> Bool {
@@ -215,7 +229,7 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
     // dropped instead of failing the whole decode, which would turn every category back on unnoticed.
     private enum CodingKeys: String, CodingKey {
         case pumpDisconnectDelay, off, on, alertWhileQuiet, allAlertsOff, escalationLimits, channelsOff,
-            repeatInterval, pumpSwitches, askedAboutUrgentLow
+            repeatInterval, pumpSwitches, quietSwitches, askedAboutUrgentLow
     }
 
     public init(from decoder: Decoder) throws {
@@ -258,6 +272,8 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         // One a later build added is dropped: that alert follows its category.
         let switches = (try? c.decodeIfPresent([String: Bool].self, forKey: .pumpSwitches)) ?? [:]
         for (raw, on) in switches { if let alert = PumpAlertSwitch(rawValue: raw) { pumpSwitches[alert] = on } }
+        let quietly = (try? c.decodeIfPresent([String: Bool].self, forKey: .quietSwitches)) ?? [:]
+        for (raw, on) in quietly { if let alert = PumpAlertSwitch(rawValue: raw) { quietSwitches[alert] = on } }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -275,5 +291,7 @@ public struct AlertPolicy: Sendable, Hashable, Codable {
         try c.encode(repeatInterval.rawValue, forKey: .repeatInterval)
         try c.encode(
             Dictionary(uniqueKeysWithValues: pumpSwitches.map { ($0.key.rawValue, $0.value) }), forKey: .pumpSwitches)
+        try c.encode(
+            Dictionary(uniqueKeysWithValues: quietSwitches.map { ($0.key.rawValue, $0.value) }), forKey: .quietSwitches)
     }
 }

@@ -7,6 +7,50 @@ extension View {
     func asksBeforeLeaving(unsaved: Bool) -> some View { modifier(UnsavedChangeQuestion(unsaved: unsaved)) }
 }
 
+extension View {
+    /// Save, in the same place on every page that changes the pump, open only with a change to save, and what the pump
+    /// answered pinned under the page: Save is out of the form, so an answer in it could be scrolled out of sight.
+    func savesToPump(
+        _ canSave: Bool, title: String = "Save", working: Bool, answer: String?, save: @escaping () -> Void
+    ) -> some View {
+        modifier(SaveToPump(canSave: canSave, title: title, working: working, answer: answer, save: save))
+    }
+}
+
+private struct SaveToPump: ViewModifier {
+    let canSave: Bool
+    let title: String
+    let working: Bool
+    let answer: String?
+    let save: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    if working {
+                        ProgressView().accessibilityLabel("Saving to pump")
+                    } else {
+                        Button(title, action: save).disabled(!canSave)
+                            .accessibilityLabel(title == "Save" ? "Save to pump" : title)
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if let answer {
+                    Text(answer).font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
+                        .padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12)).padding(
+                            .horizontal
+                        )
+                        .padding(.bottom, 8)
+                }
+            }
+            .onChange(of: answer) { _, now in
+                if let now { AccessibilityNotification.Announcement(now).post() }
+            }
+    }
+}
+
 private struct UnsavedChangeQuestion: ViewModifier {
     let unsaved: Bool
     @Environment(\.dismiss) private var dismiss

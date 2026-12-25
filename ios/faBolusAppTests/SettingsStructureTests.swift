@@ -24,6 +24,65 @@ import faBolusCore
         }
     }
 
+    /// What people call things finds them, on either pump.
+    @Test func everydayWordsFindTheSetting() async {
+        let cases: [(String, AppPage)] = [
+            ("silence", .alerts), ("stats", .display), ("average", .display), ("graph", .display),
+            ("reservoir", .display), ("isf", .profiles), ("target", .profiles), ("report a problem", .help)
+        ]
+        for profile in [ScriptedPump.Profile.tslimX2(), .mobi()] {
+            let model = await SnapshotFixture.model(profile: profile)
+            for (query, page) in cases {
+                #expect(SettingsSearch.results(query, model: model).contains { $0.page == page }, "\(query)")
+            }
+        }
+        let mobi = await SnapshotFixture.model(profile: .mobi())
+        #expect(SettingsSearch.results("site change", model: mobi).contains { $0.page == .cartridge })
+        #expect(SettingsSearch.onThePump("site change", model: mobi).isEmpty)
+    }
+
+    /// A setting only the pump's own screen changes is named, not lost.
+    @Test func aTslimIsToldWhatToChangeOnThePump() async {
+        let model = await SnapshotFixture.model()
+        #expect(SettingsSearch.onThePump("site change", model: model).map(\.page).contains(.cartridge))
+        #expect(SettingsSearch.onThePump("max bolus", model: model).map(\.title) == ["Limits"])
+        #expect(SettingsSearch.onThePump("quiet", model: model).isEmpty)
+        let none = await SnapshotFixture.model(paired: false)
+        #expect(SettingsSearch.onThePump("max bolus", model: none).isEmpty)
+    }
+
+    /// Every result is named for the page it opens, or is on the page its place ends with, so the three can't drift.
+    @Test func everyResultNamesThePageItOpens() async throws {
+        for profile in [ScriptedPump.Profile.tslimX2(), .mobi()] {
+            let model = await SnapshotFixture.model(profile: profile)
+            for entry in SettingsSearch.entries(model) {
+                let title = try #require(Self.title(of: entry.page, model: model), "\(entry.title)")
+                let place = entry.place.components(separatedBy: " › ").last
+                #expect(entry.title == title || place == title, "\(entry.title), \(entry.place): \(title)")
+            }
+        }
+    }
+
+    /// The title `page` gives the navigation bar.
+    private static func title(of page: AppPage, model: AppModel) -> String? {
+        let host = UIHostingController(rootView: NavigationStack { AppPageView(page: page, model: model) })
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        for _ in 0..<20 {
+            window.layoutIfNeeded()
+            if let title = bar(in: window)?.topItem?.title, !title.isEmpty { return title }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        return nil
+    }
+
+    private static func bar(in view: UIView) -> UINavigationBar? {
+        if let bar = view as? UINavigationBar { return bar }
+        return view.subviews.lazy.compactMap(bar(in:)).first
+    }
+
     /// A setting's own name comes before pages that only mention it, and nothing is found for nothing.
     @Test func aNameComesBeforeAMention() {
         let entries = [

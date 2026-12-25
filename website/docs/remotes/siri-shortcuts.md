@@ -90,7 +90,7 @@ alarms, pump alerts, CGM alerts, reminders, bolus and the pump button's bolus. C
 - It sends once, or not at all: the pump connected, no bolus going, and the phone not read-only. It gives True when
   the pump then reports the sounds, and puts each run in the logbook. A run that didn't set them posts a notice.
 - The sounds stay until something changes them. To have them only for a while, use a Focus with faBolus's filter
-  instead (see [Pump sounds & volume](../customize/settings.md#pump-sounds)).
+  instead (see [Pump sounds & snooze](../customize/settings.md#pump-sounds)).
 
 ## Old values are never given as current
 

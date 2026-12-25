@@ -18,7 +18,10 @@ struct LiveActivitySettingsView: View {
                 .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             }
             Section {
-                Toggle("Show on the Lock Screen", isOn: $settings.liveActivityEnabled)
+                Toggle(isOn: $settings.liveActivityEnabled) {
+                    Text("Live Activity")
+                    Text("Lock Screen and Dynamic Island")
+                }
             } footer: {
                 Text(
                     "Starts now. If iOS ends it, it starts again when you open faBolus. Shows stale if updates stop.")
@@ -75,7 +78,7 @@ struct LiveActivitySettingsView: View {
                 }
             }
         }
-        .navigationTitle("Lock Screen")
+        .navigationTitle("Live Activity")
     }
 
     /// The compact view's choice, the trend arrow when none was made.

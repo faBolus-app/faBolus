@@ -14,8 +14,9 @@ struct RootView: View {
         // Read here, in the body, so a change re-renders and the cover and sheet follow it.
         let showOnboarding = model.launched && !model.settings.hasCompletedOnboarding && model.pairing == nil
         let showDisclosure =
-            model.launched && model.settings.hasCompletedOnboarding && !model.pairingSheetUp
-            && (!model.settings.notificationDisclosureShown || owesScreenlessNote)
+            model.launched && model.settings.hasCompletedOnboarding && !model.pairingSheetUp && pumpMessage == nil
+            && (!model.settings.notificationDisclosureShown || model.owesScreenlessNote)
+        let showSetup = model.launched && !model.pairingSheetUp && owesSetup && pumpMessage == nil
         return TabView(selection: $navigation.tab) {
             HomeView(model: model, navigation: navigation)
                 .tabItem { Label("Home", systemImage: "house.fill") }
@@ -63,17 +64,36 @@ struct RootView: View {
                 PumpMessageView(model: model, message: $0)
             }
         }
-        .sheet(isPresented: .init(get: { showDisclosure }, set: { if !$0 { disclosed() } })) {
-            NotificationDisclosureView(
-                pumpHasNoScreen: model.pumpHasNoScreen,
-                asksNext: model.alertSnapshot?.permission.authorization ?? .notDetermined == .notDetermined
-            ) { disclosed() }
+        // One sheet for both: the note, then after a first pairing the steps in its place, where a second sheet could be
+        // refused while the first is still going. Neither while the pump has something to say full screen: the sheet would
+        // hold that back. It returns after, so closing for it isn't the user closing it.
+        .sheet(
+            isPresented: .init(
+                get: { showDisclosure || showSetup },
+                set: { shown in
+                    guard !shown, pumpMessage == nil else { return }
+                    if showDisclosure { disclosed() } else { setUp() }
+                })
+        ) {
+            if showDisclosure {
+                NotificationDisclosureView(
+                    pumpHasNoScreen: model.pumpHasNoScreen,
+                    asksNext: model.alertSnapshot?.permission.authorization ?? .notDetermined == .notDetermined
+                ) { disclosed() }
+                // A swipe would close the steps too, unseen.
+                .interactiveDismissDisabled(owesSetup)
+            } else {
+                SetupStepsSheet(model: model) { setUp() }
+            }
         }
     }
 
+    private var owesSetup: Bool { model.pairing != nil && !model.settings.setupStepsShown }
+    private func setUp() { model.settings.setupStepsShown = true }
+
     /// The note was read: iOS asks now, with the reason fresh. Closed another way counts the same, once.
     private func disclosed() {
-        let screenless = owesScreenlessNote
+        let screenless = model.owesScreenlessNote
         guard !model.settings.notificationDisclosureShown || screenless else { return }
         model.settings.notificationDisclosureShown = true
         // Now, not after iOS's question: until it is set the note is owed and would open again.
@@ -84,10 +104,6 @@ struct RootView: View {
             if screenless { await model.screenlessNoteRead() }
         }
     }
-
-    /// A pump with no screen is paired, and its own note hasn't been shown: the one read before pairing says only what
-    /// holds for every pump.
-    private var owesScreenlessNote: Bool { model.pumpHasNoScreen && !model.settings.screenlessNoteShown }
 
     private var pumpMessage: PumpMessage? {
         model.malfunctionScreen.map(PumpMessage.malfunction) ?? model.alarmScreen.map(PumpMessage.alarm)
