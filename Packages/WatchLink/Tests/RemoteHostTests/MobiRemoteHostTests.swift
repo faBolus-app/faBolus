@@ -214,12 +214,8 @@ import Testing
         await rig.services.set(state: Self.mobi())
         await rig.start()
         await rig.receive(fixture: "poll-empty")
-        try? await Task.sleep(for: .milliseconds(50))
-        await rig.settle()
         #expect(rig.transport.statuses.last?.bolusBlock == .remoteBolusNotOffered)
         await rig.receive(fixture: "poll-no-screen-pump")
-        try? await Task.sleep(for: .milliseconds(50))
-        await rig.settle()
         #expect(rig.transport.statuses.last?.bolusBlock == nil)
     }
 

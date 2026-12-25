@@ -64,18 +64,13 @@ struct RootView: View {
         .fullScreenCover(isPresented: .init(get: { showOnboarding }, set: { _ in })) {
             ConnectPumpOnboardingView(model: model)
         }
-        // A pump with no screen has nowhere else to say it has stopped. On its own view, as one view presents
-        // one cover; onboarding needs no pump paired, so the two never meet.
+        // A pump with no screen has nowhere else to say it has stopped, or that it alarms. On its own view, as one
+        // view presents one cover; onboarding needs no pump paired, so the two never meet. One cover for both, a
+        // malfunction's message first: closing it with an alarm waiting puts the alarm in its place, where a second
+        // cover could be refused while the first is still going.
         .background {
-            Color.clear.fullScreenCover(item: .init(get: { model.malfunctionScreen }, set: { _ in })) { alert in
-                MalfunctionScreen(alert: alert) { Task { await model.closeMalfunctionScreen(alert) } }
-            }
-        }
-        // Its alarms too, while the app is in front, until acknowledged here; never while a malfunction's message
-        // is up (`alarmScreen`), so the two covers never meet.
-        .background {
-            Color.clear.fullScreenCover(item: .init(get: { model.alarmScreen }, set: { _ in })) { alarm in
-                AlarmScreen(alarm: alarm) { Task { await model.acknowledgeAlarmScreen(alarm) } }
+            Color.clear.fullScreenCover(item: .init(get: { pumpMessage }, set: { _ in })) {
+                PumpMessageView(model: model, message: $0)
             }
         }
         .sheet(
@@ -84,6 +79,10 @@ struct RootView: View {
         ) {
             NotificationDisclosureView { model.settings.notificationDisclosureShown = true }
         }
+    }
+
+    private var pumpMessage: PumpMessage? {
+        model.malfunctionScreen.map(PumpMessage.malfunction) ?? model.alarmScreen.map(PumpMessage.alarm)
     }
 
     private var showsBolus: Bool { model.showsBolusTab }
@@ -114,5 +113,34 @@ struct NotificationDisclosureView: View {
             Button("Got it", action: onDismiss).buttonStyle(.borderedProminent)
         }
         .padding()
+    }
+}
+
+/// What a pump with no screen of its own says full screen.
+private enum PumpMessage: Identifiable {
+    case malfunction(PumpAlert)
+    case alarm(FullScreenAlarm)
+
+    var id: String {
+        switch self {
+        case .malfunction(let alert): return "malfunction-\(alert.id)"
+        case .alarm(let alarm): return "alarm-\(alarm.id)"
+        }
+    }
+}
+
+private struct PumpMessageView: View {
+    let model: AppModel
+    let message: PumpMessage
+
+    var body: some View {
+        switch message {
+        case .malfunction(let alert):
+            MalfunctionScreen(alert: alert) { Task { await model.closeMalfunctionScreen(alert) } }
+        case .alarm(let alarm):
+            AlarmScreen(alarm: alarm, lastReport: model.alarmLastReport) {
+                Task { await model.acknowledgeAlarmScreen(alarm) }
+            }
+        }
     }
 }

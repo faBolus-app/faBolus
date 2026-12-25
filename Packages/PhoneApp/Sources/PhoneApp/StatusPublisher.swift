@@ -66,7 +66,11 @@ public enum StatusPublisher {
         }
         s.battery = s.battery ?? previous.battery
         s.basal = s.basal ?? previous.basal
-        s.controlIQ = s.controlIQ ?? previous.controlIQ
+        // With who started it, which goes with that read: after a relaunch neither is known until the next one.
+        if s.controlIQ == nil {
+            s.controlIQ = previous.controlIQ
+            s.controlIQAutomated = previous.controlIQAutomated
+        }
         s.lastBolus = s.lastBolus ?? previous.lastBolus
         s.lastAutoCorrection = s.lastAutoCorrection ?? previous.lastAutoCorrection
         if let old = previous.details, var details = s.details {

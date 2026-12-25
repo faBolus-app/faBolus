@@ -49,16 +49,3 @@ public enum PumpAlertCopyOverlay {
         return resolve(id: id, decodedTitle: decodedTitle, decodedDetail: decodedDetail)
     }
 }
-
-/// Neutral, non-directive copy: true when `text` contains an imperative dosing verb that would
-/// upgrade a pump-sourced alert into directive dosing advice (e.g. "give a bolus").
-/// Case-insensitive substring check.
-public enum AlertCopyAudit {
-    public static let imperativeDosingVerbs = ["bolus", "give insulin", "deliver insulin", "inject", "dose now"]
-
-    /// True when `text` contains any imperative dosing verb/phrase (case-insensitive).
-    public static func hasImperativeDosingVerb(_ text: String) -> Bool {
-        let lower = text.lowercased()
-        return imperativeDosingVerbs.contains { lower.contains($0) }
-    }
-}

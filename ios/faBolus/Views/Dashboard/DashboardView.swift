@@ -80,7 +80,7 @@ struct DashboardView: View {
                 showBolusBars: settings.showBolusBars, showBasal: settings.showBasal,
                 floor: settings.glucosePlotFloor, ceiling: settings.glucosePlotCeiling,
                 style: settings.glucosePlotStyle, unit: settings.glucoseUnit,
-                showUnitLabel: settings.showGlucoseUnitLabels, alertLevels: model.chartAlertLevels.map(\.mgdl),
+                showUnitLabel: settings.showGlucoseUnitLabels, alertLevels: model.chartAlertLevels,
                 now: plotted.now
             )
             .equatable()

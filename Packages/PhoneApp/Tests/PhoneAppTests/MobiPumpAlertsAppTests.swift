@@ -78,7 +78,7 @@ import faBolusCore
             result = await model.savePumpAlarms(
                 lowInsulinUnits: 14, autoOffEnabled: true, autoOffHours: 10, readSince: since)
         }
-        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentOutOfRange))
+        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentOutOfRange, sent: false))
         #expect(phone.mock.pump.arrivals(of: SetLowInsulinAlertRequest.self).isEmpty)
     }
 
@@ -111,7 +111,7 @@ import faBolusCore
             result = await model.saveGlucoseReminder(
                 .low, enabled: true, thresholdMgdl: 80, minutes: 15, readSince: since)
         }
-        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentUnchanged))
+        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentUnchanged, sent: false))
         #expect(phone.mock.pump.arrivals(of: SetBgReminderRequest.self).isEmpty)
     }
 
@@ -127,7 +127,7 @@ import faBolusCore
             result = await model.savePumpAlarms(
                 lowInsulinUnits: 25, autoOffEnabled: false, autoOffHours: 12, readSince: since)
         }
-        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentNotRead))
+        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentNotRead, sent: false))
         #expect(phone.mock.pump.arrivals(of: SetLowInsulinAlertRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: SetAutoOffAlertRequest.self).isEmpty)
     }
@@ -190,7 +190,7 @@ import faBolusCore
         await phone.driving(model) {
             result = await model.saveSiteReminder(enabled: true, days: 2, minuteOfDay: 600, readSince: since)
         }
-        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSent))
+        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSent, sent: false))
     }
 
     @Test func readOnlyStopsThem() async {

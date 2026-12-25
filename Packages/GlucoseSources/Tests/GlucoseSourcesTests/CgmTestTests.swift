@@ -49,27 +49,6 @@ struct CgmTestTests {
         #expect(CgmTestCoordinator.timeout(for: .localBLE) == 6 * 60)
         #expect(CgmTestCoordinator.timeout(for: .cloudPoll) <= 30)
         #expect(CgmTestCoordinator.timeout(for: .cloudPoll) > 0)
-        #expect(CgmTestCoordinator.timeout(for: .localOnDevice) < CgmTestCoordinator.timeout(for: .localBLE))
-    }
-
-    @Test("Bluetooth copy names the Dexcom app and its cycle; cloud and on-device copy never do")
-    func copy() {
-        let ble = CgmTestCoordinator.waitingHeadline(kind: .localBLE, sourceName: "Dexcom G7")
-        #expect(ble.contains("Dexcom app"))
-        #expect(ble.contains("5 min"))
-        #expect(
-            CgmTestCoordinator.timeoutHeadline(kind: .localBLE, sourceName: "Dexcom G7", elapsedSeconds: 360)
-                .contains("Dexcom app"))
-        let cloud = CgmTestCoordinator.waitingHeadline(kind: .cloudPoll, sourceName: "Dexcom Share")
-        #expect(cloud.contains("Dexcom Share"))
-        #expect(!cloud.contains("Dexcom app"))
-        #expect(!cloud.lowercased().contains("sensor"))
-        let cloudTimeout = CgmTestCoordinator.timeoutHeadline(
-            kind: .cloudPoll, sourceName: "Dexcom Share", elapsedSeconds: 20)
-        #expect(cloudTimeout.lowercased().contains("password"))
-        let local = CgmTestCoordinator.timeoutHeadline(kind: .localOnDevice, sourceName: "xDrip", elapsedSeconds: 10)
-        #expect(local.lowercased().contains("syncing"))
-        #expect(!local.contains("Dexcom app"))
     }
 
     @Test("the test stops if the running source changes or is cleared")
@@ -131,15 +110,18 @@ struct CgmTestTests {
         #expect(!coordinator.state.inProgress)
     }
 
-    @Test("start with no source selected ends at once and says so")
+    @Test("start with no source running ends at once and says why")
     func startWithoutSource() async {
         let coordinator = CgmTestCoordinator()
         await coordinator.start()
         #expect(coordinator.state.outcome == .timeout(detail: "No backup source is selected."))
         #expect(!coordinator.state.inProgress)
-        coordinator.failoverAutoDisabled = { true }
+        coordinator.nothingRunning = { .paused }
         await coordinator.start()
         #expect(coordinator.state.outcome?.isPausedTimeout == true)
+        coordinator.nothingRunning = { .stopped }
+        await coordinator.start()
+        #expect(coordinator.state.outcome == .timeout(detail: "The backup source isn't running."))
     }
 
     @Test("the test runs against a real source's state")

@@ -24,7 +24,7 @@ struct GlucoseChartView: View {
     var unit: GlucoseUnit = .mgdl
     var showUnitLabel = false
     /// The pump's own CGM alert levels to draw, mg/dL: none unless the user asked for them.
-    var alertLevels: [Int] = []
+    var alertLevels: [ChartAlertLevel] = []
     var now: Date
 
     /// The time zone the hours are drawn in: the phone's, or one set for the view (the snapshot tests').
@@ -190,9 +190,10 @@ struct GlucoseChartView: View {
                 .foregroundStyle(AppTheme.inRange.opacity(0.12))
                 // The pump's CGM alert levels, dashed so they don't read as the range band's edges. One past the
                 // plot isn't drawn: a line at the edge would say a level the pump doesn't have.
-                ForEach(alertLevels.filter { (floor...ceiling).contains($0) }, id: \.self) { level in
-                    RuleMark(y: .value("Alert level", level))
-                        .foregroundStyle(AppTheme.glucoseColor(level).opacity(0.8))
+                // Colored by which alert it is: a low one set above 70 would otherwise read as in range.
+                ForEach(alertLevels.filter { (floor...ceiling).contains($0.mgdl) }) { level in
+                    RuleMark(y: .value("Alert level", level.mgdl))
+                        .foregroundStyle((level.kind == .low ? AppTheme.low : AppTheme.high).opacity(0.8))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 }
                 // A reading past the plot's edge is drawn at it, marked: a hollow ring among dots, a dotted run in a

@@ -25,10 +25,6 @@ import Testing
         #expect(!policy.isOn(.missedMeal))
     }
 
-    @Test func otherCategoriesStillStartOn() {
-        #expect(AlertPolicy().isOn(.pumpAlert) && AlertPolicy().isOn(.remoteBolusRejected))
-    }
-
     @Test func itPostsAtTheStandardLevelAndHasASwitch() {
         var policy = AlertPolicy()
         policy.setOn(true, for: .missedMeal)

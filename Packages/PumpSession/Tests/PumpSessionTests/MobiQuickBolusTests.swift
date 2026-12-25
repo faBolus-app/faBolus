@@ -207,8 +207,8 @@ import Testing
         let rename = Task { await session.writeProfile(.rename(profileID: 2, slot: 1, name: "Away")) }
         await rig.run(for: 3)
         #expect(rig.pump.arrivals(of: RenameIDPRequest.self).count == 1)
-        #expect(await session.setQuickBolus(change(true, .units)) == .notSent(.busy))
-        #expect(await session.setQuickBolus(change(true, .grams)) == .notSent(.busy))
+        #expect(await rig.run(upTo: 5) { await session.setQuickBolus(change(true, .units)) } == .notSent(.busy))
+        #expect(await rig.run(upTo: 5) { await session.setQuickBolus(change(true, .grams)) } == .notSent(.busy))
         await rig.run(for: 90, step: 1)
         _ = await rig.value(of: rename)
         #expect(rig.pump.arrivals(of: SetQuickBolusSettingsRequest.self).isEmpty)
@@ -225,8 +225,10 @@ import Testing
         let save = Task { await session.setQuickBolus(change(true, .units, units: 1000)) }
         await rig.run(for: 3)
         #expect(rig.pump.arrivals(of: SetQuickBolusSettingsRequest.self).count == 1)
-        let rename = await session.writeProfile(.rename(profileID: 2, slot: 1, name: "Away"))
-        #expect(rename.outcome == .notSent && rename.held == .busy)
+        let rename = await rig.run(upTo: 5) {
+            await session.writeProfile(.rename(profileID: 2, slot: 1, name: "Away"))
+        }
+        #expect(rename?.outcome == .notSent && rename?.held == .busy)
         await rig.run(for: 90, step: 1)
         #expect(await rig.value(of: save)?.outcome == .unconfirmed)
         #expect(rig.pump.arrivals(of: RenameIDPRequest.self).isEmpty)

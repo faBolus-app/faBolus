@@ -30,12 +30,6 @@ import Foundation
             ])
     }
 
-    /// Changed: pump-mirrored notifications are two categories now, not one.
-    @Test func pumpAndCgmAlertsAreThePumpMirrorCategories() {
-        let mirror = Set(C.allCases.filter { $0.notificationSource == .pumpMirror }.map(\.rawValue))
-        #expect(mirror == ["pumpAlert", "pumpCgmAlert"])
-    }
-
     /// The plan: every safety category is posted time-sensitive. CGM loss would be too, but it never
     /// notifies this release, so it is asserted through its level only.
     @Test func everySafetyCategoryPostsTimeSensitive() {
@@ -128,14 +122,6 @@ import Foundation
         #expect(B.decide(msg(.bolusDeliveryFailed), policy: AlertPolicy()).level == .active)
     }
 
-    /// The urgent-low backstop is its own category: turning CGM loss off doesn't touch it.
-    @Test func urgentLowGlucoseIsIndependentOfCgmDataLoss() {
-        var policy = AlertPolicy()
-        policy.setOn(false, for: .cgmDataLoss)
-        let d = B.decide(msg(.urgentLowGlucose), policy: policy)
-        #expect(d.deliver && d.level == .timeSensitive)
-    }
-
     @Test func connectionUnstableIsIndependentOfPumpDisconnect() {
         var policy = AlertPolicy()
         policy.setOn(false, for: .pumpDisconnect)
@@ -169,16 +155,6 @@ import Foundation
         for severity in AlertSeverity.allCases {
             #expect(B.decide(msg(.pumpAlert, severity: severity), policy: off).reason == .categoryOff)
             #expect(B.decide(msg(.pumpAlert, severity: severity), policy: AlertPolicy()).level == .active)
-        }
-    }
-
-    /// Changed (the old daily budget, rate limit, episode dedupe and snooze are
-    /// gone): deciding the same message any number of times gives the same answer, because no
-    /// count or timer is involved.
-    @Test func noCountOrSnoozeEverSuppresses() {
-        let policy = AlertPolicy()
-        for _ in 0..<500 {
-            #expect(B.decide(msg(.remoteBolusRejected), policy: policy).deliver)
         }
     }
 

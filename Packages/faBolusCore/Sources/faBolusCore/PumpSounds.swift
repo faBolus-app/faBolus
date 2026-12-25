@@ -254,6 +254,7 @@ public enum PumpSoundsCopy {
     public static let unconfirmed =
         "The pump didn't confirm the change, or its settings couldn't be read back. What shows is the pump's last "
         + "report; open this screen again to check."
+    public static let noChange = "Nothing was sent: the pump already has these settings."
     public static let notSent = "Nothing was sent to the pump."
     public static let notSentChoice =
         "Nothing was sent to the pump. Choose one of the settings listed, once the pump's own have been read."

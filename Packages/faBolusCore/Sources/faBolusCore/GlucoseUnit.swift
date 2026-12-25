@@ -23,8 +23,4 @@ public enum GlucoseUnit: String, Codable, Sendable, CaseIterable {
     /// integer parse). Callers MUST treat `nil` as "no BG entered" and must never coerce it to `0` —
     /// a coerced `0` is a fabricated glucose reading entering correction math.
     public func parse(_ text: String) -> Int? { Int(text) }
-
-    /// Threshold label for the four `GlucoseThresholds` TIR constants — the plain mg/dL integer.
-    /// `GlucoseThresholds` itself is never touched.
-    public static func thresholdLabel(_ mgdl: Int) -> String { "\(mgdl)" }
 }

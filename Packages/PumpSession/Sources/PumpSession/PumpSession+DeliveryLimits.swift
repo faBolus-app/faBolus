@@ -87,7 +87,7 @@ extension PumpSession {
     /// The pump's basal limit, milliunits an hour, from a read now; nil when it doesn't come back whole. The reply
     /// is published as any other read's is.
     private func readBasalLimit() async -> Int? {
-        guard case .reply(let reply) = await exchange(BasalLimitSettingsRequest(), priority: .user),
+        guard case .reply(let reply) = await readBack(BasalLimitSettingsRequest()),
             let m = reply.message as? BasalLimitSettingsResponse,
             m.cargo.count >= BasalLimitSettingsResponse.props.size, m.basalLimit > 0
         else { return nil }
@@ -96,7 +96,7 @@ extension PumpSession {
 
     /// The pump's max bolus, milliunits, from a read now; nil when it doesn't come back whole.
     private func readMaxBolus() async -> Int? {
-        guard case .reply(let reply) = await exchange(GlobalMaxBolusSettingsRequest(), priority: .user),
+        guard case .reply(let reply) = await readBack(GlobalMaxBolusSettingsRequest()),
             let m = reply.message as? GlobalMaxBolusSettingsResponse,
             m.cargo.count >= GlobalMaxBolusSettingsResponse.props.size, m.maxBolus > 0
         else { return nil }

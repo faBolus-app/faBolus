@@ -528,8 +528,9 @@ public struct PumpState: Sendable, Hashable, Codable {
     /// Control-IQ's settings (ControlIQInfo's weight and total daily insulin beside the switch), from a whole reply
     /// only. Never read by the dose path.
     public var controlIQSettings: Observed<ControlIQSettings>?
-    /// The pump's quick bolus settings (PumpGlobals), from a whole reply only, read while the quick bolus screen
-    /// opens and after a write from it. Never read by the dose path: the pump applies them to its own button.
+    /// The pump's quick bolus settings (PumpGlobals), from a whole reply only, read as the pump's settings or the quick
+    /// bolus screen opens, on the pump's global settings notice and after a write. Never read by the dose path: the
+    /// pump applies them to its own button.
     public var quickBolus: Observed<QuickBolusSettings>?
     /// Each processor's software version, read once a connection on a pump whose read plan reads it. Display only.
     public var pumpSoftware: Observed<PumpSoftwareVersions>?
@@ -710,12 +711,6 @@ public struct PumpState: Sendable, Hashable, Codable {
     public func isBolusCalculatorStale(thresholds: FreshnessThresholds, now: Date = Date()) -> Bool {
         guard let bolusCalculator, bolusCalculator.value.isUsable else { return true }
         return bolusCalculator.isStale(after: thresholds.therapyStaleAfter, now: now)
-    }
-
-    /// Reservoir units while the reading is no older than the glucose window, else `nil`, so a value that
-    /// has gone quiet shows as unknown rather than as current.
-    public func reservoirUnitsIfFresh(thresholds: FreshnessThresholds, now: Date = Date()) -> Double? {
-        reservoirUnits?.valueIfFresh(within: thresholds.glucoseStaleAfter, now: now)
     }
 
     /// Battery while the reading is no older than the glucose window, else `nil`.

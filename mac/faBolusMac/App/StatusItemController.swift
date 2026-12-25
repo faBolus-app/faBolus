@@ -152,15 +152,15 @@ final class StatusItemController: NSObject, NSWindowDelegate {
 
     /// The mark in front of the values. The crossed-out phone is the menu bar's own color; the others have theirs.
     static func mark(_ content: MenuBarContent) -> NSImage? {
-        let (name, color): (String, NSColor?)
+        let system = { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+        let (image, color): (NSImage?, NSColor?)
         switch content.mark {
-        case .checkBolus: (name, color) = ("exclamationmark.triangle.fill", .systemOrange)
-        case .phoneMissing: (name, color) = ("iphone.slash", nil)
-        case .bolus: (name, color) = ("drop.fill", bolusColor)
-        case .oldBolus: (name, color) = ("drop", .secondaryLabelColor)
+        case .checkBolus: (image, color) = (system("exclamationmark.triangle.fill"), .systemOrange)
+        case .phoneMissing: (image, color) = (system("iphone.slash"), nil)
+        case .bolus: (image, color) = (StatusFigure.bolus.image, bolusColor)
+        case .oldBolus: (image, color) = (StatusFigure.oldBolus.image, .secondaryLabelColor)
         case nil: return nil
         }
-        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
         // The first is the triangle's own sign, which would otherwise be lost in its color.
         let colors = color.map { content.mark == .checkBolus ? [.black, $0] : [$0] }
         return colors.map { image?.withSymbolConfiguration(.init(paletteColors: $0)) } ?? image

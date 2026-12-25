@@ -19,6 +19,8 @@ struct ProfileNameView: View {
     @State private var loaded = false
     @State private var note: String?
     @State private var working = false
+    /// The pump may have made the change, though its answer went missing: a second try could make it twice.
+    @State private var unconfirmed = false
     @State private var openingDraft = false
     @Environment(\.dismiss) private var dismiss
 
@@ -47,7 +49,7 @@ struct ProfileNameView: View {
             }
             Section {
                 Button(isNew ? ProfilesCopy.next : ProfilesCopy.save) { go() }
-                    .disabled(working || problem != nil || (!isNew && model.pump.link != .connected))
+                    .disabled(working || unconfirmed || problem != nil || (!isNew && model.pump.link != .connected))
             }
             if let note {
                 Section { Text(note).font(.footnote).foregroundStyle(.secondary) }
@@ -101,6 +103,7 @@ struct ProfileNameView: View {
                 dismiss()
             } else {
                 note = result.message
+                unconfirmed = result.unconfirmed
             }
         }
     }

@@ -17,6 +17,11 @@ struct ControlIQSettingsView: View {
     @State private var profileProblem: String?
     @State private var note: String?
     @State private var working = false
+    /// The settings read after the last save, until the app's copy, which can lag them, next changes.
+    @State private var readAfterSave: ControlIQSettings?
+
+    /// The pump's settings, as last read: what a save is worked out from.
+    private var pump: ControlIQSettings? { readAfterSave ?? model.controlIQSettings }
 
     /// The fields start at what the pump last reported.
     init(model: AppModel) {
@@ -83,7 +88,10 @@ struct ControlIQSettingsView: View {
         } message: {
             Text(ControlIQSettingsCopy.turnOffMessage)
         }
-        .onChange(of: model.controlIQSettings) { _, _ in if !edited { followPump() } }
+        .onChange(of: model.controlIQSettings) { _, _ in
+            readAfterSave = nil
+            if !edited { followPump() }
+        }
         .watchingProfiles(model)
     }
 
@@ -104,7 +112,7 @@ struct ControlIQSettingsView: View {
                     }
                     enabled = true
                     edited = true
-                } else if model.controlIQSettings?.enabled ?? model.controlIQOn {
+                } else if pump?.enabled ?? model.controlIQOn {
                     confirmingOff = true
                 } else {
                     // On only on this screen, never on the pump: nothing to ask about.
@@ -142,18 +150,16 @@ struct ControlIQSettingsView: View {
     /// pump's own values, so a pump that holds no weight or total can still be turned off. Nothing is turned off
     /// before the pump's settings are read.
     private var change: ControlIQSettingsChange? {
-        guard enabled else { return model.controlIQSettings.map(ControlIQSettingsChange.init(turningOff:)) }
+        guard enabled else { return pump.map(ControlIQSettingsChange.init(turningOff:)) }
         guard let pounds = enteredWeight, ControlIQ.weightPoundsRange.contains(pounds), let total = enteredTotal,
             ControlIQ.totalDailyInsulinRange.contains(total)
         else { return nil }
         return ControlIQSettingsChange(
-            enabled: enabled, weightPounds: pounds, totalDailyInsulinUnits: total, pump: model.controlIQSettings)
+            enabled: enabled, weightPounds: pounds, totalDailyInsulinUnits: total, pump: pump)
     }
 
-    /// The fields go back to the pump's settings: those read after a save where it brought them, which the app's
-    /// mirrored copy can lag, otherwise the last reported.
-    private func followPump(_ reported: ControlIQSettings? = nil) {
-        let pump = reported ?? model.controlIQSettings
+    /// The fields go back to the pump's settings.
+    private func followPump() {
         enabled = pump?.enabled ?? model.controlIQOn
         weight = pump?.weightPounds.map(String.init) ?? ""
         totalDailyInsulin = pump?.totalDailyInsulinUnits.map(String.init) ?? ""
@@ -175,7 +181,8 @@ struct ControlIQSettingsView: View {
             // sending keeps the entry to correct.
             guard result.sent else { return }
             edited = false
-            followPump(result.settings)
+            readAfterSave = result.settings == model.controlIQSettings ? nil : result.settings
+            followPump()
         }
     }
 }

@@ -8,6 +8,12 @@ experimental and demonstration use.
 
 ## [Unreleased]
 
+### Changed
+
+- A new app icon on the iPhone and the Mac: a "b" for bolus with a signal leaving its corner. It follows the light, dark, clear
+  and tinted Home Screen looks, and the website's logo matches.
+- On the Mac, active insulin and a bolus have marks of their own; both were a drop, which now means glucose alone.
+
 ## [0.4.0] — 2026-11-01
 
 A new app, rebuilt from the ground up. It keeps the earlier app's bundle ID but none of its data.

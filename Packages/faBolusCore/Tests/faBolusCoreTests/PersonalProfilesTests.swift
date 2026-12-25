@@ -147,7 +147,8 @@ import Testing
         #expect(
             PersonalProfiles.segmentWrite(changed, index: 1, in: p, draft: nil)
                 == .segment(
-                    profileID: 4, slot: 1, index: 1, operation: .modify, values: changed, fields: [.correctionFactor]))
+                    profileID: 4, slot: 1, index: 1, operation: .modify, values: changed, fields: [.correctionFactor],
+                    original: ProfileSegmentValues(p.segments[1])))
         #expect(PersonalProfiles.segmentDeletion(index: 0, in: p) == nil, "the midnight segment stays")
         #expect(
             PersonalProfiles.segmentDeletion(index: 1, in: p)

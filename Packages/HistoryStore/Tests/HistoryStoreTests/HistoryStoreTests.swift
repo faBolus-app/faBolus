@@ -156,12 +156,6 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertEqual(store.glucoseCount(), 0, "clear wipes everything")
     }
 
-    func testBolusesPersist() throws {
-        let store = try makeStore()
-        store.ingestBoluses([BolusMarker(date: t0, units: 4.5)], sourceID: "pump")
-        XCTAssertEqual(store.boluses(in: t0.addingTimeInterval(-60)...t0.addingTimeInterval(60)).first?.units, 4.5)
-    }
-
     /// Writing the same pump history twice (a retried sync) keeps one bolus and one carb entry.
     func testPumpHistoryWrittenTwiceIsKeptOnce() throws {
         let store = try makeStore()
@@ -173,17 +167,8 @@ final class HistoryStoreTests: XCTestCase {
                 glucose: [GlucoseReading(date: at, mgdl: 140)], boluses: [BolusMarker(date: at, units: 2)],
                 carbs: [(date: at, grams: 30)], sourceID: "pump", glucosePriority: 50)
         }
-        XCTAssertEqual(store.boluses(in: range).count, 1)
-        XCTAssertEqual(store.carbs(in: range).count, 1)
+        XCTAssertEqual(store.boluses(in: range).map(\.units), [2])
+        XCTAssertEqual(store.carbs(in: range).map(\.grams), [30])
         XCTAssertEqual(store.glucose(in: range).count, 1)
     }
-
-    func testCarbsPersist() throws {
-        let store = try makeStore()
-        store.ingestCarbs([(date: t0, grams: 45)], sourceID: "fabolus")
-        let c = store.carbs(in: t0.addingTimeInterval(-60)...t0.addingTimeInterval(60))
-        XCTAssertEqual(c.count, 1)
-        XCTAssertEqual(c.first?.grams, 45)
-    }
-
 }

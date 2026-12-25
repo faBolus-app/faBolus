@@ -18,9 +18,11 @@ public enum DeliveryLimits {
     }
 
     /// The highest basal rate of any segment of any profile, milliunits an hour; nil when no segment has one.
-    /// Every profile counts, not only the active one: activating another must never put a rate over the limit.
+    /// Every profile counts, not only the active one: activating another must never put a rate over the limit. So does
+    /// a rate the pump sent for a segment it marks as having none: what it does with one isn't known.
     public static func highestBasalMilliunits(in profiles: [PersonalProfile]) -> Int? {
-        profiles.flatMap(\.segments).compactMap(\.basalUnitsPerHour).map(PersonalProfiles.milliunits).max()
+        let set = profiles.flatMap(\.segments).compactMap(\.basalUnitsPerHour).map(PersonalProfiles.milliunits)
+        return (set + profiles.compactMap(\.unmarkedBasalMilliunits)).max()
     }
 
     /// Why a change can't be sent.
@@ -152,10 +154,17 @@ public enum DeliveryLimitsCopy {
     }
     public static let basalSavedMaxBolusNot =
         "The pump took the basal limit but not the max bolus. What shows is what the pump has."
+    public static let basalSavedMaxBolusNotSent =
+        "The pump took the basal limit. The max bolus wasn't sent: a bolus began, or the pump was busy or disconnected, "
+        + "before it could go. Save it again once that's over."
     public static let basalNotSaved = "The pump didn't take the basal limit, so the max bolus wasn't sent either."
     public static let notSaved = "The pump didn't take the new limit."
     public static let unconfirmed =
         "The pump didn't answer. faBolus read the limits again: what shows is what the pump has."
+    /// The read after the write didn't come back either, so what the pump has isn't known.
+    public static let unconfirmedNotRead =
+        "The pump didn't answer, and faBolus couldn't read the limits since. What the pump has isn't known until it "
+        + "does."
     public static let notSent = "Nothing was sent to the pump."
     public static let notSentBusy =
         "faBolus didn't send them: the pump is out of reach, or busy with a bolus or another change. Try again "

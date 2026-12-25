@@ -13,136 +13,31 @@ import HealthKit
 
 class LoopUnitTests: XCTestCase {
 
-    func testGram() {
-        let unit = LoopUnit.gram
-        let hkUnit = HKUnit.gram()
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
-    }
-
-    func testGramsPerUnit() {
-        let unit = LoopUnit.gramsPerUnit
-        let hkUnit = HKUnit.gram().unitDivided(by: .internationalUnit())
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
-    }
-
-    func testInternationalUnit() {
-        let unit = LoopUnit.internationalUnit
-        let hkUnit = HKUnit.internationalUnit()
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
-    }
-
-    func testInternationalUnitsPerHour() {
-        let unit = LoopUnit.internationalUnitsPerHour
-        let hkUnit = HKUnit.internationalUnit().unitDivided(by: .hour())
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
-    }
-
-    func testMilligramsPerDeciliter() {
-        let unit = LoopUnit.milligramsPerDeciliter
-        let hkUnit = HKUnit.gramUnit(with: .milli).unitDivided(by: .literUnit(with: .deci))
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
-    }
-
-    func testMilligramsPerDeciliterPerSecond() {
-        let unit = LoopUnit.milligramsPerDeciliterPerSecond
-        let hkUnit = HKUnit.gramUnit(with: .milli).unitDivided(by: .literUnit(with: .deci)).unitDivided(by: .second())
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
-    }
-
-    func testMilligramsPerDeciliterPerMinute() {
-        let unit = LoopUnit.milligramsPerDeciliterPerMinute
-        let hkUnit = HKUnit.gramUnit(with: .milli).unitDivided(by: .literUnit(with: .deci)).unitDivided(by: .minute())
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
-    }
-
-    func testMilligramsPerDeciliterPerInternationalUnit() {
-        let unit = LoopUnit.milligramsPerDeciliterPerInternationalUnit
-        let hkUnit = HKUnit.gramUnit(with: .milli).unitDivided(by: .literUnit(with: .deci)).unitDivided(
-            by: .internationalUnit())
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
-    }
-
-    func testMillimolesPerLiter() {
-        let unit = LoopUnit.millimolesPerLiter
-        let hkUnit = HKUnit.moleUnit(with: .milli, molarMass: HKUnitMolarMassBloodGlucose).unitDivided(by: .liter())
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
-    }
-
-    func testMillimolesPerLiterPerSecond() {
-        let unit = LoopUnit.millimolesPerLiterPerSecond
-        let hkUnit = HKUnit.moleUnit(with: .milli, molarMass: HKUnitMolarMassBloodGlucose).unitDivided(by: .liter())
-            .unitDivided(by: .second())
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
-    }
-
-    func testMillimolesPerLiterPerMinute() {
-        let unit = LoopUnit.millimolesPerLiterPerMinute
-        let hkUnit = HKUnit.moleUnit(with: .milli, molarMass: HKUnitMolarMassBloodGlucose).unitDivided(by: .liter())
-            .unitDivided(by: .minute())
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
-    }
-
-    func testMillimolesPerLiterPerInternationalUnit() {
-        let unit = LoopUnit.millimolesPerLiterPerInternationalUnit
-        let hkUnit = HKUnit.moleUnit(with: .milli, molarMass: HKUnitMolarMassBloodGlucose).unitDivided(by: .liter())
-            .unitDivided(by: .internationalUnit())
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
-    }
-
-    func testPercent() {
-        let unit = LoopUnit.percent
-        let hkUnit = HKUnit.percent()
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
-    }
-
-    func testHour() {
-        let unit = LoopUnit.hour
-        let hkUnit = HKUnit.hour()
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
-    }
-
-    func testMinute() {
-        let unit = LoopUnit.minute
-        let hkUnit = HKUnit.minute()
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
-    }
-
-    func testSecond() {
-        let unit = LoopUnit.second
-        let hkUnit = HKUnit.second()
-
-        testUnitString(unit: unit, hkUnit: hkUnit)
-        testUnitStringConversion(unit: unit, hkUnit: hkUnit)
+    func testUnitStrings() {
+        let mgPerDL = HKUnit.gramUnit(with: .milli).unitDivided(by: .literUnit(with: .deci))
+        let mmolPerL = HKUnit.moleUnit(with: .milli, molarMass: HKUnitMolarMassBloodGlucose).unitDivided(by: .liter())
+        let pairs: [(unit: LoopUnit, hkUnit: HKUnit)] = [
+            (.gram, HKUnit.gram()),
+            (.gramsPerUnit, HKUnit.gram().unitDivided(by: .internationalUnit())),
+            (.internationalUnit, HKUnit.internationalUnit()),
+            (.internationalUnitsPerHour, HKUnit.internationalUnit().unitDivided(by: .hour())),
+            (.milligramsPerDeciliter, mgPerDL),
+            (.milligramsPerDeciliterPerSecond, mgPerDL.unitDivided(by: .second())),
+            (.milligramsPerDeciliterPerMinute, mgPerDL.unitDivided(by: .minute())),
+            (.milligramsPerDeciliterPerInternationalUnit, mgPerDL.unitDivided(by: .internationalUnit())),
+            (.millimolesPerLiter, mmolPerL),
+            (.millimolesPerLiterPerSecond, mmolPerL.unitDivided(by: .second())),
+            (.millimolesPerLiterPerMinute, mmolPerL.unitDivided(by: .minute())),
+            (.millimolesPerLiterPerInternationalUnit, mmolPerL.unitDivided(by: .internationalUnit())),
+            (.percent, HKUnit.percent()),
+            (.hour, HKUnit.hour()),
+            (.minute, HKUnit.minute()),
+            (.second, HKUnit.second())
+        ]
+        for (unit, hkUnit) in pairs {
+            testUnitString(unit: unit, hkUnit: hkUnit)
+            testUnitStringConversion(unit: unit, hkUnit: hkUnit)
+        }
     }
 
     func testTimeConversion() {
@@ -238,15 +133,15 @@ class LoopUnitTests: XCTestCase {
 
 extension LoopUnitTests {
     private func testUnitString(unit: LoopUnit, hkUnit: HKUnit) {
-        XCTAssertEqual(unit.unitString, hkUnit.unitString)
+        XCTAssertEqual(unit.unitString, hkUnit.unitString, "\(unit)")
     }
 
     private func testUnitStringConversion(unit: LoopUnit, hkUnit: HKUnit) {
         let hkUnitFromLoopUnit = HKUnit(from: unit.unitString)
-        XCTAssertEqual(hkUnitFromLoopUnit, hkUnit)
+        XCTAssertEqual(hkUnitFromLoopUnit, hkUnit, "\(unit)")
 
         let loopUnitFromHKUnit = LoopUnit(from: hkUnit.unitString)
-        XCTAssertEqual(loopUnitFromHKUnit, unit)
+        XCTAssertEqual(loopUnitFromHKUnit, unit, "\(unit)")
     }
 }
 #endif

@@ -1,5 +1,6 @@
 import Foundation
 import PumpScript
+import TandemMessages
 import PumpSession
 import Testing
 @testable import faBolusCore
@@ -502,6 +503,83 @@ import Testing
         }
         #expect(dose.units == 1.5)
         flow.cancel()
+        await model.shutdown()
+    }
+
+    /// Carbs and a glucose of 300 with the correction taken, confirmed as far as the screen goes by itself: the glucose
+    /// a calibration's fingerstick put in the field, or one typed by hand.
+    private func confirmed(
+        filledIn: Bool, configure: (ScriptedPump) -> Void = { _ in }
+    ) async -> (Phone, AppModel, BolusFlow) {
+        let phone = Phone()
+        configure(phone.mock.pump)
+        let model = await phone.launch()
+        _ = await phone.until(model) { model.pump.link == .connected }
+        await phone.run(model, for: 12)
+        let flow = BolusFlow(model: model)
+        flow.mode = .carbs
+        flow.carbsText = "30"
+        flow.carbsEdited()
+        if filledIn {
+            #expect(flow.prefill(.glucose(mgdl: 300, measuredAt: model.now)))
+        } else {
+            flow.glucoseText = "300"
+            flow.entryEdited()
+        }
+        flow.chooseCorrection(apply: true)
+        await phone.driving(model) { await flow.confirm() }
+        return (phone, model, flow)
+    }
+
+    private func expectDropped(_ flow: BolusFlow, _ phone: Phone, _ model: AppModel) {
+        #expect(flow.phase == .editing && flow.glucoseText.isEmpty)
+        #expect(flow.oldFingerstickNote == BolusFlow.oldFingerstickText)
+        #expect(phone.mock.pump.arrivals(of: InitiateBolusRequest.self).isEmpty && model.latestOutcome == nil)
+    }
+
+    /// A review left open until the calibration's fingerstick it corrects from is too old sends nothing: back to the
+    /// screen without it. A glucose typed by hand goes as before.
+    @Test(arguments: [true, false]) func aReviewLeftOpenPastItsFingerstickSendsNothing(_ filledIn: Bool) async {
+        let (phone, model, flow) = await confirmed(filledIn: filledIn)
+        guard case .review(let dose) = flow.phase else {
+            Issue.record("expected the review, got \(flow.phase)")
+            return
+        }
+        #expect(dose.correctionGlucoseMgdl == 300)
+        await phone.run(model, for: model.freshness.glucoseStaleAfter + 30, step: 5)
+        await phone.driving(model) { await flow.deliver() }
+        if filledIn {
+            expectDropped(flow, phone, model)
+        } else {
+            #expect(phone.mock.pump.arrivals(of: InitiateBolusRequest.self).count == 1)
+        }
+        await model.shutdown()
+    }
+
+    /// Nor when it gets too old while the pump is read again for Deliver.
+    @Test func aFingerstickThatGetsTooOldDuringDeliverSendsNothing() async {
+        let (phone, model, flow) = await confirmed(filledIn: true)
+        guard case .review = flow.phase, let until = flow.fingerstickCountsUntil else {
+            Issue.record("expected the review, got \(flow.phase)")
+            return
+        }
+        await phone.run(model, for: until.timeIntervalSince(model.now) - 2, step: 1)
+        phone.mock.pump.answers[MessageKey(BolusCalcDataSnapshotRequest.self)] = .late(seconds: 5)
+        await phone.driving(model) { await flow.deliver() }
+        expectDropped(flow, phone, model)
+        await model.shutdown()
+    }
+
+    /// A question left open past it: answering composes nothing from it.
+    @Test func aQuestionLeftOpenPastItsFingerstickSendsNothing() async {
+        let (phone, model, flow) = await confirmed(filledIn: true) { $0.tooManyBolusesIOB = true }
+        guard case .prompt(.confirmation(.tooManyBoluses, _)) = flow.phase else {
+            Issue.record("expected the too-many-boluses question, got \(flow.phase)")
+            return
+        }
+        await phone.run(model, for: model.freshness.glucoseStaleAfter + 30, step: 5)
+        await phone.driving(model) { await flow.answer(.goOn) }
+        expectDropped(flow, phone, model)
         await model.shutdown()
     }
 

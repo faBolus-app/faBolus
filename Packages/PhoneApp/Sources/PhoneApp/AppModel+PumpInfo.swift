@@ -15,7 +15,12 @@ extension AppModel {
         guard offersPumpInfo, !pumpVersionReading else { return }
         pumpVersionReading = true
         defer { pumpVersionReading = false }
-        if let info = await session.readPumpVersion() { pumpVersionInfo = info }
+        let asked = pairing?.peripheralID
+        let info = await session.readPumpVersion()
+        // The pump was forgotten, or another paired, while its answer was out: these aren't the paired pump's.
+        guard pairing?.peripheralID == asked else { return }
+        pumpVersionReadFailed = info == nil
+        if let info { pumpVersionInfo = info }
     }
 
     /// Each processor's software as the pump last reported it, read once a connection; nil until one is read, on a
@@ -61,7 +66,21 @@ extension AppModel {
 
 // MARK: - The full-screen alarm
 
+/// When the pump last reported the alarm on screen, for one faBolus can't say is still so.
+public enum AlarmLastReport: Sendable, Hashable {
+    case at(Date)
+    /// Saved by the process before this one, which hasn't read the pump's alarms yet.
+    case beforeLaunch
+}
+
 extension AppModel {
+    /// When the pump last reported `alarmScreen`'s alarm, while faBolus isn't connected or hasn't read its alarms since
+    /// launching; nil while they are read, and the screen says nothing of their age.
+    public var alarmLastReport: AlarmLastReport? {
+        guard let read = pump.alerts else { return .beforeLaunch }
+        return pump.link == .connected ? nil : .at(read.receivedAt)
+    }
+
     /// The pump alarm to show full screen while the app is in front (`AlertEngine.fullScreenAlarm`), on a pump whose
     /// display is the phone. A malfunction's own message comes first: one cover at a time.
     public var alarmScreen: FullScreenAlarm? {

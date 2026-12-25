@@ -175,4 +175,22 @@ import Testing
         #expect(rig.pump.arrivals(of: SetTempRateRequest.self).isEmpty)
         #expect(rig.pump.arrivals(of: StopTempRateRequest.self).isEmpty)
     }
+
+    /// A rate read without its flags says nothing about a temp rate: the state stays as old as the flags it is decided
+    /// from, so an end isn't settled by it.
+    @Test func aRateWithoutItsFlagsDoesntFreshenTheState() {
+        let then = Date(timeIntervalSince1970: 1_800_000_000)
+        let now = then + 300
+        func read<T>(_ value: T, _ at: Date) -> Observed<T> { Observed(value, measuredAt: at, receivedAt: at) }
+        var parts = PumpBasalParts()
+        parts.flags = read(1 << 2, then)
+        parts.rate = read(0.8, then)
+        #expect(parts.state?.receivedAt == then)
+        parts.rate = read(1.2, now)
+        #expect(parts.state?.receivedAt == then && parts.state?.measuredAt == then)
+        parts.icon = read(.zeroTempRate, now)
+        #expect(parts.state?.receivedAt == then)
+        parts.flags = read(0, now)
+        #expect(parts.state?.receivedAt == now)
+    }
 }

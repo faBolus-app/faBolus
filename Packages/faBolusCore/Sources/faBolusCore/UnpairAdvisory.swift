@@ -11,18 +11,6 @@ public enum UnpairAdvisory {
         model.capabilities.repairNeedsChargingPad
     }
 
-    /// The model the unpair warning is for: the live one, or, when that is `.unknown` (disconnected, or the
-    /// name has cleared), the stored offline signal, so a disconnected Mobi still warns about its pad.
-    /// `storedIsMobi == nil` (never recorded) gives `.unknown`, and no warning.
-    public static func resolvedModel(snapshotModel: PumpModel, storedIsMobi: Bool?) -> PumpModel {
-        if snapshotModel != .unknown { return snapshotModel }
-        switch storedIsMobi {
-        case .some(true): return .mobi
-        case .some(false): return .tslimX2
-        case .none: return .unknown
-        }
-    }
-
     /// The warning, for a model that pairs again only on its charging pad; nil for one that pairs from its own
     /// screen, whose confirmations stay as they were.
     public static func chargingPadWarning(for model: PumpModel) -> String? {

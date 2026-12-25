@@ -59,7 +59,7 @@ public enum SoftwareLicences {
 
     public static let components: [SoftwareComponent] = [
         SoftwareComponent(
-            name: "TandemKit", copyright: "Copyright (c) the TandemKit authors", licence: .mit,
+            name: "TandemKit", copyright: "Copyright (c) 2026 the TandemKit authors", licence: .mit,
             use: "The pump's Bluetooth link, pairing and messages.", source: "github.com/faBolus-app/TandemKit"),
         SoftwareComponent(
             name: "Mbed TLS", copyright: "Copyright The Mbed TLS Contributors", licence: .apache2OrGPL2,
@@ -77,7 +77,8 @@ public enum SoftwareLicences {
             source: "github.com/LoopKit/LoopAlgorithm"),
         SoftwareComponent(
             name: "Loop", copyright: "Copyright (c) 2015 Nathan Racklyeft, (c) 2016 LoopKit Authors", licence: .mit,
-            use: "Missed meal detection, and the alarm and in-app alarm sound, adapted.",
+            use: "Missed meal detection, copied; the alarm, the in-app alarm sound and the notification scheduling, "
+                + "adapted.",
             source: "github.com/LoopKit/Loop"),
         SoftwareComponent(
             name: "LoopKit", copyright: "Copyright (c) 2015 Nathan Racklyeft, (c) 2016 LoopKit Authors",

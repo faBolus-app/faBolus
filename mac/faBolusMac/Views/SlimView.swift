@@ -158,8 +158,13 @@ private struct SlimHome: View {
             }
             // Across the whole card, so neither is cut short.
             if let going, !isLong {
-                Label(going, systemImage: "drop.fill").font(.phone(.caption, .semibold)).foregroundStyle(goingColor)
-                    .lineLimit(1).minimumScaleFactor(0.8).overChart()
+                Label {
+                    Text(going)
+                } icon: {
+                    StatusFigure.bolus.symbol
+                }
+                .font(.phone(.caption, .semibold)).foregroundStyle(goingColor)
+                .lineLimit(1).minimumScaleFactor(0.8).overChart()
             }
             // Said only when something is wrong or there can't be a bolus; the Live Activity has nothing here.
             if let status, !isLong {
@@ -174,9 +179,9 @@ private struct SlimHome: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 8) {
-                value(.iob, "Active insulin", "drop.fill").overChart()
-                value(.battery, "Pump battery", "battery.75percent").overChart()
-                value(.lastBolus, "Last bolus", "syringe.fill").overChart()
+                value(.iob, "Active insulin", StatusFigure.activeInsulin.symbol).overChart()
+                value(.battery, "Pump battery", Image(systemName: "battery.75percent")).overChart()
+                value(.lastBolus, "Last bolus", StatusFigure.bolus.symbol).overChart()
             }
             .font(.phone(.caption2, .semibold)).padding(.bottom, 4)
             bottom.frame(height: 21)
@@ -241,11 +246,11 @@ private struct SlimHome: View {
     }
 
     /// As in the menu bar: one past its time is "--". How long ago the last bolus was is in its tip.
-    private func value(_ value: MenuBarValue, _ name: String, _ symbol: String?) -> some View {
+    private func value(_ value: MenuBarValue, _ name: String, _ symbol: Image?) -> some View {
         let piece = MenuBarContent([value], snapshot: client.facts.snapshot(), now: client.now.date).pieces[0]
         let last = client.status?.payload.lastBolusMilliunits.map { formatUnits(Double($0.value) / 1000) }
         return HStack(spacing: 6) {
-            if let symbol { Image(systemName: symbol) }
+            if let symbol { symbol }
             Text(value == .lastBolus ? last ?? piece.text : piece.text).monospacedDigit()
         }
         .lineLimit(1).foregroundStyle(piece.tone == .old ? .secondary : .primary)
@@ -291,7 +296,11 @@ private struct SlimHome: View {
                     Button {
                         client.beginBolus()
                     } label: {
-                        Label("Bolus", systemImage: "drop.fill")
+                        Label {
+                            Text("Bolus")
+                        } icon: {
+                            StatusFigure.bolus.symbol
+                        }
                     }
                     // It takes the place of Cancel once a bolus ends.
                     .buttonStyle(SlimPill(text: .primary)).fixedSize().disabled(client.startBlock != nil)

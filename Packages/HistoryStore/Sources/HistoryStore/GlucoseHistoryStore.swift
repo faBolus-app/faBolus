@@ -77,20 +77,6 @@ public final class GlucoseHistoryStore {
         try? context.save()
     }
 
-    public func ingestBoluses(_ markers: [BolusMarker], sourceID: String, recordedAt: Date = Date()) {
-        for m in markers {
-            context.insert(StoredBolus(date: m.date, units: m.units, sourceID: sourceID, recordedAt: recordedAt))
-        }
-        try? context.save()
-    }
-
-    public func ingestCarbs(_ entries: [(date: Date, grams: Double)], sourceID: String, recordedAt: Date = Date()) {
-        for e in entries {
-            context.insert(StoredCarb(date: e.date, grams: e.grams, sourceID: sourceID, recordedAt: recordedAt))
-        }
-        try? context.save()
-    }
-
     /// Pump history in one save that throws when it fails, so the caller can keep the records and try
     /// again. A bolus, carb entry or delivery change already held from `sourceID` with the same amount within 2 seconds is
     /// skipped, so writing the same records twice (a retried sync, whose times move by the pump clock

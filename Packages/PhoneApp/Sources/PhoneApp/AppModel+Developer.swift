@@ -152,6 +152,9 @@ extension AppModel {
 
     public func forceDisconnect() async { await session.forceDisconnect() }
 
+    /// A bolus is going or being answered: dropping the link then would only leave its outcome unknown.
+    public var bolusGoingForDebugMenu: Bool { bolusGoingForManagement }
+
     public func readPumpInfo() async -> DebugPumpInfo { await session.readPumpInfo() }
 
     /// The link's state, attempts and timings.

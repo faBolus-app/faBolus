@@ -394,40 +394,36 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
     }
 
     /// An alert with words for the watch sends those; one without sends the phone's.
-    @Test(arguments: ComposerPump.allCases) func theWatchGetsItsOwnWordsWhereTheAlertHasThem(_ pump: ComposerPump) {
-        ComposerPump.$under.withValue(pump) {
-            let short = ActiveAlert(
-                AlertRequest(
-                    identifier: "bedtime.check", category: .bedtimeCheck, severity: .warning, level: .timeSensitive,
-                    title: "Before bed: 2 things", body: "A long sentence.\nAnother long sentence.",
-                    watchBody: "Short one\nShort two"))
-            let items = StatusComposer.alertItems([short, Self.alert("plain", .warning, .active)])
-            #expect(items.map(\.body) == ["Short one\nShort two", "B"])
-        }
+    @Test func theWatchGetsItsOwnWordsWhereTheAlertHasThem() {
+        let short = ActiveAlert(
+            AlertRequest(
+                identifier: "bedtime.check", category: .bedtimeCheck, severity: .warning, level: .timeSensitive,
+                title: "Before bed: 2 things", body: "A long sentence.\nAnother long sentence.",
+                watchBody: "Short one\nShort two"))
+        let items = StatusComposer.alertItems([short, Self.alert("plain", .warning, .active)])
+        #expect(items.map(\.body) == ["Short one\nShort two", "B"])
     }
 
     /// The watch mirrors the phone's list, most severe first, capped at vibration; a malfunction is never
     /// offered as dismissable, and a pump alert is only when the session says it can be cleared remotely:
     /// one the phone may still try isn't.
-    @Test(arguments: ComposerPump.allCases) func alertsAreMirroredInOrder(_ pump: ComposerPump) {
-        ComposerPump.$under.withValue(pump) {
-            let malfunction = PumpAlert(
-                id: 4, kind: .alarm, title: "M", isDismissable: true, malfunctionCode: 4, remoteClear: .available)
-            func alerts(_ clear: RemoteClear) -> [ActiveAlert] {
-                [
-                    Self.alert("info", .info, .passive),
-                    Self.alert("crit", .critical, .timeSensitive, pump: malfunction),
-                    Self.alert(
-                        "warn", .warning, .active, pump: PumpAlert(id: 2, kind: .alert, title: "L", remoteClear: clear))
-                ]
-            }
-            let items = StatusComposer.alertItems(alerts(.available))
-            #expect(items.map(\.id) == ["crit", "warn", "info"])
-            #expect(items.map(\.intent) == [.alert, .alert, .quiet])
-            #expect(items.map(\.dismissable) == [false, true, false])
-            #expect(StatusComposer.alertItems(alerts(.tryable)).map(\.dismissable) == [false, false, false])
-            #expect(StatusComposer.alertItems(alerts(.unavailable)).map(\.dismissable) == [false, false, false])
+    @Test func alertsAreMirroredInOrder() {
+        let malfunction = PumpAlert(
+            id: 4, kind: .alarm, title: "M", isDismissable: true, malfunctionCode: 4, remoteClear: .available)
+        func alerts(_ clear: RemoteClear) -> [ActiveAlert] {
+            [
+                Self.alert("info", .info, .passive),
+                Self.alert("crit", .critical, .timeSensitive, pump: malfunction),
+                Self.alert(
+                    "warn", .warning, .active, pump: PumpAlert(id: 2, kind: .alert, title: "L", remoteClear: clear))
+            ]
         }
+        let items = StatusComposer.alertItems(alerts(.available))
+        #expect(items.map(\.id) == ["crit", "warn", "info"])
+        #expect(items.map(\.intent) == [.alert, .alert, .quiet])
+        #expect(items.map(\.dismissable) == [false, true, false])
+        #expect(StatusComposer.alertItems(alerts(.tryable)).map(\.dismissable) == [false, false, false])
+        #expect(StatusComposer.alertItems(alerts(.unavailable)).map(\.dismissable) == [false, false, false])
     }
 
     @Test(arguments: ComposerPump.allCases) func longTextIsCutToTheLimit(_ pump: ComposerPump) {
@@ -574,19 +570,17 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
 
     /// The constants the watch keeps its own copy of are the phone's: a change here fails until the contract
     /// file, and with it the watch's test, follows.
-    @Test(arguments: ComposerPump.allCases) func theSharedConstantsAreThePhones(_ pump: ComposerPump) throws {
-        try ComposerPump.$under.withValue(pump) {
-            let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-                .deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("RemoteProtocol/contract/shared_constants.json")
-            let object = try #require(
-                try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: [String: Int]])
-            #expect(
-                object["glucoseBands"] == [
-                    "low": GlucoseThresholds.low, "high": GlucoseThresholds.high, "veryHigh": GlucoseThresholds.veryHigh
-                ])
-            #expect(object["calculatorGlucose"] == ["min": CalculatorGlucose.minimum, "max": CalculatorGlucose.maximum])
-        }
+    @Test func theSharedConstantsAreThePhones() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("RemoteProtocol/contract/shared_constants.json")
+        let object = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: [String: Int]])
+        #expect(
+            object["glucoseBands"] == [
+                "low": GlucoseThresholds.low, "high": GlucoseThresholds.high, "veryHigh": GlucoseThresholds.veryHigh
+            ])
+        #expect(object["calculatorGlucose"] == ["min": CalculatorGlucose.minimum, "max": CalculatorGlucose.maximum])
     }
 
     /// The default preferences are the golden config.

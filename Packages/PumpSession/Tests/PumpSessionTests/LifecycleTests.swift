@@ -132,16 +132,16 @@ import Testing
     @Test func aRunningSessionWithADeadPumpLinkStillDecaysTheValue() async {
         let rig = Rig(configure: {
             $0.unsupportedReads = []
-            $0.reservoirUnits = 0
+            $0.batteryPercent = 0
         })
         await rig.startHeld()
         let windows = await rig.session.freshness
-        #expect(await rig.session.state.reservoirUnitsIfFresh(thresholds: windows, now: rig.clock.date) == 0)
+        #expect(await rig.session.state.batteryIfFresh(thresholds: windows, now: rig.clock.date)?.percent == 0)
         rig.transport.pumpWalksAway()
         await rig.run(for: 7 * 60, step: 30)
         let state = await rig.session.state
-        #expect(state.reservoirUnits?.value == 0)
-        #expect(state.reservoirUnitsIfFresh(thresholds: windows, now: rig.clock.date) == nil)
+        #expect(state.battery?.value.percent == 0)
+        #expect(state.batteryIfFresh(thresholds: windows, now: rig.clock.date) == nil)
     }
 
     @Test func theSessionsWindowsAreTheOnesChosen() async {
@@ -151,7 +151,7 @@ import Testing
         rig.transport.pumpWalksAway()
         await rig.run(for: 10 * 60, step: 60)
         let windows = await rig.session.freshness
-        #expect(await rig.session.state.reservoirUnitsIfFresh(thresholds: windows, now: rig.clock.date) == 150)
+        #expect(await rig.session.state.batteryIfFresh(thresholds: windows, now: rig.clock.date)?.percent == 80)
         #expect(await rig.session.prepareDose().freshness == windows)
     }
 }

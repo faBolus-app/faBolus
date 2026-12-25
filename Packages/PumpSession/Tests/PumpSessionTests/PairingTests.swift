@@ -122,7 +122,7 @@ import Testing
         #expect(await rig.ledger.ledger.unknownOutcomes.count == 1)
     }
 
-    @Test(arguments: TestPump.allCases) func pairingCodesOfEitherKindAreRecognized(_ model: TestPump) {
+    @Test func pairingCodesOfEitherKindAreRecognized() {
         for code in ["123456", "123-456", "123 456"] {
             #expect(PumpPairingCode.scheme(code) == .jpake, "\(code)")
         }
@@ -136,7 +136,7 @@ import Testing
 
     /// One account holds the secret, so a new pairing of either kind replaces the old one; a stored secret
     /// of the other kind is never used.
-    @Test(arguments: TestPump.allCases) func theStoredSecretIsOneKindAndOnlyThatKindIsUsed(_ model: TestPump) throws {
+    @Test func theStoredSecretIsOneKindAndOnlyThatKindIsUsed() throws {
         let store = MemorySecrets()
         let secrets = PairingSecrets(store: store)
         try secrets.store(.legacy(code: "ABCDEFGHIJKLMNOP"))

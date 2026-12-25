@@ -90,7 +90,8 @@ import faBolusCore
             result = await model.saveCGMOutOfRangeAlert(
                 enabled: false, minutes: 20, confirmedOff: false, readSince: since)
         }
-        #expect(result == PumpAlertsResult(succeeded: false, message: PumpCGMAlertsCopy.notSentNotConfirmed))
+        #expect(
+            result == PumpAlertsResult(succeeded: false, message: PumpCGMAlertsCopy.notSentNotConfirmed, sent: false))
         #expect(phone.mock.pump.arrivals(of: CgmOutOfRangeAlertRequest.self).isEmpty)
         // A new wait with the alert left on needs no yes.
         await phone.driving(model) {
@@ -141,7 +142,7 @@ import faBolusCore
             result = await model.saveCGMGlucoseAlert(
                 .high, enabled: true, thresholdMgdl: 200, repeatMinutes: 0, readSince: since)
         }
-        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentUnchanged))
+        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentUnchanged, sent: false))
         #expect(phone.mock.pump.arrivals(of: CgmHighLowAlertRequest.self).isEmpty)
     }
 
@@ -158,7 +159,7 @@ import faBolusCore
             result = await model.saveCGMGlucoseAlert(
                 .high, enabled: true, thresholdMgdl: 250, repeatMinutes: 0, readSince: since)
         }
-        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentNotRead))
+        #expect(result == PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentNotRead, sent: false))
         #expect(phone.mock.pump.arrivals(of: CgmHighLowAlertRequest.self).isEmpty)
     }
 
@@ -175,7 +176,7 @@ import faBolusCore
             results.append(
                 await model.saveCGMOutOfRangeAlert(enabled: true, minutes: 10, confirmedOff: false, readSince: since))
         }
-        let outOfRange = PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentOutOfRange)
+        let outOfRange = PumpAlertsResult(succeeded: false, message: PumpAlertsCopy.notSentOutOfRange, sent: false)
         #expect(results.allSatisfy { $0 == outOfRange })
         #expect(phone.mock.pump.arrivals(of: CgmHighLowAlertRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: CgmRiseFallAlertRequest.self).isEmpty)

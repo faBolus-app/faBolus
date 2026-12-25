@@ -49,10 +49,38 @@ import Testing
         #expect(rig.pump.arrivals(of: CgmStatusV2Request.self).count > before)
     }
 
-    /// A pending start counts as running for Calibrate.
-    @Test func aPendingStartCountsAsRunning() async {
+    /// From status B, a start still pending is a sensor warming up, whatever start time and reading the pump still
+    /// holds from the last one: nothing is sent.
+    @Test func aPendingStartSendsNothingFromStatusB() async {
         let rig = await heldRig { $0.cgmSessionState = 1 }
-        #expect(await calibrate(rig, 140)?.outcome == .accepted)
+        #expect(await calibrate(rig, 140) == CGMCalibrationWrite(outcome: .notSent))
+        #expect(rig.pump.bgEntries.isEmpty)
+    }
+
+    /// The session is read again just before the write: one that ended since the last read gets nothing.
+    @Test func aSessionEndedSinceTheLastReadGetsNothing() async {
+        let rig = await heldRig()
+        #expect(await rig.session.state.cgmSessionRunning?.value == true)
+        rig.pump.cgmSessionState = 0
+        #expect(await calibrate(rig, 140) == CGMCalibrationWrite(outcome: .notSent))
+        #expect(rig.pump.bgEntries.isEmpty)
+        #expect(await rig.session.state.cgmSessionRunning?.value == false)
+    }
+
+    /// One waiting its turn as a dose begins to be prepared is withdrawn, and never goes after it.
+    @Test func aDosePreparedWhileOneWaitsWithdrawsIt() async {
+        let rig = await heldRig()
+        let session = rig.session
+        let clocks = rig.pump.arrivals(of: TimeSinceResetRequest.self).count
+        rig.pump.nextAnswers[MessageKey(TimeSinceResetRequest.self)] = [.late(seconds: 5)]
+        let write = Task { await session.calibrateCGM(mgdl: 140) }
+        #expect(await rig.until { rig.pump.arrivals(of: TimeSinceResetRequest.self).count > clocks })
+        await session.setPreparingDose(1)
+        await rig.run(for: 10)
+        #expect(await rig.value(of: write) == CGMCalibrationWrite(outcome: .notSent))
+        await session.setPreparingDose(0)
+        await rig.run(for: 60, step: 1)
+        #expect(rig.pump.bgEntries.isEmpty)
     }
 
     /// No session running, a stop pending, or a state faBolus doesn't know: nothing is sent.

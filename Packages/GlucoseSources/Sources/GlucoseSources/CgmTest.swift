@@ -55,10 +55,29 @@ public final class CgmTestCoordinator {
         public var outcome: CgmTestOutcome?
     }
 
-    /// The running source, or `nil` when none is selected.
+    /// Why there is no running source to test.
+    public enum NothingRunning: Sendable {
+        case noneSelected
+        /// Held off after repeated unclean starts.
+        case paused
+        /// Chosen, but not running.
+        case stopped
+
+        var message: String {
+            switch self {
+            case .noneSelected: return "No backup source is selected."
+            case .paused:
+                return "The backup source is paused after repeated restarts. It starts again on its own. "
+                    + "To start it now, choose None, then choose it again."
+            case .stopped: return "The backup source isn't running."
+            }
+        }
+    }
+
+    /// The running source, or `nil` when none runs.
     public var probe: @MainActor () async -> Probe? = { nil }
-    /// Whether the selected source is held off after repeated unclean starts.
-    public var failoverAutoDisabled: @MainActor () -> Bool = { false }
+    /// Asked when `probe` finds no running source.
+    public var nothingRunning: @MainActor () -> NothingRunning = { .noneSelected }
     public var now: @MainActor () -> Date = { Date() }
     public var scheduleTick: @MainActor () async -> Void = { try? await Task.sleep(for: .seconds(1)) }
     public var onStateChanged: @MainActor (State) -> Void = { _ in }
@@ -76,7 +95,6 @@ public final class CgmTestCoordinator {
         switch kind {
         case .localBLE: return 6 * 60
         case .cloudPoll: return 20
-        case .localOnDevice: return 10
         }
     }
 
@@ -108,15 +126,11 @@ public final class CgmTestCoordinator {
         return true
     }
 
-    /// Starts (or restarts) the test. With no source selected it ends at once.
+    /// Starts (or restarts) the test. With no source running it ends at once and says why.
     public func start() async {
         pollTask?.cancel()
         guard let probe = await probe() else {
-            state = State(
-                outcome: .timeout(
-                    detail: failoverAutoDisabled()
-                        ? "The backup source was paused after repeated unclean starts. It retries on its own, or select it again in Settings."
-                        : "No backup source is selected."))
+            state = State(outcome: .timeout(detail: nothingRunning().message))
             return
         }
         let timeout = Self.timeout(for: probe.connectionKind)
@@ -134,35 +148,5 @@ public final class CgmTestCoordinator {
     /// Waits for the running test to end. For tests.
     func waitForPollTask() async {
         await pollTask?.value
-    }
-
-    // MARK: - Copy, by connection kind (Bluetooth copy never leaks into cloud or on-device copy)
-
-    public nonisolated static func waitingHeadline(kind: GlucoseConnectionKind, sourceName: String) -> String {
-        switch kind {
-        case .localBLE:
-            return
-                "Waiting for the next Dexcom reading, up to about 5 min. Keep the Dexcom app running; you can leave this screen and we'll keep listening."
-        case .cloudPoll:
-            return "Checking your sign-in and connection to \(sourceName). This usually takes a few seconds."
-        case .localOnDevice:
-            return "Checking whether \(sourceName) is syncing readings on this device. This is usually near-instant."
-        }
-    }
-
-    public nonisolated static func timeoutHeadline(kind: GlucoseConnectionKind, sourceName: String, elapsedSeconds: Int)
-        -> String
-    {
-        switch kind {
-        case .localBLE:
-            return
-                "No reading yet after \(max(1, elapsedSeconds / 60)) min. Make sure the Dexcom app is running and showing readings."
-        case .cloudPoll:
-            return
-                "No reading after \(max(1, elapsedSeconds)) s from \(sourceName). Check your username, password and internet connection."
-        case .localOnDevice:
-            return
-                "No reading yet from \(sourceName). Make sure the app that provides it is installed and syncing glucose on this device."
-        }
     }
 }

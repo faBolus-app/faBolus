@@ -923,12 +923,12 @@ import faBolusCore
 
     /// A layout saved before the compact choice and the bolus controls existed still reads, keeping the
     /// user's choices: the old Bolus pill's key is dropped and the compact view is the trend arrow.
-    /// A long span is thinned to the cap, but the newest 35 minutes stay whole, so the 30-minute change is
-    /// worked out from the real reading 30 minutes back.
-    @Test func aLongSpanKeepsTheLastHalfHourWhole() {
+    /// More readings than fit are thinned to the cap, but the newest 35 minutes stay whole, so the 30-minute change
+    /// is worked out from the real reading 30 minutes back.
+    @Test func moreThanFitKeepsTheLastHalfHourWhole() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let points = (0..<96).reversed().map {
-            StatusSnapshot.Point(t: now.addingTimeInterval(Double(-$0 * 300)), mgdl: 100 + (95 - $0))
+        let points = (0..<160).reversed().map {
+            StatusSnapshot.Point(t: now.addingTimeInterval(Double(-$0 * 180)), mgdl: 100 + (159 - $0))
         }
         var layout = LiveActivityLayout()
         layout.plotRangeHours = 8
@@ -938,7 +938,7 @@ import faBolusCore
         #expect(kept.count == LiveActivityContent.maxPoints)
         #expect(kept.map(\.t) == kept.map(\.t).sorted())
         #expect(kept.first == points.first && kept.last == points.last)
-        #expect(Array(kept.suffix(8)) == Array(points.suffix(8)))
+        #expect(Array(kept.suffix(12)) == Array(points.suffix(12)))
         #expect(LiveActivityMetrics.delta(kept, now: now) == LiveActivityMetrics.delta(points, now: now))
     }
 

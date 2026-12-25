@@ -80,8 +80,17 @@ import faBolusCore
         func words(_ write: DeliveryLimitsWrite) -> String { AppModel.deliveryLimitsResult(write).message }
         let basalOnly = DeliveryLimitsWrite(basalLimit: .accepted, maxBolus: .refused)
         #expect(words(basalOnly) == DeliveryLimitsCopy.basalSavedMaxBolusNot)
-        let lost = DeliveryLimitsWrite(basalLimit: .unconfirmed, maxBolus: .notSent)
+        // The max bolus held back by a bolus, not refused: never said as the pump's no.
+        let held = DeliveryLimitsWrite(basalLimit: .accepted, maxBolus: .notSent)
+        #expect(words(held) == DeliveryLimitsCopy.basalSavedMaxBolusNotSent)
+        let lost = DeliveryLimitsWrite(
+            basalLimit: .unconfirmed, maxBolus: .notSent, reportedBasalLimitMilliunits: 3_000)
         #expect(words(lost) == DeliveryLimitsCopy.unconfirmed)
+        // With no read after it either, what shows isn't called what the pump has.
+        #expect(
+            words(DeliveryLimitsWrite(basalLimit: .unconfirmed, maxBolus: .notSent))
+                == DeliveryLimitsCopy.unconfirmedNotRead)
+        #expect(words(DeliveryLimitsWrite(maxBolus: .unconfirmed)) == DeliveryLimitsCopy.unconfirmedNotRead)
         #expect(words(DeliveryLimitsWrite(maxBolus: .refused)) == DeliveryLimitsCopy.notSaved)
         #expect(words(DeliveryLimitsWrite(basalLimit: .notSent)) == DeliveryLimitsCopy.notSent)
         #expect(!AppModel.deliveryLimitsResult(DeliveryLimitsWrite(basalLimit: .notSent)).sent)
@@ -96,5 +105,34 @@ import faBolusCore
         #expect(!result.succeeded)
         #expect(phone.mock.pump.arrivals(of: SetMaxBasalLimitRequest.self).isEmpty)
         #expect(phone.mock.pump.arrivals(of: SetMaxBolusLimitRequest.self).isEmpty)
+    }
+
+    /// A max bolus write whose answer and read after are both lost: the limit read before it isn't shown as the pump's
+    /// until the pump reports one again.
+    @Test func aLimitNotReadSinceItsWriteIsUnknown() async {
+        let (phone, model) = await connected(.mobi())
+        #expect(await phone.until(model) { model.maxBolusLimitMilliunits == 25_000 })
+        let read = MessageKey(GlobalMaxBolusSettingsRequest.self)
+        phone.mock.pump.nextAnswers[MessageKey(SetMaxBolusLimitRequest.self)] = [.actedWithoutReply]
+        phone.mock.pump.answers[read] = .silent
+        var result = DeliveryLimitsResult(succeeded: true, message: "")
+        Task { @MainActor in result = await model.saveDeliveryLimits(DeliveryLimitsChange(maxBolusUnits: 12)) }
+        #expect(await phone.until(model) { !result.succeeded })
+        #expect(result.message == DeliveryLimitsCopy.unconfirmedNotRead)
+        #expect(model.maxBolusLimitMilliunits == nil)
+        phone.mock.pump.answers[read] = nil
+        await phone.run(model, for: 11 * 60, step: 5)
+        #expect(model.maxBolusLimitMilliunits == 12_000)
+        await model.shutdown()
+    }
+
+    /// A limit last read too long ago isn't shown as the pump's, as for the basal limit beside it.
+    @Test func anOldMaxBolusIsntShown() async {
+        let (phone, model) = await connected(.mobi())
+        #expect(await phone.until(model) { model.maxBolusLimitMilliunits != nil && model.basalLimitMilliunits != nil })
+        phone.mock.transport.pumpWalksAway()
+        await phone.run(model, for: model.freshness.settingsStatusStaleAfter + 60, step: 30)
+        #expect(model.maxBolusLimitMilliunits == nil && model.basalLimitMilliunits == nil)
+        await model.shutdown()
     }
 }
