@@ -187,11 +187,11 @@ private final class Site: NightscoutAPI {
         model.nightscout.set(.glucose, on: true)
         model.nightscout.set(.backupGlucose, on: true)
         await phone.run(model, for: 360)
-        phone.mock.transport.drop()
+        phone.mock.transport.pumpWalksAway()
         await phone.settle(model, rounds: 50)
-        #expect(!model.pump.link.isConnected)
         for i in 1...3 {
             phone.mock.clock.advance(by: 300)
+            #expect(!model.pump.link.isConnected)
             // The second can't be sent, and has been replaced in the source by the time the site is back.
             site.set { $0.failure = i == 2 ? .offline : nil }
             await model.apply(
