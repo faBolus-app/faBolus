@@ -101,7 +101,8 @@ public struct NightscoutProfile: Encodable, Hashable, Sendable {
         }
         let rest = others.map { $0.flatMap { [$0.name, "\($0.insulinDuration)"] + text($0.segments) } }
         let whole = [name, timeZone, "\(insulinDuration)"] + text(segments) + (more ?? []) + (rest ?? [])
-        return SHA256.hash(data: Data(whole.joined(separator: "|").utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+        let data = Data(whole.joined(separator: "|").utf8)
+        return SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined()
     }
 
     private struct Value<Amount: Encodable>: Encodable {

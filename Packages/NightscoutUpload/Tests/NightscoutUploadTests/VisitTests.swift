@@ -295,7 +295,9 @@ import faBolusCore
         let store = try #require(sent["store"] as? [String: [String: Any]])
         #expect(sent["defaultProfile"] as? String == "Weekday")
         #expect(Set(store.keys) == ["Weekday", "Sick", "Weekday (2)"])
-        func basal(_ name: String) -> Double? { (store[name]?["basal"] as? [[String: Any]])?.first?["value"] as? Double }
+        func basal(_ name: String) -> Double? {
+            (store[name]?["basal"] as? [[String: Any]])?.first?["value"] as? Double
+        }
         #expect(basal("Weekday") == 0.8 && basal("Sick") == 1.1 && store["Sick"]?["dia"] as? Double == 4)
         let alone = try profile(.init(state()), others: [])
         #expect(try alone.fingerprint != profile(.init(state()), others: all).fingerprint)

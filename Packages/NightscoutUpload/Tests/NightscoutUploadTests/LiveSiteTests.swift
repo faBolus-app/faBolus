@@ -180,7 +180,9 @@ private let environment = ProcessInfo.processInfo.environment
         }
         #expect(settings.contains { ($0["controlIQ"] as? [String: Any])?["weight"] as? Int == 150 })
         #expect(settings.contains { ($0["sleepSchedules"] as? [[String: Any]])?.first?["from"] as? String == "23:00" })
-        let stored = try await held("profile", "startDate", since: ago(1)).first { $0["defaultProfile"] as? String == "Live \(pump)" }
+        let stored = try await held("profile", "startDate", since: ago(1)).first {
+            $0["defaultProfile"] as? String == "Live \(pump)"
+        }
         #expect((stored?["store"] as? [String: Any])?.count == 4, "\(stored ?? [:])")
         let kept = try #require(try await held("devicestatus", "created_at", since: ago(1)).first)
         #expect(((kept["pump"] as? [String: Any])?["extended"] as? [String: Any])?["Mode"] as? String == "Sleep")
