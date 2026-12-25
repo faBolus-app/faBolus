@@ -60,17 +60,14 @@ struct PumpSoundsView: View {
                 Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
             }
             Section {
-                Toggle(PumpSoundsAutomationCopy.toggle, isOn: followsFocus)
-                if let status = model.pumpSoundsFocusStatus {
-                    Text(status).font(.footnote).foregroundStyle(.secondary)
-                }
+                PageRow(
+                    "A Focus or Shortcut may change them", .focus, value: onOff(model.settings.pumpSoundsFollowFocus))
             } footer: {
-                Text(
-                    model.settings.pumpSoundsFollowFocus
-                        ? PumpSoundsAutomationCopy.onFooter : PumpSoundsAutomationCopy.offFooter)
+                if let status = model.pumpSoundsFocusStatus { Text(status) }
             }
         }
         .navigationTitle(PumpSoundsCopy.title)
+        .asksBeforeLeaving(unsaved: !working && changed)
         .task {
             if readSince == nil { readSince = model.now }
             await model.refreshPumpSounds()
@@ -90,11 +87,6 @@ struct PumpSoundsView: View {
         .onChange(of: model.pump.link) { _, link in
             if link == .connected { Task { await model.refreshPumpSounds() } }
         }
-    }
-
-    private var followsFocus: Binding<Bool> {
-        Binding(
-            get: { model.settings.pumpSoundsFollowFocus }, set: { model.settings.pumpSoundsFollowFocus = $0 })
     }
 
     /// All three reads are in, from since the screen opened or last saved: Save needs them, as every sound is sent

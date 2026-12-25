@@ -57,13 +57,9 @@ public enum TempRateState: Sendable, Hashable {
     case unknown(last: PumpTempRate?)
 }
 
-// MARK: - Temp rate and the Actions tab
+// MARK: - Temp rate
 
 extension AppModel {
-    /// The Actions tab shows: a paired pump whose display is the phone. Never a t:slim, whose actions are on its own
-    /// screen.
-    public var offersActionsTab: Bool { showsPumpStateCard }
-
     /// A temp rate is set and stopped from the phone: a pump managed that way. Never a t:slim.
     public var offersTempBasal: Bool {
         pairing != nil && display.capabilities.managementActions.contains(.tempBasal)

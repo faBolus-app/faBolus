@@ -80,7 +80,7 @@ public enum DexcomCopy {
     public static let sensorCodeHint = "Sensor code"
     public static let sensorCodeInvalid = "That isn't a valid sensor code. Check it and type it again."
     public static let readyToStart =
-        "The pump is ready to start the sensor. Its readings show on the dashboard once they come in."
+        "The pump is ready to start the sensor. Its readings show on Home once they come in."
     public static let started = "The sensor has started."
     public static let unableToStartTitle = "The sensor didn't start"
     public static let startRefused = "The pump answered that it didn't start the sensor."
@@ -88,7 +88,7 @@ public enum DexcomCopy {
     public static let stopTitle = "Stop the sensor"
     public static let stopConfirm =
         "Stopping ends this sensor's session, and it can't be started again.\n\nReadings already taken stay on the "
-        + "dashboard.\n\nStop the sensor?"
+        + "Home.\n\nStop the sensor?"
     public static let stopConfirmAgain = "Stop it for good? A stopped sensor can't be restarted."
     public static let stopped = "The sensor has stopped."
     public static let notStopped = "The pump didn't stop the sensor."

@@ -72,13 +72,13 @@ import faBolusCore
         #expect(engine.fullScreenAlarm == nil)
     }
 
-    /// With pump notifications turned off it still shows, and can be acknowledged; a later read that still has the
-    /// alarm doesn't bring it back.
+    /// With pump notifications turned off it still shows, notified too, as it can only be cleared from the phone; a
+    /// later read that still has the alarm doesn't bring the screen back.
     @Test func itShowsWithPumpNotificationsOff() {
         var policy = AlertPolicy()
         policy.setOn(false, for: .pumpAlert)
         var engine = held(policy: policy, alerts: [Self.alarm])
-        #expect(engine.state.posted[Self.alarmId] == nil)
+        #expect(engine.state.posted[Self.alarmId] != nil)
         #expect(engine.fullScreenAlarm?.alert == Self.alarm)
         engine.handle(.acknowledged(Self.alarmId), now: Self.now)
         #expect(engine.fullScreenAlarm == nil)

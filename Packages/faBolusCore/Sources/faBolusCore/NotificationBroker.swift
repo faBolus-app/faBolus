@@ -176,6 +176,12 @@ public enum NotificationBroker {
         /// Every category but the bolus result can be turned off, on its own or with all of faBolus's alerts.
         public var canBeTurnedOff: Bool { self != .bolusReconciliation }
 
+        /// A pump alert the user can clear only from the phone, because the pump has no screen of its own (a `ceiling`
+        /// above `.none`). No setting stops one from coming: hidden, it couldn't be cleared.
+        public func mustBeCleared(ceiling: AlertEscalation) -> Bool {
+            ceiling > .none && (self == .pumpAlert || self == .pumpCgmAlert)
+        }
+
         /// Whether the category ever becomes a notification. CGM loss is shown in the app only: the old app
         /// notified once per advanced reading. It keeps a category and a level so a pump without its own screen
         /// can make it an alert later.
@@ -189,8 +195,8 @@ public enum NotificationBroker {
             case .pumpConnectionUnstable: return "Connection unstable"
             case .urgentLowGlucose: return "Urgent low (backup CGM)"
             case .cgmDataLoss: return "CGM loss"
-            case .pumpAlert: return "Pump alerts & alarms"
-            case .pumpCgmAlert: return "CGM alerts & errors"
+            case .pumpAlert: return "Pump problems & Control-IQ"
+            case .pumpCgmAlert: return "Pump’s glucose & sensor alerts"
             case .bolusDeliveryFailed: return "Bolus not delivered"
             case .remoteBolusRejected: return "Remote bolus refused"
             case .bedtimeCheck: return "Bedtime check"
@@ -275,19 +281,25 @@ public enum NotificationBroker {
     /// the channels the user left on): an alarm needs a channel to sound on, and without one it repeats
     /// as a notification.
     ///
+    /// A pump alert that can only be cleared from the phone is posted whatever the switches say
+    /// (`Category.mustBeCleared`). Any other glucose or sensor alert of the pump's follows its own switch, `alert`.
+    ///
     /// While faBolus's quiet mode is on (`quiet`), a category the user hasn't let alert while quiet is posted
     /// passive: to the list without lighting the screen or sounding, and the watch doesn't vibrate. It is
     /// still posted, never dropped, and it doesn't repeat; the bolus result always alerts, and so does an
     /// alarm.
     public static func decide(
         _ category: Category, severity: AlertSeverity = .warning, policy: AlertPolicy, quiet: Bool = false,
-        ceiling: AlertEscalation = .none, availability: AlarmAvailability = .none
+        ceiling: AlertEscalation = .none, availability: AlarmAvailability = .none, alert: PumpAlertSwitch? = nil
     ) -> Decision {
         if !category.deliversAsNotification { return Decision(level: nil, escalation: nil, reason: .uiStateOnly) }
-        if policy.allAlertsOff && category.canBeTurnedOff {
+        let mustCome = category.mustBeCleared(ceiling: ceiling)
+        if policy.allAlertsOff && category.canBeTurnedOff && !mustCome {
             return Decision(level: nil, escalation: nil, reason: .allAlertsOff)
         }
-        if !policy.isOn(category) { return Decision(level: nil, escalation: nil, reason: .categoryOff) }
+        if !mustCome, !(alert.map(policy.isOn) ?? policy.isOn(category)) {
+            return Decision(level: nil, escalation: nil, reason: .categoryOff)
+        }
         let channel = alarmChannel(availability: availability, policy: policy)
         let iosAllows: AlertEscalation = channel == nil ? .repeat : .critical
         let escalation =

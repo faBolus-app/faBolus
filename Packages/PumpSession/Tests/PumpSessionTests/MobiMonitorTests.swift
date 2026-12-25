@@ -343,7 +343,9 @@ import Testing
     }
 
     @Test func aResumeNoticeReadsNoGlucoseOnAMobi() async {
-        await expectNotice(.tslim, .pumpResume, reads: [InsulinStatusRequest.self, CurrentEGVGuiDataRequest.self])
+        await expectNotice(
+            .tslim, .pumpResume,
+            reads: [InsulinStatusRequest.self, CurrentEGVGuiDataRequest.self, HomeScreenMirrorRequest.self])
         await expectNotice(
             .mobi, .pumpResume, reads: [InsulinStatusRequest.self, CurrentBasalStatusRequest.self],
             notReads: [CurrentEGVGuiDataRequest.self])

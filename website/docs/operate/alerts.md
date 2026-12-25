@@ -4,15 +4,33 @@ Your pump sounds its own alarms and alerts, with or without a phone. A t:slim al
 mirrors the pump's alerts on the phone and the watch but doesn't replace them, and adds its own notices for a few things
 only it can see.
 
-## The Alerts tab
+## Open alerts {#open-alerts}
 
-The **Alerts** tab lists the pump's open alerts and alarms, most serious first, then any of faBolus's own
-notices that are showing. If the list is older than your pump-status window, it says when it was read:
-check the pump for its current alerts.
+Home shows the pump's open alerts, most urgent first, and the bell beside the glucose opens the full list with any of faBolus's
+own alerts that are showing. Each says who raised it, and in the list links to its settings. If the list is older than your
+pump-status window, it says when it was read: check the pump for its current alerts.
+
+## Your pump's alerts {#your-pumps-alerts}
+
+Several alerts can warn of the same thing, and one low can set off all of them. faBolus never joins them: **Settings →
+Alerts → Low glucose** lists each one, and **High glucose** and **Sensor problems** do the same.
+
+| Alert | Who notices | When |
+| --- | --- | --- |
+| **Control-IQ low** | The pump | It expects a low within 15 minutes |
+| **Low glucose** | The pump | Under the level you choose on the pump |
+| **Fixed low** | The pump | At a level the pump fixes |
+| **Falling** | The pump | Faster than the rate you choose on the pump |
+| **Backup CGM urgent low** | This iPhone | 55 mg/dL or lower, only while the pump has no reading |
+
+- **t:slim X2:** you clear its alerts on the pump, so you choose which ones the phone shows too. The pump sounds and shows
+  them either way.
+- **Mobi:** you clear its alerts in faBolus, so they always come and have no switch here. To stop a low or high alert, turn it
+  off on the pump itself, from the same page. Control-IQ's high and low alerts can't be turned off.
 
 ## Clearing an alert from the phone
 
-On a Mobi, dismissing an alert sends the pump its acknowledgement, and alarms and malfunctions come up full screen: see
+On a Mobi, **Clear** asks you first, then asks the pump to clear the alert, and alarms and malfunctions come up full screen: see
 [Managing a Mobi](mobi-settings.md#alarms-and-alerts). The rest of this section is about a t:slim.
 
 Whether a t:slim acts on a clear sent from a phone isn't known yet for every pump, so faBolus learns it
@@ -29,8 +47,8 @@ Clear only once your pump has accepted one.
 
 ## Notifications
 
-faBolus asks for permission to notify at first launch. After onboarding, a short note explains what its
-notifications are and aren't.
+At first launch a short note explains what faBolus's notifications are and aren't; then iOS asks to allow them. One that
+comes from the pump says **From your pump** under its title.
 
 | Notification | When |
 | --- | --- |
@@ -38,8 +56,8 @@ notifications are and aren't.
 | **Pump disconnected** | The pump stayed out of reach for the delay you choose (immediately up to 30 minutes, or never), with reminders 15 and 30 minutes after the drop. |
 | **Connection unstable** | The pump connected and dropped the link three times in a row without it holding. Being out of range doesn't count: that's **Pump disconnected**. Shown at most once every 4 hours. |
 | **Urgent low (backup CGM)** | The [backup CGM](../setup/cgm.md) reads an urgent low while the pump's glucose is down. |
-| **Pump alerts & alarms** | The pump raised an alarm, alert, reminder or malfunction. |
-| **CGM alerts & errors** | The pump raised a CGM alert. |
+| **Pump problems & Control-IQ** | The pump raised an alarm, reminder, malfunction or any other alert. |
+| **Pump's glucose & sensor alerts** | The pump raised a low, high, rising, falling or sensor alert. |
 | **Bolus not delivered** | A bolus couldn't be delivered. |
 | **Remote bolus refused** | The phone refused a bolus request from the watch. |
 | **Watch updates stopped** | Garmin's software on the iPhone stopped sending to the watch, and faBolus has to be closed and opened again. Shown in the settings once a Garmin watch is chosen. |
@@ -48,20 +66,21 @@ notifications are and aren't.
 | **Pump clock set** | On a Mobi: faBolus set the pump's clock to the phone's, and by how much it moved. |
 | **Focus and Shortcut problems** | On a Mobi: a Focus or a Shortcut asked for Exercise, Sleep or the pump's sounds, and it didn't happen. |
 
-Turn each one on or off in **Settings → Alerts & sounds → Notifications**. All are on by default, apart from the
-possible missed meal.
+Turn each one on or off in **Settings → Alerts**, on the page for what it warns about. All are on by default, apart from
+the possible missed meal. On a Mobi the pump's own always come.
 
 ## Turning all alerts off
 
-**Settings → Alerts & sounds → Notifications → faBolus alerts** turns off every faBolus notification and alarm at once
+**Settings → Alerts → Alerts on this iPhone** turns off every faBolus notification and alarm at once
 but the bolus result, for when another app (Dexcom's, for example) already alerts you and you don't want
-each alert twice. With it off:
+each alert twice. On a Mobi the switch is **faBolus's own alerts**, and the pump's alerts still come, because you clear
+them here. On a t:slim, with it off:
 
 - faBolus sounds no alarm and sends no notification for a pump alarm, a disconnect or an urgent low.
 - The bolus result still comes, as it would with alerts on: a bolus delivered, stopped early or not
   delivered once its outcome was unknown, and the notice that a bolus may not have been delivered. It
   answers a bolus you gave, and no other app can tell you how it ended.
-- The app and the watch still show the pump's status and glucose, and the **Alerts** tab still lists the
+- The app and the watch still show the pump's status and glucose, and Home still lists the
   pump's alerts. faBolus's own notices (a disconnect, an urgent low) aren't listed anywhere, and the watch
   shows only bolus results.
 - A bolus whose outcome is unknown still blocks the next bolus, with its banner in the app, until pump
@@ -82,11 +101,11 @@ paid account, see [the build guide](../build/build-app.md#step-4-make-the-xcode-
 they arrive as normal notifications. A t:slim sounds its own alarms, so for a t:slim faBolus sends each
 alert once and uses no alarm or Critical Alert.
 
-## Alerts that repeat until acknowledged
+## Alerts that repeat until cleared {#alerts-that-repeat-until-acknowledged}
 
 A pump without a screen of its own (a Mobi) can't sound its alarms where you
 see them, so the phone does. For such a pump, faBolus repeats an alert (every 5 minutes unless you
-choose otherwise) until you acknowledge it, and sounds the most serious ones as an alarm through silent mode and Focus. A t:slim
+choose otherwise) until you clear it, and sounds the most serious ones as an alarm through silent mode and Focus. A t:slim
 never gets either: these settings don't appear for it.
 
 | Alert | What it does |
@@ -95,8 +114,7 @@ never gets either: these settings don't appear for it.
 | Pump alert, CGM alert, bolus outcome unknown | **Repeat**: the notification comes again at the repeat interval, Time Sensitive |
 | Pump reminder, everything else | **Once** |
 
-To acknowledge, tap or swipe away the notification, stop the alarm, or tap **Acknowledge** in the
-**Alerts** tab. That stops the repeat and the alarm; the alert itself stays listed until it ends (a pump
+Tap or swipe away the notification, stop the alarm, or tap **Clear** on Home. That stops the repeat and the alarm; the alert itself stays listed until it ends (a pump
 alarm still needs dealing with). If it ends and comes back, it repeats again. While faBolus's quiet mode
 silences an alert, it doesn't repeat. An alarm still sounds in quiet mode, since quiet mode follows a Focus
 such as Sleep; set its kind to **Repeat** or **Once** to let quiet mode take it.
@@ -114,26 +132,26 @@ An alarm sounds on the first of these that iOS allows and you left on:
 With none of them, the alert repeats as a Time Sensitive notification, which silent mode and a Focus can
 hold.
 
-In **Settings → Alerts & sounds → Repeat & alarm sounds**, for such a pump:
+In **Settings → Alerts → Repeats & alarm sounds**, for such a pump:
 
-- **Repeat until acknowledged** sets each kind to **Alarm**, **Repeat** or **Once**, and **Repeat every**
+- **Repeat until cleared** sets each kind to **Alarm**, **Repeat** or **Once**, and **Repeat every**
   sets how often a repeating alert comes again: 2, 5 (the default), 10 or 30 minutes, or **Don't
   repeat**. The app's own alarm sound plays its 30-second burst at each repeat. An alert already
-  repeating keeps its interval until it's acknowledged; the next one uses the new interval.
+  repeating keeps its interval until it's cleared; the next one uses the new interval.
 - **Don't repeat** sends each alert once. An alarm still rings once: a Critical Alert or an iOS alarm
   rings until you stop it, and the app's own sound plays one 30-second burst. Nothing comes back, so an
-  alarm you miss or don't acknowledge isn't sounded again, and the pump has no screen to show it. You
-  can still acknowledge it in the **Alerts** tab. A bolus whose outcome is unknown still repeats every 5
+  alarm you miss or don't clear isn't sounded again, and the pump has no screen to show it. You
+  can still clear it on Home. A bolus whose outcome is unknown still repeats every 5
   minutes until it's settled or cleared, since it blocks the next bolus; set **Bolus result** to
   **Once** to stop that too.
 - **Alarm sounds** turns each of the three on or off. Turning one off moves alarms to the next; an alarm
   already sounding moves at once.
 
-Turning a kind or all alerts off stops an alarm that is sounding.
+Setting a kind to **Once**, or turning off the urgent low, stops an alarm that is sounding.
 
 ## Permissions {#permissions}
 
-**Settings → Alerts & sounds → Notifications → Permissions** shows what iOS lets faBolus do:
+**Settings → Alerts → iPhone permissions** shows what iOS lets faBolus do:
 
 | Row | What it means |
 | --- | --- |
@@ -144,7 +162,7 @@ Turning a kind or all alerts off stops an alarm that is sounding.
 | **Sound in the app** | Whether faBolus can play its alarm sound itself. |
 
 A warning shows when an alarm has nothing that rings with faBolus closed, for a pump whose alarms the
-phone sounds, and the **Notifications** row in Alerts & sounds shows a warning sign.
+phone sounds, and the **iPhone permissions** row shows a warning sign.
 
 To turn them on, open **iOS Settings → Apps → faBolus**:
 
@@ -154,7 +172,7 @@ To turn them on, open **iOS Settings → Apps → faBolus**:
 - **Critical Alerts**: under Notifications, once a build has the permission.
 
 If notifications or Time Sensitive notifications are turned off for faBolus in iOS Settings, a banner in
-the app says so, with a button to open Settings.
+the app says which, and what it means for your pump, with a button to open Settings.
 
 ## Quiet mode
 
@@ -163,12 +181,12 @@ faBolus's notifications arrive silently in Notification Center (the watch doesn'
 kinds you let alert. The bolus result always alerts. Nothing is dropped: a quieted notification is
 still in the list.
 
-In **Settings → Alerts & sounds → Quiet mode**:
+It quiets the iPhone and the watch, not the pump.
 
-- **Quiet now** turns it on by hand.
-- **Quiet during a Focus** follows a Focus. Add faBolus's filter to the Focus in iOS Settings (**Focus →
+- **Settings → Alerts → Quiet now** turns it on by hand.
+- **Settings → Focus & Shortcuts → Quiet faBolus alerts** follows a Focus. Add faBolus's filter to the Focus in iOS Settings (**Focus →
   Sleep → Add Filter → faBolus**) and turn on **Quiet faBolus alerts**.
-- **Alert while quiet** lists each kind of notification. Only **Bedtime check** is on by default.
+- **Settings → Alerts → Alerts while quiet** lists each kind of notification. Only **Bedtime check** is on by default.
 
 A notification already showing keeps how it arrived when quiet mode turns on or off, so turning it off
 in the morning doesn't sound what came in the night. One not shown yet (a delayed alert) comes as quiet
@@ -183,7 +201,7 @@ notifications in it).
 
 faBolus can tell you when your glucose rises as if you ate without a bolus, using Loop's missed meal detection on the
 pump's history, your profile and the stored glucose. It's advice only: it never doses. Turn it on in
-**Settings → Alerts & sounds → Possible missed meal**. The notification's **Bolus** opens the bolus screen, empty
+**Settings → Alerts → Meal & bedtime checks**. The notification's **Bolus** opens the bolus screen, empty
 unless **Fill in the estimate** is on. The check is skipped while one of its inputs is missing or stale, and the
 setting's **Status** says why.
 
@@ -194,10 +212,11 @@ you can deal with now, and tell you in one notification what to do, such as "Abo
 2.5 U/h it could reach the pump's low-insulin level of 20 U around 2:45 AM. Fill the cartridge before
 bed." It reads only what faBolus has already read from the pump and sends the pump nothing.
 
-Set it up in **Settings → Alerts & sounds → Bedtime check**:
+Set it up in **Settings → Alerts → Meal & bedtime checks → Bedtime check**:
 
 - **Start the check when:** Control-IQ Sleep starts (by its schedule or by hand), a Focus turns on, or at
-  a set time. Any of them; you're told at most once a night. For a Focus, add faBolus's filter to the
+  a set time. Any of them; you're told at most once a night. For a Focus, turn on **Start the bedtime
+  check** in **Settings → Focus & Shortcuts**, then add faBolus's filter to the
   Focus in iOS Settings (**Focus → Sleep → Add Filter → faBolus**) and turn on **Bedtime check**. Sleep
   counts only when faBolus sees it start, so a relaunch in the night that finds Sleep already on stays
   quiet. A set time checks when faBolus next runs within 15 minutes of it; if it doesn't run then, a

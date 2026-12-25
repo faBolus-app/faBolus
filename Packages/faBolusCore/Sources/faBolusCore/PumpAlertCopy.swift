@@ -23,6 +23,11 @@ public enum PumpAlertCopyOverlay {
         )
     ]
 
+    /// The CGM alert "Fixed low" (id 1), whose decoded text ("the fixed low threshold (urgent)") doesn't say what is fixed.
+    /// In plain words, under the pump's own name for it.
+    static let fixedLowID = 1
+    static let fixedLowDetail = "Urgent low: your glucose is at or below the pump's built-in low level."
+
     /// Resolves the copy to show for a decoded pump alert: the overlay's clean copy when one is defined
     /// for `id` AND `decodedDetail == nil` (the pump-protocol layer's own signal for "this id has no
     /// named entry, rendered as a generic fallback" — see TandemKit's `NotificationBitmap.decode`, which
@@ -40,11 +45,12 @@ public enum PumpAlertCopyOverlay {
     /// Namespace-guarded entry point: the overlay's id-keyed name table is scoped to alerts only, so a
     /// reminder, alarm, malfunction or CGM alert whose id happens to collide with an alert-overlay entry
     /// (e.g. a hardware malfunction at bit 50, the same id as "Control-IQ high") passes straight through
-    /// on its own decoded copy instead of borrowing the alert's. `.alert`-kind notifications defer to the
+    /// on its own decoded copy instead of borrowing the alert's. The one CGM alert reworded is Fixed low. `.alert`-kind notifications defer to the
     /// unguarded `resolve` above unchanged.
     public static func resolve(kind: PumpAlertKind, id: Int, decodedTitle: String, decodedDetail: String?)
         -> (title: String, detail: String)
     {
+        if kind == .cgmAlert, id == fixedLowID { return (decodedTitle, fixedLowDetail) }
         guard kind == .alert else { return (decodedTitle, decodedDetail ?? "") }
         return resolve(id: id, decodedTitle: decodedTitle, decodedDetail: decodedDetail)
     }

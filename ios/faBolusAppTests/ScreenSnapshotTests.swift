@@ -75,7 +75,7 @@ import faBolusCore
                         bolusId: id, completionStatus: 3, iob: units, delivered: units, requested: units))
             }
         }
-        check("connected", DashboardView(model: model), height: 1700)
+        check("connected", HomeView(model: model), height: 1700)
     }
 
     /// The chart with everything it draws at once: glucose, boluses, an IOB curve that decays after each,
@@ -180,12 +180,12 @@ import faBolusCore
     /// stop it now.
     @Test func dashboardCancelling() async {
         let model = await SnapshotFixture.model { $0.pump.startBolus(id: 12, milliunits: 5000) }
-        check("cancelling", DashboardView(model: model, cancelMessage: PumpMessages.cancelSlow), height: 1700)
+        check("cancelling", HomeView(model: model, cancelMessage: PumpMessages.cancelSlow), height: 1700)
     }
 
     @Test func dashboardWithNoPump() async {
         let model = await SnapshotFixture.model(paired: false)
-        check("unpaired", DashboardView(model: model))
+        check("unpaired", HomeView(model: model))
     }
 
     @Test func bolus() async {
@@ -298,7 +298,7 @@ import faBolusCore
             "review-carbs-only",
             BolusReviewSheet(dose: d, notices: BolusFlow.notices(d)) { _ in
             } onCancel: {
-            }, height: 470)
+            }, height: 600)
         var corrected = entry
         corrected.answers.correction = .init(mgdl: 220, apply: true, units: q.applyUnits)
         guard
@@ -315,7 +315,7 @@ import faBolusCore
             "review-corrected",
             BolusReviewSheet(dose: c, notices: BolusFlow.notices(c)) { _ in
             } onCancel: {
-            }, height: 470)
+            }, height: 600)
     }
 
     @Test func bolusReview() async {
@@ -333,7 +333,7 @@ import faBolusCore
                 "review",
                 BolusReviewSheet(dose: d, notices: BolusFlow.notices(d)) { _ in
                 } onCancel: {
-                }, height: 470)
+                }, height: 600)
         }
     }
 
@@ -399,11 +399,11 @@ import faBolusCore
                 alongsideExtended: next.alongsideExtended
             ) { _ in
             } onCancel: {
-            }, height: 470)
+            }, height: 600)
         await driving { await next.deliver() }
         await mock.run(model, for: 20)
         #expect(model.cancellableBoluses.count == 2)
-        check("two-boluses", DashboardView(model: model), height: 1950)
+        check("two-boluses", HomeView(model: model), height: 1950)
     }
 
     /// A Mobi's unknown bolus beside the pump's last bolus and IOB, read just now.
@@ -446,22 +446,29 @@ import faBolusCore
                 body: ScriptedPump.bolusCompletedBody(
                     bolusId: 42, completionStatus: 4, iob: 2.2, delivered: 0.4, requested: 1.5))
         }
-        check("events", LogbookView(model: model))
+        check("events", HistoryView(model: model))
     }
 
     @Test func settings() async {
         let model = await SnapshotFixture.model()
-        check("root", SettingsView(model: model))
-        check("pump", NavigationStack { PumpSettingsView(model: model) })
-        check("bolus", NavigationStack { BolusSettingsView(settings: model.settings) })
-        // Tia mode on: its rounding picker, and the footer naming what a 5 g step dials.
+        check("root", SettingsView(model: model, navigation: AppNavigation()))
+        check("pump", PumpTabView(model: model, navigation: AppNavigation()))
+        check("pump-details", NavigationStack { PumpDetailsView(model: model) })
+        check("bolus", NavigationStack { BolusSettingsView(model: model) })
+        // Tia mode on: its rounding picker, and the footer naming which way an even amount goes.
         model.settings.tiaMode = true
-        check("bolus-tiaMode", NavigationStack { BolusSettingsView(settings: model.settings) }, height: 1100)
+        check("bolus-tiaMode", NavigationStack { BolusSettingsView(model: model) }, height: 1100)
         model.settings.tiaMode = false
-        check("cgm", NavigationStack { CgmSettingsView(model: model) })
+        check("where-to-bolus", NavigationStack { WhereToBolusView(model: model) })
+        check("cgm", NavigationStack { BackupCGMView(model: model) })
         check("freshness", NavigationStack { FreshnessSettingsView(settings: model.settings) })
-        check("alertsSounds", NavigationStack { AlertsSoundsSettingsView(model: model) }, height: 1100)
-        check("notifications", NavigationStack { NotificationSettingsView(model: model) }, height: 1700)
+        check("alerts", NavigationStack { AlertsSettingsView(model: model) }, height: 1100)
+        check("alerts-low", NavigationStack { GlucoseAlertsView(model: model, topic: .low) }, height: 1100)
+        check("alerts-high", NavigationStack { GlucoseAlertsView(model: model, topic: .high) }, height: 1100)
+        check("alerts-pump-problems", NavigationStack { PumpProblemAlertsView(model: model) })
+        check("alerts-bolus", NavigationStack { BolusResultAlertsView(model: model) })
+        check("alerts-connection", NavigationStack { PumpConnectionAlertsView(model: model) })
+        check("still-alerting", NavigationStack { StillAlertingView(model: model) }, height: 1100)
         check("quiet", NavigationStack { QuietModeSettingsView(model: model) }, height: 1300)
         check("bedtime", NavigationStack { BedtimeCheckSettingsView(model: model) }, height: 1700)
         // The missed-meal alert turned on: its pre-fill switch and what the check is doing.
@@ -472,26 +479,17 @@ import faBolusCore
             "notifications-missedMeal",
             NavigationStack { MissedMealSettingsView(model: model, policy: missedMealOn) },
             height: 1100)
-        check("display", NavigationStack { DisplaySettingsView(settings: model.settings) }, height: 1900)
-        check("watch", NavigationStack { RemotesSettingsView(model: model) }, height: 1300)
+        check("display", NavigationStack { DisplaySettingsView(settings: model.settings) })
+        check("devices", NavigationStack { ConnectedDevicesView(model: model) })
+        check("focus", NavigationStack { FocusShortcutsView(model: model) })
+        check("watch", NavigationStack { GarminSettingsView(model: model) })
         check("mac", NavigationStack { MacSettingsView(model: model) })
-        // Its section is shown only with a Mac paired, which a test has none of.
-        model.settings.macsMayBolus = [0]
-        check(
-            "mac-bolus",
-            NavigationStack {
-                Form {
-                    MacBolusSection(settings: model.settings, slot: 0) {}
-                    RemotesViewOnlySection(settings: model.settings)
-                }
-            })
-        model.settings.macsMayBolus = []
         check(
             "mac-pairing",
             MacPairingSteps(
                 progress: .compare(code: "042917", peerName: "Studio"), problem: nil, accept: {}, again: {}),
             height: 500)
-        check("watch-layout", NavigationStack { WatchLayoutSettingsView(settings: model.settings) }, height: 1100)
+        check("watch-chart", NavigationStack { WatchChartView(settings: model.settings) })
         model.settings.watchClock.places = WatchClockChoices.suggested
         check("watch-clock", NavigationStack { WatchClockSettingsView(settings: model.settings) }, height: 1300)
         check("watch-clock-place", NavigationStack { WatchClockPlaceView(settings: model.settings, place: .left) })
@@ -499,18 +497,14 @@ import faBolusCore
         model.settings.watchClock.secondHand = true
         model.settings.watchClock.glucoseDial = true
         check("watch-clock-analog", NavigationStack { WatchClockSettingsView(settings: model.settings) }, height: 1500)
-        // A bolus shown in a corner, and the watch going to the clock screen after one.
+        // A bolus shown in a corner.
         model.settings.watchClock.analog = false
         model.settings.watchClock.bolusPlace = "bottomLeft"
         check("watch-clock-bolus", NavigationStack { WatchClockSettingsView(settings: model.settings) }, height: 1300)
-        model.settings.watchClockAfterBolus = true
-        check("watch-after-bolus", NavigationStack { RemotesSettingsView(model: model) }, height: 1100)
-        model.settings.watchClockAfterBolus = false
-        check("watch-complications", NavigationStack { WatchComplicationsSettingsView(settings: model.settings) })
-        check("safety", NavigationStack { SafetySettingsView(settings: model.settings) })
+        check("watch-face-values", NavigationStack { WatchFaceValuesView(settings: model.settings) })
         // A fixed version and build: the real ones change with every build. The licence list opens from here.
-        check("about", NavigationStack { AboutSettingsView(model: model, version: "1.2.3 (45)", build: "0123456789+") })
-        check("privacy", NavigationStack { PrivacyDataView(model: model) }, height: 1100)
+        check("help", NavigationStack { HelpDataView(model: model, version: "1.2.3 (45)", build: "0123456789+") })
+        check("delete-data", NavigationStack { DeleteDataView(model: model) })
         check("hue", NavigationStack { HueLightsSettingsView(hue: model.hueLights) })
     }
 
@@ -524,8 +518,8 @@ import faBolusCore
         var allOff = AlertPolicy()
         allOff.allAlertsOff = true
         check(
-            "notifications-allOff", NavigationStack { NotificationSettingsView(model: model, policy: allOff) },
-            height: 1700)
+            "alerts-low-allOff",
+            NavigationStack { GlucoseAlertsView(model: model, topic: .low, policy: allOff) }, height: 1100)
         // All alerts off for a pump without a screen: the bolus result still repeats, so its repeat and the
         // interval stay live, with a 2-minute interval chosen.
         var allOffTwoMinutes = allOff
@@ -555,11 +549,8 @@ import faBolusCore
             "permissions-tslim", NavigationStack { AlertPermissionsView(model: model, permission: tslim) },
             height: 1100)
         check(
-            "repeating",
-            RepeatingAlertsCard(rows: [
-                .init(identifier: "a", title: "Occlusion"), .init(identifier: "b", title: "Urgent low")
-            ]) { _ in }
-            .padding(),
+            "own-alert",
+            OwnAlertCard(title: "Urgent low", text: "52 mg/dL on the backup CGM.", repeats: true) {}.padding(),
             height: 260)
     }
 
@@ -574,6 +565,8 @@ import faBolusCore
         let model = await SnapshotFixture.model(paired: false)
         check("onboarding", ConnectPumpOnboardingView(model: model))
         check("disclosure", NotificationDisclosureView {})
+        check("disclosure-mobi", NotificationDisclosureView(pumpHasNoScreen: true) {})
+        check("pump-none", PumpTabView(model: model, navigation: AppNavigation()))
     }
 
     // MARK: - A Mobi
@@ -609,31 +602,84 @@ import faBolusCore
         }
         // Every Details row, the cartridge's gauge among them.
         model.settings.detailsOrder = DetailsField.allIDs
-        check("mobi", DashboardView(model: model), height: 1950)
-        check(
-            "mobi-settings", NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now)) },
-            height: 1150)
-        // With the app: the profiles, Control-IQ, quick bolus, the limits, the alerts, reminders and sounds, the
-        // sleep schedules and the pump information open from here.
-        check(
-            "mobi-settings-editable",
-            NavigationStack { PumpSettingsReadOnlyView(display: model.pumpDisplay(now: model.now), model: model) },
-            height: 1150)
-        // Find My Pump's beep button, and Unpair asked twice.
-        check("mobi-pump", NavigationStack { PumpSettingsView(model: model) }, height: 1500)
-        // A Mobi has the Actions tab, so Logbook is History at the top of Settings, and five tabs fit.
-        check("mobi-settings-root", SettingsView(model: model), height: 1100)
-        check("mobi-history", NavigationStack { LogbookContent(model: model).navigationTitle("History") })
-        check("mobi-alerts-sounds", NavigationStack { AlertsSoundsSettingsView(model: model) }, height: 1200)
+        check("mobi", HomeView(model: model), height: 1950)
+        // The Pump tab: insulin, what changes for a while, the pump's own settings and its sensor.
+        check("mobi-pump", PumpTabView(model: model, navigation: AppNavigation()), height: 1500)
+        check("mobi-pump-details", NavigationStack { PumpDetailsView(model: model) })
+        check("mobi-pump-alerts-hub", NavigationStack { PumpAlertsHubView(model: model) })
+        check("mobi-history", HistoryView(model: model))
+        check("mobi-alerts", NavigationStack { AlertsSettingsView(model: model) }, height: 1200)
+        check("mobi-alerts-low", NavigationStack { GlucoseAlertsView(model: model, topic: .low) }, height: 1100)
+        check("mobi-alerts-sensor", NavigationStack { GlucoseAlertsView(model: model, topic: .sensor) })
         // The pump's G7 managed from the phone, its calibration, details and history, and its sensor type (not
-        // offered while the G7 runs), above the backup CGM.
-        check("mobi-cgm", NavigationStack { CgmSettingsView(model: model) }, height: 1050)
-        // The cartridge and priming menu, and the site change reminder after the fills.
-        check("mobi-cartridge", NavigationStack { LoadCartridgeView(model: model) })
-        // The Actions tab: insulin, the cartridge and the running temp rate; the temp rate with its time left
-        // and Stop.
-        check("mobi-actions", ActionsView(model: model))
+        // offered while the G7 runs), with the way to the backup CGM.
+        check("mobi-cgm", NavigationStack { PumpCGMView(model: model) }, height: 1050)
+        check("mobi-cartridge", NavigationStack { ChangeCartridgeView(model: model) })
+        check("mobi-focus", NavigationStack { FocusShortcutsView(model: model) })
         check("mobi-temp-rate-running", NavigationStack { TempBasalView(model: model) })
+    }
+
+    /// Each step of a cartridge change that waits for the user, and the end, with insulin still stopped.
+    @Test func mobiCartridgeSteps() async {
+        let model = await SnapshotFixture.model(profile: .mobi()) { $0.pump.wallClockAtStart = Self.mobiClock }
+        let steps: [(String, CartridgeStepsView.Step)] = [
+            ("stop", .stopInsulin), ("take-off", .disconnect), ("swap", .removeInstall), ("tubing", .connectTubing),
+            ("hold", .pressAndHold), ("drops", .fillingStopped), ("cannula", .cannulaAmount),
+            ("cannula-filling", .cannulaFilling)
+        ]
+        for (name, step) in steps {
+            check(
+                "step-\(name)",
+                NavigationStack { CartridgeStepsView(model: model, flow: .whole, start: step) { _ in } }
+                    .environment(\.cartridgeStepsStandStill, true))
+        }
+        // The largest text: the words come first and nothing is cut; the drawing is below them.
+        check(
+            "step-drops-largest",
+            NavigationStack { CartridgeStepsView(model: model, flow: .whole, start: .fillingStopped) { _ in } }
+                .environment(\.cartridgeStepsStandStill, true).environment(\.dynamicTypeSize, .accessibility5),
+            height: 1500)
+        check(
+            "step-finish",
+            NavigationStack {
+                CartridgeStepsView(
+                    model: model, flow: .whole, start: .finish,
+                    finished: [
+                        PumpTherapyCopy.cartridgeChanged, PumpTherapyCopy.tubingFilled, PumpTherapyCopy.cannulaFilled
+                    ]
+                ) { _ in }
+            })
+    }
+
+    /// A bolus running, on the Bolus tab: what it is doing and a Cancel that says so.
+    @Test func bolusRunning() async {
+        let model = await SnapshotFixture.model { $0.pump.startBolus(id: 12, milliunits: 5000) }
+        #expect(BolusCancelButtons.shows(model))
+        check("running", BolusTabView(model: model))
+    }
+
+    /// The largest text: a row's name goes above its value, so no word breaks and the whole dose shows.
+    @Test func bolusLargestText() async {
+        let model = await SnapshotFixture.model()
+        check(
+            "largest", NavigationStack { BolusEntryView(model: model) }.environment(\.dynamicTypeSize, .accessibility5),
+            height: 1500)
+    }
+
+    /// Insulin stopped: said on Home, on the Bolus tab, whose Review waits, and on the Pump tab, which resumes it.
+    @Test func mobiInsulinStopped() async {
+        let model = await SnapshotFixture.model(profile: .mobi()) { mock in
+            mock.pump.wallClockAtStart = Self.mobiClock
+            mock.pump.suspended = true
+            mock.pump.alertBitmap = 0
+        }
+        #expect(model.insulinIsStopped)
+        check("stopped-home", HomeView(model: model), height: 1300)
+        check("stopped-bolus", NavigationStack { BolusEntryView(model: model) })
+        check("stopped-pump", PumpTabView(model: model, navigation: AppNavigation()), height: 1500)
+        // View only: the Bolus tab stays, and says why.
+        model.settings.phoneReadOnly = true
+        check("view-only", BolusTabView(model: model))
     }
 
     /// The Temp Rate screen before a start: 100 % for 15 minutes, and the profile's basal over that time.
@@ -664,7 +710,7 @@ import faBolusCore
         }
         for _ in 0..<60 where !done { await mock.run(model, for: 1) }
         #expect(model.cgmSensorChoices == [.g6, .g7])
-        check("mobi-cgm-stopped", NavigationStack { CgmSettingsView(model: model) }, height: 1300)
+        check("mobi-cgm-stopped", NavigationStack { PumpCGMView(model: model) }, height: 1300)
         check("mobi-sensor-type", NavigationStack { SelectCGMSensorView(model: model) })
     }
 
@@ -685,7 +731,7 @@ import faBolusCore
         }
         for _ in 0..<60 where !done { await mock.run(model, for: 1) }
         #expect(model.canRejoinG7)
-        check("mobi-cgm-rejoin", NavigationStack { CgmSettingsView(model: model) }, height: 1300)
+        check("mobi-cgm-rejoin", NavigationStack { PumpCGMView(model: model) }, height: 1300)
         check("mobi-rejoin-g7", NavigationStack { RejoinG7View(model: model) { _ in } })
     }
 
@@ -710,7 +756,7 @@ import faBolusCore
         check("mobi-cgm-history", NavigationStack { CGMHistoryView(model: model) })
     }
 
-    /// Control-IQ on with Sleep running: the Actions tab's Exercise and Sleep switches and its sleep schedules
+    /// Control-IQ on with Sleep running: the Pump tab's Exercise and Sleep switches and its sleep schedules
     /// entry, the two slots, the first slot's details, and the dashboard's plain Sleep mark, with no wand since
     /// faBolus didn't start it.
     @Test func mobiControlIQActivities() async {
@@ -721,10 +767,10 @@ import faBolusCore
             mock.pump.cgmSessionState = 2
             mock.pump.sleepSchedules[1] = (true, 0x60, 13 * 60, 15 * 60)
         }
-        check("mobi-actions-control-iq", ActionsView(model: model))
+        check("mobi-pump-control-iq", PumpTabView(model: model, navigation: AppNavigation()), height: 1500)
         check("mobi-sleep-schedules", NavigationStack { SleepSchedulesView(model: model) })
         check("mobi-sleep-schedule", NavigationStack { SleepScheduleDetailView(model: model, slot: 0) })
-        check("mobi-activity", DashboardView(model: model), height: 1950)
+        check("mobi-activity", HomeView(model: model), height: 1950)
     }
 
     /// Exercise a Shortcut started: the dashboard's pump card marks it on the Control-IQ row.
@@ -738,12 +784,15 @@ import faBolusCore
         let run = Task { await model.runControlIQShortcut(.exercise, on: true) }
         await mock.run(model, for: 10)
         _ = await run.value
-        check("mobi-automation", DashboardView(model: model), height: 1950)
+        check("mobi-automation", HomeView(model: model), height: 1950)
     }
 
-    /// The Settings guide to faBolus's Exercise and Sleep actions and an Apple Watch workout automation.
-    @Test func mobiShortcutsGuide() {
-        check("mobi-shortcuts-guide", NavigationStack { ShortcutsGuideView() })
+    /// The steps for an Apple Watch workout automation, for a Focus, and what Siri answers.
+    @Test func mobiShortcutsGuide() async {
+        let model = await SnapshotFixture.model(profile: .mobi()) { $0.pump.wallClockAtStart = Self.mobiClock }
+        check("mobi-workouts", NavigationStack { WorkoutsGuideView() })
+        check("mobi-focus-setup", NavigationStack { FocusSetupView(model: model) })
+        check("mobi-siri", NavigationStack { SiriGuideView(model: model) })
     }
 
     /// The personal profiles screens: the list with the active one marked, a profile's segments, basal per day and
@@ -911,7 +960,7 @@ import faBolusCore
             pump.highestAam = (9, 0x1234)
             pump.malfunctionBitmap = (1 << 5) | (1 << 9)
         }
-        check("mobi-malfunction", AlertsScreenView(model: model), height: 1400)
+        check("mobi-malfunction", NavigationStack { AlertsScreenView(model: model) }, height: 1400)
         // The full-screen message it brings up: what to do, the code and the number to call.
         if let alert = model.malfunctionScreen {
             check("mobi-malfunction-screen", MalfunctionScreen(alert: alert) {})
@@ -934,8 +983,8 @@ import faBolusCore
         for _ in 0..<30 where model.pumpSoftwareVersions == nil { await mock.run(model, for: 1) }
         check("mobi-pump-info", NavigationStack { PumpInfoView(model: model) })
         check(
-            "mobi-about",
-            NavigationStack { AboutSettingsView(model: model, version: "1.2.3 (45)", build: "0123456789+") })
+            "mobi-help",
+            NavigationStack { HelpDataView(model: model, version: "1.2.3 (45)", build: "0123456789+") })
         check("licences", NavigationStack { SoftwareLicencesView() }, height: 1500)
         if let tandemKit = SoftwareLicences.components.first(where: { $0.name == "TandemKit" }) {
             check("licence-mit", NavigationStack { SoftwareLicenceView(component: tandemKit) }, height: 1400)
@@ -964,7 +1013,7 @@ import faBolusCore
             mock.pump.alertBitmap = 0
             mock.pump.wallClockAtStart = Self.mobiClock
         }
-        check("mobi-recall", DashboardView(model: model), height: 2150)
+        check("mobi-recall", HomeView(model: model), height: 2150)
     }
 
     /// Pairing where the build connects to a Mobi: the steps, and the help to unpair other apps and forget the pump

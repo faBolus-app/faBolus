@@ -20,10 +20,10 @@ one, use email.
 
 - **Which app**: iPhone, Garmin watch or Mac, and which pump (t:slim X2 or Mobi).
 - **What you did**, step by step, and what you expected and what happened.
-- **Your setup**: the app's version and build (**Settings → About & help**), your iPhone's iOS version,
+- **Your setup**: the app's version and build (**Settings → Help & data**), your iPhone's iOS version,
   and your CGM.
 - A **screenshot** or the error text on screen.
-- For a connection problem, the file from **Settings → About & help → Export diagnostics**. It has no
+- For a connection problem, the file from **Settings → Help & data → Export diagnostics**. It has no
   pairing code, password or glucose readings. For a direct G6 or G7 problem, also the Dexcom Bluetooth
   log, which does include glucose readings.
 

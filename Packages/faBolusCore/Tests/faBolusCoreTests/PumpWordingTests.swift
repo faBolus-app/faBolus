@@ -14,7 +14,7 @@ struct PumpWordingTests {
             w.ledgerUnreadable, w.ledgerUnreadableNotification, w.outcomeNotSaved, w.eraseRefusal,
             w.checkLastBolusThenReview, w.requestIdReusedOnRemote, w.ledgerUnreadableOnRemote, w.checkedThePump,
             w.checkedThisBolusQuestion, w.checkedEveryBolusQuestion, w.unreadableRecordExplanation, w.yesCheckedThePump,
-            w.unknownOutcomeOutlivesForgetting, w.clearOnPump, w.clearOnPumpShort, w.clearOnPumpLabel, w.notCleared,
+            w.unknownOutcomeOutlivesForgetting, w.clearOnPump, w.clearOnPumpShort, w.notCleared,
             w.clearRefused, w.clearUnanswered, w.clearFailedNotification, w.checkCurrentAlerts, w.cancelSlow,
             w.cancelSlowShort, w.notCancelled, w.cancelNotConnected, w.cancelUnconfirmed, w.checkTargetOnPump,
             w.checkThemOnPump, w.whileDisconnected, w.disconnectedActTitle, w.bedtimeCheckOnPump,
@@ -71,7 +71,6 @@ struct PumpWordingTests {
                 == "A bolus whose outcome is unknown still has to be confirmed on the pump.")
         #expect(w.clearOnPump == "Clear it on the pump.")
         #expect(w.clearOnPumpShort == "Clear it on the pump")
-        #expect(w.clearOnPumpLabel == "Clear on pump")
         #expect(w.notCleared == "The pump didn't clear it — clear it on the pump.")
         #expect(w.clearRefused == "The pump refused to clear it — clear it on the pump.")
         #expect(w.clearUnanswered == "The pump didn't answer. Check the pump; the alert may still be showing.")

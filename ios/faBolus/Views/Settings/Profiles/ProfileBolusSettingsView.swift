@@ -66,8 +66,17 @@ struct ProfileBolusSettingsView: View {
             }
         }
         .navigationTitle(ProfilesCopy.bolusSettings)
+        .asksBeforeLeaving(unsaved: changed)
         .onAppear(perform: load)
         .watchingProfiles(model)
+    }
+
+    /// Something differs from what the profile, or the draft, has.
+    private var changed: Bool {
+        guard loaded, !working, !model.controlIQOn else { return false }
+        if let profile { return minutes != profile.insulinDurationMinutes || carbs != profile.carbEntryEnabled }
+        guard let value = draft?.wrappedValue else { return false }
+        return minutes != value.insulinDurationMinutes || carbs != value.carbEntryEnabled
     }
 
     private func load() {

@@ -27,7 +27,7 @@ import faBolusCore
         await phone.driving(model) { message = await model.stopInsulin() }
         #expect(message == PumpTherapyCopy.stopped)
         #expect(await phone.until(model) { model.insulinStopped })
-        var resumed: (title: String?, message: String) = (nil, "")
+        var resumed: (refusal: ResumeRefusal?, message: String) = (nil, "")
         await phone.driving(model) { resumed = await model.resumeInsulin() }
         #expect(resumed.message == PumpTherapyCopy.resumed)
     }
@@ -37,9 +37,9 @@ import faBolusCore
             $0.suspended = true
             $0.cartridgeLoaded = false
         }
-        var resumed: (title: String?, message: String) = (nil, "")
+        var resumed: (refusal: ResumeRefusal?, message: String) = (nil, "")
         await phone.driving(model) { resumed = await model.resumeInsulin() }
-        #expect(resumed.title == ResumeRefusal.cartridgeNotInstalled.title)
+        #expect(resumed.refusal == .cartridgeNotInstalled)
         #expect(phone.mock.pump.arrivals(of: ResumePumpingRequest.self).isEmpty)
     }
 
@@ -151,7 +151,7 @@ import faBolusCore
         var message = ""
         await phone.driving(model) { message = await model.stopInsulin() }
         #expect(message == PumpTherapyCopy.stopped)
-        var resumed: (title: String?, message: String) = (nil, "")
+        var resumed: (refusal: ResumeRefusal?, message: String) = (nil, "")
         await phone.driving(model) { resumed = await model.resumeInsulin() }
         #expect(resumed.message == PumpTherapyCopy.notResumed)
         #expect(phone.mock.pump.arrivals(of: ResumePumpingRequest.self).isEmpty)

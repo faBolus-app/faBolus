@@ -201,7 +201,7 @@ public enum DeveloperMenuCopy {
     public static let apiWindow = "Mobi API window"
     public static let apiWindowFooter =
         "Connects to and delivers to a Mobi outside the usual window (3.8 up to below 4.0). Takes effect when the app "
-        + "is reopened; the dashboard shows the window while it's changed."
+        + "is reopened; Home shows the window while it's changed."
     public static let apiMinimum = "Lowest"
     public static let apiMaximum = "Highest"
     public static let apiUnrestricted = "Any version"

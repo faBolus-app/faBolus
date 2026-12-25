@@ -2,7 +2,7 @@ import Foundation
 
 /// The pump's own CGM alerts, set from the phone on a pump with no screen of its own: high and low glucose, rise
 /// and fall, and out of range. The pump raises these from the readings it gets from the sensor, and the phone's
-/// notification for each is the pump's alert, mirrored under "CGM alerts & errors": apart from the backup CGM's
+/// notification for each is the pump's alert, mirrored under "Pump’s glucose & sensor alerts": apart from the backup CGM's
 /// urgent low, faBolus has no glucose alert of its own, so one turned off here is off on the phone too. The ranges
 /// and choices here are the ones a Mobi is expected to take, not confirmed on one; the pump enforces its own as
 /// well. None of these changes delivery.
@@ -214,16 +214,10 @@ public struct PumpCGMOutOfRangeChange: Sendable, Hashable {
 /// readings; the phone shows them as the pump raises them.
 public enum PumpCGMAlertsCopy {
     public static let title = "Pump CGM alerts"
-    /// The notification switch these arrive under, by its own label, so the words follow it.
-    private static let cgmSwitch = "\"\(NotificationBroker.Category.pumpCgmAlert.label)\""
     public static let footer =
-        "The pump raises these alerts from your sensor's readings, and faBolus shows them on this phone as "
-        + "\(cgmSwitch) notifications. faBolus has no high, low, rate or no-readings alert of its own: turn one off "
-        + "here and neither the pump nor this phone alerts you for it. (A backup CGM's urgent low sounds only while "
-        + "the pump's own sensor readings aren't coming in.) Whether they reach this "
-        + "phone is set in Settings > Alerts & sounds > Notifications, where \(cgmSwitch) or \"faBolus alerts\" turned off keeps "
-        + "them from it."
-    public static let save = "Save"
+        "Turn one off and neither the pump nor this phone alerts you for it. A backup CGM’s urgent low sounds only "
+        + "while the pump has no sensor readings."
+    public static let save = "Save to pump"
     public static let notRead = "Not read yet"
     public static let off = "Off"
     public static let never = "Never"

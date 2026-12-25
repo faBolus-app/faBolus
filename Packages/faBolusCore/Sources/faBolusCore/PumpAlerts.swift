@@ -279,13 +279,13 @@ public enum PumpAlertsCopy {
     public static let lowInsulin = "Low insulin level"
     public static let autoOff = "Auto-Off"
     public static let autoOffAfter = "Stop after"
-    public static let save = "Save"
+    public static let save = "Save to pump"
     public static let on = "On"
     public static let off = "Off"
     public static let notRead = "Not read yet"
     public static let alertsFooter =
-        "The pump alerts when the cartridge drops to this level. With Auto-Off on, the pump alerts when nothing has "
-        + "been done with it for the time set, and stops insulin if no one answers."
+        "With Auto-Off on, the pump alerts when nothing has been done with it for the time set, and stops insulin if "
+        + "no one answers."
 
     public static func autoOffQuestion(turningOn: Bool) -> String {
         turningOn ? "Turn on Auto-Off?" : "Turn off Auto-Off?"
@@ -354,8 +354,7 @@ public enum PumpAlertsCopy {
     public static let mealLength = "For"
     public static let mealDays = "Days"
     public static let mealFooter =
-        "The pump reminds you when no bolus was given during the window you set. These reminders are the pump's "
-        + "own, separate from faBolus's Possible missed meal alert, which watches your glucose."
+        "The pump reminds you when no bolus was given in the window you set."
     public static let mealNeedsDay = "Choose at least one day."
     /// A reminder the pump reports on whose window can't be read as one: never shown as off.
     public static let mealOnTimeNotRead = "On, time not read"

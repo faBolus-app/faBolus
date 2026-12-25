@@ -2,35 +2,6 @@ import Foundation
 import GlucoseSources
 import faBolusCore
 
-// MARK: - Low Power Mode
-
-extension AppModel {
-    /// Low Power Mode may delay background pump and CGM updates: a notice while the pump is connected,
-    /// until dismissed for this episode. Advisory only; it never changes what the app does.
-    public var showsLowPowerAdvisory: Bool {
-        LowPowerAdvisory.shouldWarn(
-            lpmActive: lowPowerMode, sourceConnected: display.link.isConnected, dismissedEpisode: lowPowerDismissed)
-    }
-
-    public func dismissLowPowerAdvisory() { lowPowerDismissed = true }
-
-    /// Follows the system's Low Power Mode; a new episode shows the notice again.
-    func watchLowPowerMode() {
-        lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
-        tasks.append(
-            Task { [weak self] in
-                for await _ in NotificationCenter.default.notifications(named: .NSProcessInfoPowerStateDidChange) {
-                    let on = ProcessInfo.processInfo.isLowPowerModeEnabled
-                    await MainActor.run {
-                        guard let self else { return }
-                        if on && !self.lowPowerMode { self.lowPowerDismissed = false }
-                        self.lowPowerMode = on
-                    }
-                }
-            })
-    }
-}
-
 // MARK: - Tabs
 
 extension AppModel {

@@ -197,9 +197,14 @@ import Foundation
         #expect(!decoded.isOn(.pumpAlert))
         #expect(decoded.isOn(.bolusReconciliation))
         #expect(decoded.pumpDisconnectDelay == .fifteenMinutes)
-        var expected = AlertPolicy()
-        expected.setOn(false, for: .pumpAlert)
-        #expect(decoded == expected)
+        // Only the pump's alerts are off: every one the switch covered when this was saved, the Control-IQ alerts, which
+        // have switches of their own now, among them.
+        for category in C.allCases where !AlertPolicy.offByDefault.contains(category) {
+            #expect(decoded.isOn(category) == (category != .pumpAlert), "\(category.rawValue)")
+        }
+        for alert in PumpAlertSwitch.allCases {
+            #expect(decoded.isOn(alert) == (alert.category != .pumpAlert), "\(alert.rawValue)")
+        }
         // An empty blob is every category on.
         #expect(try JSONDecoder().decode(AlertPolicy.self, from: Data("{}".utf8)) == AlertPolicy())
     }

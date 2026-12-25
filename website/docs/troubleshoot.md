@@ -55,21 +55,21 @@ Common problems, by where you hit them. If yours isn't here, see the [FAQ](faq.m
     pump leaves that screen it drops the pairing, as it does a wrong code. Then try again.
 
 ??? question ""Connection unstable" or the pump keeps disconnecting"
-    Keep the phone closer to the pump. **Settings → Pump** says why the link last dropped. If it keeps
-    happening, export diagnostics (**Settings → About & help**) and [send them](feedback.md).
+    Keep the phone closer to the pump. The **Pump** tab says why the link last dropped. If it keeps
+    happening, export diagnostics (**Settings → Help & data**) and [send them](feedback.md).
 
 ## Using it
 
-??? question "Confirm is greyed out or a bolus is refused"
+??? question "Review is greyed out or a bolus is refused"
     The line under the dose says why: for example the pump isn't connected, a bolus is running, or an
     earlier bolus's outcome is unknown. For an unknown outcome, check the pump's history and use
-    **I checked the pump** on the dashboard; for a Mobi, review it in faBolus
+    **I checked the pump** on Home; for a Mobi, review it in faBolus
     ([Bolus on a Mobi](operate/mobi-settings.md#bolus-on-a-mobi)). The pump also refuses a dose over its own maximum or without
     a cartridge.
 
 ??? question "A setting on a Mobi can't be changed"
     The line under it says why. The usual reasons: the pump isn't connected, a bolus is delivering, faBolus is still
-    waiting for the pump to report the last change, the value hasn't been read recently, or read-only mode is on.
+    waiting for the pump to report the last change, the value hasn't been read recently, or view only is on.
     Exercise, Sleep and the sleep schedules also need Control-IQ on.
 
 ??? question "The suggested dose says it's waiting for the pump's settings"
@@ -98,20 +98,20 @@ Common problems, by where you hit them. If yours isn't here, see the [FAQ](faq.m
 ??? question "The direct G6 or G7 doesn't get readings"
     Keep the Dexcom app installed, paired and running. For G6, check the transmitter ID, or clear it to
     use the pump's. The **Status** line says what's wrong. If it keeps failing, export the Dexcom Bluetooth
-    log (**Settings → About & help**) and [send it](feedback.md).
+    log (**Settings → Help & data**) and [send it](feedback.md).
 
 ## Garmin watch
 
-??? question "Settings → Watch says Garmin isn't included"
+??? question "The Garmin page says Garmin isn't included"
     The app was built without Garmin's SDK. Add it ([Garmin's SDK](build/build-app.md#garmin-sdk)), make the
     project again and run it on the phone.
 
 ??? question "The watch says "Phone not connected" or "No reply from faBolus""
     The phone must be near the watch, with Bluetooth on and Garmin Connect running. Open faBolus on the
-    phone. In **Settings → Watch**, check the chosen watch, or choose it again in Garmin Connect.
+    phone. In **Settings → Connected devices → Garmin**, check the chosen watch, or choose it again in Garmin Connect.
 
     If the watch keeps saying **No reply from faBolus** with the phone beside it, Garmin's software on the iPhone
-    may have stopped sending, which can happen when Bluetooth drops during a send. **Settings → Watch → Link** then
+    may have stopped sending, which can happen when Bluetooth drops during a send. **Settings → Connected devices → Garmin** then
     says **Stuck**, and faBolus sends a notification. When no bolus is running, close faBolus from the app switcher
     and open it again: nothing else is known to clear it.
 
@@ -125,7 +125,7 @@ Common problems, by where you hit them. If yours isn't here, see the [FAQ](faq.m
     message wakes the watch app's background part, which posts a notification; if that wake doesn't happen, the
     watch asks the phone itself every five minutes, the shortest Garmin allows.
 
-    To see where the time went, open **Settings → About & help → Export diagnostics** soon after a late alert and
+    To see where the time went, open **Settings → Help & data → Export diagnostics** soon after a late alert and
     look under **Watch link** for **Alerts for the watch**. Each line gives when the phone raised it, and how long
     after that it was sent and delivered.
 
@@ -138,8 +138,8 @@ Common problems, by where you hit them. If yours isn't here, see the [FAQ](faq.m
     Notifications there and allow faBolus. You may then feel an alert twice.
 
 ??? question "The watch offers no bolus"
-    Turn on **Allow bolusing from the watch** in **Settings → Watch** on the phone, and check that
-    **Read-only** is off there. The watch's bolus screen says what's stopping it.
+    Turn on **Garmin** in **Settings → Bolus → Where you can bolus** on the phone, and check that
+    **View only** is off there. The watch's bolus screen says what's stopping it.
 
 ??? question "A complication shows `--` or nothing"
     `--` means the value is too old to show. Open faBolus on the phone to refresh it. Garmin's stock faces

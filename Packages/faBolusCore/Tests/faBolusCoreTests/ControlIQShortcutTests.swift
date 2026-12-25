@@ -74,7 +74,7 @@ import Testing
         #expect(ControlIQShortcutCopy.title(.sleep, on: true, outcome: readOnly) == "Control-IQ Sleep not started")
         #expect(
             ControlIQShortcutCopy.message(.sleep, on: true, outcome: readOnly, before: nil)
-                == "Nothing was sent: faBolus is read-only on this phone.")
+                == "Nothing was sent: faBolus is view only on this phone.")
 
         let unconfirmed = ControlIQShortcut.outcome(.sleep, on: false, change: change(.unconfirmed, nil))
         #expect(

@@ -310,6 +310,11 @@ extension AppModel {
     /// The pump reports insulin stopped, in a recent read.
     public var insulinStopped: Bool { insulinState == true }
 
+    /// The same, from what every screen shows: what holds a bolus until insulin is resumed, on any pump.
+    public var insulinIsStopped: Bool {
+        display.reportsInsulinStopped(within: freshness.pumpStatusStaleAfter, now: now)
+    }
+
     /// Whether insulin is stopped, asked of the pump now; nil when it doesn't answer.
     public func readInsulinStopped() async -> Bool? { await session.readInsulinStopped() }
 
@@ -338,14 +343,14 @@ extension AppModel {
         }
     }
 
-    /// Resumes insulin, refused first without a cartridge or with its tubing unprimed. `afterCartridge` uses the
+    /// Resumes insulin, refused first without a cartridge or with its tubing unfilled, saying which. `afterCartridge` uses the
     /// cartridge flow's words, which add the BG check.
-    public func resumeInsulin(afterCartridge: Bool = false) async -> (title: String?, message: String) {
+    public func resumeInsulin(afterCartridge: Bool = false) async -> (refusal: ResumeRefusal?, message: String) {
         guard AccessPolicy.evaluate(.resumeInsulin, surface: .phoneUI, context: access).allowed else {
             return (nil, PumpTherapyCopy.notResumed)
         }
         switch await therapyWrite({ await session.resumeInsulin() }) {
-        case .refused(let refusal)?: return (refusal.title, refusal.message)
+        case .refused(let refusal)?: return (refusal, refusal.message)
         case .sent(.accepted)?: return (nil, afterCartridge ? PumpTherapyCopy.resumedTestBG : PumpTherapyCopy.resumed)
         case .sent(.unconfirmed)?: return (nil, PumpTherapyCopy.unconfirmed)
         case .sent?, nil: return (nil, PumpTherapyCopy.notResumed)

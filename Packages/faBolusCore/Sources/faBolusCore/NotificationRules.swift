@@ -45,8 +45,8 @@ public enum NotificationRules {
     static let cgmAlertBits: Set<Int> = [19, 20, 22, 25, 27, 28, 29, 39, 40, 41, 42, 44, 45, 46, 48]
 
     /// The category a pump notification is posted under, one of two switches. A CGM alert, or an alert bit
-    /// pumpx2 names as a CGM alert or error, is "CGM alerts & errors"; every alarm, malfunction, other alert
-    /// and reminder is "Pump alerts & alarms". An alarm or malfunction is always the pump's, whatever its
+    /// pumpx2 names as a CGM alert or error, is "Pump’s glucose & sensor alerts"; every alarm, malfunction, other alert
+    /// and reminder is "Pump problems & Control-IQ". An alarm or malfunction is always the pump's, whatever its
     /// bit, because it stops delivery.
     public static func category(for alert: PumpAlert) -> NotificationBroker.Category {
         if alert.isMalfunction { return .pumpAlert }

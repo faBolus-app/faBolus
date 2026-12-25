@@ -1,6 +1,7 @@
 import PhoneApp
 import SwiftUI
 import faBolusCore
+import faBolusDesign
 
 /// The pump's sensor type and Rejoin G7, on a pump whose Dexcom sensor is managed from the phone: Change sensor type
 /// opens a screen with a card per sensor while no session runs, and with no session running a G7 whose pairing code
@@ -96,7 +97,11 @@ struct SelectCGMSensorView: View {
                         send(choice)
                     } label: {
                         HStack {
-                            Label(choice.name, systemImage: "sensor.tag.radiowaves.forward")
+                            Label {
+                                Text(choice.name)
+                            } icon: {
+                                SensorFigure(choice).symbol
+                            }
                             Spacer()
                             if sending == choice {
                                 ProgressView()

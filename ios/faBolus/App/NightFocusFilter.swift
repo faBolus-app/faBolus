@@ -13,18 +13,9 @@ import faBolusCore
 /// the paired pump, so the Control-IQ and pump sound ones show for every pump and do nothing for one with its own
 /// screen, nor until the user turns on following a Focus in faBolus.
 struct NightFocusFilter: SetFocusFilterIntent {
-    static let title: LocalizedStringResource = "faBolus at night"
+    static let title: LocalizedStringResource = "faBolus"
     static let description: IntentDescription? = IntentDescription(
-        """
-        While this Focus is on, faBolus's Hue lights use night mode (if Night during a Focus is on in \
-        faBolus), and as it turns on faBolus checks the pump for anything likely to alert overnight (if a \
-        Focus starts the bedtime check in faBolus), and faBolus's notifications come silently except the ones \
-        you let alert while quiet in faBolus. On a pump with no screen of its own, faBolus can also start \
-        Control-IQ Sleep or Exercise as this Focus turns on, and stop it as the Focus ends if faBolus started it \
-        (if Focus and Shortcuts is on in faBolus's Actions). Turn on one of the two: with both on, faBolus starts \
-        neither and tells you. It can also set the pump's own sounds, each kind apart, and put back what was there \
-        when the Focus ends (if Focus and Shortcuts is on in faBolus's Pump sounds & volume).
-        """)
+        "Choose what faBolus does during this Focus. Also allow it in faBolus › Settings › Focus & Shortcuts.")
 
     @Parameter(title: "Hue night lights", default: false)
     var nightLights: Bool
@@ -41,22 +32,22 @@ struct NightFocusFilter: SetFocusFilterIntent {
     @Parameter(title: "Control-IQ Exercise", default: false)
     var controlIQExercise: Bool
 
-    @Parameter(title: "Pump alarms", default: .noChange)
+    @Parameter(title: "Pump alarm sound", default: .noChange)
     var pumpAlarmSound: PumpSoundAppEnum
 
-    @Parameter(title: "Pump alerts", default: .noChange)
+    @Parameter(title: "Pump alert sound", default: .noChange)
     var pumpAlertSound: PumpSoundAppEnum
 
-    @Parameter(title: "Pump CGM alerts", default: .noChange)
+    @Parameter(title: "Pump CGM alert sound", default: .noChange)
     var pumpCGMSound: PumpCGMSoundAppEnum
 
-    @Parameter(title: "Pump reminders", default: .noChange)
+    @Parameter(title: "Pump reminder sound", default: .noChange)
     var pumpReminderSound: PumpSoundAppEnum
 
     @Parameter(title: "Pump bolus sound", default: .noChange)
     var pumpBolusSound: PumpSoundAppEnum
 
-    @Parameter(title: "Pump quick bolus sound", default: .noChange)
+    @Parameter(title: "Pump button bolus sound", default: .noChange)
     var pumpQuickBolusSound: PumpSoundAppEnum
 
     /// The filter as the app keeps it.

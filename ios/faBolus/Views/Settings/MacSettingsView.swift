@@ -15,24 +15,18 @@ struct MacSettingsView: View {
             Section {
                 if let macs {
                     ForEach(macs.paired, id: \.slot) { mac in
-                        NavigationLink {
-                            MacPageView(model: model, macs: macs, mac: mac)
-                        } label: {
-                            LabeledContent(
-                                mac.peer?.peerName ?? "", value: macs.bluetoothProblem ?? model.macLinkText(mac.slot))
-                        }
+                        PageRow(
+                            mac.peer?.peerName ?? "", .oneMac(mac.slot),
+                            value: macs.bluetoothProblem ?? model.macLinkText(mac.slot))
                     }
                 }
                 Button(macs?.paired.isEmpty == false ? "Pair another Mac" : "Pair a Mac") { pairing = true }
                     .disabled(macs?.hasRoom != true)
-            } header: {
-                Text(macs.map { $0.paired.count > 1 } == true ? "Macs" : "Mac")
             } footer: {
                 Text(
-                    "The faBolus app in your Mac's menu bar shows what your iPhone knows. It talks to this iPhone over Bluetooth, encrypted, within about a room. It never talks to the pump. You can pair up to \(MacCentral.limit) Macs."
+                    "The faBolus app in your Mac’s menu bar works over Bluetooth, within about a room. Pair up to \(MacCentral.limit) Macs."
                 )
             }
-            if macs?.paired.isEmpty == false { RemotesViewOnlySection(settings: model.settings) }
         }
         .navigationTitle("Mac")
         .sheet(isPresented: $pairing) { if let macs { MacPairingSheet(macs: macs) } }
@@ -42,74 +36,33 @@ struct MacSettingsView: View {
 /// One paired Mac: its link, what it may do, and letting go of it.
 struct MacPageView: View {
     @Bindable var model: AppModel
-    let macs: MacCentral
-    let mac: MacLink
+    let slot: Int
+    @Environment(\.macCentral) private var macs
     @Environment(\.dismiss) private var dismiss
     @State private var confirmForget = false
-    @State private var confirmBolus = false
 
-    private var name: String { mac.peer?.peerName ?? "this Mac" }
+    private var name: String { macs?.paired.first { $0.slot == slot }?.peer?.peerName ?? "this Mac" }
 
     var body: some View {
         Form {
             Section {
-                LabeledContent("Link", value: macs.bluetoothProblem ?? model.macLinkText(mac.slot))
-                Button("Forget this Mac", role: .destructive) { confirmForget = true }
+                LabeledContent("Link", value: macs?.bluetoothProblem ?? model.macLinkText(slot))
+                PageRow(
+                    "Can it bolus?", .whereToBolus,
+                    value: model.mayBolusText(model.settings.macsMayBolus.contains(slot)))
             }
-            MacBolusSection(settings: model.settings, slot: mac.slot) { confirmBolus = true }
+            Section { Button("Forget this Mac", role: .destructive) { confirmForget = true } }
         }
         .navigationTitle(name)
-        .confirmationDialog("Forget \(name)?", isPresented: $confirmForget, titleVisibility: .visible) {
+        .alert("Forget \(name)?", isPresented: $confirmForget) {
             Button("Forget", role: .destructive) {
-                macs.forget(slot: mac.slot)
+                macs?.forget(slot: slot)
                 dismiss()
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("It stops getting anything from this iPhone until you pair it again.")
         }
-        .confirmationDialog("Allow bolusing from \(name)?", isPresented: $confirmBolus, titleVisibility: .visible) {
-            Button("Allow bolusing") { model.settings.macsMayBolus.insert(mac.slot) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(
-                "This lets you deliver real insulin from \(name). Anyone at that Mac while it's unlocked and your iPhone is near could bolus: it asks to confirm with one click, not for a password or Touch ID. Lock the Mac when you leave it. You can turn this off any time."
-            )
-        }
-    }
-}
-
-/// Whether one Mac may bolus: off until the user allows it, for that Mac alone.
-struct MacBolusSection: View {
-    @Bindable var settings: AppSettings
-    let slot: Int
-    /// Turning it on is asked about first.
-    let ask: () -> Void
-
-    private var isOn: Bool { settings.macsMayBolus.contains(slot) }
-
-    var body: some View {
-        Section {
-            Text(summary).font(.subheadline).foregroundStyle(.secondary)
-            Toggle(
-                "Allow bolusing from this Mac",
-                isOn: Binding(
-                    get: { isOn }, set: { on in if on { ask() } else { settings.macsMayBolus.remove(slot) } }))
-            if isOn { RemoteBolusLimitRows(settings: settings) }
-        } header: {
-            Text("Bolusing")
-        } footer: {
-            Text(
-                "Off until you allow it, for this Mac alone, and every Mac bolus is confirmed on the Mac, with its dose shown. The size limit applies to your other Macs, the watch and the Live Activity too, and the pump's own limits always apply."
-            )
-        }
-    }
-
-    private var summary: String {
-        if settings.remotesReadOnly { return "This Mac can view, not bolus." }
-        if !isOn { return "Bolusing from this Mac is off." }
-        if let limit = settings.remoteBolusLimitUnits { return "This Mac can bolus, up to \(unitsText(limit)) a dose." }
-        return "This Mac can bolus."
     }
 }
 
@@ -183,21 +136,6 @@ struct MacPairingSteps: View {
         Text(code.prefix(3) + " " + code.suffix(3))
             .font(.system(size: 44, weight: .semibold, design: .monospaced))
             .accessibilityLabel(code.map(String.init).joined(separator: " "))
-    }
-}
-
-/// The one switch that keeps every remote from changing anything, on each remote's page.
-struct RemotesViewOnlySection: View {
-    @Bindable var settings: AppSettings
-
-    var body: some View {
-        Section {
-            Toggle("Watch, Mac and Live Activity view only", isOn: $settings.remotesReadOnly)
-        } footer: {
-            Text(
-                "Stops the watch, the Mac and the Live Activity from bolusing or changing the pump; cancelling a bolus and clearing alerts still work. The phone's own Read-only mode, under Safety & privacy, is a separate switch."
-            )
-        }
     }
 }
 

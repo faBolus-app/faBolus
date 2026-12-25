@@ -1,15 +1,15 @@
 # Backup CGM
 
 Glucose normally comes from the CGM paired with your pump. A backup source gives faBolus a second,
-independent feed. It's used only while the pump's own reading is old or missing, and the dashboard
+independent feed. It's used only while the pump's own reading is old or missing, and Home
 says which source a reading came from.
 
 <figure class="cx2-shot phone" markdown="span">
   ![CGM settings](../assets/screenshots/cgm.png)
-  <figcaption>Settings → CGM</figcaption>
+  <figcaption>The Backup CGM page</figcaption>
 </figure>
 
-Open **Settings → CGM** and, under **Backup CGM**, choose a **Source**: **Dexcom Share (cloud)**, **Dexcom G6
+Open **Pump → Backup CGM** (on a Mobi, **Pump → CGM sensor → Backup CGM**) and choose a **Source**: **Dexcom Share (cloud)**, **Dexcom G6
 (direct Bluetooth)** or **Dexcom G7 (direct Bluetooth)**.
 
 On a Mobi, the same page also manages the sensor the pump reads (start, stop, pair, calibrate): see
@@ -61,6 +61,6 @@ reading, or what's wrong.
   faBolus is running. Your pump and the Dexcom app keep their own alarms.
 
 !!! note "Helping check the direct G6 and G7 readers"
-    While a direct G6 or G7 is the backup, **Settings → About & help → Export Dexcom Bluetooth log** saves
+    While a direct G6 or G7 is the backup, **Settings → Help & data → Export Dexcom Bluetooth log** saves
     everything the transmitter sent since faBolus started. It includes glucose readings. It helps when a direct reader misbehaves; see
     [Send feedback](../feedback.md).

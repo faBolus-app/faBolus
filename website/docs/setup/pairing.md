@@ -12,7 +12,7 @@ shows its code; a Mobi has its code inside the cartridge area ([Pair a Mobi](#pa
 <ol class="cx2-steps">
 <li>Keep the pump next to the phone.</li>
 <li>On the pump, go to <strong>Options → Device Settings → Bluetooth Settings</strong>. Turn <strong>Mobile Connection</strong> on if it's off, then tap <strong>Pair Device</strong>. The pump shows a pairing code.</li>
-<li>In faBolus, tap <strong>Connect a pump</strong> (on the first screen, the dashboard, or <strong>Settings → Pump</strong>). faBolus looks for pumps in pairing mode, and yours appears in the list, the nearest first. A pump that isn't close to the phone isn't listed. Select yours if it isn't already.</li>
+<li>In faBolus, tap <strong>Connect a pump</strong> (on the first screen, Home, or the <strong>Pump</strong> tab). faBolus looks for pumps in pairing mode, and yours appears in the list, the nearest first. A pump that isn't close to the phone isn't listed. Select yours if it isn't already.</li>
 <li>Type the code and tap <strong>Pair</strong>.</li>
 </ol>
 
@@ -23,7 +23,7 @@ The code is one of two kinds, and faBolus handles both:
   case-sensitive.
 
 <div class="cx2-check" markdown>
-**Success looks like:** the sheet closes, **Settings → Pump** shows **Connected**, and the dashboard
+**Success looks like:** the sheet closes, the **Pump** tab shows **Connected**, and Home
 fills in with glucose, active insulin, reservoir and battery within a few seconds.
 </div>
 
@@ -48,7 +48,7 @@ API 3.8 up to below 4.0, and says so if yours is outside that.
 
 - The pairing stays on the phone. faBolus reconnects by itself when the pump comes back in range, also in
   the background, and after you install a new build.
-- **Settings → Pump** shows the pump's model, name, status and API version, and why the link last
+- **Pump → Pump details** shows the pump's model, name, status and API version, and why the link last
   dropped. On a Mobi it also has the pump's own settings: see [Managing a Mobi](../operate/mobi-settings.md).
 - **Pair a different pump or new code** pairs again. If you cancel, the pump you had reconnects.
 - **Forget this pump** disconnects and removes the pairing and the logbook. To use the pump again you
@@ -58,7 +58,7 @@ API 3.8 up to below 4.0, and says so if yours is outside that.
 ## Pump history
 
 While connected, faBolus checks the pump for new history every minute, and after each bolus, basal change, BG entry and
-CGM reading. It keeps the history on the phone, in the [logbook](../operate/logbook.md). **Settings → Pump → Sync
+CGM reading. It keeps the history on the phone, in [History](../operate/logbook.md). **Pump → Pump details → Sync
 history now** reads it at once.
 
 ## Using another app

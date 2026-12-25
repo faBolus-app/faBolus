@@ -4,9 +4,9 @@ import SwiftUI
 import faBolusDesign
 
 /// A pump alarm shown full screen while the app is in front, on a pump with no screen of its own, until the user
-/// acknowledges it here. The notification, its repeat and the alarm's sound come from the alert pipeline as they
-/// would without it. Acknowledge stops them and sends the pump its dismissal, as the Alerts tab's Dismiss does
-/// (`AppModel.acknowledgeAlarmScreen`); an alarm the pump keeps stays in the Alerts tab.
+/// clears it here. The notification, its repeat and the alarm's sound come from the alert pipeline as they
+/// would without it. Clear stops them and sends the pump its dismissal, as Home's Clear does
+/// (`AppModel.acknowledgeAlarmScreen`); an alarm the pump keeps stays on Home.
 struct AlarmScreen: View {
     let alarm: FullScreenAlarm
     /// When the pump last reported it, while faBolus can't say it still does.
@@ -26,12 +26,11 @@ struct AlarmScreen: View {
                 }
                 if let lastReport { Text(Self.words(lastReport)).multilineTextAlignment(.center) }
                 Button(action: acknowledge) {
-                    Text("Acknowledge").frame(maxWidth: .infinity)
+                    Text("Clear").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large)
                 Text(
-                    "This stops faBolus repeating the alarm and asks the pump to clear it. If the pump still reports "
-                        + "it, it stays in the Alerts tab."
+                    "Stops the alarm here and asks the pump to clear it. If the pump still reports it, it stays on Home."
                 )
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }

@@ -399,12 +399,14 @@ No t:slim has been seen restarting its log.
 - **Where:** `Packages/PumpSession/Sources/PumpSession/PumpReadings.swift` (`PumpBasalParts`, and the
   mirror, CurrentBasalStatus and TempRate cases), `Packages/PumpSession/Sources/PumpSession/PumpSession.swift`
   (the TempRate read).
-- **Risk:** display only: nothing a dose uses reads the basal state, and the pump itself refuses a bolus while
-  suspended. A wrong byte would show a suspension or a temp rate that isn't there, or miss one. A Basal-IQ
+- **Risk:** no dose is sized from the basal state, but a recent read that says suspended holds a bolus until it is
+  resumed (`DoseComposer.availability`, and again before a bolus is sent). A wrong byte would hold one that could go,
+  until the pump next reports itself delivering, or let one be asked for that the pump itself then refuses: it is
+  assumed to refuse a bolus while suspended. It would also show a suspension or a temp rate that isn't there, or miss one. A Basal-IQ
   suspension is shown apart from the pump's, since a bolus still goes.
 - **P3:** a 150 % temp rate reads byte 5 = 2, and TempRate active, 150 %, 900 s. The suspended icon wasn't
   read.
-- **Verify:** on P1 and P2, suspend the pump and read the mirror and CurrentBasalStatus, resume and read
+- **Verify:** on P1 and P2, suspend the pump, check that faBolus holds a bolus and that the pump refuses one, and read the mirror and CurrentBasalStatus, resume and read
   them again; then set a 150 % temp rate and read the mirror and TempRate. On a Basal-IQ pump, read the
   mirror during a predicted-low suspension. On a Mobi, read the mirror suspended, resumed and with a zero
   temp rate, and note when its icon changes after a resume (#52).

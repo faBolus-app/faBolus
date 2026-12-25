@@ -11,16 +11,35 @@ struct StatusRingView: View {
     let display: PumpDisplay
     var failoverSource: String?
     var bolusInProgress = false
+    /// How many alerts are open, on the bell that opens their list.
+    var openAlerts = 0
 
     @ScaledMetric(relativeTo: .largeTitle) private var glucoseFontSize: CGFloat = 56
 
     private var link: PumpLinkState { display.pump.link }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            reading
-            Spacer(minLength: 8)
-            status
+        // The number is never cut or split between lines: at the largest text the rest goes under it, and the bell stays
+        // beside it.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                HStack(alignment: .center, spacing: 12) {
+                    reading
+                    Spacer(minLength: 8)
+                    status(.trailing)
+                }
+                .accessibilityElement(children: .ignore).accessibilityLabel(spoken)
+                bell
+            }
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
+                    reading
+                    status(.leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .ignore).accessibilityLabel(spoken)
+                bell
+            }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 16))
@@ -33,8 +52,17 @@ struct StatusRingView: View {
                 .animation(.easeInOut, value: link)
         }
         .padding(.horizontal)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken)
+    }
+
+    private var bell: some View {
+        NavigationLink(value: AppPage.openAlerts) {
+            Image(systemName: openAlerts == 0 ? "bell" : "bell.badge.fill")
+                .font(.system(size: 20, weight: .medium)).frame(width: 44, height: 44)
+                .background(.quaternary.opacity(0.6), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Alerts")
+        .accessibilityValue(openAlerts == 0 ? "None open" : "\(openAlerts) open")
     }
 
     /// The reading and its trend, as large as the row allows.
@@ -45,7 +73,7 @@ struct StatusRingView: View {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(display.unit.format(mgdl: mgdl))
                     .font(.system(size: glucoseFontSize, weight: .bold, design: .rounded))
-                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .lineLimit(1).fixedSize()
                     .foregroundStyle(AppTheme.glucoseColor(mgdl, stale: stale))
                 if let trend {
                     Text(trend.rawValue).font(.title).foregroundStyle(stale ? AppTheme.stale : .primary)
@@ -60,8 +88,8 @@ struct StatusRingView: View {
     }
 
     /// The reading's age, then the pump link, then the backup source while one stands in.
-    private var status: some View {
-        VStack(alignment: .trailing, spacing: 4) {
+    private func status(_ side: HorizontalAlignment) -> some View {
+        VStack(alignment: side, spacing: 4) {
             switch display.glucose {
             case .current(_, _, let at), .stale(_, _, let at):
                 let stale = isStale
@@ -82,10 +110,10 @@ struct StatusRingView: View {
                 Label("via \(failoverSource)", systemImage: "arrow.triangle.2.circlepath")
                     .font(.caption).foregroundStyle(.orange)
                     .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.75)
-                    .frame(maxWidth: 160, alignment: .trailing)
+                    .frame(maxWidth: 160, alignment: side == .leading ? .leading : .trailing)
             }
         }
-        .multilineTextAlignment(.trailing)
+        .multilineTextAlignment(side == .leading ? .leading : .trailing)
     }
 
     private var ringColor: Color { AppTheme.ringColor(link: link, bolusInProgress: bolusInProgress) }

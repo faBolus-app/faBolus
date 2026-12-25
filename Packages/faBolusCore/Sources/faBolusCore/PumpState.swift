@@ -103,6 +103,14 @@ public enum BasalDeliveryState: Sendable, Hashable, Codable {
     public var isSuspended: Bool { self == .suspended }
 }
 
+extension PumpState {
+    /// The pump reports all insulin stopped, in a read no older than `window`. No recent read is no answer, and says
+    /// nothing. Basal-IQ's pause isn't one: the pump still delivers a bolus.
+    public func reportsInsulinStopped(within window: TimeInterval, now: Date) -> Bool {
+        basalDeliveryState?.valueIfFresh(within: window, now: now)?.isSuspended == true
+    }
+}
+
 /// The status icons the pump's home screen shows beside the CGM and the bolus. Display only: nothing here
 /// is a dose input, and the icons' meanings in each pump state are unverified.
 public struct PumpStatusIcons: Sendable, Hashable, Codable {

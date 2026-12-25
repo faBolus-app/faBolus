@@ -76,9 +76,9 @@ struct CGMCalibrateView: View {
                 .disabled(sending || !valid || !model.canCalibrateCGM)
             }
         }
-        .confirmationDialog(
+        .alert(
             mgdl.map { CGMCalibrationCopy.confirmTitle($0, unit: unit) } ?? CGMCalibrationCopy.title,
-            isPresented: $confirming, titleVisibility: .visible
+            isPresented: $confirming
         ) {
             Button(CGMCalibrationCopy.send) { send() }
             Button("Cancel", role: .cancel) {}

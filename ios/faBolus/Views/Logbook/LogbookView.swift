@@ -1,31 +1,46 @@
 import PhoneApp
 import SwiftUI
 import faBolusCore
+import faBolusDesign
 
-/// The Logbook tab: the history in a navigation stack of its own.
-struct LogbookView: View {
+/// The History tab.
+struct HistoryView: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        NavigationStack { LogbookContent(model: model).navigationTitle("Logbook") }
+        NavigationStack { LogbookContent(model: model).navigationTitle("History") }
     }
 }
 
-/// The pump's history as a logbook, newest first, by day, with its filter. It's saved on the phone, so it's there
-/// at launch before the pump is reached. It has no navigation stack of its own, so Settings can push it as History
-/// when there's no room for a Logbook tab.
+/// The pump's history, newest first, by day, with its filter: boluses, basal, alerts, the cartridge, and the CGM's
+/// sessions and calibrations. It's saved on the phone, so it's there at launch before the pump is reached.
 struct LogbookContent: View {
     @Bindable var model: AppModel
-    @State private var filter: HistoryEvent.Category?
+    @State private var filter: Filter?
     /// Days and times in the phone's time zone, or one set for the view (the snapshot tests').
     @Environment(\.timeZone) private var timeZone
 
-    /// The events the logbook shows: a CGM session or calibration is left to the CGM history.
-    private var shown: [HistoryEvent] { model.logbook.filter { $0.category.logbookCategory != nil } }
+    /// What the filter shows alone: one kind of event, or everything about the CGM.
+    enum Filter: Hashable {
+        case category(HistoryEvent.Category)
+        case cgm
 
-    private var filtered: [HistoryEvent] {
-        filter.map { f in shown.filter { $0.category.logbookCategory == f } } ?? shown
+        var name: String {
+            switch self {
+            case .category(let category): return category.historyName
+            case .cgm: return "CGM"
+            }
+        }
+
+        func shows(_ event: HistoryEvent) -> Bool {
+            switch self {
+            case .category(let category): return event.category.logbookCategory == category
+            case .cgm: return HistoryEvent.Category.cgmCases.contains(event.category)
+            }
+        }
     }
+
+    private var filtered: [HistoryEvent] { filter.map { model.logbook.filter($0.shows) } ?? model.logbook }
 
     private var sections: [(day: Date, events: [HistoryEvent])] {
         var calendar = Calendar.current
@@ -36,12 +51,10 @@ struct LogbookContent: View {
 
     var body: some View {
         Group {
-            if shown.isEmpty {
+            if model.logbook.isEmpty {
                 ContentUnavailableView(
                     "No history yet", systemImage: "clock.arrow.circlepath",
-                    description: Text(
-                        "Pump history loads after connecting. Boluses, carbs, basal changes, alerts and cartridge events appear here."
-                    ))
+                    description: Text("It loads from the pump after connecting."))
             } else {
                 List {
                     ForEach(sections, id: \.day) { section in
@@ -63,9 +76,22 @@ struct LogbookContent: View {
                     Divider()
                     ForEach(HistoryEvent.Category.logbookCases, id: \.self) { category in
                         Button {
-                            filter = category
+                            filter = .category(category)
                         } label: {
-                            Label(category.rawValue.capitalized, systemImage: category.symbol)
+                            Label {
+                                Text(category.historyName)
+                            } icon: {
+                                category.historyIcon
+                            }
+                        }
+                    }
+                    Button {
+                        filter = .cgm
+                    } label: {
+                        Label {
+                            Text(Filter.cgm.name)
+                        } icon: {
+                            SensorFigure(model.pumpCGMSensor).symbol
                         }
                     }
                 } label: {
@@ -74,7 +100,7 @@ struct LogbookContent: View {
                             ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                 }
                 .accessibilityLabel("Filter events")
-                .accessibilityValue(filter.map { $0.rawValue.capitalized } ?? "All events")
+                .accessibilityValue(filter?.name ?? "All events")
             }
         }
     }
@@ -86,7 +112,7 @@ struct LogbookRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: event.category.symbol).frame(width: 26)
+            event.category.historyIcon.frame(width: 26)
                 .foregroundStyle(event.category == .couldNotDeliver ? .orange : .secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title).font(.body)
@@ -97,5 +123,41 @@ struct LogbookRow: View {
                 .monospacedDigit()
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+extension HistoryEvent.Category {
+    var historyName: String {
+        switch self {
+        case .bg: return "Blood glucose"
+        case .tempRate: return "Temp rate"
+        case .mode: return "Sleep & Exercise"
+        case .pumping: return "Insulin stopped or resumed"
+        case .autoCorrection: return "Control-IQ corrections"
+        case .couldNotDeliver: return "Control-IQ couldn’t deliver"
+        case .clock: return "Pump clock"
+        case .cgmAlert: return "CGM alerts"
+        case .cgmSession: return "Sensor sessions"
+        case .cgmCalibration: return "Calibrations"
+        case .bolus: return "Boluses"
+        case .carbs: return "Carbs"
+        case .basal: return "Basal"
+        case .cartridge: return "Cartridge"
+        case .alarm: return "Alarms"
+        case .alert: return "Alerts"
+        case .reminder: return "Reminders"
+        case .other: return "Other"
+        }
+    }
+
+    /// The app's own mark where it has one, so a drop means glucose alone.
+    var historyIcon: Image {
+        switch self {
+        case .bolus: return StatusFigure.bolus.symbol
+        case .basal: return StatusFigure.basal.symbol
+        case .cartridge: return StatusFigure.cartridge().symbol
+        case .cgmSession: return SensorFigure.generic.symbol
+        default: return Image(systemName: symbol)
+        }
     }
 }

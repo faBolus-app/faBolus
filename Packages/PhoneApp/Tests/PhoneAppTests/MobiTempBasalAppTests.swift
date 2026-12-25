@@ -24,7 +24,7 @@ import faBolusCore
 
     @Test func aMobiOffersTheActionsTabAndATempRate() async {
         let (_, model) = await connected(.mobi())
-        #expect(model.offersActionsTab && model.offersTempBasal && model.canOpenTempBasal)
+        #expect(model.showsPumpStateCard && model.offersTempBasal && model.canOpenTempBasal)
     }
 
     /// The scripted profile is one 0.8 U/hr segment: 10 % would be 0.08 U/hr, under the 0.1 U/hr floor faBolus keeps,
@@ -218,7 +218,7 @@ import faBolusCore
 
     @Test func aTslimIsOfferedNone() async {
         let (phone, model) = await connected(.tslimX2())
-        #expect(!model.offersActionsTab && !model.offersTempBasal && !model.canOpenTempBasal)
+        #expect(!model.showsPumpStateCard && !model.offersTempBasal && !model.canOpenTempBasal)
         await phone.driving(model) { _ = await model.startTempBasal(percent: 50, minutes: 30) }
         #expect(phone.mock.pump.arrivals(of: SetTempRateRequest.self).isEmpty)
     }

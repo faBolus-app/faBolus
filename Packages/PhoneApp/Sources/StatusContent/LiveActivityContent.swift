@@ -66,8 +66,8 @@ public enum LiveActivityField: String, Codable, Sendable, CaseIterable {
         case .glucose: return "Glucose"
         case .iob: return "Active insulin"
         case .reservoir: return "Reservoir"
-        case .battery: return "Battery"
-        case .basal: return "Basal"
+        case .battery: return "Pump battery"
+        case .basal: return "Basal rate"
         case .controlIQ: return "Control-IQ"
         case .lastAutoCorrection: return "Last auto-correction"
         case .connection: return "Pump connection (when down)"
@@ -102,7 +102,7 @@ public enum LiveActivityTopRight: String, Codable, Sendable, CaseIterable {
         case .iob: return "Active insulin"
         case .delta: return "30-min change"
         case .tir: return "Time in range"
-        case .battery: return "Battery"
+        case .battery: return "Pump battery"
         case .reservoir: return "Reservoir"
         case .none: return "Nothing"
         }
@@ -133,16 +133,17 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
 
     /// ActivityKit's limit on one update's encoded content.
     public static let sizeLimit = 4096
-    /// The most curve points one update carries, to stay under `sizeLimit`.
-    public static let maxPoints = 36
+    /// The most curve points one update carries, to stay under `sizeLimit`: every reading of the longest span, one
+    /// each five minutes.
+    public static let maxPoints = 100
 
-    /// The update for `snapshot`, with the points inside the layout's window, thinned evenly.
+    /// The update for `snapshot`, with the points inside the layout's window, dated to the second as they are sent.
     public static func make(
         from snapshot: StatusSnapshot, layout: LiveActivityLayout, panel: LiveActivityPanel? = nil,
         alerts: LiveActivityAlerts? = nil, now: Date
     ) -> LiveActivityContent {
         var trimmed = snapshot
-        trimmed.recent = window(snapshot.recent, hours: layout.plotRangeHours, now: now, cap: maxPoints)
+        trimmed.recent = Curve(window(snapshot.recent, hours: layout.plotRangeHours, now: now, cap: maxPoints)).points
         trimmed.details = nil
         return LiveActivityContent(snapshot: trimmed, layout: layout, panel: panel, alerts: alerts)
     }
@@ -159,12 +160,63 @@ public struct LiveActivityContent: Codable, Sendable, Hashable {
         return (snapshot.decayCrossings(asOf: now) + [publisherStale]).min()
     }
 
-    /// The readings the 30-minute change is worked out from, kept whole however long the span.
+    // MARK: Encoding
+
+    /// The points as an update carries them: the seconds from each to the next, and the values. A fraction of
+    /// the size they take as `StatusSnapshot` writes them, which is what lets every reading fit.
+    private struct Curve: Codable {
+        var start: Int
+        var steps: [Int]
+        var mgdl: [Int]
+
+        init(_ points: [StatusSnapshot.Point]) {
+            let times = points.map { Int($0.t.timeIntervalSinceReferenceDate.rounded(.down)) }
+            start = times.first ?? 0
+            steps = zip(times, times.dropFirst()).map { $1 - $0 }
+            mgdl = points.map(\.mgdl)
+        }
+
+        var points: [StatusSnapshot.Point] {
+            var t = start
+            return mgdl.enumerated().map { i, value in
+                if i > 0, i <= steps.count { t += steps[i - 1] }
+                return .init(t: Date(timeIntervalSinceReferenceDate: TimeInterval(t)), mgdl: value)
+            }
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey { case snapshot, layout, panel, alerts, curve }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        snapshot = try c.decode(StatusSnapshot.self, forKey: .snapshot)
+        layout = try c.decode(LiveActivityLayout.self, forKey: .layout)
+        panel = try c.decodeIfPresent(LiveActivityPanel.self, forKey: .panel)
+        alerts = try c.decodeIfPresent(LiveActivityAlerts.self, forKey: .alerts)
+        // An update from before the curve, still on the Lock Screen after the app was updated, has its points in the
+        // snapshot.
+        if let curve = try c.decodeIfPresent(Curve.self, forKey: .curve) { snapshot.recent = curve.points }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        var bare = snapshot
+        bare.recent = []
+        try c.encode(bare, forKey: .snapshot)
+        try c.encode(layout, forKey: .layout)
+        try c.encodeIfPresent(panel, forKey: .panel)
+        try c.encodeIfPresent(alerts, forKey: .alerts)
+        try c.encode(Curve(snapshot.recent), forKey: .curve)
+    }
+
+    // MARK: The curve's points
+
+    /// The readings the 30-minute change is worked out from, kept whole however many there are.
     static let wholeRecent: TimeInterval = 35 * 60
 
-    /// The points in the window, at most `cap`, oldest first: the newest `wholeRecent` whole (thinned only
-    /// when readings come more often than every few minutes, always keeping the one 30 minutes before the
-    /// newest), and the older ones thinned evenly into the room left.
+    /// The points in the window, oldest first: all of them up to `cap`. Of more, the newest `wholeRecent` whole
+    /// (thinned only when readings come more often than every few minutes, always keeping the one 30 minutes before
+    /// the newest), and the older ones thinned evenly into the room left.
     static func window(_ points: [StatusSnapshot.Point], hours: Int, now: Date, cap: Int) -> [StatusSnapshot.Point] {
         let start = now.addingTimeInterval(-Double(max(hours, 1)) * 3600)
         let windowed = points.filter { $0.t >= start && $0.t <= now }

@@ -26,7 +26,7 @@ iPhone's Live Activities: the Mac's menu bar, CarPlay and the Apple Watch Smart 
 
 <figure class="cx2-shot phone" markdown="span">
   ![Live Activity settings](../assets/screenshots/live-activity-settings.png)
-  <figcaption>Settings → Live Activity</figcaption>
+  <figcaption>Settings → Display → Lock Screen</figcaption>
 </figure>
 
 The reading's age counts on in whole minutes ("now", "2 minutes ago"), never seconds. While the pump
@@ -37,21 +37,23 @@ pump reports the dose, not how much has gone in yet. It shows for up to 3 minute
 the pump's bolus status (about once a minute while connected), so a bolus that ended while the phone lost
 the pump doesn't stay up.
 
-Turn it on in **Settings → Live Activity**. It starts the next time you open the app. There you choose:
+Turn it on in **Settings → Display → Lock Screen**. It starts the next time you open the app. There you choose:
 
 - **Style**: **Curve** (a full-width glucose curve, with a value of your choice in the top right),
   **Chips** (the number with a grid of values), or **Slim** (one short row). The Mac shows the same card
   when you click its menu-bar pill.
-- **Chart span**: 3, 6 or 8 hours. The card's chart button cycles it too.
+- **Chart hours**: 3, 6 or 8 hours. The card's chart button cycles it too.
 - **Beside the glucose**: what the Dynamic Island and the Mac's menu-bar pill show next to the glucose:
   the trend arrow, the 30-minute change or active insulin. A ⚠ shows while a pump alert is open, and a
   bolus from the Live Activity shows its progress there instead.
-- **Fields**: what it shows, in order, from glucose, active insulin, reservoir, battery, basal,
+- **Values below**: what it shows, in order, from glucose, active insulin, reservoir, pump battery, basal rate,
   Control-IQ, last auto-correction, pump connection (shown when it's down), 30-minute change, time in
   range and last bolus. The Dynamic Island shows the first ones that fit.
-- **Chart**: axis lines, ticks, and the 70 and 180 mg/dL range lines.
-- **Allow bolusing from the Live Activity**: off until you turn it on. Read-only (for the phone or for
-  remotes) turns it off, and the remote bolus limit applies.
+- **Chart lines**: axis lines, ticks, and the 70 and 180 mg/dL range lines.
+
+To bolus from it, turn on **Lock Screen** in
+[Settings → Bolus → Where you can bolus](../customize/settings.md#where-you-can-bolus). It's off at first. View only (for
+the phone or for the others) turns it off, and the largest bolus from the others applies.
 
 ### Bolusing from the Live Activity
 
@@ -59,7 +61,7 @@ The steps are the watch's:
 
 1. Tap **Bolus**. Choosing the dose works with the phone locked; iOS asks you to unlock at **1**, **2**, **3**.
 2. Choose **Units** or **Carbs** with the mode button, and set the amount with − and + (by the phone's
-   increment) or −1/+1 U, −10/+10 g.
+   step) or −1/+1 U, −10/+10 g.
 3. Tap **Review**. In carbs mode, a current glucose that changes the dose asks whether to correct, and a
    stale one the calculator may still use asks whether to include it. Each answer names its whole dose.
 4. Tap **1**, **2** and **3** in order. A review expires after 90 seconds.
@@ -69,14 +71,14 @@ The steps are the watch's:
    unknown. An unknown outcome blocks new boluses until it's settled, as everywhere else.
 
 **Cancel** shows on the card whenever the pump has a bolus going, from any source, and needs no unlock.
-**Go on** and **Clear on pump** ask for an unlock too, as they change what the pump does.
+**Go on** and **Clear** ask for an unlock too, as they change what the pump does.
 The Dynamic Island shows where a bolus stands, with Cancel; the steps themselves are on the Lock Screen
 card and the Mac's. CarPlay and the Apple Watch show the Live Activity without buttons.
 
 ### Pump alerts
 
 The card shows the most severe open pump alert and how many there are. Tap it to read them one at a time.
-**Clear on pump** appears for an alert the watch could clear. The Live Activity never alerts by itself:
+**Clear** appears for an alert the watch could clear. The Live Activity never alerts by itself:
 the app's notification is the alert.
 
 ### Updates

@@ -163,8 +163,6 @@ public final class AppModel {
     public internal(set) var started = false
     /// The launch has loaded what was saved (the pairing, the logbook): screens may judge from it.
     public internal(set) var launched = false
-    public internal(set) var lowPowerMode = false
-    public internal(set) var lowPowerDismissed = false
     /// Bumped when the recall acknowledgement is saved, so the views reading `recallWarning` update.
     var recallAcknowledgement = 0
     /// The malfunctions whose full-screen message the user closed in this process (`malfunctionScreen`).
@@ -396,7 +394,6 @@ public final class AppModel {
         }
         trackSettings()
         followNightFocus()
-        watchLowPowerMode()
         for reader in statusReaders { reader.start() }
         publishSurfaces(appActive: sceneActive ?? appActive)
     }
@@ -602,7 +599,8 @@ public final class AppModel {
 
     /// Whether the phone's bolus button may be used now (the same checks the composer makes first).
     public var phoneBolusAvailability: DoseRefusal? {
-        DoseComposer.availability(surface: .phoneUI, pump: display, access: access, bolusBlock: bolusBlock)
+        DoseComposer.availability(
+            surface: .phoneUI, pump: display, access: access, bolusBlock: bolusBlock, insulinStopped: insulinIsStopped)
     }
 
     /// The last Control-IQ auto-correction the logbook knows of.
