@@ -147,7 +147,9 @@ struct SettingsSearch {
             Entry(title: "Ask Siri", place: "Focus & Shortcuts", words: "shortcuts", page: .siri),
             Entry(
                 title: "Help & documentation", place: "Help & data",
-                words: "user guide website about report a problem feedback", page: .help),
+                words: "user guide website about", page: .help),
+            Entry(title: "Report a problem", place: "Help & data", words: "feedback bug support", page: .help),
+            Entry(title: "Set up faBolus", place: "Help & data", words: "start first steps guide", page: .setup),
             Entry(title: "Export diagnostics", place: "Help & data", words: "log dexcom", page: .help),
             Entry(title: "Version and licences", place: "Help & data", words: "about build fda", page: .help),
             Entry(

@@ -359,7 +359,7 @@ public final class AppModel {
         if pairing != nil { carriedSnapshot = environment.statusStore.load() }
         // A pump paired already (by an earlier launch) means onboarding is behind the user.
         if pairing != nil { settings.hasCompletedOnboarding = true }
-        settings.settleScreenlessNote(pairedAlready: pairing?.model.capabilities.controls == .phoneIsDisplay)
+        settings.settleFirstPairing(paired: pairing?.model)
         pump = await session.state
         await alertCeilingChanged()
         logbook = await session.historyEvents

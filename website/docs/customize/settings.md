@@ -175,6 +175,8 @@ keep their sounds whatever the pump is set to.
 ## Help & data
 
 - **Help & documentation** opens this site. On a Mobi there is also a link to Tandem's Mobi user guide.
+- **Report a problem** offers the diagnostics file, then opens the [feedback page](../feedback.md).
+- **Set up faBolus**: the few things worth setting, as shown after the first pairing.
 - **Version** and **Build**, the commit the app was built from. Include them when you report a problem.
 - **Software licences**: the open-source code faBolus includes and its licences.
 - **Export diagnostics**: a text file for debugging, with the pump and watch connection history, the

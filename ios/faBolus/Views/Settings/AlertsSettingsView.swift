@@ -50,6 +50,10 @@ extension AppModel {
         return (awaitsPumpModel ? pairing.model.capabilities : pump.capabilities).controls == .phoneIsDisplay
     }
 
+    /// A pump with no screen is paired, and its own note hasn't been shown: the one read before pairing says only what
+    /// holds for every pump.
+    var owesScreenlessNote: Bool { pumpHasNoScreen && !settings.screenlessNoteShown }
+
     /// The pump's alerts can only be cleared here, so none can be turned off here.
     var clearsPumpAlertsHere: Bool {
         guard awaitsPumpModel else { return alertEscalationCeiling > .none }
@@ -168,7 +172,8 @@ struct AlertsSettingsView: View {
     }
 
     private var problemsShown: String {
-        model.clearsPumpAlertsHere ? "Always alert you" : shownText(hidden: policy.isOn(.pumpAlert) ? 0 : 1, of: 1)
+        guard model.clearsPumpAlertsHere else { return shownText(hidden: policy.isOn(.pumpAlert) ? 0 : 1, of: 1) }
+        return model.offersPumpAlerts ? "Problems always on, reminders you can change" : "Always alert you"
     }
 
     private func shownText(hidden: Int, of count: Int) -> String {
@@ -224,7 +229,7 @@ struct GlucoseAlertsView: View {
                 } header: {
                     Text("Always alert you")
                 } footer: {
-                    Text(several + "Clear them here in faBolus.")
+                    Text((several.isEmpty ? "" : several + " ") + "Clear them here in faBolus.")
                 }
                 if alerts.contains(where: model.canChangeOnPump) {
                     Section("You can change") {
@@ -295,7 +300,7 @@ struct GlucoseAlertsView: View {
     }
 
     private var several: String {
-        topic == .low ? "One low can set off several. " : topic == .high ? "One high can set off several. " : ""
+        topic == .low ? "One low can set off several." : topic == .high ? "One high can set off several." : ""
     }
 
     /// When the pump raises it.

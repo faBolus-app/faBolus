@@ -223,6 +223,7 @@ bed." It reads only what faBolus has already read from the pump and sends the pu
 
 Set it up in **Settings → Alerts → Meal & bedtime checks → Bedtime check**:
 
+- **Bedtime check** turns it on and off. Off, it keeps what you chose below.
 - **Start the check when:** Control-IQ Sleep starts (by its schedule or by hand), a Focus turns on, or at
   a set time. Any of them; you're told at most once a night. For a Focus, turn on **Start the bedtime
   check** in **Settings → Focus & Shortcuts**, then add faBolus's filter to the

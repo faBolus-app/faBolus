@@ -23,6 +23,9 @@ experimental and demonstration use.
 - **Quiet now** asks how long, starting with your wake time, and ends by itself. Home says while alerts are quiet or off, and
   ends it from there.
 - Shortcuts can turn quiet mode on, with an end, and off: **Turn On Quiet** and **Turn Off Quiet**.
+- After a pump is first paired, faBolus shows the few things worth setting: notifications, a backup CGM, the Live Activity and
+  your devices. Find it again in **Help & data**.
+- **Report a problem** in Help & data offers the diagnostics file and opens the feedback page.
 - After a Mobi is first paired, faBolus says that its alerts are read and cleared on the iPhone, even if the general note was
   read before.
 
@@ -38,6 +41,7 @@ experimental and demonstration use.
 - Settings search knows more everyday words, and names what can only be changed on a t:slim's own screen.
 - The alert pages say which alerts can't be turned off: on a Mobi, **Always alert you** and **You can change**; on a t:slim, that
   the pump sounds them whatever this iPhone shows. Alerts says how many are hidden.
+- **Bedtime check** has one switch at the top. Off, it keeps what started it.
 - **Other notices** shows only when there is one to set.
 - A Mobi's own alerts always come to the phone and have no switch there, since that is the only place to clear them.
   They could be turned off before, and then not be cleared.
