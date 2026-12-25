@@ -146,6 +146,8 @@ public actor PumpSession {
         /// waits as long as it takes.
         var queuedAt = Uptime(seconds: 0)
         var longestWait: TimeInterval?
+        /// Asked once its turn has come, just before it goes; false answers it as not sent. Nil always goes.
+        var stillWanted: (@Sendable () async -> Bool)?
     }
 
     /// The management writes that go one at a time: a second press while one is under way sends nothing.
@@ -316,7 +318,7 @@ public actor PumpSession {
     /// A profile write is out, with its read of every slot after: a second one isn't sent until both are in, nor
     /// a temp rate, and no bolus starts meanwhile.
     var profileWriteUnderway = false
-    /// The profile write out has passed its last check and is queued or sent: a dose preparation waits for it.
+    /// The profile write out has passed its last check, at its turn, and is going or sent: a dose preparation waits for it.
     var profileWriteQueued = false
     /// Dose preparations waiting for the profile write out to end before they read the dose's inputs.
     var profileWriteWaiters: [CheckedContinuation<Void, Never>] = []
@@ -646,16 +648,18 @@ public actor PumpSession {
     ///   - notDuringBolus: answer it as not sent if a bolus is being prepared, started or followed when its
     ///     turn comes (`withdrawHeldWrites`).
     ///   - longestWait: answer it as not sent if its turn hasn't come this long after it was queued.
+    ///   - stillWanted: asked when its turn has come, just before it goes; false answers it as not sent. The queue
+    ///     waits for the answer, so it must not wait on another request.
     func exchange(
         _ message: any TandemMessages.Message, allowing: OperationRisk = .read, priority: Priority,
         owner: UUID? = nil, deadline: TimeInterval? = nil, notDuringBolus: Bool = false,
-        longestWait: TimeInterval? = nil
+        longestWait: TimeInterval? = nil, stillWanted: (@Sendable () async -> Bool)? = nil
     ) async -> RequestResult {
         await withCheckedContinuation { continuation in
             append(
                 message, allowing: allowing, priority: priority, owner: owner,
                 deadline: deadline ?? config.requestDeadline, notDuringBolus: notDuringBolus,
-                longestWait: longestWait, continuation)
+                longestWait: longestWait, stillWanted: stillWanted, continuation)
         }
     }
 
@@ -669,6 +673,7 @@ public actor PumpSession {
     private func append(
         _ message: any TandemMessages.Message, allowing: OperationRisk, priority: Priority, owner: UUID?,
         deadline: Double, notDuringBolus: Bool = false, longestWait: TimeInterval? = nil,
+        stillWanted: (@Sendable () async -> Bool)? = nil,
         _ continuation: CheckedContinuation<RequestResult, Never>?
     ) {
         let id = nextJobID
@@ -679,6 +684,7 @@ public actor PumpSession {
         job.notDuringBolus = notDuringBolus
         job.queuedAt = uptime()
         job.longestWait = longestWait
+        job.stillWanted = stillWanted
         queue.append(job)
         runQueue()
     }
@@ -744,9 +750,21 @@ public actor PumpSession {
             #else
             let deadline = job.deadline
             #endif
+            guard await self.stillGoes(job) else {
+                self.finished(job, .notSent(.cancelled))
+                return
+            }
             let result = await connection.send(job.message, allowing: job.allowing, deadline: deadline)
             self.finished(job, result)
         }
+    }
+
+    /// Asks a job whose turn has come whether it is still wanted. A bolus that began while it was asked holds it back
+    /// too, as one that began before its turn does (`withdrawHeldWrites`).
+    private func stillGoes(_ job: Job) async -> Bool {
+        guard let stillWanted = job.stillWanted else { return true }
+        guard await stillWanted() else { return false }
+        return !(job.notDuringBolus && (bolusUnderway || preparingDose > 0))
     }
 
     private func finished(_ job: Job, _ linkResult: RequestResult) {

@@ -2,6 +2,7 @@ import Foundation
 import PumpScript
 import TandemMessages
 import Testing
+import os
 
 @testable import PumpSession
 @testable import faBolusCore
@@ -83,6 +84,58 @@ import Testing
         }
         #expect(result == ControlIQActivityChange(outcome: .notSent))
         #expect(rig.pump.arrivals(of: SetModesRequest.self).isEmpty)
+    }
+
+    /// Starts a write that waits behind a slow routine read: the read is queued while the pump's clock is read for the
+    /// write, so it takes the wire first. Returns once the read is out and the write waits its turn.
+    func writeBehindASlowRead(
+        _ rig: Rig, stillWanted: @escaping @Sendable () async -> Bool
+    ) async -> Task<ControlIQActivityChange, Never> {
+        let session = rig.session
+        rig.pump.nextAnswers[MessageKey(TimeSinceResetRequest.self)] = [.late(seconds: 1)]
+        rig.pump.nextAnswers[MessageKey(CurrentBatteryV2Request.self)] = [.late(seconds: 15)]
+        let batteryReads = rig.pump.arrivals(of: CurrentBatteryV2Request.self).count
+        let clockReads = rig.pump.arrivals(of: TimeSinceResetRequest.self).count
+        let write = Task { await session.setControlIQActivity(.exercise, on: true, stillWanted: stillWanted) }
+        await rig.run(for: 0.5)
+        #expect(rig.pump.arrivals(of: TimeSinceResetRequest.self).count == clockReads + 1)
+        await session.enqueue([CurrentBatteryV2Request()], priority: .status)
+        await rig.run(for: 3)
+        #expect(rig.pump.arrivals(of: CurrentBatteryV2Request.self).count == batteryReads + 1)
+        #expect(rig.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        return write
+    }
+
+    /// Whether it is still wanted is asked when its turn comes, not when it joins the queue.
+    @Test(arguments: [true, false])
+    func aWriteWaitingItsTurnIsAskedAgainThen(_ wanted: Bool) async {
+        let rig = await heldRig()
+        let answer = OSAllocatedUnfairLock(initialState: true)
+        let write = await writeBehindASlowRead(rig) { answer.withLock { $0 } }
+        answer.withLock { $0 = wanted }
+        await rig.run(for: 20)
+        #expect(await rig.value(of: write)?.outcome == (wanted ? .accepted : .notSent))
+        #expect(rig.pump.modesSet == (wanted ? [3] : []))
+    }
+
+    /// The caller's cancellation while the write waits its turn reaches the check.
+    @Test func aWriteCancelledWhileItWaitsIsntSent() async {
+        let rig = await heldRig()
+        let write = await writeBehindASlowRead(rig) { !Task.isCancelled }
+        write.cancel()
+        await rig.run(for: 20)
+        #expect(await rig.value(of: write)?.outcome == .notSent)
+        #expect(rig.pump.arrivals(of: SetModesRequest.self).isEmpty)
+    }
+
+    /// The queue goes on after a write it held back: the next one is sent.
+    @Test func theQueueGoesOnAfterAWriteHeldBack() async {
+        let rig = await heldRig()
+        let write = await writeBehindASlowRead(rig) { false }
+        await rig.run(for: 20)
+        #expect(await rig.value(of: write)?.outcome == .notSent)
+        #expect(await set(rig, .sleep, on: true)?.outcome == .accepted)
+        #expect(rig.pump.modesSet == [1])
     }
 
     @Test func aRefusedStatusIsRefusedAndStillReadBack() async {

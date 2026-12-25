@@ -7,6 +7,7 @@ import Testing
 import faBolusCore
 
 @testable import PhoneApp
+@testable import PumpSession
 
 /// Exercise and Sleep from a Shortcuts action, through the app: the Actions switch's path and policy, one write or
 /// none, words from the pump's next read, a logbook entry for every run and a notice only for a failed one. A t:slim
@@ -307,6 +308,9 @@ import faBolusCore
     ) async -> ControlIQActivityResult? {
         let asked = phone.mock.pump.arrivals(of: request).count
         var result: ControlIQActivityResult?
+        // The answer waits for the clock, which only `then` and what follows it move. One that came at once could be
+        // acted on before this saw the request.
+        phone.mock.pump.nextAnswers[MessageKey(request)] = [.late(seconds: 1)]
         Task { @MainActor in result = await model.runControlIQShortcut(.exercise, on: true) }
         for _ in 0..<100_000 where phone.mock.pump.arrivals(of: request).count == asked { await Task.yield() }
         #expect(phone.mock.pump.arrivals(of: request).count > asked && result == nil)
@@ -323,6 +327,52 @@ import faBolusCore
             phone.mock.clock.advance(by: AppModel.controlIQShortcutSendBy + 1)
         }
         #expect(result?.message.hasPrefix("Nothing was sent: the pump wasn't ready within a minute") == true)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
+    /// Starts a run whose reads are slow, so its write is ready 52 s in and waits behind a routine read the pump takes
+    /// 25 s over: its minute runs out in the queue. `then` is called once that read is out.
+    func runWaitingItsTurn(
+        _ phone: Phone, _ model: AppModel, _ then: @MainActor (Task<ControlIQActivityResult, Never>) -> Void
+    ) async -> ControlIQActivityResult? {
+        let pump = phone.mock.pump
+        pump.nextAnswers[MessageKey(ControlIQInfoV2Request.self)] = [.late(seconds: 50)]
+        var result: ControlIQActivityResult?
+        let run = Task { @MainActor in
+            let ended = await model.runControlIQShortcut(.exercise, on: true)
+            result = ended
+            return ended
+        }
+        await phone.run(model, for: 49)
+        pump.answers[MessageKey(TimeSinceResetRequest.self)] = .late(seconds: 2)
+        pump.nextAnswers[MessageKey(CurrentBatteryV2Request.self)] = [.late(seconds: 25)]
+        let clockReads = pump.arrivals(of: TimeSinceResetRequest.self).count
+        #expect(await phone.until(model) { pump.arrivals(of: TimeSinceResetRequest.self).count > clockReads })
+        let batteryReads = pump.arrivals(of: CurrentBatteryV2Request.self).count
+        await model.session.enqueue([CurrentBatteryV2Request()], priority: .alerts)
+        #expect(await phone.until(model) { pump.arrivals(of: CurrentBatteryV2Request.self).count > batteryReads })
+        #expect(pump.arrivals(of: SetModesRequest.self).isEmpty && result == nil)
+        then(run)
+        for _ in 0..<60 where result == nil { await phone.run(model, for: 1) }
+        return result
+    }
+
+    /// One whose minute runs out while its write waits behind another request sends nothing: it is asked again when
+    /// the write's turn comes.
+    @Test func aRunThatTurnsTooOldInTheQueueSendsNothing() async {
+        let (phone, model) = await connected(.mobi())
+        let result = await runWaitingItsTurn(phone, model) { _ in }
+        #expect(result?.message.hasPrefix("Nothing was sent: the pump wasn't ready within a minute") == true)
+        #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
+    /// One cancelled while its write waits there sends nothing either, and says it was stopped.
+    @Test func aRunCancelledInTheQueueSendsNothing() async {
+        let (phone, model) = await connected(.mobi())
+        let result = await runWaitingItsTurn(phone, model) { $0.cancel() }
+        #expect(result?.message == "Nothing was sent: the run was stopped before it could send.")
         #expect(phone.mock.pump.arrivals(of: SetModesRequest.self).isEmpty)
         await model.shutdown()
     }

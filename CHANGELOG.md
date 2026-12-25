@@ -38,6 +38,12 @@ experimental and demonstration use.
   and tinted Home Screen looks, and the website's logo matches.
 - On the Mac, active insulin and a bolus have marks of their own; both were a drop, which now means glucose alone.
 
+### Fixed
+
+- Exercise, Sleep and pump sound changes made by a Focus or a Shortcut are checked again when their turn to go to the
+  pump comes. Before, one held up behind another request could go up to 30 seconds after its minute had passed, its
+  Focus had ended or its Shortcut was stopped.
+
 ## [0.4.0] — 2026-11-01
 
 A new app, rebuilt from the ground up. It keeps the earlier app's bundle ID but none of its data.
