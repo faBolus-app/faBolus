@@ -78,21 +78,15 @@ struct QuickBolusView: View {
                         }
                     }
                 }
-                Section {
-                    Button(QuickBolusCopy.save) { save() }
-                        .disabled(
-                            working || change?.isEmpty != false || carbRatioProblem != nil || heldStepProblem != nil
-                                || model.pump.link != .connected)
-                } footer: {
-                    if let heldStepProblem { Text(heldStepProblem) }
-                }
-            }
-            if let note {
-                Section { Text(note).font(.footnote).foregroundStyle(.secondary) }
+                if let heldStepProblem { Section { Text(heldStepProblem).font(.footnote).foregroundStyle(.secondary) } }
             }
         }
         .navigationTitle(QuickBolusCopy.title)
         .asksBeforeLeaving(unsaved: !working && !touched.isEmpty && change?.isEmpty == false)
+        .savesToPump(
+            pump != nil && change?.isEmpty == false && carbRatioProblem == nil && heldStepProblem == nil
+                && model.pump.link == .connected, working: working, answer: note
+        ) { save() }
         .task {
             if readSince == nil { readSince = model.now }
             readFailed = !(await model.refreshQuickBolusSettings())

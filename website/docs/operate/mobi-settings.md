@@ -11,7 +11,7 @@ rates, Exercise and Sleep, sleep schedules and changing the cartridge.
 
 Changes to these settings go to the pump as [the rest of the Pump tab's](actions.md#how-changes-are-sent) do: one at a time,
 never while a bolus is delivering, and not in view only. Each screen shows the values the pump last reported, and
-**Save to pump** stays off until you change something. Leaving a page with a change you haven't saved asks first.
+**Save**, at the top right, stays off until you change something. Leaving a page with a change you haven't saved asks first.
 
 <figure class="cx2-shot phone" markdown="span">
   ![Pump settings on a Mobi](../assets/screenshots/mobi-pump-settings.png)

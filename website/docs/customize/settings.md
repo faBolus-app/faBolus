@@ -105,7 +105,8 @@ Live Activity alike.
 
 ## Connected devices
 
-What shows or repeats what the iPhone knows. None of them talks to the pump.
+What shows or repeats what the iPhone knows. None of them talks to the pump. The [backup CGM](../setup/cgm.md), which gives the
+iPhone glucose while the pump has none, is here too.
 
 ### Garmin {#watch}
 
@@ -155,6 +156,8 @@ Exercise during an Apple Watch workout, and to what [Siri](../remotes/siri-short
 
 On a pump without its own screen (a Mobi), **Pump → Alerts & sounds → Pump sounds & snooze** sets the sounds the pump itself
 makes, and its snooze. A t:slim's are set on the pump.
+
+**Snooze** sets how long three quick presses of the pump's button silence an alert or alarm that is sounding.
 
 | Kind | Choices |
 | --- | --- |

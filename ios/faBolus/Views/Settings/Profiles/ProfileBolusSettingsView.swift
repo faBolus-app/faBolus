@@ -55,18 +55,14 @@ struct ProfileBolusSettingsView: View {
             } footer: {
                 if let words = refusal.flatMap(ProfilesCopy.bolusRefusal) { Text(words) }
             }
-            if !model.controlIQOn {
-                Section {
-                    Button(ProfilesCopy.save) { save() }
-                        .disabled(working || refusal != nil || (draft == nil && model.pump.link != .connected))
-                }
-            }
-            if let note {
-                Section { Text(note).font(.footnote).foregroundStyle(.secondary) }
-            }
         }
         .navigationTitle(ProfilesCopy.bolusSettings)
         .asksBeforeLeaving(unsaved: changed)
+        // A new profile's draft is kept here and sent with the whole profile.
+        .savesToPump(
+            changed && refusal == nil && (draft != nil || model.pump.link == .connected),
+            title: draft == nil ? "Save" : "Done", working: working, answer: note
+        ) { save() }
         .onAppear(perform: load)
         .watchingProfiles(model)
     }

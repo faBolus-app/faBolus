@@ -47,15 +47,12 @@ struct ProfileNameView: View {
             } footer: {
                 Text(problem.flatMap(ProfilesCopy.nameProblem) ?? ProfilesCopy.nameHint)
             }
-            Section {
-                Button(isNew ? ProfilesCopy.next : ProfilesCopy.save) { go() }
-                    .disabled(working || unconfirmed || problem != nil || (!isNew && model.pump.link != .connected))
-            }
-            if let note {
-                Section { Text(note).font(.footnote).foregroundStyle(.secondary) }
-            }
         }
         .navigationTitle(title)
+        .savesToPump(
+            !unconfirmed && problem == nil && (isNew || (name != original && model.pump.link == .connected)),
+            title: isNew ? ProfilesCopy.next : "Save", working: working, answer: note
+        ) { go() }
         .onAppear {
             guard !loaded else { return }
             loaded = true

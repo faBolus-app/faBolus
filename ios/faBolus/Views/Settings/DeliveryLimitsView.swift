@@ -53,16 +53,12 @@ struct DeliveryLimitsView: View {
                     if let entryProblem { Text(entryProblem) }
                 }
             }
-            Section {
-                Button(DeliveryLimitsCopy.save) { save() }
-                    .disabled(working || change == nil || change?.isEmpty == true || model.pump.link != .connected)
-            }
-            if let note {
-                Section { Text(note).font(.footnote).foregroundStyle(.secondary) }
-            }
         }
         .navigationTitle("Limits")
         .asksBeforeLeaving(unsaved: !working && (maxBolusEdited || basalLimitEdited) && change?.isEmpty != true)
+        .savesToPump(
+            change?.isEmpty == false && model.pump.link == .connected, working: working, answer: note
+        ) { save() }
         .onChange(of: model.maxBolusLimitMilliunits) { _, now in if !maxBolusEdited { maxBolus = Self.pickable(now) } }
         .onChange(of: model.basalLimitMilliunits) { _, now in if !basalLimitEdited { basalLimit = Self.text(now) } }
         .watchingProfiles(model)

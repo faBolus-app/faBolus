@@ -214,7 +214,6 @@ public enum QuickBolusCopy {
     public static let toggle = "Pump button bolus"
     public static let stepType = "Each press adds"
     public static let step = "Step"
-    public static let save = "Save to pump"
     public static let notRead = "Not read yet"
     public static let units = "U"
     public static let grams = "g"
