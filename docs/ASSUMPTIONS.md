@@ -1149,8 +1149,9 @@ more.
   isn't sent; one already sent is stopped if it took. A bolus holds a write back, and so does the last change until
   a read settles it. Unpairing, or pairing another pump, forgets what faBolus started; pairing the same pump again
   doesn't. A write still out as Focus and Shortcuts is turned off is logged with how it ended, and nothing follows
-  it. A write is asked last whether it is still wanted just before it joins the session's queue, where it may wait up
-  to 30 seconds more: a start whose Focus ends in that time can still go, and is then stopped.
+  it. A write is asked last whether it is still wanted when its turn in the session's queue comes, so a start whose
+  Focus ends while it waits there isn't sent. One already on its way when the Focus ends can still go, and is then
+  stopped.
 - **Where:** `ControlIQFocus.swift` in faBolusCore; `AppModel+ControlIQFocus.swift` and `NightFocus.swift` in
   PhoneApp; `NightFocusFilter` in the app target; `PumpSession.logFocusActivity`; the alerts' `controlIQFocus` notice.
 - **Risk:** a Sleep or Exercise the user didn't expect, from a Focus they set up: every start and stop is a logbook
@@ -1187,9 +1188,8 @@ more.
   Whichever acts last is what the pump runs, and each is in the logbook; a failure's notice shares one identifier
   per activity with a Focus's, so the notice showing is the last failure. A Shortcut run while a Focus's write is out goes through the session's queue
   behind it; the order the pump applies them in isn't checked.
-- **How late a write can go:** nothing is sent once a minute has passed since the run began, asked last after the
-  pump's clock is read, just before the write joins the session's queue, where it may wait up to 30 seconds more:
-  about a minute and a half at most.
+- **How late a write can go:** nothing is sent once a minute has passed since the run began, or once the run was
+  cancelled, asked last when the write's turn in the session's queue comes, whatever it waited behind.
 - **Whose activity it is:** the dashboard and the Live Activity mark what a Shortcut started until a read shows
   another activity. After an hour with no read of Control-IQ (faBolus's own figure) one still on may be another, a
   schedule's say, so it is marked as one faBolus didn't start.

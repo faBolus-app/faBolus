@@ -67,9 +67,7 @@ extension AppModel {
     public static let controlIQShortcutWait: TimeInterval = 20
 
     /// How long after a run begins its write may still go: past this it is not sent, whatever held it (the wait, the
-    /// pump's clock read). An ask sent late, after a workout ended say, would be wrong. The write itself then waits at
-    /// most `PumpSession`'s management-write limit (30 s) for its turn, so it goes within a minute and a half or not
-    /// at all.
+    /// pump's clock read, other requests ahead of it). An ask sent late, after a workout ended say, would be wrong.
     public static let controlIQShortcutSendBy: TimeInterval = 60
 
     /// A Shortcuts action should wait a little before judging: faBolus has just started, or the link is on its way
@@ -190,8 +188,8 @@ extension AppModel {
         if !read.isEnabled { return .notSent(.closed(.controlIQOff)) }
         if ControlIQShortcut.already(activity, on: on, reported: read.activity) { return .already }
         if now.timeIntervalSince(startedAt) > Self.controlIQShortcutSendBy { return .notSent(.late) }
-        // Asked again just before the write goes, after the pump's clock is read: a run cancelled or too old by
-        // then sends nothing.
+        // Asked again when the write's turn comes, after the pump's clock is read and whatever else was ahead of it: a
+        // run cancelled or too old by then sends nothing.
         let sendBy = startedAt.addingTimeInterval(Self.controlIQShortcutSendBy)
         let stillWanted: @Sendable () async -> Bool = { @MainActor [weak self] in
             guard let self, !Task.isCancelled else { return false }

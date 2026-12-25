@@ -274,16 +274,16 @@ extension PumpSession {
 
     /// Returns once no profile write that may reach the pump is out. A dose prepared meanwhile would be composed
     /// from the carb ratio, correction factor and basal of before the write and delivered under the profile after
-    /// it. The caller counts as preparing a dose first, so a write not yet queued never will be
-    /// (`profileWriteMayGo`), one still queued is withdrawn, and the read after one ends early.
+    /// it. The caller counts as preparing a dose first, so a write whose turn hasn't come
+    /// never goes (`profileWriteMayGo`, `withdrawHeldWrites`), and the read after one ends early.
     func profileWriteSettled() async {
         guard profileWriteUnderway, profileWriteQueued else { return }
         await withCheckedContinuation { profileWriteWaiters.append($0) }
     }
 
-    /// Asked again after the clock read, just before the write is queued: a bolus that started or began being
-    /// prepared meanwhile withdraws it. The queue withdraws it too if one starts while it waits its turn, so it
-    /// never reaches the pump during the bolus, or after it, long after the press.
+    /// Asked when the write's turn comes, just before it goes: a bolus that started or began being prepared meanwhile
+    /// withdraws it, as the queue does while it waits, so it never reaches the pump during the bolus, or after it, long
+    /// after the press.
     func profileWriteMayGo() -> Bool {
         guard managesProfiles, !bolusUnderway, preparingDose == 0 else { return false }
         profileWriteQueued = true

@@ -2,6 +2,7 @@ import Foundation
 import TandemLink
 import TandemMessages
 import faBolusCore
+import os
 
 extension PumpSession {
     /// Makes the pump beep and vibrate so the user can find it (Find My Pump: PlaySound, op 244). Only to a
@@ -126,7 +127,11 @@ extension PumpSession {
     /// sent once a bolus is being prepared, started or followed when its turn comes, or once it has waited
     /// `managementWriteWait` for it: it comes back `.notSent` then.
     ///
-    /// - Parameter notDuringBolus: false only for a write meant to act on a running bolus (stopping insulin).
+    /// - Parameters:
+    ///   - notDuringBolus: false only for a write meant to act on a running bolus (stopping insulin).
+    ///   - stillWanted: asked when the write's turn has come, just before it goes; false sends nothing. A write made
+    ///     with no tap may wait behind other requests, and must not reach the pump after what asked for it has ended.
+    ///     `Task.isCancelled` in it says whether the caller was cancelled, though the queue asks from its own task.
     func signedWrite(
         _ request: any TandemMessages.Message, deadline: TimeInterval? = nil, notDuringBolus: Bool = true,
         status: (any TandemMessages.Message) -> Int?, stillWanted: (@Sendable () async -> Bool)? = nil
@@ -135,14 +140,23 @@ extension PumpSession {
         // Withdrawn while it waited its turn, so the write would be too. One the pump left unanswered still lets the
         // write go.
         if notDuringBolus, case .notSent(.cancelled) = clockRead { return .notSent }
-        // A write made with no tap may have waited its turn behind others: asked again whether it is still wanted
-        // just before it goes, so it never reaches the pump after what asked for it has ended.
-        if let stillWanted, !(await stillWanted()) { return .notSent }
-        return Self.writeOutcome(
+        let cancelled = OSAllocatedUnfairLock(initialState: false)
+        let asked = stillWanted.map { stillWanted -> @Sendable () async -> Bool in
+            {
+                await Task {
+                    if cancelled.withLock({ $0 }) { withUnsafeCurrentTask { $0?.cancel() } }
+                    return await stillWanted()
+                }.value
+            }
+        }
+        let result = await withTaskCancellationHandler {
             await exchange(
                 request, allowing: request.operationRisk, priority: .user, deadline: deadline,
-                notDuringBolus: notDuringBolus, longestWait: Self.managementWriteWait),
-            status: status)
+                notDuringBolus: notDuringBolus, longestWait: Self.managementWriteWait, stillWanted: asked)
+        } onCancel: {
+            cancelled.withLock { $0 = true }
+        }
+        return Self.writeOutcome(result, status: status)
     }
 
     /// Sends one signed management write built from the pump's seconds since boot, read first: a signed request is
