@@ -12,11 +12,11 @@ extension AppModel {
         guard !readingSettingsForUpload, environment.uptime() >= nextSettingsRead, sceneActive == true,
             offersProfiles, offersPumpAlerts, pump.link == .connected, let active = pump.profile?.value.profileID
         else { return }
+        readingSettingsForUpload = true
+        defer { readingSettingsForUpload = false }
         guard let serial = await session.heldHistory?.pump,
             nightscout.needsSettings(pump: serial, activeProfile: active), await !bolusGoingOrUnsettled()
         else { return }
-        readingSettingsForUpload = true
-        defer { readingSettingsForUpload = false }
         guard await session.readAllSettings() else {
             nextSettingsRead = environment.uptime() + 30 * 60
             return

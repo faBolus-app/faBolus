@@ -16,6 +16,9 @@ struct HelpDataView: View {
     @State private var pumpLogProblem: String?
     @State private var pumpLogReading = false
     @State private var pumpLogWaits = false
+    @State private var pumpLogLacks = false
+    @State private var pumpLogCounted = false
+    @State private var pumpLogExporting = false
     @State private var settingsExporting = false
     @State private var settingsProblem: String?
     @State private var shared: SharedFile?
@@ -103,11 +106,19 @@ struct HelpDataView: View {
         }
         .navigationTitle("Help & data")
         .sheet(item: $export) { e in ShareSheet(items: [e.fileURL]) }
-        .sheet(item: $shared) { file in ShareSheet(items: [file.url]) }
+        .sheet(item: $shared, onDismiss: model.deletePumpExports) { file in ShareSheet(items: [file.url]) }
         .task(id: "\(model.settings.keepsPumpLog) \(model.lastHistorySyncedAt?.timeIntervalSince1970 ?? 0)") {
             pumpLogReading = await model.isReadingPumpLog()
             pumpLogWaits = await model.pumpLogWaitsForBattery()
-            pumpLogRecords = await model.pumpLogSummary().records
+            pumpLogLacks = await model.pumpLogLacksRecords()
+            // Counting each once reads all of it, so not after every sync.
+            if pumpLogReading {
+                pumpLogRecords = await model.pumpLogRoughCount()
+                pumpLogCounted = false
+            } else if !pumpLogCounted {
+                pumpLogRecords = await model.pumpLogSummary().records
+                pumpLogCounted = true
+            }
         }
         .alert("Report a problem", isPresented: $reporting) {
             Button("Save diagnostics first") { exportDiagnostics() }
@@ -161,8 +172,11 @@ extension HelpDataView {
                     get: { model.settings.keepsPumpLog },
                     set: { on in Task { pumpLogProblem = await model.setKeepsPumpLog(on) } }))
             if let pumpLogProblem { Text(pumpLogProblem).foregroundStyle(.orange) }
-            if model.settings.pumpLogHasGap {
-                Text("Some records couldn’t be saved.").foregroundStyle(.orange)
+            if model.settings.pumpLogHasGap || pumpLogLacks {
+                Text(
+                    model.settings.pumpLogHasGap
+                        ? "Some records couldn’t be saved." : "The pump didn’t send some of its records."
+                ).foregroundStyle(.orange)
                 Button("Read the pump’s log again") {
                     Task { pumpLogProblem = await model.readPumpLogAgain() }
                 }
@@ -174,17 +188,33 @@ extension HelpDataView {
             if pumpLogRecords > 0 {
                 LabeledContent("Records kept", value: pumpLogRecords.formatted())
                 Button {
-                    Task { shared = await model.exportPumpLog().map(SharedFile.init) }
+                    pumpLogExporting = true
+                    pumpLogProblem = nil
+                    Task {
+                        switch await model.exportPumpLog() {
+                        case .file(let url): shared = SharedFile(url: url)
+                        case .failed(let why): pumpLogProblem = why
+                        }
+                        pumpLogExporting = false
+                    }
                 } label: {
-                    Label("Export the pump’s log", systemImage: "square.and.arrow.up")
+                    if pumpLogExporting {
+                        HStack {
+                            ProgressView()
+                            Text("Making the file…")
+                        }
+                    } else {
+                        Label("Export the pump’s log", systemImage: "square.and.arrow.up")
+                    }
                 }
+                .disabled(pumpLogExporting)
             }
         } footer: {
             Text(
                 "Every record the pump wrote, kept on this iPhone until you delete the history. Turning it on reads the "
                     + "pump’s log from its oldest record. That can take hours and uses more of the pump’s battery, so "
-                    + "charge the pump first. The exported file has your insulin, carbs, glucose and the pump’s serial "
-                    + "number.")
+                    + "charge the pump first. The exported file has your insulin, carbs, glucose, the pump’s serial "
+                    + "number and your sensor’s codes, so share it only with people you trust.")
         }
     }
 }

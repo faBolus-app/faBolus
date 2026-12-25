@@ -1868,7 +1868,7 @@ more.
 - **Evidence:** pumpX2 names the sources, and Tandem's own app the four states. Neither was captured by us.
 - **Unverified:** what "pining" means to a user; whether a Libre's alerts share the numbers.
 - **Where:** `rateSource(_:)`, `controlChange(_:)` and `notice(_:date:record:)` in
-  `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift`; `source(of:before:)` in
+  `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift`; `sources(_:)` in
   `Packages/NightscoutUpload/Sources/NightscoutUpload/UploadBuilder.swift`.
 - **Risk:** the user's Nightscout site and what is copied from it only: no dose, alert or screen of faBolus reads these.
 - **Verify:** on a Mobi, compare a day of the site with the pump: Control-IQ's share of basal, a temp rate, a sensor lost and

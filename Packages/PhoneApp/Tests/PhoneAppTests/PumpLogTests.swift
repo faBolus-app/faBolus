@@ -43,9 +43,11 @@ import faBolusCore
             typeId: 4001, at: phone.mock.pump.wallClockAtStart + UInt32(phone.mock.clock.elapsed), body: [])
         await phone.mock.syncHistory(model)
         #expect(await model.pumpLogSummary().records == whole + 1)
-        let url = try #require(await model.exportPumpLog())
+        guard case .file(let url) = await model.exportPumpLog() else { throw CocoaError(.fileNoSuchFile) }
         #expect(try String(contentsOf: url, encoding: .utf8).split(separator: "\n").count == whole + 2)
-        try FileManager.default.removeItem(at: url)
+        model.deletePumpExports()
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        #expect(await model.pumpLogRoughCount() >= whole + 1)
 
         #expect(await model.setKeepsPumpLog(true) == nil)
         #expect(await model.eraseHistory() == .erased)

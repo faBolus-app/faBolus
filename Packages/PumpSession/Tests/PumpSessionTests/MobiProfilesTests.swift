@@ -514,6 +514,18 @@ import Testing
         #expect(state.reminders != nil && state.cgmOutOfRangeAlert != nil)
     }
 
+    /// Nobody waits for it, so a pump that leaves one of its reads unanswered is asked no more, and holds what is queued
+    /// behind it for seconds, not a minute each.
+    @Test func theUploadsReadGivesUpAtTheFirstSilence() async {
+        let rig = await heldRig { $0.answers[MessageKey(SnoozeSettingsRequest.self)] = .silent }
+        await rig.run(for: 40, step: 0.5)
+        let session = rig.session, started = rig.clock.elapsed
+        #expect(await rig.run(upTo: 60) { await session.readAllSettings() } == false)
+        #expect(rig.clock.elapsed - started < 20)
+        #expect(rig.pump.arrivals(of: SnoozeSettingsRequest.self).count == 1)
+        #expect(await session.state.personalProfiles == nil)
+    }
+
     @Test func theUploadsReadStopsForABolusAndAsksATslimNothing() async {
         let rig = await heldRig()
         await rig.session.setPreparingDose(1)

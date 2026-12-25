@@ -45,30 +45,29 @@ extension AppModel {
     /// They wait until the pump's battery is charged.
     public func pumpLogWaitsForBattery() async -> Bool { await session.wholeLogWaitsForBattery }
 
+    /// The pump didn't send some of its records, however often it was asked.
+    public func pumpLogLacksRecords() async -> Bool { await session.wholeLogLacksRecords }
+
+    /// How many records the copy has, roughly: it costs nothing to ask while it is being read.
+    public func pumpLogRoughCount() async -> Int { await pumpLog?.roughCount() ?? 0 }
+
     public func pumpLogSummary() async -> PumpLogFile.Summary { await pumpLog?.summary() ?? .init() }
 
-    /// The copy as a CSV file to share; `nil` when it couldn't be written.
-    public func exportPumpLog() async -> URL? {
-        guard let pumpLog else { return nil }
-        let day = now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("faBolus-pump-log-\(day).csv")
-        do {
-            try await pumpLog.export(to: url)
-            return url
-        } catch {
-            appLog.error("pump log not exported: \(error)")
-            return nil
-        }
-    }
-
-    public enum SettingsExport: Equatable, Sendable {
+    /// A file made to be shared, or why it couldn't be.
+    public enum PumpExport: Equatable, Sendable {
         case file(URL)
         case failed(String)
     }
 
+    /// The copy as a CSV file to share.
+    public func exportPumpLog() async -> PumpExport {
+        guard let pumpLog else { return .failed(Self.exportFailed) }
+        return await export("pump-log", "csv") { try await pumpLog.export(to: $0) }
+    }
+
     /// The pump's settings and profiles as a text file to share. On a pump set from the phone they are read first, which
     /// only asks. Else, and what can't be read now, is as the pump last said.
-    public func exportPumpSettings() async -> SettingsExport {
+    public func exportPumpSettings() async -> PumpExport {
         if offersPumpAlerts, pump.link == .connected, await !bolusGoingOrUnsettled() {
             _ = await session.readAllSettings()
         }
@@ -77,14 +76,31 @@ extension AppModel {
         guard state.profile != nil || state.pumpSettings != nil else {
             return .failed("Nothing has been read from the pump yet. Try again once it’s connected.")
         }
+        let text = PumpSettingsText.text(state, now: now)
+        return await export("pump-settings", "txt") { try text.write(to: $0, atomically: true, encoding: .utf8) }
+    }
+
+    private static let exportFailed = "The file couldn’t be made. This iPhone may be short of space."
+
+    private func export(_ name: String, _ kind: String, _ write: (URL) async throws -> Void) async -> PumpExport {
         let day = now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("faBolus-pump-settings-\(day).txt")
+        let url = pumpExports.appendingPathComponent("faBolus-\(name)-\(day).\(kind)")
         do {
-            try PumpSettingsText.text(state, now: now).write(to: url, atomically: true, encoding: .utf8)
+            try FileManager.default.createDirectory(at: pumpExports, withIntermediateDirectories: true)
+            try await write(url)
             return .file(url)
         } catch {
-            appLog.error("pump settings not exported: \(error)")
-            return .failed("The file couldn’t be made.")
+            appLog.error("\(name) not exported: \(error)")
+            deletePumpExports()
+            return .failed(Self.exportFailed)
+        }
+    }
+
+    /// Deletes what was made to be shared, once it was: it is health data.
+    public func deletePumpExports() {
+        guard FileManager.default.fileExists(atPath: pumpExports.path) else { return }
+        do { try FileManager.default.removeItem(at: pumpExports) } catch {
+            appLog.error("pump exports not deleted: \(error)")
         }
     }
 
@@ -93,6 +109,7 @@ extension AppModel {
         settings.keepsPumpLog = false
         settings.pumpLogHasGap = false
         await session.stopReadingWholeLogAgain()
+        deletePumpExports()
         do { try await pumpLog?.remove() } catch { appLog.error("pump log not deleted: \(error)") }
     }
 }

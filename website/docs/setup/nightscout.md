@@ -67,7 +67,7 @@ the site.
 | **Pump alarms, alerts and reminders** | Each alarm, alert and reminder of the pump's own, such as an occlusion, low insulin or a site change, with when it was acknowledged or snoozed and when it cleared. The site lists them and never sounds an alarm for one. |
 | **Pump's glucose alerts** | The same for the pump's own high, low and sensor alerts. |
 | **Active profile** | Your pump's active profile, now and whenever it changes. Nightscout needs it to draw your scheduled basal. |
-| **Other settings and profiles** | The maximum bolus and basal, whether Control-IQ is on, the weight and total daily insulin it uses, the sleep schedules, the low-insulin level and Auto-Off. On a Mobi also the profiles you aren't using, the pump's glucose alert levels, reminders, sounds, snooze and button bolus. All of it is kept with the profile, again each time something changes. Nightscout lists the profiles in its **Profile Editor** and doesn't show the settings. It shows once **Active profile** is on. |
+| **Other settings and profiles** | The maximum bolus and basal, whether Control-IQ is on, the weight and total daily insulin it uses, the sleep schedules, the low-insulin level and Auto-Off. On a Mobi also the profiles you aren't using, the pump's glucose alert levels, reminders, sounds, snooze and button bolus. All of it is kept with the profile, again each time faBolus sees something changed. Nightscout lists the profiles in its **Profile Editor** and doesn't show the settings. It shows once **Active profile** is on. |
 
 Each switch sends from the moment you turn it on. If the site has nothing from faBolus yet, you can also send the day
 before you connected. Don't if another app has already sent the same boluses there: they'd show twice.
@@ -75,7 +75,9 @@ before you connected. Don't if another app has already sent the same boluses the
 The pump's box opens when you tap it, and lists what isn't in `PUMP_FIELDS` there. The **CGM** box is one Nightscout made for
 xDrip, so it says **Unknown** for what the pump doesn't tell faBolus.
 
-For the other settings and profiles, faBolus asks a Mobi once a day, while faBolus is open on the screen. It only reads them.
+For the other settings and profiles, faBolus asks a Mobi once a day, while faBolus is open on the screen, so a change can show up to a day late. It only reads them. A profile with a value that isn't set is left out.
+
+What Nightscout has no place for, such as when a temp rate was set and for how long, isn't sent. [The pump's whole log](../operate/logbook.md#keep-the-pumps-whole-log) has it.
 
 Nightscout keeps the reasons and details without showing most of them. They, the calculator details, alarms and settings are there for a clinic visit: a tool that copies your site's records elsewhere can
 read them.

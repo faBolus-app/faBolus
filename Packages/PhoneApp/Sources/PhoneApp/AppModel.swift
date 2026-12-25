@@ -42,6 +42,8 @@ public final class AppModel {
     @ObservationIgnored let historyStore: GlucoseHistoryStore?
     /// `nil` when this phone has nowhere to keep files.
     @ObservationIgnored let pumpLog: PumpLogFile?
+    /// Where a file made to be shared is until its share sheet closes.
+    @ObservationIgnored let pumpExports: URL
     /// The pump's settings are being read for the upload.
     @ObservationIgnored var readingSettingsForUpload = false
     /// When, by `uptime`, a read of them that failed is tried again.
@@ -328,6 +330,7 @@ public final class AppModel {
             ?? MemoryPumpSessionStore()
         let pumpLog = directory.map { PumpLogFile(folder: $0.appendingPathComponent(Self.pumpLogFolder)) }
         self.pumpLog = pumpLog
+        pumpExports = (directory ?? FileManager.default.temporaryDirectory).appendingPathComponent("pump-exports")
         let kept = settings
         let historySink = historyStore.map {
             HistoryStoreSink(store: $0) { records, pump in
@@ -361,6 +364,8 @@ public final class AppModel {
         guard !started else { return }
         started = true
         launchStartedAt = now
+        // Left when the app was closed before its share sheet.
+        deletePumpExports()
         if sceneActive == nil { sceneActive = appActive }
         if wipedOnLaunch {
             historyStore?.clear()

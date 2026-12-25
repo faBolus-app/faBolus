@@ -148,8 +148,12 @@ extension PumpSession {
     private func readReply<R: TandemMessages.Message>(
         to request: any TandemMessages.Message, as type: R.Type
     ) async -> R? {
+        // Nobody waits for it.
+        let inBackground = profileSlots.priority == .settings
         guard !bolusUnderway, preparingDose == 0,
-            case .reply(let reply) = await exchange(request, priority: profileSlots.priority)
+            case .reply(let reply) = await exchange(
+                request, priority: inBackground && isSuspected(request) ? .probe : profileSlots.priority,
+                deadline: inBackground ? config.backgroundReadDeadline : nil)
         else { return nil }
         return reply.message as? R
     }

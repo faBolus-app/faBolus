@@ -8,8 +8,7 @@ import faBolusCore
 
 /// The pump's settings and profiles as a text file.
 @MainActor
-// One at a time: the file is named by its day alone.
-@Suite(.serialized) struct PumpSettingsExportTests {
+@Suite struct PumpSettingsExportTests {
     private func connected(_ profile: ScriptedPump.Profile) async -> (Phone, AppModel) {
         let phone = Phone(profile: profile)
         phone.mock.pump.profiles = [
@@ -22,10 +21,10 @@ import faBolusCore
     }
 
     private func exported(_ phone: Phone, _ model: AppModel) async throws -> String {
-        var result: AppModel.SettingsExport?
+        var result: AppModel.PumpExport?
         await phone.driving(model) { result = await model.exportPumpSettings() }
         guard case .file(let url)? = result else { throw CocoaError(.fileNoSuchFile) }
-        defer { try? FileManager.default.removeItem(at: url) }
+        defer { model.deletePumpExports() }
         return try String(contentsOf: url, encoding: .utf8)
     }
 

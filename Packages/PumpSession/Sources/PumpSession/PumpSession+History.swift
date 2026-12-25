@@ -206,8 +206,11 @@ extension PumpSession {
         await acquireHistory(sync: true)
         // Set once its turn comes: a sync that stepped aside for another history job asked for one now.
         due[.history] = uptime().addingTimeInterval(config.historySyncInterval)
+        wholeLogTurn = nil
         await runHistorySync()
+        let turn = wholeLogTurn
         releaseHistory()
+        if let turn { Task { await self.readOnInWholeLog(turn) } }
     }
 
     private func runHistorySync() async {
@@ -300,7 +303,7 @@ extension PumpSession {
         }
         if !unanswered { emptySyncRetries = 0 }
         finishSync(savedRecords: saved)
-        if record.readAgain != nil { await readOnInWholeLog(status) }
+        if record.wholeLog != nil { wholeLogTurn = status }
     }
 
     /// The pump's log holds a notification raised, cleared, acknowledged or dismissed on this connection: its
@@ -340,7 +343,8 @@ extension PumpSession {
             await historyRestarted(status)
         else { return (status, false) }
         record.coverage = HistoryCoverage()
-        if record.readAgain != nil { record.readAgain = HistoryCoverage() }
+        // Its copy goes on with the new log.
+        if record.wholeLog != nil { record.wholeLog = WholeLogRead() }
         saveRecord()
         await dropLogbook()
         return (status, true)
@@ -408,59 +412,129 @@ extension PumpSession {
         addEvents(await historySink.loadEvents(limit: Self.logbookLimit))
     }
 
-    /// Has every record of the pump's log read again, held or not, newest first, in turns after each sync. What is held
-    /// stays, and a record read again is kept once.
+    // MARK: - The whole log, for the copy of it
+
+    /// Has every record of the pump's log read for its copy, held or not, newest first, in turns after each sync. They go
+    /// to the copy alone, as the pump sent them: the history has its own, dated when they came, and a clock set since then
+    /// would date them wrong.
     public func readWholeLogAgain() {
-        record.readAgain = HistoryCoverage()
+        wholeLogGeneration += 1
+        record.wholeLog = WholeLogRead()
+        record.wholeLogLacksRecords = false
         saveRecord()
         due[.history] = uptime()
     }
 
     public func stopReadingWholeLogAgain() {
-        guard record.readAgain != nil else { return }
-        record.readAgain = nil
+        wholeLogGeneration += 1
+        guard record.wholeLog != nil || record.wholeLogLacksRecords else { return }
+        record.wholeLog = nil
+        record.wholeLogLacksRecords = false
         saveRecord()
     }
 
-    public var isReadingWholeLogAgain: Bool { record.readAgain != nil }
-    /// The pump's battery is low, so that waits (`readOnInWholeLog`).
-    public var wholeLogWaitsForBattery: Bool {
-        // Works `batteryLow` out from the newest reading.
-        _ = historyPausedForBattery()
-        return record.readAgain != nil && batteryLow
-    }
+    public var isReadingWholeLogAgain: Bool { record.wholeLog != nil }
+    /// The pump's battery is low, so that waits.
+    public var wholeLogWaitsForBattery: Bool { record.wholeLog != nil && batteryHoldsWholeLog() == true }
+    public var wholeLogLacksRecords: Bool { record.wholeLogLacksRecords }
 
-    /// Reads on in the log asked for again, until the next sync is due or another history job waits. The sync before it
-    /// has ended, so new records, the logbook and an upload never wait for this. A failure leaves the rest for the turn
-    /// after the next sync. It keeps the radio busy for hours, so a low pump battery stops it in the foreground too.
-    private func readOnInWholeLog(_ status: HistoryLogStatusResponse) async {
-        guard status.numEntries > 0, status.lastSequenceNum >= status.firstSequenceNum else { return }
-        var short: UInt32?
-        while let window = record.readAgain?
-            .missing(first: status.firstSequenceNum, last: status.lastSequenceNum).last
-        {
-            guard state.link.isConnected, identityTrusted, let anchor, let historySink,
-                due[.history].map({ $0 > uptime() }) ?? true, !historyPausedForBattery(), !batteryLow,
-                !historyJobWaiting, !historyPagesHeld
-            else { return }
-            let top = window.upperBound
-            let count = Int(min(pageCount(config.historySyncBatch), UInt64(top - window.lowerBound) + 1))
-            guard let records = await fetchPage(top: top, count: count, priority: .history) else { return }
-            // Asked for once more when some didn't come; the pump may not send what is still missing then.
-            if records.count < count, short != top {
-                short = top
-                continue
-            }
-            let batch = HistoryProjection.batch(
-                records, anchor: anchor, now: clock(), pump: record.pairing?.trustedSerial)
-            if !batch.isEmpty {
-                do { try await historySink.record(batch) } catch { return }
-            }
-            record.readAgain = record.readAgain?.inserting((top - UInt32(count - 1))...top)
+    /// The whole read keeps the radio busy for hours, so a low battery stops it with the app in front too, and across
+    /// launches. `nil` with no reading to go by.
+    private func batteryHoldsWholeLog() -> Bool? {
+        guard let percent = state.batteryIfFresh(thresholds: freshness, now: clock())?.percent else { return nil }
+        let held = record.wholeLog?.waitsForBattery == true
+        let holds = percent <= config.lowBatteryPauseAt || (held && percent <= config.lowBatteryResumeAbove)
+        if record.wholeLog != nil, holds != held {
+            record.wholeLog?.waitsForBattery = holds
             saveRecord()
         }
-        stopReadingWholeLogAgain()
+        return holds
     }
+
+    /// Nothing else wants the pump: no bolus is under way or being prepared, no other history job waits, and the next sync
+    /// isn't due.
+    private func wholeLogMayGoOn(_ generation: Int) -> Bool {
+        generation == wholeLogGeneration && record.wholeLog != nil && state.link.isConnected && identityTrusted
+            && (due[.history].map { $0 > uptime() } ?? true) && historyWaiters.isEmpty && !historyPagesHeld
+            && !bolusUnderway && preparingDose == 0 && batteryHoldsWholeLog() == false
+    }
+
+    /// Reads on in the whole log. The sync before it has ended and given up the stream, so new records, the logbook, an
+    /// upload and whoever asked for that sync never wait for this. What stops it leaves the rest for the turn after the
+    /// next sync.
+    func readOnInWholeLog(_ status: HistoryLogStatusResponse) async {
+        guard !readingWholeLog, status.numEntries > 0, status.lastSequenceNum >= status.firstSequenceNum else { return }
+        readingWholeLog = true
+        defer { readingWholeLog = false }
+        await acquireHistory(sync: true)
+        defer { releaseHistory() }
+        let generation = wholeLogGeneration
+        // A pump that isn't sending costs a turn a few quiet waits, not one for each page of its log.
+        var unanswered = 0
+        while unanswered < Self.wholeLogUnansweredPages, wholeLogMayGoOn(generation),
+            let window = record.wholeLog?.next(first: status.firstSequenceNum, last: status.lastSequenceNum)
+        {
+            let top = window.upperBound
+            let count = min(pageCount(config.historySyncBatch), UInt64(top - window.lowerBound) + 1)
+            let page = (top - UInt32(count - 1))...top
+            guard await copyPage(page, generation) else { return }
+            // What didn't come is asked for once more.
+            guard let rest = missing(in: page).last else { continue }
+            guard wholeLogMayGoOn(generation), await copyPage(rest, generation) else { return }
+            let still = missing(in: page)
+            if still == [page] { unanswered += 1 }
+            if !still.isEmpty {
+                record.wholeLog?.skipped = still.reduce(record.wholeLog?.skipped ?? .init()) { $0.inserting($1) }
+                saveRecord()
+            }
+        }
+        guard wholeLogMayGoOn(generation), var read = record.wholeLog,
+            read.next(first: status.firstSequenceNum, last: status.lastSequenceNum) == nil
+        else { return }
+        let lacks = !read.skipped.ranges.isEmpty
+        if lacks, read.passes < Self.wholeLogPasses - 1 {
+            // What is missing is asked for again after the next sync.
+            read.passes += 1
+            read.skipped = HistoryCoverage()
+            record.wholeLog = read
+        } else {
+            record.wholeLog = nil
+            record.wholeLogLacksRecords = lacks
+        }
+        saveRecord()
+    }
+
+    /// The silent pages one turn puts up with, and how often what is missing is asked for in all.
+    private static let wholeLogUnansweredPages = 3, wholeLogPasses = 5
+
+    private func missing(in page: ClosedRange<UInt32>) -> [ClosedRange<UInt32>] {
+        record.wholeLog?.received.missing(first: page.lowerBound, last: page.upperBound) ?? []
+    }
+
+    /// Reads one page into the copy and notes the records that came. False when the read can't go on now.
+    private func copyPage(_ page: ClosedRange<UInt32>, _ generation: Int) async -> Bool {
+        let request = HistoryLogRequest(startLog: page.upperBound, numberOfLogs: page.count)
+        guard let historySink, let pump = record.pairing?.trustedSerial,
+            let records = await fetchPage(
+                top: page.upperBound, count: page.count, priority: isSuspected(request) ? .probe : .history,
+                deadline: config.backgroundReadDeadline)
+        else { return false }
+        guard !records.isEmpty else { return generation == wholeLogGeneration }
+        var batch = PumpHistoryBatch()
+        batch.pump = pump
+        batch.log = records
+        do { try await historySink.record(batch) } catch { return false }
+        // Stopped or started over meanwhile, the copy may be another by now.
+        guard generation == wholeLogGeneration else { return false }
+        let sequences = Set(HistoryProjection.events(records).map(\.sequenceNum))
+        record.wholeLog?.received = runs(of: sequences, in: page).reduce(record.wholeLog?.received ?? .init()) {
+            $0.inserting($1)
+        }
+        saveRecord()
+        return true
+    }
+
+    // MARK: - Emptying the logbook
 
     /// Empties the logbook, in memory and saved, as when the user erases the phone's history. A new
     /// pairing does this too: its history is fetched again from the start, and another pump's events

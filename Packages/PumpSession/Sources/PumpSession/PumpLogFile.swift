@@ -21,13 +21,36 @@ public actor PumpLogFile {
         }
     }
 
-    private struct Entry: Hashable {
-        let bytes: Data
+    /// One pump's records: the file, and where in it each record is, once each. Not a copy of each: a log of years is a
+    /// few hundred thousand.
+    private struct Records {
+        let data: Data
+        var order: [Int] = []
+
+        init(_ data: Data) {
+            self.data = data
+            let all = stride(from: 0, through: data.count - PumpLogFile.recordLength, by: PumpLogFile.recordLength)
+            order = all.sorted { before($0, $1) }
+            var kept: [Int] = []
+            kept.reserveCapacity(order.count)
+            for start in order where kept.last.map({ bytes($0) != bytes(start) }) ?? true { kept.append(start) }
+            order = kept
+        }
+
+        func bytes(_ start: Int) -> Data {
+            let first = data.startIndex + start
+            return data[first..<first + PumpLogFile.recordLength]
+        }
+        func pumpTime(_ start: Int) -> UInt32 { word(start + 2) }
         /// The record's place in the log, which starts again when the log does.
-        var sequence: UInt32 { word(at: 6) }
-        var pumpTime: UInt32 { word(at: 2) }
-        private func word(at offset: Int) -> UInt32 {
-            (0..<4).reduce(0) { $0 | UInt32(bytes[bytes.startIndex + offset + $1]) << (8 * $1) }
+        func sequence(_ start: Int) -> UInt32 { word(start + 6) }
+        private func word(_ offset: Int) -> UInt32 {
+            (0..<4).reduce(0) { $0 | UInt32(data[data.startIndex + offset + $1]) << (8 * $1) }
+        }
+        /// By all of a record in the end, so that one kept twice is beside itself.
+        private func before(_ a: Int, _ b: Int) -> Bool {
+            let x = (pumpTime(a), sequence(a)), y = (pumpTime(b), sequence(b))
+            return x == y ? bytes(a).lexicographicallyPrecedes(bytes(b)) : x < y
         }
     }
 
@@ -60,18 +83,25 @@ public actor PumpLogFile {
         try handle.synchronize()
     }
 
-    public nonisolated func summary() async -> Summary {
-        pumps().reduce(into: Summary()) { sum, pump in
-            let entries = entries(pump)
-            sum.records += entries.count
-            for time in entries.map(\.pumpTime) {
-                sum.oldest = min(sum.oldest ?? time, time)
-                sum.newest = max(sum.newest ?? time, time)
-            }
+    /// How many records there are, from the size alone: one read twice counts twice.
+    public nonisolated func roughCount() async -> Int {
+        pumps().reduce(0) { sum, pump in
+            let size = try? FileManager.default.attributesOfItem(atPath: file(pump).path)[.size] as? Int
+            return sum + (size ?? 0) / Self.recordLength
         }
     }
 
-    /// Writes every record once to a CSV file at `url`, each pump's in the pump's order: the pump's serial, the record's
+    public nonisolated func summary() async -> Summary {
+        pumps().reduce(into: Summary()) { sum, pump in
+            let records = records(pump)
+            sum.records += records.order.count
+            guard let first = records.order.first, let last = records.order.last else { return }
+            sum.oldest = min(sum.oldest ?? .max, records.pumpTime(first))
+            sum.newest = max(sum.newest ?? 0, records.pumpTime(last))
+        }
+    }
+
+    /// Writes every record once to a CSV file at `url`, each pump's by its clock: the pump's serial, the record's
     /// number, type and name, the pump's clock when it was written, and the 26 bytes as hexadecimal digits.
     public nonisolated func export(to url: URL) async throws {
         try Data("pump,sequence,type,name,pump_time,record\n".utf8).write(to: url, options: .atomic)
@@ -80,14 +110,16 @@ public actor PumpLogFile {
         try handle.seekToEnd()
         for pump in pumps() {
             var lines = ""
-            for (i, entry) in entries(pump).enumerated() {
-                let event = HistoryLogParser.parse(record: Array(entry.bytes))
-                let first = entry.bytes.startIndex
-                let type = Int(entry.bytes[first]) | Int(entry.bytes[first + 1]) << 8
+            let records = records(pump)
+            for (i, start) in records.order.enumerated() {
+                let bytes = Array(records.bytes(start))
+                let event = HistoryLogParser.parse(record: bytes)
+                let type = Int(bytes[0]) | Int(bytes[1]) << 8
                 let name = event is UnknownHistoryLog ? "" : String(describing: Swift.type(of: event))
-                let hex = entry.bytes.map { Self.hex[Int($0)] }.joined()
-                lines += "\(pump),\(entry.sequence),\(type & 0x0FFF),\(name.replacing("HistoryLog", with: "")),"
-                lines += "\(Self.clock(entry.pumpTime)),\(hex)\n"
+                let hex = bytes.map { Self.hex[Int($0)] }.joined()
+                lines += "\(pump),\(records.sequence(start)),\(type & 0x0FFF),"
+                lines += "\(name.replacing("HistoryLog", with: "")),"
+                lines += "\(Self.clock(records.pumpTime(start))),\(hex)\n"
                 // In pieces: years of records are too much to hold as text.
                 if i % 5000 == 4999 {
                     try handle.write(contentsOf: Data(lines.utf8))
@@ -118,12 +150,7 @@ public actor PumpLogFile {
         return names.compactMap { $0.hasSuffix(".log") ? UInt32($0.dropLast(4)) : nil }.sorted()
     }
 
-    private nonisolated func entries(_ pump: UInt32) -> [Entry] {
-        guard let data = try? Data(contentsOf: file(pump)) else { return [] }
-        var seen: Set<Entry> = []
-        for start in stride(from: 0, through: data.count - Self.recordLength, by: Self.recordLength) {
-            seen.insert(Entry(bytes: data.subdata(in: start..<start + Self.recordLength)))
-        }
-        return seen.sorted { ($0.pumpTime, $0.sequence) < ($1.pumpTime, $1.sequence) }
+    private nonisolated func records(_ pump: UInt32) -> Records {
+        Records((try? Data(contentsOf: file(pump))) ?? Data())
     }
 }
