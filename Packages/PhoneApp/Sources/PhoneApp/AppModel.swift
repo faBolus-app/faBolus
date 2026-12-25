@@ -188,6 +188,8 @@ public final class AppModel {
     public internal(set) var findMyPumpSending = false
     /// What the pump has reported since the cartridge screen last started a step, oldest first.
     public internal(set) var cartridgeProgress: [CartridgeProgress] = []
+    /// Why the cartridge screen's last step didn't go; nil when it did or only its answer is missing.
+    public internal(set) var cartridgeStepProblem: CartridgeStepProblem?
     /// What the last Find My Pump press got from the pump, for the line under its button.
     public internal(set) var findMyPumpResult: PumpWriteOutcome?
     /// A Dexcom write to the pump is waiting for its answer: the Dexcom buttons are off, wherever they are shown.

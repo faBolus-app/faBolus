@@ -143,7 +143,8 @@ struct ChangeCartridgeView: View {
         case .some(false): run(flow, from: flow.first)
         case .some(true) where flow == .whole: run(.whole, from: .stopInsulin)
         case .some(true): stopFirst = flow
-        case nil: message = PumpTherapyCopy.stepFailed
+        case nil:
+            message = (model.pump.link == .connected ? CartridgeStepProblem.noAnswer : .notConnected).message
         }
     }
 }
@@ -178,6 +179,10 @@ struct CartridgeStepsView: View {
     /// Where to start: the flow's first step, or where the pump already is.
     let start: Step
     let done: (String?) -> Void
+    /// How many seconds without a report from the pump, after a lost connection, before it is asked where it is.
+    let quietSeconds: Int
+    /// Each step the page comes to, for tests.
+    let onStep: (Step) -> Void
 
     enum Step {
         case stopInsulin
@@ -197,6 +202,11 @@ struct CartridgeStepsView: View {
     /// nothing offers that write again.
     @State private var unconfirmed: (write: CartridgeStep, next: Step)?
     @State private var notKnown: String?
+    /// The connection went while the pump was doing a step, so its reports may have been missed: it is asked where it is
+    /// once it is back.
+    @State private var lostTrack = false
+    /// The pump is being asked where it is after a lost connection. Leaving stays possible meanwhile.
+    @State private var catchingUp = false
     @State private var confirmLeave = false
     /// The pump has been moved from where it was (or was part way already): leaving asks first.
     @State private var moved: Bool
@@ -206,8 +216,10 @@ struct CartridgeStepsView: View {
 
     init(
         model: AppModel, flow: CartridgeFlow, start: Step, partWay: Bool = false, finished: [String] = [],
-        done: @escaping (String?) -> Void
+        quietSeconds: Int = 15, onStep: @escaping (Step) -> Void = { _ in }, done: @escaping (String?) -> Void
     ) {
+        self.quietSeconds = quietSeconds
+        self.onStep = onStep
         self.model = model
         self.flow = flow
         self.start = start
@@ -235,10 +247,11 @@ struct CartridgeStepsView: View {
                     Text("Step \(Self.number(step)) of 5").font(.subheadline).foregroundStyle(.secondary)
                 }
                 Text(Self.title(step)).font(.title.bold()).accessibilityAddTraits(.isHeader)
-                content
+                if !lostSight { content } else if lostTrack { lostConnection }
                 if let problem { Text(problem).foregroundStyle(.orange) }
                 if unconfirmed != nil { Text(notKnown ?? PumpTherapyCopy.unconfirmed).foregroundStyle(.orange) }
-                picture.frame(maxWidth: .infinity).padding(.top, 8)
+                // Not then: a drawing of the button held down would say the opposite of the words.
+                if !lostSight { picture.frame(maxWidth: .infinity).padding(.top, 8) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
@@ -263,6 +276,8 @@ struct CartridgeStepsView: View {
         }
         .interactiveDismissDisabled(sending || moved)
         .modifier(FillAlertModal(model: model, active: true))
+        .onChange(of: model.pump.link, initial: true) { catchUp() }
+        .onChange(of: step) { onStep(step) }
         .onChange(of: model.cartridgeProgress) { _, reports in follow(reports, at: unconfirmed?.next ?? step) }
         .alert(PumpTherapyCopy.leaveTitle, isPresented: $confirmLeave) {
             Button(PumpTherapyCopy.leave, role: .destructive) { done(PumpTherapyCopy.stillStopped) }
@@ -273,6 +288,26 @@ struct CartridgeStepsView: View {
     }
 
     // MARK: What each step says
+
+    /// The pump was doing this step when the connection went, and where it got to isn't known: nothing says or shows
+    /// that it still goes on.
+    private var lostSight: Bool { Self.pumpIsDoing(step) != nil && (lostTrack || unconfirmed != nil) }
+
+    /// In place of a step the pump was doing when the connection went. A fill needs the button let go first.
+    private var lostConnection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if model.pump.link == .connected {
+                waiting(PumpTherapyCopy.checkingPump)
+            } else {
+                warning(PumpTherapyCopy.connectionLost)
+                switch step {
+                case .pressAndHold, .filling: Text(PumpTherapyCopy.connectionLostFilling)
+                case .cannulaFilling: Text(PumpTherapyCopy.connectionLostCannula)
+                default: Text(PumpTherapyCopy.connectionLostBody)
+                }
+            }
+        }
+    }
 
     @ViewBuilder private var content: some View {
         switch step {
@@ -467,6 +502,8 @@ struct CartridgeStepsView: View {
     private func send(_ write: CartridgeStep, then next: Step) {
         guard !sending else { return }
         problem = nil
+        // Only a connection lost from here on can hide this step's reports.
+        lostTrack = model.pump.link != .connected
         sending = true
         Task {
             let outcome = await model.cartridgeStep(write)
@@ -483,22 +520,97 @@ struct CartridgeStepsView: View {
                 unconfirmed = (write, next)
                 follow(model.cartridgeProgress, at: next)
             case .refused, .notSent:
-                problem = PumpTherapyCopy.stepFailed
+                problem = (model.cartridgeStepProblem ?? .refused(nil)).message
             }
+            catchUp()
+        }
+    }
+
+    /// The step the pump is doing on its own while the page waits for its reports, or nil when the page waits for the
+    /// user.
+    static func pumpIsDoing(_ step: Step) -> CartridgeStep? {
+        switch step {
+        case .preparing: return .startChange
+        case .detecting: return .load
+        case .pressAndHold, .filling: return .startFillTubing
+        case .cannulaFilling: return .fillCannula(units: 0)
+        default: return nil
+        }
+    }
+
+    /// Follows the connection: once it is back after it went during a step, the pump is asked where it is. A cannula
+    /// fill can't be told from the pump's state, so that one is only said not to be known. No step is sent again.
+    private func catchUp() {
+        guard model.pump.link == .connected else {
+            lostTrack = true
+            return
+        }
+        guard lostTrack, !sending, !catchingUp else { return }
+        guard let write = Self.pumpIsDoing(step) else {
+            lostTrack = false
+            return
+        }
+        if case .fillCannula = write {
+            unconfirmed = (write, step)
+            notKnown = PumpTherapyCopy.cannulaNotKnown
+            lostTrack = false
+            return
+        }
+        let waitingOn = step
+        catchingUp = true
+        Task {
+            // Its state names the stage it is at, not that the stage is done, so its own report comes first.
+            if waitingOn == .preparing || waitingOn == .detecting { await hearFromPump(during: waitingOn) }
+            // Just back, the pump may not answer the first time.
+            var found = await askWhereItIs(from: waitingOn)
+            for _ in 0..<3 where !found && model.pump.link == .connected {
+                try? await Task.sleep(for: .seconds(2))
+                found = await askWhereItIs(from: waitingOn)
+            }
+            catchingUp = false
+            // Gone again: it is asked when it is next back.
+            guard model.pump.link == .connected else { return }
+            lostTrack = false
+            // It didn't say, and no report moved the page on: the page offers to ask again.
+            if !found, step == waitingOn {
+                unconfirmed = (write, waitingOn)
+                notKnown = PumpTherapyCopy.stepNotKnown
+            }
+        }
+    }
+
+    /// Waits while the pump may still be reporting on `waitingOn`: until the page moves on, the connection goes, or the
+    /// pump has been quiet for `quietSeconds`.
+    private func hearFromPump(during waitingOn: Step) async {
+        var heard = model.cartridgeProgress.count
+        var quiet = 0
+        while quiet < quietSeconds, step == waitingOn, model.pump.link == .connected {
+            try? await Task.sleep(for: .seconds(1))
+            quiet = model.cartridgeProgress.count == heard ? quiet + 1 : 0
+            heard = model.cartridgeProgress.count
         }
     }
 
     private func checkPump() async {
         sending = true
-        let procedure = await model.readLoadProcedure()
+        let found = await askWhereItIs(from: step)
         sending = false
-        guard let procedure, let at = Self.resume(procedure) else {
-            notKnown = PumpTherapyCopy.stepNotKnown
-            return
-        }
+        if !found { notKnown = PumpTherapyCopy.stepNotKnown }
+        catchUp()
+    }
+
+    /// Moves to where the pump says it is; false when it doesn't say. A page the pump's own reports moved on from
+    /// `asked` stays where they put it: they are newer than this answer.
+    private func askWhereItIs(from asked: Step) async -> Bool {
+        guard step == asked else { return true }
+        let procedure = await model.readLoadProcedure()
+        guard step == asked else { return true }
+        guard let procedure, let at = Self.resume(procedure) else { return false }
         unconfirmed = nil
         notKnown = nil
-        step = at.step
+        // Not paused, and the button was down before: it is let go next, not pressed.
+        step = at.step == .pressAndHold && asked == .filling ? .filling : at.step
+        return true
     }
 
     /// The pump's reports move the step on. One that follows a step whose answer didn't come shows the pump took it.
@@ -508,6 +620,7 @@ struct CartridgeStepsView: View {
         if let pending = unconfirmed?.next { go(to: pending) }
         unconfirmed = nil
         notKnown = nil
+        if model.pump.link == .connected { lostTrack = false }
         go(to: next)
     }
 
