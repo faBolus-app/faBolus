@@ -18,6 +18,52 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
         case exercise = "Exercise"
         /// Not one of Nightscout's own: it draws the name. tconnectsync sends it too.
         case sleep = "Sleep"
+        case sensorStop = "Sensor Stop"
+        /// The rest are faBolus's own too. Nightscout draws each by its name, and counts none as insulin, a new site or a
+        /// new sensor.
+        case tubingFill = "Tubing Fill"
+        case sensorJoin = "Sensor Join"
+        case alarm = "Pump Alarm"
+        case alert = "Pump Alert"
+        case clockSet = "Pump Clock Change"
+    }
+
+    /// faBolus's own: what the pump's calculator had for a bolus. Nightscout keeps it and shows none of it.
+    public struct Calculator: Encodable, Hashable, Sendable {
+        /// The pump's number for the bolus. The two parts of an extended one share it, and all that follows: it is about
+        /// the whole bolus, once.
+        public let bolus: Int
+        /// mg/dL.
+        public var glucose: Int?
+        /// Grams. The site's carbs are a record of their own; these are never added to them.
+        public var carbs: Double?
+        public var insulinOnBoard: Double?
+        /// Grams per unit.
+        public var carbRatio: Double?
+        /// mg/dL per unit.
+        public var correctionFactor: Int?
+        /// mg/dL.
+        public var target: Int?
+        public var foodUnits: Double?
+        /// Below 0 when it takes from the food's.
+        public var correctionUnits: Double?
+        public var totalUnits: Double?
+        public var overridden: Bool?
+        public var correctionDeclined: Bool?
+        /// Sent from a phone. One faBolus's calculator sized has all of the above; one dialed in units has no ratio,
+        /// factor or target, nor the two above.
+        public var fromPhone: Bool?
+    }
+
+    /// faBolus's own: which alarm or alert it was.
+    public struct Notice: Encodable, Hashable, Sendable {
+        /// `alarm`, `alert` or `malfunction`.
+        public let kind: String
+        /// The pump's own number for it, within its kind.
+        public let number: Int
+        public let name: String?
+        /// Absent until the pump cleared it.
+        public let clearedAt: String?
     }
 
     public let identifier: String
@@ -35,6 +81,12 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
     public var glucose: Int?
     public var reason: String?
     public var notes: String?
+    public var calculator: Calculator?
+    public var pumpNotice: Notice?
+    /// Units put in the cartridge, or pushed through the tubing or the cannula. Never `insulin`: none of it was given.
+    public var filledUnits: Double?
+    /// How far the pump's clock moved, back when negative.
+    public var movedBySeconds: Int?
 
     public init(identifier: String, eventType: EventType, createdAt: Date) {
         self.identifier = identifier
@@ -44,7 +96,7 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case identifier, eventType, enteredBy, insulin, programmed, automatic, carbs, duration, absolute, rate, temp
-        case reason, notes, glucose, glucoseType, units
+        case reason, notes, glucose, glucoseType, units, calculator, pumpNotice, filledUnits, movedBySeconds
         case createdAt = "created_at"
     }
 
@@ -71,6 +123,10 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
         }
         try c.encodeIfPresent(reason, forKey: .reason)
         try c.encodeIfPresent(notes, forKey: .notes)
+        try c.encodeIfPresent(calculator, forKey: .calculator)
+        try c.encodeIfPresent(pumpNotice, forKey: .pumpNotice)
+        try c.encodeIfPresent(filledUnits, forKey: .filledUnits)
+        try c.encodeIfPresent(movedBySeconds, forKey: .movedBySeconds)
     }
 }
 

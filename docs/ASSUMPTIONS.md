@@ -1836,3 +1836,24 @@ more.
   a CGM value as a fingerstick.
 - **Verify:** type a BG in, use the CGM's in a bolus, calibrate, and start and stop Exercise and Sleep; compare the
   site with the pump's history.
+
+## 93. The calculator, alarms, fills and clock changes in the pump's history
+
+- **The guess:** the three records of a bolus request (types 64 to 66) hold what the pump's calculator had: glucose,
+  active insulin, the carb ratio in thousandths, the correction factor and target, then the food, correction and total units,
+  and whether the user changed the size or declined the correction. A 0 for the glucose, ratio, factor or target means none.
+  A fill's prime size (types 61 and 63) and a cartridge's volume (type 33) are units. A time change (type 13) holds
+  milliseconds of the day and a date change (type 14) days, each before and after.
+- **Evidence:** Tandem's cloud schema, in tconnectsync, names every field and unit, at the places TandemKit reads them. In
+  22 requests recorded from a t:slim X2, 7 entered on the pump show 9000 for a ratio of 9 g/U, with the factor and target. The 14
+  from a phone are type 3 and leave all three at 0, active insulin too, and count an amount typed in units as changed.
+  So for a phone's bolus faBolus sends what its own calculator used, kept when the pump took the bolus, and for one it
+  didn't size leaves out what the pump can't know.
+- **Unverified:** whether the food and correction units are what was recommended or what was asked for once the user changes
+  the total; whether an alarm that is raised again is logged as cleared first; whether faBolus setting the clock writes both
+  change records.
+- **Where:** `bolusDetail(_:)`, `equipmentChange(_:)`, `notice(_:date:record:)` and `clockMove(_:)` in
+  `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift`.
+- **Risk:** the user's Nightscout site and what is copied from it only: no dose, alert or screen of faBolus reads these.
+- **Verify:** on a Mobi, compare the site with the pump after a carb bolus, one with a changed amount, one from the phone, an
+  extended bolus, a tubing fill and an alert.

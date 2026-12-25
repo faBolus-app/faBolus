@@ -36,21 +36,56 @@ public struct CarbMarker: Sendable, Equatable {
 /// Something on the pump or the body that was changed, from the pump's history.
 public struct EquipmentChange: Sendable, Equatable {
     public enum Kind: String, Sendable, CaseIterable {
-        case cartridgeFilled, cannulaFilled, sensorStarted
+        case cartridgeFilled, tubingFilled, cannulaFilled, sensorStarted
+        /// The pump took up a sensor's session already running, perhaps the one it had.
+        case sensorJoined
+        case sensorStopped
     }
 
     public let date: Date
     public let kind: Kind
+    /// Insulin put in the cartridge, or pushed through the tubing or the cannula. None of it went into the body.
+    public let units: Double?
     public let record: PumpRecordID
 
-    public init(date: Date, kind: Kind, record: PumpRecordID) {
+    public init(date: Date, kind: Kind, units: Double? = nil, record: PumpRecordID) {
         self.date = date
         self.kind = kind
+        self.units = units
         self.record = record
     }
 }
 
-/// Something else the pump's history says of the day: a fingerstick, a calibration, or Control-IQ's mode changing.
+/// The pump raised or cleared an alarm or an alert of its own, from its history. Its CGM alerts aren't among them.
+public struct PumpNotice: Sendable, Equatable {
+    public enum Kind: String, Sendable, CaseIterable {
+        case alarm, alert
+        /// A hardware fault. The pump has no record of one clearing.
+        case malfunction
+    }
+
+    public let date: Date
+    public let kind: Kind
+    /// The pump's own number for it, within its kind.
+    public let number: Int
+    /// What it is called; nil for one with no known name.
+    public let name: String?
+    /// False when it cleared.
+    public let raised: Bool
+    public let record: PumpRecordID
+
+    public init(date: Date, kind: Kind, number: Int, name: String?, raised: Bool, record: PumpRecordID) {
+        self.date = date
+        self.kind = kind
+        self.number = number
+        self.name = name
+        self.raised = raised
+        self.record = record
+    }
+}
+
+/// Something else the pump's history says of the day: a fingerstick, a calibration, Control-IQ's mode changing, or its
+/// clock being set.
 public struct PumpMarker: Sendable, Equatable {
     public enum Kind: String, Sendable, CaseIterable {
         /// A blood glucose typed in, never one the calculator took from the CGM.
@@ -58,18 +93,23 @@ public struct PumpMarker: Sendable, Equatable {
         case calibration
         /// Control-IQ went into this mode, or out of the others.
         case sleep, exercise, normal
+        /// Its clock was set. Records from before it may be placed off by as much as it moved.
+        case clockSet
     }
 
     public let date: Date
     public let kind: Kind
     /// Of a fingerstick or a calibration.
     public let mgdl: Int?
+    /// How far the clock moved, back when negative.
+    public let movedBySeconds: Int?
     public let record: PumpRecordID
 
-    public init(date: Date, kind: Kind, mgdl: Int? = nil, record: PumpRecordID) {
+    public init(date: Date, kind: Kind, mgdl: Int? = nil, movedBySeconds: Int? = nil, record: PumpRecordID) {
         self.date = date
         self.kind = kind
         self.mgdl = mgdl
+        self.movedBySeconds = movedBySeconds
         self.record = record
     }
 }
@@ -97,10 +137,12 @@ public struct PumpRecords: Sendable, Equatable {
     public var deliveryChanges: [DeliveryChange]
     public var equipmentChanges: [EquipmentChange]
     public var markers: [PumpMarker]
+    public var notices: [PumpNotice]
 
     public init(
         glucose: [Glucose] = [], boluses: [PumpBolus] = [], carbs: [CarbMarker] = [],
-        deliveryChanges: [DeliveryChange] = [], equipmentChanges: [EquipmentChange] = [], markers: [PumpMarker] = []
+        deliveryChanges: [DeliveryChange] = [], equipmentChanges: [EquipmentChange] = [], markers: [PumpMarker] = [],
+        notices: [PumpNotice] = []
     ) {
         self.glucose = glucose
         self.boluses = boluses
@@ -108,5 +150,6 @@ public struct PumpRecords: Sendable, Equatable {
         self.deliveryChanges = deliveryChanges
         self.equipmentChanges = equipmentChanges
         self.markers = markers
+        self.notices = notices
     }
 }

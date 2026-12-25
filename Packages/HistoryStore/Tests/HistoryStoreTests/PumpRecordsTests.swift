@@ -15,6 +15,8 @@ import faBolusCore
         PumpRecordID(pump: pump, sequence: sequence, pumpTime: 4_000_000_000 + sequence)
     }
 
+    private let had = BolusCalculation(glucose: 150, carbRatio: 9, overridden: false)
+
     private func ingest(_ store: GlucoseHistoryStore, moved: TimeInterval = 0, pump: UInt32 = 1, at recorded: Date)
         throws
     {
@@ -24,11 +26,16 @@ import faBolusCore
             boluses: [BolusMarker(date: at, units: 1.5, bolusId: 7, requestedUnits: 2, record: id(2, pump: pump))],
             carbs: [CarbMarker(date: at, grams: 30, record: id(3, pump: pump))],
             deliveryChanges: [DeliveryChange(date: at, kind: .basalRate, unitsPerHour: 0.8, record: id(4, pump: pump))],
-            equipmentChanges: [EquipmentChange(date: at, kind: .cannulaFilled, record: id(5, pump: pump))],
+            equipmentChanges: [EquipmentChange(date: at, kind: .cannulaFilled, units: 0.3, record: id(5, pump: pump))],
             markers: [
                 PumpMarker(date: at, kind: .fingerstick, mgdl: 95, record: id(6, pump: pump)),
-                PumpMarker(date: at, kind: .sleep, record: id(7, pump: pump))
-            ], bolusDetails: [BolusDetail(bolusId: 7, automatic: true)], sourceID: "pump", glucosePriority: 50,
+                PumpMarker(date: at, kind: .clockSet, movedBySeconds: -60, record: id(7, pump: pump))
+            ],
+            notices: [
+                PumpNotice(
+                    date: at, kind: .alarm, number: 2, name: "Occlusion", raised: true, record: id(8, pump: pump))
+            ], bolusDetails: [BolusDetail(bolusId: 7, automatic: true, calculation: had)], sourceID: "pump",
+            glucosePriority: 50,
             recordedAt: recorded)
     }
 
@@ -40,17 +47,23 @@ import faBolusCore
         #expect(
             records.boluses == [
                 PumpBolus(
-                    date: t0, units: 1.5, bolusId: 7, detail: BolusDetail(bolusId: 7, automatic: true),
+                    date: t0, units: 1.5, bolusId: 7,
+                    detail: BolusDetail(bolusId: 7, automatic: true, calculation: had),
                     requestedUnits: 2,
                     record: id(2))
             ])
         #expect(records.carbs == [CarbMarker(date: t0, grams: 30, record: id(3))])
         #expect(records.deliveryChanges.map(\.record) == [id(4)])
-        #expect(records.equipmentChanges == [EquipmentChange(date: t0, kind: .cannulaFilled, record: id(5))])
+        #expect(
+            records.equipmentChanges == [EquipmentChange(date: t0, kind: .cannulaFilled, units: 0.3, record: id(5))])
         #expect(
             records.markers == [
                 PumpMarker(date: t0, kind: .fingerstick, mgdl: 95, record: id(6)),
-                PumpMarker(date: t0, kind: .sleep, record: id(7))
+                PumpMarker(date: t0, kind: .clockSet, movedBySeconds: -60, record: id(7))
+            ])
+        #expect(
+            records.notices == [
+                PumpNotice(date: t0, kind: .alarm, number: 2, name: "Occlusion", raised: true, record: id(8))
             ])
     }
 
@@ -63,6 +76,7 @@ import faBolusCore
         #expect(records.glucose.map(\.date) == [t0] && records.boluses.map(\.date) == [t0])
         #expect(records.carbs.map(\.date) == [t0] && records.deliveryChanges.map(\.date) == [t0])
         #expect(records.equipmentChanges.map(\.date) == [t0] && records.markers.map(\.date) == [t0, t0])
+        #expect(records.notices.map(\.date) == [t0])
     }
 
     @Test func markersGoWithTheHistory() throws {

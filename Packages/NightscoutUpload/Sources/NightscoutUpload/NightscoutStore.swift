@@ -7,6 +7,8 @@ public struct NightscoutConnection: Codable, Hashable, Sendable {
     public var version: String
     /// `nil` when it couldn't be told.
     public var openToAnyone: Bool?
+    /// `SiteStatus.snoozesAlarms`, when the site was last asked.
+    public var snoozesAlarms: Bool?
     public var connectedAt: Date
     /// The day before connecting can be sent too (`SiteCheck.lastDayIsFree`), and hasn't been.
     public var lastDayIsFree: Bool
@@ -18,6 +20,7 @@ public struct NightscoutConnection: Codable, Hashable, Sendable {
         self.site = site
         version = check.version
         openToAnyone = check.openToAnyone
+        snoozesAlarms = check.snoozesAlarms
         lastDayIsFree = check.lastDayIsFree
         self.connectedAt = connectedAt
     }

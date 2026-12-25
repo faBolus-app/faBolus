@@ -12,9 +12,11 @@ public struct PumpHistoryBatch: Sendable {
     public var carbs: [CarbMarker] = []
     /// Basal rate changes, suspends and resumes, for the chart's basal line.
     public var deliveryChanges: [DeliveryChange] = []
-    /// Cartridge and cannula fills and sensor starts. Only when the pump's serial is known.
+    /// Cartridge, tubing and cannula fills and sensor sessions. Only when the pump's serial is known, as are the next
+    /// two.
     public var equipmentChanges: [EquipmentChange] = []
     public var markers: [PumpMarker] = []
+    public var notices: [PumpNotice] = []
     /// Newest first.
     public var events: [HistoryEvent] = []
     /// The sequence numbers the batch holds: every record but those dropped for a time in the future.
@@ -33,7 +35,7 @@ public struct PumpHistoryBatch: Sendable {
 
     public var isEmpty: Bool {
         glucose.isEmpty && boluses.isEmpty && carbs.isEmpty && deliveryChanges.isEmpty
-            && equipmentChanges.isEmpty && markers.isEmpty && events.isEmpty
+            && equipmentChanges.isEmpty && markers.isEmpty && notices.isEmpty && events.isEmpty
             && completedBoluses.isEmpty && bolusDetails.isEmpty && profileEditedAt == nil
     }
 }
@@ -88,11 +90,18 @@ enum HistoryProjection {
             guard let d = date(e.pumpTimeSec) else { continue }
             batch.sequences.insert(e.sequenceNum)
             let record = id(e.sequenceNum, e.pumpTimeSec)
-            if let record, let kind = equipmentChange(e) {
-                batch.equipmentChanges.append(EquipmentChange(date: d, kind: kind, record: record))
-            }
-            if let record, let marker = marker(e) {
-                batch.markers.append(PumpMarker(date: d, kind: marker.kind, mgdl: marker.mgdl, record: record))
+            if let record {
+                if let change = equipmentChange(e) {
+                    batch.equipmentChanges.append(
+                        EquipmentChange(date: d, kind: change.kind, units: change.units, record: record))
+                }
+                if let marker = marker(e) {
+                    batch.markers.append(PumpMarker(date: d, kind: marker.kind, mgdl: marker.mgdl, record: record))
+                }
+                if let moved = clockMove(e) {
+                    batch.markers.append(PumpMarker(date: d, kind: .clockSet, movedBySeconds: moved, record: record))
+                }
+                if let notice = notice(e, date: d, record: record) { batch.notices.append(notice) }
             }
             if let reading = glucose(e) {
                 batch.glucose.append(
@@ -170,12 +179,54 @@ enum HistoryProjection {
         return (mgdl, isPlausible ? UInt32(measured) : e.pumpTimeSec)
     }
 
-    /// The fill or sensor start a record shows. A session joined isn't a start: the pump may join the same sensor again.
-    static func equipmentChange(_ e: any HistoryLogEvent) -> EquipmentChange.Kind? {
+    /// The fill, with its units, or the change to a sensor session a record shows. A session joined isn't a start: the
+    /// pump may join the same sensor again.
+    static func equipmentChange(_ e: any HistoryLogEvent) -> (kind: EquipmentChange.Kind, units: Double?)? {
         switch e {
-        case is CartridgeFilledHistoryLog: return .cartridgeFilled
-        case is CannulaFilledHistoryLog: return .cannulaFilled
-        case is CgmStartSessionHistoryLog: return .sensorStarted
+        case let m as CartridgeFilledHistoryLog: return (.cartridgeFilled, Double(m.insulinActual))
+        case let m as TubingFilledHistoryLog: return (.tubingFilled, Double(m.primeSize))
+        case let m as CannulaFilledHistoryLog: return (.cannulaFilled, Double(m.primeSize))
+        case is CgmStartSessionHistoryLog: return (.sensorStarted, nil)
+        case is CgmJoinSessionHistoryLog, is CgmJoinSessionG7HistoryLog: return (.sensorJoined, nil)
+        case is CgmStopSessionHistoryLog, is CgmStopSessionG7HistoryLog: return (.sensorStopped, nil)
+        default: return nil
+        }
+    }
+
+    /// How far a record says the pump's clock was moved, seconds: the time of day in milliseconds, or the date in days
+    /// (Tandem's cloud schema, in tconnectsync). Setting both can write one record of each.
+    static func clockMove(_ e: any HistoryLogEvent) -> Int? {
+        switch e {
+        case let m as TimeChangedHistoryLog: return (m.timeAfter - m.timePrior) / 1000
+        case let m as DateChangeHistoryLog: return (m.dateAfter - m.datePrior) * 86_400
+        default: return nil
+        }
+    }
+
+    /// The alarm, alert or malfunction of the pump's own that a record says was raised or cleared, under the name the
+    /// logbook gives it.
+    static func notice(_ e: any HistoryLogEvent, date: Date, record: PumpRecordID) -> PumpNotice? {
+        func notice(_ kind: PumpNotice.Kind, _ number: Int, _ name: String?, _ raised: Bool) -> PumpNotice {
+            PumpNotice(date: date, kind: kind, number: number, name: name, raised: raised, record: record)
+        }
+        func alert(_ number: Int, _ raised: Bool) -> PumpNotice {
+            var name = AlertStatusResponse.name(for: number)?.title
+            if name == nil {
+                let copy = PumpAlertCopyOverlay.resolve(
+                    kind: .alert, id: number, decodedTitle: "", decodedDetail: nil
+                ).title
+                name = copy.isEmpty ? nil : copy
+            }
+            return notice(.alert, number, name, raised)
+        }
+        switch e {
+        case let m as AlarmActivatedHistoryLog:
+            return notice(.alarm, m.alarmId, AlarmStatusResponse.name(for: m.alarmId)?.title, true)
+        case let m as AlarmClearedHistoryLog:
+            return notice(.alarm, m.alarmId, AlarmStatusResponse.name(for: m.alarmId)?.title, false)
+        case let m as AlertActivatedHistoryLog: return alert(m.alertId, true)
+        case let m as AlertClearedHistoryLog: return alert(m.alertId, false)
+        case let m as MalfunctionHistoryLog: return notice(.malfunction, m.malfId, nil, true)
         default: return nil
         }
     }
@@ -232,7 +283,9 @@ enum HistoryProjection {
     /// What a record says about its bolus beyond the amount. Control-IQ's own boluses are BolusDelivery's
     /// source 7 (pumpX2's CONTROL_IQ_AUTO_BOLUS, the logbook's auto-correction); a later part (requestedLater,
     /// type bit 2) or an extended-bolus record marks it extended; the calculator request's carb amount is the
-    /// carbs entered with it (pumpX2's BolusRequestedMsg1, grams).
+    /// carbs entered with it (pumpX2's BolusRequestedMsg1, grams). The three request records hold what the calculator
+    /// had, its carb ratio in thousandths (Tandem's cloud schema, in tconnectsync). Type 3 is a bolus
+    /// from a phone, and so are options 4, 5 and 8 (that schema's "BLE" boluses).
     static func bolusDetail(_ e: any HistoryLogEvent) -> BolusDetail? {
         switch e {
         case let m as BolusDeliveryHistoryLog:
@@ -240,7 +293,24 @@ enum HistoryProjection {
                 bolusId: m.bolusID, automatic: m.bolusSource == 7,
                 extended: m.requestedLater > 0 || m.bolusTypeBitmask & 2 != 0)
         case let m as BolusRequestedMsg1HistoryLog:
-            return BolusDetail(bolusId: m.bolusId, carbGrams: Double(max(0, m.carbAmount)))
+            return BolusDetail(
+                bolusId: m.bolusId, carbGrams: Double(max(0, m.carbAmount)),
+                calculation: BolusCalculation(
+                    glucose: m.bg > 0 ? m.bg : nil, insulinOnBoard: Double(m.iob),
+                    carbRatio: m.carbRatio > 0 ? Double(m.carbRatio) / 1000 : nil, fromPhone: m.bolusTypeId == 3))
+        case let m as BolusRequestedMsg2HistoryLog:
+            return BolusDetail(
+                bolusId: m.bolusId,
+                calculation: BolusCalculation(
+                    correctionFactor: m.isf > 0 ? m.isf : nil, targetMgdl: m.targetBG > 0 ? m.targetBG : nil,
+                    overridden: m.userOverride, correctionDeclined: m.declinedCorrection,
+                    fromPhone: [4, 5, 8].contains(m.options) ? true : nil))
+        case let m as BolusRequestedMsg3HistoryLog:
+            return BolusDetail(
+                bolusId: m.bolusId,
+                calculation: BolusCalculation(
+                    foodUnits: Double(m.foodBolusSize), correctionUnits: Double(m.correctionBolusSize),
+                    totalUnits: Double(m.totalBolusSize)))
         case let m as BolexActivatedHistoryLog:
             return BolusDetail(bolusId: m.bolusId, extended: true)
         case let m as BolexCompletedHistoryLog:

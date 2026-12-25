@@ -28,8 +28,14 @@ public struct UploadJob: Sendable {
     public let history: History?
     public let status: NightscoutStatus?
     public let profile: NightscoutProfile?
+    /// The serial of the pump the profile's settings are.
+    public let pump: UInt32?
 
-    public init(builder: UploadBuilder, history: History?, status: NightscoutStatus?, profile: NightscoutProfile?) {
+    public init(
+        builder: UploadBuilder, history: History?, status: NightscoutStatus?, profile: NightscoutProfile?,
+        pump: UInt32? = nil
+    ) {
+        self.pump = pump
         self.builder = builder
         self.history = history
         self.status = status
@@ -94,7 +100,8 @@ public actor NightscoutUploader {
             let items = held.oneReadingEach(
                 job.builder.items(
                     history.records, coverage: history.coverage, from: history.start, arrows: history.arrows,
-                    backup: history.backup, sentAt: held.date(of:)), pumpReadingAt: history.backup?.pumpReadingAt)
+                    backup: history.backup, sentAt: held.date(of:), sentWhole: held.isWhole),
+                pumpReadingAt: history.backup?.pumpReadingAt)
             // Newest first: after a day offline, what people following the site need most is now.
             let pending = try encoded { try ledger.pending(items) }.reversed()
             report.waiting = pending.count
@@ -106,9 +113,15 @@ public actor NightscoutUploader {
             }
             ledger.prune(before: history.start.addingTimeInterval(-Self.margin), keeping: items)
         }
-        if let profile = job.profile, profile.fingerprint != ledger.profile {
+        if let profile = job.profile.flatMap({ ledger.completed($0, pump: job.pump) }),
+            profile.fingerprint != ledger.profile
+        {
             try await add(try encoded { try UploadItem.encoder.encode([profile]) }, to: .profile)
             ledger.profile = profile.fingerprint
+            if let settings = profile.settings, let pump = job.pump {
+                ledger.settings = settings
+                ledger.settingsPump = pump
+            }
             try note()
         }
         if let status = job.status, ledger.isDue(statusFrom: status.at, now: clock()) {

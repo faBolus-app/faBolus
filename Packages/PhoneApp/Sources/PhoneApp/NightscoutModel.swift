@@ -159,6 +159,21 @@ public final class NightscoutModel {
         sync()
     }
 
+    /// Asks the site again what it says of itself, as its page opens: its settings may have changed since it was
+    /// connected. No answer changes nothing.
+    public func lookAgain() async {
+        guard !disabled, checking != .running, let saved, !saved.connection.refused else { return }
+        guard let status = try? await makeAPI(saved.connection.site, saved.token).status(),
+            // Still the site it was asked of.
+            var now = connection, now.site == saved.connection.site,
+            now.version != status.version || now.snoozesAlarms != status.snoozesAlarms
+        else { return }
+        now.version = status.version
+        now.snoozesAlarms = status.snoozesAlarms
+        self.saved?.connection = now
+        store.save(now)
+    }
+
     /// Forgets the site and its token. What was sent stays there.
     public func disconnect() async {
         await holding {
@@ -324,7 +339,9 @@ public final class NightscoutModel {
         var profile: NightscoutProfile?, problem: NightscoutProfile.Problem?
         if choices.isOn(.profile), let value = current.pump.profile?.value {
             do throws(NightscoutProfile.Problem) {
-                profile = try NightscoutProfile(value, timeZone: timeZone(), from: now)
+                profile = try NightscoutProfile(
+                    value, settings: choices.isOn(.settings) ? .init(current.pump) : nil, timeZone: timeZone(),
+                    from: now)
             } catch { problem = error }
         }
         profileProblem = problem
@@ -342,7 +359,7 @@ public final class NightscoutModel {
         var report = await uploader.run(
             UploadJob(
                 builder: UploadBuilder(identity: saved.identity, choices: choices), history: history, status: status,
-                profile: profile))
+                profile: profile, pump: current.coverage?.pump))
         if history == nil { report.waiting = self.report.waiting }
         switch report.failure {
         case nil:

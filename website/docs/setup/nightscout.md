@@ -22,6 +22,12 @@ Set these where your site keeps its settings, then restart it:
 | `ENABLE` | add `careportal basal iob pump cage iage sage` | Shows boluses and carbs, basal, active insulin, the pump, and how old the site, insulin and sensor are. |
 | `BASAL_RENDER` | `default` | Draws the basal line. |
 | `PUMP_FIELDS` | `reservoir battery status clock` | What the pump's box lists. |
+| `DISABLE` | `treatmentnotify` | Keeps the site's own glucose alarms working. See below. |
+
+**Set `DISABLE` if anyone relies on the site's alarms.** Nightscout mutes its own high and low alarms for 10 minutes after
+each new record of insulin, carbs or basal. Control-IQ changes the basal every few minutes, so the site could stay silent
+most of the time. If you can't set it, use the alarms of a follower app that raises its own. faBolus checks this each
+time you open its Nightscout page, and says so there.
 
 ### An access token
 
@@ -48,16 +54,22 @@ the site.
 | Switch | What it sends |
 | --- | --- |
 | **Boluses and carbs** | Each bolus as delivered, Control-IQ's among them, and each carb entry. The later part of an extended bolus is sent when it ends. |
+| **Bolus calculator details** | What each bolus was worked out from: the glucose and carbs entered, active insulin, carb ratio, correction factor and target, the food and correction units, and whether you changed the amount. Nightscout keeps these but doesn't show them. For a bolus sent from faBolus these are what faBolus's calculator used. One dialed in units has no ratio, factor or target, and a Control-IQ bolus has no details. It shows once **Boluses and carbs** is on. |
 | **Basal and stops** | The basal the pump delivered, and when insulin was stopped. |
 | **Glucose** | The readings the pump got from a Dexcom sensor, each with the pump's own trend arrow if faBolus was connected when it came in. A reading filled in later has no arrow. A Libre's aren't sent yet. Leave it off if your site already gets glucose another way, or you see two sets of dots. |
 | **Backup CGM's glucose** | Your [backup CGM](cgm.md)'s readings, only for times the pump has none, such as while it's out of reach. Each is sent about 3 minutes after it was taken, in case the pump's own still comes. If the pump's comes later, the site keeps the backup's. It shows once **Glucose** is on. |
-| **Pump status and changes** | Active insulin, insulin left, battery, and each new cartridge, site and sensor. |
+| **Pump status and changes** | Active insulin, insulin left, battery, each new cartridge, tubing fill, site and sensor, and each time the pump's clock was set. |
 | **Fingersticks and calibrations** | Each blood glucose typed into the pump or faBolus, and each CGM calibration. A value the bolus calculator took from the CGM isn't sent as a fingerstick. |
 | **Exercise and Sleep** | Each time Control-IQ was in Exercise or Sleep, drawn from its start to its end. |
+| **Pump alarms and alerts** | Each alarm and alert of the pump's own, such as an occlusion or low insulin, and when it cleared. Its glucose alerts aren't sent. The site lists them and never sounds an alarm for one. |
 | **Active profile** | Your pump's active profile, now and whenever it changes. Nightscout needs it to draw your scheduled basal. |
+| **Other pump settings** | The maximum bolus and basal, whether Control-IQ is on, and the weight and total daily insulin it uses, kept with the profile. Nightscout doesn't show them. It shows once **Active profile** is on. |
 
 Each switch sends from the moment you turn it on. If the site has nothing from faBolus yet, you can also send the day
 before you connected. Don't if another app has already sent the same boluses there: they'd show twice.
+
+The calculator details, alarms and settings are there for a clinic visit: a tool that copies your site's records elsewhere can
+read them.
 
 ## When it sends
 
@@ -95,6 +107,7 @@ it on the site itself, in **Admin Tools**.
 | The site refused the access token | The token was deleted or mistyped, or its role changed. Tap **Save and check** with a working one. |
 | That isn't an access token | Copy it from **Subjects**. The API secret doesn't work here. |
 | The site has moved to … | Enter the address it names. |
+| This site mutes its own glucose alarms | Set `DISABLE` to `treatmentnotify` on the site and restart it. Then open this page again. |
 | Waiting: the pump's clock and this iPhone's don't agree | Set the pump's clock. The profile would be drawn at the wrong hours. |
 
 If the site was connected before you got a new iPhone, connect again on the new one. It starts from then, so nothing shows

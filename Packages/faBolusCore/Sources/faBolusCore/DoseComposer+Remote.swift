@@ -158,6 +158,7 @@ extension DoseComposer {
         var extendable: Double?
         var correction: Int?
         var usedStale = false
+        var calculation: BolusCalculation?
         switch amount {
         case .units(let sent):
             guard sent.isFinite, sent >= 0 else { return .refused(.invalidAmount) }
@@ -196,6 +197,9 @@ extension DoseComposer {
             iob = inputs.calculatorInsulinOnBoardUnits
             carbPart = inputs.carbPart(of: dose, food: food, glucoseMgdl: correction)
             extendable = inputs.extendableFood(of: dose, food: food, glucoseMgdl: correction)
+            calculation = inputs.record(
+                food, glucoseMgdl: correction, overridden: false,
+                correctionDeclined: request.declineCorrection && correction == nil)
         }
 
         if let refusal = bounds(units, context: context) { return .refused(refusal) }
@@ -240,7 +244,7 @@ extension DoseComposer {
             ComposedDose(
                 request: dose, calculatorIOBUnits: iob, correctionGlucoseMgdl: correction,
                 calculatorCarbUnits: carbPart, usedIncludedStaleGlucose: usedStale,
-                notices: pumpNotices(units: units, context: context)))
+                notices: pumpNotices(units: units, context: context), calculation: calculation))
     }
 
     /// What a remote's status offers of an extended bolus on this pump: the longest duration its Control-IQ

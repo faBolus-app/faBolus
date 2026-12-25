@@ -4,7 +4,7 @@ import Foundation
 /// One record the site should hold.
 public struct UploadItem: Hashable, Sendable {
     public enum Kind: String, Sendable, CaseIterable {
-        case bolus, carbs, basal, glucose, backupGlucose, equipment, check, mode
+        case bolus, carbs, basal, glucose, backupGlucose, equipment, check, mode, notice, clock
 
         var isReading: Bool { self == .glucose || self == .backupGlucose }
     }
@@ -28,6 +28,12 @@ public struct UploadItem: Hashable, Sendable {
     var direction: String? {
         if case .entry(let entry) = body { return entry.direction }
         return nil
+    }
+
+    /// It says all that can still be added to it: what a bolus was worked out from, or when an alarm cleared.
+    var isWhole: Bool {
+        guard case .treatment(let treatment) = body else { return false }
+        return treatment.calculator != nil || treatment.pumpNotice?.clearedAt != nil
     }
 
     /// Changes when anything the site would show of the record does.

@@ -174,6 +174,22 @@ public struct CalculatorInputs: Sendable, Equatable {
         }
     }
 
+    /// What the calculation was made from and what it gave, to keep with the bolus. The correction is after active
+    /// insulin, so with the food's units it is the suggested dose before rounding down. `nil` when none was made.
+    func record(
+        _ food: CalculatorFood, glucoseMgdl: Int?, overridden: Bool, correctionDeclined: Bool
+    ) -> BolusCalculation? {
+        guard let settings = settings?.value, let result = calculate(food, glucoseMgdl: glucoseMgdl),
+            !result.sanityFailed
+        else { return nil }
+        return BolusCalculation(
+            glucose: glucoseMgdl, insulinOnBoard: calculatorInsulinOnBoardUnits,
+            carbRatio: food.isInsulin || settings.carbsOff ? nil : settings.carbRatio,
+            correctionFactor: settings.correctionFactor, targetMgdl: settings.targetMgdl, foodUnits: result.fromCarbs,
+            correctionUnits: result.totalUnits - result.fromCarbs, overridden: overridden,
+            correctionDeclined: correctionDeclined)
+    }
+
     /// The food part of the calculation for these inputs, capped at `units`, when that calculation rounded
     /// down to the pump's step is exactly `units`. Otherwise the dose isn't the calculator's, and there's
     /// no part.
@@ -333,6 +349,8 @@ public struct ComposedDose: Sendable, Equatable {
     /// When the pump reading that gave `calculatorIOBUnits` was received, by the phone's clock. The session
     /// uses it to allow for what a running extended bolus has delivered since. `nil` when not known.
     public var calculatorIOBReadAt: Date? = nil
+    /// What the calculator used, kept with the bolus on this phone. Nothing the pump is sent is made from it.
+    public var calculation: BolusCalculation? = nil
 
     public var units: Double { request.totalUnits }
 }
