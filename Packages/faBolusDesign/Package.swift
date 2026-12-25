@@ -5,7 +5,8 @@
 // and the Live Activity read band colors from this one place instead of re-implementing them.
 //
 // It also holds the pumps' symbols and pictures (`PumpFigure`), the CGM sensors' (`SensorFigure`)
-// and the marks for insulin, glucose and the cartridge (`StatusFigure`).
+// the marks for insulin, glucose and the cartridge (`StatusFigure`), and the loops that show a cartridge change
+// (`CartridgeStepPicture`).
 //
 // This package deliberately provides no icon+word band-indicator view. The pinned VoiceOver zone
 // word is composed inline as `.accessibilityLabel`/`.accessibilityValue` on each glucose surface

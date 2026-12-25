@@ -183,12 +183,6 @@ struct DashboardBanners: View {
                     Button("Continue with this pump") { model.acknowledgeRecall() }.buttonStyle(.bordered)
                 }
             }
-            if model.showsLowPowerAdvisory {
-                Card(icon: "bolt.slash", tint: .orange, title: "Low Power Mode") {
-                    Text(LowPowerAdvisory.message).font(.footnote)
-                    Button("Dismiss") { model.dismissLowPowerAdvisory() }.buttonStyle(.bordered)
-                }
-            }
             ForEach(model.alertSnapshot?.banners ?? [], id: \.self) { banner in
                 Card(icon: "exclamationmark.circle.fill", tint: .orange, title: banner.title) {
                     Text(banner.body(model.pumpWording)).font(.subheadline)
