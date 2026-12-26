@@ -125,8 +125,12 @@ extension AppModel {
         while written < 100 {
             let current = now.restore.item(group)
             guard let step = current.next else {
-                if case .blocked(let why) = current.status { return .done(leftOut: why) }
-                return .done(leftOut: nil)
+                switch current.status {
+                case .same: return .done(leftOut: nil)
+                case .blocked(let why): return .done(leftOut: why)
+                // Only what the pump reports counts as restored.
+                default: return .stopped("The pump’s settings couldn’t be read back.", written: written)
+                }
             }
             if let hold = await restoreHold(shown, group) { return .stopped(hold, written: written) }
             guard self.now.timeIntervalSince(readAt) < Self.restoreStepLimit else {

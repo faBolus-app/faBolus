@@ -80,10 +80,7 @@ struct PumpRestoreView: View {
                 }
             }
         } footer: {
-            Text(
-                comparison.restore.backup.model != comparison.model
-                    ? "The backup is from another kind of pump, so some settings may not carry over. Check each one."
-                    : "Open one to see its values. Each is written only when you confirm it.")
+            Text(footer(comparison))
         }
         let others = comparison.restore.otherProfiles
         if !others.isEmpty {
@@ -101,6 +98,15 @@ struct PumpRestoreView: View {
             Text("Never restored")
         }
         .font(.footnote)
+    }
+
+    private func footer(_ comparison: PumpComparison) -> String {
+        if !model.pumpHasNoScreen {
+            return "Open one to see its values. faBolus doesn’t set these on a t:slim X2: enter them on the pump."
+        }
+        return comparison.restore.backup.model != comparison.model
+            ? "The backup is from another kind of pump, so some settings may not carry over. Check each one."
+            : "Open one to see its values. Each is written only when you confirm it."
     }
 
     static func word(_ status: PumpRestore.Status) -> String {
@@ -158,7 +164,8 @@ struct PumpRestoreGroupView: View {
                             } else {
                                 ComparedRow(
                                     title: row.title, backup: row.backup ?? "Not in the backup",
-                                    now: row.pump ?? "Not on the pump", nowTitle: "Pump now")
+                                    now: row.pump ?? (item.status == .notRead ? "Not known" : "Not on the pump"),
+                                    nowTitle: "Pump now")
                             }
                         }
                     }
@@ -205,10 +212,16 @@ struct PumpRestoreGroupView: View {
         }
     }
 
+    /// The numbers again where they fit; a profile's many segments are named, with their values on the page behind.
     private var question: String {
         guard let item else { return "" }
-        let changes = item.rows.filter { !$0.isSame }.map(\.title).joined(separator: ", ")
-        return ([changes + "."] + item.cautions).joined(separator: "\n\n")
+        let changes = item.rows.filter { !$0.isSame }
+        let what =
+            changes.count <= 4
+            ? changes.map { "\($0.title): \($0.pump ?? "none") now, \($0.backup ?? "none") after" }
+                .joined(separator: "\n")
+            : changes.map(\.title).joined(separator: ", ") + "."
+        return ([what] + item.cautions).joined(separator: "\n\n")
     }
 
     private func explanation(_ item: PumpRestore.Item) -> String? {
@@ -218,7 +231,10 @@ struct PumpRestoreGroupView: View {
         case .onThePump: "Change these on the pump’s own screen. faBolus can’t set them on this pump."
         case .blocked(let why): why
         case .notInBackup: "The backup has none of these: the pump they came from wasn’t asked, or didn’t say."
-        case .notRead: "The pump hasn’t said what it has, so there is nothing to compare."
+        case .notRead:
+            model.pumpHasNoScreen
+                ? "The pump hasn’t said what it has. Connect it and read it again."
+                : "faBolus can’t read these from this pump. Check them on the pump’s own screen."
         }
     }
 

@@ -109,7 +109,8 @@ is written until you choose **Write to the pump** there and confirm.
 - While Control-IQ is on, it fixes the target, the insulin duration and carbs. To restore a profile that differs, turn it off
   first.
 
-On a t:slim X2 the page shows both values, and you change them on the pump.
+On a t:slim X2 the page shows both values, and you change them on the pump. For alerts, reminders and sounds, which faBolus
+can't read there, it shows the backup's values alone.
 
 ## Delete what faBolus keeps
 

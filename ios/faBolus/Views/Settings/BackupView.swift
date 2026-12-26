@@ -579,12 +579,18 @@ struct RestoreBackupSheet: View {
             Text("The pump’s settings")
         } footer: {
             if contents.pump != nil {
-                Text(
-                    model.pairing == nil
-                        ? "Pair your pump first. faBolus keeps these until then, under Backup & restore."
-                        : "Nothing is written until you’ve seen each value beside the pump’s and confirmed it.")
+                Text(pumpNote)
             }
         }
+    }
+
+    private var pumpNote: String {
+        if model.pairing == nil {
+            return "Pair your pump first. faBolus keeps these until then, under Backup & restore."
+        }
+        return model.pumpHasNoScreen
+            ? "Nothing is written until you’ve seen each value beside the pump’s and confirmed it."
+            : "faBolus doesn’t set these on a t:slim X2. It shows them beside the pump’s, for you to enter there."
     }
 
     private func restore() {

@@ -65,7 +65,7 @@ public struct PumpRestore: Sendable {
         public let title: String
         /// Nil for one the backup doesn't have, as an extra time segment.
         public let backup: String?
-        /// Nil for one the pump doesn't have.
+        /// Nil for one the pump doesn't have, or hasn't said (`Status.notRead`).
         public let pump: String?
         public let isSame: Bool
         public var id: String { title }
@@ -80,7 +80,7 @@ public struct PumpRestore: Sendable {
         /// It differs, and can't be restored now, for this reason.
         case blocked(String)
         case notInBackup
-        /// The pump's setting hasn't been read, so there is nothing to compare with.
+        /// The pump's setting hasn't been read, so the rows have the backup's values only.
         case notRead
     }
 
@@ -121,6 +121,14 @@ public struct PumpRestore: Sendable {
         capabilities = state.capabilities
     }
 
+    /// The backup beside itself, for its values alone.
+    private init(_ other: PumpRestore) {
+        backup = other.backup
+        state = other.state
+        pump = other.backup
+        capabilities = other.capabilities
+    }
+
     // MARK: The groups
 
     public var groups: [Group] {
@@ -140,18 +148,12 @@ public struct PumpRestore: Sendable {
     }
 
     public func item(_ group: Group) -> Item {
-        let draft: Draft
-        switch group {
-        case .limits: draft = limits()
-        case .profile(let name): draft = profile(name)
-        case .activeProfile: draft = activeProfile()
-        case .controlIQ: draft = controlIQ()
-        case .sleepSchedules: draft = sleepSchedules()
-        case .lowInsulin: draft = lowInsulin()
-        case .glucoseAlerts: draft = glucoseAlerts()
-        case .reminders: draft = reminders()
-        case .sounds: draft = sounds()
-        case .buttonBolus: draft = buttonBolus()
+        var draft = draft(group)
+        if draft.inBackup, !draft.read {
+            // Nothing to compare, but the values are the user's to see: some pumps say them only on their own screen.
+            draft.rows = PumpRestore(self).draft(group).rows.map {
+                Row(title: $0.title, backup: $0.backup, pump: nil, isSame: false)
+            }
         }
         let writes = group.gatedWrite.hasRequiredCapability(in: capabilities)
         let status: Status
@@ -173,6 +175,21 @@ public struct PumpRestore: Sendable {
             group: group, status: status, rows: draft.rows, next: next, settles: next == nil ? [] : draft.settles,
             leftOut: status == .differs && !draft.problems.isEmpty ? draft.problems.joined(separator: " ") : nil,
             cautions: next == nil ? [] : draft.cautions)
+    }
+
+    private func draft(_ group: Group) -> Draft {
+        switch group {
+        case .limits: return limits()
+        case .profile(let name): return profile(name)
+        case .activeProfile: return activeProfile()
+        case .controlIQ: return controlIQ()
+        case .sleepSchedules: return sleepSchedules()
+        case .lowInsulin: return lowInsulin()
+        case .glucoseAlerts: return glucoseAlerts()
+        case .reminders: return reminders()
+        case .sounds: return sounds()
+        case .buttonBolus: return buttonBolus()
+        }
     }
 
     private struct Draft {

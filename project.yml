@@ -154,14 +154,6 @@ targets:
             UTTypeConformsTo: [public.data]
             UTTypeTagSpecification:
               public.filename-extension: [fabolusbackup]
-        # >>> ICLOUD
-        # Shown in the Files app as "faBolus", so the backups can be seen, copied and deleted there.
-        NSUbiquitousContainers:
-          iCloud.$(APP_BUNDLE_ID):
-            NSUbiquitousContainerIsDocumentScopePublic: true
-            NSUbiquitousContainerName: faBolus
-            NSUbiquitousContainerSupportedFolderLevels: None
-        # <<< ICLOUD
         UILaunchScreen: {}
         NSSupportsLiveActivities: true
         LSApplicationQueriesSchemes: [gcm-ciq]
@@ -171,6 +163,15 @@ targets:
           - CFBundleURLName: $(APP_BUNDLE_ID).deeplink
             CFBundleURLSchemes: [fabolus]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    # >>> ICLOUD
+    # Shows the iCloud folder in the Files app as "faBolus". Written into the built Info.plist, not the file here: the
+    # entry is named after the bundle ID, and Xcode fills that in for values, not for names.
+    postBuildScripts:
+      - name: Show the iCloud folder in Files
+        script: '"$SRCROOT/scripts/show-icloud-folder.sh"'
+        inputFiles: [$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)]
+        basedOnDependencyAnalysis: false
+    # <<< ICLOUD
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)

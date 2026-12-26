@@ -99,7 +99,19 @@ import Testing
         #expect(PumpRestore(backup: backup, pump: Self.mobi()).item(.reminders).status == .notInBackup)
         let unread = compare(Self.mobi(), with: Self.mobi { $0.cgmRateAlerts = nil })
         #expect(unread.item(.glucoseAlerts).status == .notRead && unread.item(.glucoseAlerts).next == nil)
+        // The backup's own values still show, and none of them passes for one the pump has.
+        let rows = unread.item(.glucoseAlerts).rows
+        let whole = compare(Self.mobi(), with: Self.mobi()).item(.glucoseAlerts)
+        #expect(!rows.isEmpty && rows.map(\.backup) == whole.rows.map(\.backup))
+        #expect(rows.allSatisfy { $0.pump == nil && !$0.isSame })
+        // A group no longer read after a write isn't one that settled.
+        let before = compare(Self.mobi(), with: Self.mobi { $0.cgmRateAlerts = Self.observed(Self.otherRates) })
+        #expect(before.item(.glucoseAlerts).next != nil)
+        #expect(!before.item(.glucoseAlerts).isSettled(by: unread.item(.glucoseAlerts)))
     }
+
+    static let otherRates = PumpCGMRateAlerts(
+        rise: .init(enabled: true, mgdlPerMinute: 2), fall: .init(enabled: false, mgdlPerMinute: 3))
 
     /// A pump with its own screen is never written to: what differs is said to be set there.
     @Test func aTslimIsNeverWritten() {

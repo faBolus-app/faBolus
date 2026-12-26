@@ -297,6 +297,9 @@ import faBolusCore
         let shown = try await compare(phone, model)
         #expect(shown.restore.items.allSatisfy { $0.next == nil })
         #expect(shown.restore.items.contains { $0.status == .onThePump })
+        // What faBolus can't read there is still shown, to be entered by hand.
+        let alerts = shown.restore.item(.glucoseAlerts)
+        #expect(alerts.status == .notRead && alerts.rows.contains { $0.backup != nil })
         #expect(phone.mock.pump.arrivals(of: RemindersRequest.self).isEmpty && writes(phone) == before)
     }
 
