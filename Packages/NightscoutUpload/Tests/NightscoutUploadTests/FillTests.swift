@@ -254,6 +254,26 @@ import faBolusCore
         #expect(after.last?.date == minutes(350) && after.last?.end ?? t0 > readAt)
     }
 
+    /// Where such a rate reaches the regular upload's time inside another source's, none of it goes.
+    @Test func aRateThatGoesOnUnderAnotherSourceIsLeft() async throws {
+        let one = PumpRecords(
+            deliveryChanges: [
+                DeliveryChange(date: minutes(-4390), kind: .basalRate, unitsPerHour: 0.8, record: record(2))
+            ])
+        let source = FillSource(
+            pump: pumpA, records: one, all: [record(2)], begun: [:], ranges: [1...5000], reaches: minutes(-4390),
+            readAt: readAt)
+        try put([
+            [
+                "identifier": "other", "eventType": "Temp Basal", "absolute": 0.8, "duration": 100,
+                "created_at": NightscoutTime.text(minutes(100))
+            ]
+        ])
+        let plan = try await fill(source, everything(from: minutes(500)))
+        #expect(plan.items.isEmpty)
+        #expect(plan.leftOut.map(\.reason) == [.restOfRate, .doesNotMatch] && plan.leftOut.first?.from == start)
+    }
+
     // MARK: Another source
 
     /// It began long before the days that are filled, and still ran in them.
