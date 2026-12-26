@@ -30,12 +30,15 @@ public struct UploadJob: Sendable {
     public let profile: NightscoutProfile?
     /// The serial of the pump the profile's settings are.
     public let pump: UInt32?
+    /// When the sensor in use started.
+    public let sensorStarted: Date?
 
     public init(
         builder: UploadBuilder, history: History?, status: NightscoutStatus?, profile: NightscoutProfile?,
-        pump: UInt32? = nil
+        pump: UInt32? = nil, sensorStarted: Date? = nil
     ) {
         self.pump = pump
+        self.sensorStarted = sensorStarted
         self.builder = builder
         self.history = history
         self.status = status
@@ -112,6 +115,17 @@ public actor NightscoutUploader {
                 report.waiting -= batch.items.count
             }
             ledger.prune(before: history.start.addingTimeInterval(-Self.margin), keeping: items)
+        }
+        if let started = job.sensorStarted {
+            let isNew = ledger.isNewSensor(startedAt: started)
+            if isNew {
+                let sensor = job.builder.sensorChange(startedAt: started)
+                try await add(try encoded { try UploadItem.encoder.encode([sensor.body]) }, to: .treatments)
+                ledger.sensorStarted = started
+            }
+            // Kept with the next thing the site accepts, the status every few minutes, when nothing was sent now.
+            ledger.sensorSeenAt = clock()
+            if isNew { try note() }
         }
         if let profile = job.profile.flatMap({ ledger.completed($0, pump: job.pump) }),
             profile.fingerprint != ledger.profile

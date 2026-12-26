@@ -118,6 +118,10 @@ private let environment = ProcessInfo.processInfo.environment
         state.controlIQ = Observed(
             ControlIQStatus(isEnabled: true, activity: .sleep), measuredAt: now, receivedAt: now)
         state.cgmDisplay = Observed(PumpCGMDisplay(state: .noError, checkBG: false), measuredAt: now, receivedAt: now)
+        state.profile = Observed(
+            InsulinDeliveryProfile(
+                profileID: 0, name: "Live \(pump)", insulinDurationMinutes: 300, carbEntryEnabled: true, segments: [],
+                wallClockOffset: 0), measuredAt: now, receivedAt: now)
         let sensor = NightscoutSensor(
             state,
             details: .init(
@@ -156,7 +160,7 @@ private let environment = ProcessInfo.processInfo.environment
                 UploadJob(
                     builder: builder,
                     history: .init(records: records, coverage: coverage, start: ago(600), arrows: arrows),
-                    status: status, profile: profile, pump: pump))
+                    status: status, profile: profile, pump: pump, sensorStarted: ago(3 * 1440)))
             #expect(report.failure == nil && report.waiting == 0)
         }
         func ours() async throws -> [[String: Any]] {
@@ -171,15 +175,20 @@ private let environment = ProcessInfo.processInfo.environment
         func insulin(_ list: [[String: Any]]) -> Double { list.reduce(0) { $0 + ($1["insulin"] as? Double ?? 0) } }
 
         try await send()
-        // Three boluses, the carbs, three stretches of basal, the site change, two fingersticks and the time in Sleep;
+        // Three boluses, the carbs, three stretches of basal, the site change, two fingersticks, the time in Sleep and its target;
         // then the tubing, the sensor's stop and join, the clock, the alarm, the glucose alert and Control-IQ's change;
         // and the refused bolus, charging's start and end, and the reminder.
         var there = try await ours()
-        #expect(there.count == 22 && insulin(there) == 3.75)
+        #expect(there.count == 23 && insulin(there) == 3.75)
         func calculators() -> [NSDictionary] { there.compactMap { $0["calculator"] as? NSDictionary } }
         let calculator = try #require(calculators().first)
         #expect(calculator["correctionUnits"] as? Double == -0.2 && calculator["overridden"] as? Bool == true)
         #expect(there.compactMap { $0["carbs"] as? Double }.reduce(0, +) == 30)
+        let target = try #require(there.first { $0["eventType"] as? String == "Temporary Target" })
+        #expect(target["targetTop"] as? Double == 120 && target["targetBottom"] as? Double == 112.5)
+        let sensors = try await held("treatments", "created_at", since: ago(3 * 1440 + 1))
+            .filter { $0["eventType"] as? String == "Sensor Change" }
+        #expect(sensors.contains { $0["created_at"] as? String == NightscoutTime.text(ago(3 * 1440)) })
         #expect(there.compactMap { $0["filledUnits"] as? Double }.sorted() == [0.3, 12.5])
         #expect(there.compactMap { $0["stopReason"] as? String }.sorted() == ["alarm", "user"])
         #expect(
@@ -213,7 +222,7 @@ private let environment = ProcessInfo.processInfo.environment
         try file.remove()
         try await send()
         there = try await ours()
-        #expect(there.count == 22 && insulin(there) == 3.75)
+        #expect(there.count == 23 && insulin(there) == 3.75)
         #expect(try await held("entries", "date", since: ago(700)).count == readings)
 
         // The automatic flag arrives late, and corrects the bolus in place.
@@ -226,7 +235,7 @@ private let environment = ProcessInfo.processInfo.environment
         arrows.note(.rising, for: ago(1), now: now)
         try await send()
         there = try await ours()
-        #expect(there.count == 22 && insulin(there) == 3.75)
+        #expect(there.count == 23 && insulin(there) == 3.75)
         // The site gives every treatment an insulin, null for most.
         let given = there.filter { $0["insulin"] is Double }
         #expect(given.compactMap { $0["automatic"] as? Bool } == [true], "\(given)")

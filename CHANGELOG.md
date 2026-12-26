@@ -91,6 +91,11 @@ experimental and demonstration use.
 
 ### Fixed
 
+- Follower apps such as Nightguard show the pump's insulin left again, and the active profile. With Control-IQ or charging
+  in the status but no profile name, Nightguard skipped the pump's whole status and showed 0 U. They also get the age of
+  the sensor in use, a temp rate while one runs, and Control-IQ's targets in Exercise and Sleep.
+- Nightscout no longer gets the CGM reading a bolus from the phone corrected from as a fingerstick. Only a glucose you typed
+  is sent as one. Those sent before stay on your site.
 - On a Mobi, **Fill the tubing** works right after the new cartridge goes in. faBolus held the step back and said that it
   didn't work.
 - **Change cartridge** says why a step didn't go, and what to do about it. If the connection drops while the pump is doing

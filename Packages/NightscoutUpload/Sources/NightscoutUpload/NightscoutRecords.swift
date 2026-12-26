@@ -14,11 +14,16 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
         case insulinChange = "Insulin Change"
         case siteChange = "Site Change"
         case sensorStart = "Sensor Start"
+        /// The sensor in use, at its own start (`UploadBuilder.sensorChange`). Nightguard takes a sensor's age from this
+        /// alone, and Nightscout from this or "Sensor Start".
+        case sensorChange = "Sensor Change"
         case bgCheck = "BG Check"
         case exercise = "Exercise"
         /// Not one of Nightscout's own: it draws the name. tconnectsync sends it too.
         case sleep = "Sleep"
         case sensorStop = "Sensor Stop"
+        /// What Control-IQ aims for in Exercise or Sleep, beside the record of the mode itself.
+        case temporaryTarget = "Temporary Target"
         /// The rest are faBolus's own too. Nightscout draws each by its name, and counts none as insulin, a new site or a
         /// new sensor.
         case tubingFill = "Tubing Fill"
@@ -116,6 +121,8 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
     public var filledUnits: Double?
     /// How far the pump's clock moved, back when negative.
     public var movedBySeconds: Int?
+    /// Of a temporary target, mg/dL.
+    public var target: ClosedRange<Double>?
 
     public init(identifier: String, eventType: EventType, createdAt: Date) {
         self.identifier = identifier
@@ -126,7 +133,7 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case identifier, eventType, enteredBy, insulin, programmed, automatic, carbs, duration, absolute, rate, temp
         case rateSource, stopReason, reason, notes, glucose, glucoseType, units, calculator, pumpNotice
-        case controlIQChange, modeStart, filledUnits, movedBySeconds
+        case controlIQChange, modeStart, filledUnits, movedBySeconds, targetTop, targetBottom
         case createdAt = "created_at"
     }
 
@@ -151,6 +158,11 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
         if let glucose {
             try c.encode(glucose, forKey: .glucose)
             try c.encode("Finger", forKey: .glucoseType)
+            try c.encode("mg/dl", forKey: .units)
+        }
+        if let target {
+            try c.encode(target.upperBound, forKey: .targetTop)
+            try c.encode(target.lowerBound, forKey: .targetBottom)
             try c.encode("mg/dl", forKey: .units)
         }
         try c.encodeIfPresent(reason, forKey: .reason)

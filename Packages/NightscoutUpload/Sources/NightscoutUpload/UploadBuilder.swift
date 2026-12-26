@@ -81,7 +81,7 @@ public struct UploadBuilder: Sendable {
             items += notices(cgm, coverage: coverage, since: since, sentWhole: sentWhole)
         }
         if let since = choices.since[.fingersticks] {
-            items += records.markers.filter { $0.date >= since }.compactMap(check)
+            items += records.markers.filter { $0.date >= since }.compactMap { check($0, records.boluses) }
         }
         if let since = choices.since[.modes], let coverage {
             items += modes(records.markers, coverage: coverage, since: since)
@@ -185,6 +185,15 @@ public struct UploadBuilder: Sendable {
         }
     }
 
+    /// The sensor in use, from the start the pump gives for it. The pump's log can't stand in: it says only that the pump
+    /// joined a sensor started from Dexcom's app, and nothing of one started before the switch was turned on.
+    func sensorChange(startedAt date: Date) -> UploadItem {
+        let name = identity.name(sensorStarted: date)
+        return UploadItem(
+            name: name, kind: .sensorChange, date: date,
+            body: .treatment(NightscoutTreatment(identifier: name, eventType: .sensorChange, createdAt: date)))
+    }
+
     private func clockSet(_ marker: PumpMarker) -> UploadItem? {
         guard marker.kind == .clockSet, let moved = marker.movedBySeconds, moved != 0 else { return nil }
         return treatment(marker.record, .clock, .clockSet, at: marker.date) { $0.movedBySeconds = moved }
@@ -253,19 +262,45 @@ public struct UploadBuilder: Sendable {
         }
     }
 
-    private func check(_ marker: PumpMarker) -> UploadItem? {
-        guard marker.kind == .fingerstick || marker.kind == .calibration, let mgdl = marker.mgdl else { return nil }
+    private func check(_ marker: PumpMarker, _ boluses: [PumpBolus]) -> UploadItem? {
+        guard let mgdl = marker.mgdl else { return nil }
+        switch marker.kind {
+        case .fingerstick, .calibration: break
+        case .phoneGlucose: guard isTyped(marker, boluses) else { return nil }
+        default: return nil
+        }
         return treatment(marker.record, .check, .bgCheck, at: marker.date) {
             $0.glucose = mgdl
             if marker.kind == .calibration { $0.notes = "CGM calibration" }
         }
     }
 
+    /// Whether the user typed the glucose a phone sent, by what faBolus kept of the first bolus of its own that was done
+    /// after it. One from another app, or whose bolus gave nothing, isn't known to be typed. The pump's own numbers tell
+    /// what came after: times from two syncs, or from either side of its clock being set, may not.
+    private func isTyped(_ marker: PumpMarker, _ boluses: [PumpBolus]) -> Bool {
+        let own = boluses.compactMap { bolus -> (after: UInt32, bolus: PumpBolus, used: BolusCalculation)? in
+            guard let record = bolus.record, record.pump == marker.record.pump,
+                record.sequence > marker.record.sequence, let used = bolus.detail?.phoneCalculation,
+                used.pump == record.pump
+            else { return nil }
+            return (record.sequence - marker.record.sequence, bolus, used)
+        }
+        guard let next = own.min(by: { $0.after < $1.after }), next.bolus.date <= marker.date + Self.longestBolus else {
+            return false
+        }
+        return next.used.glucoseTyped == true && next.used.glucose == marker.mgdl
+    }
+
+    /// Longer than a pump takes to finish any bolus: an extended one can run for 8 hours from when it starts.
+    private static let longestBolus: TimeInterval = 10 * 60 * 60
+
     /// The longest a mode is drawn for with no record of its end.
     static let longestMode: TimeInterval = 24 * 60 * 60
 
     /// Each time in Exercise or Sleep, named by the record that began it. Like a stretch of basal, it is sent only when
-    /// the phone holds every record between its ends, and one still running is given an end that moves on.
+    /// the phone holds every record between its ends, and one still running is given an end that moves on. Beside each goes
+    /// what Control-IQ aims for meanwhile, which follower apps show; one of Exercise set to end by itself says when.
     private func modes(_ markers: [PumpMarker], coverage: Coverage, since: Date) -> [UploadItem] {
         let changes = markers.filter { marker in
             marker.record.pump == coverage.pump && [.sleep, .exercise, .normal].contains(marker.kind)
@@ -273,18 +308,19 @@ public struct UploadBuilder: Sendable {
         var began: [PumpMarker] = []
         // The pump may note the mode it is already in.
         for change in changes where change.kind != (began.last?.kind ?? .normal) { began.append(change) }
-        return began.enumerated().compactMap { i, start -> UploadItem? in
-            guard start.kind != .normal, start.date >= since else { return nil }
+        return began.enumerated().flatMap { i, start -> [UploadItem] in
+            guard start.kind != .normal, start.date >= since else { return [] }
             let next = i + 1 < began.count ? began[i + 1] : nil
             guard let to = next?.record.sequence ?? coverage.ranges.last?.upperBound, start.record.sequence <= to,
                 coverage.ranges.contains(where: { $0.contains(start.record.sequence) && $0.contains(to) })
-            else { return nil }
+            else { return [] }
             let end = min(
                 next?.date ?? Self.runningEnd(syncedAt: coverage.syncedAt),
                 start.date.addingTimeInterval(Self.longestMode))
             let minutes = (end.timeIntervalSince(start.date) / 60 * 10_000).rounded() / 10_000
-            guard minutes > 0 else { return nil }
-            return treatment(start.record, .mode, start.kind == .sleep ? .sleep : .exercise, at: start.date) {
+            guard minutes > 0 else { return [] }
+            let isSleep = start.kind == .sleep
+            let mode = treatment(start.record, .mode, isSleep ? .sleep : .exercise, at: start.date) {
                 $0.duration = minutes
                 if start.bySchedule != nil || start.plannedMinutes != nil {
                     $0.modeStart = .init(
@@ -292,8 +328,17 @@ public struct UploadBuilder: Sendable {
                         plannedMinutes: start.plannedMinutes)
                 }
             }
+            let target = treatment(start.record, .target, .temporaryTarget, at: start.date) {
+                $0.duration = next == nil ? max(minutes, Double(start.plannedMinutes ?? 0)) : minutes
+                $0.target = isSleep ? Self.sleepTarget : Self.exerciseTarget
+                $0.reason = ControlIQActivityCopy.name(isSleep ? .sleep : .exercise)
+            }
+            return [mode, target]
         }
     }
+
+    /// Control-IQ's own, mg/dL, the same for everyone.
+    static let sleepTarget = 112.5...120.0, exerciseTarget = 140.0...160.0
 
     /// Each stretch at one rate, named by the record that began it. A stretch is sent only when the phone holds every
     /// record from the one that began it to the one that ended it: history arrives newest first, so until the pages

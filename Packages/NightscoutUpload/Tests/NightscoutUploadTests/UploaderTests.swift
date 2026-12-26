@@ -172,6 +172,41 @@ final class MemorySite: NightscoutAPI {
             #expect(site.state.withLock { $0.profiles } == count, "\(minute)")
         }
     }
+
+    // MARK: The sensor
+
+    private func send(_ started: Date?, turnedOn: Date = t0) async throws {
+        let builder = UploadBuilder(identity: identity, choices: everything(from: turnedOn))
+        let job = UploadJob(builder: builder, history: nil, status: nil, profile: nil, sensorStarted: started)
+        let report = try await uploader().run(job)
+        #expect(report.failure == nil)
+    }
+
+    private var sensors: [String] {
+        site.state.withLock { state in
+            state.site.treatments.values.filter { $0["eventType"] as? String == "Sensor Change" }
+                .compactMap { $0["created_at"] as? String }.sorted()
+        }
+    }
+
+    /// Its time is read again and again, a little off, and the ledger can be lost.
+    @Test func aSensorIsSentOnceThoughItStartedBeforeTheSwitch() async throws {
+        defer { try? file.remove() }
+        let started = t0.addingTimeInterval(-5 * 86_400)
+        try await send(nil)
+        #expect(sensors.isEmpty)
+        for off in [0, 3, -40, 3600] as [TimeInterval] { try await send(started.addingTimeInterval(off)) }
+        #expect(sensors == [NightscoutTime.text(started)] && site.state.withLock { $0.requests.count } == 1)
+        try file.remove()
+        try await send(started)
+        #expect(sensors == [NightscoutTime.text(started)])
+        // The pump's clock was set for another time zone, either way.
+        for hours in [3, -9, 14] as [Double] { try await send(started.addingTimeInterval(hours * 3600)) }
+        #expect(sensors == [NightscoutTime.text(started)])
+        let next = started.addingTimeInterval(10 * 86_400)
+        try await send(next)
+        #expect(sensors == [NightscoutTime.text(started), NightscoutTime.text(next)])
+    }
 }
 
 /// The basal stretch at the start of the week that is read.

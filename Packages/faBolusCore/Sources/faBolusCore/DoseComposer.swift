@@ -177,7 +177,7 @@ public struct CalculatorInputs: Sendable, Equatable {
     /// What the calculation was made from and what it gave, to keep with the bolus. The correction is after active
     /// insulin, so with the food's units it is the suggested dose before rounding down. `nil` when none was made.
     func record(
-        _ food: CalculatorFood, glucoseMgdl: Int?, overridden: Bool, correctionDeclined: Bool
+        _ food: CalculatorFood, glucoseMgdl: Int?, typed: Bool, overridden: Bool, correctionDeclined: Bool
     ) -> BolusCalculation? {
         guard let settings = settings?.value, let result = calculate(food, glucoseMgdl: glucoseMgdl),
             !result.sanityFailed
@@ -187,7 +187,7 @@ public struct CalculatorInputs: Sendable, Equatable {
             carbRatio: food.isInsulin || settings.carbsOff ? nil : settings.carbRatio,
             correctionFactor: settings.correctionFactor, targetMgdl: settings.targetMgdl, foodUnits: result.fromCarbs,
             correctionUnits: result.totalUnits - result.fromCarbs, overridden: overridden,
-            correctionDeclined: correctionDeclined)
+            correctionDeclined: correctionDeclined, glucoseTyped: glucoseMgdl.map { _ in typed })
     }
 
     /// The food part of the calculation for these inputs, capped at `units`, when that calculation rounded

@@ -27,6 +27,10 @@ public struct SentLedger: Codable, Equatable, Sendable {
     var settingsPump: UInt32?
     /// The other profiles last sent, of that pump.
     var others: [NightscoutProfile.Other]?
+    /// When the sensor last sent as new started.
+    var sensorStarted: Date?
+    /// When the pump last said that one runs.
+    var sensorSeenAt: Date?
     /// When the site last accepted anything.
     public internal(set) var acceptedAt: Date?
 
@@ -79,6 +83,16 @@ public struct SentLedger: Codable, Equatable, Sendable {
         // Those last sent may have the one that is active now.
         whole.others = profile.others ?? (settingsPump == pump ? others?.filter { $0.name != profile.name } : nil)
         return whole
+    }
+
+    /// Two starts closer than this are one sensor's: its time moves a little with each read.
+    static let sameSensor: TimeInterval = 2 * 3600
+
+    /// Whether a sensor that runs now, started at `date`, is another than the last one sent. Another starts after that one
+    /// was last seen: a start further back is the same sensor's, moved with the pump's clock when that was set.
+    func isNewSensor(startedAt date: Date) -> Bool {
+        guard let sensorStarted else { return true }
+        return abs(sensorStarted.timeIntervalSince(date)) > Self.sameSensor && date > sensorSeenAt ?? sensorStarted
     }
 
     /// How often the pump's status is sent at most. Nightscout keeps every one.

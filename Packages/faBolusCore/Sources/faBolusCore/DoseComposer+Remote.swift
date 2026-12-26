@@ -198,7 +198,8 @@ extension DoseComposer {
             carbPart = inputs.carbPart(of: dose, food: food, glucoseMgdl: correction)
             extendable = inputs.extendableFood(of: dose, food: food, glucoseMgdl: correction)
             calculation = inputs.record(
-                food, glucoseMgdl: correction, overridden: false,
+                // A remote corrects from the CGM only.
+                food, glucoseMgdl: correction, typed: false, overridden: false,
                 correctionDeclined: request.declineCorrection && correction == nil)
         }
 
