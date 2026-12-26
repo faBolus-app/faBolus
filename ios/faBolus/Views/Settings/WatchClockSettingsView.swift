@@ -347,6 +347,9 @@ struct WatchClockPreview: View {
         } else if let item = clock.item(at: place) {
             if place.isLine(analog: clock.analog) {
                 line(item, place, w)
+            } else if clock.style(at: place) == .line {
+                Text(verbatim: item.example.line).font(.system(size: w * 0.095, weight: .semibold))
+                    .foregroundStyle(.white).fixedSize().contentShape(Rectangle())
             } else {
                 circle(item, clock.style(at: place), radius)
             }
@@ -429,7 +432,7 @@ struct WatchClockPreview: View {
         switch style {
         case .icon: return 0.85
         case .bareIcon: return 1.2
-        case .value, .both, .plain: return 0.5
+        case .value, .both, .plain, .line: return 0.5
         }
     }
 

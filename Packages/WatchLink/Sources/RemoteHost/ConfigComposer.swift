@@ -88,6 +88,8 @@ public enum ConfigComposer {
     /// Whether the watch may bolus comes from the access context the phone enforces, and its staleness from
     /// the windows the phone itself uses (`PumpSession.freshness`), so neither can drift apart: one setting,
     /// both surfaces. `surface` is the remote the config is for, whose own bolus switch it carries.
+    /// The clock screen goes to the watch alone: no other remote draws it, and one from before a new choice on it
+    /// would refuse the whole config.
     public static func compose(
         _ p: WatchPreferences, access: AccessPolicy.AccessContext, freshness: FreshnessThresholds,
         surface: AccessPolicy.Surface = .garmin
@@ -122,7 +124,8 @@ public enum ConfigComposer {
             plotStyle: PlotStyleToken(rawValue: p.glucosePlotStyle) ?? .dots,
             autoAcceptCorrection: p.autoAcceptCorrection, muteOneWayNotice: p.muteOneWayNotice,
             oddCarbs: p.oddCarbs.flatMap { OddCarbsToken(rawValue: $0.rounding.rawValue) },
-            clock: clock(p.clock, freshness: freshness), afterSend: p.clockAfterBolus ? .clock : nil)
+            clock: surface == .garmin ? clock(p.clock, freshness: freshness) : nil,
+            afterSend: p.clockAfterBolus ? .clock : nil)
     }
 
     /// `nil` while the time is digital, the places are the usual ones and none shows a bolus, so such a config reads, and

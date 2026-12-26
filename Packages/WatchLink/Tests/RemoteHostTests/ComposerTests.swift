@@ -257,6 +257,16 @@ enum ComposerPump: String, CaseIterable, Sendable, CustomTestStringConvertible {
         #expect(compose(p).reservoirFullMilliunits == nil && !compose(p).reservoirLow)
     }
 
+    /// The Mac has no clock screen, and one from before a style would refuse every setting with it.
+    @Test func theClockScreenGoesToTheWatchAlone() {
+        var p = WatchPreferences()
+        p.clock.analog = true
+        p.clock.places["top"] = .init(item: "date", style: "line")
+        let watch = ConfigComposer.compose(p, access: Self.access, freshness: .standard, surface: .garmin)
+        #expect(watch.clock?.places[.top] == .init(.date, .line))
+        #expect(ConfigComposer.compose(p, access: Self.access, freshness: .standard, surface: .mac).clock == nil)
+    }
+
     /// The clock screen goes only once it differs from the usual one, without what this app doesn't know, and with
     /// the phone's window for what it reads less often.
     @Test func theClockScreenGoesAsChosen() {

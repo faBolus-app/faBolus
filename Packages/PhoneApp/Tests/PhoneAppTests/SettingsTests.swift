@@ -304,6 +304,25 @@ import faBolusCore
         #expect(clock.style(at: .bottom) == .both && clock.style(at: .top) == .value)
     }
 
+    /// The date can be one line at the top of the analog face. The digital time's top is a line already, and what takes
+    /// the date's place has no such style.
+    @Test func theDateCanBeOneLineAtTheTopOfTheAnalogFace() {
+        for place in ClockPlaceToken.allCases {
+            #expect(place.styles(for: .date, analog: true).contains(.line) == (place == .top))
+            #expect(!place.styles(for: .date, analog: false).contains(.line))
+        }
+        #expect(!ClockPlaceToken.top.styles(for: .battery, analog: true).contains(.line))
+        var clock = WatchClockPreferences()
+        clock.analog = true
+        clock.setStyle(.line, at: .top)
+        #expect(clock.style(at: .top) == .line)
+        clock.analog = false
+        #expect(clock.style(at: .top) == .value)
+        clock.analog = true
+        clock.show(.battery, at: .top)
+        #expect(clock.style(at: .top) == .both)
+    }
+
     /// Every value the watch can show is offered, once.
     @Test func everyClockItemIsOfferedOnce() {
         let offered = WatchClockChoices.groups.flatMap(\.items)
