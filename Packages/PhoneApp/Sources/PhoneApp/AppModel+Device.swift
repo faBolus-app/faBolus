@@ -74,6 +74,9 @@ extension AppModel {
         await selectBackupSource(nil)
         try? environment.glucoseSources.account.clear()
         await nightscout.disconnect()
+        // The pump's settings kept for the backups. The backups themselves are the user's files, and stay.
+        automaticBackup.turnOff()
+        keepBackup { $0 = BackupKeeping() }
         return await eraseHistory()
     }
 }

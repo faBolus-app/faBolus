@@ -338,10 +338,16 @@ struct ConnectPumpOnboardingView: View {
                             .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
                         NavigationLink("Set up backup CGM") { BackupCGMView(model: model) }.buttonStyle(.bordered)
                     }
+                    VStack(spacing: 8) {
+                        Text("Had faBolus before?").font(.headline)
+                        NavigationLink("Restore from a backup") { BackupView(model: model) }.buttonStyle(.bordered)
+                    }
+                    .padding(.top, 8)
                 }
                 .padding()
             }
             .interactiveDismissDisabled()
+            .opensAppPages(model)
         }
         .sheet(isPresented: $showPairing) {
             PairingSheet(model: model) {

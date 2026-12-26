@@ -1891,7 +1891,32 @@ more.
 - **Verify:** on a Mobi, compare the site with the pump after a suspend from the phone, a bolus cancelled part way, Sleep by
   schedule and by hand, a timed Exercise, and a reminder snoozed and dismissed.
 
-## 96. When the pump's older records were written
+## 96. A backup's settings restored to a Mobi
+
+- **The guess:** nothing new is sent. A restore makes the writes of sections 73, 76, 77 and 79 to 83, each through the save
+  its settings screen uses, so every guess there holds here too: most of all that Auto-Off is in hours (77), that a segment
+  is added, changed and deleted as read (76), and that Sleep schedules can be set in either order (73). A restore only makes
+  many of them in a row.
+- **What faBolus sends:** a profile's missing segments first, then the changed ones, then the deletion of extra ones, so each
+  minute of the day runs its old values or its new ones at every step. Carbs go off before the segments and on after them. A
+  new profile is created with its first segment and gets the rest one by one. It is made active only by a step of its own,
+  once it reads back the same as the backup.
+- **What stops it:** a refusal, no answer, a read back that differs in what was written or in anything of the group that
+  matched before, a bolus going or unsettled, view only, another pump, the link lost, or the app left. Nothing is sent again
+  by itself.
+- **Unverified:** whether a Mobi takes this many writes in a row; whether it lists a segment added in the middle of a profile
+  in order of time, as the scripted pump does; whether the site change reminder's days read back as they were set or as the
+  days left; whether a pump with no profile makes the first one created active.
+- **Where:** `PumpRestore.swift` in faBolusCore, `AppModel+PumpRestore.swift` in PhoneApp, `readForRestore(_:)` in
+  `Packages/PumpSession/Sources/PumpSession/PumpSession+AllSettings.swift`.
+- **Risk:** **therapy settings.** A restore stopped part way leaves a profile between its old values and its new ones, and the
+  active one runs so until it is finished or changed back. The page says what it stopped at and shows what the pump has.
+- **Verify:** Mobi bench (saline): back up, change one setting of each group on the pump from Tandem's app, compare and
+  restore each; a profile with a segment more and a segment fewer than the pump's, active and not; pull the pump out of reach
+  half way through a profile, then finish it; a new profile on a pump that has none; a site change reminder read back a day
+  later.
+
+## 97. When the pump's older records were written
 
 - **The guess:** the pump writes a record at least every five minutes while it runs (its Basal Delivery record), so a hole in
   the log longer than ten minutes, or six hours with nothing at all, may hide its clock being set. The record of a time or

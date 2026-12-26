@@ -10,7 +10,8 @@ are kept. The pump's own history is untouched, and faBolus reads it again on the
 
 ## Forget the pump and delete data {#full-reset}
 
-Deletes the history, forgets the pump and removes the Dexcom Share account and the Nightscout connection. Your settings are kept. To
+Deletes the history, forgets the pump, removes the Dexcom Share account and the Nightscout connection, and turns
+[automatic backup](backup.md) off. Your settings are kept, and so are the backups already saved. To
 use the pump again, you pair with a new code. On a Mobi, faBolus first warns that pairing it again needs its charging
 pad (see [Pair a Mobi](../setup/pairing.md#pair-a-mobi)).
 
@@ -23,4 +24,4 @@ deleted, because it's what keeps an unknown outcome from being forgotten. Settle
 ## Removing the app
 
 If you delete faBolus and install it again, it starts fresh on its first launch, and you pair the pump
-again with a new code.
+again with a new code. A [backup](backup.md) brings your settings back.

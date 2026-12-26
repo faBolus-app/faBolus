@@ -10,15 +10,21 @@ public struct GlucoseArrow: View {
     @ScaledMetric private var size: CGFloat
 
     /// `size` grows with `style`, as text of that style does. `digits` is the number's size as it is drawn.
-    public init(_ arrow: String, size: CGFloat, relativeTo style: Font.TextStyle = .body, beside digits: CGFloat) {
+    ///
+    /// Nonisolated, as `ControlIQAutomationMark`'s is: the Live Activity builds it from `LAView`.
+    nonisolated public init(
+        _ arrow: String, size: CGFloat, relativeTo style: Font.TextStyle = .body, beside digits: CGFloat
+    ) {
         self.arrow = arrow
         self.digits = digits
         _size = ScaledMetric(wrappedValue: size, relativeTo: style)
     }
 
     public var body: some View {
-        Text(arrow).font(.system(size: size)).alignmentGuide(.firstTextBaseline) {
-            $0[.firstTextBaseline] + Self.middle("0") * digits - Self.middle(arrow) * size
+        // Worked out here: the guide's closure may run off the main actor, where the view's own values can't be read.
+        let lift = Self.middle("0") * digits - Self.middle(arrow) * size
+        return Text(arrow).font(.system(size: size)).alignmentGuide(.firstTextBaseline) {
+            $0[.firstTextBaseline] + lift
         }
     }
 

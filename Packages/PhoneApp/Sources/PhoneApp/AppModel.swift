@@ -31,6 +31,8 @@ public final class AppModel {
     /// The copy of the pump's records on the user's Nightscout site. Told when there may be something to send, and
     /// never waited on.
     public let nightscout: NightscoutModel
+    /// The backups faBolus makes by itself.
+    public let automaticBackup: AutomaticBackup
     /// The first-launch wipe ran in this process.
     public let wipedOnLaunch: Bool
     public let isMock: Bool
@@ -52,6 +54,10 @@ public final class AppModel {
     @ObservationIgnored var readingSettingsForUpload = false
     /// When, by `uptime`, a read of them that failed is tried again.
     @ObservationIgnored var nextSettingsRead = -Double.infinity
+    /// A backup is being made.
+    @ObservationIgnored var backingUp = false
+    /// When, by `uptime`, a read of the pump for one that failed is tried again.
+    @ObservationIgnored var nextBackupRead = -Double.infinity
     @ObservationIgnored let connection: PumpConnection
     @ObservationIgnored let diagnosticsHistory: DiagnosticsHistory
     @ObservationIgnored var backupSource: (any GlucoseSource)?
@@ -126,6 +132,11 @@ public final class AppModel {
     @ObservationIgnored var bedtimeHistory: (key: Int, wake: Date, changes: [DeliveryChange], boluses: [BolusMarker])?
 
     // MARK: What the views show
+
+    /// What is kept beside the backups, a backup's pump settings that wait for a pump among it.
+    var backupKeeping: BackupKeeping
+    /// Settings from a backup are being written to the pump.
+    public internal(set) var restoringPump = false
 
     /// The Focus that is on asks for quiet mode, as its filter last said.
     public internal(set) var focusAsksForQuiet = false
@@ -298,6 +309,10 @@ public final class AppModel {
             }, makeAPI: environment.makeNightscoutAPI, backgroundTime: environment.nightscoutBackgroundTime,
             disabled: environment.isMock, timeZone: environment.sessionConfiguration.timeZone, clock: environment.clock,
             uptime: environment.uptime)
+        automaticBackup = AutomaticBackup(
+            defaults: environment.settingsDefaults, secrets: environment.backupSecrets,
+            iCloudFolder: environment.iCloudFolder, clock: environment.clock)
+        backupKeeping = .load(environment.dataDirectory?.appendingPathComponent(Self.backupKeepingName))
         let watch = environment.makeWatchTransport().map { [(peer: RemotePeer.watch, transport: $0)] } ?? []
         remoteTransports =
             watch + environment.makeMacTransports().enumerated().map { (peer: .mac($0.offset), transport: $0.element) }
@@ -443,6 +458,7 @@ public final class AppModel {
                         self?.publishSurfaces()
                         self?.bedtimeEvent(.tick)
                         self?.nightscout.sync()
+                        await self?.backUpIfChanged()
                         if let self, diagnosticsHistory.isDue(now: now) { await saveDiagnostics() }
                     }
                 })
@@ -470,6 +486,7 @@ public final class AppModel {
         publishSurfaces(appActive: active)
         // Closing the app from the app switcher leaves it first, so what led up to that is kept.
         if launched { await saveDiagnostics() }
+        if active { await backUpIfChanged() }
     }
 
     /// An orderly stop (tests, and the debug mock's switch).

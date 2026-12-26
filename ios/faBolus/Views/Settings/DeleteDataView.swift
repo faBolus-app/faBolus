@@ -26,7 +26,8 @@ struct DeleteDataView: View {
                 Text(
                     "Also removes the Dexcom Share account"
                         + (model.nightscout.connection == nil ? "" : " and the Nightscout connection")
-                        + ". Keeps your settings. " + model.pumpWording.pairingAgain)
+                        + ", and turns automatic backup off. Keeps your settings and the backups already saved. "
+                        + model.pumpWording.pairingAgain)
             }
             if let message { Section { Text(message).font(.footnote) } }
         }

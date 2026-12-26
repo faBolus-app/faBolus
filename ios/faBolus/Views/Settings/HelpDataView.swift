@@ -86,6 +86,11 @@ struct HelpDataView: View {
                         "What the transmitter sent since faBolus started, with glucose readings and its identity.")
                 }
             }
+            Section {
+                PageRow(
+                    "Backup & restore", .backup, value: model.automaticBackup.problem == nil ? nil : "Needs attention",
+                    note: "faBolus’s settings and the pump’s, for a new iPhone or pump")
+            }
             pumpSettingsSection
             pumpLogSection
             Section { PageRow("Set up faBolus", .setup, note: "Notifications, backup CGM, Live Activity, devices") }

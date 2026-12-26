@@ -155,6 +155,12 @@ struct SettingsSearch {
                 words: "user guide website about", page: .help),
             Entry(title: "Report a problem", place: "Help & data", words: "feedback bug support", page: .help),
             Entry(title: "Set up faBolus", place: "Help & data", words: "start first steps guide", page: .setup),
+            Entry(
+                title: "Automatic backup", place: "Backup & restore",
+                words: "icloud cloud dropbox google drive save settings new phone encrypt passphrase", page: .backup),
+            Entry(
+                title: "Restore a backup", place: "Backup & restore",
+                words: "import file new phone new pump replacement transfer", page: .backup),
             Entry(title: "Export diagnostics", place: "Help & data", words: "log dexcom", page: .help),
             Entry(
                 title: "Export settings and profiles", place: "Help & data",
