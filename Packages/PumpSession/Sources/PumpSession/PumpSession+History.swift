@@ -483,8 +483,9 @@ extension PumpSession {
             guard wholeLogMayGoOn(generation), await copyPage(rest, generation) else { return }
             let still = missing(in: page)
             if still == [page] { unanswered += 1 }
-            if !still.isEmpty {
-                record.wholeLog?.skipped = still.reduce(record.wholeLog?.skipped ?? .init()) { $0.inserting($1) }
+            if !still.isEmpty, var read = record.wholeLog {
+                read.skipped = still.reduce(read.skipped) { $0.inserting($1) }
+                record.wholeLog = read
                 saveRecord()
             }
         }
@@ -525,11 +526,10 @@ extension PumpSession {
         batch.log = records
         do { try await historySink.record(batch) } catch { return false }
         // Stopped or started over meanwhile, the copy may be another by now.
-        guard generation == wholeLogGeneration else { return false }
+        guard generation == wholeLogGeneration, var read = record.wholeLog else { return false }
         let sequences = Set(HistoryProjection.events(records).map(\.sequenceNum))
-        record.wholeLog?.received = runs(of: sequences, in: page).reduce(record.wholeLog?.received ?? .init()) {
-            $0.inserting($1)
-        }
+        read.received = runs(of: sequences, in: page).reduce(read.received) { $0.inserting($1) }
+        record.wholeLog = read
         saveRecord()
         return true
     }
