@@ -155,5 +155,8 @@ struct NightscoutFillView: View {
         return dose.grams.map { "\($0.formatted(.number.precision(.fractionLength(0...1)))) g" } ?? ""
     }
 
-    private func time(_ date: Date) -> String { date.formatted(date: .abbreviated, time: .shortened) }
+    /// Without the year: a fill goes back 30 days at most.
+    private func time(_ date: Date) -> String {
+        date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+    }
 }
