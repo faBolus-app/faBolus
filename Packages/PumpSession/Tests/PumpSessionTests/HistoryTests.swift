@@ -646,10 +646,10 @@ func readStart(_ cargo: [UInt8]) -> UInt32 {
     @Test func itIsReadAgainWhileSyncsGoOn() async {
         let rig = Rig(configure: {
             $0.unsupportedReads = []
-            filler($0, count: 400)
+            filler($0, count: 2500)
         })
         await rig.startHeld()
-        await rig.run(for: 60, step: 1)
+        await rig.run(for: 120, step: 1)
         let held = rig.store.load()?.coverage, synced = rig.store.load()?.lastHistorySync
         #expect(held?.ranges.count == 1 && synced != nil)
         let before = await rig.sink.batches.count, all = whole(rig)
@@ -665,7 +665,7 @@ func readStart(_ cargo: [UInt8]) -> UInt32 {
         #expect(await session.isReadingWholeLogAgain)
         let new = rig.pump.appendHistory(
             typeId: 4001, at: rig.pump.wallClockAtStart + UInt32(rig.clock.elapsed), body: [])
-        await rig.run(for: 150, step: 1)
+        await rig.run(for: 5 * 60, step: 1)
         #expect((rig.store.load()?.lastHistorySync ?? .distantPast) > (synced ?? .distantFuture))
         #expect(rig.store.load()?.coverage.contains(new) == true)
         #expect(await !session.isReadingWholeLogAgain && rig.store.load()?.wholeLog == nil)
@@ -714,6 +714,25 @@ func readStart(_ cargo: [UInt8]) -> UInt32 {
         #expect(await copied(rig) == whole(rig))
         #expect(await !rig.session.isReadingWholeLogAgain)
         #expect(await !rig.session.wholeLogLacksRecords)
+    }
+
+    /// Pages the pump refuses, or never answers, are passed over and asked for later; they don't stop the rest.
+    @Test(arguments: [ScriptedPump.Answer.silent, .error(code: 2, drops: false)])
+    func aPageThePumpRefusesIsNoEnd(_ answer: ScriptedPump.Answer) async {
+        let rig = Rig(configure: {
+            $0.unsupportedReads = []
+            filler($0, count: 200)
+        })
+        await rig.startHeld()
+        await rig.run(for: 60, step: 1)
+        rig.pump.answers[MessageKey(HistoryLogRequest.self)] = answer
+        await rig.session.readWholeLogAgain()
+        await rig.run(for: 70, step: 1)
+        #expect(rig.store.load()?.wholeLog?.skipped.ranges.isEmpty == false)
+        rig.pump.answers[MessageKey(HistoryLogRequest.self)] = .normal
+        await rig.run(for: 10 * 60, step: 1)
+        #expect(await copied(rig) == whole(rig))
+        #expect(await !rig.session.isReadingWholeLogAgain)
     }
 
     /// Nothing is asked for it while a dose is prepared.

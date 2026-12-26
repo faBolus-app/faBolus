@@ -106,14 +106,15 @@ struct HelpDataView: View {
         }
         .navigationTitle("Help & data")
         .sheet(item: $export) { e in ShareSheet(items: [e.fileURL]) }
-        .sheet(item: $shared, onDismiss: model.deletePumpExports) { file in ShareSheet(items: [file.url]) }
+        .sheet(item: $shared) { file in ShareSheet(items: [file.url]) }
         .task(id: "\(model.settings.keepsPumpLog) \(model.lastHistorySyncedAt?.timeIntervalSince1970 ?? 0)") {
             pumpLogReading = await model.isReadingPumpLog()
             pumpLogWaits = await model.pumpLogWaitsForBattery()
             pumpLogLacks = await model.pumpLogLacksRecords()
             // Counting each once reads all of it, so not after every sync.
-            if pumpLogReading {
-                pumpLogRecords = await model.pumpLogRoughCount()
+            let rough = await model.pumpLogRoughCount()
+            if pumpLogReading || rough == 0 {
+                pumpLogRecords = rough
                 pumpLogCounted = false
             } else if !pumpLogCounted {
                 pumpLogRecords = await model.pumpLogSummary().records

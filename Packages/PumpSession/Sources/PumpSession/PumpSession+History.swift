@@ -208,9 +208,8 @@ extension PumpSession {
         due[.history] = uptime().addingTimeInterval(config.historySyncInterval)
         wholeLogTurn = nil
         await runHistorySync()
-        let turn = wholeLogTurn
         releaseHistory()
-        if let turn { Task { await self.readOnInWholeLog(turn) } }
+        if wholeLogTurn != nil { Task { await self.readOnInWholeLog() } }
     }
 
     private func runHistorySync() async {
@@ -462,12 +461,16 @@ extension PumpSession {
     /// Reads on in the whole log. The sync before it has ended and given up the stream, so new records, the logbook, an
     /// upload and whoever asked for that sync never wait for this. What stops it leaves the rest for the turn after the
     /// next sync.
-    func readOnInWholeLog(_ status: HistoryLogStatusResponse) async {
-        guard !readingWholeLog, status.numEntries > 0, status.lastSequenceNum >= status.firstSequenceNum else { return }
+    func readOnInWholeLog() async {
+        guard !readingWholeLog else { return }
         readingWholeLog = true
         defer { readingWholeLog = false }
         await acquireHistory(sync: true)
         defer { releaseHistory() }
+        // As the newest sync read them: another may have gone first.
+        guard let status = wholeLogTurn, status.numEntries > 0, status.lastSequenceNum >= status.firstSequenceNum
+        else { return }
+        wholeLogTurn = nil
         let generation = wholeLogGeneration
         // A pump that isn't sending costs a turn a few quiet waits, not one for each page of its log.
         var unanswered = 0
@@ -477,10 +480,12 @@ extension PumpSession {
             let top = window.upperBound
             let count = min(pageCount(config.historySyncBatch), UInt64(top - window.lowerBound) + 1)
             let page = (top - UInt32(count - 1))...top
-            guard await copyPage(page, generation) else { return }
-            // What didn't come is asked for once more.
+            guard let answered = await copyPage(page, generation) else { return }
             guard let rest = missing(in: page).last else { continue }
-            guard wholeLogMayGoOn(generation), await copyPage(rest, generation) else { return }
+            // What didn't come is asked for once more, unless the pump refused the page or never answered.
+            if answered {
+                guard wholeLogMayGoOn(generation), await copyPage(rest, generation) != nil else { return }
+            }
             let still = missing(in: page)
             if still == [page] { unanswered += 1 }
             if !still.isEmpty, var read = record.wholeLog {
@@ -512,21 +517,22 @@ extension PumpSession {
         record.wholeLog?.received.missing(first: page.lowerBound, last: page.upperBound) ?? []
     }
 
-    /// Reads one page into the copy and notes the records that came. False when the read can't go on now.
-    private func copyPage(_ page: ClosedRange<UInt32>, _ generation: Int) async -> Bool {
-        let request = HistoryLogRequest(startLog: page.upperBound, numberOfLogs: page.count)
-        guard let historySink, let pump = record.pairing?.trustedSerial,
-            let records = await fetchPage(
-                top: page.upperBound, count: page.count, priority: isSuspected(request) ? .probe : .history,
-                deadline: config.backgroundReadDeadline)
-        else { return false }
-        guard !records.isEmpty else { return generation == wholeLogGeneration }
+    /// Reads one page into the copy and notes the records that came. False when the pump refused it or didn't answer, and
+    /// `nil` when the read can't go on now.
+    private func copyPage(_ page: ClosedRange<UInt32>, _ generation: Int) async -> Bool? {
+        guard let historySink, let pump = record.pairing?.trustedSerial else { return nil }
+        // As a sync's page, which steps aside once a bolus is followed (`withdrawHeldSyncPage`).
+        let records = await fetchPage(
+            top: page.upperBound, count: page.count, priority: .history, deadline: config.backgroundReadDeadline)
+        guard generation == wholeLogGeneration else { return nil }
+        guard let records else { return pageWithdrawn || pageLostToADrop || !state.link.isConnected ? nil : false }
+        guard !records.isEmpty else { return true }
         var batch = PumpHistoryBatch()
         batch.pump = pump
         batch.log = records
-        do { try await historySink.record(batch) } catch { return false }
+        do { try await historySink.record(batch) } catch { return nil }
         // Stopped or started over meanwhile, the copy may be another by now.
-        guard generation == wholeLogGeneration, var read = record.wholeLog else { return false }
+        guard generation == wholeLogGeneration, var read = record.wholeLog else { return nil }
         let sequences = Set(HistoryProjection.events(records).map(\.sequenceNum))
         read.received = runs(of: sequences, in: page).reduce(read.received) { $0.inserting($1) }
         record.wholeLog = read

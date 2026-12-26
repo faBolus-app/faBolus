@@ -43,4 +43,4 @@ pump's whole log** in **Settings → Help & data**. Every record is then kept on
 - If the pump doesn't send some records, faBolus asks again. If they still don't come, the page says so and offers to read the
   log again.
 - It isn't sent anywhere. The exported file is health data, and can hold your Dexcom transmitter's ID or your G7's pairing code:
-  share it only with people you trust. faBolus deletes the file once you've shared it.
+  share it only with people you trust. faBolus deletes its own copy of the file when you export again or it next starts.

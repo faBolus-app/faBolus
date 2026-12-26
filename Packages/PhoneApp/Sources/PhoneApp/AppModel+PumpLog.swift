@@ -84,20 +84,23 @@ extension AppModel {
 
     private func export(_ name: String, _ kind: String, _ write: (URL) async throws -> Void) async -> PumpExport {
         let day = now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
-        let url = pumpExports.appendingPathComponent("faBolus-\(name)-\(day).\(kind)")
+        // A folder each, so one never deletes the other's.
+        let folder = pumpExports.appendingPathComponent(name)
+        let url = folder.appendingPathComponent("faBolus-\(name)-\(day).\(kind)")
         do {
-            try FileManager.default.createDirectory(at: pumpExports, withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: folder)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try await write(url)
             return .file(url)
         } catch {
             appLog.error("\(name) not exported: \(error)")
-            deletePumpExports()
+            try? FileManager.default.removeItem(at: folder)
             return .failed(Self.exportFailed)
         }
     }
 
-    /// Deletes what was made to be shared, once it was: it is health data.
-    public func deletePumpExports() {
+    /// Deletes what was made to be shared: it is health data.
+    func deletePumpExports() {
         guard FileManager.default.fileExists(atPath: pumpExports.path) else { return }
         do { try FileManager.default.removeItem(at: pumpExports) } catch {
             appLog.error("pump exports not deleted: \(error)")

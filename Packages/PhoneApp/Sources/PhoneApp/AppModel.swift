@@ -42,7 +42,8 @@ public final class AppModel {
     @ObservationIgnored let historyStore: GlucoseHistoryStore?
     /// `nil` when this phone has nowhere to keep files.
     @ObservationIgnored let pumpLog: PumpLogFile?
-    /// Where a file made to be shared is until its share sheet closes.
+    /// Where a file made to be shared is until the next one, or the next launch: another app may still be reading it when
+    /// its share sheet closes.
     @ObservationIgnored let pumpExports: URL
     /// The pump's settings are being read for the upload.
     @ObservationIgnored var readingSettingsForUpload = false
@@ -364,7 +365,6 @@ public final class AppModel {
         guard !started else { return }
         started = true
         launchStartedAt = now
-        // Left when the app was closed before its share sheet.
         deletePumpExports()
         if sceneActive == nil { sceneActive = appActive }
         if wipedOnLaunch {
