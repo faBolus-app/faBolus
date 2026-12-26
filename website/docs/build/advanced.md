@@ -39,6 +39,7 @@ from it. Plain `xcodegen generate` would need everything below present.
 | --- | --- | --- |
 | `FABOLUS_GARMIN` | on when the SDK folder exists | `0` leaves out the Connect IQ package, the adapter and the `GARMIN` compile flag; `1` requires the SDK. |
 | `FABOLUS_TIME_SENSITIVE` | off | `1` keeps the Time Sensitive notification entitlement. Needs a paid account. |
+| `FABOLUS_ICLOUD` | on with a paid account | Gives the app its own folder in iCloud Drive, for [automatic backups](../operate/backup.md). A free account can't sign it. The script looks for a provisioning profile of your `DEVELOPMENT_TEAM` that lasts longer than a free account's 7 days. `0` leaves it out; `1` puts it in. |
 | `FABOLUS_DATA_PROTECTION` | off | `1` keeps the default data-protection entitlement (`NSFileProtectionCompleteUntilFirstUserAuthentication`, iOS's default class anyway). Needs the capability on the App ID. |
 
 It also writes `ios/faBolus/Generated/AppRevision.swift`, the commit the build came from, shown in

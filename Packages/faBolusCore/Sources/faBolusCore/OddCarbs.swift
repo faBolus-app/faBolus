@@ -5,7 +5,7 @@ import Foundation
 /// step dials 5, 9, 15, 19 rounding down, or 5, 11, 15, 21 rounding up. The composer refuses an even amount,
 /// so a remote that hasn't heard of the setting yet can't dose one.
 public struct OddCarbs: Sendable, Hashable {
-    public enum Rounding: String, Sendable, CaseIterable {
+    public enum Rounding: String, Codable, Sendable, CaseIterable {
         case down, up
     }
 

@@ -28,6 +28,12 @@ experimental and demonstration use.
   settings, and the profiles not in use. It can also send the sensor's state, a G6's transmitter ID and the iPhone's battery. The backup CGM's readings can fill in where the pump has none. Nothing comes back from the site.
 - **Keep the pump's whole log** in Help & data keeps every record as the pump wrote it, from the oldest it still has, and
   exports them as a CSV file. It's off to start.
+- **Backup & restore** in Help & data keeps a copy of faBolus's settings and the pump's, for a new iPhone, a new pump or both.
+  It backs up by itself when a setting changes, to faBolus's own iCloud Drive folder in a build signed with a paid Apple
+  account, or to a folder you choose. You can also save a file anywhere. Encrypting with a passphrase is on to start. On a
+  Mobi, each group of settings is shown beside what the pump has, written only when you confirm it, and read back; on a
+  t:slim X2 the values are shown for you to enter. No pairing, password, token or bolus record is in a backup. Restoring to a
+  pump hasn't been tested on a real one.
 - **Export settings and profiles** in Help & data makes a text file of the pump's profiles and settings.
 - **Quiet now** asks how long, starting with your wake time, and ends by itself. Home says while alerts are quiet or off, and
   ends it from there.

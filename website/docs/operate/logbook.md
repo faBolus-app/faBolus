@@ -25,7 +25,8 @@ correction.
 
 **Settings → Help & data → Export settings and profiles** makes a text file of the pump's profiles, limits, Control-IQ
 settings, alerts, reminders and sounds, each with when the pump last said so. From a Mobi, faBolus reads them first. A t:slim X2
-gives fewer. What hasn't been read is listed at the end of the file.
+gives fewer. What hasn't been read is listed at the end of the file. It's for reading: to restore the settings later, make a
+[backup](backup.md).
 
 ## Keep the pump's whole log
 

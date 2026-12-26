@@ -88,6 +88,7 @@ public final class MockPump {
             statusStore: statusStore ?? StatusSnapshotStore(defaults: settings), reloadWidgets: reloadWidgets,
             liveActivity: liveActivity)
         env.runsTimers = runsTimers
+        env.backupSecrets = MemorySecretStore()
         env.sessionConfiguration.support = support
         env.clock = { clock.date }
         env.uptime = { clock.elapsed }
