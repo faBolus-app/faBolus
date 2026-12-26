@@ -84,11 +84,20 @@ import faBolusCore
         let fixture = try fixture()
         let accepted = try #require(fixture["treatments"] as? [[String: Any]])
         let items = builder().items(sample, coverage: held(1...29, syncedAt: 30))
-        #expect(items.count == 21)
+        #expect(items.count == 23)
         for item in items {
             let sent = try object(item.body)
             guard let type = sent["eventType"] as? String else {
                 try expectAccepted(sent, as: (fixture["entries"] as? [[String: Any]])?.first, "entry")
+                continue
+            }
+            // Not sent to a real site yet. Its fields are those Nightscout's own form for one sends (careportal).
+            if type == "Temporary Target" {
+                #expect(
+                    Set(sent.keys) == [
+                        "identifier", "created_at", "eventType", "enteredBy", "duration", "targetTop", "targetBottom",
+                        "units", "reason"
+                    ])
                 continue
             }
             let same = accepted.filter { $0["eventType"] as? String == type }

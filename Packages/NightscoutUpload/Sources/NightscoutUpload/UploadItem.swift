@@ -5,7 +5,7 @@ import Foundation
 public struct UploadItem: Hashable, Sendable {
     public enum Kind: String, Sendable, CaseIterable {
         case bolus, carbs, basal, glucose, backupGlucose, equipment, check, mode, notice, clock, control
-        case autoBolus, charging
+        case autoBolus, charging, target, sensorChange
 
         var isReading: Bool { self == .glucose || self == .backupGlucose }
     }

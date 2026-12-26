@@ -18,8 +18,22 @@ public struct NightscoutStatus: Encodable, Hashable, Sendable {
         /// `nil` when neither what basal nor what a bolus is doing is known.
         public let isSuspended: Bool?
         public let isBolusing: Bool?
-        /// Lines the site adds to the pump's box as they are, by their label.
-        public let lines: [String: String]
+        /// Lines the site adds to the pump's box as they are, by their label. Follower apps read some of them by the
+        /// names AndroidAPS gave them.
+        public let lines: [String: Line]
+
+        public enum Line: Hashable, Sendable, Encodable {
+            case text(String), units(Double), minutes(Int)
+
+            public func encode(to encoder: any Encoder) throws {
+                var c = encoder.singleValueContainer()
+                switch self {
+                case .text(let text): try c.encode(text)
+                case .units(let units): try c.encode(units)
+                case .minutes(let minutes): try c.encode(minutes)
+                }
+            }
+        }
 
         /// `nil` when nothing in `state` is recent enough to say. A value past its window is left out: the site would
         /// show it as the pump's state now. The time is the oldest of the values sent, so none looks newer than it is.
@@ -48,22 +62,47 @@ public struct NightscoutStatus: Encodable, Hashable, Sendable {
             at = oldest
             model = state.model == .unknown ? nil : state.model.displayName
 
-            var lines: [String: String] = [:]
-            lines["Charging"] = battery?.isCharging.map { $0 ? "Yes" : "No" }
+            // Nightguard reads nothing of the pump, its insulin left among it, from a status with lines but no
+            // ActiveProfile, so without the profile's name there are no lines.
+            guard let profile = state.profile?.value else {
+                self.lines = [:]
+                return
+            }
+            // The site puts a line into its page as it is, and "<" starts a tag there.
+            let name = NightscoutProfile.name(profile.name).replacingOccurrences(of: "<", with: "‹")
+            var lines: [String: Line] = ["ActiveProfile": .text(name)]
+            if isSuspended != true, let rate = state.tempRate?.valueIfFresh(within: window, now: now) ?? nil {
+                lines.merge(Self.tempRate(rate, of: profile, now: now)) { _, new in new }
+            }
+            lines["Charging"] = battery?.isCharging.map { .text($0 ? "Yes" : "No") }
             if let controlIQ = state.controlIQ?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now) {
-                lines["Control-IQ"] = controlIQ.isEnabled ? "On" : "Off"
+                lines["Control-IQ"] = .text(controlIQ.isEnabled ? "On" : "Off")
                 if sendsMode {
                     switch controlIQ.activity {
-                    case .sleep: lines["Mode"] = ControlIQActivityCopy.name(.sleep)
-                    case .exercise: lines["Mode"] = ControlIQActivityCopy.name(.exercise)
+                    case .sleep: lines["Mode"] = .text(ControlIQActivityCopy.name(.sleep))
+                    case .exercise: lines["Mode"] = .text(ControlIQActivityCopy.name(.exercise))
                     case .normal: break
                     }
                 }
             }
-            // The site puts a line into its page as it is, and "<" starts a tag there.
-            lines["Sensor time left"] = sensor?.timeLeft?.replacingOccurrences(of: "<", with: "under")
-            lines["Transmitter battery"] = sensor?.transmitterBattery
+            lines["Sensor time left"] = (sensor?.timeLeft?.replacingOccurrences(of: "<", with: "under")).map(Line.text)
+            lines["Transmitter battery"] = (sensor?.transmitterBattery).map(Line.text)
             self.lines = lines
+        }
+
+        /// A temp rate as it was set: the profile's rate now, the share of it asked for, and the minutes left. Not what
+        /// Control-IQ makes of it. Empty unless all three are known, as an app works the percent out from them.
+        private static func tempRate(
+            _ rate: PumpTempRate, of profile: InsulinDeliveryProfile, now: Date
+        ) -> [String: Line] {
+            guard let ends = rate.endsAt, ends > now,
+                let base = profile.segment(at: now)?.basalUnitsPerHour.flatMap(UploadBuilder.amount), base > 0,
+                let set = UploadBuilder.amount(base * Double(rate.percent) / 100)
+            else { return [:] }
+            return [
+                "BaseBasalRate": .units(base), "TempBasalAbsoluteRate": .units(set),
+                "TempBasalRemaining": .minutes(Int((ends.timeIntervalSince(now) / 60).rounded(.up)))
+            ]
         }
     }
 

@@ -95,6 +95,33 @@ import faBolusCore
         #expect(site.treatments.count == 1 && site.treatments.values.first?["duration"] as? Double == 80)
     }
 
+    // MARK: What Control-IQ aims for
+
+    private func targets(_ markers: [PumpMarker], syncedAt: Double) throws -> [[String: Any]] {
+        try builder().items(PumpRecords(markers: markers), coverage: held(1...9, syncedAt: syncedAt))
+            .filter { $0.kind == .target }.map { try object($0.body) }
+    }
+
+    @Test func eachModeHasControlIQsTarget() throws {
+        let sent = try targets(
+            [mode(.sleep, at: 10, 2), mode(.exercise, at: 70, 4), mode(.normal, at: 100, 5)], syncedAt: 200)
+        #expect(
+            sent.allSatisfy { $0["eventType"] as? String == "Temporary Target" && $0["units"] as? String == "mg/dl" })
+        #expect(sent.map { $0["targetBottom"] as? Double } == [112.5, 140])
+        #expect(sent.map { $0["targetTop"] as? Double } == [120, 160])
+        #expect(sent.map { $0["duration"] as? Double } == [60, 30])
+        #expect(sent.map { $0["reason"] as? String } == ["Sleep", "Exercise"])
+    }
+
+    /// An app counts down to the end it is given.
+    @Test func exerciseSetToEndSaysWhenUntilItDoes() throws {
+        let start = PumpMarker(date: t0, kind: .exercise, plannedMinutes: 90, record: record(2))
+        #expect(try targets([start], syncedAt: 20).first?["duration"] as? Double == 90)
+        #expect(try targets([start, mode(.normal, at: 40, 3)], syncedAt: 50).first?["duration"] as? Double == 40)
+        let late = try #require(try targets([start], syncedAt: 120).first?["duration"] as? Double)
+        #expect(late > 110 && late <= 130)
+    }
+
     @Test func aModeWithNoEndOnRecordStopsAfterADay() {
         let sent = modes([mode(.exercise, at: 0, 2)], held(1...9, syncedAt: 3 * 1440))
         #expect(sent.first?.treatment?.duration == 1440)
@@ -117,6 +144,6 @@ import faBolusCore
         #expect(builder(choices).items(records, coverage: coverage).map(\.kind) == [.check])
         choices.turnOff(.fingersticks)
         choices.turnOn(.modes, from: minutes(65))
-        #expect(builder(choices).items(records, coverage: coverage).map(\.date) == [minutes(70)])
+        #expect(builder(choices).items(records, coverage: coverage).map(\.date) == [minutes(70), minutes(70)])
     }
 }

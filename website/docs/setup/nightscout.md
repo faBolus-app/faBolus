@@ -58,9 +58,9 @@ the site.
 | **Basal and stops** | The basal the pump delivered, who set each rate (your profile, a temp rate or Control-IQ), and when insulin was stopped and why. |
 | **Glucose** | The readings the pump got from a Dexcom sensor, each with the pump's own trend arrow if faBolus was connected when it came in. A reading filled in later has no arrow. A Libre's aren't sent yet. Leave it off if your site already gets glucose another way, or you see two sets of dots. |
 | **Backup CGM's glucose** | Your [backup CGM](cgm.md)'s readings, only for times the pump has none, such as while it's out of reach. Each is sent about 3 minutes after it was taken, in case the pump's own still comes. If the pump's comes later, the site keeps the backup's. It shows once **Glucose** is on. |
-| **Pump status and changes** | Active insulin, insulin left, battery and whether it's charging, when charging began and ended, whether Control-IQ is on, each new cartridge, tubing fill, site and sensor, and each time the pump's clock was set. |
+| **Pump status and changes** | Active insulin, insulin left, battery and whether it's charging, when charging began and ended, whether Control-IQ is on, each new cartridge, tubing fill, site and sensor, and each time the pump's clock was set. The pump's box also names the active profile, and a temp rate while one runs: the profile's rate, the rate set and the minutes left. The sensor in use is sent with its own start, also when you started it in Dexcom's app or before you turned this on. |
 | **Fingersticks and calibrations** | Each blood glucose typed into the pump or faBolus, and each CGM calibration. A value the bolus calculator took from the CGM isn't sent as a fingerstick. |
-| **Exercise and Sleep** | Each time Control-IQ was in Exercise or Sleep, drawn from its start to its end, and whether you or a schedule started Sleep, how long Exercise was set for, each time Control-IQ took over your insulin or let go of it, and each time its own bolus was refused. With **Pump status and changes** on, the pump's box names the one that is on now. |
+| **Exercise and Sleep** | Each time Control-IQ was in Exercise or Sleep, drawn from its start to its end, and whether you or a schedule started Sleep, how long Exercise was set for, each time Control-IQ took over your insulin or let go of it, and each time its own bolus was refused. With each goes what Control-IQ aims for then, as a temporary target: 112.5 to 120 mg/dL in Sleep, and 140 to 160 in Exercise. With **Pump status and changes** on, the pump's box names the one that is on now. |
 | **Sensor status** | The sensor's state, such as OK or warming up, when it was started and when it was last calibrated. With **Pump status and changes** on, the pump's box adds the sensor's time left and a G6 transmitter's battery. |
 | **Transmitter ID** | A Dexcom G6 transmitter's ID. It can be enough to connect to the transmitter from close by, so leave it off if others can read your site. It shows once **Sensor status** is on, with a G6. |
 | **iPhone battery** | How full your iPhone's battery is and whether it's charging, also while the pump is out of reach. iOS can pause faBolus then, if no backup CGM keeps it awake, and the site shows none after 30 minutes. |
@@ -77,7 +77,7 @@ xDrip, so it says **Unknown** for what the pump doesn't tell faBolus.
 
 For the other settings and profiles, faBolus asks a Mobi once a day, while faBolus is open on the screen, so a change can show up to a day late. It only reads them. A profile with a value that isn't set is left out.
 
-What Nightscout has no place for, such as when a temp rate was set and for how long, isn't sent. [The pump's whole log](../operate/logbook.md#keep-the-pumps-whole-log) has it.
+What Nightscout has no place for, such as when a temp rate was set, isn't sent. [The pump's whole log](../operate/logbook.md#keep-the-pumps-whole-log) has it.
 
 Nightscout keeps the reasons and details without showing most of them. They, the calculator details, alarms and settings are there for a clinic visit: a tool that copies your site's records elsewhere can
 read them.
@@ -101,6 +101,18 @@ Anyone who can open the site sees your insulin and glucose. With `AUTH_DEFAULT_R
 or your API secret. faBolus warns on this page when the site answers without one.
 
 The access token is kept in the iPhone's Keychain. Your pump's serial number is never sent.
+
+## Follower apps
+
+An app such as Nightguard reads your site, not faBolus, and shows only what the site has:
+
+- The age of the infusion site comes from the last time the pump filled a cannula. Nightguard looks back 5 days, and shows
+  **0h** when it finds none: after a longer wear, a set with no cannula to fill, or a change from before you turned
+  **Pump status and changes** on. You can add one yourself on Nightguard's **Care** page.
+- Nightguard's **B** is the age of a pump's replaceable battery. A Tandem's is charged instead, so it stays at **0h**.
+- The minutes beside a temporary target run to the end of Exercise when you set one. Sleep's end isn't known ahead, so it
+  always shows the next few minutes.
+- The battery percent beside the glucose is the iPhone's, not the pump's.
 
 ## Stop
 

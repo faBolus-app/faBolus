@@ -69,7 +69,7 @@ public struct NightscoutProfile: Encodable, Hashable, Sendable {
         insulinDuration = Double(profile.insulinDurationMinutes) / 60
     }
 
-    private static func name(_ name: String) -> String { name.isEmpty ? "Pump" : name }
+    static func name(_ name: String) -> String { name.isEmpty ? "Pump" : name }
 
     private static func segments(_ held: [InsulinDeliveryProfile.Segment]) throws(Problem) -> [Segment] {
         guard held.first?.startMinute == 0 else { throw .incomplete }
