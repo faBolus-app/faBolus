@@ -11,7 +11,7 @@ import faBolusCore
 @MainActor
 @Suite struct PumpRestoreAppTests {
     /// The old pump's own settings.
-    nonisolated static func dress(_ pump: ScriptedPump) {
+    static func dress(_ pump: ScriptedPump) {
         pump.profiles = [
             ScriptedProfile(
                 id: 1, name: "Weekday",
@@ -43,7 +43,7 @@ import faBolusCore
         pump.quickBolusUnitsStep = 1000
     }
 
-    static func connected(_ configure: (ScriptedPump) -> Void = { _ in }) async -> (Phone, AppModel) {
+    static func connected(_ configure: @MainActor (ScriptedPump) -> Void = { _ in }) async -> (Phone, AppModel) {
         let phone = Phone(profile: .mobi())
         configure(phone.mock.pump)
         let model = await phone.launch()
@@ -52,7 +52,7 @@ import faBolusCore
         return (phone, model)
     }
 
-    static func backup(_ configure: (ScriptedPump) -> Void = PumpRestoreAppTests.dress) async throws -> BackupContents {
+    static func backup(_ configure: @MainActor (ScriptedPump) -> Void = PumpRestoreAppTests.dress) async throws -> BackupContents {
         let (phone, model) = await connected(configure)
         var contents: BackupContents?
         await phone.driving(model) { contents = await model.makeBackup() }
@@ -213,7 +213,7 @@ import faBolusCore
         let (phone, model) = await Self.connected()
         model.keepForPump(try await Self.backup())
         let shown = try await compare(phone, model)
-        let entry = PhoneDoseEntry(amount: .units(2))
+        let entry = PhoneDoseEntry(id: UUID().uuidString, amount: .units(2))
         guard case .deliver(let dose) = await composed(phone, model, entry) else {
             Issue.record("the bolus wasn't composed")
             return

@@ -45,7 +45,7 @@ func sha256(_ data: Data) -> [UInt8] { Array(SHA256.hash(data: data)) }
         settings.showBolusBars = false
         settings.showBasal = false
         settings.glucosePlotFloor = 50
-        settings.glucosePlotCeiling = 300
+        settings.glucosePlotCeiling = 350
         settings.watchPlotFloor = 60
         settings.watchPlotCeiling = 250
         settings.glucosePlotStyle = settings.glucosePlotStyle == .line ? .dots : .line
@@ -95,7 +95,8 @@ func sha256(_ data: Data) -> [UInt8] { Array(SHA256.hash(data: data)) }
         policy.setOn(true, for: .missedMeal)
         await first.setAlertPolicy(policy)
         first.hueLights.settings.dayBrightness = 33
-        await first.selectBackupSource(GlucoseSourceRegistry.g7ID)
+        // Share, as a direct one would open Bluetooth.
+        await first.selectBackupSource(GlucoseSourceRegistry.shareID)
         let data = try #require(
             await AppModel.backupData(try await made(old, first), passphrase: BackupFileTests.passphrase))
 
@@ -113,7 +114,7 @@ func sha256(_ data: Data) -> [UInt8] { Array(SHA256.hash(data: data)) }
         #expect(await second.review(contents.app).changesNothing)
         #expect(await second.alertPolicy() == policy)
         #expect(second.hueLights.settings.dayBrightness == 33)
-        #expect(second.chosenBackupSourceID == GlucoseSourceRegistry.g7ID)
+        #expect(second.chosenBackupSourceID == GlucoseSourceRegistry.shareID)
         #expect(AppSettings(defaults: new.settings).backupValues() == changed)
         // Nothing pairs, and the bolus record starts as the app makes it.
         #expect(second.pairing == nil && !second.settings.hasCompletedOnboarding)

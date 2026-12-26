@@ -20,6 +20,7 @@ struct BackupView: View {
     @State private var choosing = false
     @State private var found: [String] = []
     @State private var opening: BackupToOpen?
+    @State private var unlocked: OpenedBackup?
     @State private var opened: OpenedBackup?
     @State private var fetching: String?
     @State private var problem: String?
@@ -65,13 +66,18 @@ struct BackupView: View {
             .font(.subheadline)
         }
         .navigationTitle("Backup & restore")
-        .task {
-            await automatic.lookForICloud()
-            found = await automatic.found()
-        }
+        .task { await automatic.lookForICloud() }
+        .task(id: automatic.lastSavedAt) { found = await automatic.found() }
         .sheet(isPresented: $settingUp) { AutomaticBackupSheet(model: model) { note = nil } }
         .sheet(item: $saving) { SaveBackupSheet(model: model, contents: $0) }
-        .sheet(item: $opening) { backup in PassphraseSheet(backup: backup) { opened = OpenedBackup(contents: $0) } }
+        // The next sheet waits for this one to go: iOS can refuse a second while the first is still closing.
+        .sheet(
+            item: $opening,
+            onDismiss: {
+                opened = unlocked
+                unlocked = nil
+            }
+        ) { backup in PassphraseSheet(backup: backup) { unlocked = OpenedBackup(contents: $0) } }
         .sheet(item: $opened) { RestoreBackupSheet(model: model, contents: $0.contents) }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.faBolusBackup, .data]) { result in
             guard case .success(let url) = result else { return }
@@ -477,8 +483,8 @@ private struct PassphraseSheet: View {
             working = false
             switch result {
             case .success(let contents):
-                dismiss()
                 onOpened(contents)
+                dismiss()
             case .failure(let why): problem = why.message
             }
         }
