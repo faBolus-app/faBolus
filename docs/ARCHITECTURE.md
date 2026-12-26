@@ -156,9 +156,17 @@ hold, compares that with a ledger of what the site accepted, and sends the rest,
 - The profile's record carries the pump's other profiles and settings (`NightscoutProfile.Settings`). No routine read brings
   most of them, so while their switch is on the app asks for them once a day, on a pump set from the phone, with faBolus on
   the screen and no bolus about (`readAllSettings`). What hasn't been read yet goes as it was last sent.
+- A fill sends past days the site lacks (`NightscoutModel+Fill`). `PumpSession.readBack` reads the pump's log back to a date,
+  in the same turns after a sync as the whole log's copy, into a file of its own (`PumpLogFile`) that is deleted after. The
+  history store never gets it: a clock set since would date it wrong. `PumpReadBack` places each record at its real time by
+  the clock changes the log names, and stops where a missing record could hide one.
+- `FillPlan` decides what goes, from everything the site holds of those days. A dose there is this phone's only when its
+  identifier is one `RecordIdentity` gives a record just read, or one in the ledger. Any other covers the time around it, and
+  nothing is sent there. The plan is shown, made again from a new look at the site once the user says yes, and only what is in
+  both is sent. It runs in the uploads' own task, so nothing else is sent meanwhile.
 - Nothing the site answers is read but its version, whether a new record mutes its alarms, whether it shows the CGM box,
-  whether it took the records, whether it holds any from faBolus, and whether it is open to anyone. No command can come
-  back.
+  whether it took the records, whether it is open to anyone, and before a fill the times and amounts it holds. None of it is
+  shown as the user's, and no command can come back.
 - A failure waits and shows on the settings page only. The debug mock never uploads.
 
 ## One app, two pumps

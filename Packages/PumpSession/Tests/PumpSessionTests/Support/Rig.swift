@@ -46,6 +46,12 @@ actor RecordingSink: PumpHistorySink {
     var batches: [PumpHistoryBatch] = []
     var fail = false
     var clears = 0
+    /// What a read back to a date gave, a list a page.
+    var readBack: [[[UInt8]]] = []
+    func keepReadBack(_ records: [[UInt8]], pump: UInt32) async throws {
+        if fail { throw CocoaError(.fileWriteUnknown) }
+        readBack.append(records)
+    }
     func record(_ batch: PumpHistoryBatch) async throws {
         if fail { throw CocoaError(.fileWriteUnknown) }
         batches.append(batch)

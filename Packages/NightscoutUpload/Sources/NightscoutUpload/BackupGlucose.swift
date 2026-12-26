@@ -57,7 +57,7 @@ extension SentLedger {
 }
 
 /// Times to look among for one near another, without going through them all.
-private struct Times {
+struct Times {
     private static let slot: TimeInterval = 5 * 60
     private var slots: [Int: [Date]] = [:]
 

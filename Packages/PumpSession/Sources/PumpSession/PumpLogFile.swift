@@ -83,6 +83,12 @@ public actor PumpLogFile {
         try handle.synchronize()
     }
 
+    /// Every record of this pump, once each, by the pump's clock.
+    public nonisolated func records(of pump: UInt32) async -> [[UInt8]] {
+        let records = records(pump)
+        return records.order.map { Array(records.bytes($0)) }
+    }
+
     /// How many records there are, from the size alone: one read twice counts twice.
     public nonisolated func roughCount() async -> Int {
         pumps().reduce(0) { sum, pump in

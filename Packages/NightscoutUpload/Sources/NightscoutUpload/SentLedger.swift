@@ -37,6 +37,7 @@ public struct SentLedger: Codable, Equatable, Sendable {
     public init(site: String) { self.site = site }
 
     public var count: Int { sent.count }
+    var names: Set<String> { Set(sent.keys) }
 
     /// The time `name` was sent with, when the site has it.
     func date(of name: String) -> Date? { sent[name]?.date }

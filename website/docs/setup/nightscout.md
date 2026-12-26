@@ -1,8 +1,9 @@
 # Nightscout
 
 faBolus can send a copy of your pump's records to your own [Nightscout](https://nightscout.github.io/) site, so you or
-someone you trust can follow them in a browser or another app. It only sends. Nothing on the site can change your pump or
-ask for a bolus, and faBolus never shows anything from it.
+someone you trust can follow them in a browser or another app. Nothing on the site can change your pump or ask for a
+bolus, and faBolus never shows the site's glucose or insulin as yours. It reads the site's records only before it
+[fills in missed ones](#fill-in-missed-records), to see what is already there.
 
 Everything starts off. This is health data leaving your phone for a server you run, so read
 [who can see it](#who-can-see-it) first.
@@ -69,8 +70,8 @@ the site.
 | **Active profile** | Your pump's active profile, now and whenever it changes. Nightscout needs it to draw your scheduled basal. |
 | **Other settings and profiles** | The maximum bolus and basal, whether Control-IQ is on, the weight and total daily insulin it uses, the sleep schedules, the low-insulin level and Auto-Off. On a Mobi also the profiles you aren't using, the pump's glucose alert levels, reminders, sounds, snooze and button bolus. All of it is kept with the profile, again each time faBolus sees something changed. Nightscout lists the profiles in its **Profile Editor** and doesn't show the settings. It shows once **Active profile** is on. |
 
-Each switch sends from the moment you turn it on. If the site has nothing from faBolus yet, you can also send the day
-before you connected. Don't if another app has already sent the same boluses there: they'd show twice.
+Each switch sends from the moment you turn it on. For what came before, use
+[Fill in missed records](#fill-in-missed-records).
 
 The pump's box opens when you tap it, and lists what isn't in `PUMP_FIELDS` there. The **CGM** box is one Nightscout made for
 xDrip, so it says **Unknown** for what the pump doesn't tell faBolus.
@@ -95,6 +96,40 @@ as the current one. If the phone loses the pump, the site shows those minutes un
 A problem with sending shows on this page only. It never raises an alert, and it never delays a bolus, an alert or a read
 of the pump.
 
+## Fill in missed records
+
+Your site can lack days: a new site filled before you turned **Pump status and changes** on, or a time offline longer than 7
+days. faBolus can read them back from the pump's own log and send them.
+
+1. On the Nightscout page, turn on what you want sent.
+2. Tap **Fill in missed records**, choose 1, 7 or 30 days, and tap **Read the pump's log**. You can leave the page.
+3. Look at what **Would be sent** and what is **Left out**. Nothing has been sent yet.
+4. Tap **Send**. faBolus checks your site once more, then sends what is still missing.
+
+Going far back can take hours and uses more of the pump's battery, so charge the pump first. faBolus reads a little at a
+time between its regular reads, stops for a bolus and when the pump's battery is at 20%, and goes on by itself later, also
+after you close it.
+
+### What it leaves out
+
+Insulin that shows twice is worse than insulin that is missing, so when faBolus isn't sure, it sends nothing for that time and
+says so.
+
+- **Days another source covers.** That is any insulin, carbs or basal this iPhone didn't send: another app, an import, a
+  Care Portal entry, or faBolus on another phone. Records less than a day apart count as one stretch, and nothing goes inside
+  it or within 10 minutes of it.
+- **A day more around them, when they don't match the pump's.** One carb entry typed on the site can leave out the day before
+  and after it.
+- **Times it can't be certain of.** If records are missing where the pump's clock may have been set, nothing older goes.
+- **Another pump's days.** Only the pump paired now can be read. Pairing another stops a fill.
+
+Under a stretch that is left out, faBolus lists the boluses and carbs the pump has and your site seems not to. You can add those
+in Nightscout yourself.
+
+Glucose goes only where the site has no reading within about 4 minutes, and without an arrow, because the pump's log has none. A
+glucose you typed into faBolus is sent as a fingerstick only if faBolus still knows that you typed it. Sending the same days
+again adds nothing, and a bolus the site already has from this iPhone stays as it is.
+
 ## Who can see it
 
 Anyone who can open the site sees your insulin and glucose. With `AUTH_DEFAULT_ROLES` set to `denied`, that takes a token
@@ -108,7 +143,8 @@ An app such as Nightguard reads your site, not faBolus, and shows only what the 
 
 - The age of the infusion site comes from the last time the pump filled a cannula. Nightguard looks back 5 days, and shows
   **0h** when it finds none: after a longer wear, a set with no cannula to fill, or a change from before you turned
-  **Pump status and changes** on. You can add one yourself on Nightguard's **Care** page.
+  **Pump status and changes** on. [Fill in missed records](#fill-in-missed-records) can send that one, or add one yourself on
+  Nightguard's **Care** page.
 - Nightguard's **B** is the age of a pump's replaceable battery. A Tandem's is charged instead, so it stays at **0h**.
 - The minutes beside a temporary target run to the end of Exercise when you set one. Sleep's end isn't known ahead, so it
   always shows the next few minutes.
@@ -133,6 +169,7 @@ it on the site itself, in **Admin Tools**.
 | The site has moved to … | Enter the address it names. |
 | This site mutes its own glucose alarms | Set `DISABLE` to `treatmentnotify` on the site and restart it. Then open this page again. |
 | Waiting: the pump's clock and this iPhone's don't agree | Set the pump's clock. The profile would be drawn at the wrong hours. |
+| The site has records faBolus can't read | Before a fill, faBolus found a dose with no time or an amount that isn't a number. Correct or delete it on the site, then try again. |
 
 If the site was connected before you got a new iPhone, connect again on the new one. It starts from then, so nothing shows
-twice.
+twice. A fill on the new one leaves out the old one's days.

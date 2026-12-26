@@ -17,12 +17,33 @@ final class MemorySite: NightscoutAPI {
         /// Takes the records and loses the answer.
         var losesAnswer = false
         var failure = NightscoutFailure.offline
+        /// What asking for its records fails with.
+        var readFailure: NightscoutFailure?
     }
     let state = Mutex(State())
 
     func status() async throws(NightscoutFailure) -> SiteStatus { SiteStatus(version: "15.0.9") }
     func isOpenToAnyone() async -> Bool? { false }
-    func holdsOwnRecords(after date: Date) async throws(NightscoutFailure) -> Bool { false }
+
+    func treatments(from start: Date, to end: Date) async throws(NightscoutFailure) -> [SiteTreatment] {
+        let (held, failure) = state.withLock { state in
+            ((try? JSONSerialization.data(withJSONObject: Array(state.site.treatments.values))), state.readFailure)
+        }
+        if let failure { throw failure }
+        let list = held.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
+        var found: [SiteTreatment] = []
+        for item in list {
+            if let treatment = try SiteTreatment(item), treatment.date >= start, treatment.date < end {
+                found.append(treatment)
+            }
+        }
+        return found
+    }
+
+    func readings(from start: Date, to end: Date) async throws(NightscoutFailure) -> [Date] {
+        state.withLock { Array($0.site.entries.keys) }.map { Date(timeIntervalSince1970: Double($0) / 1000) }
+            .filter { $0 >= start && $0 < end }
+    }
 
     func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure) {
         let failure = state.withLock { state -> NightscoutFailure? in

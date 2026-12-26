@@ -47,7 +47,7 @@ private let environment = ProcessInfo.processInfo.environment
     @Test func aRealSiteTakesEverythingOnceHoweverOftenItIsSent() async throws {
         defer { try? file.remove() }
         let client = NightscoutClient(site: site, token: token)
-        let check = try await SiteCheck.run(client, now: now)
+        let check = try await SiteCheck.run(client)
         #expect(check.openToAnyone == false && check.snoozesAlarms == true)
 
         let identity = try #require(RecordIdentity(key: RecordIdentity.newKey()))
@@ -252,9 +252,11 @@ private let environment = ProcessInfo.processInfo.environment
             try file.remove()
             try await send()
         }
-        #expect(try await client.holdsOwnRecords(after: ago(100)))
-        #expect(try await client.holdsOwnReadings(after: ago(100)))
-        #expect(try await client.holdsOwnReadings(after: now.addingTimeInterval(3600)) == false)
+        // Read back as a fill does, the site has the insulin once, and each record under its name.
+        let read = try await SiteRecords.read(client, from: ago(700), to: now.addingTimeInterval(86_400))
+        let doses = read.treatments.filter { $0.insulin != 0 }
+        #expect(abs(doses.reduce(0) { $0 + $1.insulin } - 3.75) < 0.001 && doses.allSatisfy { $0.identifier != nil })
+        #expect(read.treatments.contains { $0.isBasal && $0.end > $0.date } && read.readings.count == readings)
         #expect(try await held("devicestatus", "created_at", since: ago(1)).isEmpty == false)
     }
 

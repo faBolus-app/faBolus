@@ -533,7 +533,7 @@ import faBolusCore
         let secrets = MemorySecretStore()
         let site = try NightscoutSite("https://my-site.example")
         let token = try #require(NightscoutToken("fabolus-0123456789abcdef"))
-        let found = SiteCheck(version: "15.0.9", openToAnyone: true, lastDayIsFree: true)
+        let found = SiteCheck(version: "15.0.9", openToAnyone: true)
         func model(refused: Bool) async -> AppModel {
             await SnapshotFixture.modelAndPump(adjust: {
                 let store = NightscoutStore(defaults: $0.settingsDefaults, secrets: secrets)

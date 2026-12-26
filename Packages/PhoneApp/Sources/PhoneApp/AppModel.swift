@@ -42,6 +42,9 @@ public final class AppModel {
     @ObservationIgnored let historyStore: GlucoseHistoryStore?
     /// `nil` when this phone has nowhere to keep files.
     @ObservationIgnored let pumpLog: PumpLogFile?
+    /// What the pump sends for a fill of the Nightscout site, until that is done.
+    @ObservationIgnored let fillLog: PumpLogFile?
+    @ObservationIgnored let fillFolder: URL?
     /// Where a file made to be shared is until the next one, or the next launch: another app may still be reading it when
     /// its share sheet closes.
     @ObservationIgnored let pumpExports: URL
@@ -331,10 +334,14 @@ public final class AppModel {
             ?? MemoryPumpSessionStore()
         let pumpLog = directory.map { PumpLogFile(folder: $0.appendingPathComponent(Self.pumpLogFolder)) }
         self.pumpLog = pumpLog
+        let fillFolder = directory?.appendingPathComponent(Self.fillFolderName)
+        self.fillFolder = fillFolder
+        let fillLog = fillFolder.map { PumpLogFile(folder: $0) }
+        self.fillLog = fillLog
         pumpExports = (directory ?? FileManager.default.temporaryDirectory).appendingPathComponent("pump-exports")
         let kept = settings
         let historySink = historyStore.map {
-            HistoryStoreSink(store: $0) { records, pump in
+            HistoryStoreSink(store: $0, readBack: fillLog) { records, pump in
                 await AppModel.keepPumpLog(records, pump: pump, in: pumpLog, settings: kept)
             }
         }
