@@ -43,7 +43,9 @@ public struct LogReadBack: Codable, Equatable, Sendable {
         let date = anchor.date(forPumpTime: oldest.pumpTimeSec).addingTimeInterval(TimeInterval(movedBySeconds))
         if reached.map({ date < $0 }) ?? true { reached = date }
         // The clock can be set by two records, of the time and of the date: between them the sum is a day off.
-        if date < to, !events.contains(where: HistoryProjection.isClockChange) { floor = max(floor ?? 0, page.lowerBound) }
+        if date < to, !events.contains(where: HistoryProjection.isClockChange) {
+            floor = max(floor ?? 0, page.lowerBound)
+        }
     }
 }
 

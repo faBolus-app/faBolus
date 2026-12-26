@@ -132,7 +132,8 @@ import faBolusCore
         await rig.sink.setWhileKeeping { await session.stopReadingBack() }
         await rig.session.readBack(to: back(rig, hours: 8))
         await rig.run(for: 90, step: 1)
-        #expect(await rig.sink.readBack.isEmpty && rig.sink.drops == 1)
+        #expect(await rig.sink.readBack.isEmpty)
+        #expect(await rig.sink.drops == 1)
         #expect(await session.readBackStatus == nil)
     }
 

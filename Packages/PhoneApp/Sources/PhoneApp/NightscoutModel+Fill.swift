@@ -221,7 +221,8 @@ extension AppModel {
                     appLog.error("Nightscout: bolus details not read: \(error)")
                     kept = []
                 }
-                let read = PumpReadBack(await fillLog.records(of: pump), pump: pump, clock: clock, hasNewest: hasNewest, kept: kept)
+                let read = PumpReadBack(
+                    await fillLog.records(of: pump), pump: pump, clock: clock, hasNewest: hasNewest, kept: kept)
                 guard !read.all.isEmpty else { return nil }
                 return FillSource(
                     pump: pump, records: read.records, all: read.all, begun: read.begun, ranges: read.ranges,

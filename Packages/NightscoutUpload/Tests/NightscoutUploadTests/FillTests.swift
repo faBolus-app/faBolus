@@ -67,7 +67,8 @@ import faBolusCore
     @discardableResult
     func fill(_ source: FillSource? = nil, _ choices: UploadChoices? = nil) async throws -> FillPlan {
         let uploader = try uploader()
-        let plan = try await uploader.planFill(source ?? self.source(), from: start, window: 7 * 86_400, builder: turnedOnNow(choices))
+        let plan = try await uploader.planFill(
+            source ?? self.source(), from: start, window: 7 * 86_400, builder: turnedOnNow(choices))
         try await uploader.sendFill(plan.items) { _ in }
         return plan
     }
@@ -309,9 +310,14 @@ import faBolusCore
     /// Something entered since the preview is found by the look taken before sending.
     @Test func whatCameSinceThePreviewCounts() async throws {
         let uploader = try uploader()
-        #expect(try await uploader.planFill(source(), from: start, window: 7 * 86_400, builder: turnedOnNow()).count([.bolus]) > 10)
+        #expect(
+            try await uploader.planFill(source(), from: start, window: 7 * 86_400, builder: turnedOnNow()).count([
+                .bolus
+            ]) > 10)
         try add(until: 600)
-        #expect(try await uploader.planFill(source(), from: start, window: 7 * 86_400, builder: turnedOnNow()).items.isEmpty)
+        #expect(
+            try await uploader.planFill(source(), from: start, window: 7 * 86_400, builder: turnedOnNow()).items.isEmpty
+        )
     }
 
     @Test func aSiteThatCantBeReadGetsNothing() async throws {
@@ -358,7 +364,8 @@ import faBolusCore
                 history: .init(
                     records: PumpRecords(boluses: first.records.boluses), coverage: nil, start: minutes(-5000)),
                 status: nil, profile: nil))
-        let plan = try await uploader.planFill(source(new, reaches: -1000), from: start, window: 7 * 86_400, builder: turnedOnNow())
+        let plan = try await uploader.planFill(
+            source(new, reaches: -1000), from: start, window: 7 * 86_400, builder: turnedOnNow())
         try await uploader.sendFill(plan.items) { _ in }
         #expect(plan.count([.bolus]) == new.count)
         #expect(abs(insulin - Self.doses.reduce(0) { $0 + $1.units }) < 0.001)
