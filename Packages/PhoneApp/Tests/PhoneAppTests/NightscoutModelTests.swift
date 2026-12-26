@@ -1,4 +1,5 @@
 import Foundation
+import HistoryStore
 import NightscoutUpload
 import PumpScript
 import TandemMessages
