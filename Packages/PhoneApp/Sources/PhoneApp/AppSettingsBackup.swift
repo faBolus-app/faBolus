@@ -191,12 +191,24 @@ extension AppSettings {
         return true
     }
 
-    /// Whether `values` are all settings this app has, with values it would keep: they are set on settings of their own
-    /// and must read back the same after a relaunch, so every rule the app has for a stored value is asked.
-    static func accepts(_ values: [String: JSONValue]) -> Bool {
+    /// `values` as they are after a relaunch: set on settings of their own and read again, so every rule the app has for a
+    /// stored value is asked. Nil when one has no setting or isn't of its type.
+    private static func relaunched(with values: [String: JSONValue]) -> [String: JSONValue]? {
         let store = MemoryDefaults()
-        guard AppSettings(defaults: store).set(values) else { return false }
-        let after = AppSettings(defaults: store).backupValues()
+        guard AppSettings(defaults: store).set(values) else { return nil }
+        return AppSettings(defaults: store).backupValues()
+    }
+
+    /// The settings a backup is made of. As a relaunch would have them, since a file with a value it wouldn't keep is
+    /// refused (`accepts`), and a backup must open.
+    func settledBackupValues() -> [String: JSONValue] {
+        let values = backupValues()
+        return Self.relaunched(with: values) ?? values
+    }
+
+    /// Whether `values` are all settings this app has, with values it would keep.
+    static func accepts(_ values: [String: JSONValue]) -> Bool {
+        guard let after = relaunched(with: values) else { return false }
         return values.allSatisfy { name, value in after[name].map(value.isKept(in:)) ?? false }
     }
 

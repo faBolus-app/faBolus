@@ -46,7 +46,7 @@ func sha256(_ data: Data) -> [UInt8] { Array(SHA256.hash(data: data)) }
         settings.showBasal = false
         settings.glucosePlotFloor = 50
         settings.glucosePlotCeiling = 350
-        settings.watchPlotFloor = 60
+        settings.watchPlotFloor = 50
         settings.watchPlotCeiling = 250
         settings.glucosePlotStyle = settings.glucosePlotStyle == .line ? .dots : .line
         settings.showStats = true
@@ -119,6 +119,24 @@ func sha256(_ data: Data) -> [UInt8] { Array(SHA256.hash(data: data)) }
         // Nothing pairs, and the bolus record starts as the app makes it.
         #expect(second.pairing == nil && !second.settings.hasCompletedOnboarding)
         #expect(await second.unresolvedOutcomes().isEmpty)
+    }
+
+    /// A value the app would tidy at its next launch is saved tidied, so the backup opens.
+    @Test func aSettingARelaunchWouldChangeDoesntSpoilTheBackup() async throws {
+        let phone = Phone(profile: .mobi())
+        let model = await phone.launch(paired: false)
+        model.settings.watchScreenOrder = ["glucose"]
+        model.settings.watchDefaultScreen = "clock"
+        model.settings.watchPlotFloor = 60
+        model.settings.watchPlotCeiling = 250
+        #expect(!AppSettings.accepts(model.settings.backupValues()))
+        let data = try #require(await AppModel.backupData(try await made(phone, model), passphrase: nil))
+        guard case .success(let contents) = await AppModel.openBackup(data, passphrase: nil) else {
+            Issue.record("didn't open")
+            return
+        }
+        #expect(contents.app.settings["garminDefaultScreen"] == .string("glucose"))
+        #expect(contents.app.settings["glucosePlotFloorSmall"] == .number(50))
     }
 
     /// What decides who may dose is named one by one before it is restored.

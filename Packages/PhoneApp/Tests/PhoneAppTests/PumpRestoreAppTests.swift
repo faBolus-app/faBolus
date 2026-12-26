@@ -52,7 +52,9 @@ import faBolusCore
         return (phone, model)
     }
 
-    static func backup(_ configure: @MainActor (ScriptedPump) -> Void = PumpRestoreAppTests.dress) async throws -> BackupContents {
+    static func backup(
+        _ configure: @MainActor (ScriptedPump) -> Void = PumpRestoreAppTests.dress
+    ) async throws -> BackupContents {
         let (phone, model) = await connected(configure)
         var contents: BackupContents?
         await phone.driving(model) { contents = await model.makeBackup() }
@@ -174,7 +176,8 @@ import faBolusCore
         model.keepForPump(try await Self.backup())
         let shown = try await compare(phone, model)
         // Its reply says taken, and the scripted pump never hears of it.
-        phone.mock.pump.answers[MessageKey(CgmHighLowAlertRequest.self)] = .cargo([0])
+        phone.mock.pump.answers[MessageKey(CgmHighLowAlertRequest.self)] = .reply(
+            CgmHighLowAlertResponse(cargo: [0]))
         let (end, _) = try await restore(.glucoseAlerts, shown, phone, model)
         #expect(end == .stopped("The pump took a change but reports something else.", written: 0))
         #expect(phone.mock.pump.arrivals(of: CgmHighLowAlertRequest.self).count == 1)
@@ -261,13 +264,10 @@ import faBolusCore
         let (phone, model) = await Self.connected()
         model.keepForPump(try await Self.backup())
         let shown = try await compare(phone, model)
-        var end: PumpRestoreEnd?
-        Task { @MainActor in end = await model.restoreToPump(shown.restore.item(.glucoseAlerts), of: shown).0 }
-        _ = await phone.until(model) { !phone.mock.pump.arrivals(of: CgmHighLowAlertRequest.self).isEmpty }
-        phone.mock.transport.pumpWalksAway()
-        _ = await phone.until(model) { end != nil }
+        phone.mock.pump.answers[MessageKey(CgmHighLowAlertRequest.self)] = .drop(acted: true)
+        let (end, _) = try await restore(.glucoseAlerts, shown, phone, model)
         guard case .stopped = end else {
-            Issue.record("\(String(describing: end))")
+            Issue.record("\(end)")
             return
         }
         #expect(phone.mock.pump.arrivals(of: CgmRiseFallAlertRequest.self).isEmpty)

@@ -110,7 +110,7 @@ extension AppModel {
         lights.targets = []
         let macs = environment.pairedMacs()
         return AppSettingsBackup(
-            settings: settings.backupValues(), alerts: await alertPolicy(), hue: lights,
+            settings: settings.settledBackupValues(), alerts: await alertPolicy(), hue: lights,
             backupCGM: glucoseSources.selectedID,
             nightscout: UploadChoices.Choice.allCases.filter(nightscout.isOn).map(\.rawValue),
             macsMayBolus: settings.macsMayBolus.compactMap { macs[$0] }.sorted(), connections: connections)
