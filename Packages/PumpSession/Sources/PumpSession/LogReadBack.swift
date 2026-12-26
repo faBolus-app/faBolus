@@ -103,7 +103,10 @@ public struct PumpReadBack: Sendable {
         var placed: [(event: any HistoryLogEvent, date: Date)] = []
         // How far the clock was moved after the record looked at.
         var moved: TimeInterval = 0
-        for (event, bytes) in newestFirst {
+        // What may have been added to the clock when a record of it being set was written. The time and the date have a record
+        // each, so those in a row are looked at together.
+        var settings: [TimeInterval] = []
+        for (i, (event, bytes)) in newestFirst.enumerated() {
             let newer = placed.last, newerDate = newer?.date ?? clock.phoneTime
             let isNext = newer.map { event.sequenceNum + 1 == $0.event.sequenceNum } ?? hasNewest
             let near =
@@ -111,12 +114,18 @@ public struct PumpReadBack: Sendable {
                     -(isNext ? Self.longestSilence : Self.smallHole))...newerDate.addingTimeInterval(Self.slack)
             let written = clock.date(forPumpTime: event.pumpTimeSec)
             var offset = moved
-            if let move = HistoryProjection.clockMove(event).map(TimeInterval.init), move != 0 {
-                // Whether the pump writes this one by the old clock or the new isn't known: the time that fits is right. By
-                // neither when the date was set with the time, a record each: then it is from just before the next one.
+            if let move = HistoryProjection.clockMove(event).map(TimeInterval.init) {
+                if settings.isEmpty {
+                    settings = newestFirst[i...].lazy.map { HistoryProjection.clockMove($0.event) }
+                        .prefix { $0 != nil }
+                        .reduce(into: [moved]) { $0.append(($0.last ?? 0) + TimeInterval($1 ?? 0)) }
+                }
                 moved += move
-                let fitting = [offset, moved].filter { near.contains(written.addingTimeInterval($0)) }.max()
-                offset = fitting ?? (isNext ? newerDate.timeIntervalSince(written) : offset)
+                // Whether the pump writes one by the old clock or the new isn't known: the latest time that fits is right.
+                let fitting = settings.filter { near.contains(written.addingTimeInterval($0)) }.max()
+                offset = fitting ?? offset
+            } else {
+                settings = []
             }
             let date = written.addingTimeInterval(offset)
             guard near.contains(date) else {

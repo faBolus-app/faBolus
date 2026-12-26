@@ -69,16 +69,17 @@ import faBolusCore
     @Test func itStandsAsideForADoseAndGoesOnAfter() async {
         let rig = rig(hours: 24)
         await start(rig)
+        let session = rig.session
+        // A bolus begins as the first page is being kept.
+        await rig.sink.setWhileKeeping { await session.setPreparingDose(1) }
         await rig.session.readBack(to: back(rig, hours: 20))
-        for _ in 0..<40 where await rig.sink.readBack.isEmpty { await rig.run(for: 0.5) }
-        #expect(await !rig.sink.readBack.isEmpty)
-        await rig.session.setPreparingDose(1)
-        await rig.settle()
+        await rig.run(for: 5, step: 0.5)
+        #expect(await rig.sink.readBack.count == 1)
         let pages = rig.pump.arrivals(of: HistoryLogRequest.self).count
         await rig.run(for: 130, step: 1)
-        // One page may have been on its way.
-        #expect(rig.pump.arrivals(of: HistoryLogRequest.self).count <= pages + 1)
+        #expect(rig.pump.arrivals(of: HistoryLogRequest.self).count == pages)
         #expect(await !isDone(rig))
+        await rig.sink.setWhileKeeping {}
         await rig.session.setPreparingDose(0)
         await rig.run(for: 180, step: 1)
         #expect(await isDone(rig))
@@ -247,19 +248,19 @@ import faBolusCore
         #expect(!read.lostTrack && read.records.boluses.map(\.date) == [minutes(-395)])
     }
 
-    /// From 23:30 to 00:30, which takes a record of the time and one of the date. Each may be written by either clock.
-    @Test(arguments: [false, true], [false, true])
-    func aClockSetAcrossMidnightIsUndone(_ timeByNew: Bool, _ dateByNew: Bool) {
+    /// From 23:30 to 00:30, which takes a record of the time and one of the date.
+    @Test(arguments: [0, 3600, -82_800], [0, 3600, -82_800] as [Int64])
+    func aClockSetAcrossMidnightIsUndone(_ timeAhead: Int64, _ dateAhead: Int64) {
         var log = Log(pumpNow: pumpNow)
         log.ahead = -3600
         log.basal(-600, -300)
         log.bolus(7, -295, 2)
-        if timeByNew { log.ahead += 3600 }
+        // By the old clock, by the new one, or with the time set and not yet the date.
+        log.ahead = -3600 + timeAhead
         log.add(13, -290, le32(84_600_000) + le32(1_800_000))
-        if !timeByNew, dateByNew { log.ahead += 3600 }
-        if timeByNew, !dateByNew { log.ahead -= 3600 }
+        log.ahead = -3600 + dateAhead
         log.add(14, -290, le32(5000) + le32(5001))
-        if !dateByNew { log.ahead += 3600 }
+        log.ahead = 0
         log.basal(-285, 0)
         let read = placed(log)
         #expect(!read.lostTrack && read.reaches == minutes(-600))
