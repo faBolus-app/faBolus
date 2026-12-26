@@ -151,8 +151,8 @@ struct NightscoutFillView: View {
     }
 
     private func amount(_ dose: FillPlan.Missing) -> String {
-        dose.units.map(formatUnits) ?? dose.grams.map { "\($0.formatted(.number.precision(.fractionLength(0...1)))) g" }
-            ?? ""
+        if let units = dose.units { return formatUnits(units) }
+        return dose.grams.map { "\($0.formatted(.number.precision(.fractionLength(0...1)))) g" } ?? ""
     }
 
     private func time(_ date: Date) -> String { date.formatted(date: .abbreviated, time: .shortened) }
