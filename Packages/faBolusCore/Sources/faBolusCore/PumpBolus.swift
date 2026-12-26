@@ -75,10 +75,13 @@ public struct BolusDetail: Sendable, Equatable {
     public var calculation: BolusCalculation?
     /// What faBolus's own calculator used for a bolus it sent, which the pump's records don't say.
     public var phoneCalculation: BolusCalculation?
+    /// Why it, or the later part of an extended one, was cut short.
+    public var stopReason: StopReason?
 
     public init(
         bolusId: Int, automatic: Bool? = nil, carbGrams: Double? = nil, extended: Bool? = nil,
-        calculation: BolusCalculation? = nil, phoneCalculation: BolusCalculation? = nil
+        calculation: BolusCalculation? = nil, phoneCalculation: BolusCalculation? = nil,
+        stopReason: StopReason? = nil
     ) {
         self.bolusId = bolusId
         self.automatic = automatic
@@ -86,6 +89,7 @@ public struct BolusDetail: Sendable, Equatable {
         self.extended = extended
         self.calculation = calculation
         self.phoneCalculation = phoneCalculation
+        self.stopReason = stopReason
     }
 
     /// This detail with `other`'s named fields added: a flag once true stays true, and the larger carb
@@ -97,6 +101,7 @@ public struct BolusDetail: Sendable, Equatable {
         if let e = other.extended { merged.extended = (extended ?? false) || e }
         if let c = other.calculation { merged.calculation = calculation?.merging(c) ?? c }
         merged.phoneCalculation = other.phoneCalculation ?? phoneCalculation
+        merged.stopReason = other.stopReason ?? stopReason
         return merged
     }
 }

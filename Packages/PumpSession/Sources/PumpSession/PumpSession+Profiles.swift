@@ -22,6 +22,8 @@ struct ProfileSlotsReading: Sendable {
     var generation = 0
     /// A new connection: the slots are read again once it has held, if the screens are open.
     var readOnConnect = false
+    /// Its place among the pump's other reads: the most urgent any of those waiting for it asked for.
+    var priority = PumpSession.Priority.user
 
     mutating func invalidate() {
         generation += 1
@@ -70,13 +72,18 @@ extension PumpSession {
     /// sit between a cancel and the wire, or ahead of a dose's input reads. Returns whether a whole read came
     /// back; a read asked for during one waits for the next.
     @discardableResult
-    public func readProfiles() async -> Bool {
+    public func readProfiles() async -> Bool { await readProfiles(at: .user) }
+
+    @discardableResult
+    func readProfiles(at priority: Priority) async -> Bool {
         guard managesProfiles, !bolusUnderway, preparingDose == 0 else { return false }
         if profileSlots.reading {
+            profileSlots.priority = min(profileSlots.priority, priority)
             profileSlots.again = true
             return await withCheckedContinuation { profileSlots.waiters.append($0) }
         }
         profileSlots.reading = true
+        profileSlots.priority = priority
         profileSlots.readOnConnect = false
         var read = false
         repeat {
@@ -141,8 +148,12 @@ extension PumpSession {
     private func readReply<R: TandemMessages.Message>(
         to request: any TandemMessages.Message, as type: R.Type
     ) async -> R? {
+        // Nobody waits for it.
+        let inBackground = profileSlots.priority == .settings
         guard !bolusUnderway, preparingDose == 0,
-            case .reply(let reply) = await exchange(request, priority: .user)
+            case .reply(let reply) = await exchange(
+                request, priority: inBackground && isSuspected(request) ? .probe : profileSlots.priority,
+                deadline: inBackground ? config.backgroundReadDeadline : nil)
         else { return nil }
         return reply.message as? R
     }

@@ -1857,3 +1857,36 @@ more.
 - **Risk:** the user's Nightscout site and what is copied from it only: no dose, alert or screen of faBolus reads these.
 - **Verify:** on a Mobi, compare the site with the pump after a carb bolus, one with a changed amount, one from the phone, an
   extended bolus, a tubing fill and an alert.
+
+## 94. Who set a basal rate, Control-IQ's own state and the CGM's alerts in the pump's history
+
+- **The guess:** a Basal Delivery record's source (type 279, bytes 10-11) is 1 the profile, 2 a temp rate, 3 Control-IQ and
+  4 Control-IQ during a temp rate. A Basal Rate Change record (type 3) doesn't say, so it takes the source of a Basal
+  Delivery record at the same rate within five and a half minutes after it. Type 230's bytes 10 and 11 are what Control-IQ
+  may do now and before: 0 nothing, 1 open loop, 2 "pining", 3 closed loop. The CGM alerts' numbers in the log are the ones
+  the pump's CGM alert list uses, for a Dexcom and a Libre alike.
+- **Evidence:** pumpX2 names the sources, and Tandem's own app the four states. Neither was captured by us.
+- **Unverified:** what "pining" means to a user; whether a Libre's alerts share the numbers.
+- **Where:** `rateSource(_:)`, `controlChange(_:)` and `notice(_:date:record:)` in
+  `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift`; `sources(_:)` in
+  `Packages/NightscoutUpload/Sources/NightscoutUpload/UploadBuilder.swift`.
+- **Risk:** the user's Nightscout site and what is copied from it only: no dose, alert or screen of faBolus reads these.
+- **Verify:** on a Mobi, compare a day of the site with the pump: Control-IQ's share of basal, a temp rate, a sensor lost and
+  found again, and a high alert acknowledged.
+
+## 95. Why insulin stopped, how Sleep began, and the pump's reminders in its history
+
+- **The guess:** a suspend's reason (type 11, byte 16) and a bolus's completion (types 20 and 21) share their numbers: 0 the
+  user, 1 an alarm, 2 a malfunction, 4 a phone, 6 a predicted low. A mode change (type 229) to Sleep with nothing asked for
+  (byte 12 is 0) and not started on the pump's screen (byte 14 is 0) came from the sleep schedule. Byte 19 is 1 for a timed
+  Exercise, and bytes 20-21 are its minutes. A reminder's number in the log (types 25, 29 and 30) is its number in the
+  pump's list of reminders. Type 288 is Control-IQ's own bolus refused.
+- **Evidence:** Tandem's cloud schema, in tconnectsync, names the reasons and the mode's fields at the places TandemKit reads
+  them. pumpX2 names the reminders. None was captured by us.
+- **Unverified:** whether a suspend from a phone is 0 too; whether a Mobi's Sleep from the phone sets either byte; what else
+  type 288 is written for.
+- **Where:** `stopReason(_:)`, `modeStart(_:)`, `reminderName(_:)` and `marker(_:)` in
+  `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift`.
+- **Risk:** the user's Nightscout site and what is copied from it only: no dose, alert or screen of faBolus reads these.
+- **Verify:** on a Mobi, compare the site with the pump after a suspend from the phone, a bolus cancelled part way, Sleep by
+  schedule and by hand, a timed Exercise, and a reminder snoozed and dismissed.

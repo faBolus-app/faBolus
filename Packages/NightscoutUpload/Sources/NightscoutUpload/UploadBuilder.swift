@@ -70,15 +70,25 @@ public struct UploadBuilder: Sendable {
         if let since = choices.since[.statusAndChanges] {
             items += records.equipmentChanges.filter { $0.date >= since }.map(equipment)
             items += records.markers.filter { $0.date >= since }.compactMap(clockSet)
+            items += records.markers.filter { $0.date >= since }.compactMap(charging)
         }
         if let since = choices.since[.notices] {
-            items += notices(records.notices, coverage: coverage, since: since, sentWhole: sentWhole)
+            let own = records.notices.filter { $0.kind != .cgmAlert }
+            items += notices(own, coverage: coverage, since: since, sentWhole: sentWhole)
+        }
+        if let since = choices.since[.cgmAlerts] {
+            let cgm = records.notices.filter { $0.kind == .cgmAlert }
+            items += notices(cgm, coverage: coverage, since: since, sentWhole: sentWhole)
         }
         if let since = choices.since[.fingersticks] {
             items += records.markers.filter { $0.date >= since }.compactMap(check)
         }
         if let since = choices.since[.modes], let coverage {
             items += modes(records.markers, coverage: coverage, since: since)
+        }
+        if let since = choices.since[.modes] {
+            items += records.markers.filter { $0.date >= since }.compactMap(controlChange)
+            items += records.markers.filter { $0.date >= since }.compactMap(autoBolusRejected)
         }
         return items.sorted { ($0.date, $0.name) < ($1.date, $1.name) }
     }
@@ -134,6 +144,12 @@ public struct UploadBuilder: Sendable {
             $0.programmed = bolus.requestedUnits.flatMap(Self.amount)
             $0.automatic = bolus.detail?.automatic
             if bolus.detail?.extended == true { $0.notes = "Extended" }
+            // The two parts of an extended one share the reason, and only a part that went in short was stopped.
+            if let requested = bolus.requestedUnits,
+                case .stopped = BolusOutcome.settled(deliveredUnits: bolus.units, requestedUnits: requested)
+            {
+                $0.stopReason = bolus.detail?.stopReason?.rawValue
+            }
             // Control-IQ's own has no calculator behind it. One sent with its details keeps them, whatever the switch
             // says now.
             let isWanted = choices.since[.calculator].map { bolus.date >= $0 } ?? false
@@ -174,32 +190,64 @@ public struct UploadBuilder: Sendable {
         return treatment(marker.record, .clock, .clockSet, at: marker.date) { $0.movedBySeconds = moved }
     }
 
-    /// Each time the pump raised an alarm or an alert, named by that record, with when it cleared once that is known.
-    /// A clear counts only when the phone holds every record between: one still to come may have cleared it sooner.
-    /// Once the site has it, it stays: a log that restarted or another pump's covers neither.
+    private func charging(_ marker: PumpMarker) -> UploadItem? {
+        guard marker.kind == .chargingStarted || marker.kind == .chargingStopped else { return nil }
+        let type: NightscoutTreatment.EventType =
+            marker.kind == .chargingStarted ? .chargingStarted : .chargingStopped
+        return treatment(marker.record, .charging, type, at: marker.date)
+    }
+
+    private func autoBolusRejected(_ marker: PumpMarker) -> UploadItem? {
+        guard marker.kind == .autoBolusRejected else { return nil }
+        return treatment(marker.record, .autoBolus, .autoBolusRejected, at: marker.date)
+    }
+
+    private func controlChange(_ marker: PumpMarker) -> UploadItem? {
+        guard marker.kind == .controlChange, let control = marker.control else { return nil }
+        return treatment(marker.record, .control, .controlChange, at: marker.date) {
+            $0.controlIQChange = .init(state: control.rawValue, previous: marker.previousControl?.rawValue)
+        }
+    }
+
+    /// Each time the pump raised an alarm, an alert or a reminder, named by that record, with when it was answered and when
+    /// it cleared once those are known. Each counts only when the phone holds every record between: one still to come may
+    /// have cleared it sooner. Once the site has it, it stays: a log that restarted or another pump's covers neither.
     private func notices(
         _ notices: [PumpNotice], coverage: Coverage?, since: Date, sentWhole: (String) -> Bool
     ) -> [UploadItem] {
         notices.enumerated().compactMap { i, raised -> UploadItem? in
             guard raised.raised, raised.date >= since else { return nil }
-            let cleared = notices[(i + 1)...].first {
-                !$0.raised && $0.kind == raised.kind && $0.number == raised.number
-                    && $0.record.pump == raised.record.pump && $0.record.sequence > raised.record.sequence
+            let after = notices[(i + 1)...].filter {
+                $0.kind == raised.kind && $0.number == raised.number && $0.record.pump == raised.record.pump
+                    && $0.record.sequence > raised.record.sequence
             }
-            let known = cleared.flatMap { cleared -> Date? in
-                if sentWhole(identity.name(raised.record, .notice)) { return cleared.date }
-                guard let coverage, coverage.pump == raised.record.pump,
-                    coverage.ranges.contains(where: {
-                        $0.contains(raised.record.sequence) && $0.contains(cleared.record.sequence)
-                    })
-                else { return nil }
-                return cleared.date
+            func known(_ found: PumpNotice?) -> String? {
+                guard let found else { return nil }
+                if !sentWhole(identity.name(raised.record, .notice)) {
+                    guard let coverage, coverage.pump == raised.record.pump,
+                        coverage.ranges.contains(where: {
+                            $0.contains(raised.record.sequence) && $0.contains(found.record.sequence)
+                        })
+                    else { return nil }
+                }
+                return NightscoutTime.text(found.date)
             }
-            let words = raised.kind == .alert ? "Alert" : raised.kind == .alarm ? "Alarm" : "Malfunction"
-            return treatment(raised.record, .notice, raised.kind == .alert ? .alert : .alarm, at: raised.date) {
+            let (words, type): (String, NightscoutTreatment.EventType) =
+                switch raised.kind {
+                case .alarm: ("Alarm", .alarm)
+                case .alert: ("Alert", .alert)
+                case .malfunction: ("Malfunction", .alarm)
+                case .cgmAlert: ("CGM alert", .alert)
+                case .reminder: ("Reminder", .reminder)
+                }
+            // An answer is to the latest time it was raised; a clear ends them all.
+            let answers = after.prefix { !$0.raised }
+            return treatment(raised.record, .notice, type, at: raised.date) {
                 $0.pumpNotice = .init(
                     kind: raised.kind.rawValue, number: raised.number, name: raised.name,
-                    clearedAt: known.map(NightscoutTime.text))
+                    acknowledgedAt: known(answers.first { $0.step == .acknowledged }),
+                    snoozedAt: known(answers.first { $0.step == .snoozed }),
+                    clearedAt: known(after.first { $0.step == .cleared }))
                 $0.notes = raised.name ?? "\(words) \(raised.number)"
             }
         }
@@ -238,6 +286,11 @@ public struct UploadBuilder: Sendable {
             guard minutes > 0 else { return nil }
             return treatment(start.record, .mode, start.kind == .sleep ? .sleep : .exercise, at: start.date) {
                 $0.duration = minutes
+                if start.bySchedule != nil || start.plannedMinutes != nil {
+                    $0.modeStart = .init(
+                        startedBy: start.bySchedule.map { $0 ? "schedule" : "user" },
+                        plannedMinutes: start.plannedMinutes)
+                }
             }
         }
     }
@@ -264,7 +317,8 @@ public struct UploadBuilder: Sendable {
             began[change.date] = began[change.date].map { $0.sequence <= record.sequence ? $0 : record } ?? record
         }
         let delivered = DeliveredBasal(changes: changes, from: first, to: end)
-        return delivered.steps.compactMap { step -> UploadItem? in
+        let sources = Self.sources(delivered)
+        return zip(delivered.steps, sources).compactMap { step, source -> UploadItem? in
             guard step.end > since, let from = began[step.start], let rate = Self.amount(step.unitsPerHour) else {
                 return nil
             }
@@ -281,12 +335,35 @@ public struct UploadBuilder: Sendable {
             return treatment(from, .basal, .tempBasal, at: start) {
                 $0.duration = minutes
                 $0.absolute = rate
-                if delivered.suspensions.contains(where: { $0.lowerBound <= step.start && step.start < $0.upperBound })
-                {
-                    $0.reason = "Insulin stopped"
-                }
+                if delivered.isStopped(step) { $0.reason = "Insulin stopped" }
+                $0.stopReason = step.stopReason?.rawValue
+                $0.rateSource = source?.rawValue
+                $0.automatic = source?.isAutomatic
             }
         }
+    }
+
+    /// Who set each step's rate, and nobody while insulin is stopped. A Basal Rate Change record doesn't say: the Basal
+    /// Delivery record after it does, within its five minutes, while the rate is the same. A record kept before this was
+    /// doesn't either, and one read again only where something changed: while the rate stays the same, so does who set it.
+    private static func sources(_ delivered: DeliveredBasal) -> [DeliveryChange.Source?] {
+        let steps = delivered.steps
+        func goesOn(_ a: DeliveredBasal.Step, _ b: DeliveredBasal.Step) -> Bool {
+            a.end == b.start && abs(a.unitsPerHour - b.unitsPerHour) < 0.0005
+                && !delivered.isStopped(a) && !delivered.isStopped(b)
+        }
+        var sources: [DeliveryChange.Source?] = []
+        for (i, step) in steps.enumerated() {
+            var source = step.source
+            if source == nil, i + 1 < steps.count, goesOn(step, steps[i + 1]),
+                step.end.timeIntervalSince(step.start) <= 330
+            {
+                source = steps[i + 1].source
+            }
+            if source == nil, i > 0, goesOn(steps[i - 1], step) { source = sources[i - 1] }
+            sources.append(source)
+        }
+        return sources
     }
 
     /// The end a rate still running is sent with: a mark of the clock, so it changes only every `runningLead` / 2.
@@ -301,4 +378,11 @@ public struct UploadBuilder: Sendable {
 
     /// The same for one that may be below 0.
     static func signed(_ value: Double) -> Double? { value.isFinite ? (value * 1000).rounded() / 1000 : nil }
+}
+
+extension DeliveredBasal {
+    /// Pumping was suspended through `step`, as against a rate of 0 that Control-IQ chose.
+    fileprivate func isStopped(_ step: Step) -> Bool {
+        suspensions.contains { $0.lowerBound <= step.start && step.start < $0.upperBound }
+    }
 }

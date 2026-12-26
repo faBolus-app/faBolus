@@ -12,6 +12,16 @@ struct HelpDataView: View {
     var build = AppRevision.commit
     @State private var export: DiagnosticsExport?
     @State private var reporting = false
+    @State private var pumpLogRecords = 0
+    @State private var pumpLogProblem: String?
+    @State private var pumpLogReading = false
+    @State private var pumpLogWaits = false
+    @State private var pumpLogLacks = false
+    @State private var pumpLogCounted = false
+    @State private var pumpLogExporting = false
+    @State private var settingsExporting = false
+    @State private var settingsProblem: String?
+    @State private var shared: SharedFile?
     @Environment(\.openURL) private var openURL
 
     /// The ways to reach faBolus, which say what to include.
@@ -76,6 +86,8 @@ struct HelpDataView: View {
                         "What the transmitter sent since faBolus started, with glucose readings and its identity.")
                 }
             }
+            pumpSettingsSection
+            pumpLogSection
             Section { PageRow("Set up faBolus", .setup, note: "Notifications, backup CGM, Live Activity, devices") }
             Section { PageRow("Delete data", .deleteData) }
             #if DEBUG
@@ -94,6 +106,21 @@ struct HelpDataView: View {
         }
         .navigationTitle("Help & data")
         .sheet(item: $export) { e in ShareSheet(items: [e.fileURL]) }
+        .sheet(item: $shared) { file in ShareSheet(items: [file.url]) }
+        .task(id: "\(model.settings.keepsPumpLog) \(model.lastHistorySyncedAt?.timeIntervalSince1970 ?? 0)") {
+            pumpLogReading = await model.isReadingPumpLog()
+            pumpLogWaits = await model.pumpLogWaitsForBattery()
+            pumpLogLacks = await model.pumpLogLacksRecords()
+            // Counting each once reads all of it, so not after every sync.
+            let rough = await model.pumpLogRoughCount()
+            if pumpLogReading || rough == 0 {
+                pumpLogRecords = rough
+                pumpLogCounted = false
+            } else if !pumpLogCounted {
+                pumpLogRecords = await model.pumpLogSummary().records
+                pumpLogCounted = true
+            }
+        }
         .alert("Report a problem", isPresented: $reporting) {
             Button("Save diagnostics first") { exportDiagnostics() }
             Button("Open the feedback page") { openURL(Self.feedbackPage) }
@@ -104,6 +131,98 @@ struct HelpDataView: View {
                     + "feedback page. A report on GitHub is public.")
         }
     }
+}
+
+extension HelpDataView {
+    /// The settings and profiles as a file to read, which the log doesn't have.
+    private var pumpSettingsSection: some View {
+        Section {
+            Button {
+                settingsExporting = true
+                settingsProblem = nil
+                Task {
+                    switch await model.exportPumpSettings() {
+                    case .file(let url): shared = SharedFile(url: url)
+                    case .failed(let why): settingsProblem = why
+                    }
+                    settingsExporting = false
+                }
+            } label: {
+                if settingsExporting {
+                    HStack {
+                        ProgressView()
+                        Text("Reading the pump’s settings…")
+                    }
+                } else {
+                    Label("Export settings and profiles", systemImage: "square.and.arrow.up")
+                }
+            }
+            .disabled(settingsExporting)
+            if let settingsProblem { Text(settingsProblem).foregroundStyle(.orange) }
+        } footer: {
+            Text("A text file of the pump’s profiles, limits, alerts, reminders and other settings.")
+        }
+    }
+
+    /// The copy of the pump's whole log: the switch, how much there is, and the export.
+    private var pumpLogSection: some View {
+        Section {
+            Toggle(
+                "Keep the pump’s whole log",
+                isOn: Binding(
+                    get: { model.settings.keepsPumpLog },
+                    set: { on in Task { pumpLogProblem = await model.setKeepsPumpLog(on) } }))
+            if let pumpLogProblem { Text(pumpLogProblem).foregroundStyle(.orange) }
+            if model.settings.pumpLogHasGap || pumpLogLacks {
+                Text(
+                    model.settings.pumpLogHasGap
+                        ? "Some records couldn’t be saved." : "The pump didn’t send some of its records."
+                ).foregroundStyle(.orange)
+                Button("Read the pump’s log again") {
+                    Task { pumpLogProblem = await model.readPumpLogAgain() }
+                }
+            }
+            if pumpLogReading {
+                Text(pumpLogWaits ? "Waiting for the pump’s battery to be charged" : "Reading older records…")
+                    .foregroundStyle(.secondary)
+            }
+            if pumpLogRecords > 0 {
+                LabeledContent("Records kept", value: pumpLogRecords.formatted())
+                Button {
+                    pumpLogExporting = true
+                    pumpLogProblem = nil
+                    Task {
+                        switch await model.exportPumpLog() {
+                        case .file(let url): shared = SharedFile(url: url)
+                        case .failed(let why): pumpLogProblem = why
+                        }
+                        pumpLogExporting = false
+                    }
+                } label: {
+                    if pumpLogExporting {
+                        HStack {
+                            ProgressView()
+                            Text("Making the file…")
+                        }
+                    } else {
+                        Label("Export the pump’s log", systemImage: "square.and.arrow.up")
+                    }
+                }
+                .disabled(pumpLogExporting)
+            }
+        } footer: {
+            Text(
+                "Every record the pump wrote, kept on this iPhone until you delete the history. Turning it on reads the "
+                    + "pump’s log from its oldest record. That can take hours and uses more of the pump’s battery, so "
+                    + "charge the pump first. The exported file has your insulin, carbs, glucose, the pump’s serial "
+                    + "number and your sensor’s codes, so share it only with people you trust.")
+        }
+    }
+}
+
+struct SharedFile: Identifiable {
+    let url: URL
+    var id: URL { url }
 }
 
 struct DiagnosticsExport: Identifiable {

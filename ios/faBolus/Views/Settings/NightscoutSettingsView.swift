@@ -151,7 +151,7 @@ struct NightscoutSettingsView: View {
             }
             toggle(
                 "Pump status and changes", .statusAndChanges,
-                "Insulin left, battery, Control-IQ, cartridge, tubing, site, sensor and clock.")
+                "Insulin left, battery, charging, Control-IQ, cartridge, tubing, site, sensor and clock.")
             toggle("Sensor status", .sensor, sensorNote)
             // Only a G6 has one. A switch left on stays in reach.
             if nightscout.isOn(.sensor),
@@ -164,13 +164,20 @@ struct NightscoutSettingsView: View {
             }
             toggle("iPhone battery", .phone, "Shows followers whether this iPhone is running low.")
             toggle("Fingersticks and calibrations", .fingersticks)
-            toggle("Exercise and Sleep", .modes)
-            toggle("Pump alarms and alerts", .notices, "Such as an occlusion or low insulin. Not its glucose alerts.")
+            toggle(
+                "Exercise and Sleep", .modes,
+                "Also when Control-IQ starts or stops adjusting your insulin, or can’t give a bolus.")
+            toggle(
+                "Pump alarms, alerts and reminders", .notices,
+                "Such as an occlusion, low insulin or a site change. Not its glucose alerts.")
+            toggle("Pump’s glucose alerts", .cgmAlerts, "Highs, lows and sensor alerts the pump raised.")
             toggle("Active profile", .profile, profileNote)
             if nightscout.isOn(.profile) {
                 toggle(
-                    "Other pump settings", .settings,
-                    "Maximum bolus and basal, Control-IQ, and the weight and daily insulin it uses.")
+                    "Other settings and profiles", .settings,
+                    "Limits, Control-IQ’s settings, sleep schedules, low-insulin level and Auto-Off"
+                        + (model.offersPumpAlerts
+                            ? ", alerts, reminders, sounds, button bolus and the profiles you aren’t using." : "."))
             }
         } header: {
             Text("Send")

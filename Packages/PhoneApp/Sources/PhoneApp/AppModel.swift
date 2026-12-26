@@ -40,6 +40,15 @@ public final class AppModel {
     @ObservationIgnored let ledger: DurableBolusLedger
     @ObservationIgnored let alerts: AlertCoordinator
     @ObservationIgnored let historyStore: GlucoseHistoryStore?
+    /// `nil` when this phone has nowhere to keep files.
+    @ObservationIgnored let pumpLog: PumpLogFile?
+    /// Where a file made to be shared is until the next one, or the next launch: another app may still be reading it when
+    /// its share sheet closes.
+    @ObservationIgnored let pumpExports: URL
+    /// The pump's settings are being read for the upload.
+    @ObservationIgnored var readingSettingsForUpload = false
+    /// When, by `uptime`, a read of them that failed is tried again.
+    @ObservationIgnored var nextSettingsRead = -Double.infinity
     @ObservationIgnored let connection: PumpConnection
     @ObservationIgnored let diagnosticsHistory: DiagnosticsHistory
     @ObservationIgnored var backupSource: (any GlucoseSource)?
@@ -320,9 +329,18 @@ public final class AppModel {
         let sessionStore: any PumpSessionPersisting =
             directory.map { FilePumpSessionStore(url: $0.appendingPathComponent("pump-session.json")) }
             ?? MemoryPumpSessionStore()
+        let pumpLog = directory.map { PumpLogFile(folder: $0.appendingPathComponent(Self.pumpLogFolder)) }
+        self.pumpLog = pumpLog
+        pumpExports = (directory ?? FileManager.default.temporaryDirectory).appendingPathComponent("pump-exports")
+        let kept = settings
+        let historySink = historyStore.map {
+            HistoryStoreSink(store: $0) { records, pump in
+                await AppModel.keepPumpLog(records, pump: pump, in: pumpLog, settings: kept)
+            }
+        }
         session = PumpSession(
             connection: connection, ledger: ledger, store: sessionStore, secrets: environment.pairingSecrets,
-            historySink: historyStore.map(HistoryStoreSink.init(store:)), freshness: settings.freshness,
+            historySink: historySink, freshness: settings.freshness,
             configuration: sessionConfiguration, clock: sessionClock)
         let alertDirectory = directory ?? FileManager.default.temporaryDirectory
         alerts = AlertCoordinator(
@@ -347,9 +365,11 @@ public final class AppModel {
         guard !started else { return }
         started = true
         launchStartedAt = now
+        deletePumpExports()
         if sceneActive == nil { sceneActive = appActive }
         if wipedOnLaunch {
             historyStore?.clear()
+            await deletePumpLog()
             environment.glucoseSources.settings.removeAll()
             try? environment.glucoseSources.account.clear()
             await nightscout.disconnect()
@@ -584,6 +604,8 @@ public final class AppModel {
                 reloadHistory()
                 await checkMissedMeal()
                 nightscout.sync()
+                // Up to a hundred reads: the pump's events go on being handled meanwhile.
+                Task { await readSettingsForUpload() }
             }
         }
         await updatePrimaryHealth()

@@ -83,16 +83,65 @@ import Testing
             raw(AlertActivatedHistoryLog.typeId, 3, le32(0)), raw(AlertClearedHistoryLog.typeId, 4, le32(0)),
             raw(MalfunctionHistoryLog.typeId, 5, le32(9)), raw(AlarmAckHistoryLog.typeId, 6, le32(2)),
             raw(TimeChangedHistoryLog.typeId, 7, le32(7_200_000) + le32(3_600_000)),
-            raw(DateChangeHistoryLog.typeId, 8, le32(6000) + le32(6001))
+            raw(DateChangeHistoryLog.typeId, 8, le32(6000) + le32(6001)),
+            raw(AlertAckHistoryLog.typeId, 9, le32(0)),
+            raw(CgmAlertActivatedDexHistoryLog.typeId, 10, [2]), raw(CgmAlertAckDexHistoryLog.typeId, 11, [2]),
+            raw(CgmAlertClearedDexHistoryLog.typeId, 12, [2]),
+            raw(ControlIQPcmChangeHistoryLog.typeId, 13, [3, 1]), raw(ControlIQPcmChangeHistoryLog.typeId, 14, [0, 9]),
+            raw(ControlIQPcmChangeHistoryLog.typeId, 15, [9, 3])
         ]
         let batch = HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime, pump: 77)
-        #expect(batch.notices.map(\.kind) == [.alarm, .alarm, .alert, .alert, .malfunction])
-        #expect(batch.notices.map(\.name) == ["Occlusion", "Occlusion", "Low insulin", "Low insulin", nil])
-        #expect(batch.notices.map(\.raised) == [true, false, true, false, true])
-        #expect(batch.notices.map(\.record) == (1...5).map(id))
-        #expect(batch.markers.map(\.movedBySeconds) == [-3600, 86_400])
-        #expect(batch.markers.map(\.kind) == [.clockSet, .clockSet])
+        let own = batch.notices.filter { $0.kind != .cgmAlert }, cgm = batch.notices.filter { $0.kind == .cgmAlert }
+        #expect(own.map(\.kind) == [.alarm, .alarm, .alert, .alert, .malfunction, .alarm, .alert])
+        #expect(own.prefix(5).map(\.name) == ["Occlusion", "Occlusion", "Low insulin", "Low insulin", nil])
+        #expect(own.map(\.step) == [.raised, .cleared, .raised, .cleared, .raised, .acknowledged, .acknowledged])
+        #expect(own.map(\.record) == [1, 2, 3, 4, 5, 6, 9].map(id))
+        #expect(cgm.map(\.step) == [.raised, .acknowledged, .cleared] && cgm.allSatisfy { $0.number == 2 })
+        #expect(cgm.first?.name?.isEmpty == false)
+        let moves = batch.markers.filter { $0.kind == .clockSet }, control = batch.markers.filter { $0.control != nil }
+        #expect(moves.map(\.movedBySeconds) == [-3600, 86_400])
+        // A number Tandem doesn't name is no state.
+        #expect(control.map(\.control) == [.closedLoop, PumpMarker.Control.none])
+        #expect(control.map(\.previousControl) == [.openLoop, nil] && batch.markers.count == 4)
         #expect(HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime).notices.isEmpty)
+    }
+
+    @Test func reasonsRemindersModesAndChargingAreKept() {
+        func raw(_ type: Int, _ sequence: UInt32, _ body: [UInt8]) -> [UInt8] {
+            ScriptedPump.record(typeId: type, pumpTime: 999_000 + sequence, sequence: sequence, body: body)
+        }
+        func mode(_ sequence: UInt32, _ bytes: [Int: UInt8]) -> [UInt8] {
+            raw(ControlIQUserModeChangeHistoryLog.typeId, sequence, (0..<16).map { bytes[$0] ?? 0 })
+        }
+        func suspended(_ sequence: UInt32, _ reason: UInt8) -> [UInt8] {
+            raw(PumpingSuspendedHistoryLog.typeId, sequence, [0, 0, 0, 0, 0, 0, reason, 0])
+        }
+        func bolus(_ sequence: UInt32, _ status: Int) -> [UInt8] {
+            raw(
+                BolusCompletedHistoryLog.typeId, sequence,
+                ScriptedPump.bolusCompletedBody(
+                    bolusId: Int(sequence), completionStatus: status, iob: 0, delivered: 1, requested: 2))
+        }
+        let records = [
+            suspended(1, 0), suspended(2, 1), suspended(3, 6), suspended(4, 9), bolus(5, 0), bolus(6, 3), bolus(7, 4),
+            raw(ReminderActivatedHistoryLog.typeId, 8, [2, 0, 0, 0]),
+            raw(ReminderSnoozedHistoryLog.typeId, 9, [2, 0, 0, 0]),
+            raw(ReminderDismissedHistoryLog.typeId, 10, [40, 0, 0, 0]),
+            // Asked for, on the pump's screen, by its schedule, and with a request that doesn't fit.
+            mode(11, [0: 1, 2: 1]), mode(12, [0: 1, 4: 1]), mode(13, [0: 1, 5: 1]), mode(14, [0: 1, 2: 4]),
+            mode(15, [0: 2, 2: 3, 9: 1, 10: 90]), mode(16, [0: 2, 2: 3, 10: 90]), mode(17, [1: 2]),
+            raw(AaAutoBolusRejectedHistoryLog.typeId, 18, []), raw(ChargingStartedHistoryLog.typeId, 19, []),
+            raw(ChargingStoppedHistoryLog.typeId, 20, [])
+        ]
+        let batch = HistoryProjection.batch(records, anchor: anchor, now: anchor.phoneTime, pump: 77)
+        #expect(batch.deliveryChanges.map(\.stopReason) == [.user, .alarm, .predictedLow, nil])
+        #expect(batch.bolusDetails.map(\.stopReason) == [.user, .phone] && batch.bolusDetails.map(\.bolusId) == [5, 7])
+        #expect(batch.notices.map(\.step) == [.raised, .snoozed, .acknowledged])
+        #expect(batch.notices.map(\.name) == ["Site change reminder", "Site change reminder", nil])
+        #expect(batch.notices.allSatisfy { $0.kind == .reminder })
+        #expect(batch.markers.map(\.bySchedule) == [false, false, true] + [Bool?](repeating: nil, count: 7))
+        #expect(batch.markers.compactMap(\.plannedMinutes) == [90] && batch.markers[4].plannedMinutes == 90)
+        #expect(batch.markers.suffix(3).map(\.kind) == [.autoBolusRejected, .chargingStarted, .chargingStopped])
     }
 
     @Test func withNoSerialNothingIsNamed() {

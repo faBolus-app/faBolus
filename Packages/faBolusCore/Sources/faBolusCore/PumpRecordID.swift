@@ -56,13 +56,19 @@ public struct EquipmentChange: Sendable, Equatable {
     }
 }
 
-/// The pump raised or cleared an alarm or an alert of its own, from its history. Its CGM alerts aren't among them.
+/// The pump raised an alarm, an alert or a reminder, or it was answered or cleared, from its history.
 public struct PumpNotice: Sendable, Equatable {
     public enum Kind: String, Sendable, CaseIterable {
         case alarm, alert
         /// A hardware fault. The pump has no record of one clearing.
         case malfunction
+        /// The CGM's: a glucose alert, or one about the sensor or its transmitter.
+        case cgmAlert
+        /// One the user set. Dismissing it counts as acknowledging it.
+        case reminder
     }
+
+    public enum Step: Sendable, CaseIterable { case raised, acknowledged, snoozed, cleared }
 
     public let date: Date
     public let kind: Kind
@@ -70,22 +76,22 @@ public struct PumpNotice: Sendable, Equatable {
     public let number: Int
     /// What it is called; nil for one with no known name.
     public let name: String?
-    /// False when it cleared.
-    public let raised: Bool
+    public let step: Step
+    public var raised: Bool { step == .raised }
     public let record: PumpRecordID
 
-    public init(date: Date, kind: Kind, number: Int, name: String?, raised: Bool, record: PumpRecordID) {
+    public init(date: Date, kind: Kind, number: Int, name: String?, step: Step, record: PumpRecordID) {
         self.date = date
         self.kind = kind
         self.number = number
         self.name = name
-        self.raised = raised
+        self.step = step
         self.record = record
     }
 }
 
-/// Something else the pump's history says of the day: a fingerstick, a calibration, Control-IQ's mode changing, or its
-/// clock being set.
+/// Something else the pump's history says of the day: a fingerstick, a calibration, Control-IQ's mode changing, its
+/// clock being set, or its battery charging.
 public struct PumpMarker: Sendable, Equatable {
     public enum Kind: String, Sendable, CaseIterable {
         /// A blood glucose typed in, never one the calculator took from the CGM.
@@ -95,6 +101,16 @@ public struct PumpMarker: Sendable, Equatable {
         case sleep, exercise, normal
         /// Its clock was set. Records from before it may be placed off by as much as it moved.
         case clockSet
+        /// Control-IQ took over the insulin or let go of it (`control`).
+        case controlChange
+        /// Control-IQ's own bolus was refused. The pump doesn't say why.
+        case autoBolusRejected
+        case chargingStarted, chargingStopped
+    }
+
+    /// What Control-IQ may do with the insulin, by the names Tandem gives it.
+    public enum Control: String, Sendable, CaseIterable {
+        case none, openLoop, pining, closedLoop
     }
 
     public let date: Date
@@ -103,13 +119,27 @@ public struct PumpMarker: Sendable, Equatable {
     public let mgdl: Int?
     /// How far the clock moved, back when negative.
     public let movedBySeconds: Int?
+    /// What Control-IQ changed to, and from.
+    public let control: Control?
+    public let previousControl: Control?
+    /// Of Sleep: its schedule began it, or the user did. `nil` when the record doesn't tell.
+    public let bySchedule: Bool?
+    /// Of Exercise, when it was set to end by itself.
+    public let plannedMinutes: Int?
     public let record: PumpRecordID
 
-    public init(date: Date, kind: Kind, mgdl: Int? = nil, movedBySeconds: Int? = nil, record: PumpRecordID) {
+    public init(
+        date: Date, kind: Kind, mgdl: Int? = nil, movedBySeconds: Int? = nil, control: Control? = nil,
+        previousControl: Control? = nil, bySchedule: Bool? = nil, plannedMinutes: Int? = nil, record: PumpRecordID
+    ) {
         self.date = date
         self.kind = kind
         self.mgdl = mgdl
         self.movedBySeconds = movedBySeconds
+        self.control = control
+        self.previousControl = previousControl
+        self.bySchedule = bySchedule
+        self.plannedMinutes = plannedMinutes
         self.record = record
     }
 }

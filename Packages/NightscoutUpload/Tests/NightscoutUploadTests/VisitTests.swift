@@ -25,7 +25,8 @@ import faBolusCore
         _ kind: PumpNotice.Kind = .alarm, _ number: Int = 2, raised: Bool, at minute: Double, _ sequence: UInt32
     ) -> PumpNotice {
         PumpNotice(
-            date: minutes(minute), kind: kind, number: number, name: number == 2 ? "Occlusion" : nil, raised: raised,
+            date: minutes(minute), kind: kind, number: number, name: number == 2 ? "Occlusion" : nil,
+            step: raised ? .raised : .cleared,
             record: record(sequence))
     }
 
@@ -193,6 +194,70 @@ import faBolusCore
         #expect(notices(some, held(1...5, 15...30, syncedAt: 10)).map { $0.pumpNotice?.clearedAt } == [nil])
     }
 
+    @Test func anAnswerIsKeptWithTheTimeItAnswered() {
+        func step(_ step: PumpNotice.Step, at minute: Double, _ sequence: UInt32) -> PumpNotice {
+            PumpNotice(
+                date: minutes(minute), kind: .alert, number: 0, name: "Low insulin", step: step,
+                record: record(sequence))
+        }
+        let sent = notices(
+            [
+                step(.raised, at: 1, 1), step(.acknowledged, at: 2, 2), step(.raised, at: 30, 3),
+                step(.acknowledged, at: 31, 4), step(.raised, at: 60, 5), step(.cleared, at: 70, 6)
+            ], held(1...9, syncedAt: 80))
+        #expect(
+            sent.map { $0.pumpNotice?.acknowledgedAt }
+                == [minutes(2), minutes(31), nil].map { $0.map(NightscoutTime.text) })
+        // An answer is no clear.
+        #expect(Set(sent.map { $0.pumpNotice?.clearedAt }) == [NightscoutTime.text(minutes(70))])
+    }
+
+    /// The glucose alerts have a switch of their own.
+    @Test func theCGMsAlertsGoOnlyWithTheirSwitch() {
+        let both = PumpRecords(notices: [
+            PumpNotice(date: t0, kind: .cgmAlert, number: 2, name: "High glucose", step: .raised, record: record(1)),
+            PumpNotice(date: minutes(1), kind: .alarm, number: 2, name: "Occlusion", step: .raised, record: record(2))
+        ])
+        func kinds(_ on: UploadChoices.Choice...) -> [String?] {
+            var choices = UploadChoices()
+            for choice in on { choices.turnOn(choice, from: .distantPast) }
+            return builder(choices).items(both, coverage: nil).map { $0.treatment?.pumpNotice?.kind }
+        }
+        #expect(kinds(.notices) == ["alarm"] && kinds(.cgmAlerts) == ["cgmAlert"])
+        #expect(kinds() == [])
+    }
+
+    @Test func aReminderSaysWhenItWasPutOffAndDismissed() throws {
+        func step(_ step: PumpNotice.Step, at minute: Double, _ sequence: UInt32) -> PumpNotice {
+            PumpNotice(
+                date: minutes(minute), kind: .reminder, number: 2, name: "Site change reminder", step: step,
+                record: record(sequence))
+        }
+        let sent = notices(
+            [
+                step(.raised, at: 1, 1), step(.snoozed, at: 2, 2), step(.raised, at: 17, 3),
+                step(.acknowledged, at: 18, 4)
+            ], held(1...9, syncedAt: 80))
+        #expect(sent.map(\.eventType) == [.reminder, .reminder])
+        #expect(sent.map(\.notes) == ["Site change reminder", "Site change reminder"])
+        #expect(sent.map { $0.pumpNotice?.snoozedAt } == [NightscoutTime.text(minutes(2)), nil])
+        #expect(sent.map { $0.pumpNotice?.acknowledgedAt } == [nil, NightscoutTime.text(minutes(18))])
+        #expect(sent.allSatisfy { $0.pumpNotice?.clearedAt == nil })
+    }
+
+    /// The two parts of an extended bolus share its reason, and only the one cut short was stopped.
+    @Test func onlyABolusThatEndedShortSaysWhy() {
+        func bolus(_ units: Double, of requested: Double?, _ sequence: UInt32) -> PumpBolus {
+            PumpBolus(
+                date: minutes(Double(sequence)), units: units, bolusId: 7,
+                detail: BolusDetail(bolusId: 7, extended: true, stopReason: .alarm), requestedUnits: requested,
+                record: record(sequence))
+        }
+        let boluses = [bolus(2, of: 2, 1), bolus(0.5, of: 3, 2), bolus(0.5, of: nil, 3)]
+        let sent = builder().items(PumpRecords(boluses: boluses), coverage: nil).compactMap(\.treatment)
+        #expect(sent.map(\.stopReason) == [nil, "alarm", nil])
+    }
+
     @Test func oneWithNoKnownNameIsNamedByItsNumber() {
         let sent = notices(
             [notice(.alert, 60, raised: true, at: 1, 1), notice(.malfunction, 9, raised: true, at: 2, 2)], nil)
@@ -234,14 +299,127 @@ import faBolusCore
         return state
     }
 
-    private func profile(_ settings: NightscoutProfile.Settings?) throws -> NightscoutProfile {
+    private func profile(
+        _ settings: NightscoutProfile.Settings?, others: [PersonalProfile]? = nil
+    ) throws -> NightscoutProfile {
         let zone = try #require(TimeZone(identifier: "Etc/UTC"))
         return try NightscoutProfile(
             InsulinDeliveryProfile(
                 profileID: 0, name: "Weekday", insulinDurationMinutes: 300, carbEntryEnabled: true,
                 segments: [
                     .init(startMinute: 0, basalUnitsPerHour: 0.8, carbRatio: 9, targetMgdl: 110, insulinSensitivity: 45)
-                ], wallClockOffset: 0), settings: settings, timeZone: zone, from: t0)
+                ], wallClockOffset: 0), settings: settings, others: others, timeZone: zone, from: t0)
+    }
+
+    private func other(_ id: Int, _ name: String, basal: Double? = 1.1) -> PersonalProfile {
+        PersonalProfile(
+            profileID: id, slot: id, name: name, insulinDurationMinutes: 240, carbEntryEnabled: true,
+            segments: [
+                .init(startMinute: 0, basalUnitsPerHour: basal, carbRatio: 8, targetMgdl: 120, insulinSensitivity: 40)
+            ])
+    }
+
+    /// The active one is named by its ID, two of one name are both kept, and one that isn't complete is left out.
+    @Test func theProfilesNotInUseGoBesideTheActiveOne() throws {
+        let all = [other(0, "Weekday"), other(3, "Sick"), other(4, "Weekday"), other(5, "Empty", basal: nil)]
+        let sent = try object(profile(.init(state()), others: all))
+        let store = try #require(sent["store"] as? [String: [String: Any]])
+        #expect(sent["defaultProfile"] as? String == "Weekday")
+        #expect(Set(store.keys) == ["Weekday", "Sick", "Weekday (2)"])
+        func basal(_ name: String) -> Double? {
+            (store[name]?["basal"] as? [[String: Any]])?.first?["value"] as? Double
+        }
+        #expect(basal("Weekday") == 0.8 && basal("Sick") == 1.1 && store["Sick"]?["dia"] as? Double == 4)
+        let alone = try profile(.init(state()), others: [])
+        #expect(try alone.fingerprint != profile(.init(state()), others: all).fingerprint)
+    }
+
+    /// They are read once a day, so after a launch they are as last sent, but for the one that has become active.
+    @Test func profilesNotReadYetStayOnTheSite() throws {
+        var ledger = SentLedger(site: "a")
+        let sent = try profile(.init(state()), others: [other(3, "Sick"), other(4, "Travel")])
+        ledger.settings = sent.settings
+        ledger.settingsPump = pumpA
+        ledger.others = sent.others
+        #expect(try ledger.completed(profile(.init(state())), pump: pumpA)?.fingerprint == sent.fingerprint)
+        #expect(try ledger.completed(profile(.init(state())), pump: pumpB)?.others == nil)
+        ledger.others = try profile(nil, others: [other(3, "Sick"), other(4, "Weekday")]).others
+        let now = try #require(try ledger.completed(profile(.init(state())), pump: pumpA))
+        #expect(try (object(now)["store"] as? [String: Any])?.keys.sorted() == ["Sick", "Weekday"])
+    }
+
+    @Test func thePumpsOtherSettingsAreNamed() throws {
+        func now<T>(_ value: T) -> Observed<T> { Observed(value, measuredAt: t0, receivedAt: t0) }
+        func reminder(_ on: Bool, _ frequency: Int, _ from: Int = 0, _ to: Int = 0, _ days: Int = 0)
+            -> PumpReminders.Reminder
+        {
+            .init(enabled: on, frequency: frequency, startMinute: from, endMinute: to, days: days)
+        }
+        var full = state()
+        full.pumpSettings = now(PumpUserSettings(lowInsulinThresholdUnits: 20, autoOffEnabled: true, autoOffHours: 12))
+        full.alertSnooze = now(PumpAlertSnooze(enabled: true, minutes: 10))
+        full.sleepSchedules = now([
+            ControlIQSleepSchedule(enabled: true, days: 0b110_0001, startMinutes: 1380, endMinutes: 420)
+        ])
+        full.reminders = now(
+            PumpReminders(
+                lowGlucose: reminder(true, 15), highGlucose: reminder(false, 120), siteChange: reminder(true, 1140),
+                mealBolus: [reminder(true, 0, 450, 570, 0b1_1111), reminder(false, 0, 65_535, 65_535)],
+                afterBolus: reminder(false, 90), lowGlucoseMgdl: 70, highGlucoseMgdl: 250, siteChangeDays: 3))
+        full.pumpSounds = now(PumpSounds(quickBolus: 0, bolus: 3, reminders: 1, alerts: 2, alarms: 9))
+        full.quickBolus = now(
+            QuickBolusSettings(
+                enabled: true, increment: .grams, unitsIncrementMilliunits: 500, carbsIncrementMilligrams: 5000))
+        full.cgmGlucoseAlerts = now(
+            PumpCGMGlucoseAlerts(
+                high: .init(enabled: true, thresholdMgdl: 240, repeatMinutes: 60),
+                low: .init(enabled: true, thresholdMgdl: 70, repeatMinutes: 0)))
+        full.cgmRateAlerts = now(
+            PumpCGMRateAlerts(
+                rise: .init(enabled: false, mgdlPerMinute: 2), fall: .init(enabled: true, mgdlPerMinute: 3)))
+        // Two of the parts are still to come, so neither whole is told yet.
+        var settings = try #require(object(profile(.init(full)))["pumpSettings"] as? [String: Any])
+        #expect(settings["glucoseAlerts"] == nil && settings["sounds"] == nil)
+        full.cgmOutOfRangeAlert = now(PumpCGMOutOfRangeAlert(enabled: true, minutes: 20))
+        full.cgmAlertSound = now(.soft)
+        settings = try #require(object(profile(.init(full)))["pumpSettings"] as? [String: Any])
+
+        #expect(settings["lowInsulin"] as? Int == 20)
+        #expect((settings["autoOff"] as? [String: Any])?["hours"] as? Int == 12)
+        let sleep = try #require((settings["sleepSchedules"] as? [[String: Any]])?.first)
+        #expect(sleep["days"] as? [String] == ["mon", "sat", "sun"])
+        #expect(sleep["from"] as? String == "23:00" && sleep["to"] as? String == "07:00")
+        let reminders = try #require(settings["reminders"] as? [String: Any])
+        #expect((reminders["siteChange"] as? [String: Any])?["at"] as? String == "19:00")
+        let meals = try #require(reminders["mealBolus"] as? [[String: Any]])
+        // One never set has no times.
+        #expect(meals.map { $0["from"] as? String } == ["07:30", nil] && meals.count == 2)
+        let alerts = try #require(settings["glucoseAlerts"] as? [String: Any])
+        #expect((alerts["high"] as? [String: Any])?["mgdl"] as? Int == 240)
+        #expect((alerts["outOfRange"] as? [String: Any])?["minutes"] as? Int == 20)
+        // A sound the pump has no name for is left out.
+        #expect(
+            settings["sounds"] as? [String: String] == [
+                "quickBolus": "beep", "bolus": "vibrate", "reminders": "mediumBeep", "alerts": "lowBeep", "cgm": "soft"
+            ])
+        #expect((settings["quickBolus"] as? [String: Any])?["step"] as? String == "grams")
+        // As it was last sent once a launch has read nothing yet, and sent again when one of them changes.
+        var ledger = SentLedger(site: "a")
+        ledger.settings = .init(full)
+        ledger.settingsPump = pumpA
+        let sent = try profile(.init(full))
+        #expect(try ledger.completed(profile(.init(PumpState())), pump: pumpA)?.fingerprint == sent.fingerprint)
+        full.alertSnooze = now(PumpAlertSnooze(enabled: false, minutes: 10))
+        #expect(try profile(.init(full)).fingerprint != sent.fingerprint)
+    }
+
+    @Test func aReadOfTheSettingsDoesForADay() {
+        let read = SettingsRead(pump: pumpA, activeProfile: 2, at: t0)
+        func isEnough(after minute: Double, pump: UInt32 = pumpA, active: Int = 2) -> Bool {
+            read.isEnough(pump: pump, activeProfile: active, now: minutes(minute))
+        }
+        #expect(isEnough(after: 1439) && !isEnough(after: 1440) && !isEnough(after: -1))
+        #expect(!isEnough(after: 5, pump: pumpB) && !isEnough(after: 5, active: 3))
     }
 
     @Test func settingsGoWithTheProfile() throws {

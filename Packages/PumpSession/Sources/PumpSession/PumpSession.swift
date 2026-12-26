@@ -104,6 +104,9 @@ public actor PumpSession {
         /// it no longer than this, not a whole `requestDeadline`. A pump acknowledges a page request at once and
         /// streams the records after, so this is a few times the time to an answer.
         public var searchPageDeadlineWhileFollowing: TimeInterval = 5
+        /// The same for the reads nothing waits for, the whole log's and the settings', which could otherwise hold a dose or
+        /// a cancel queued behind one the pump doesn't answer.
+        public var backgroundReadDeadline: TimeInterval = 5
         /// The pump's clock is set to the phone's local time once it is this far off, on a pump whose
         /// capabilities have the app follow the phone's clock.
         public var clockTolerance: TimeInterval = 60
@@ -285,6 +288,11 @@ public actor PumpSession {
 
     // History
     var historyBusy = false
+    /// The log's bounds as the last sync read them, when the whole log is to be read on after it.
+    var wholeLogTurn: HistoryLogStatusResponse?
+    var readingWholeLog = false
+    /// Changes when the whole read is started over or stopped, so a page that arrives after isn't counted for it.
+    var wholeLogGeneration = 0
     var historyWaiters: [(sync: Bool, continuation: CheckedContinuation<Void, Never>)] = []
     /// Clears waiting for the pump to be reachable, each until its deadline.
     typealias LinkWaiter = (kind: PumpAlertKind, deadline: Uptime, continuation: CheckedContinuation<Void, Never>)

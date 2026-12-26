@@ -40,6 +40,51 @@ import faBolusCore
         #expect(sent.map(\.createdAt) == [minutes(10), minutes(70)] && sent.map(\.duration) == [60, 30])
     }
 
+    @Test func controlIQsOwnChangesSayWhatItMayDo() throws {
+        let marker = PumpMarker(
+            date: t0, kind: .controlChange, control: .closedLoop, previousControl: .openLoop, record: record(1))
+        let items = builder().items(PumpRecords(markers: [marker]), coverage: held(1...1, syncedAt: 1))
+        let sent = try object(#require(items.first).body)
+        #expect(items.count == 1 && sent["eventType"] as? String == "Control-IQ Change")
+        #expect(sent["controlIQChange"] as? [String: String] == ["state": "closedLoop", "previous": "openLoop"])
+        #expect(sent["duration"] == nil && sent["insulin"] == nil)
+        var choices = everything()
+        choices.turnOff(.modes)
+        #expect(builder(choices).items(PumpRecords(markers: [marker]), coverage: nil).isEmpty)
+    }
+
+    @Test func aModeSaysHowItBegan() throws {
+        let markers = [
+            PumpMarker(date: minutes(1), kind: .sleep, bySchedule: true, record: record(1)),
+            PumpMarker(date: minutes(9), kind: .exercise, plannedMinutes: 30, record: record(2)),
+            PumpMarker(date: minutes(20), kind: .sleep, bySchedule: false, record: record(3)),
+            mode(.exercise, at: 30, 4), mode(.normal, at: 40, 5)
+        ]
+        let sent = try modes(markers, held(1...9, syncedAt: 50)).map {
+            try object($0.body)["modeStart"] as? NSDictionary
+        }
+        #expect(sent == [["startedBy": "schedule"], ["plannedMinutes": 30], ["startedBy": "user"], nil])
+    }
+
+    /// Each with the switch it belongs to, and none as insulin.
+    @Test func aRefusedBolusAndChargingAreEventsOfTheirOwn() throws {
+        let records = PumpRecords(markers: [
+            PumpMarker(date: t0, kind: .autoBolusRejected, record: record(1)),
+            PumpMarker(date: minutes(1), kind: .chargingStarted, record: record(2)),
+            PumpMarker(date: minutes(2), kind: .chargingStopped, record: record(3))
+        ])
+        func types(_ choice: UploadChoices.Choice) throws -> [String?] {
+            var choices = UploadChoices()
+            choices.turnOn(choice, from: .distantPast)
+            let sent = try builder(choices).items(records, coverage: nil).map { try object($0.body) }
+            #expect(sent.allSatisfy { $0["insulin"] == nil && $0["duration"] == nil })
+            return sent.map { $0["eventType"] as? String }
+        }
+        #expect(try types(.modes) == ["Control-IQ Bolus Rejected"])
+        #expect(try types(.statusAndChanges) == ["Pump Charging Started", "Pump Charging Stopped"])
+        #expect(try types(.bolusesAndCarbs).isEmpty)
+    }
+
     @Test func oneStillRunningGrowsUnderOneName() throws {
         let start = [mode(.sleep, at: 10, 2)]
         var site = FakeSite(), ledger = SentLedger(site: "a")

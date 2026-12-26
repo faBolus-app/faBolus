@@ -487,4 +487,53 @@ import Testing
         _ = await rig.value(of: rename)
         #expect(rig.pump.tempRatesStopped == 1)
     }
+
+    /// The upload's daily read of everything goes behind the pump's alarms, which a Mobi shows on the phone alone.
+    @Test func theUploadsReadLetsAnAlarmGoFirst() async {
+        let rig = await heldRig {
+            $0.profiles[0].segments = (0..<12).map { .init(startMinute: $0 * 60) }
+            $0.answers[MessageKey(IDPSegmentRequest.self)] = .late(seconds: 1)
+        }
+        let session = rig.session
+        // The active profile is read first, as on any connection.
+        await rig.run(for: 40, step: 0.5)
+        func segments() -> Int { rig.pump.arrivals(of: IDPSegmentRequest.self).count }
+        let before = segments()
+        let all = Task { await session.readAllSettings() }
+        for _ in 0..<60 where segments() < before + 2 { await rig.run(for: 0.5, step: 0.5) }
+        #expect(segments() == before + 2)
+        let alarms = rig.pump.arrivals(of: AlarmStatusRequest.self).count
+        await session.enqueue([AlarmStatusRequest()], priority: .alerts)
+        await rig.run(for: 3)
+        #expect(rig.pump.arrivals(of: AlarmStatusRequest.self).count == alarms + 1)
+        #expect(segments() < before + 8)
+        await rig.run(for: 40, step: 0.5)
+        #expect(await rig.value(of: all) == true)
+        #expect(await profiles(rig).count == 2)
+        let state = await session.state
+        #expect(state.reminders != nil && state.cgmOutOfRangeAlert != nil)
+    }
+
+    /// Nobody waits for it, so a pump that leaves one of its reads unanswered is asked no more, and holds what is queued
+    /// behind it for seconds, not a minute each.
+    @Test func theUploadsReadGivesUpAtTheFirstSilence() async {
+        let rig = await heldRig { $0.answers[MessageKey(RemindersRequest.self)] = .silent }
+        await rig.run(for: 40, step: 0.5)
+        let session = rig.session, started = rig.clock.elapsed
+        #expect(await rig.run(upTo: 60) { await session.readAllSettings() } == false)
+        #expect(rig.clock.elapsed - started < 20)
+        #expect(rig.pump.arrivals(of: RemindersRequest.self).count == 1)
+        #expect(await session.state.personalProfiles == nil)
+    }
+
+    @Test func theUploadsReadStopsForABolusAndAsksATslimNothing() async {
+        let rig = await heldRig()
+        await rig.session.setPreparingDose(1)
+        let session = rig.session
+        #expect(await rig.run(upTo: 60) { await session.readAllSettings() } == false)
+        #expect(rig.pump.arrivals(of: RemindersRequest.self).isEmpty)
+        let tslim = await heldRig(.tslim), other = tslim.session
+        #expect(await tslim.run(upTo: 60) { await other.readAllSettings() } == false)
+        #expect(tslim.pump.arrivals(of: RemindersRequest.self).isEmpty)
+    }
 }

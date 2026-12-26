@@ -150,7 +150,8 @@ import faBolusCore
     @Test func anEmptyBatteryIsStillShownAndAnUnknownOneIsNot() {
         #expect(PhoneBattery(level: 0, isCharging: false)?.percent == 1)
         #expect(PhoneBattery(level: 1, isCharging: false)?.percent == 100)
-        #expect(PhoneBattery(level: -1, isCharging: false) == nil && PhoneBattery(level: .nan, isCharging: false) == nil)
+        #expect(
+            PhoneBattery(level: -1, isCharging: false) == nil && PhoneBattery(level: .nan, isCharging: false) == nil)
     }
 
     // MARK: Switches

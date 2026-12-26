@@ -26,6 +26,25 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
         case alarm = "Pump Alarm"
         case alert = "Pump Alert"
         case clockSet = "Pump Clock Change"
+        case controlChange = "Control-IQ Change"
+        case reminder = "Pump Reminder"
+        case autoBolusRejected = "Control-IQ Bolus Rejected"
+        case chargingStarted = "Pump Charging Started"
+        case chargingStopped = "Pump Charging Stopped"
+    }
+
+    /// faBolus's own: what Control-IQ may do with the insulin from then on (`PumpMarker.Control`).
+    public struct ControlChange: Encodable, Hashable, Sendable {
+        public let state: String
+        public let previous: String?
+    }
+
+    /// faBolus's own: how Exercise or Sleep began.
+    public struct ModeStart: Encodable, Hashable, Sendable {
+        /// `user` or `schedule`, of Sleep.
+        public let startedBy: String?
+        /// Of Exercise set to end by itself.
+        public let plannedMinutes: Int?
     }
 
     /// faBolus's own: what the pump's calculator had for a bolus. Nightscout keeps it and shows none of it.
@@ -55,13 +74,17 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
         public var fromPhone: Bool?
     }
 
-    /// faBolus's own: which alarm or alert it was.
+    /// faBolus's own: which alarm, alert or reminder it was.
     public struct Notice: Encodable, Hashable, Sendable {
-        /// `alarm`, `alert` or `malfunction`.
+        /// `alarm`, `alert`, `malfunction`, `cgmAlert` or `reminder`.
         public let kind: String
         /// The pump's own number for it, within its kind.
         public let number: Int
         public let name: String?
+        /// Absent unless someone answered it. Of a reminder, when it was dismissed.
+        public let acknowledgedAt: String?
+        /// Of a reminder that was put off.
+        public let snoozedAt: String?
         /// Absent until the pump cleared it.
         public let clearedAt: String?
     }
@@ -77,12 +100,18 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
     public var duration: Double?
     /// U/h, delivered. Nightscout draws `absolute`; other apps read `rate`.
     public var absolute: Double?
+    /// Who set a basal rate (`DeliveryChange.Source`). `automatic` says the same as Loop does, for other apps.
+    public var rateSource: String?
+    /// faBolus's own: why insulin stopped, or a bolus ended short (`StopReason`).
+    public var stopReason: String?
     /// A fingerstick, mg/dL.
     public var glucose: Int?
     public var reason: String?
     public var notes: String?
     public var calculator: Calculator?
     public var pumpNotice: Notice?
+    public var controlIQChange: ControlChange?
+    public var modeStart: ModeStart?
     /// Units put in the cartridge, or pushed through the tubing or the cannula. Never `insulin`: none of it was given.
     public var filledUnits: Double?
     /// How far the pump's clock moved, back when negative.
@@ -96,7 +125,8 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case identifier, eventType, enteredBy, insulin, programmed, automatic, carbs, duration, absolute, rate, temp
-        case reason, notes, glucose, glucoseType, units, calculator, pumpNotice, filledUnits, movedBySeconds
+        case rateSource, stopReason, reason, notes, glucose, glucoseType, units, calculator, pumpNotice
+        case controlIQChange, modeStart, filledUnits, movedBySeconds
         case createdAt = "created_at"
     }
 
@@ -116,6 +146,8 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
             try c.encode(absolute, forKey: .rate)
             try c.encode("absolute", forKey: .temp)
         }
+        try c.encodeIfPresent(rateSource, forKey: .rateSource)
+        try c.encodeIfPresent(stopReason, forKey: .stopReason)
         if let glucose {
             try c.encode(glucose, forKey: .glucose)
             try c.encode("Finger", forKey: .glucoseType)
@@ -125,6 +157,8 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
         try c.encodeIfPresent(notes, forKey: .notes)
         try c.encodeIfPresent(calculator, forKey: .calculator)
         try c.encodeIfPresent(pumpNotice, forKey: .pumpNotice)
+        try c.encodeIfPresent(controlIQChange, forKey: .controlIQChange)
+        try c.encodeIfPresent(modeStart, forKey: .modeStart)
         try c.encodeIfPresent(filledUnits, forKey: .filledUnits)
         try c.encodeIfPresent(movedBySeconds, forKey: .movedBySeconds)
     }

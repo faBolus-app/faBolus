@@ -17,7 +17,7 @@ struct DeleteDataView: View {
                 Button("Delete history on this phone", role: .destructive) { confirmErase = true }
             } footer: {
                 Text(
-                    "Glucose, boluses, carbs and pump events. Keeps the pairing, the CGM account and the pump’s own "
+                    "Glucose, boluses, carbs, pump events and the copy of the pump’s log. Keeps the pairing, the CGM account and the pump’s own "
                         + "history." + sentStays)
             }
             Section {

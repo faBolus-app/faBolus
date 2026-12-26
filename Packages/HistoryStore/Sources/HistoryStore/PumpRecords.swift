@@ -92,12 +92,18 @@ extension GlucoseHistoryStore {
             markers: once(markers) { row in
                 guard let record = row.pumpRecord, let kind = PumpMarker.Kind(rawValue: row.kind) else { return nil }
                 return PumpMarker(
-                    date: row.date, kind: kind, mgdl: row.mgdl, movedBySeconds: row.movedBySeconds, record: record)
+                    date: row.date, kind: kind, mgdl: row.mgdl, movedBySeconds: row.movedBySeconds,
+                    control: row.control.flatMap(PumpMarker.Control.init),
+                    previousControl: row.previousControl.flatMap(PumpMarker.Control.init), bySchedule: row.bySchedule,
+                    plannedMinutes: row.plannedMinutes, record: record)
             },
             notices: once(notices) { row in
                 guard let record = row.pumpRecord, let kind = PumpNotice.Kind(rawValue: row.kind) else { return nil }
+                let step: PumpNotice.Step =
+                    row.raised
+                    ? .raised : row.acknowledged == true ? .acknowledged : row.snoozed == true ? .snoozed : .cleared
                 return PumpNotice(
-                    date: row.date, kind: kind, number: row.number, name: row.name, raised: row.raised, record: record)
+                    date: row.date, kind: kind, number: row.number, name: row.name, step: step, record: record)
             })
     }
 
