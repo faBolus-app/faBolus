@@ -29,7 +29,9 @@ and glucose keep their size whatever you add.
 The time can be **digital** or **analog**. The analog face has five styles of hands (Sword, Baton, Dauphine, Leaf,
 Slim), five dials (Marks, Numbers, Track, Diver, Minimal) or No tick marks, a second hand or none, and the
 glucose as a number or as its own small dial, with a marker on the chart's scale. Every place is a circle on it, and the
-date at the top can instead be one line of larger text, such as MON 23. The hands are solid and pass over the
+date at the top can instead be one line of larger text, such as MON 23. With No tick marks the values and the
+glucose sit further out, with more room between them, and the glucose lower still while the bottom
+place is empty and no bolus shows there. The hands are solid and pass over the
 glucose and the places, so one can hide a value, or a digit of it, for a while. The watch's other screens always show
 them.
 

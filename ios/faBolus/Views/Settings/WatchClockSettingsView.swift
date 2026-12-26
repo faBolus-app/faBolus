@@ -255,8 +255,30 @@ struct WatchClockPreview: View {
         }
     }
 
+    /// The analog face with nothing around the edge: the places take the room the marks would.
+    private var open: Bool { clock.analog && ClockDialToken(rawValue: clock.dial) == .blank }
+    /// And with nothing at the bottom, not even a bolus to come: the glucose takes that room.
+    private var low: Bool { open && clock.item(at: .bottom) == nil && bolusPlace != .bottom }
+
+    private var glucoseY: CGFloat { low ? 0.73 : open ? 0.685 : clock.analog ? 0.655 : corners ? 0.625 : 0.62 }
+    private var ageY: CGFloat { low ? 0.862 : open ? 0.813 : clock.analog ? 0.783 : corners ? 0.77 : 0.79 }
+    private var dialY: CGFloat { low ? 0.80 : open ? 0.75 : 0.712 }
+
     /// As fractions of the screen. With every corner empty, their outlines keep clear of the time.
     private func spot(_ place: ClockPlaceToken) -> Spot {
+        if open {
+            switch place {
+            case .top: return Spot(x: 0.5, y: 0.115, radius: 0.080)
+            case .topLeft: return Spot(x: 0.21, y: 0.21, radius: 0.064)
+            case .topRight: return Spot(x: 0.79, y: 0.21, radius: 0.064)
+            case .left: return Spot(x: 0.125, y: 0.5, radius: 0.090)
+            case .right: return Spot(x: 0.875, y: 0.5, radius: 0.090)
+            case .bottomLeft: return Spot(x: 0.185, y: 0.76, radius: 0.06)
+            case .bottomRight: return Spot(x: 0.815, y: 0.76, radius: 0.06)
+            // Small under the lower glucose while it is empty, only to be tapped: the watch draws nothing there.
+            case .bottom: return low ? Spot(x: 0.5, y: 0.96, radius: 0.03) : Spot(x: 0.5, y: 0.924, radius: 0.046)
+            }
+        }
         if clock.analog {
             switch place {
             case .top: return Spot(x: 0.5, y: 0.155, radius: 0.080)
@@ -293,14 +315,14 @@ struct WatchClockPreview: View {
                         .position(x: w / 2, y: w * (corners ? 0.405 : 0.35))
                 }
                 if clock.analog, clock.glucoseDial {
-                    glucoseDial(w).position(x: w / 2, y: w * 0.712)
+                    glucoseDial(w).position(x: w / 2, y: w * dialY)
                 } else {
                     Text(verbatim: "124").font(.system(size: w * 0.13)).foregroundStyle(.green)
-                        .position(x: w / 2, y: w * (clock.analog ? 0.655 : corners ? 0.625 : 0.62))
+                        .position(x: w / 2, y: w * glucoseY)
                     Text(verbatim: "2 min ago").font(.system(size: w * 0.062)).foregroundStyle(.white.opacity(0.7))
                         .padding(.horizontal, w * 0.04).padding(.vertical, w * 0.008)
                         .background(Capsule().fill(.white.opacity(0.15)))
-                        .position(x: w / 2, y: w * (clock.analog ? 0.783 : corners ? 0.77 : 0.79))
+                        .position(x: w / 2, y: w * ageY)
                 }
                 ForEach(ClockPlaceToken.allCases, id: \.self) { place in
                     let s = spot(place)

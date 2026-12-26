@@ -76,7 +76,8 @@ experimental and demonstration use.
   allow them.
 - The clock screen's running bolus is one of the choices of each place.
 - On the watch's analog clock, the date at the top can be one line of larger text with no circle. The dial with nothing
-  around the edge is now called **No tick marks**.
+  around the edge is now called **No tick marks**, and on it the values and the glucose sit further out, with more room
+  between them. With nothing at the bottom, the glucose sits lower still.
 
 - A new app icon on the iPhone and the Mac: a "b" for bolus with a signal leaving its corner. It follows the light, dark, clear
   and tinted Home Screen looks, and the website's logo matches.
