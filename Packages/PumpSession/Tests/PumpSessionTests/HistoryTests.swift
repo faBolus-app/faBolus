@@ -654,16 +654,11 @@ func readStart(_ cargo: [UInt8]) -> UInt32 {
         #expect(held?.ranges.count == 1 && synced != nil)
         let before = await rig.sink.batches.count, all = whole(rig)
 
-        rig.pump.answers[MessageKey(HistoryLogRequest.self)] = .late(seconds: 1)
         await rig.session.readWholeLogAgain()
         await rig.run(for: 3, step: 0.5)
         // What is held is never in doubt meanwhile.
         #expect(rig.store.load()?.coverage == held)
-        // Whoever asks for a sync isn't kept waiting for the rest of it.
-        let session = rig.session, asked = rig.clock.elapsed
-        await rig.run(upTo: 20) { await session.syncHistory() }
-        #expect(rig.clock.elapsed - asked < 10)
-        #expect(await session.isReadingWholeLogAgain)
+        let session = rig.session
         let new = rig.pump.appendHistory(
             typeId: 4001, at: rig.pump.wallClockAtStart + UInt32(rig.clock.elapsed), body: [])
         await rig.run(for: 5 * 60, step: 1)
@@ -705,6 +700,10 @@ func readStart(_ cargo: [UInt8]) -> UInt32 {
         await rig.run(for: 60, step: 1)
         rig.pump.historyRecordsPerRequest = 0
         await rig.session.readWholeLogAgain()
+        // Whoever asks for a sync isn't kept waiting for the copy, whose silent pages take 5 s each.
+        let session = rig.session, asked = rig.clock.elapsed
+        await rig.run(upTo: 60) { await session.syncHistory() }
+        #expect(rig.clock.elapsed - asked < 4)
         await rig.run(for: 60, step: 1)
         #expect(await copied(rig).isEmpty)
         // Then pages come cut short.
