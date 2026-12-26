@@ -185,7 +185,8 @@ import faBolusCore
             pump: pumpA, records: source.records, all: source.all + [record(4500)], begun: source.begun,
             ranges: source.ranges, reaches: source.reaches, readAt: readAt)
         let plan = try await fill(source)
-        #expect(plan.leftOut.isEmpty)
+        // It runs from -10 to 50, with 25 minutes of it there from 10 on: the longer end goes, and the other is named.
+        #expect(plan.leftOut == [.init(from: minutes(35), to: minutes(50), reason: .restOfRate, missing: [])])
         #expect(!overlaps(try await basal()))
     }
 
