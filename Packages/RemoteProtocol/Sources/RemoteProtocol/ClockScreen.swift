@@ -148,6 +148,8 @@ public enum ClockStyleToken: String, Sendable, Hashable, CaseIterable {
     case plain
     /// The icon alone, larger, with no circle: for one whose picture shows its level or state.
     case bareIcon
+    /// The value as a line writes it, in larger text with no circle: for the analog face's top, as "MON 23".
+    case line
 }
 
 /// The analog face's hands.

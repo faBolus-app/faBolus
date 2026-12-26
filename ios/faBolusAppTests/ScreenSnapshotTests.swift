@@ -515,6 +515,11 @@ import faBolusCore
         model.settings.watchClock.secondHand = true
         model.settings.watchClock.glucoseDial = true
         check("watch-clock-analog", NavigationStack { WatchClockSettingsView(settings: model.settings) }, height: 1500)
+        // The date in one line, and no marks around the edge.
+        model.settings.watchClock.dial = "none"
+        model.settings.watchClock.setStyle(.line, at: .top)
+        check(
+            "watch-clock-date-line", NavigationStack { WatchClockPlaceView(settings: model.settings, place: .top) })
         // A bolus shown in a corner.
         model.settings.watchClock.analog = false
         model.settings.watchClock.bolusPlace = "bottomLeft"

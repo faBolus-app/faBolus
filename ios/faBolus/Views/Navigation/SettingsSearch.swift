@@ -138,7 +138,7 @@ struct SettingsSearch {
                 words: "watch remotes screens complications watch face details rows chart ranges", page: .garmin),
             Entry(
                 title: "faBolus clock", place: "Connected devices › Garmin",
-                words: "clock screen watch face after sending analog digital", page: .watchClock),
+                words: "clock screen watch face after sending analog digital dial tick marks date", page: .watchClock),
             Entry(title: "Mac", place: "Connected devices", words: "menu bar pair", page: .mac),
             Entry(title: "Hue lights", place: "Connected devices", words: "philips bridge color night", page: .hue),
             Entry(

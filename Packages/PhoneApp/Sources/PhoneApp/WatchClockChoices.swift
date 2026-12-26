@@ -91,10 +91,11 @@ extension ClockPlaceToken {
     public func isLine(analog: Bool) -> Bool { isLine && !analog }
 
     /// The styles that differ here for `item`: a line has no circle to leave out, an icon stands alone only where it or
-    /// its circle says something without the value, and a day's number needs its name.
+    /// its circle says something without the value, and a day's number needs its name: over it, or beside it in one
+    /// line, for which only the top of the analog face has the width.
     public func styles(for item: ClockItemToken, analog: Bool) -> [ClockStyleToken] {
         if isLine(analog: analog) { return item == .date ? [.value] : [.both, .value] }
-        if item == .date { return [.both, .plain] }
+        if item == .date { return self == .top ? [.both, .plain, .line] : [.both, .plain] }
         guard item.iconSaysSomething else { return [.both, .value, .plain] }
         return item.pictureSaysIt ? [.both, .icon, .value, .plain, .bareIcon] : [.both, .icon, .value, .plain]
     }
@@ -105,7 +106,7 @@ extension ClockHandsToken {
 }
 
 extension ClockDialToken {
-    public var label: String { rawValue.capitalized }
+    public var label: String { self == .blank ? "No tick marks" : rawValue.capitalized }
 }
 
 extension ClockStyleToken {
@@ -116,6 +117,7 @@ extension ClockStyleToken {
         case .both: return line ? "Icon and value" : "Icon and value in a circle"
         case .plain: return line ? "Icon and value" : "Icon and value, no circle"
         case .bareIcon: return line ? "Icon and value" : "Icon only, no circle"
+        case .line: return line ? "Value" : "One line, larger"
         }
     }
 }
