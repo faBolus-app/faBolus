@@ -284,7 +284,11 @@ private final class Site: NightscoutAPI {
 
     // MARK: Filling in what was missed
 
-    /// A day of the pump's log: a new site 10 hours ago, 3 units 8 hours ago and 2 units 3 hours ago.
+    /// A glucose of 145 that came with a phone's bolus, 6 hours ago.
+    private var phoneGlucose: (sequence: UInt32, pumpTime: UInt32) = (0, 0)
+
+    /// A day of the pump's log: a new site 10 hours ago, 3 units 8 hours ago and 2 units 3 hours ago. A phone's glucose 6
+    /// hours ago, and one of 98 typed on the pump 4 hours ago.
     private func addDay() {
         let pump = phone.mock.pump
         func at(_ hours: Double) -> UInt32 { pump.wallClockAtStart - UInt32(hours * 3600) }
@@ -292,6 +296,14 @@ private final class Site: NightscoutAPI {
             let hours = Double(quarter) / 4
             _ = pump.appendHistory(typeId: 4000, at: at(hours), body: [])
             if hours == 10 { _ = pump.appendHistory(typeId: 61, at: at(hours), body: []) }
+            func glucose(_ mgdl: Int, source: UInt8) -> [UInt8] {
+                le16(mgdl) + [UInt8](repeating: 0, count: 11) + [source, 0, 0]
+            }
+            if hours == 6 {
+                let sequence = pump.appendHistory(typeId: 16, at: at(hours), body: glucose(145, source: 1))
+                phoneGlucose = (sequence, at(hours))
+            }
+            if hours == 4 { _ = pump.appendHistory(typeId: 16, at: at(hours), body: glucose(98, source: 0)) }
             for (id, units, when) in [(1, Float(3), 8.0), (2, 2, 3)] where when == hours {
                 _ = pump.appendHistory(
                     typeId: 20, at: at(hours),
@@ -343,6 +355,32 @@ private final class Site: NightscoutAPI {
         await phone.run(model, for: 5)
         await sync(model)
         #expect(site.insulin == 6)
+    }
+
+    /// A phone's glucose was once kept here as a fingerstick. A fill goes by the pump's record, not by what was kept.
+    @Test func aPhonesGlucoseKeptAsAFingerstickIsNotSent() async throws {
+        let model = await connectedAfterADay()
+        model.nightscout.set(.fingersticks, on: true)
+        let store = try #require(model.historyStore), pump = try #require(await model.session.heldHistory?.pump)
+        let record = PumpRecordID(pump: pump, sequence: phoneGlucose.sequence, pumpTime: phoneGlucose.pumpTime)
+        let at = phone.mock.clock.date.addingTimeInterval(-phone.mock.clock.elapsed - 6 * 3600)
+        try store.ingestPumpHistory(
+            glucose: [], boluses: [], carbs: [],
+            markers: [PumpMarker(date: at, kind: .fingerstick, mgdl: 145, record: record)], sourceID: "pump",
+            glucosePriority: 50, recordedAt: .distantPast)
+        let kept = try store.pumpRecords(in: at.addingTimeInterval(-60)...at.addingTimeInterval(60), sourceID: "pump")
+        #expect(kept.markers.map(\.kind) == [.fingerstick])
+
+        await model.nightscout.startFill(days: 1)
+        #expect(try #require(await plan(model)).count([.check]) == 1)
+        await model.nightscout.confirmFill()
+        await settled(model)
+        let checks = site.read { site in
+            site.treatments.values.filter { $0["eventType"] as? String == "BG Check" }.compactMap {
+                $0["glucose"] as? Int
+            }
+        }
+        #expect(checks == [98])
     }
 
     /// Another source had the older bolus, and enters the newer one after the user looked: neither is doubled.
