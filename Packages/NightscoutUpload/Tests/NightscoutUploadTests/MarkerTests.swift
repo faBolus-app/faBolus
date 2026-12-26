@@ -54,9 +54,12 @@ import faBolusCore
         #expect(!isSent([bolus(6, at: 12, typed: true, glucose: 121)]))
         // The first bolus after it is its own, not a later one with the same value typed.
         #expect(!isSent([bolus(6, at: 12, typed: false), bolus(8, at: 40, typed: true)]))
-        // An extended bolus is done hours later.
-        #expect(isSent([bolus(6, at: 10 + 7 * 60, typed: true)]))
-        #expect(!isSent([bolus(6, at: 10 + 9 * 60, typed: true)]))
+        // The pump's numbers say which came after, also when its clock was read or set between the two.
+        #expect(isSent([bolus(6, at: 9, typed: true)]))
+        #expect(!isSent([bolus(4, at: 11, typed: true)]))
+        // The longest extended bolus starts a little after its glucose.
+        #expect(isSent([bolus(6, at: 10 + 8 * 60 + 1, typed: true)]))
+        #expect(!isSent([bolus(6, at: 10 + 11 * 60, typed: true)]))
     }
 
     @Test func eachTimeInAModeRunsToTheNext() {

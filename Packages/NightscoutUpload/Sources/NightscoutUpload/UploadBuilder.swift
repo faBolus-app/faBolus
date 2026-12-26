@@ -276,21 +276,24 @@ public struct UploadBuilder: Sendable {
     }
 
     /// Whether the user typed the glucose a phone sent, by what faBolus kept of the first bolus of its own that was done
-    /// after it. One from another app, or whose bolus gave nothing, isn't known to be typed.
+    /// after it. One from another app, or whose bolus gave nothing, isn't known to be typed. The pump's own numbers tell
+    /// what came after: times from two syncs, or from either side of its clock being set, may not.
     private func isTyped(_ marker: PumpMarker, _ boluses: [PumpBolus]) -> Bool {
-        let pump = marker.record.pump
-        let own = boluses.filter { bolus in
-            bolus.record?.pump == pump && bolus.detail?.phoneCalculation?.pump == pump && bolus.date >= marker.date
+        let own = boluses.compactMap { bolus -> (after: UInt32, bolus: PumpBolus, used: BolusCalculation)? in
+            guard let record = bolus.record, record.pump == marker.record.pump,
+                record.sequence > marker.record.sequence, let used = bolus.detail?.phoneCalculation,
+                used.pump == record.pump
+            else { return nil }
+            return (record.sequence - marker.record.sequence, bolus, used)
         }
-        guard let next = own.min(by: { $0.date < $1.date }), next.date <= marker.date + Self.longestBolus else {
+        guard let next = own.min(by: { $0.after < $1.after }), next.bolus.date <= marker.date + Self.longestBolus else {
             return false
         }
-        let used = next.detail?.phoneCalculation
-        return used?.glucoseTyped == true && used?.glucose == marker.mgdl
+        return next.used.glucoseTyped == true && next.used.glucose == marker.mgdl
     }
 
-    /// The longest a pump takes to finish a bolus: an extended one.
-    private static let longestBolus: TimeInterval = 8 * 60 * 60
+    /// Longer than a pump takes to finish any bolus: an extended one can run for 8 hours from when it starts.
+    private static let longestBolus: TimeInterval = 10 * 60 * 60
 
     /// The longest a mode is drawn for with no record of its end.
     static let longestMode: TimeInterval = 24 * 60 * 60
