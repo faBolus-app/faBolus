@@ -646,7 +646,7 @@ func readStart(_ cargo: [UInt8]) -> UInt32 {
     @Test func itIsReadAgainWhileSyncsGoOn() async {
         let rig = Rig(configure: {
             $0.unsupportedReads = []
-            filler($0, count: 2500)
+            filler($0, count: 600)
         })
         await rig.startHeld()
         await rig.run(for: 120, step: 1)
@@ -654,6 +654,7 @@ func readStart(_ cargo: [UInt8]) -> UInt32 {
         #expect(held?.ranges.count == 1 && synced != nil)
         let before = await rig.sink.batches.count, all = whole(rig)
 
+        rig.pump.answers[MessageKey(HistoryLogRequest.self)] = .late(seconds: 1)
         await rig.session.readWholeLogAgain()
         await rig.run(for: 3, step: 0.5)
         // What is held is never in doubt meanwhile.
