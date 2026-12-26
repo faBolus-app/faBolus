@@ -81,7 +81,7 @@ public struct UploadBuilder: Sendable {
             items += notices(cgm, coverage: coverage, since: since, sentWhole: sentWhole)
         }
         if let since = choices.since[.fingersticks] {
-            items += records.markers.filter { $0.date >= since }.compactMap(check)
+            items += records.markers.filter { $0.date >= since }.compactMap { check($0, records.boluses) }
         }
         if let since = choices.since[.modes], let coverage {
             items += modes(records.markers, coverage: coverage, since: since)
@@ -262,13 +262,35 @@ public struct UploadBuilder: Sendable {
         }
     }
 
-    private func check(_ marker: PumpMarker) -> UploadItem? {
-        guard marker.kind == .fingerstick || marker.kind == .calibration, let mgdl = marker.mgdl else { return nil }
+    private func check(_ marker: PumpMarker, _ boluses: [PumpBolus]) -> UploadItem? {
+        guard let mgdl = marker.mgdl else { return nil }
+        switch marker.kind {
+        case .fingerstick, .calibration: break
+        case .phoneGlucose: guard isTyped(marker, boluses) else { return nil }
+        default: return nil
+        }
         return treatment(marker.record, .check, .bgCheck, at: marker.date) {
             $0.glucose = mgdl
             if marker.kind == .calibration { $0.notes = "CGM calibration" }
         }
     }
+
+    /// Whether the user typed the glucose a phone sent, by what faBolus kept of the first bolus of its own that was done
+    /// after it. One from another app, or whose bolus gave nothing, isn't known to be typed.
+    private func isTyped(_ marker: PumpMarker, _ boluses: [PumpBolus]) -> Bool {
+        let pump = marker.record.pump
+        let own = boluses.filter { bolus in
+            bolus.record?.pump == pump && bolus.detail?.phoneCalculation?.pump == pump && bolus.date >= marker.date
+        }
+        guard let next = own.min(by: { $0.date < $1.date }), next.date <= marker.date + Self.longestBolus else {
+            return false
+        }
+        let used = next.detail?.phoneCalculation
+        return used?.glucoseTyped == true && used?.glucose == marker.mgdl
+    }
+
+    /// The longest a pump takes to finish a bolus: an extended one.
+    private static let longestBolus: TimeInterval = 8 * 60 * 60
 
     /// The longest a mode is drawn for with no record of its end.
     static let longestMode: TimeInterval = 24 * 60 * 60

@@ -29,6 +29,36 @@ import faBolusCore
         #expect(sent.allSatisfy { $0["insulin"] == nil && $0["carbs"] == nil && $0["duration"] == nil })
     }
 
+    /// The pump notes any glucose from a phone as typed. Only one faBolus knows the user typed is a fingerstick.
+    @Test func aPhonesGlucoseIsAFingerstickOnlyWhenTyped() {
+        func bolus(
+            _ sequence: UInt32, at minute: Double, typed: Bool?, glucose: Int = 120, pump: UInt32 = pumpA
+        ) -> PumpBolus {
+            let used = typed.map { BolusCalculation(glucose: glucose, glucoseTyped: $0, pump: pump) }
+            return PumpBolus(
+                date: minutes(minute), units: 3, bolusId: Int(sequence),
+                detail: BolusDetail(bolusId: Int(sequence), phoneCalculation: used), record: record(sequence))
+        }
+        func isSent(_ boluses: [PumpBolus]) -> Bool {
+            let marker = PumpMarker(date: minutes(10), kind: .phoneGlucose, mgdl: 120, record: record(5))
+            let sent = builder().items(PumpRecords(boluses: boluses, markers: [marker]), coverage: nil)
+            return sent.contains { $0.kind == .check }
+        }
+        #expect(isSent([bolus(6, at: 12, typed: true)]))
+        #expect(!isSent([bolus(6, at: 12, typed: false)]))
+        // Another app's bolus, no bolus yet, one from before, another pump's of the same number, and another value.
+        #expect(!isSent([bolus(6, at: 12, typed: nil)]))
+        #expect(!isSent([]))
+        #expect(!isSent([bolus(4, at: 8, typed: true)]))
+        #expect(!isSent([bolus(6, at: 12, typed: true, pump: pumpB)]))
+        #expect(!isSent([bolus(6, at: 12, typed: true, glucose: 121)]))
+        // The first bolus after it is its own, not a later one with the same value typed.
+        #expect(!isSent([bolus(6, at: 12, typed: false), bolus(8, at: 40, typed: true)]))
+        // An extended bolus is done hours later.
+        #expect(isSent([bolus(6, at: 10 + 7 * 60, typed: true)]))
+        #expect(!isSent([bolus(6, at: 10 + 9 * 60, typed: true)]))
+    }
+
     @Test func eachTimeInAModeRunsToTheNext() {
         // Noted twice, and Exercise straight after Sleep.
         let markers = [

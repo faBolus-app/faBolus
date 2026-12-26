@@ -94,8 +94,10 @@ public struct PumpNotice: Sendable, Equatable {
 /// clock being set, or its battery charging.
 public struct PumpMarker: Sendable, Equatable {
     public enum Kind: String, Sendable, CaseIterable {
-        /// A blood glucose typed in, never one the calculator took from the CGM.
+        /// A blood glucose typed into the pump, never one its calculator took from the CGM.
         case fingerstick
+        /// The glucose a phone sent with a bolus. The record doesn't tell one typed there from the CGM's.
+        case phoneGlucose
         case calibration
         /// Control-IQ went into this mode, or out of the others.
         case sleep, exercise, normal
@@ -115,7 +117,7 @@ public struct PumpMarker: Sendable, Equatable {
 
     public let date: Date
     public let kind: Kind
-    /// Of a fingerstick or a calibration.
+    /// Of a fingerstick, a phone's glucose or a calibration.
     public let mgdl: Int?
     /// How far the clock moved, back when negative.
     public let movedBySeconds: Int?

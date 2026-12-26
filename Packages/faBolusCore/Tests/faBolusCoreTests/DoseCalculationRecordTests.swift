@@ -11,7 +11,7 @@ import Testing
     private func whole(overridden: Bool = false) -> BolusCalculation {
         BolusCalculation(
             glucose: 180, insulinOnBoard: 0.5, carbRatio: 10, correctionFactor: 40, targetMgdl: 110, foodUnits: 6,
-            correctionUnits: 1.25, overridden: overridden, correctionDeclined: false)
+            correctionUnits: 1.25, overridden: overridden, correctionDeclined: false, glucoseTyped: false)
     }
 
     @Test func aCalculatorDoseKeepsWhatItWasMadeFrom() throws {
@@ -58,5 +58,6 @@ import Testing
             DoseComposer.composePhoneCorrecting(F.phone(amount), context: F.context(pump: pump)).dose)
         #expect(dose.calculation?.carbRatio == nil && dose.calculation?.foodUnits == 3)
         #expect(dose.calculation?.correctionFactor == 40)
+        #expect(dose.calculation?.glucose == 180 && dose.calculation?.glucoseTyped == true)
     }
 }
