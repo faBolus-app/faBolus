@@ -57,7 +57,8 @@ struct StatusRingView: View {
                     .lineLimit(1).fixedSize()
                     .foregroundStyle(AppTheme.glucoseColor(mgdl, stale: stale))
                 if let trend {
-                    Text(trend.rawValue).font(.title).lineLimit(1).fixedSize()
+                    GlucoseArrow(trend.rawValue, size: 28, relativeTo: .title, beside: glucoseFontSize)
+                        .lineLimit(1).fixedSize()
                         .foregroundStyle(stale ? AppTheme.stale : .primary)
                 }
                 if display.showUnitLabels {
