@@ -22,6 +22,8 @@ public struct BolusCalculation: Sendable, Equatable, Codable {
     /// It was sent from a phone. The pump's calculator took no part, so the record has no ratio, factor or target, and
     /// its 0 for active insulin can mean that the phone didn't say.
     public var fromPhone: Bool?
+    /// The user typed the glucose, on what faBolus's own calculator used. The pump notes any glucose from a phone as typed.
+    public var glucoseTyped: Bool?
     /// The serial of the pump the phone sent it to, on what faBolus's own calculator used: two pumps number their
     /// boluses alike.
     public var pump: UInt32?
@@ -30,7 +32,7 @@ public struct BolusCalculation: Sendable, Equatable, Codable {
         glucose: Int? = nil, insulinOnBoard: Double? = nil, carbRatio: Double? = nil, correctionFactor: Int? = nil,
         targetMgdl: Int? = nil, foodUnits: Double? = nil, correctionUnits: Double? = nil, totalUnits: Double? = nil,
         overridden: Bool? = nil, correctionDeclined: Bool? = nil, fromPhone: Bool? = nil,
-        pump: UInt32? = nil
+        glucoseTyped: Bool? = nil, pump: UInt32? = nil
     ) {
         self.glucose = glucose
         self.insulinOnBoard = insulinOnBoard
@@ -43,6 +45,7 @@ public struct BolusCalculation: Sendable, Equatable, Codable {
         self.overridden = overridden
         self.correctionDeclined = correctionDeclined
         self.fromPhone = fromPhone
+        self.glucoseTyped = glucoseTyped
         self.pump = pump
     }
 
@@ -57,7 +60,7 @@ public struct BolusCalculation: Sendable, Equatable, Codable {
             correctionDeclined: other.correctionDeclined ?? correctionDeclined,
             // Two of the records tell, and either may.
             fromPhone: fromPhone == true || other.fromPhone == true ? true : other.fromPhone ?? fromPhone,
-            pump: other.pump ?? pump)
+            glucoseTyped: other.glucoseTyped ?? glucoseTyped, pump: other.pump ?? pump)
     }
 }
 

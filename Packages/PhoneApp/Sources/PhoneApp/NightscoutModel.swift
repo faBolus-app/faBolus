@@ -32,6 +32,14 @@ public final class NightscoutModel {
         /// The sensor's details as the app shows them. The transmitter's ID goes only with its switch.
         var sensor = NightscoutSensor.Details()
         var phone: PhoneBattery?
+
+        /// When the sensor in use started. `nil` unless the pump says one runs, or for a time no sensor lasts.
+        func sensorStarted(now: Date) -> Date? {
+            guard pump.cgmSessionRunning?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now) == true,
+                let started = sensor.started, started <= now, now.timeIntervalSince(started) < 30 * 86_400
+            else { return nil }
+            return started
+        }
     }
 
     /// How long the phone keeps history while it uploads, and so how long a gap it can make up for.
@@ -384,7 +392,8 @@ public final class NightscoutModel {
         var report = await uploader.run(
             UploadJob(
                 builder: UploadBuilder(identity: saved.identity, choices: choices), history: history, status: status,
-                profile: profile, pump: current.coverage?.pump))
+                profile: profile, pump: current.coverage?.pump,
+                sensorStarted: choices.isOn(.statusAndChanges) ? current.sensorStarted(now: now) : nil))
         if history == nil { report.waiting = self.report.waiting }
         switch report.failure {
         case nil:

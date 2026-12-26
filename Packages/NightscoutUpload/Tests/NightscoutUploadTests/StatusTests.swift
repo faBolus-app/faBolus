@@ -20,8 +20,18 @@ import faBolusCore
         state.controlIQ = observed(ControlIQStatus(isEnabled: true, activity: .sleep), 600)
         state.cgmDisplay = observed(PumpCGMDisplay(state: .noError, checkBG: false), 30)
         state.cgmSessionRunning = observed(true, 600)
+        state.profile = observed(profile(), 86_400)
         change(&state)
         return state
+    }
+
+    private func profile(_ name: String = "Weekday", basal: Double? = 0.8) -> InsulinDeliveryProfile {
+        InsulinDeliveryProfile(
+            profileID: 1, name: name, insulinDurationMinutes: 300, carbEntryEnabled: true,
+            segments: [
+                .init(
+                    startMinute: 0, basalUnitsPerHour: basal, carbRatio: 9, targetMgdl: 110, insulinSensitivity: 45)
+            ], wallClockOffset: 0)
     }
 
     private let details = NightscoutSensor.Details(
@@ -32,9 +42,9 @@ import faBolusCore
         NightscoutSensor(state, details: details, freshness: .standard, now: t0)
     }
 
-    private func lines(_ status: NightscoutStatus?) throws -> [String: String]? {
+    private func lines(_ status: NightscoutStatus?) throws -> [String: AnyHashable]? {
         let pump = try object(#require(status))["pump"] as? [String: Any]
-        return pump?["extended"] as? [String: String]
+        return pump?["extended"] as? [String: AnyHashable]
     }
 
     // MARK: The pump's box
@@ -45,7 +55,8 @@ import faBolusCore
             state, sendsMode: true, sensor: sensor(state), freshness: .standard, now: t0)
         #expect(
             try lines(all) == [
-                "Charging": "Yes", "Control-IQ": "On", "Mode": "Sleep", "Sensor time left": "under 5 hr",
+                "ActiveProfile": "Weekday", "Charging": "Yes", "Control-IQ": "On", "Mode": "Sleep",
+                "Sensor time left": "under 5 hr",
                 "Transmitter battery": "OK"
             ])
         // The settings reads are minutes older than the rest, and don't make the status older.
@@ -55,7 +66,62 @@ import faBolusCore
     @Test func aLineOfASwitchThatIsOffStaysOut() throws {
         #expect(
             try lines(NightscoutStatus(pump(), freshness: .standard, now: t0))
-                == ["Charging": "Yes", "Control-IQ": "On"])
+                == ["ActiveProfile": "Weekday", "Charging": "Yes", "Control-IQ": "On"])
+    }
+
+    /// Nightguard skips a status with lines but no profile, and then shows 0 U left.
+    @Test func withoutTheProfilesNameThereAreNoLines() throws {
+        let state = pump {
+            $0.profile = nil
+            $0.reservoirUnits = observed(142, 60)
+        }
+        let status = NightscoutStatus(state, sendsMode: true, sensor: sensor(state), freshness: .standard, now: t0)
+        #expect(try lines(status) == nil)
+        #expect((try object(#require(status))["pump"] as? [String: Any])?["reservoir"] as? Double == 142)
+    }
+
+    @Test(arguments: [("", "Pump"), ("<b>Sick", "‹b>Sick")])
+    func aProfilesNameIsSafeInTheSitesPage(_ name: String, _ sent: String) throws {
+        let status = NightscoutStatus(
+            pump { $0.profile = observed(profile(name)) }, freshness: .standard, now: t0)
+        #expect(try lines(status)?["ActiveProfile"] == sent as AnyHashable)
+    }
+
+    // MARK: A temp rate
+
+    private func tempLines(
+        _ percent: Int, left: TimeInterval? = 44.5 * 60, basal: Double? = 0.8,
+        _ change: (inout PumpState) -> Void = { _ in }
+    ) throws -> [String: Double] {
+        let state = pump {
+            $0.profile = observed(profile(basal: basal))
+            $0.tempRate = observed(
+                PumpTempRate(percent: percent, endsAt: left.map { t0.addingTimeInterval($0) }), 60)
+            change(&$0)
+        }
+        let all = try #require(try lines(NightscoutStatus(state, freshness: .standard, now: t0)))
+        return ["BaseBasalRate", "TempBasalAbsoluteRate", "TempBasalRemaining"].reduce(into: [:]) {
+            $0[$1] = all[$1] as? Double
+        }
+    }
+
+    @Test func aTempRateGoesAsItWasSet() throws {
+        #expect(
+            try tempLines(150) == ["BaseBasalRate": 0.8, "TempBasalAbsoluteRate": 1.2, "TempBasalRemaining": 45])
+        #expect(try tempLines(0)["TempBasalAbsoluteRate"] == 0)
+    }
+
+    @Test func aTempRateNotKnownWholeStaysOut() throws {
+        #expect(try tempLines(150, left: nil).isEmpty && tempLines(150, left: -1).isEmpty)
+        #expect(try tempLines(150, basal: nil).isEmpty && tempLines(150, basal: 0).isEmpty)
+        #expect(try tempLines(150) { $0.basalDeliveryState = observed(.suspended) }.isEmpty)
+        #expect(try tempLines(150) { $0.tempRate = observed(nil) }.isEmpty)
+        #expect(
+            try tempLines(150) {
+                $0.tempRate = observed(
+                    PumpTempRate(percent: 150, endsAt: t0.addingTimeInterval(600)),
+                    FreshnessThresholds.standard.pumpStatusStaleAfter + 1)
+            }.isEmpty)
     }
 
     @Test func aLineThePumpHasNotSaidLatelyStaysOut() throws {
@@ -65,7 +131,9 @@ import faBolusCore
                 ControlIQStatus(isEnabled: false, activity: .exercise),
                 FreshnessThresholds.standard.settingsStatusStaleAfter + 1)
         }
-        #expect(try lines(NightscoutStatus(state, sendsMode: true, freshness: .standard, now: t0)) == nil)
+        #expect(
+            try lines(NightscoutStatus(state, sendsMode: true, freshness: .standard, now: t0))
+                == ["ActiveProfile": "Weekday"])
         // Lines alone are no pump status.
         let old = pump { $0.battery = nil }
         #expect(NightscoutStatus(old, sendsMode: true, freshness: .standard, now: t0) == nil)

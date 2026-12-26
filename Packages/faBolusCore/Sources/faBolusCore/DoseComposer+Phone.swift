@@ -182,6 +182,8 @@ extension DoseComposer {
         let suggested: Double
         let inputs: CalculatorInputs
         let correction: Int?
+        /// The user typed the glucose it corrects from.
+        let isTyped: Bool
         let usedStale: Bool
     }
 
@@ -214,8 +216,11 @@ extension DoseComposer {
         func finish(_ delivered: Double, suggested: Double, correction: Int?, usedStale: Bool = false)
             -> PhoneDoseDecision
         {
+            var isTyped = false
+            if case .typed = glucose { isTyped = true }
             let basis = CalculatorBasis(
-                food: food, suggested: suggested, inputs: inputs, correction: correction, usedStale: usedStale)
+                food: food, suggested: suggested, inputs: inputs, correction: correction, isTyped: isTyped,
+                usedStale: usedStale)
             return finishPhone(entry, units: delivered, calculator: basis, context: context)
         }
 
@@ -417,7 +422,8 @@ extension DoseComposer {
                 calculatorIOBReadAt: calculator?.inputs.calculatorInsulinOnBoardReadAt,
                 calculation: calculator.flatMap {
                     $0.inputs.record(
-                        $0.food, glucoseMgdl: correction, overridden: abs(units - $0.suggested) > mismatchSlack,
+                        $0.food, glucoseMgdl: correction, typed: $0.isTyped,
+                        overridden: abs(units - $0.suggested) > mismatchSlack,
                         correctionDeclined: correction == nil && entry.answers.correction?.apply == false)
                 }))
     }

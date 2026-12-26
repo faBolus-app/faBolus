@@ -151,7 +151,8 @@ struct NightscoutSettingsView: View {
             }
             toggle(
                 "Pump status and changes", .statusAndChanges,
-                "Insulin left, battery, charging, Control-IQ, cartridge, tubing, site, sensor and clock.")
+                "Insulin left, battery, charging, Control-IQ, cartridge, tubing, site, sensor and clock, with the active "
+                    + "profile’s name and any temp rate.")
             toggle("Sensor status", .sensor, sensorNote)
             // Only a G6 has one. A switch left on stays in reach.
             if nightscout.isOn(.sensor),
@@ -166,7 +167,8 @@ struct NightscoutSettingsView: View {
             toggle("Fingersticks and calibrations", .fingersticks)
             toggle(
                 "Exercise and Sleep", .modes,
-                "Also when Control-IQ starts or stops adjusting your insulin, or can’t give a bolus.")
+                "With the range Control-IQ aims for. Also when it starts or stops adjusting your insulin, or can’t give a "
+                    + "bolus.")
             toggle(
                 "Pump alarms, alerts and reminders", .notices,
                 "Such as an occlusion, low insulin or a site change. Not its glucose alerts.")

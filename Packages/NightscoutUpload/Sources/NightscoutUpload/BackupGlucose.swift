@@ -47,7 +47,7 @@ extension SentLedger {
                 backup.add(item.date)
                 return true
             case .bolus, .carbs, .basal, .equipment, .check, .mode, .notice, .clock, .control, .autoBolus,
-                .charging:
+                .charging, .target, .sensorChange:
                 return true
             }
         }

@@ -338,14 +338,16 @@ enum HistoryProjection {
     /// The fingerstick, calibration, Control-IQ mode or refused bolus, or charging, a record shows.
     ///
     /// The BG record names its source, 0 typed in and 1 taken from the CGM by the calculator (Tandem's cloud schema, in
-    /// tconnectsync). One used to calibrate comes with a calibration record of the same BG in the same second (pumpX2's
+    /// tconnectsync). With a bolus from a phone it says 0 whichever it was, and where it was entered says 1, remotely.
+    /// One used to calibrate comes with a calibration record of the same BG in the same second (pumpX2's
     /// captures: 3 of 3, and none of 199 others), which then stands for both.
     static func marker(_ e: any HistoryLogEvent) -> (kind: PumpMarker.Kind, mgdl: Int?)? {
         func check(_ kind: PumpMarker.Kind, _ mgdl: Int) -> (kind: PumpMarker.Kind, mgdl: Int?)? {
             CalculatorGlucose.isValid(mgdl: mgdl) ? (kind, mgdl) : nil
         }
         switch e {
-        case let m as BGHistoryLog where m.bgSourceId == 0 && m.cgmCalibration == 0: return check(.fingerstick, m.bg)
+        case let m as BGHistoryLog where m.bgSourceId == 0 && m.cgmCalibration == 0:
+            return check(m.bgSourceType == 0 ? .fingerstick : .phoneGlucose, m.bg)
         case let m as CgmCalibrationHistoryLog: return check(.calibration, m.value)
         case let m as CgmCalibrationGxHistoryLog: return check(.calibration, m.value)
         case let m as CgmCalibrationG7HistoryLog: return check(.calibration, m.bg)
