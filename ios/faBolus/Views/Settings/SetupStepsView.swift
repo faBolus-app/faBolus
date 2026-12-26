@@ -21,6 +21,13 @@ struct SetupStepsView: View {
                     note: model.clearsPumpAlertsHere
                         ? "Some of your pump’s alerts can’t be turned off" : "Choose which of your pump’s to show here")
             }
+            if let waiting = model.waitingPumpRestore {
+                Section {
+                    PageRow(
+                        "Restore the pump’s settings", .pumpRestore,
+                        note: "From the backup of \(waiting.madeAt.formatted(date: .abbreviated, time: .omitted))")
+                }
+            }
             Section {
                 PageRow(
                     "Backup CGM", .backupCGM, value: model.backupCGMName ?? "Not set up",
@@ -29,6 +36,9 @@ struct SetupStepsView: View {
                     "Live Activity", .lockScreen, value: onOff(model.settings.liveActivityEnabled),
                     note: "Glucose on the Lock Screen")
                 PageRow("Connected devices", .devices, note: "Garmin, Mac and Hue lights")
+                PageRow(
+                    "Backup & restore", .backup, value: model.automaticBackup.isOn ? "Automatic" : "Off",
+                    note: "Your settings, for a new iPhone or pump")
             } footer: {
                 Text("All optional. Find this again in Settings › Help & data.")
             }

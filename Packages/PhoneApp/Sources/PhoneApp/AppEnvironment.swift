@@ -50,6 +50,13 @@ public struct AppEnvironment {
     /// Makes a transport for each place the iPhone has for a Mac, paired or empty, as `makeWatchTransport` does the
     /// watch's.
     public var makeMacTransports: () -> [any WatchTransport] = { [] }
+    /// The Macs paired, a fingerprint of each pairing by its place.
+    public var pairedMacs: @MainActor () -> [Int: String] = { [:] }
+    /// The app's own folder in iCloud Drive; `nil` in a build without iCloud (a free Apple account), and with no iCloud
+    /// account on the phone. It can take seconds, off the main actor.
+    public var iCloudFolder: @Sendable () async -> URL? = { nil }
+    /// Where the automatic backups' key is kept.
+    public var backupSecrets: any SecretStore = KeychainSecretStore(service: AutomaticBackup.keychainService)
     public var watchClock: (any WatchLinkClock)?
     /// How the Garmin watch's link is paced; a Mac's keeps the plain one.
     public var watchLinkConfiguration = WatchLinkConfiguration.garmin
@@ -128,6 +135,9 @@ public struct AppEnvironment {
             reloadWidgets: reloadWidgets, liveActivity: liveActivity
         ).with {
             $0.makeWatchTransport = makeWatchTransport
+            $0.iCloudFolder = {
+                FileManager.default.url(forUbiquityContainerIdentifier: nil)?.appendingPathComponent("Documents")
+            }
             $0.watchBackgroundTime = watchBackgroundTime
             $0.nightscoutBackgroundTime = nightscoutBackgroundTime
             #if canImport(UIKit)

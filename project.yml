@@ -112,6 +112,14 @@ targets:
         # >>> TIME_SENSITIVE
         com.apple.developer.usernotifications.time-sensitive: true
         # <<< TIME_SENSITIVE
+        # The app's own folder in iCloud Drive, where the automatic backups go. A free Apple account can't have it, so the
+        # script keeps it only for a team it finds a paid account's profile for (FABOLUS_ICLOUD=0/1 overrides). Without it
+        # the app offers a folder to choose instead.
+        # >>> ICLOUD
+        com.apple.developer.icloud-container-identifiers: [iCloud.$(APP_BUNDLE_ID)]
+        com.apple.developer.icloud-services: [CloudDocuments]
+        com.apple.developer.ubiquity-container-identifiers: [iCloud.$(APP_BUNDLE_ID)]
+        # <<< ICLOUD
     info:
       path: ios/faBolus/Info.plist
       properties:
@@ -139,6 +147,13 @@ targets:
         # certificate is still checked, pinned at pairing.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # A backup of the settings (BackupFile): its type, so the file picker lists these and nothing else.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: org.fabolus.backup
+            UTTypeDescription: faBolus backup
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [fabolusbackup]
         UILaunchScreen: {}
         NSSupportsLiveActivities: true
         LSApplicationQueriesSchemes: [gcm-ciq]
@@ -148,6 +163,15 @@ targets:
           - CFBundleURLName: $(APP_BUNDLE_ID).deeplink
             CFBundleURLSchemes: [fabolus]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    # >>> ICLOUD
+    # Shows the iCloud folder in the Files app as "faBolus". Written into the built Info.plist, not the file here: the
+    # entry is named after the bundle ID, and Xcode fills that in for values, not for names.
+    postBuildScripts:
+      - name: Show the iCloud folder in Files
+        script: '"$SRCROOT/scripts/show-icloud-folder.sh"'
+        inputFiles: [$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)]
+        basedOnDependencyAnalysis: false
+    # <<< ICLOUD
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)

@@ -161,6 +161,25 @@ hold, compares that with a ledger of what the site accepted, and sends the rest,
   back.
 - A failure waits and shows on the settings page only. The debug mock never uploads.
 
+## Backup and restore
+
+A backup (`BackupFile`, in `PhoneApp`) is one JSON file: the app's settings (`AppSettingsBackup`) and what the pump last said
+of its own (`PumpSettingsBackup`, faBolusCore).
+
+- Each setting `AppSettings` stores has a rule for it (`AppSettings.Key.backup`, a switch with no default), so a new one can't
+  be added undecided. Pairings, passwords, tokens, the bolus ledger and history aren't in the types a backup is made of, and a
+  test looks for a marker from every store that has one.
+- A file is opened whole or not at all. The app's own saved values fall back field by field, which is right at a launch and
+  wrong for a file, so what was read is written again and must hold everything the file did (`JSONValue.whole`). The
+  settings are tried on a store in memory before any is set.
+- With a passphrase the contents are sealed with AES-256-GCM, under a key made by PBKDF2; the header is sealed with them.
+- `AutomaticBackup` writes when something changed and the app is open, to the app's iCloud folder or one the user picked. It
+  writes only over a file this phone wrote that day for the same pump, and deletes none.
+- `PumpRestore` (faBolusCore) compares a backup with the pump and names the next write; it is pure. `restoreToPump`
+  (`PhoneApp`) makes it for one group the user confirmed, through the same `save…` as that group's settings screen, and reads
+  the group back before the next. It is no second way to the pump: the policy, the session's holds and TandemKit's grant are
+  the ones of any save.
+
 ## One app, two pumps
 
 A t:slim X2 has its own screen; a Mobi has none, so the phone is its display. Nothing asks which model it is

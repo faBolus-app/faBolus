@@ -201,6 +201,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             macs = central
             return central.links
         }
+        // A hash of each pairing, for a backup to tell the same Mac by.
+        let pairedMacs: @MainActor () -> [Int: String] = { [weak self] in
+            Dictionary(
+                uniqueKeysWithValues: (self?.macs?.links ?? []).enumerated().compactMap { slot, link in
+                    link.peer.map { (slot, $0.fingerprint) }
+                })
+        }
         #if DEBUG
         if DebugMock.isOn {
             let mock = DebugMock.pump
@@ -214,6 +221,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 liveActivity: liveActivity, runsTimers: true)
             env.makeWatchTransport = makeWatch
             env.makeMacTransports = makeMacs
+            env.pairedMacs = pairedMacs
             env.appRevision = AppRevision.commit
             return env
         }
@@ -221,6 +229,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         var env = AppEnvironment.device(
             makeWatchTransport: makeWatch, reloadWidgets: reload, liveActivity: liveActivity)
         env.makeMacTransports = makeMacs
+        env.pairedMacs = pairedMacs
         env.appRevision = AppRevision.commit
         return env
     }

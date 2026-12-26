@@ -274,6 +274,17 @@ public struct PumpSoundsFocusPlanner: Sendable, Hashable, Codable {
     /// A Focus's sounds are on the pump, or may be.
     public var holdsChanges: Bool { !holds.isEmpty }
 
+    /// `setting` with the user's own sounds in place of any a Focus set: what a backup keeps.
+    public func own(_ setting: PumpSoundsSetting) -> PumpSoundsSetting {
+        var own = setting
+        for (category, hold) in holds.sounds
+        where PumpSoundOption(rawValue: setting.sounds[category]).map(hold.sent.contains) == true {
+            own.sounds[category] = hold.before.rawValue
+        }
+        if let cgm = holds.cgm, cgm.sent.contains(setting.cgm) { own.cgm = cgm.before }
+        return own
+    }
+
     /// Something a Focus set, that none asks for now, waits to go back. Not once that was given up: the user was
     /// told so then, and it isn't about to happen.
     private var putBackWaits: Bool { isPending && holds.owes(beyond: ask) }

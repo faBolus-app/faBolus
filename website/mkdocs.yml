@@ -120,6 +120,7 @@ nav:
       - Widgets and Live Activity: remotes/iphone-widgets.md
       - Siri and Shortcuts: remotes/siri-shortcuts.md
       - Settings: customize/settings.md
+      - Back up and restore: operate/backup.md
       - Delete data and reset: operate/erase.md
   - Garmin watch: remotes/garmin.md
   - Mac: remotes/mac.md
