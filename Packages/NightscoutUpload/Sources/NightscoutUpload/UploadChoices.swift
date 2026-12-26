@@ -54,8 +54,13 @@ public struct UploadChoices: Codable, Hashable, Sendable {
         if since[choice] == nil { since[choice] = date }
     }
 
-    /// Has everything that is on start from `date`, where that is earlier.
-    public mutating func startEarlier(_ date: Date) { since = since.mapValues { min($0, date) } }
+    /// What is on of the pump's records, all of it from `date`: for a fill. The backup CGM's readings aren't the pump's.
+    func filling(from date: Date) -> UploadChoices {
+        var choices = self
+        choices.since = since.filter { Choice.fromHistory.contains($0.key) && $0.key != .backupGlucose }
+            .mapValues { _ in date }
+        return choices
+    }
 
     /// The earliest time anything of the history is wanted from; `nil` when none of it is.
     public var earliest: Date? { Choice.fromHistory.compactMap { since[$0] }.min() }

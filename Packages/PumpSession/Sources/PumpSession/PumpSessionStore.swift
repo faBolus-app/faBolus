@@ -84,6 +84,8 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
     public var wholeLog: WholeLogRead?
     /// The last such read ended without some records, which the pump didn't send however often it was asked.
     public var wholeLogLacksRecords = false
+    /// How far a read of the log back to a date has come (`PumpSession.readBack`); nil when none was asked for.
+    public var readBack: LogReadBack?
 
     public init(
         pairing: StoredPairing? = nil, support: SupportMatrix = SupportMatrix(),
@@ -100,7 +102,7 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case pairing, support, coverage, lastHistorySync, remoteClearTrials, beforeHistoryRestart, historySearches
-        case profiles, clockChanges, focusEntries, wholeLog, wholeLogLacksRecords
+        case profiles, clockChanges, focusEntries, wholeLog, wholeLogLacksRecords, readBack
     }
 
     /// A record saved before `remoteClearTrials` existed reads as unknown for every unit, one saved before
@@ -125,10 +127,11 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
         // Never a reason to lose the pairing.
         wholeLog = (try? c.decodeIfPresent(WholeLogRead.self, forKey: .wholeLog)) ?? nil
         wholeLogLacksRecords = try c.decodeIfPresent(Bool.self, forKey: .wholeLogLacksRecords) ?? false
+        readBack = (try? c.decodeIfPresent(LogReadBack.self, forKey: .readBack)) ?? nil
     }
 }
 
-/// A read of the pump's whole log for its copy, which goes on across connections and launches.
+/// A read of the pump's older records, for the copy of its log or back to a date, which goes on across connections and launches.
 public struct WholeLogRead: Codable, Equatable, Sendable {
     /// The records that came.
     public var received = HistoryCoverage()

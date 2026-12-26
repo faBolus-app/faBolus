@@ -22,7 +22,7 @@ struct NightscoutSettingsView: View {
             if let connection = nightscout.connection {
                 siteSection(connection)
                 choicesSection
-                if nightscout.offersLastDay { lastDaySection }
+                if nightscout.canFill || nightscout.fill != nil { fillSection }
                 if connection.refused || changingToken { tokenSection(connection) }
                 Section {
                     if !connection.refused && !changingToken {
@@ -185,7 +185,7 @@ struct NightscoutSettingsView: View {
             Text("Send")
         } footer: {
             Text(
-                "Each sends from when you turn it on. After a time offline, up to 7 days catch up"
+                "Each sends from when you turn it on. For earlier days, use Fill in missed records below. After a time offline, up to 7 days catch up"
                     + (nightscout.isOn(.basal) && !nightscout.isOn(.profile)
                         ? ". Without the profile, Nightscout may draw basal wrongly where faBolus has sent none." : ".")
             )
@@ -215,13 +215,29 @@ struct NightscoutSettingsView: View {
         }
     }
 
-    private var lastDaySection: some View {
+    private var fillSection: some View {
         Section {
-            Button("Also send the day before connecting") { nightscout.sendLastDay() }
+            NavigationLink {
+                NightscoutFillView(model: model)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Fill in missed records")
+                    if let fillNote { Text(fillNote).font(.footnote).foregroundStyle(.secondary) }
+                }
+            }
         } footer: {
-            Text(
-                "Your site has nothing from faBolus for that day. Don’t use this if another app sent the same boluses, "
-                    + "or they show twice.")
+            Text("Sends past days your site lacks, read back from the pump’s own log.")
+        }
+    }
+
+    private var fillNote: String? {
+        if nightscout.fillTrouble != nil { return "Waiting to try again" }
+        switch nightscout.fill {
+        case .reading?: return "Reading the pump’s log…"
+        case .checking?: return "Comparing with your site…"
+        case .ready?: return "Ready for you to look at"
+        case .sending?: return "Sending…"
+        case .done?, .failed?, nil: return nil
         }
     }
 }

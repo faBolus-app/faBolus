@@ -21,6 +21,13 @@ public struct UploadItem: Hashable, Sendable {
     public let date: Date
     public let body: Body
 
+    public init(name: String, kind: Kind, date: Date, body: Body) {
+        self.name = name
+        self.kind = kind
+        self.date = date
+        self.body = body
+    }
+
     /// Nightscout tells readings apart by their time alone, so one sent again at another time is a second reading.
     /// A treatment is matched by its name, and replaced.
     var replaceable: Bool { !kind.isReading }

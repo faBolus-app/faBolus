@@ -144,38 +144,35 @@ final class ScriptedSite: URLProtocol {
     }
 
     @Test func aGoodSitePassesEveryCheckAndIsSentNoRecord() async throws {
-        let client = try client(
-            Self.ok, .init(), .init(), .init(), .init(), .init(), .init(), .init(code: 401, body: "{}"))
-        let check = try await SiteCheck.run(client, now: t0)
-        #expect(check == SiteCheck(version: "15.0.9", openToAnyone: false, lastDayIsFree: true))
+        let client = try client(Self.ok, .init(), .init(), .init(), .init(), .init(code: 401, body: "{}"))
+        let check = try await SiteCheck.run(client)
+        #expect(check == SiteCheck(version: "15.0.9", openToAnyone: false))
         let asked = ScriptedSite.asked
-        #expect(asked.map(\.method) == ["GET", "POST", "POST", "POST", "POST", "GET", "GET", "GET"])
-        #expect(asked[5].url.contains("treatments.json") && !asked[5].url.contains(" "))
-        #expect(asked[6].url.contains("entries.json") && asked[6].url.contains("device"))
+        #expect(asked.map(\.method) == ["GET", "POST", "POST", "POST", "POST", "GET"])
         // Only the last one asks as anyone would.
-        #expect(asked.map { $0.secret == nil } == [false, false, false, false, false, false, false, true])
+        #expect(asked.map { $0.secret == nil } == [false, false, false, false, false, true])
     }
 
     @Test func anOlderSiteGetsTheStatusRequestAndNothingElse() async throws {
         let client = try client(.init(body: #"{"version":"15.0.6"}"#))
         #expect(
-            await failure { () async throws(NightscoutFailure) in _ = try await SiteCheck.run(client, now: t0) }
+            await failure { () async throws(NightscoutFailure) in _ = try await SiteCheck.run(client) }
                 == .tooOld("15.0.6"))
         #expect(ScriptedSite.asked.count == 1)
     }
 
     @Test func aMissingPermissionIsNamed() async throws {
         let client = try client(Self.ok, .init(), .init(code: 401, body: "{}"))
-        let found = await failure { () async throws(NightscoutFailure) in _ = try await SiteCheck.run(client, now: t0) }
+        let found = await failure { () async throws(NightscoutFailure) in _ = try await SiteCheck.run(client) }
         #expect(found == .mayNotAdd(.entries))
         #expect(found?.message.contains("api:entries:create") == true)
     }
 
-    @Test func anOpenSiteAndOneWithOurRecordsAreNoticed() async throws {
-        let client = try client(Self.ok, .init(), .init(), .init(), .init(), .init(body: "[{}]"), .init())
+    @Test func anOpenSiteIsNoticed() async throws {
+        let client = try client(Self.ok, .init(), .init(), .init(), .init(), .init())
         #expect(
-            try await SiteCheck.run(client, now: t0)
-                == SiteCheck(version: "15.0.9", openToAnyone: true, lastDayIsFree: false))
+            try await SiteCheck.run(client)
+                == SiteCheck(version: "15.0.9", openToAnyone: true))
     }
 
     @Test(
@@ -191,12 +188,56 @@ final class ScriptedSite: URLProtocol {
         #expect(status == SiteStatus(version: "15.0.9", snoozesAlarms: snoozes, showsSensor: showsSensor))
     }
 
-    /// Another phone sent glucose alone, and whether the site is open can't be told.
-    @Test func ourReadingsAloneCountAndAFailedCheckIsNotAPrivateSite() async throws {
-        let client = try client(
-            Self.ok, .init(), .init(), .init(), .init(), .init(), .init(body: "[{}]"), .init(error: .timedOut))
+    @Test func aFailedCheckIsNotAPrivateSite() async throws {
+        let client = try client(Self.ok, .init(), .init(), .init(), .init(), .init(error: .timedOut))
+        #expect(try await SiteCheck.run(client) == SiteCheck(version: "15.0.9", openToAnyone: nil))
+    }
+
+    // MARK: Reading before a fill
+
+    @Test func aDoseIsReadHoweverAnotherAppWroteIt() async throws {
+        let body = """
+            [{"created_at":"2027-01-15T08:00:00.000Z","eventType":"Meal Bolus","insulin":"2.5","carbs":"30"},
+             {"created_at":"2027-01-15T10:00:00+02:00","eventType":"Temp Basal","duration":30,"absolute":0},
+             {"timestamp":"2027-01-15T08:00:00Z","eventType":"Combo Bolus","enteredinsulin":"4","relative":1.5,"duration":60},
+             {"created_at":"2027-01-15T08:00:00Z","eventType":"Site Change","insulin":null,"carbs":null},
+             {"eventType":"Note","notes":"no time at all"}]
+            """
+        let found = try await client(.init(body: body)).treatments(from: t0, to: minutes(60))
+        #expect(found.count == 4 && Set(found.map(\.date)) == [t0])
+        #expect(found.map(\.isDose) == [true, true, true, false])
+        #expect(found[0].insulin == 2.5 && found[0].carbs == 30)
+        #expect(found[1].isBasal && found[1].end == minutes(30) && found[2].insulin == 4 && found[2].end == minutes(60))
+        let asked = try #require(ScriptedSite.asked.first)
         #expect(
-            try await SiteCheck.run(client, now: t0)
-                == SiteCheck(version: "15.0.9", openToAnyone: nil, lastDayIsFree: false))
+            asked.method == "GET" && asked.url.contains("created_at") && asked.url.contains("2027-01-15T09:00:00.000Z"))
+        #expect(asked.secret != nil)
+    }
+
+    /// A dose that can't be placed or counted must stop a fill, not go unseen.
+    @Test(arguments: [
+        #"{"eventType":"Meal Bolus","insulin":2}"#, #"{"created_at":"yesterday","carbs":20}"#,
+        #"{"created_at":"2027-01-15T08:00:00Z","insulin":"two"}"#, #"{"created_at":null,"eventType":"Temp Basal"}"#
+    ]) func aDoseThatCantBeReadIsAFailure(_ item: String) async throws {
+        let client = try client(.init(body: "[\(item)]"))
+        #expect(
+            await failure { () async throws(NightscoutFailure) in
+                _ = try await client.treatments(from: t0, to: minutes(9))
+            }
+                == .unclear)
+    }
+
+    /// An answer cut off at the most that was asked for is asked for again in halves.
+    @Test func aFullAnswerIsNotTakenForAll() async throws {
+        let full = ScriptedSite.Answer(body: "[" + Array(repeating: "{}", count: 5000).joined(separator: ",") + "]")
+        let one = ScriptedSite.Answer(body: #"[{"sgv":100,"date":1800000000000},{"mbg":90,"date":1800000000000}]"#)
+        #expect(try await client(full, one, .init()).readings(from: t0, to: minutes(120)) == [t0])
+        #expect(ScriptedSite.asked.count == 3 && ScriptedSite.asked[1].url.contains("1800003600000"))
+        let client = try client(full)
+        #expect(
+            await failure { () async throws(NightscoutFailure) in
+                _ = try await client.readings(from: t0, to: minutes(60))
+            }
+                == .unclear)
     }
 }

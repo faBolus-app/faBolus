@@ -25,7 +25,10 @@ experimental and demonstration use.
   active profile, each with its own switch, all off to start. For a clinic visit it can add what the calculator had for each
   bolus, who set each basal rate, the pump's alarms and alerts,
   its glucose alerts, its reminders, when each was acknowledged, why insulin stopped or a bolus ended short, when it charged, its limits, alerts, reminders and other
-  settings, and the profiles not in use. It can also send the sensor's state, a G6's transmitter ID and the iPhone's battery. The backup CGM's readings can fill in where the pump has none. Nothing comes back from the site.
+  settings, and the profiles not in use. It can also send the sensor's state, a G6's transmitter ID and the iPhone's battery. The backup CGM's readings can fill in where the pump has none. Nothing on the site can change the pump.
+- **Fill in missed records** on the Nightscout page sends past days your site lacks, up to 30, read back from the pump's own
+  log. It shows what would go before anything does, and leaves out days another app or an import already covers. It takes the
+  place of sending the day before connecting.
 - **Keep the pump's whole log** in Help & data keeps every record as the pump wrote it, from the oldest it still has, and
   exports them as a CSV file. It's off to start.
 - **Backup & restore** in Help & data keeps a copy of faBolus's settings and the pump's, for a new iPhone, a new pump or both.

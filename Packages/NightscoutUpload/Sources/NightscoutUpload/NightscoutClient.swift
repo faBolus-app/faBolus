@@ -25,6 +25,8 @@ public enum NightscoutFailure: Error, Hashable, Sendable {
     case server(Int)
     /// What was accepted couldn't be written down on this phone.
     case notSaved
+    /// The site holds a dose that can't be read, or more in an hour than it can be asked for at once.
+    case unclear
 
     public var message: String {
         switch self {
@@ -41,6 +43,7 @@ public enum NightscoutFailure: Error, Hashable, Sendable {
         case .tooOld(let version): "The site runs Nightscout \(version). Update it to 15.0.7 or newer."
         case .server(let code): "The site answered with error \(code)."
         case .notSaved: "What was sent couldn’t be noted on this iPhone."
+        case .unclear: "The site has records faBolus can’t read, so nothing was sent."
         }
     }
 }
@@ -61,8 +64,8 @@ public struct SiteStatus: Hashable, Sendable {
     }
 }
 
-/// What faBolus asks of a site: to add records, and three questions when connecting. Nothing it returns is shown as
-/// glucose or insulin, and nothing it returns is a command.
+/// What faBolus asks of a site: to add records, two questions when connecting, and before a fill what it holds of those
+/// days. Nothing it returns is shown as glucose or insulin, and nothing it returns is a command.
 public protocol NightscoutAPI: Sendable {
     /// What the site says of itself, when it accepts the token.
     func status() async throws(NightscoutFailure) -> SiteStatus
@@ -70,8 +73,10 @@ public protocol NightscoutAPI: Sendable {
     func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure)
     /// Whether the site shows its data to anyone with the address; `nil` when that couldn't be told.
     func isOpenToAnyone() async -> Bool?
-    /// Whether the site holds a treatment or a reading from faBolus, this phone's or another's, dated after `date`.
-    func holdsOwnRecords(after date: Date) async throws(NightscoutFailure) -> Bool
+    /// Every treatment the site holds from `start` until `end`, whoever sent it. Throws unless all of them came.
+    func treatments(from start: Date, to end: Date) async throws(NightscoutFailure) -> [SiteTreatment]
+    /// The time of every CGM reading it holds from `start` until `end`. Throws unless all of them came.
+    func readings(from start: Date, to end: Date) async throws(NightscoutFailure) -> [Date]
 }
 
 /// The requests, over HTTPS. The token goes in a header, never in the address.
@@ -135,26 +140,43 @@ public final class NightscoutClient: NSObject, NightscoutAPI, URLSessionTaskDele
         }
     }
 
-    public func holdsOwnRecords(after date: Date) async throws(NightscoutFailure) -> Bool {
-        if try await holdsOwn("treatments", "enteredBy", "created_at", NightscoutTime.text(date)) { return true }
-        return try await holdsOwnReadings(after: date)
+    /// The most asked for at once.
+    static let most = 5000
+
+    public func treatments(from start: Date, to end: Date) async throws(NightscoutFailure) -> [SiteTreatment] {
+        // Nightscout keeps these times as text and compares them so. It writes them in one zone, but a record put in the
+        // database another way may be dated in another, up to a day off: `SiteRecords` is read with a day to spare.
+        var found: [SiteTreatment] = []
+        for item in try await all("treatments", "created_at", from: start, to: end, NightscoutTime.text) {
+            if let treatment = try SiteTreatment(item) { found.append(treatment) }
+        }
+        return found
     }
 
-    func holdsOwnReadings(after date: Date) async throws(NightscoutFailure) -> Bool {
-        try await holdsOwn("entries", "device", "date", "\(NightscoutTime.milliseconds(date))")
+    public func readings(from start: Date, to end: Date) async throws(NightscoutFailure) -> [Date] {
+        try await all("entries", "date", from: start, to: end) { "\(NightscoutTime.milliseconds($0))" }
+            .filter { $0["sgv"] != nil }.compactMap { NightscoutTime.date($0["date"]) }
     }
 
-    private func holdsOwn(
-        _ collection: String, _ author: String, _ time: String, _ from: String
-    ) async throws(NightscoutFailure) -> Bool {
+    /// Every record of `collection` between the two times. An answer as long as the most asked for may lack some, so the
+    /// time is then halved.
+    private func all(
+        _ collection: String, _ time: String, from start: Date, to end: Date, _ text: (Date) -> String
+    ) async throws(NightscoutFailure) -> [[String: Any]] {
         let data = try await answer(
             "GET", "\(collection).json",
             query: [
-                .init(name: "count", value: "1"), .init(name: "find[\(author)]", value: nightscoutAuthor),
-                .init(name: "find[\(time)][$gte]", value: from)
+                .init(name: "count", value: "\(Self.most)"), .init(name: "find[\(time)][$gte]", value: text(start)),
+                .init(name: "find[\(time)][$lt]", value: text(end))
             ])
-        guard let list = try? JSONSerialization.jsonObject(with: data) as? [Any] else { throw .notNightscout }
-        return !list.isEmpty
+        guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            throw .notNightscout
+        }
+        guard list.count >= Self.most else { return list }
+        guard end.timeIntervalSince(start) > 3600 else { throw .unclear }
+        let middle = start.addingTimeInterval(end.timeIntervalSince(start) / 2)
+        let first = try await all(collection, time, from: start, to: middle, text)
+        return first + (try await all(collection, time, from: middle, to: end, text))
     }
 
     /// The answer's body, which is JSON: a sign-in page or a proxy's error page can come with a code that says all
@@ -211,25 +233,21 @@ public struct SiteCheck: Hashable, Sendable {
     public let version: String
     /// `nil` when it couldn't be told.
     public let openToAnyone: Bool?
-    /// faBolus has sent nothing here in the last day, so that day can be sent too. Another phone's records have other
-    /// names, and sending the same boluses under this phone's would show them twice.
-    public let lastDayIsFree: Bool
     public let snoozesAlarms: Bool?
     public let showsSensor: Bool?
 
     public init(
-        version: String, openToAnyone: Bool?, lastDayIsFree: Bool, snoozesAlarms: Bool? = nil, showsSensor: Bool? = nil
+        version: String, openToAnyone: Bool?, snoozesAlarms: Bool? = nil, showsSensor: Bool? = nil
     ) {
         self.snoozesAlarms = snoozesAlarms
         self.showsSensor = showsSensor
         self.version = version
         self.openToAnyone = openToAnyone
-        self.lastDayIsFree = lastDayIsFree
     }
 
     /// In this order: an empty list crashes a Nightscout too old to use, so its version is asked for first. A list with
     /// nothing in it writes nothing, and shows whether the token may add to each collection.
-    public static func run(_ api: any NightscoutAPI, now: Date) async throws(NightscoutFailure) -> SiteCheck {
+    public static func run(_ api: any NightscoutAPI) async throws(NightscoutFailure) -> SiteCheck {
         let status = try await api.status(), version = status.version
         guard let known = NightscoutVersion(version) else { throw .notNightscout }
         guard known >= .oldest else { throw .tooOld(version) }
@@ -238,9 +256,8 @@ public struct SiteCheck: Hashable, Sendable {
                 throw error == .refused ? .mayNotAdd(collection) : error
             }
         }
-        let held = try await api.holdsOwnRecords(after: now.addingTimeInterval(-86_400))
         return SiteCheck(
-            version: version, openToAnyone: await api.isOpenToAnyone(), lastDayIsFree: !held,
-            snoozesAlarms: status.snoozesAlarms, showsSensor: status.showsSensor)
+            version: version, openToAnyone: await api.isOpenToAnyone(), snoozesAlarms: status.snoozesAlarms,
+            showsSensor: status.showsSensor)
     }
 }

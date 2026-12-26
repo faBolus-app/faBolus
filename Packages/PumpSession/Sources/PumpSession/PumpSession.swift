@@ -291,8 +291,8 @@ public actor PumpSession {
     /// The log's bounds as the last sync read them, when the whole log is to be read on after it.
     var wholeLogTurn: HistoryLogStatusResponse?
     var readingWholeLog = false
-    /// Changes when the whole read is started over or stopped, so a page that arrives after isn't counted for it.
-    var wholeLogGeneration = 0
+    /// Changes when such a read is started over or stopped, so a page that arrives after isn't counted for it.
+    var olderReadGeneration: [OlderRead: Int] = [:]
     var historyWaiters: [(sync: Bool, continuation: CheckedContinuation<Void, Never>)] = []
     /// Clears waiting for the pump to be reachable, each until its deadline.
     typealias LinkWaiter = (kind: PumpAlertKind, deadline: Uptime, continuation: CheckedContinuation<Void, Never>)

@@ -17,6 +17,13 @@ extension GlucoseHistoryStore {
         try Self.pumpRecords(in: range, sourceID: sourceID, context: ModelContext(container))
     }
 
+    /// What is held about each bolus from `sourceID`, however old, read off the main actor.
+    public nonisolated func bolusDetailsInBackground(sourceID: String) async throws -> [BolusDetail] {
+        try ModelContext(container).fetch(
+            FetchDescriptor<StoredBolusDetail>(predicate: #Predicate { $0.sourceID == sourceID })
+        ).map(\.detail)
+    }
+
     /// The readings held between `range`'s ends from any source but `sourceID`, oldest first, read off the main actor.
     public nonisolated func glucoseInBackground(
         in range: ClosedRange<Date>, notFrom sourceID: String

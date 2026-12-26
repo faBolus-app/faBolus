@@ -188,8 +188,7 @@ func sha256(_ data: Data) -> [UInt8] { Array(SHA256.hash(data: data)) }
             env.nightscoutSecrets = nightscout
             env.hueSecrets = hue
             env.pairedMacs = { [0: "aaaa"] }
-            let check = SiteCheck(
-                version: "15.0.7", openToAnyone: false, lastDayIsFree: false)
+            let check = SiteCheck(version: "15.0.7", openToAnyone: false)
             _ = try? NightscoutStore(defaults: env.settingsDefaults, secrets: nightscout).connect(
                 NightscoutConnection(site: site, check: check, connectedAt: env.clock()), token: token)
             try? HueStore(defaults: env.settingsDefaults, secrets: hue).saveBridge(

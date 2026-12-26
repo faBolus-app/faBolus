@@ -302,7 +302,7 @@ extension PumpSession {
         }
         if !unanswered { emptySyncRetries = 0 }
         finishSync(savedRecords: saved)
-        if record.wholeLog != nil { wholeLogTurn = status }
+        if record.wholeLog != nil || record.readBack?.isReading == true { wholeLogTurn = status }
     }
 
     /// The pump's log holds a notification raised, cleared, acknowledged or dismissed on this connection: its
@@ -344,6 +344,9 @@ extension PumpSession {
         record.coverage = HistoryCoverage()
         // Its copy goes on with the new log.
         if record.wholeLog != nil { record.wholeLog = WholeLogRead() }
+        // What was read back is numbered like the new log, which holds none of it.
+        record.readBack = nil
+        olderReadGeneration[.back, default: 0] += 1
         saveRecord()
         await dropLogbook()
         return (status, true)
@@ -417,7 +420,7 @@ extension PumpSession {
     /// to the copy alone, as the pump sent them: the history has its own, dated when they came, and a clock set since then
     /// would date them wrong.
     public func readWholeLogAgain() {
-        wholeLogGeneration += 1
+        olderReadGeneration[.copy, default: 0] += 1
         record.wholeLog = WholeLogRead()
         record.wholeLogLacksRecords = false
         saveRecord()
@@ -425,7 +428,7 @@ extension PumpSession {
     }
 
     public func stopReadingWholeLogAgain() {
-        wholeLogGeneration += 1
+        olderReadGeneration[.copy, default: 0] += 1
         guard record.wholeLog != nil || record.wholeLogLacksRecords else { return }
         record.wholeLog = nil
         record.wholeLogLacksRecords = false
@@ -434,31 +437,78 @@ extension PumpSession {
 
     public var isReadingWholeLogAgain: Bool { record.wholeLog != nil }
     /// The pump's battery is low, so that waits.
-    public var wholeLogWaitsForBattery: Bool { record.wholeLog != nil && batteryHoldsWholeLog() == true }
+    public var wholeLogWaitsForBattery: Bool { record.wholeLog != nil && batteryHolds(.copy) == true }
     public var wholeLogLacksRecords: Bool { record.wholeLogLacksRecords }
 
-    /// The whole read keeps the radio busy for hours, so a low battery stops it with the app in front too, and across
+    // MARK: - The log back to a date, for whoever asked for it
+
+    /// Has the pump's log read from its newest record back to `date`, held or not, in the same turns as the whole log and
+    /// before it. The records go to `PumpHistorySink.keepReadBack` alone. Another such read is given up for this one.
+    public func readBack(to date: Date) {
+        olderReadGeneration[.back, default: 0] += 1
+        record.readBack = LogReadBack(to: date)
+        saveRecord()
+        due[.history] = uptime()
+    }
+
+    public func stopReadingBack() {
+        olderReadGeneration[.back, default: 0] += 1
+        guard record.readBack != nil else { return }
+        record.readBack = nil
+        saveRecord()
+    }
+
+    /// `nil` when nothing was asked for, or it was lost: another pump was paired, or the pump's log started over.
+    public var readBackStatus: LogReadBackStatus? {
+        guard let read = record.readBack, let pump = record.pairing?.trustedSerial else { return nil }
+        if let done = read.done { return .done(pump: pump, clock: done.clock, hasNewest: done.hasNewest) }
+        return .reading(reached: read.reached, waitsForBattery: batteryHolds(.back) == true)
+    }
+
+    // MARK: - Reading on in older records
+
+    /// What the pump's older records are read again for.
+    enum OlderRead: Hashable { case copy, back }
+
+    private func older(_ what: OlderRead) -> WholeLogRead? {
+        switch what {
+        case .copy: record.wholeLog
+        case .back: record.readBack.flatMap { $0.isReading ? $0.log : nil }
+        }
+    }
+
+    private func setOlder(_ what: OlderRead, _ read: WholeLogRead) {
+        switch what {
+        case .copy: record.wholeLog = read
+        case .back: record.readBack?.log = read
+        }
+        saveRecord()
+    }
+
+    /// Such a read keeps the radio busy for long, so a low battery stops it with the app in front too, and across
     /// launches. `nil` with no reading to go by.
-    private func batteryHoldsWholeLog() -> Bool? {
+    private func batteryHolds(_ what: OlderRead) -> Bool? {
         guard let percent = state.batteryIfFresh(thresholds: freshness, now: clock())?.percent else { return nil }
-        let held = record.wholeLog?.waitsForBattery == true
+        let held = older(what)?.waitsForBattery == true
         let holds = percent <= config.lowBatteryPauseAt || (held && percent <= config.lowBatteryResumeAbove)
-        if record.wholeLog != nil, holds != held {
-            record.wholeLog?.waitsForBattery = holds
-            saveRecord()
+        if var read = older(what), holds != held {
+            read.waitsForBattery = holds
+            setOlder(what, read)
         }
         return holds
     }
 
     /// Nothing else wants the pump: no bolus is under way or being prepared, no other history job waits, and the next sync
     /// isn't due.
-    private func wholeLogMayGoOn(_ generation: Int) -> Bool {
-        generation == wholeLogGeneration && record.wholeLog != nil && state.link.isConnected && identityTrusted
-            && (due[.history].map { $0 > uptime() } ?? true) && historyWaiters.isEmpty && !historyPagesHeld
-            && !bolusUnderway && preparingDose == 0 && batteryHoldsWholeLog() == false
+    private func mayReadOn(_ what: OlderRead, _ generation: Int) -> Bool {
+        generation == olderReadGeneration[what, default: 0] && older(what) != nil && state.link.isConnected
+            && identityTrusted && (due[.history].map { $0 > uptime() } ?? true) && historyWaiters.isEmpty
+            && !historyPagesHeld && !bolusUnderway && preparingDose == 0 && batteryHolds(what) == false
+            // How far back a record is depends on the pump's clock.
+            && (what == .copy || (anchor != nil && !pumpClockUnsure))
     }
 
-    /// Reads on in the whole log. The sync before it has ended and given up the stream, so new records, the logbook, an
+    /// Reads on in the older records. The sync before it has ended and given up the stream, so new records, the logbook, an
     /// upload and whoever asked for that sync never wait for this. What stops it leaves the rest for the turn after the
     /// next sync.
     func readOnInWholeLog() async {
@@ -471,72 +521,128 @@ extension PumpSession {
         guard let status = wholeLogTurn, status.numEntries > 0, status.lastSequenceNum >= status.firstSequenceNum
         else { return }
         wholeLogTurn = nil
-        let generation = wholeLogGeneration
+        await readOn(.back, status)
+        await readOn(.copy, status)
+    }
+
+    private func readOn(_ what: OlderRead, _ status: HistoryLogStatusResponse) async {
+        guard older(what) != nil else { return }
+        let generation = olderReadGeneration[what, default: 0]
+        var last = status.lastSequenceNum
+        // The clock read once every record up to `last` was in.
+        var placedBy: PumpClockAnchor?
+        func next() -> ClosedRange<UInt32>? {
+            let floor = what == .back ? record.readBack?.floor ?? 0 : 0
+            return older(what)?.next(first: max(status.firstSequenceNum, floor), last: last)
+        }
         // A pump that isn't sending costs a turn a few quiet waits, not one for each page of its log.
         var unanswered = 0
-        while unanswered < Self.wholeLogUnansweredPages, wholeLogMayGoOn(generation),
-            let window = record.wholeLog?.next(first: status.firstSequenceNum, last: status.lastSequenceNum)
-        {
+        while unanswered < Self.wholeLogUnansweredPages, mayReadOn(what, generation) {
+            guard let window = next() else {
+                guard what == .back, older(what)?.skipped.ranges.isEmpty == true else { break }
+                // The clock its records are placed by is read last. A record the pump added since may be of its clock
+                // being set, so it is read too.
+                guard let now = await newestAfterReadingClock(), now.sequence >= last, mayReadOn(what, generation)
+                else {
+                    return
+                }
+                guard now.sequence > last else {
+                    placedBy = now.clock
+                    break
+                }
+                last = now.sequence
+                continue
+            }
             let top = window.upperBound
             let count = min(pageCount(config.historySyncBatch), UInt64(top - window.lowerBound) + 1)
             let page = (top - UInt32(count - 1))...top
-            guard let answered = await copyPage(page, generation) else { return }
-            guard let rest = missing(in: page).last else { continue }
+            guard let answered = await readPage(page, what, generation) else { return }
+            guard let rest = missing(in: page, what).last else { continue }
             // What didn't come is asked for once more, unless the pump refused the page or never answered.
             if answered {
-                guard wholeLogMayGoOn(generation), await copyPage(rest, generation) != nil else { return }
+                guard mayReadOn(what, generation), await readPage(rest, what, generation) != nil else { return }
             }
-            let still = missing(in: page)
+            let still = missing(in: page, what)
             if still == [page] { unanswered += 1 }
-            if !still.isEmpty, var read = record.wholeLog {
+            if !still.isEmpty, var read = older(what) {
                 read.skipped = still.reduce(read.skipped) { $0.inserting($1) }
-                record.wholeLog = read
-                saveRecord()
+                setOlder(what, read)
             }
         }
-        guard wholeLogMayGoOn(generation), var read = record.wholeLog,
-            read.next(first: status.firstSequenceNum, last: status.lastSequenceNum) == nil
-        else { return }
+        guard mayReadOn(what, generation), var read = older(what), next() == nil else { return }
         let lacks = !read.skipped.ranges.isEmpty
         if lacks, read.passes < Self.wholeLogPasses - 1 {
             // What is missing is asked for again after the next sync.
             read.passes += 1
             read.skipped = HistoryCoverage()
-            record.wholeLog = read
-        } else {
+            return setOlder(what, read)
+        }
+        switch what {
+        case .copy:
             record.wholeLog = nil
             record.wholeLogLacksRecords = lacks
+        case .back:
+            if placedBy == nil {
+                // Not read above, where the pump holds records back.
+                guard let now = await newestAfterReadingClock(), now.sequence == last, mayReadOn(what, generation)
+                else {
+                    return
+                }
+                placedBy = now.clock
+            }
+            record.readBack?.done = placedBy.map { .init(clock: $0, hasNewest: read.received.contains(last)) }
         }
         saveRecord()
+    }
+
+    /// Reads the pump's clock, then the number of its newest record. `nil` when either didn't come.
+    private func newestAfterReadingClock() async -> (clock: PumpClockAnchor, sequence: UInt32)? {
+        guard
+            case .reply = await exchange(
+                TimeSinceResetRequest(), priority: .history, deadline: config.backgroundReadDeadline),
+            let anchor,
+            case .reply(let reply) = await exchange(
+                HistoryLogStatusRequest(), priority: .history, deadline: config.backgroundReadDeadline)
+        else { return nil }
+        return (reply.message as? HistoryLogStatusResponse).map { (anchor, $0.lastSequenceNum) }
     }
 
     /// The silent pages one turn puts up with, and how often what is missing is asked for in all.
     private static let wholeLogUnansweredPages = 3, wholeLogPasses = 5
 
-    private func missing(in page: ClosedRange<UInt32>) -> [ClosedRange<UInt32>] {
-        record.wholeLog?.received.missing(first: page.lowerBound, last: page.upperBound) ?? []
+    private func missing(in page: ClosedRange<UInt32>, _ what: OlderRead) -> [ClosedRange<UInt32>] {
+        older(what)?.received.missing(first: page.lowerBound, last: page.upperBound) ?? []
     }
 
-    /// Reads one page into the copy and notes the records that came. False when the pump refused it or didn't answer, and
+    /// Reads one page, keeps it and notes the records that came. False when the pump refused it or didn't answer, and
     /// `nil` when the read can't go on now.
-    private func copyPage(_ page: ClosedRange<UInt32>, _ generation: Int) async -> Bool? {
+    private func readPage(_ page: ClosedRange<UInt32>, _ what: OlderRead, _ generation: Int) async -> Bool? {
         guard let historySink, let pump = record.pairing?.trustedSerial else { return nil }
         // As a sync's page, which steps aside once a bolus is followed (`withdrawHeldSyncPage`).
         let records = await fetchPage(
             top: page.upperBound, count: page.count, priority: .history, deadline: config.backgroundReadDeadline)
-        guard generation == wholeLogGeneration else { return nil }
+        guard generation == olderReadGeneration[what, default: 0] else { return nil }
         guard let records else { return pageWithdrawn || pageLostToADrop || !state.link.isConnected ? nil : false }
         guard !records.isEmpty else { return true }
-        var batch = PumpHistoryBatch()
-        batch.pump = pump
-        batch.log = records
-        do { try await historySink.record(batch) } catch { return nil }
-        // Stopped or started over meanwhile, the copy may be another by now.
-        guard generation == wholeLogGeneration, var read = record.wholeLog else { return nil }
-        let sequences = Set(HistoryProjection.events(records).map(\.sequenceNum))
-        read.received = runs(of: sequences, in: page).reduce(read.received) { $0.inserting($1) }
-        record.wholeLog = read
-        saveRecord()
+        do {
+            switch what {
+            case .copy:
+                var batch = PumpHistoryBatch()
+                batch.pump = pump
+                batch.log = records
+                try await historySink.record(batch)
+            case .back: try await historySink.keepReadBack(records, pump: pump)
+            }
+        } catch { return nil }
+        // Stopped while the page was being kept, it may have been kept after the rest was deleted. Another read can't have
+        // begun: this one still has the stream.
+        if what == .back, record.readBack == nil { await historySink.dropReadBack() }
+        // Stopped or started over meanwhile, what was kept may be another's by now.
+        guard generation == olderReadGeneration[what, default: 0], var read = older(what) else { return nil }
+        let events = HistoryProjection.events(records)
+        if what == .back, let anchor { record.readBack?.passed(events, in: page, anchor: anchor) }
+        read.received = runs(of: Set(events.map(\.sequenceNum)), in: page).reduce(read.received) { $0.inserting($1) }
+        setOlder(what, read)
         return true
     }
 

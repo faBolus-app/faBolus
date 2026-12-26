@@ -13,12 +13,15 @@ public struct HistoryStoreSink: PumpHistorySink {
     /// Takes every record as the pump sent it, when the user wants them kept. It says for itself when it couldn't: that
     /// must never hold back the history, which a bolus's outcome may be waiting for.
     private let keepLog: (@Sendable (_ records: [[UInt8]], _ pump: UInt32) async -> Void)?
+    /// Where the records of a read back to a date go until they are done with.
+    private let readBack: PumpLogFile?
 
     public init(
-        store: GlucoseHistoryStore,
+        store: GlucoseHistoryStore, readBack: PumpLogFile? = nil,
         keepLog: (@Sendable (_ records: [[UInt8]], _ pump: UInt32) async -> Void)? = nil
     ) {
         self.store = store
+        self.readBack = readBack
         self.keepLog = keepLog
     }
 
@@ -34,6 +37,17 @@ public struct HistoryStoreSink: PumpHistorySink {
                 eventLimit: PumpSession.logbookLimit,
                 bolusRecords: batch.completedBoluses, bolusDetails: batch.bolusDetails,
                 sourceID: Self.sourceID, glucosePriority: Self.glucosePriority)
+        }
+    }
+
+    public func keepReadBack(_ records: [[UInt8]], pump: UInt32) async throws {
+        guard let readBack else { throw CocoaError(.featureUnsupported) }
+        try await readBack.add(records, pump: pump)
+    }
+
+    public func dropReadBack() async {
+        do { try await readBack?.remove() } catch {
+            sessionLog.error("read-back not deleted: \(String(describing: error), privacy: .public)")
         }
     }
 

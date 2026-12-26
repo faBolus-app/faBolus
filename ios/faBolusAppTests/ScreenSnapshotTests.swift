@@ -533,7 +533,7 @@ import faBolusCore
         let secrets = MemorySecretStore()
         let site = try NightscoutSite("https://my-site.example")
         let token = try #require(NightscoutToken("fabolus-0123456789abcdef"))
-        let found = SiteCheck(version: "15.0.9", openToAnyone: true, lastDayIsFree: true)
+        let found = SiteCheck(version: "15.0.9", openToAnyone: true)
         func model(refused: Bool) async -> AppModel {
             await SnapshotFixture.modelAndPump(adjust: {
                 let store = NightscoutStore(defaults: $0.settingsDefaults, secrets: secrets)
@@ -551,6 +551,24 @@ import faBolusCore
         let connected = await model(refused: false)
         #expect(connected.nightscout.connection != nil)
         check("connected", NavigationStack { NightscoutSettingsView(model: connected) }, height: 1100)
+        check("fill", NavigationStack { NightscoutFillView(model: connected) })
+        func item(_ kind: UploadItem.Kind, _ number: Int) -> UploadItem {
+            let type: NightscoutTreatment.EventType = kind == .bolus ? .bolus : .tempBasal
+            return UploadItem(
+                name: "\(kind)-\(number)", kind: kind, date: SnapshotFixture.origin,
+                body: .treatment(
+                    NightscoutTreatment(identifier: "\(number)", eventType: type, createdAt: SnapshotFixture.origin)))
+        }
+        func hours(_ hours: Double) -> Date { SnapshotFixture.origin.addingTimeInterval(hours * 3600) }
+        let plan = FillPlan(
+            items: (0..<4).map { item(.bolus, $0) } + (0..<61).map { item(.basal, $0) },
+            leftOut: [
+                .init(
+                    from: hours(-168), to: hours(-30), reason: .otherSource,
+                    missing: [.init(date: hours(-30.1), units: 1.25, grams: nil)]),
+                .init(from: hours(-20), to: hours(-2), reason: .doesNotMatch, missing: [])
+            ])
+        check("fill-ready", NavigationStack { NightscoutFillView(model: connected, shown: .ready(plan)) }, height: 1000)
         let refused = await model(refused: true)
         check("refused", NavigationStack { NightscoutSettingsView(model: refused) }, height: 1200)
     }

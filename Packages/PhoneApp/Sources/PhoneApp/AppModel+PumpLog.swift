@@ -112,6 +112,7 @@ extension AppModel {
         settings.keepsPumpLog = false
         settings.pumpLogHasGap = false
         await session.stopReadingWholeLogAgain()
+        await deleteReadBack()
         deletePumpExports()
         do { try await pumpLog?.remove() } catch { appLog.error("pump log not deleted: \(error)") }
     }

@@ -96,7 +96,7 @@ public struct NightscoutTreatment: Encodable, Hashable, Sendable {
 
     public let identifier: String
     public let eventType: EventType
-    public let createdAt: Date
+    public internal(set) var createdAt: Date
     public var insulin: Double?
     public var programmed: Double?
     public var automatic: Bool?

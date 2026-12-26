@@ -1915,3 +1915,17 @@ more.
   restore each; a profile with a segment more and a segment fewer than the pump's, active and not; pull the pump out of reach
   half way through a profile, then finish it; a new profile on a pump that has none; a site change reminder read back a day
   later.
+
+## 97. When the pump's older records were written
+
+- **The guess:** the pump writes a record at least every five minutes while it runs (its Basal Delivery record), so a hole in
+  the log longer than ten minutes, or six hours with nothing at all, may hide its clock being set. The record of a time or
+  date change may carry the time by the old clock or by the new one: the one that fits the record after it is taken.
+- **Evidence:** the Basal Delivery records of a real log come every five minutes. Which clock a change's own record goes by
+  wasn't captured.
+- **Unverified:** whether every change of the clock is on record, faBolus's own and a dead battery's among them; whether an
+  insulin stop leaves gaps longer than ten minutes.
+- **Where:** `PumpReadBack` in `Packages/PumpSession/Sources/PumpSession/LogReadBack.swift`.
+- **Risk:** only a fill of the user's Nightscout site uses these times. A wrong time could put a dose at the wrong hour there,
+  or compare it wrongly with another source's. Where the times don't add up, nothing older is sent.
+- **Verify:** on a Mobi, fill across a time zone change and compare the site with the pump's own history on both sides of it.

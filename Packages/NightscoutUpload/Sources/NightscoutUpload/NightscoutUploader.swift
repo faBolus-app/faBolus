@@ -146,6 +146,36 @@ public actor NightscoutUploader {
         }
     }
 
+    // MARK: A fill
+
+    /// What a fill from `start` would send now, by all that the site holds of those days. It is asked for every time: what
+    /// was free a while ago may not be.
+    /// - Parameter window: how far back the regular upload goes by itself.
+    public func planFill(
+        _ source: FillSource, from start: Date, window: TimeInterval, builder: UploadBuilder
+    ) async throws(NightscoutFailure) -> FillPlan {
+        let site = try await SiteRecords.read(
+            api, from: start.addingTimeInterval(-FillPlan.before - FillPlan.longestRate),
+            to: clock().addingTimeInterval(86_400))
+        let regular = max(builder.choices.since[.basal] ?? .distantFuture, clock().addingTimeInterval(-window))
+        return FillPlan.make(
+            source, from: start, site: site, sent: ledger.names, regular: regular,
+            builder: UploadBuilder(identity: builder.identity, choices: builder.choices.filling(from: start)))
+    }
+
+    /// Sends `items` of a plan just made, newest first, telling `progress` after each request how many the site took.
+    public func sendFill(
+        _ items: [UploadItem], progress: @Sendable (Int) async -> Void
+    ) async throws(NightscoutFailure) {
+        for batch in UploadBatch.batches(items.reversed()) {
+            try await add(try encoded { try batch.json() }, to: NightscoutCollection(batch.collection))
+            // In the ledger too: a rate that began before its switch was turned on keeps the start it now has.
+            try encoded { try ledger.accepted(batch) }
+            await progress(batch.items.count)
+            try note()
+        }
+    }
+
     private func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure) {
         // A switch turned off or a site disconnected stops the rest at once.
         guard !Task.isCancelled else { throw .cancelled }
