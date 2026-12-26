@@ -221,6 +221,39 @@ import faBolusCore
         #expect(plan.leftOut.first?.from == start && plan.leftOut.first?.to == minutes(-2650))
     }
 
+    /// A rate that goes on into the regular upload's time, which lacked some of its records as the fill was made. Once it
+    /// has them, it must not draw the rate back over the other source from where the fill began it.
+    @Test func theRegularUploadGoesOnFromAFilledRateOnlyWithoutAGap() async throws {
+        let one = PumpRecords(
+            deliveryChanges: [
+                DeliveryChange(date: minutes(-4390), kind: .basalRate, unitsPerHour: 0.8, record: record(2))
+            ])
+        let source = FillSource(
+            pump: pumpA, records: one, all: [record(2)], begun: [:], ranges: [1...5000], reaches: minutes(-4390),
+            readAt: readAt)
+        try put([
+            [
+                "identifier": "other", "eventType": "Temp Basal", "absolute": 0.8, "duration": 100,
+                "created_at": NightscoutTime.text(minutes(-1200))
+            ]
+        ])
+        let choices = everything(from: minutes(500)), uploader = try uploader()
+        let plan = try await uploader.planFill(source, from: start, window: 7 * 86_400, builder: builder(choices))
+        #expect(plan.items.map(\.date) == [minutes(350)] && plan.items.map(\.end) == [minutes(500)])
+        #expect(plan.leftOut.first?.reason == .restOfRate && plan.leftOut.first?.from == start)
+        try await uploader.sendFill(plan.items) { _ in }
+        let report = await uploader.run(
+            UploadJob(
+                builder: builder(choices),
+                history: .init(
+                    records: one, coverage: .init(pump: pumpA, ranges: source.ranges, syncedAt: readAt),
+                    start: minutes(500)), status: nil, profile: nil))
+        #expect(report.failure == nil)
+        let after = try await basal()
+        #expect(!overlaps(after))
+        #expect(after.last?.date == minutes(350) && after.last?.end ?? t0 > readAt)
+    }
+
     // MARK: Another source
 
     /// It began long before the days that are filled, and still ran in them.

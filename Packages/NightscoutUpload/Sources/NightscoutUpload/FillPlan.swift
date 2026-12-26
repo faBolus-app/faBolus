@@ -135,8 +135,9 @@ public struct FillPlan: Sendable, Equatable {
         let runningEnd = UploadBuilder.runningEnd(syncedAt: source.readAt)
         // The regular upload may cut the same time into other pieces, each with a name of its own, now or once it has records
         // it still lacks. So a rate goes only up to where that begins, and never past the time the pump was read.
+        let last = min(regular, source.readAt)
         let taken: [(name: String?, from: Date, to: Date)] =
-            covered.map { (nil, $0.from, $0.to) } + [(nil, min(regular, source.readAt), .distantFuture)]
+            covered.map { (nil, $0.from, $0.to) } + [(nil, last, .distantFuture)]
             + site.treatments.filter { $0.isBasal && isOwn($0) }.map { ($0.identifier, $0.date, $0.end) }
         let readings = Times(site.readings)
         let names = Set(built.map(\.name))
@@ -149,7 +150,8 @@ public struct FillPlan: Sendable, Equatable {
             case .basal:
                 let end = item.end
                 let near = taken.filter { $0.to > item.date && $0.from < end && $0.name != item.name }
-                let (sent, rest) = trimmed(item, clearOf: near.map { ($0.from, $0.to) }, held: held[item.name])
+                let (sent, rest) = trimmed(
+                    item, clearOf: near.map { ($0.from, $0.to) }, held: held[item.name], last: last)
                 restOfRates += rest.map { LeftOut(from: $0.from, to: $0.to, reason: .restOfRate, missing: []) }
                 return sent
             case .glucose, .backupGlucose:
@@ -234,8 +236,10 @@ public struct FillPlan: Sendable, Equatable {
 
     /// `item` where nothing of `taken` is. One name holds one stretch, so of several the longest goes, or the one that
     /// has what the site holds already and more. `nil` when that leaves nothing new. `rest` is the others.
+    /// - Parameter last: where the fill's basal ends. The regular upload may send a rate that goes on past it later, from the
+    ///   start it was sent with here to its end, so of that one only the stretch up to `last` can go.
     private static func trimmed(
-        _ item: UploadItem, clearOf taken: [(Date, Date)], held: SiteTreatment?
+        _ item: UploadItem, clearOf taken: [(Date, Date)], held: SiteTreatment?, last: Date
     ) -> (sent: UploadItem?, rest: [(from: Date, to: Date)]) {
         var free: [(from: Date, to: Date)] = [(item.date, item.end)]
         for (from, to) in taken where to > item.date && from < item.end {
@@ -252,6 +256,8 @@ public struct FillPlan: Sendable, Equatable {
             best = free.first { $0.from <= held.date + shortest && held.date <= $0.to + shortest }
                 .map { ($0.from, max($0.to, held.end)) }
                 .flatMap { $0.from < held.date - shortest || $0.to > held.end + shortest ? $0 : nil }
+        } else if item.end > last {
+            best = free.first { $0.to == last }
         } else {
             best = free.max { $0.to.timeIntervalSince($0.from) < $1.to.timeIntervalSince($1.from) }
         }
