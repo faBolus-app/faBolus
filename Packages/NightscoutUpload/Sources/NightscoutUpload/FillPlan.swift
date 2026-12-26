@@ -51,6 +51,14 @@ public struct FillPlan: Sendable, Equatable {
         public let reason: Reason
         /// Boluses and carbs the pump has there and the site seems not to.
         public let missing: [Missing]
+
+        public init(from: Date, to: Date, reason: Reason, missing: [Missing]) {
+            self.from = from
+            self.to = to
+            self.reason = reason
+            self.missing = missing
+        }
+
         public var id: String { "\(from.timeIntervalSince1970) \(reason.rawValue)" }
     }
 
@@ -58,11 +66,22 @@ public struct FillPlan: Sendable, Equatable {
         public let date: Date
         public let units: Double?
         public let grams: Double?
+
+        public init(date: Date, units: Double?, grams: Double?) {
+            self.date = date
+            self.units = units
+            self.grams = grams
+        }
     }
 
     /// Oldest first.
     public let items: [UploadItem]
     public let leftOut: [LeftOut]
+
+    public init(items: [UploadItem], leftOut: [LeftOut]) {
+        self.items = items
+        self.leftOut = leftOut
+    }
 
     /// How far back it can go, which a pump's battery and the site's memory bear.
     public static let longest: TimeInterval = 30 * 86_400

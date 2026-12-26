@@ -7,13 +7,15 @@ import faBolusCore
 /// anything does.
 struct NightscoutFillView: View {
     @Bindable var model: AppModel
+    /// Shown in place of the fill under way; a snapshot test sets it.
+    var shown: NightscoutModel.Fill?
     @State private var days = 7
 
     private var nightscout: NightscoutModel { model.nightscout }
 
     var body: some View {
         Form {
-            switch nightscout.fill {
+            switch shown ?? nightscout.fill {
             case nil: startSection
             case .reading(let reached, let waits)?: readingSection(reached, waits)
             case .checking?: progress("Comparing with your site…")

@@ -130,7 +130,8 @@ extension NightscoutModel {
             // The site then has all that the regular upload has, so a rate can't go once from each.
             report.failure == nil, report.waiting == 0, let (uploader, builder) = currentUploader()
         else { return }
-        if case .ready = fill, !request.isConfirmed, fillChoices == choices { return }
+        let planned = choices
+        if case .ready = fill, !request.isConfirmed, fillChoices == planned { return }
         let status = await reader.status()
         // Cancelled, or another began.
         guard fillRequest == request, !Task.isCancelled else { return }
@@ -155,7 +156,7 @@ extension NightscoutModel {
                     request.isConfirmed = false
                     save(request)
                     fill = .ready(plan)
-                    fillChoices = builder.choices
+                    fillChoices = planned
                 }
             } catch { failed(error) }
         }

@@ -61,7 +61,8 @@ import faBolusCore
         await rig.session.readBack(to: back(rig, hours: 6))
         await rig.run(for: 5 * 60, step: 1)
         #expect(await isDone(rig))
-        #expect(await !rig.session.isReadingWholeLogAgain && !rig.session.wholeLogLacksRecords)
+        #expect(await !rig.session.isReadingWholeLogAgain)
+        #expect(await !rig.session.wholeLogLacksRecords)
         #expect(await read(rig).count < 24 * 12)
     }
 
@@ -147,13 +148,14 @@ import faBolusCore
 }
 
 /// Placing what was read back.
+@MainActor
 @Suite struct PumpReadBackTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private let pumpNow: UInt32 = 600_000_000
     private let pump: UInt32 = 1693
 
     /// A log written as time goes on, on a clock that is set now and then.
-    private struct Log {
+    @MainActor private struct Log {
         var records: [[UInt8]] = []
         /// The pump's clock when the log is read, less what it is moved by later.
         var ahead: Int64 = 0
