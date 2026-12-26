@@ -83,6 +83,8 @@ public final class NightscoutModel {
     @ObservationIgnored private var holds = 0
     @ObservationIgnored private var failures = 0
     @ObservationIgnored private var notBefore = -Double.infinity
+    /// The site has all of the phone's history that it should.
+    @ObservationIgnored private(set) var isUpToDate = false
     /// What the last upload that sent everything was made from. Nothing in the history is read again until it changes.
     @ObservationIgnored private var sentBasis: Basis?
     @ObservationIgnored private var arrows = ReadingArrows()
@@ -330,6 +332,7 @@ public final class NightscoutModel {
     }
 
     private func upload() async {
+        isUpToDate = false
         guard let saved, let source, let ledger, connection?.refused == false else { return }
         let now = clock(), choices = saved.choices
         let current = await source.current()
@@ -341,6 +344,7 @@ public final class NightscoutModel {
             runningEnd: choices.isOn(.basal) || choices.isOn(.modes)
                 ? current.coverage.map { UploadBuilder.runningEnd(syncedAt: $0.syncedAt) } : nil, choices: choices,
             arrows: arrows, backup: choices.isOn(.backupGlucose) ? backupReadings.filter { $0.key <= waited } : [:])
+        let nothingNew = choices.earliest == nil || basis == sentBasis
         var history: UploadJob.History?
         if let earliest = choices.earliest, basis != sentBasis {
             let start = max(earliest, now.addingTimeInterval(-Self.window))
@@ -383,7 +387,10 @@ public final class NightscoutModel {
         let status = NightscoutStatus(
             choices.isOn(.statusAndChanges) ? current.pump : nil, sendsMode: choices.isOn(.modes), sensor: sensor,
             phone: choices.isOn(.phone) ? current.phone : nil, freshness: current.freshness, now: now)
-        guard !Task.isCancelled, history != nil || profile != nil || status != nil else { return }
+        guard !Task.isCancelled, history != nil || profile != nil || status != nil else {
+            isUpToDate = nothingNew
+            return
+        }
 
         let uploader = uploader(for: saved, ledger)
         var report = await uploader.run(
@@ -395,6 +402,7 @@ public final class NightscoutModel {
         switch report.failure {
         case nil:
             if history != nil { sentBasis = basis }
+            isUpToDate = nothingNew || history != nil
             forgetFailures()
         case .cancelled:
             // The next sync sends the rest.

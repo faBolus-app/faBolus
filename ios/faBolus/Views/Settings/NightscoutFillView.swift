@@ -145,6 +145,7 @@ struct NightscoutFillView: View {
         case .doesNotMatch:
             "Your site has records from another source that don’t match the pump’s, so a day around them is left out too."
         case .notFromPump: "The pump has no records from then, or it isn’t certain when they were written."
+        case .restOfRate: "Part of a basal rate that other records on your site cut in pieces. Only one piece can be sent."
         }
     }
 

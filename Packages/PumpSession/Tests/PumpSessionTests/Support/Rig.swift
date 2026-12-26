@@ -50,7 +50,16 @@ actor RecordingSink: PumpHistorySink {
     var readBack: [[[UInt8]]] = []
     func keepReadBack(_ records: [[UInt8]], pump: UInt32) async throws {
         if fail { throw CocoaError(.fileWriteUnknown) }
+        await whileKeeping?()
         readBack.append(records)
+    }
+    /// Done while a page is being kept.
+    var whileKeeping: (@Sendable () async -> Void)?
+    func setWhileKeeping(_ work: @escaping @Sendable () async -> Void) { whileKeeping = work }
+    var drops = 0
+    func dropReadBack() async {
+        drops += 1
+        readBack = []
     }
     func record(_ batch: PumpHistoryBatch) async throws {
         if fail { throw CocoaError(.fileWriteUnknown) }

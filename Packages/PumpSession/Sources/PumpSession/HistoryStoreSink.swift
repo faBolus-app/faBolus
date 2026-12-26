@@ -45,6 +45,12 @@ public struct HistoryStoreSink: PumpHistorySink {
         try await readBack.add(records, pump: pump)
     }
 
+    public func dropReadBack() async {
+        do { try await readBack?.remove() } catch {
+            sessionLog.error("read-back not deleted: \(String(describing: error), privacy: .public)")
+        }
+    }
+
     /// A failed read is logged and shows as an empty logbook; the history itself isn't fetched again.
     public func loadEvents(limit: Int) async -> [HistoryEvent] {
         let store = self.store

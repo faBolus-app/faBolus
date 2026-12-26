@@ -121,6 +121,7 @@ says so.
 - **A day more around them, when they don't match the pump's.** One carb entry typed on the site can leave out the day before
   and after it.
 - **Times it can't be certain of.** If records are missing where the pump's clock may have been set, nothing older goes.
+- **Part of a long basal rate.** When something on the site cuts one rate in pieces, only one piece can be sent.
 - **Another pump's days.** Only the pump paired now can be read. Pairing another stops a fill.
 
 Under a stretch that is left out, faBolus lists the boluses and carbs the pump has and your site seems not to. You can add those

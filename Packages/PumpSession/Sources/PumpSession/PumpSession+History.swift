@@ -461,7 +461,7 @@ extension PumpSession {
     /// `nil` when nothing was asked for, or it was lost: another pump was paired, or the pump's log started over.
     public var readBackStatus: LogReadBackStatus? {
         guard let read = record.readBack, let pump = record.pairing?.trustedSerial else { return nil }
-        if let done = read.done { return .done(pump: pump, clock: done.clock) }
+        if let done = read.done { return .done(pump: pump, clock: done.clock, hasNewest: done.hasNewest) }
         return .reading(reached: read.reached, waitsForBattery: batteryHolds(.back) == true)
     }
 
@@ -590,7 +590,7 @@ extension PumpSession {
                 }
                 placedBy = now.clock
             }
-            record.readBack?.done = placedBy.map { .init(clock: $0) }
+            record.readBack?.done = placedBy.map { .init(clock: $0, hasNewest: read.received.contains(last)) }
         }
         saveRecord()
     }
@@ -634,6 +634,9 @@ extension PumpSession {
             case .back: try await historySink.keepReadBack(records, pump: pump)
             }
         } catch { return nil }
+        // Stopped while the page was being kept, it may have been kept after the rest was deleted. Another read can't have
+        // begun: this one still has the stream.
+        if what == .back, record.readBack == nil { await historySink.dropReadBack() }
         // Stopped or started over meanwhile, what was kept may be another's by now.
         guard generation == olderReadGeneration[what, default: 0], var read = older(what) else { return nil }
         let events = HistoryProjection.events(records)

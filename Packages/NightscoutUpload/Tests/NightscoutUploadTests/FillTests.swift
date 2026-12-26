@@ -61,10 +61,13 @@ import faBolusCore
             api: site, site: try NightscoutSite("https://example.com"), file: file, clock: { now })
     }
 
+    /// Every switch turned on as the pump was read, unless told otherwise.
+    func turnedOnNow(_ choices: UploadChoices? = nil) -> UploadBuilder { builder(choices ?? everything(from: readAt)) }
+
     @discardableResult
-    func fill(_ source: FillSource? = nil, _ choices: UploadChoices = everything()) async throws -> FillPlan {
+    func fill(_ source: FillSource? = nil, _ choices: UploadChoices? = nil) async throws -> FillPlan {
         let uploader = try uploader()
-        let plan = try await uploader.planFill(source ?? self.source(), from: start, builder: builder(choices))
+        let plan = try await uploader.planFill(source ?? self.source(), from: start, window: 7 * 86_400, builder: turnedOnNow(choices))
         try await uploader.sendFill(plan.items) { _ in }
         return plan
     }
@@ -148,7 +151,7 @@ import faBolusCore
                     start: minutes(100)), status: nil, profile: nil))
         let before = try await basal()
         #expect(before.first?.date == minutes(100))
-        let plan = try await uploader.planFill(source, from: start, builder: builder(choices))
+        let plan = try await uploader.planFill(source, from: start, window: 7 * 86_400, builder: builder(choices))
         try await uploader.sendFill(plan.items) { _ in }
         let after = try await basal()
         #expect(
@@ -192,7 +195,44 @@ import faBolusCore
         #expect(plan.items.filter { $0.kind == .basal }.map(\.end).max() == readAt)
     }
 
+    /// What the regular upload sends by itself is left to it: it may still send some of it, cut in other pieces.
+    @Test func basalOfTheRegularUploadsTimeIsLeftToIt() async throws {
+        let plan = try await fill(source(), everything(from: minutes(-1000)))
+        #expect(plan.items.filter { $0.kind == .basal }.map(\.end).max() == minutes(-1000))
+        // Boluses have one name, whoever sends them.
+        #expect(abs(insulin - total()) < 0.001 && plan.leftOut.isEmpty)
+    }
+
+    /// One rate for days, and something of another source in the middle.
+    @Test func theRestOfARateCutInTwoIsNamed() async throws {
+        let one = PumpRecords(
+            deliveryChanges: [
+                DeliveryChange(date: minutes(-4390), kind: .basalRate, unitsPerHour: 0.8, record: record(2))
+            ])
+        let source = FillSource(
+            pump: pumpA, records: one, all: [record(2)], begun: [:], ranges: [1...5000], reaches: minutes(-4390),
+            readAt: readAt)
+        try put([["eventType": "Meal Bolus", "carbs": 25, "created_at": NightscoutTime.text(minutes(-1200))]])
+        let plan = try await fill(source)
+        #expect(plan.count([.basal]) == 1 && plan.items.first?.date == minutes(250) && plan.items.first?.end == readAt)
+        #expect(plan.leftOut.map(\.reason) == [.restOfRate, .doesNotMatch])
+        #expect(plan.leftOut.first?.from == start && plan.leftOut.first?.to == minutes(-2650))
+    }
+
     // MARK: Another source
+
+    /// It began long before the days that are filled, and still ran in them.
+    @Test func aLongRateFromBeforeCounts() async throws {
+        try put([
+            [
+                "identifier": "other", "eventType": "Temp Basal", "absolute": 0.8, "duration": 3000,
+                "created_at": NightscoutTime.text(minutes(-5000))
+            ]
+        ])
+        let plan = try await fill()
+        #expect(plan.leftOut.first?.from == start)
+        #expect(!overlaps(try await basal()) && plan.items.allSatisfy { $0.date > minutes(-2000) })
+    }
 
     /// An import of everything before a time, under names of its own.
     @Test func anImportIsNeverSentOver() async throws {
@@ -258,16 +298,19 @@ import faBolusCore
         let plan = try await fill(source(doses))
         let sent = plan.items.compactMap(\.treatment?.insulin)
         #expect(!sent.contains(3.3) && !sent.contains(0.7))
-        #expect(plan.leftOut.first?.missing == [.init(date: minutes(105), units: 0.7, grams: nil)])
+        #expect(
+            plan.leftOut.first?.missing == [
+                .init(date: minutes(105), units: 0.7, grams: nil), .init(date: minutes(330), units: 3.3, grams: nil)
+            ])
         #expect(abs(insulin - before - total(from: 110)) < 0.001)
     }
 
     /// Something entered since the preview is found by the look taken before sending.
     @Test func whatCameSinceThePreviewCounts() async throws {
         let uploader = try uploader()
-        #expect(try await uploader.planFill(source(), from: start, builder: builder()).count([.bolus]) > 10)
+        #expect(try await uploader.planFill(source(), from: start, window: 7 * 86_400, builder: turnedOnNow()).count([.bolus]) > 10)
         try add(until: 600)
-        #expect(try await uploader.planFill(source(), from: start, builder: builder()).items.isEmpty)
+        #expect(try await uploader.planFill(source(), from: start, window: 7 * 86_400, builder: turnedOnNow()).items.isEmpty)
     }
 
     @Test func aSiteThatCantBeReadGetsNothing() async throws {
@@ -307,8 +350,6 @@ import faBolusCore
             Dose(minute: dose.minute, units: dose.units, id: old[i].id, sequence: old[i].sequence)
         }
         // The regular upload sent them, and this phone still knows.
-        let names = old.map { ["identifier": identity.name(record($0.sequence, pump: pumpB), .bolus), "dose": $0] }
-        #expect(names.count == old.count)
         let uploader = try uploader()
         _ = await uploader.run(
             UploadJob(
@@ -316,7 +357,7 @@ import faBolusCore
                 history: .init(
                     records: PumpRecords(boluses: first.records.boluses), coverage: nil, start: minutes(-5000)),
                 status: nil, profile: nil))
-        let plan = try await uploader.planFill(source(new, reaches: -1000), from: start, builder: builder())
+        let plan = try await uploader.planFill(source(new, reaches: -1000), from: start, window: 7 * 86_400, builder: turnedOnNow())
         try await uploader.sendFill(plan.items) { _ in }
         #expect(plan.count([.bolus]) == new.count)
         #expect(abs(insulin - Self.doses.reduce(0) { $0 + $1.units }) < 0.001)

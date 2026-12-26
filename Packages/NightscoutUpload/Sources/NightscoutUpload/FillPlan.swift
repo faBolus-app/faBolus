@@ -45,6 +45,8 @@ public struct FillPlan: Sendable, Equatable {
             case doesNotMatch
             /// The pump has no records from then that can be placed for certain.
             case notFromPump
+            /// The rest of a basal rate that other records cut in pieces: one pump record names only one of them.
+            case restOfRate
         }
         public let from: Date
         public let to: Date
@@ -98,13 +100,17 @@ public struct FillPlan: Sendable, Equatable {
     static let margin: TimeInterval = 10 * 60
     /// A change, such as a new site, is taken for one the site has when another says the same this close.
     static let sameChange: TimeInterval = 30 * 60
+    /// How much further back than `before` the site is read, for a basal rate that still ran then.
+    static let longestRate: TimeInterval = 3 * 86_400
 
     public func count(_ kinds: Set<UploadItem.Kind>) -> Int { items.count { kinds.contains($0.kind) } }
 
     /// - Parameter site: all it holds from `before` before `start` on.
     /// - Parameter sent: the names of the records it accepted from this phone lately.
+    /// - Parameter regular: when what the regular upload sends by itself begins.
     static func make(
-        _ source: FillSource, from start: Date, site: SiteRecords, sent: Set<String>, builder: UploadBuilder
+        _ source: FillSource, from start: Date, site: SiteRecords, sent: Set<String>, regular: Date,
+        builder: UploadBuilder
     ) -> FillPlan {
         let identity = builder.identity
         // Whatever it was called once, a dose of this phone's has the name of a record that was just read.
@@ -112,7 +118,9 @@ public struct FillPlan: Sendable, Equatable {
             source.all.flatMap { record in [.bolus, .carbs, .basal].map { identity.name(record, $0) } }
         ).union(sent)
         func isOwn(_ treatment: SiteTreatment) -> Bool { treatment.identifier.map(own.contains) ?? false }
-        let others = site.treatments.filter { $0.isDose && !isOwn($0) }.sorted { $0.date < $1.date }
+        // Before that this phone's own records weren't read, and can't be told from another's.
+        let window = start.addingTimeInterval(-before)
+        let others = site.treatments.filter { $0.isDose && !isOwn($0) && $0.end >= window }.sorted { $0.date < $1.date }
         let doses = PumpDoses(source)
         let covered = coveredStretches(others, doses, from: start)
 
@@ -125,14 +133,15 @@ public struct FillPlan: Sendable, Equatable {
             source.records,
             coverage: .init(pump: source.pump, ranges: source.ranges, syncedAt: source.readAt), from: start)
         let runningEnd = UploadBuilder.runningEnd(syncedAt: source.readAt)
-        // The regular upload may have cut the same time into other pieces, each with a name of its own. It goes on with a
-        // rate still running, so nothing goes past the time the pump was read.
+        // The regular upload may cut the same time into other pieces, each with a name of its own, now or once it has records
+        // it still lacks. So a rate goes only up to where that begins, and never past the time the pump was read.
         let taken: [(name: String?, from: Date, to: Date)] =
-            covered.map { (nil, $0.from, $0.to) } + [(nil, source.readAt, .distantFuture)]
+            covered.map { (nil, $0.from, $0.to) } + [(nil, min(regular, source.readAt), .distantFuture)]
             + site.treatments.filter { $0.isBasal && isOwn($0) }.map { ($0.identifier, $0.date, $0.end) }
         let readings = Times(site.readings)
         let names = Set(built.map(\.name))
 
+        var restOfRates: [LeftOut] = []
         let items = built.compactMap { item -> UploadItem? in
             guard item.date <= source.readAt else { return nil }
             func isClear(from: Date, to: Date) -> Bool { !covered.contains { $0.from <= to && from <= $0.to } }
@@ -140,7 +149,9 @@ public struct FillPlan: Sendable, Equatable {
             case .basal:
                 let end = item.end
                 let near = taken.filter { $0.to > item.date && $0.from < end && $0.name != item.name }
-                return trimmed(item, clearOf: near.map { ($0.from, $0.to) }, held: held[item.name])
+                let (sent, rest) = trimmed(item, clearOf: near.map { ($0.from, $0.to) }, held: held[item.name])
+                restOfRates += rest.map { LeftOut(from: $0.from, to: $0.to, reason: .restOfRate, missing: []) }
+                return sent
             case .glucose, .backupGlucose:
                 return isClear(from: item.date, to: item.date)
                     && !readings.contain(item.date, within: SentLedger.pumpCovers) ? item : nil
@@ -174,7 +185,7 @@ public struct FillPlan: Sendable, Equatable {
             let to = source.reaches ?? source.readAt
             if to > start { leftOut.append(LeftOut(from: start, to: to, reason: .notFromPump, missing: [])) }
         }
-        return FillPlan(items: items, leftOut: leftOut.sorted { $0.from < $1.from })
+        return FillPlan(items: items, leftOut: (leftOut + restOfRates).sorted { $0.from < $1.from })
     }
 
     // MARK: Another source's days
@@ -222,10 +233,10 @@ public struct FillPlan: Sendable, Equatable {
     // MARK: Basal
 
     /// `item` where nothing of `taken` is. One name holds one stretch, so of several the longest goes, or the one that
-    /// has what the site holds already and more. `nil` when that leaves nothing new.
+    /// has what the site holds already and more. `nil` when that leaves nothing new. `rest` is the others.
     private static func trimmed(
         _ item: UploadItem, clearOf taken: [(Date, Date)], held: SiteTreatment?
-    ) -> UploadItem? {
+    ) -> (sent: UploadItem?, rest: [(from: Date, to: Date)]) {
         var free: [(from: Date, to: Date)] = [(item.date, item.end)]
         for (from, to) in taken where to > item.date && from < item.end {
             free = free.flatMap { piece in
@@ -244,8 +255,13 @@ public struct FillPlan: Sendable, Equatable {
         } else {
             best = free.max { $0.to.timeIntervalSince($0.from) < $1.to.timeIntervalSince($1.from) }
         }
-        guard let best, best.to.timeIntervalSince(best.from) >= shortest else { return nil }
-        return best == (item.date, item.end) ? item : item.lasting(from: best.from, to: best.to)
+        let kept = best ?? held.map { ($0.date, $0.end) }
+        let rest = free.filter { piece in
+            piece.to.timeIntervalSince(piece.from) >= margin
+                && !(kept.map { $0.from <= piece.from + shortest && piece.to <= $0.to + shortest } ?? false)
+        }
+        guard let best, best.to.timeIntervalSince(best.from) >= shortest else { return (nil, rest) }
+        return (best == (item.date, item.end) ? item : item.lasting(from: best.from, to: best.to), rest)
     }
 }
 
@@ -300,13 +316,13 @@ private struct PumpDoses {
             }
     }
 
-    /// The pump's between the two that aren't among `others`, apart from this phone's own on the site.
+    /// The pump's with any part between the two that aren't among `others`, apart from this phone's own on the site.
     func missing(
         from: Date, to: Date, others: [SiteTreatment], isHeld: (PumpRecordID) -> Bool
     ) -> [FillPlan.Missing] {
         let near = others.filter { $0.insulin != 0 || $0.carbs != 0 }
         let insulin = boluses.filter { bolus in
-            bolus.to >= from && bolus.to <= to && !isHeld(bolus.record) && !near.contains { isSame(bolus, $0) }
+            bolus.to >= from && bolus.from <= to && !isHeld(bolus.record) && !near.contains { isSame(bolus, $0) }
         }.map { FillPlan.Missing(date: $0.to, units: $0.units, grams: nil) }
         let food = carbs.filter { entry in
             entry.date >= from && entry.date <= to && !(entry.record.map(isHeld) ?? false)

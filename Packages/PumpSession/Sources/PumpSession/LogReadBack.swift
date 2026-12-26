@@ -8,8 +8,11 @@ public struct LogReadBack: Codable, Equatable, Sendable {
         /// The pump's clock and the phone's, read together once the newest record was in.
         var pumpTime: UInt32
         var phoneTime: Date
+        /// Nothing the pump wrote before that is missing at the end.
+        var hasNewest: Bool
 
-        init(clock: PumpClockAnchor) {
+        init(clock: PumpClockAnchor, hasNewest: Bool) {
+            self.hasNewest = hasNewest
             pumpTime = clock.pumpTime
             phoneTime = clock.phoneTime
         }
@@ -39,15 +42,16 @@ public struct LogReadBack: Codable, Equatable, Sendable {
         guard let oldest = events.min(by: { $0.sequenceNum < $1.sequenceNum }) else { return }
         let date = anchor.date(forPumpTime: oldest.pumpTimeSec).addingTimeInterval(TimeInterval(movedBySeconds))
         if reached.map({ date < $0 }) ?? true { reached = date }
-        if date < to { floor = max(floor ?? 0, page.lowerBound) }
+        // The clock can be set by two records, of the time and of the date: between them the sum is a day off.
+        if date < to, !events.contains(where: HistoryProjection.isClockChange) { floor = max(floor ?? 0, page.lowerBound) }
     }
 }
 
 public enum LogReadBackStatus: Equatable, Sendable {
     /// `reached`: how far back it is, about.
     case reading(reached: Date?, waitsForBattery: Bool)
-    /// Everything the pump would send is kept. `clock` places its records.
-    case done(pump: UInt32, clock: PumpClockAnchor)
+    /// Everything the pump would send is kept. `clock` places its records. `hasNewest`: its newest is among them.
+    case done(pump: UInt32, clock: PumpClockAnchor, hasNewest: Bool)
 }
 
 /// What a read back to a date says, each record placed at its real time however often the pump's clock was set since. It
@@ -78,8 +82,11 @@ public struct PumpReadBack: Sendable {
 
     /// - Parameter raw: the records as the pump sent them, in any order.
     /// - Parameter clock: the pump's clock, read after the newest of them was written.
+    /// - Parameter hasNewest: whether the pump's newest record then is among them.
     /// - Parameter kept: what faBolus kept of its own boluses.
-    public init(_ raw: [[UInt8]], pump: UInt32, clock: PumpClockAnchor, kept: [BolusDetail] = []) {
+    public init(
+        _ raw: [[UInt8]], pump: UInt32, clock: PumpClockAnchor, hasNewest: Bool, kept: [BolusDetail] = []
+    ) {
         var bySequence: [UInt32: (event: any HistoryLogEvent, raw: [UInt8])] = [:]
         for (event, bytes) in zip(HistoryProjection.events(raw), raw) {
             bySequence[event.sequenceNum] = (event, bytes)
@@ -95,21 +102,22 @@ public struct PumpReadBack: Sendable {
         // How far the clock was moved after the record looked at.
         var moved: TimeInterval = 0
         for (event, bytes) in newestFirst {
-            let newer = placed.last
-            let latest = (newer?.date ?? clock.phoneTime).addingTimeInterval(Self.slack)
+            let newer = placed.last, newerDate = newer?.date ?? clock.phoneTime
+            let isNext = newer.map { event.sequenceNum + 1 == $0.event.sequenceNum } ?? hasNewest
+            let near =
+                newerDate.addingTimeInterval(
+                    -(isNext ? Self.longestSilence : Self.smallHole))...newerDate.addingTimeInterval(Self.slack)
+            let written = clock.date(forPumpTime: event.pumpTimeSec)
             var offset = moved
-            var date = clock.date(forPumpTime: event.pumpTimeSec).addingTimeInterval(offset)
             if let move = HistoryProjection.clockMove(event).map(TimeInterval.init), move != 0 {
+                // Whether the pump writes this one by the old clock or the new isn't known: the time that fits is right. By
+                // neither when the date was set with the time, a record each: then it is from just before the next one.
                 moved += move
-                // Whether the pump writes this one by the old clock or the new isn't known: the time that fits is right.
-                let other = date.addingTimeInterval(move)
-                if other <= latest, other > date || date > latest { (offset, date) = (moved, other) }
+                let fitting = [offset, moved].filter { near.contains(written.addingTimeInterval($0)) }.max()
+                offset = fitting ?? (isNext ? newerDate.timeIntervalSince(written) : offset)
             }
-            // The pump writes every five minutes, so the newest is from just before its clock was read: if not, the ones
-            // after it are missing.
-            let gap = (newer?.date ?? clock.phoneTime).timeIntervalSince(date)
-            let isNext = newer.map { event.sequenceNum + 1 == $0.event.sequenceNum } ?? false
-            guard gap >= -Self.slack, gap <= (isNext ? Self.longestSilence : Self.smallHole) else {
+            let date = written.addingTimeInterval(offset)
+            guard near.contains(date) else {
                 lostTrack = true
                 break
             }

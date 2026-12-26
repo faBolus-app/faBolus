@@ -450,6 +450,8 @@ public final class AppModel {
         trackSettings()
         followNightFocus()
         for reader in statusReaders { reader.start() }
+        // Left by an app that ended as a fill was started or given up.
+        if nightscout.fillRequest == nil { await deleteReadBack() }
         startNightscout()
         publishSurfaces(appActive: sceneActive ?? appActive)
     }

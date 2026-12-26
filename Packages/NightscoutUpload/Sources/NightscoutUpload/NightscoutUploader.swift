@@ -150,13 +150,16 @@ public actor NightscoutUploader {
 
     /// What a fill from `start` would send now, by all that the site holds of those days. It is asked for every time: what
     /// was free a while ago may not be.
+    /// - Parameter window: how far back the regular upload goes by itself.
     public func planFill(
-        _ source: FillSource, from start: Date, builder: UploadBuilder
+        _ source: FillSource, from start: Date, window: TimeInterval, builder: UploadBuilder
     ) async throws(NightscoutFailure) -> FillPlan {
         let site = try await SiteRecords.read(
-            api, from: start.addingTimeInterval(-FillPlan.before), to: clock().addingTimeInterval(86_400))
+            api, from: start.addingTimeInterval(-FillPlan.before - FillPlan.longestRate),
+            to: clock().addingTimeInterval(86_400))
+        let regular = max(builder.choices.since[.basal] ?? .distantFuture, clock().addingTimeInterval(-window))
         return FillPlan.make(
-            source, from: start, site: site, sent: ledger.names,
+            source, from: start, site: site, sent: ledger.names, regular: regular,
             builder: UploadBuilder(identity: builder.identity, choices: builder.choices.filling(from: start)))
     }
 

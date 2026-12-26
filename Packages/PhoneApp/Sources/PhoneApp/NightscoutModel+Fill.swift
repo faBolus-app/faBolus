@@ -27,7 +27,7 @@ extension NightscoutModel {
         /// Stops it, and deletes all that was kept for the fill.
         var stop: @Sendable () async -> Void
         /// `nil` when what was kept can't be read.
-        var source: @Sendable (_ pump: UInt32, _ clock: PumpClockAnchor) async -> FillSource?
+        var source: @Sendable (_ pump: UInt32, _ clock: PumpClockAnchor, _ hasNewest: Bool) async -> FillSource?
         /// The names of the records the user said yes to.
         var confirm: @Sendable (Set<String>) async throws -> Void
         var confirmed: @Sendable () async -> Set<String>?
@@ -127,8 +127,8 @@ extension NightscoutModel {
     func followFill() async {
         guard let request = fillRequest, let reader = source?.pumpLog, connection?.refused == false,
             uptime() >= fillNotBefore, choices.earliest != nil,
-            // The site then has all that the regular upload has, so a rate can't go once from each.
-            report.failure == nil, report.waiting == 0, let (uploader, builder) = currentUploader()
+            // The site then has all that the regular upload has, so what the fill finds missing is.
+            isUpToDate, let (uploader, builder) = currentUploader()
         else { return }
         let planned = choices
         if case .ready = fill, !request.isConfirmed, fillChoices == planned { return }
@@ -139,13 +139,14 @@ extension NightscoutModel {
         case nil:
             await end(.failed("Stopped: another pump was paired, or the pump’s log started over. Start again."))
         case .reading(let reached, let waits): fill = .reading(reached: reached, waitsForBattery: waits)
-        case .done(let pump, let clock):
+        case .done(let pump, let clock, let hasNewest):
             if !request.isConfirmed { fill = .checking }
-            guard let log = await reader.source(pump, clock) else {
+            guard let log = await reader.source(pump, clock, hasNewest) else {
                 return await end(.failed("What the pump sent couldn’t be read on this iPhone. Start again."))
             }
             do throws(NightscoutFailure) {
-                let plan = try await uploader.planFill(log, from: request.from, builder: builder)
+                let plan = try await uploader.planFill(
+                    log, from: request.from, window: Self.window, builder: builder)
                 guard fillRequest == request, !Task.isCancelled else { return }
                 fillProblem = nil
                 if request.isConfirmed, let wanted = await reader.confirmed() {
@@ -214,13 +215,13 @@ extension AppModel {
                 await session.readBack(to: date)
             }, status: { await session.readBackStatus },
             stop: { [weak self] in await self?.deleteReadBack() },
-            source: { pump, clock in
+            source: { pump, clock, hasNewest in
                 let kept: [BolusDetail]
                 do { kept = try await store.bolusDetailsInBackground(sourceID: HistoryStoreSink.sourceID) } catch {
                     appLog.error("Nightscout: bolus details not read: \(error)")
                     kept = []
                 }
-                let read = PumpReadBack(await fillLog.records(of: pump), pump: pump, clock: clock, kept: kept)
+                let read = PumpReadBack(await fillLog.records(of: pump), pump: pump, clock: clock, hasNewest: hasNewest, kept: kept)
                 guard !read.all.isEmpty else { return nil }
                 return FillSource(
                     pump: pump, records: read.records, all: read.all, begun: read.begun, ranges: read.ranges,

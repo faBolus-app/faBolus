@@ -70,7 +70,8 @@ import faBolusCore
         let rig = rig(hours: 24)
         await start(rig)
         await rig.session.readBack(to: back(rig, hours: 20))
-        #expect(await rig.until { await !rig.sink.readBack.isEmpty })
+        for _ in 0..<40 where await rig.sink.readBack.isEmpty { await rig.run(for: 0.5) }
+        #expect(await !rig.sink.readBack.isEmpty)
         await rig.session.setPreparingDose(1)
         await rig.settle()
         let pages = rig.pump.arrivals(of: HistoryLogRequest.self).count
@@ -121,6 +122,18 @@ import faBolusCore
         await rig.run(for: 180, step: 1)
         #expect(await isDone(rig))
         #expect(await read(rig).count >= 96)
+    }
+
+    /// Stopped and deleted while a page is being kept: that page goes too.
+    @Test func aPageKeptAfterItWasStoppedIsDeleted() async {
+        let rig = rig(hours: 12)
+        await start(rig)
+        let session = rig.session
+        await rig.sink.setWhileKeeping { await session.stopReadingBack() }
+        await rig.session.readBack(to: back(rig, hours: 8))
+        await rig.run(for: 90, step: 1)
+        #expect(await rig.sink.readBack.isEmpty && rig.sink.drops == 1)
+        #expect(await session.readBackStatus == nil)
     }
 
     /// Its clock was set back a day since: by the clock alone the read would stop a day early.
@@ -191,9 +204,10 @@ import faBolusCore
         }
     }
 
-    private func placed(_ log: Log, kept: [BolusDetail] = []) -> PumpReadBack {
+    private func placed(_ log: Log, hasNewest: Bool = false, kept: [BolusDetail] = []) -> PumpReadBack {
         PumpReadBack(
-            log.records.shuffled(), pump: pump, clock: PumpClockAnchor(pumpTime: pumpNow, phoneTime: now), kept: kept)
+            log.records.shuffled(), pump: pump, clock: PumpClockAnchor(pumpTime: pumpNow, phoneTime: now),
+            hasNewest: hasNewest, kept: kept)
     }
     private func minutes(_ value: Double) -> Date { now.addingTimeInterval(value * 60) }
 
@@ -213,7 +227,9 @@ import faBolusCore
         #expect(read.records.boluses.map(\.date) == [minutes(-290), minutes(-95)])
         #expect(
             read.records.boluses.compactMap { $0.record.flatMap { read.begun[$0] } } == [minutes(-292), minutes(-97)])
-        #expect(read.records.markers.map(\.date) == [minutes(-280)])
+        // By which clock it was written can't be told when the clock hardly moved.
+        let set = read.records.markers.map { abs($0.date.timeIntervalSince(minutes(-280))) }
+        #expect(set.count == 1 && set.allSatisfy { $0 <= (abs(seconds) < 300 ? 90 : 0) })
         #expect(read.ranges == [1...UInt32(log.records.count)] && read.all.count == log.records.count)
     }
 
@@ -228,6 +244,33 @@ import faBolusCore
         log.basal(-190, 0)
         let read = placed(log)
         #expect(!read.lostTrack && read.records.boluses.map(\.date) == [minutes(-395)])
+    }
+
+    /// From 23:30 to 00:30, which takes a record of the time and one of the date. Each may be written by either clock.
+    @Test(arguments: [false, true], [false, true])
+    func aClockSetAcrossMidnightIsUndone(_ timeByNew: Bool, _ dateByNew: Bool) {
+        var log = Log(pumpNow: pumpNow)
+        log.ahead = -3600
+        log.basal(-600, -300)
+        log.bolus(7, -295, 2)
+        if timeByNew { log.ahead += 3600 }
+        log.add(13, -290, le32(84_600_000) + le32(1_800_000))
+        if !timeByNew, dateByNew { log.ahead += 3600 }
+        if timeByNew, !dateByNew { log.ahead -= 3600 }
+        log.add(14, -290, le32(5000) + le32(5001))
+        if !dateByNew { log.ahead += 3600 }
+        log.basal(-285, 0)
+        let read = placed(log)
+        #expect(!read.lostTrack && read.reaches == minutes(-600))
+        #expect(read.records.boluses.map(\.date) == [minutes(-295)])
+    }
+
+    /// The pump had nothing to write for a while.
+    @Test func anOldNewestRecordIsNoHole() {
+        var log = Log(pumpNow: pumpNow)
+        log.basal(-600, -20)
+        #expect(placed(log).lostTrack)
+        #expect(!placed(log, hasNewest: true).lostTrack && placed(log, hasNewest: true).reaches == minutes(-600))
     }
 
     /// The record of the clock being set never came: nothing from before it can be placed.
@@ -298,7 +341,8 @@ import faBolusCore
     @Test func theRecordOfItComesBackAsSaved() throws {
         var record = PumpSessionRecord()
         record.readBack = LogReadBack(to: now)
-        record.readBack?.done = .init(clock: PumpClockAnchor(pumpTime: pumpNow, phoneTime: now))
+        record.readBack?.done = .init(
+            clock: PumpClockAnchor(pumpTime: pumpNow, phoneTime: now), hasNewest: true)
         let back = try JSONDecoder().decode(PumpSessionRecord.self, from: JSONEncoder().encode(record))
         #expect(back.readBack == record.readBack)
     }
