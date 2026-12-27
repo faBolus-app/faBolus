@@ -24,7 +24,7 @@ struct PumpRestoreView: View {
                     LabeledContent("Backup of", value: waiting.madeAt.formatted(date: .abbreviated, time: .shortened))
                     LabeledContent("From", value: waiting.pump.model.displayName)
                     if let old = waiting.pump.readLongBefore(waiting.madeAt, by: PumpSettingsAge.notable) {
-                        PumpSettingsAge(readAt: old)
+                        PumpSettingsAge(old: old)
                     }
                     LabeledContent("Your pump now", value: model.pairing?.model.displayName ?? "None paired")
                     if model.pairing == nil {
@@ -150,18 +150,18 @@ struct PumpRestoreGroupView: View {
 
     private var item: PumpRestore.Item? { comparison?.restore.item(group) }
     /// When this group was read from the pump the backup is of, if that was well before the backup was made.
-    private var readLongBefore: Date? {
+    private var readLongBefore: PumpSettingsBackup.Old? {
         guard let comparison, let read = comparison.restore.backup.readAt(group),
             comparison.madeAt.timeIntervalSince(read) > PumpSettingsAge.notable
         else { return nil }
-        return read
+        return .init(names: [group.title], readAt: read)
     }
 
     var body: some View {
         Form {
             if let item {
                 if let why = explanation(item) { Section { Text(why) } }
-                if let old = readLongBefore { Section { PumpSettingsAge(readAt: old) } }
+                if let old = readLongBefore { Section { PumpSettingsAge(old: old) } }
                 if !item.rows.isEmpty {
                     Section {
                         ForEach(item.rows) { row in

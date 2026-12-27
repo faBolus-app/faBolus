@@ -400,15 +400,17 @@ struct SaveBackupSheet: View {
 
     @ViewBuilder private var missing: some View {
         if let pump = contents.pump {
-            if let old = pump.readLongBefore(contents.madeAt, by: 3600) {
+            // All of a Mobi's settings are read as the backup is made. A pump with its own screen is asked some of them
+            // only now and then, and asking again brings nothing sooner.
+            let isReadNow = pump.model == .mobi
+            if let old = pump.readLongBefore(contents.madeAt, by: isReadNow ? 3600 : PumpSettingsAge.notable) {
                 Section {
-                    Text(
-                        "Some of the pump’s settings here were last read on "
-                            + old.formatted(date: .abbreviated, time: .shortened)
-                            + ". If any changed since, connect the pump, wait for a bolus to finish, and make the backup "
-                            + "again."
-                    )
-                    .foregroundStyle(.orange)
+                    PumpSettingsAge(old: old)
+                    if isReadNow {
+                        Text(
+                            "If any changed since, connect the pump, wait for a bolus to finish, and make the backup again."
+                        )
+                    }
                 }
             }
             if !pump.missing.isEmpty {
@@ -579,7 +581,7 @@ struct RestoreBackupSheet: View {
             if let pump = contents.pump {
                 LabeledContent("From", value: pump.model.displayName)
                 if let old = pump.readLongBefore(contents.madeAt, by: PumpSettingsAge.notable) {
-                    PumpSettingsAge(readAt: old)
+                    PumpSettingsAge(old: old)
                 }
                 if model.waitingPumpRestore?.pump == pump {
                     PageRow("Compare with your pump", .pumpRestore)
@@ -620,12 +622,12 @@ struct RestoreBackupSheet: View {
 struct PumpSettingsAge: View {
     /// The pump is read whole once a day, so up to that is as usual.
     static let notable: TimeInterval = 2 * 86_400
-    let readAt: Date
+    let old: PumpSettingsBackup.Old
 
     var body: some View {
         Text(
-            "Some of these were last read from the pump on \(readAt.formatted(date: .abbreviated, time: .shortened)), "
-                + "before this backup was made. Check them against what you use now."
+            "Last read from the pump on \(old.readAt.formatted(date: .abbreviated, time: .shortened)), before this backup "
+                + "was made: \(old.names.joined(separator: ", ")). Check them against what you use now."
         )
         .foregroundStyle(.orange)
     }

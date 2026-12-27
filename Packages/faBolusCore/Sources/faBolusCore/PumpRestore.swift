@@ -275,10 +275,13 @@ public struct PumpRestore: Sendable {
 
     // MARK: Profiles
 
-    /// The pump's profiles, none among them: a new pump's list can be read and be empty. Nil when they weren't read.
+    /// The pump's profiles, nil when they weren't read. A new pump's list can be read and be empty, or have none active
+    /// (`active` is empty): whether the pump makes the first one active isn't on record.
     private var pumpProfiles: PumpSettingsBackup.Profiles? {
-        if state.personalProfiles?.value.isEmpty == true { return .init(active: "", list: [], onlyActive: false) }
-        return pump.profiles?.value
+        guard let all = state.personalProfiles?.value else { return pump.profiles?.value }
+        return .init(
+            active: all.first(where: \.isActive)?.name ?? "", list: all.map(PumpSettingsBackup.Profile.init),
+            onlyActive: false)
     }
 
     private static func title(_ startMinute: Int) -> String { "From \(clock(startMinute))" }
@@ -470,7 +473,7 @@ public struct PumpRestore: Sendable {
     private func activeProfile() -> Draft {
         guard let name = backup.profiles?.value.active else { return .notInBackup }
         guard let known = pumpProfiles else { return .notRead }
-        let now = known.list.isEmpty ? nil : known.active
+        let now = known.active.isEmpty ? nil : known.active
         var draft = Draft()
         let title = Group.activeProfile.title
         draft.row(title, name, now, same: name == now)

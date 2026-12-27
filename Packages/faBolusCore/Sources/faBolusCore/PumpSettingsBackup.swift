@@ -130,9 +130,22 @@ public struct PumpSettingsBackup: Codable, Hashable, Sendable {
         return read.compactMap { $0 }.min()
     }
 
-    /// When the oldest of its settings was read, if that was more than `age` before `date`: they may have changed since.
-    public func readLongBefore(_ date: Date, by age: TimeInterval) -> Date? {
-        readAt.flatMap { date.timeIntervalSince($0) > age ? $0 : nil }
+    /// The settings read more than `age` before `date`, by name, and when the oldest was: they may have changed since.
+    public struct Old: Hashable, Sendable {
+        public let names: [String]
+        public let readAt: Date
+    }
+
+    public func readLongBefore(_ date: Date, by age: TimeInterval) -> Old? {
+        let groups: [(PumpRestore.Group, String)] =
+            [(.activeProfile, "Profiles")]
+            + [
+                .limits, .controlIQ, .sleepSchedules, .lowInsulin, .glucoseAlerts, .reminders, .sounds, .buttonBolus
+            ].map { ($0, $0.title) }
+        let old = groups.compactMap { group, name in
+            readAt(group).flatMap { date.timeIntervalSince($0) > age ? (name, $0) : nil }
+        }
+        return old.map(\.1).min().map { Old(names: old.map(\.0), readAt: $0) }
     }
 
     /// Two of the pump's profiles have one name, so a backup can't tell them apart.
@@ -182,16 +195,21 @@ public struct PumpSettingsBackup: Codable, Hashable, Sendable {
     }
 
     /// The active one alone, once the others are known, would be a step back: it takes its place among them, and they are
-    /// as old as the list. One that isn't among them was made or renamed since, so the list isn't the pump's any more.
+    /// as old as the list. One that isn't among them was made or renamed since: it joins them, as the rest may be nowhere
+    /// else. With no room for it, the list isn't the pump's any more.
     private static func profiles(_ now: Read<Profiles>?, _ earlier: Read<Profiles>?) -> Read<Profiles>? {
         guard let now else { return earlier }
         guard now.value.onlyActive, let earlier, !earlier.value.onlyActive, let active = now.value.list.first else {
             return now
         }
         guard now.at >= earlier.at else { return earlier }
-        guard let index = earlier.value.list.firstIndex(where: { $0.name == active.name }) else { return now }
         var whole = earlier
-        whole.value.list[index] = active
+        if let index = earlier.value.list.firstIndex(where: { $0.name == active.name }) {
+            whole.value.list[index] = active
+        } else {
+            guard earlier.value.list.count < PersonalProfiles.maxProfiles else { return now }
+            whole.value.list.append(active)
+        }
         whole.value.active = active.name
         return whole
     }

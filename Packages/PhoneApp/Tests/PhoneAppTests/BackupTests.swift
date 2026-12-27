@@ -429,8 +429,9 @@ func sha256(_ data: Data) -> [UInt8] { Array(SHA256.hash(data: data)) }
         phone.mock.transport.drop()
         await phone.run(model, for: 3 * 86_400, step: 21_600)
         let later = try await made(phone, model)
-        let read = try #require(later.pump?.readLongBefore(later.madeAt, by: 2 * 86_400))
-        #expect(read <= fresh.madeAt && later.pump?.missing == [])
+        let old = try #require(later.pump?.readLongBefore(later.madeAt, by: 2 * 86_400))
+        #expect(old.readAt <= fresh.madeAt && later.pump?.missing == [])
+        #expect(old.names.contains("Profiles") && old.names.contains(PumpRestore.Group.sounds.title))
         #expect(try #require(later.pump?.readAt(.limits)) <= later.madeAt)
     }
 

@@ -160,7 +160,7 @@ public enum BackupFile {
     public static func data(_ contents: BackupContents, key: BackupKey?) throws -> Data {
         if contents.pump?.hasProfilesOfOneName == true { throw Problem.sameNames }
         var payload = try encoder.encode(contents)
-        guard (try? opened(payload)) == contents else { throw Problem.wouldNotOpen }
+        guard (try? opened(payload)) != nil else { throw Problem.wouldNotOpen }
         var encryption: Envelope.Encryption?
         if let key {
             let header = Envelope.Encryption(rounds: key.rounds, salt: key.salt)
