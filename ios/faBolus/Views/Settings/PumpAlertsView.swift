@@ -515,19 +515,33 @@ private struct MinuteOfDayPicker: View {
 /// The days of the week, Monday first, each a button that turns its day on or off.
 private struct DayChips: View {
     @Binding var days: Int
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        HStack {
+        // Under their name, the seven share the row's width: beside it, the widest letters were cut.
+        VStack(alignment: .leading, spacing: 8) {
             Text(PumpAlertsCopy.mealDays)
-            Spacer()
-            ForEach(0..<7, id: \.self) { bit in
-                let on = days & (1 << bit) != 0
-                Button(PumpAlertsCopy.dayLetters[bit]) { days ^= 1 << bit }
-                    .buttonStyle(.bordered)
-                    .tint(on ? .accentColor : .secondary)
+            HStack(spacing: 6) {
+                ForEach(0..<7, id: \.self) { bit in
+                    let on = days & (1 << bit) != 0
+                    Button {
+                        days ^= 1 << bit
+                    } label: {
+                        Text(PumpAlertsCopy.dayLetters[bit])
+                            .lineLimit(1).minimumScaleFactor(0.5)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .foregroundStyle(on ? Color.accentColor : .secondary)
+                            .background(
+                                on ? Color.accentColor.opacity(0.2) : Color(.tertiarySystemFill),
+                                in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    // Each its own button in the form's row, not the whole row one.
+                    .buttonStyle(.borderless)
                     .accessibilityLabel(PumpAlertsCopy.daysText(1 << bit))
                     .accessibilityAddTraits(on ? .isSelected : [])
+                }
             }
+            .opacity(isEnabled ? 1 : 0.5)
         }
     }
 }

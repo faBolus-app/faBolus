@@ -205,6 +205,9 @@ struct CartridgeStepsView: View {
     /// The connection went while the pump was doing a step, so its reports may have been missed: it is asked where it is
     /// once it is back.
     @State private var lostTrack = false
+    /// The pump's lost connections this page has taken in. The connection alone doesn't say: one lost and back before
+    /// the page is drawn again, as with the phone locked, looks as if it never went.
+    @State private var lossesSeen: Int
     /// The pump is being asked where it is after a lost connection. Leaving stays possible meanwhile.
     @State private var catchingUp = false
     @State private var confirmLeave = false
@@ -225,6 +228,7 @@ struct CartridgeStepsView: View {
         self.start = start
         self.done = done
         _step = State(initialValue: start)
+        _lossesSeen = State(initialValue: model.pumpLinkLosses)
         _moved = State(initialValue: partWay)
         _finished = State(initialValue: finished)
     }
@@ -277,6 +281,7 @@ struct CartridgeStepsView: View {
         .interactiveDismissDisabled(sending || moved)
         .modifier(FillAlertModal(model: model, active: true))
         .onChange(of: model.pump.link, initial: true) { catchUp() }
+        .onChange(of: model.pumpLinkLosses) { catchUp() }
         .onChange(of: step) { onStep(step) }
         .onChange(of: model.cartridgeProgress) { _, reports in follow(reports, at: unconfirmed?.next ?? step) }
         .alert(PumpTherapyCopy.leaveTitle, isPresented: $confirmLeave) {
@@ -504,6 +509,7 @@ struct CartridgeStepsView: View {
         problem = nil
         // Only a connection lost from here on can hide this step's reports.
         lostTrack = model.pump.link != .connected
+        lossesSeen = model.pumpLinkLosses
         sending = true
         Task {
             let outcome = await model.cartridgeStep(write)
@@ -541,6 +547,10 @@ struct CartridgeStepsView: View {
     /// Follows the connection: once it is back after it went during a step, the pump is asked where it is. A cannula
     /// fill can't be told from the pump's state, so that one is only said not to be known. No step is sent again.
     private func catchUp() {
+        if lossesSeen != model.pumpLinkLosses {
+            lossesSeen = model.pumpLinkLosses
+            lostTrack = true
+        }
         guard model.pump.link == .connected else {
             lostTrack = true
             return
@@ -557,6 +567,7 @@ struct CartridgeStepsView: View {
             return
         }
         let waitingOn = step
+        let losses = model.pumpLinkLosses
         catchingUp = true
         Task {
             // Its state names the stage it is at, not that the stage is done, so its own report comes first.
@@ -570,6 +581,8 @@ struct CartridgeStepsView: View {
             catchingUp = false
             // Gone again: it is asked when it is next back.
             guard model.pump.link == .connected else { return }
+            // Gone and back meanwhile: what it said may be from before that.
+            guard model.pumpLinkLosses == losses else { return catchUp() }
             lostTrack = false
             // It didn't say, and no report moved the page on: the page offers to ask again.
             if !found, step == waitingOn {
