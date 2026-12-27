@@ -46,7 +46,9 @@ extension SentLedger {
                 else { return false }
                 backup.add(item.date)
                 return true
-            case .bolus, .carbs, .basal, .equipment, .check, .mode: return true
+            case .bolus, .carbs, .basal, .equipment, .check, .mode, .notice, .clock, .control, .autoBolus,
+                .charging, .target, .sensorChange:
+                return true
             }
         }
     }
@@ -55,7 +57,7 @@ extension SentLedger {
 }
 
 /// Times to look among for one near another, without going through them all.
-private struct Times {
+struct Times {
     private static let slot: TimeInterval = 5 * 60
     private var slots: [Int: [Date]] = [:]
 

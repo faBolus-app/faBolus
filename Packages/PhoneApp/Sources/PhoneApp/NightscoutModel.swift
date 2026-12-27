@@ -22,6 +22,8 @@ public final class NightscoutModel {
         var records: @Sendable (ClosedRange<Date>) async throws -> PumpRecords?
         /// The backup CGM's readings, as this phone kept them.
         var backup: @Sendable (ClosedRange<Date>) async throws -> [GlucoseReading] = { _ in [] }
+        /// `nil` when this phone has nowhere to keep what the pump sends for a fill.
+        var pumpLog: PumpLogReader?
     }
 
     struct Current: Sendable {
@@ -29,6 +31,17 @@ public final class NightscoutModel {
         var pump: PumpState
         var freshness: FreshnessThresholds
         var coverage: UploadBuilder.Coverage?
+        /// The sensor's details as the app shows them. The transmitter's ID goes only with its switch.
+        var sensor = NightscoutSensor.Details()
+        var phone: PhoneBattery?
+
+        /// When the sensor in use started. `nil` unless the pump says one runs, or for a time no sensor lasts.
+        func sensorStarted(now: Date) -> Date? {
+            guard pump.cgmSessionRunning?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now) == true,
+                let started = sensor.started, started <= now, now.timeIntervalSince(started) < 30 * 86_400
+            else { return nil }
+            return started
+        }
     }
 
     /// How long the phone keeps history while it uploads, and so how long a gap it can make up for.
@@ -40,19 +53,28 @@ public final class NightscoutModel {
     /// How the last upload went.
     public private(set) var report = UploadReport()
     public private(set) var profileProblem: NightscoutProfile.Problem?
-    private var saved: NightscoutStore.Saved?
+    var saved: NightscoutStore.Saved?
+    /// The fill under way, or how the last one ended since the app started.
+    public internal(set) var fill: Fill?
+    /// Why it waits, when something went wrong.
+    var fillProblem: String?
 
-    @ObservationIgnored private let store: NightscoutStore
+    @ObservationIgnored let store: NightscoutStore
+    @ObservationIgnored var fillRequest: FillRequest?
+    /// The switches the plan shown was made with.
+    @ObservationIgnored var fillChoices: UploadChoices?
+    @ObservationIgnored var fillFailures = 0
+    @ObservationIgnored var fillNotBefore = -Double.infinity
     @ObservationIgnored private let ledger: SentLedgerFile?
     @ObservationIgnored private let makeAPI: @Sendable (NightscoutSite, NightscoutToken) -> any NightscoutAPI
     @ObservationIgnored private let backgroundTime: (any LinkBackgroundTime)?
     @ObservationIgnored private let timeZone: @Sendable () -> TimeZone
-    @ObservationIgnored private let clock: @Sendable () -> Date
-    @ObservationIgnored private let uptime: @Sendable () -> Double
+    @ObservationIgnored let clock: @Sendable () -> Date
+    @ObservationIgnored let uptime: @Sendable () -> Double
     /// The debug mock's made-up records must never reach a real site.
     @ObservationIgnored let disabled: Bool
 
-    @ObservationIgnored private var source: Source?
+    @ObservationIgnored var source: Source?
     @ObservationIgnored private var uploader: NightscoutUploader?
     @ObservationIgnored private(set) var task: Task<Void, Never>?
     /// Something changed while an upload ran, so another follows it.
@@ -61,6 +83,8 @@ public final class NightscoutModel {
     @ObservationIgnored private var holds = 0
     @ObservationIgnored private var failures = 0
     @ObservationIgnored private var notBefore = -Double.infinity
+    /// The site has all of the phone's history that it should.
+    @ObservationIgnored private(set) var isUpToDate = false
     /// What the last upload that sent everything was made from. Nothing in the history is read again until it changes.
     @ObservationIgnored private var sentBasis: Basis?
     @ObservationIgnored private var arrows = ReadingArrows()
@@ -95,6 +119,8 @@ public final class NightscoutModel {
         self.clock = clock
         self.uptime = uptime
         saved = store.load()
+        fillRequest = saved == nil ? nil : store.fill
+        if fillRequest != nil { fill = .checking }
     }
 
     /// Called once, at the end of the launch.
@@ -137,12 +163,13 @@ public final class NightscoutModel {
         }
         checking = .running
         let check: SiteCheck
-        do throws(NightscoutFailure) { check = try await SiteCheck.run(makeAPI(site, token), now: clock()) } catch {
+        do throws(NightscoutFailure) { check = try await SiteCheck.run(makeAPI(site, token)) } catch {
             if checking == .running { checking = .failed(error.message) }
             return
         }
         // Disconnected while the site was being checked.
         guard checking == .running else { return }
+        if connection?.site != site { await cancelFill() }
         await holding {
             // Or while the upload under way was stopped.
             guard checking == .running else { return }
@@ -159,8 +186,25 @@ public final class NightscoutModel {
         sync()
     }
 
+    /// Asks the site again what it says of itself, as its page opens: its settings may have changed since it was
+    /// connected. No answer changes nothing.
+    public func lookAgain() async {
+        guard !disabled, checking != .running, let saved, !saved.connection.refused else { return }
+        guard let status = try? await makeAPI(saved.connection.site, saved.token).status(),
+            // Still the site it was asked of.
+            var now = connection, now.site == saved.connection.site
+        else { return }
+        now.version = status.version
+        now.snoozesAlarms = status.snoozesAlarms
+        now.showsSensor = status.showsSensor
+        guard now != connection else { return }
+        self.saved?.connection = now
+        store.save(now)
+    }
+
     /// Forgets the site and its token. What was sent stays there.
     public func disconnect() async {
+        await cancelFill()
         await holding {
             saved = nil
             // One that can't be removed is ignored later: it has no connection, or names another site.
@@ -172,7 +216,7 @@ public final class NightscoutModel {
     }
 
     /// Stops an upload under way and waits for it to end, so it can't write what it accepted under the next site.
-    private func holding(_ change: () -> Void) async {
+    func holding(_ change: () -> Void) async {
         holds += 1
         task?.cancel()
         await task?.value
@@ -201,20 +245,8 @@ public final class NightscoutModel {
             task.cancel()
         }
         if choice == .profile { profileProblem = nil }
-        sync()
-    }
-
-    /// The day before connecting can be sent as well.
-    public var offersLastDay: Bool {
-        guard let connection, connection.lastDayIsFree, choices.earliest != nil else { return false }
-        return clock() < connection.connectedAt.addingTimeInterval(86_400)
-    }
-
-    public func sendLastDay() {
-        guard offersLastDay, let connectedAt = connection?.connectedAt else { return }
-        saved?.connection.lastDayIsFree = false
-        if let connection { store.save(connection) }
-        change { $0.startEarlier(connectedAt.addingTimeInterval(-86_400)) }
+        // Those kept from before may never have been sent.
+        if choice == .settings { store.save(nil as SettingsRead?) }
         sync()
     }
 
@@ -242,6 +274,18 @@ public final class NightscoutModel {
         for reading in state.history { backupReadings[reading.date] = reading.mgdl }
         if let low = state.belowRangeAt { backupReadings[low] = GlucoseOutOfRange.low.historyMgdl }
         backupReadings = backupReadings.filter { now.timeIntervalSince($0.key) < Self.window }
+        sync()
+    }
+
+    // MARK: Settings only the upload needs
+
+    func needsSettings(pump: UInt32, activeProfile: Int) -> Bool {
+        guard !disabled, isOn(.settings) else { return false }
+        return store.settingsRead?.isEnough(pump: pump, activeProfile: activeProfile, now: clock()) != true
+    }
+
+    func settingsWereRead(pump: UInt32, activeProfile: Int) {
+        store.save(SettingsRead(pump: pump, activeProfile: activeProfile, at: clock()))
         sync()
     }
 
@@ -280,6 +324,7 @@ public final class NightscoutModel {
         repeat {
             again = false
             await upload()
+            if !Task.isCancelled { await followFill() }
         } while again && !Task.isCancelled && uptime() >= notBefore
         time?.cancel()
         task = nil
@@ -287,6 +332,7 @@ public final class NightscoutModel {
     }
 
     private func upload() async {
+        isUpToDate = false
         guard let saved, let source, let ledger, connection?.refused == false else { return }
         let now = clock(), choices = saved.choices
         let current = await source.current()
@@ -298,6 +344,7 @@ public final class NightscoutModel {
             runningEnd: choices.isOn(.basal) || choices.isOn(.modes)
                 ? current.coverage.map { UploadBuilder.runningEnd(syncedAt: $0.syncedAt) } : nil, choices: choices,
             arrows: arrows, backup: choices.isOn(.backupGlucose) ? backupReadings.filter { $0.key <= waited } : [:])
+        let nothingNew = choices.earliest == nil || basis == sentBasis
         var history: UploadJob.History?
         if let earliest = choices.earliest, basis != sentBasis {
             let start = max(earliest, now.addingTimeInterval(-Self.window))
@@ -324,36 +371,43 @@ public final class NightscoutModel {
         var profile: NightscoutProfile?, problem: NightscoutProfile.Problem?
         if choices.isOn(.profile), let value = current.pump.profile?.value {
             do throws(NightscoutProfile.Problem) {
-                profile = try NightscoutProfile(value, timeZone: timeZone(), from: now)
+                profile = try NightscoutProfile(
+                    value, settings: choices.isOn(.settings) ? .init(current.pump) : nil,
+                    others: choices.isOn(.settings) ? current.pump.personalProfiles?.value : nil,
+                    timeZone: timeZone(), from: now)
             } catch { problem = error }
         }
         profileProblem = problem
-        let status =
-            choices.isOn(.statusAndChanges)
-            ? NightscoutStatus(current.pump, freshness: current.freshness, now: now) : nil
-        guard !Task.isCancelled, history != nil || profile != nil || status != nil else { return }
+        var sensor: NightscoutSensor?
+        if choices.isOn(.sensor) {
+            var details = current.sensor
+            if !choices.isOn(.transmitterID) { details.transmitterID = nil }
+            sensor = NightscoutSensor(current.pump, details: details, freshness: current.freshness, now: now)
+        }
+        let status = NightscoutStatus(
+            choices.isOn(.statusAndChanges) ? current.pump : nil, sendsMode: choices.isOn(.modes), sensor: sensor,
+            phone: choices.isOn(.phone) ? current.phone : nil, freshness: current.freshness, now: now)
+        guard !Task.isCancelled, history != nil || profile != nil || status != nil else {
+            isUpToDate = nothingNew
+            return
+        }
 
-        let uploader =
-            self.uploader
-            ?? NightscoutUploader(
-                api: makeAPI(saved.connection.site, saved.token), site: saved.connection.site, file: ledger,
-                clock: clock)
-        self.uploader = uploader
+        let uploader = uploader(for: saved, ledger)
         var report = await uploader.run(
             UploadJob(
                 builder: UploadBuilder(identity: saved.identity, choices: choices), history: history, status: status,
-                profile: profile))
+                profile: profile, pump: current.coverage?.pump,
+                sensorStarted: choices.isOn(.statusAndChanges) ? current.sensorStarted(now: now) : nil))
         if history == nil { report.waiting = self.report.waiting }
         switch report.failure {
         case nil:
             if history != nil { sentBasis = basis }
+            isUpToDate = nothingNew || history != nil
             forgetFailures()
         case .cancelled:
             // The next sync sends the rest.
             report.failure = nil
-        case .refused:
-            self.saved?.connection.refused = true
-            if let connection { store.save(connection) }
+        case .refused: noteRefusal()
         case .some(let failure):
             failures += 1
             notBefore = uptime() + Self.wait(afterFailures: failures)
@@ -362,18 +416,53 @@ public final class NightscoutModel {
         self.report = report
     }
 
+    /// The one for `saved`: it alone writes the ledger.
+    private func uploader(for saved: NightscoutStore.Saved, _ ledger: SentLedgerFile) -> NightscoutUploader {
+        let uploader =
+            self.uploader
+            ?? NightscoutUploader(
+                api: makeAPI(saved.connection.site, saved.token), site: saved.connection.site, file: ledger,
+                clock: clock)
+        self.uploader = uploader
+        return uploader
+    }
+
+    func currentUploader() -> (uploader: NightscoutUploader, builder: UploadBuilder)? {
+        guard let saved, let ledger else { return nil }
+        return (uploader(for: saved, ledger), UploadBuilder(identity: saved.identity, choices: saved.choices))
+    }
+
+    func noteRefusal() {
+        saved?.connection.refused = true
+        if let connection { store.save(connection) }
+    }
+
     /// A minute, then twice as long each time, up to half an hour.
     static func wait(afterFailures count: Int) -> Double { min(60 * pow(2, Double(count - 1)), 30 * 60) }
 
     private func forgetFailures() {
         failures = 0
         notBefore = -.infinity
+        fillFailures = 0
+        fillNotBefore = -.infinity
     }
 }
 
 extension AppModel {
     /// How far back this phone keeps history: longer while it's uploaded, so a long time offline is made up for.
     var historyRetention: TimeInterval { nightscout.isUploading ? NightscoutModel.window : Self.shortestHistory }
+
+    /// The sensor as the CGM details and Home show it.
+    func sensorDetails(now: Date) -> NightscoutSensor.Details {
+        let shown = pumpDisplay(now: now), isG6 = pump.cgmSession?.value.sensor == .g6
+        let id = pump.cgmHardwareInfo?.value
+        let runs = pump.cgmSessionRunning?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
+        return .init(
+            started: shown.cgmSessionTimes?.sensorStarted, lastCalibration: shown.cgmSessionTimes?.lastCalibration,
+            // One that ended has none left, which would read as expired.
+            timeLeft: runs == true ? shown.sensorTimeRemaining : nil, transmitterBattery: shown.transmitterBattery,
+            transmitterID: isG6 && DexcomSensorEntry.transmitterIsSet(id) ? id : nil)
+    }
 
     func startNightscout() {
         let store = historyStore
@@ -384,13 +473,16 @@ extension AppModel {
                     let held = await session.heldHistory
                     return .init(
                         pump: pump, freshness: freshness,
-                        coverage: held.map { .init(pump: $0.pump, ranges: $0.ranges, syncedAt: $0.syncedAt) })
+                        coverage: held.map { .init(pump: $0.pump, ranges: $0.ranges, syncedAt: $0.syncedAt) },
+                        sensor: sensorDetails(now: environment.clock()),
+                        // Reading it has iOS watch the battery, so only while it's sent.
+                        phone: nightscout.isOn(.phone) ? environment.phoneBattery() : nil)
                 },
                 records: {
                     try await store?.pumpRecordsInBackground(in: $0, sourceID: HistoryStoreSink.sourceID)
                 },
                 backup: {
                     try await store?.glucoseInBackground(in: $0, notFrom: HistoryStoreSink.sourceID) ?? []
-                }))
+                }, pumpLog: pumpLogReader()))
     }
 }

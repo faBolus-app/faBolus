@@ -17,12 +17,33 @@ final class MemorySite: NightscoutAPI {
         /// Takes the records and loses the answer.
         var losesAnswer = false
         var failure = NightscoutFailure.offline
+        /// What asking for its records fails with.
+        var readFailure: NightscoutFailure?
     }
     let state = Mutex(State())
 
-    func version() async throws(NightscoutFailure) -> String { "15.0.9" }
+    func status() async throws(NightscoutFailure) -> SiteStatus { SiteStatus(version: "15.0.9") }
     func isOpenToAnyone() async -> Bool? { false }
-    func holdsOwnRecords(after date: Date) async throws(NightscoutFailure) -> Bool { false }
+
+    func treatments(from start: Date, to end: Date) async throws(NightscoutFailure) -> [SiteTreatment] {
+        let (held, failure) = state.withLock { state in
+            ((try? JSONSerialization.data(withJSONObject: Array(state.site.treatments.values))), state.readFailure)
+        }
+        if let failure { throw failure }
+        let list = held.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
+        var found: [SiteTreatment] = []
+        for item in list {
+            if let treatment = try SiteTreatment(item), treatment.date >= start, treatment.date < end {
+                found.append(treatment)
+            }
+        }
+        return found
+    }
+
+    func readings(from start: Date, to end: Date) async throws(NightscoutFailure) -> [Date] {
+        state.withLock { Array($0.site.entries.keys) }.map { Date(timeIntervalSince1970: Double($0) / 1000) }
+            .filter { $0 >= start && $0 < end }
+    }
 
     func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure) {
         let failure = state.withLock { state -> NightscoutFailure? in
@@ -171,6 +192,41 @@ final class MemorySite: NightscoutAPI {
             _ = try await uploader().run(job(profile: try profile(basal, at: minute)))
             #expect(site.state.withLock { $0.profiles } == count, "\(minute)")
         }
+    }
+
+    // MARK: The sensor
+
+    private func send(_ started: Date?, turnedOn: Date = t0) async throws {
+        let builder = UploadBuilder(identity: identity, choices: everything(from: turnedOn))
+        let job = UploadJob(builder: builder, history: nil, status: nil, profile: nil, sensorStarted: started)
+        let report = try await uploader().run(job)
+        #expect(report.failure == nil)
+    }
+
+    private var sensors: [String] {
+        site.state.withLock { state in
+            state.site.treatments.values.filter { $0["eventType"] as? String == "Sensor Change" }
+                .compactMap { $0["created_at"] as? String }.sorted()
+        }
+    }
+
+    /// Its time is read again and again, a little off, and the ledger can be lost.
+    @Test func aSensorIsSentOnceThoughItStartedBeforeTheSwitch() async throws {
+        defer { try? file.remove() }
+        let started = t0.addingTimeInterval(-5 * 86_400)
+        try await send(nil)
+        #expect(sensors.isEmpty)
+        for off in [0, 3, -40, 3600] as [TimeInterval] { try await send(started.addingTimeInterval(off)) }
+        #expect(sensors == [NightscoutTime.text(started)] && site.state.withLock { $0.requests.count } == 1)
+        try file.remove()
+        try await send(started)
+        #expect(sensors == [NightscoutTime.text(started)])
+        // The pump's clock was set for another time zone, either way.
+        for hours in [3, -9, 14] as [Double] { try await send(started.addingTimeInterval(hours * 3600)) }
+        #expect(sensors == [NightscoutTime.text(started)])
+        let next = started.addingTimeInterval(10 * 86_400)
+        try await send(next)
+        #expect(sensors == [NightscoutTime.text(started), NightscoutTime.text(next)])
     }
 }
 

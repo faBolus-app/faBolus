@@ -43,7 +43,8 @@ struct TurnOnQuietIntent: AppIntent {
     var time: Date?
 
     static var parameterSummary: some ParameterSummary {
-        When(\.$length, .equalTo, .time) {
+        // Xcode 26 can't tell the type by itself here.
+        When(\TurnOnQuietIntent.$length, .equalTo, .time) {
             Summary("Quiet faBolus \(\.$length) \(\.$time)")
         } otherwise: {
             Summary("Quiet faBolus \(\.$length)")

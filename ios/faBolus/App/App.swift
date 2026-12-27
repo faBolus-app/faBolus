@@ -212,6 +212,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             return appleWatch?.transport
         }
         let reloadControls = { ControlCenter.shared.reloadAllControls() }
+        // A hash of each pairing, for a backup to tell the same Mac by.
+        let pairedMacs: @MainActor () -> [Int: String] = { [weak self] in
+            Dictionary(
+                uniqueKeysWithValues: (self?.macs?.links ?? []).enumerated().compactMap { slot, link in
+                    link.peer.map { (slot, $0.fingerprint) }
+                })
+        }
         #if DEBUG
         if DebugMock.isOn {
             let mock = DebugMock.pump
@@ -227,6 +234,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             env.makeMacTransports = makeMacs
             env.makeAppleWatchTransport = makeAppleWatch
             env.reloadControls = reloadControls
+            env.pairedMacs = pairedMacs
             env.appRevision = AppRevision.commit
             return env
         }
@@ -236,6 +244,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         env.makeMacTransports = makeMacs
         env.makeAppleWatchTransport = makeAppleWatch
         env.reloadControls = reloadControls
+        env.pairedMacs = pairedMacs
         env.appRevision = AppRevision.commit
         return env
     }

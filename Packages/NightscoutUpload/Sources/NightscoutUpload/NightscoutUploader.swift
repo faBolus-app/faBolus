@@ -28,8 +28,17 @@ public struct UploadJob: Sendable {
     public let history: History?
     public let status: NightscoutStatus?
     public let profile: NightscoutProfile?
+    /// The serial of the pump the profile's settings are.
+    public let pump: UInt32?
+    /// When the sensor in use started.
+    public let sensorStarted: Date?
 
-    public init(builder: UploadBuilder, history: History?, status: NightscoutStatus?, profile: NightscoutProfile?) {
+    public init(
+        builder: UploadBuilder, history: History?, status: NightscoutStatus?, profile: NightscoutProfile?,
+        pump: UInt32? = nil, sensorStarted: Date? = nil
+    ) {
+        self.pump = pump
+        self.sensorStarted = sensorStarted
         self.builder = builder
         self.history = history
         self.status = status
@@ -94,7 +103,8 @@ public actor NightscoutUploader {
             let items = held.oneReadingEach(
                 job.builder.items(
                     history.records, coverage: history.coverage, from: history.start, arrows: history.arrows,
-                    backup: history.backup, sentAt: held.date(of:)), pumpReadingAt: history.backup?.pumpReadingAt)
+                    backup: history.backup, sentAt: held.date(of:), sentWhole: held.isWhole),
+                pumpReadingAt: history.backup?.pumpReadingAt)
             // Newest first: after a day offline, what people following the site need most is now.
             let pending = try encoded { try ledger.pending(items) }.reversed()
             report.waiting = pending.count
@@ -106,14 +116,62 @@ public actor NightscoutUploader {
             }
             ledger.prune(before: history.start.addingTimeInterval(-Self.margin), keeping: items)
         }
-        if let profile = job.profile, profile.fingerprint != ledger.profile {
+        if let started = job.sensorStarted {
+            let isNew = ledger.isNewSensor(startedAt: started)
+            if isNew {
+                let sensor = job.builder.sensorChange(startedAt: started)
+                try await add(try encoded { try UploadItem.encoder.encode([sensor.body]) }, to: .treatments)
+                ledger.sensorStarted = started
+            }
+            // Kept with the next thing the site accepts, the status every few minutes, when nothing was sent now.
+            ledger.sensorSeenAt = clock()
+            if isNew { try note() }
+        }
+        if let profile = job.profile.flatMap({ ledger.completed($0, pump: job.pump) }),
+            profile.fingerprint != ledger.profile
+        {
             try await add(try encoded { try UploadItem.encoder.encode([profile]) }, to: .profile)
             ledger.profile = profile.fingerprint
+            if let settings = profile.settings, let pump = job.pump {
+                ledger.settings = settings
+                ledger.others = profile.others
+                ledger.settingsPump = pump
+            }
             try note()
         }
         if let status = job.status, ledger.isDue(statusFrom: status.at, now: clock()) {
             try await add(try encoded { try UploadItem.encoder.encode([status]) }, to: .devicestatus)
             ledger.statusAt = status.at
+            try note()
+        }
+    }
+
+    // MARK: A fill
+
+    /// What a fill from `start` would send now, by all that the site holds of those days. It is asked for every time: what
+    /// was free a while ago may not be.
+    /// - Parameter window: how far back the regular upload goes by itself.
+    public func planFill(
+        _ source: FillSource, from start: Date, window: TimeInterval, builder: UploadBuilder
+    ) async throws(NightscoutFailure) -> FillPlan {
+        let site = try await SiteRecords.read(
+            api, from: start.addingTimeInterval(-FillPlan.before - FillPlan.longestRate),
+            to: clock().addingTimeInterval(86_400))
+        let regular = max(builder.choices.since[.basal] ?? .distantFuture, clock().addingTimeInterval(-window))
+        return FillPlan.make(
+            source, from: start, site: site, sent: ledger.names, regular: regular,
+            builder: UploadBuilder(identity: builder.identity, choices: builder.choices.filling(from: start)))
+    }
+
+    /// Sends `items` of a plan just made, newest first, telling `progress` after each request how many the site took.
+    public func sendFill(
+        _ items: [UploadItem], progress: @Sendable (Int) async -> Void
+    ) async throws(NightscoutFailure) {
+        for batch in UploadBatch.batches(items.reversed()) {
+            try await add(try encoded { try batch.json() }, to: NightscoutCollection(batch.collection))
+            // In the ledger too: a rate that began before its switch was turned on keeps the start it now has.
+            try encoded { try ledger.accepted(batch) }
+            await progress(batch.items.count)
             try note()
         }
     }

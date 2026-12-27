@@ -201,6 +201,14 @@ public final class AppSettings {
     /// that switch: a user may want one and not the other.
     public var pumpSoundsFollowFocus: Bool { didSet { set(pumpSoundsFollowFocus, .pumpSoundsFollowFocus) } }
 
+    // MARK: The pump's log
+
+    /// Every record of the pump's log is kept on this phone as the pump wrote it (`PumpLogFile`), until the history is
+    /// deleted. Off by default: the phone otherwise keeps days.
+    public var keepsPumpLog: Bool { didSet { set(keepsPumpLog, .keepsPumpLog) } }
+    /// A record couldn't be added to it since it was last read whole.
+    public var pumpLogHasGap: Bool { didSet { set(pumpLogHasGap, .pumpLogHasGap) } }
+
     // MARK: First run
 
     public var hasCompletedOnboarding: Bool { didSet { set(hasCompletedOnboarding, .hasCompletedOnboarding) } }
@@ -333,6 +341,8 @@ public final class AppSettings {
         quietFollowsFocus = value(.quietFollowsFocus) ?? true
         controlIQFollowsFocus = value(.controlIQFollowsFocus) ?? false
         pumpSoundsFollowFocus = value(.pumpSoundsFollowFocus) ?? false
+        keepsPumpLog = value(.keepsPumpLog) ?? false
+        pumpLogHasGap = value(.pumpLogHasGap) ?? false
 
         hasCompletedOnboarding = value(.hasCompletedOnboarding) ?? false
         notificationDisclosureShown = value(.notificationDisclosureShown) ?? false
@@ -379,6 +389,7 @@ public final class AppSettings {
         case appleWatchBolusEnabled, appleWatchChecksWearer, appleWatchLayout, appleWatchDexcom
         case liveActivityEnabled, liveActivityLayout, liveActivityBolusEnabled
         case bedtimeCheck, quietNow, quietUntil, quietFollowsFocus, controlIQFollowsFocus, pumpSoundsFollowFocus
+        case keepsPumpLog, pumpLogHasGap
         case hasCompletedOnboarding, notificationDisclosureShown, screenlessNoteShown, setupStepsShown
         case missedMealPrefill
         case tiaMode, tiaModeRounding

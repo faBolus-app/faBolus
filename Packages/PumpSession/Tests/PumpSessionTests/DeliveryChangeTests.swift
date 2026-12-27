@@ -45,6 +45,7 @@ import Testing
             let records: [(UInt32, [UInt8])] = [
                 (1800, body(source: 3, rate: 600, algorithm: 600)),
                 (1500, body(source: 3, rate: 600, algorithm: 600)),
+                (1350, body(source: 4, rate: 600, algorithm: 600)),
                 (1200, body(source: 3, rate: 750, algorithm: 750)),
                 (900, body(source: 0, rate: 0, profile: 0xFFFF)),
                 (600, body(source: 2, rate: 1600, temp: 1600)),
@@ -61,9 +62,11 @@ import Testing
         await rig.run(for: 6)
         await rig.value(of: sync)
         let changes = await rig.sink.batches.flatMap(\.deliveryChanges).sorted { $0.date < $1.date }
-        #expect(changes.map(\.kind) == [.basalRate, .basalRate, .basalRate, .basalRate])
-        #expect(changes.map(\.unitsPerHour) == [0.6, 0.75, 1.6, 1.0])
-        #expect(changes[1].date.timeIntervalSince(changes[0].date) == 600)
+        #expect(changes.allSatisfy { $0.kind == .basalRate })
+        // The same rate set by another is a change too.
+        #expect(changes.map(\.unitsPerHour) == [0.6, 0.6, 0.75, 1.6, 1.0])
+        #expect(changes.map(\.source) == [.controlIQ, .tempRateWithControlIQ, .controlIQ, .tempRate, .profile])
+        #expect(changes[2].date.timeIntervalSince(changes[0].date) == 600)
     }
 
     /// A Basal Rate Change between two equal Basal Delivery rates moves the line, so the second Basal Delivery
@@ -87,5 +90,6 @@ import Testing
         await rig.value(of: sync)
         let changes = await rig.sink.batches.flatMap(\.deliveryChanges).sorted { $0.date < $1.date }
         #expect(changes.map(\.unitsPerHour) == [0.6, 1.0, 0.6])
+        #expect(changes.map(\.source) == [.controlIQ, nil, .controlIQ])
     }
 }

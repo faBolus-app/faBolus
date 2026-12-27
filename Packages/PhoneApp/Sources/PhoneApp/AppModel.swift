@@ -31,6 +31,8 @@ public final class AppModel {
     /// The copy of the pump's records on the user's Nightscout site. Told when there may be something to send, and
     /// never waited on.
     public let nightscout: NightscoutModel
+    /// The backups faBolus makes by itself.
+    public let automaticBackup: AutomaticBackup
     /// The first-launch wipe ran in this process.
     public let wipedOnLaunch: Bool
     public let isMock: Bool
@@ -40,6 +42,22 @@ public final class AppModel {
     @ObservationIgnored let ledger: DurableBolusLedger
     @ObservationIgnored let alerts: AlertCoordinator
     @ObservationIgnored let historyStore: GlucoseHistoryStore?
+    /// `nil` when this phone has nowhere to keep files.
+    @ObservationIgnored let pumpLog: PumpLogFile?
+    /// What the pump sends for a fill of the Nightscout site, until that is done.
+    @ObservationIgnored let fillLog: PumpLogFile?
+    @ObservationIgnored let fillFolder: URL?
+    /// Where a file made to be shared is until the next one, or the next launch: another app may still be reading it when
+    /// its share sheet closes.
+    @ObservationIgnored let pumpExports: URL
+    /// The pump's settings are being read for the upload.
+    @ObservationIgnored var readingSettingsForUpload = false
+    /// When, by `uptime`, a read of them that failed is tried again.
+    @ObservationIgnored var nextSettingsRead = -Double.infinity
+    /// A backup is being made.
+    @ObservationIgnored var backingUp = false
+    /// When, by `uptime`, a read of the pump for one that failed is tried again.
+    @ObservationIgnored var nextBackupRead = -Double.infinity
     @ObservationIgnored let connection: PumpConnection
     @ObservationIgnored let diagnosticsHistory: DiagnosticsHistory
     @ObservationIgnored var backupSource: (any GlucoseSource)?
@@ -118,6 +136,11 @@ public final class AppModel {
 
     // MARK: What the views show
 
+    /// What is kept beside the backups, a backup's pump settings that wait for a pump among it.
+    var backupKeeping: BackupKeeping
+    /// Settings from a backup are being written to the pump.
+    public internal(set) var restoringPump = false
+
     /// The Focus that is on asks for quiet mode, as its filter last said.
     public internal(set) var focusAsksForQuiet = false
 
@@ -191,6 +214,8 @@ public final class AppModel {
     public internal(set) var findMyPumpSending = false
     /// What the pump has reported since the cartridge screen last started a step, oldest first.
     public internal(set) var cartridgeProgress: [CartridgeProgress] = []
+    /// Why the cartridge screen's last step didn't go; nil when it did or only its answer is missing.
+    public internal(set) var cartridgeStepProblem: CartridgeStepProblem?
     /// What the last Find My Pump press got from the pump, for the line under its button.
     public internal(set) var findMyPumpResult: PumpWriteOutcome?
     /// A Dexcom write to the pump is waiting for its answer: the Dexcom buttons are off, wherever they are shown.
@@ -287,6 +312,10 @@ public final class AppModel {
             }, makeAPI: environment.makeNightscoutAPI, backgroundTime: environment.nightscoutBackgroundTime,
             disabled: environment.isMock, timeZone: environment.sessionConfiguration.timeZone, clock: environment.clock,
             uptime: environment.uptime)
+        automaticBackup = AutomaticBackup(
+            defaults: environment.settingsDefaults, secrets: environment.backupSecrets,
+            iCloudFolder: environment.iCloudFolder, clock: environment.clock)
+        backupKeeping = .load(environment.dataDirectory?.appendingPathComponent(Self.backupKeepingName))
         let watch = environment.makeWatchTransport().map { [(peer: RemotePeer.watch, transport: $0)] } ?? []
         let macs = environment.makeMacTransports().enumerated().map {
             (peer: RemotePeer.mac($0.offset), transport: $0.element)
@@ -325,9 +354,22 @@ public final class AppModel {
         let sessionStore: any PumpSessionPersisting =
             directory.map { FilePumpSessionStore(url: $0.appendingPathComponent("pump-session.json")) }
             ?? MemoryPumpSessionStore()
+        let pumpLog = directory.map { PumpLogFile(folder: $0.appendingPathComponent(Self.pumpLogFolder)) }
+        self.pumpLog = pumpLog
+        let fillFolder = directory?.appendingPathComponent(Self.fillFolderName)
+        self.fillFolder = fillFolder
+        let fillLog = fillFolder.map { PumpLogFile(folder: $0) }
+        self.fillLog = fillLog
+        pumpExports = (directory ?? FileManager.default.temporaryDirectory).appendingPathComponent("pump-exports")
+        let kept = settings
+        let historySink = historyStore.map {
+            HistoryStoreSink(store: $0, readBack: fillLog) { records, pump in
+                await AppModel.keepPumpLog(records, pump: pump, in: pumpLog, settings: kept)
+            }
+        }
         session = PumpSession(
             connection: connection, ledger: ledger, store: sessionStore, secrets: environment.pairingSecrets,
-            historySink: historyStore.map(HistoryStoreSink.init(store:)), freshness: settings.freshness,
+            historySink: historySink, freshness: settings.freshness,
             configuration: sessionConfiguration, clock: sessionClock)
         let alertDirectory = directory ?? FileManager.default.temporaryDirectory
         alerts = AlertCoordinator(
@@ -352,9 +394,11 @@ public final class AppModel {
         guard !started else { return }
         started = true
         launchStartedAt = now
+        deletePumpExports()
         if sceneActive == nil { sceneActive = appActive }
         if wipedOnLaunch {
             historyStore?.clear()
+            await deletePumpLog()
             environment.glucoseSources.settings.removeAll()
             try? environment.glucoseSources.account.clear()
             await nightscout.disconnect()
@@ -421,6 +465,7 @@ public final class AppModel {
                         self?.publishSurfaces()
                         self?.bedtimeEvent(.tick)
                         self?.nightscout.sync()
+                        self?.startBackUpIfChanged()
                         if let self, diagnosticsHistory.isDue(now: now) { await saveDiagnostics() }
                     }
                 })
@@ -428,6 +473,8 @@ public final class AppModel {
         trackSettings()
         followNightFocus()
         for reader in statusReaders { reader.start() }
+        // Left by an app that ended as a fill was started or given up.
+        if nightscout.fillRequest == nil { await deleteReadBack() }
         startNightscout()
         publishSurfaces(appActive: sceneActive ?? appActive)
     }
@@ -446,6 +493,7 @@ public final class AppModel {
         publishSurfaces(appActive: active)
         // Closing the app from the app switcher leaves it first, so what led up to that is kept.
         if launched { await saveDiagnostics() }
+        if active { startBackUpIfChanged() }
     }
 
     /// An orderly stop (tests, and the debug mock's switch).
@@ -589,6 +637,8 @@ public final class AppModel {
                 reloadHistory()
                 await checkMissedMeal()
                 nightscout.sync()
+                // Up to a hundred reads: the pump's events go on being handled meanwhile.
+                Task { await readSettingsForUpload() }
             }
         }
         await updatePrimaryHealth()

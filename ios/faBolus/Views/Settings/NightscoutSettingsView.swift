@@ -22,7 +22,7 @@ struct NightscoutSettingsView: View {
             if let connection = nightscout.connection {
                 siteSection(connection)
                 choicesSection
-                if nightscout.offersLastDay { lastDaySection }
+                if nightscout.canFill || nightscout.fill != nil { fillSection }
                 if connection.refused || changingToken { tokenSection(connection) }
                 Section {
                     if !connection.refused && !changingToken {
@@ -38,6 +38,7 @@ struct NightscoutSettingsView: View {
             Section { Link("Set up your site", destination: Self.guide) }
         }
         .navigationTitle("Nightscout")
+        .task { await nightscout.lookAgain() }
         .alert("Disconnect Nightscout?", isPresented: $confirmDisconnect) {
             Button("Disconnect", role: .destructive) { Task { await nightscout.disconnect() } }
             Button("Cancel", role: .cancel) {}
@@ -105,6 +106,13 @@ struct NightscoutSettingsView: View {
             if nightscout.report.waiting > 0 {
                 LabeledContent("Waiting to be sent", value: "\(nightscout.report.waiting)")
             }
+            if connection.snoozesAlarms == true {
+                Text(
+                    "This site mutes its own glucose alarms for 10 minutes after each new bolus, basal or other record. "
+                        + "The setup guide says how to stop that."
+                )
+                .foregroundStyle(.orange)
+            }
             if let problem = nightscout.problem {
                 Text(problem).foregroundStyle(.orange)
                 if !connection.refused { Button("Try again") { nightscout.tryAgain() } }
@@ -128,6 +136,11 @@ struct NightscoutSettingsView: View {
     private var choicesSection: some View {
         Section {
             toggle("Boluses and carbs", .bolusesAndCarbs)
+            if nightscout.isOn(.bolusesAndCarbs) {
+                toggle(
+                    "Bolus calculator details", .calculator,
+                    "What each bolus was worked out from: glucose, carbs, active insulin, ratios and target.")
+            }
             toggle("Basal and stops", .basal)
             toggle("Glucose", .glucose, "The pump’s own readings. Leave it off if your site already gets glucose.")
             if nightscout.isOn(.glucose) {
@@ -136,19 +149,53 @@ struct NightscoutSettingsView: View {
                     model.chosenBackupSourceID == nil
                         ? "No backup CGM is set up." : "Only for times the pump has no reading.")
             }
-            toggle("Pump status and changes", .statusAndChanges, "Insulin left, battery, cartridge, site and sensor.")
+            toggle(
+                "Pump status and changes", .statusAndChanges,
+                "Insulin left, battery, charging, Control-IQ, cartridge, tubing, site, sensor and clock, with the active "
+                    + "profile’s name and any temp rate.")
+            toggle("Sensor status", .sensor, sensorNote)
+            // Only a G6 has one. A switch left on stays in reach.
+            if nightscout.isOn(.sensor),
+                model.pump.cgmSession?.value.sensor == .g6 || nightscout.isOn(.transmitterID)
+            {
+                toggle(
+                    "Transmitter ID", .transmitterID,
+                    "Someone near you could use it to connect to your transmitter. Leave it off if others can read your "
+                        + "site.")
+            }
+            toggle("iPhone battery", .phone, "Shows followers whether this iPhone is running low.")
             toggle("Fingersticks and calibrations", .fingersticks)
-            toggle("Exercise and Sleep", .modes)
+            toggle(
+                "Exercise and Sleep", .modes,
+                "With the range Control-IQ aims for. Also when it starts or stops adjusting your insulin, or can’t give a "
+                    + "bolus.")
+            toggle(
+                "Pump alarms, alerts and reminders", .notices,
+                "Such as an occlusion, low insulin or a site change. Not its glucose alerts.")
+            toggle("Pump’s glucose alerts", .cgmAlerts, "Highs, lows and sensor alerts the pump raised.")
             toggle("Active profile", .profile, profileNote)
+            if nightscout.isOn(.profile) {
+                toggle(
+                    "Other settings and profiles", .settings,
+                    "Limits, Control-IQ’s settings, sleep schedules, low-insulin level and Auto-Off"
+                        + (model.offersPumpAlerts
+                            ? ", alerts, reminders, sounds, button bolus and the profiles you aren’t using." : "."))
+            }
         } header: {
             Text("Send")
         } footer: {
             Text(
-                "Each sends from when you turn it on. After a time offline, up to 7 days catch up"
+                "Each sends from when you turn it on. For earlier days, use Fill in missed records below. After a time offline, up to 7 days catch up"
                     + (nightscout.isOn(.basal) && !nightscout.isOn(.profile)
                         ? ". Without the profile, Nightscout may draw basal wrongly where faBolus has sent none." : ".")
             )
         }
+    }
+
+    private var sensorNote: String {
+        "Its state, age, time left and last calibration."
+            + (nightscout.isOn(.sensor) && nightscout.connection?.showsSensor == false
+                ? " Your site doesn’t show most of this yet: add xdripjs to its ENABLE setting." : "")
     }
 
     private var profileNote: String? {
@@ -168,13 +215,29 @@ struct NightscoutSettingsView: View {
         }
     }
 
-    private var lastDaySection: some View {
+    private var fillSection: some View {
         Section {
-            Button("Also send the day before connecting") { nightscout.sendLastDay() }
+            NavigationLink {
+                NightscoutFillView(model: model)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Fill in missed records")
+                    if let fillNote { Text(fillNote).font(.footnote).foregroundStyle(.secondary) }
+                }
+            }
         } footer: {
-            Text(
-                "Your site has nothing from faBolus for that day. Don’t use this if another app sent the same boluses, "
-                    + "or they show twice.")
+            Text("Sends past days your site lacks, read back from the pump’s own log.")
+        }
+    }
+
+    private var fillNote: String? {
+        if nightscout.fillTrouble != nil { return "Waiting to try again" }
+        switch nightscout.fill {
+        case .reading?: return "Reading the pump’s log…"
+        case .checking?: return "Comparing with your site…"
+        case .ready?: return "Ready for you to look at"
+        case .sending?: return "Sending…"
+        case .done?, .failed?, nil: return nil
         }
     }
 }

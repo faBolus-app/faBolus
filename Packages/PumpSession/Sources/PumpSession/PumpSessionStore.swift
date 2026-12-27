@@ -79,6 +79,13 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
     /// How many logbook entries faBolus has made for Exercise or Sleep following a Focus: each takes the next
     /// number above `PumpSession.focusEntryEventBase`.
     public var focusEntries: UInt32 = 0
+    /// How far the pump's whole log has been read for its copy (`PumpSession.readWholeLogAgain`); nil when it isn't, or
+    /// once it was. Apart from `coverage`, which it never touches.
+    public var wholeLog: WholeLogRead?
+    /// The last such read ended without some records, which the pump didn't send however often it was asked.
+    public var wholeLogLacksRecords = false
+    /// How far a read of the log back to a date has come (`PumpSession.readBack`); nil when none was asked for.
+    public var readBack: LogReadBack?
 
     public init(
         pairing: StoredPairing? = nil, support: SupportMatrix = SupportMatrix(),
@@ -95,7 +102,7 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case pairing, support, coverage, lastHistorySync, remoteClearTrials, beforeHistoryRestart, historySearches
-        case profiles, clockChanges, focusEntries
+        case profiles, clockChanges, focusEntries, wholeLog, wholeLogLacksRecords, readBack
     }
 
     /// A record saved before `remoteClearTrials` existed reads as unknown for every unit, one saved before
@@ -117,6 +124,29 @@ public struct PumpSessionRecord: Sendable, Equatable, Codable {
         profiles = (try? c.decodeIfPresent([PumpUnit: CachedProfile].self, forKey: .profiles)) ?? [:]
         clockChanges = try c.decodeIfPresent(UInt32.self, forKey: .clockChanges) ?? 0
         focusEntries = try c.decodeIfPresent(UInt32.self, forKey: .focusEntries) ?? 0
+        // Never a reason to lose the pairing.
+        wholeLog = (try? c.decodeIfPresent(WholeLogRead.self, forKey: .wholeLog)) ?? nil
+        wholeLogLacksRecords = try c.decodeIfPresent(Bool.self, forKey: .wholeLogLacksRecords) ?? false
+        readBack = (try? c.decodeIfPresent(LogReadBack.self, forKey: .readBack)) ?? nil
+    }
+}
+
+/// A read of the pump's older records, for the copy of its log or back to a date, which goes on across connections and launches.
+public struct WholeLogRead: Codable, Equatable, Sendable {
+    /// The records that came.
+    public var received = HistoryCoverage()
+    /// Those asked for twice on this pass and not sent.
+    public var skipped = HistoryCoverage()
+    /// The passes over what is missing that have ended.
+    public var passes = 0
+    /// The pump's battery fell to the pause level and hasn't yet climbed past the resume level.
+    public var waitsForBattery = false
+
+    public init() {}
+
+    /// The newest records of the pump's log neither received nor given up on in this pass.
+    func next(first: UInt32, last: UInt32) -> ClosedRange<UInt32>? {
+        HistoryCoverage(ranges: received.ranges + skipped.ranges).missing(first: first, last: last).last
     }
 }
 

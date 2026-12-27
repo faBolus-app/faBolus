@@ -181,9 +181,46 @@ hold, compares that with a ledger of what the site accepted, and sends the rest,
 - The backup CGM's readings fill in where the pump has none (`BackupGlucose`). Nightscout tells readings apart by their
   exact time alone, and the two time the same one a little apart, so each time gets a reading from one of them only: the
   pump's is waited for, and once the backup's is on the site the pump's isn't sent as well.
-- Nothing the site answers is read but its version, whether it took the records, whether it holds any from faBolus, and
-  whether it is open to anyone. No command can come back.
+- What Nightscout has no field for goes in fields of faBolus's own, never in text: `calculator` on a bolus, `pumpNotice` on
+  an alarm, `filledUnits`, `movedBySeconds`, `rateSource` on a basal rate, `stopReason` on a stop or a bolus cut short, `modeStart` on Exercise or Sleep,
+  `controlIQChange`, and `pumpSettings` on a profile. Nightscout keeps them and counts none of them.
+- The status (`NightscoutStatus`) is one record of what is known now: the pump's, the sensor's (`NightscoutSensor`) and the
+  phone's battery, each only with its own switch. The sensor's goes in the fields of Nightscout's `xdripjs`, and what the
+  pump's box has no field for in its `extended` lines.
+- The profile's record carries the pump's other profiles and settings (`NightscoutProfile.Settings`). No routine read brings
+  most of them, so while their switch is on the app asks for them once a day, on a pump set from the phone, with faBolus on
+  the screen and no bolus about (`readAllSettings`). What hasn't been read yet goes as it was last sent.
+- A fill sends past days the site lacks (`NightscoutModel+Fill`). `PumpSession.readBack` reads the pump's log back to a date,
+  in the same turns after a sync as the whole log's copy, into a file of its own (`PumpLogFile`) that is deleted after. The
+  history store never gets it: a clock set since would date it wrong. `PumpReadBack` places each record at its real time by
+  the clock changes the log names, and stops where a missing record could hide one.
+- `FillPlan` decides what goes, from everything the site holds of those days. A dose there is this phone's only when its
+  identifier is one `RecordIdentity` gives a record just read, or one in the ledger. Any other covers the time around it, and
+  nothing is sent there. The plan is shown, made again from a new look at the site once the user says yes, and only what is in
+  both is sent. It runs in the uploads' own task, so nothing else is sent meanwhile.
+- Nothing the site answers is read but its version, whether a new record mutes its alarms, whether it shows the CGM box,
+  whether it took the records, whether it is open to anyone, and before a fill the times and amounts it holds. None of it is
+  shown as the user's, and no command can come back.
 - A failure waits and shows on the settings page only. The debug mock never uploads.
+
+## Backup and restore
+
+A backup (`BackupFile`, in `PhoneApp`) is one JSON file: the app's settings (`AppSettingsBackup`) and what the pump last said
+of its own (`PumpSettingsBackup`, faBolusCore).
+
+- Each setting `AppSettings` stores has a rule for it (`AppSettings.Key.backup`, a switch with no default), so a new one can't
+  be added undecided. Pairings, passwords, tokens, the bolus ledger and history aren't in the types a backup is made of, and a
+  test looks for a marker from every store that has one.
+- A file is opened whole or not at all. The app's own saved values fall back field by field, which is right at a launch and
+  wrong for a file, so what was read is written again and must hold everything the file did (`JSONValue.whole`). The
+  settings are tried on a store in memory before any is set.
+- With a passphrase the contents are sealed with AES-256-GCM, under a key made by PBKDF2; the header is sealed with them.
+- `AutomaticBackup` writes when something changed and the app is open, to the app's iCloud folder or one the user picked. It
+  writes only over a file this phone wrote that day for the same pump, and deletes none.
+- `PumpRestore` (faBolusCore) compares a backup with the pump and names the next write; it is pure. `restoreToPump`
+  (`PhoneApp`) makes it for one group the user confirmed, through the same `save…` as that group's settings screen, and reads
+  the group back before the next. It is no second way to the pump: the policy, the session's holds and TandemKit's grant are
+  the ones of any save.
 
 ## One app, two pumps
 

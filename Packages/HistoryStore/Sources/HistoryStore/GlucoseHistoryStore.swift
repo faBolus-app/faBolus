@@ -29,7 +29,7 @@ public final class GlucoseHistoryStore {
         container = try ModelContainer(
             for: StoredGlucose.self, StoredBolus.self, StoredCarb.self, StoredDeliveryChange.self,
             StoredHistoryEvent.self, StoredBolusRecord.self, StoredBolusDetail.self, StoredEquipmentChange.self,
-            StoredPumpMarker.self,
+            StoredPumpMarker.self, StoredPumpNotice.self,
             configurations: config)
         if onDisk { Self.pinFileProtection(storeURL: config.url) }
     }
@@ -94,7 +94,7 @@ public final class GlucoseHistoryStore {
     public func ingestPumpHistory(
         glucose: [GlucoseReading], boluses: [BolusMarker], carbs: [CarbMarker],
         deliveryChanges: [DeliveryChange] = [], equipmentChanges: [EquipmentChange] = [],
-        markers: [PumpMarker] = [], events: [HistoryEvent] = [], eventLimit: Int? = nil,
+        markers: [PumpMarker] = [], notices: [PumpNotice] = [], events: [HistoryEvent] = [], eventLimit: Int? = nil,
         bolusRecords: [PumpBolusRecord] = [], bolusDetails: [BolusDetail] = [], sourceID: String,
         glucosePriority: Int, recordedAt: Date = Date()
     ) throws {
@@ -135,15 +135,23 @@ public final class GlucoseHistoryStore {
                 StoredCarb(
                     date: c.date, grams: c.grams, sourceID: sourceID, recordedAt: recordedAt, record: c.record))
         }
-        for d in deliveryChanges
-        where !isHeld(
-            heldChanges.filter { $0.kind == d.kind.rawValue }.map { (date: $0.date, amount: $0.unitsPerHour) },
-            d.date, d.unitsPerHour)
-        {
+        for d in deliveryChanges {
+            let held = heldChanges.first {
+                $0.kind == d.kind.rawValue && abs($0.date.timeIntervalSince(d.date)) <= slack
+                    && abs($0.unitsPerHour - d.unitsPerHour) < 0.0005
+                    && ($0.source == nil || d.source == nil || $0.source == d.source?.rawValue)
+            }
+            if let held {
+                // The record beside it, or a second read of a row kept before this was, says who set the rate, or
+                // why it stopped.
+                if held.source == nil, let source = d.source { held.source = source.rawValue }
+                if held.stopReason == nil, let reason = d.stopReason { held.stopReason = reason.rawValue }
+                continue
+            }
             context.insert(
                 StoredDeliveryChange(
-                    date: d.date, kind: d.kind.rawValue, unitsPerHour: d.unitsPerHour, sourceID: sourceID,
-                    recordedAt: recordedAt, record: d.record))
+                    date: d.date, kind: d.kind.rawValue, unitsPerHour: d.unitsPerHour, source: d.source?.rawValue,
+                    stopReason: d.stopReason?.rawValue, sourceID: sourceID, recordedAt: recordedAt, record: d.record))
         }
         // One read twice is stored twice and told apart by its record when read back (`pumpRecords`).
         for change in equipmentChanges {
@@ -151,6 +159,9 @@ public final class GlucoseHistoryStore {
         }
         for marker in markers {
             context.insert(StoredPumpMarker(marker, sourceID: sourceID, recordedAt: recordedAt))
+        }
+        for notice in notices {
+            context.insert(StoredPumpNotice(notice, sourceID: sourceID, recordedAt: recordedAt))
         }
         if !events.isEmpty {
             let sequences = events.map { Int($0.id) }
@@ -316,6 +327,9 @@ public final class GlucoseHistoryStore {
         row.automatic = merged.automatic
         row.carbGrams = merged.carbGrams
         row.extended = merged.extended
+        row.calculation = StoredBolusDetail.encoded(merged.calculation)
+        row.phoneCalculation = StoredBolusDetail.encoded(merged.phoneCalculation)
+        row.stopReason = merged.stopReason?.rawValue
         row.recordedAt = recordedAt
     }
 
@@ -388,6 +402,8 @@ public final class GlucoseHistoryStore {
         DeliveryChange.Kind(rawValue: s.kind).map {
             DeliveryChange(
                 date: s.date, kind: $0, unitsPerHour: s.unitsPerHour,
+                source: s.source.flatMap(DeliveryChange.Source.init),
+                stopReason: s.stopReason.flatMap(StopReason.init),
                 record: PumpRecordID(serial: s.pumpSerial, sequence: s.sequence, pumpTime: s.pumpTime))
         }
     }
@@ -414,6 +430,7 @@ public final class GlucoseHistoryStore {
         try? context.delete(model: StoredCarb.self, where: #Predicate { $0.date < date })
         try? context.delete(model: StoredEquipmentChange.self, where: #Predicate { $0.date < date })
         try? context.delete(model: StoredPumpMarker.self, where: #Predicate { $0.date < date })
+        try? context.delete(model: StoredPumpNotice.self, where: #Predicate { $0.date < date })
         // A detail is dated when its records arrived, which can be hours before its bolus completed (an
         // extended bolus runs up to 8 h), so it outlives the cutoff by a margin that covers that: a kept bolus
         // never loses the detail that says whether it had carbs.
@@ -438,6 +455,7 @@ public final class GlucoseHistoryStore {
         try? context.delete(model: StoredBolusDetail.self)
         try? context.delete(model: StoredEquipmentChange.self)
         try? context.delete(model: StoredPumpMarker.self)
+        try? context.delete(model: StoredPumpNotice.self)
         try? context.save()
     }
 }

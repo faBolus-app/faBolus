@@ -22,7 +22,22 @@ experimental and demonstration use.
 - History shows sensor sessions and calibrations, with a CGM filter.
 - faBolus can send a copy of the pump's records to your own Nightscout site (15.0.7 or newer): boluses and carbs, basal,
   glucose with the pump's trend arrow, fingersticks and calibrations, Exercise and Sleep, pump status and changes, and the
-  active profile, each with its own switch, all off to start. The backup CGM's readings can fill in where the pump has none. Nothing comes back from the site.
+  active profile, each with its own switch, all off to start. For a clinic visit it can add what the calculator had for each
+  bolus, who set each basal rate, the pump's alarms and alerts,
+  its glucose alerts, its reminders, when each was acknowledged, why insulin stopped or a bolus ended short, when it charged, its limits, alerts, reminders and other
+  settings, and the profiles not in use. It can also send the sensor's state, a G6's transmitter ID and the iPhone's battery. The backup CGM's readings can fill in where the pump has none. Nothing on the site can change the pump.
+- **Fill in missed records** on the Nightscout page sends past days your site lacks, up to 30, read back from the pump's own
+  log. It shows what would go before anything does, and leaves out days another app or an import already covers. It takes the
+  place of sending the day before connecting.
+- **Keep the pump's whole log** in Help & data keeps every record as the pump wrote it, from the oldest it still has, and
+  exports them as a CSV file. It's off to start.
+- **Backup & restore** in Help & data keeps a copy of faBolus's settings and the pump's, for a new iPhone, a new pump or both.
+  It backs up by itself when a setting changes, to faBolus's own iCloud Drive folder in a build signed with a paid Apple
+  account, or to a folder you choose. You can also save a file anywhere. Encrypting with a passphrase is on to start. On a
+  Mobi, each group of settings is shown beside what the pump has, written only when you confirm it, and read back; on a
+  t:slim X2 the values are shown for you to enter. No pairing, password, token or bolus record is in a backup. Restoring to a
+  pump hasn't been tested on a real one.
+- **Export settings and profiles** in Help & data makes a text file of the pump's profiles and settings.
 - **Quiet now** asks how long, starting with your wake time, and ends by itself. Home says while alerts are quiet or off, and
   ends it from there.
 - Shortcuts can turn quiet mode on, with an end, and off: **Turn On Quiet** and **Turn Off Quiet**.
@@ -84,6 +99,9 @@ experimental and demonstration use.
 - On a new install, Home starts with its details folded, and faBolus says what its notifications are before iOS asks to
   allow them.
 - The clock screen's running bolus is one of the choices of each place.
+- On the watch's analog clock, the date at the top can be one line of larger text with no circle. The dial with nothing
+  around the edge is now called **No tick marks**, and on it the values and the glucose sit further out, with more room
+  between them. With nothing at the bottom, the glucose sits lower still.
 
 - A new app icon on the iPhone and the Mac: a "b" for bolus with a signal leaving its corner. It follows the light, dark, clear
   and tinted Home Screen looks, and the website's logo matches.
@@ -91,6 +109,17 @@ experimental and demonstration use.
 
 ### Fixed
 
+- Follower apps such as Nightguard show the pump's insulin left again, and the active profile. With Control-IQ or charging
+  in the status but no profile name, Nightguard skipped the pump's whole status and showed 0 U. They also get the age of
+  the sensor in use, a temp rate while one runs, and Control-IQ's targets in Exercise and Sleep.
+- Nightscout no longer gets the CGM reading a bolus from the phone corrected from as a fingerstick. Only a glucose you typed
+  is sent as one. Those sent before stay on your site.
+- The trend arrow is level with the middle of the glucose number on Home, the widgets, the Live Activity and the Mac,
+  where it sat low.
+- On a Mobi, **Fill the tubing** works right after the new cartridge goes in. faBolus held the step back and said that it
+  didn't work.
+- **Change cartridge** says why a step didn't go, and what to do about it. If the connection drops while the pump is doing
+  one, faBolus says so, and finds out how far the pump got once it's back.
 - Exercise, Sleep and pump sound changes made by a Focus or a Shortcut are checked again when their turn to go to the
   pump comes. Before, one held up behind another request could go up to 30 seconds after its minute had passed, its
   Focus had ended or its Shortcut was stopped.

@@ -290,6 +290,15 @@ extension PumpSession {
             case .notSent(let reason): "not sent: \(reason)"
             case .unknown(let reason): "no answer: \(reason)"
             }
+        logControlMessage(message, ending: ending)
+    }
+
+    /// Notes a cartridge step that wasn't sent, with the PumpStatus bits it was held back by.
+    func logHeldBack(_ message: any TandemMessages.Message, pumpStatus: UInt32) {
+        logControlMessage(message, ending: "not sent: pump status " + String(format: "%08X", pumpStatus))
+    }
+
+    private func logControlMessage(_ message: any TandemMessages.Message, ending: String) {
         let id = (controlMessageLog.last?.id ?? 0) + 1
         controlMessageLog.append(
             ControlMessageLogEntry(

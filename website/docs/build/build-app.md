@@ -103,7 +103,7 @@ Still in Terminal, in the same folder, run:
 ```
 
 <div class="cx2-check" markdown>
-**Success looks like:** `Generated faBolus.xcodeproj (Garmin: on, Apple Watch: off)`, or `Garmin: off` if you skipped
+**Success looks like:** `Generated faBolus.xcodeproj (Garmin: on, Apple Watch: off, iCloud: off)`, or `Garmin: off` if you skipped
 Step 2. A **faBolus.xcodeproj** file now sits in the folder.
 </div>
 
@@ -120,6 +120,14 @@ If it says `xcodegen: command not found`, go back to
 
     Use the same command whenever you make the project again. A free account can't sign this
     capability; without it those notifications arrive as normal ones.
+
+??? note "Paid account: automatic backups in iCloud Drive"
+    With a paid account, faBolus can have its own iCloud Drive folder for [automatic backups](../operate/backup.md). The
+    script turns this on by itself once Xcode has built faBolus for your iPhone with that account, so make the project
+    again after your first build. It then says `iCloud: on`.
+
+    If Xcode can't sign the app after that, make the project with `FABOLUS_ICLOUD=0` in front. Backups then go to a folder
+    you choose, as with a free account.
 
 ## Step 5: Open the project
 

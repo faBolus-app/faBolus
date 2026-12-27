@@ -333,6 +333,7 @@ extension PumpSession {
             // The ledger lets a bolus start only while nothing else is followed here, or an extended bolus's later
             // part is followed in `trackedLater`: `tracked` is free.
             tracked = TrackedBolus(key: key, bolusId: bolusId, startedAt: now, lastStatusAt: now, extended: extended)
+            keepCalculation(dose, bolusId: bolusId)
             return await settle(key, .delivering)
         case .pumpError(let error):
             return await settle(key, .refused("The pump refused the bolus (error \(error.errorCodeId))."))
@@ -340,7 +341,23 @@ extension PumpSession {
             lastDelivery = previousDelivery
             return await abandon("The bolus wasn't sent (\(reason)). Nothing was delivered.")
         case .unknown:
+            // It may have been given. If it wasn't, no bolus takes this up.
+            keepCalculation(dose, bolusId: bolusId)
             return await settle(key, .unknown)
+        }
+    }
+
+    /// Files what the calculator used under the bolus's number, beside what the pump's records will say of it. In a task
+    /// of its own: the bolus never waits for it, and a failure loses only this.
+    private func keepCalculation(_ dose: ComposedDose, bolusId: Int) {
+        guard let historySink, var calculation = dose.calculation else { return }
+        calculation.pump = record.pairing?.trustedSerial
+        var batch = PumpHistoryBatch()
+        batch.bolusDetails = [BolusDetail(bolusId: bolusId, phoneCalculation: calculation)]
+        Task { [batch] in
+            do { try await historySink.record(batch) } catch {
+                sessionLog.error("calculation not kept: \(String(describing: error), privacy: .public)")
+            }
         }
     }
 

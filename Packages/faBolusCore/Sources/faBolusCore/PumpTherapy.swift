@@ -17,6 +17,66 @@ public enum ResumeRefusal: Sendable, Hashable {
     }
 }
 
+/// Why a cartridge step didn't go, for the line under it: what faBolus held it back for, or what the pump reported when
+/// it refused.
+public enum CartridgeStepProblem: Sendable, Hashable {
+    case viewOnly, notConnected, noAnswer, busy, insulinRunning, newCartridgeNotIn, tubingNotFilled
+    /// This pump isn't sent the step at all, as after it rejected the command: another try changes nothing.
+    case notTaken
+    /// The pump refused the step, with the condition its alarms show, if any.
+    case refused(PumpCondition?)
+
+    /// A condition of the pump that can keep it from a step, by its alarm's bit.
+    public enum PumpCondition: Sendable, Hashable {
+        case battery, temperature, clock, button
+
+        /// The first one set in the pump's alarms, by the bits TandemKit names (`AlarmStatusResponse.identifiers`).
+        public init?(alarms: UInt64) {
+            func anySet(_ bits: UInt64...) -> Bool { bits.contains { alarms & (1 << $0) != 0 } }
+            if anySet(12, 33) {
+                self = .battery
+            } else if anySet(10, 11, 15) {
+                self = .temperature
+            } else if anySet(22) {
+                self = .button
+            } else if anySet(14) {
+                self = .clock
+            } else {
+                return nil
+            }
+        }
+    }
+
+    public var message: String {
+        switch self {
+        case .viewOnly: return AccessPolicy.DenialReason.phoneReadOnly.userMessage
+        case .notConnected: return "faBolus isn’t connected to the pump. Keep the pump by your phone, then try again."
+        case .noAnswer:
+            return "The pump didn’t answer, so this step wasn’t sent. Keep it by your phone, then try again."
+        case .busy: return "faBolus is still busy with another pump command. Wait a moment, then try again."
+        case .insulinRunning:
+            return "Insulin is running, and this step needs it stopped. Leave, then stop insulin first."
+        case .newCartridgeNotIn:
+            return "The new cartridge isn’t in yet. Leave, then open this again to carry on from there."
+        case .tubingNotFilled: return "The pump doesn’t show the tubing as filled. Fill the tubing before the cannula."
+        case .notTaken:
+            return
+                "faBolus can’t send this step to your pump, and trying again won’t help. Use your backup insulin plan, then "
+                + "report this in Help & data."
+        case .refused(nil): return "The pump refused this step. Look at its alerts in faBolus before you try again."
+        case .refused(.battery):
+            return "The pump refused this step, and its battery is very low. Charge it, then try again."
+        case .refused(.temperature):
+            return
+                "The pump refused this step, and it’s too hot or too cold. Let it reach room temperature, then try again."
+        case .refused(.clock):
+            return "The pump refused this step, and its date or time is wrong. Set the pump’s clock, then try again."
+        case .refused(.button):
+            return "The pump refused this step, and its button seems stuck. Press it and let go, then try again."
+        }
+    }
+}
+
 /// What the pump reports while a cartridge is changed or filled, from its control-stream messages.
 public enum CartridgeProgress: Sendable, Hashable {
     /// The pump is ready for the old cartridge to come out (stream 225, state 2).
@@ -105,7 +165,18 @@ public enum PumpTherapyCopy {
     public static let cannulaFilled = "Cannula filled"
     public static let stillStopped = "Insulin is still stopped."
     public static let leaveStopped = "Leave insulin stopped"
-    public static let stepFailed = "That didn't work. Try again."
+    /// The pump kept its fill alert after the modal's OK.
+    public static let fillAlertKept = "The pump still shows this. Try OK again."
+    /// The connection went while the pump was doing a step.
+    public static let connectionLost = "The pump lost its connection"
+    public static let connectionLostFilling =
+        "Let go of the pump’s button, and keep the infusion set off your body. Once the pump is back, faBolus checks how "
+        + "far it got."
+    public static let connectionLostBody =
+        "Keep the pump by your phone. Once it’s back, faBolus checks how far it got."
+    public static let connectionLostCannula =
+        "Keep the pump by your phone. The pump may still finish the fill, but faBolus can’t tell from here."
+    public static let checkingPump = "Checking how far the pump got…"
     /// A stop, resume or step whose answer didn't come: it may have been done.
     public static let unconfirmed =
         "The pump's answer didn't arrive, so it isn't known yet whether it did this. Check the pump's state before "
@@ -164,8 +235,8 @@ public enum FillAlert: Sendable, Hashable, CaseIterable {
     public var message: String {
         switch self {
         case .primeLimit:
-            return "The pump paused so you can look for insulin at the end of the tubing. It may pause again before "
-                + "insulin appears."
+            return
+                "Look at the end of the tubing. If it’s still dry, keep filling: long tubing can take more than one go."
         case .incompleteTubing: return "Filling the tubing was started but not finished."
         }
     }

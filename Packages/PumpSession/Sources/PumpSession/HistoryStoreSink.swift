@@ -10,18 +10,44 @@ public struct HistoryStoreSink: PumpHistorySink {
     public static let glucosePriority = 50
 
     private let store: GlucoseHistoryStore
+    /// Takes every record as the pump sent it, when the user wants them kept. It says for itself when it couldn't: that
+    /// must never hold back the history, which a bolus's outcome may be waiting for.
+    private let keepLog: (@Sendable (_ records: [[UInt8]], _ pump: UInt32) async -> Void)?
+    /// Where the records of a read back to a date go until they are done with.
+    private let readBack: PumpLogFile?
 
-    public init(store: GlucoseHistoryStore) { self.store = store }
+    public init(
+        store: GlucoseHistoryStore, readBack: PumpLogFile? = nil,
+        keepLog: (@Sendable (_ records: [[UInt8]], _ pump: UInt32) async -> Void)? = nil
+    ) {
+        self.store = store
+        self.readBack = readBack
+        self.keepLog = keepLog
+    }
 
     public func record(_ batch: PumpHistoryBatch) async throws {
+        if let keepLog, let pump = batch.pump, !batch.log.isEmpty { await keepLog(batch.log, pump) }
+        guard !batch.saysNothing else { return }
         let store = self.store
         try await MainActor.run {
             try store.ingestPumpHistory(
                 glucose: batch.glucose, boluses: batch.boluses,
                 carbs: batch.carbs, deliveryChanges: batch.deliveryChanges, equipmentChanges: batch.equipmentChanges,
-                markers: batch.markers, events: batch.events, eventLimit: PumpSession.logbookLimit,
+                markers: batch.markers, notices: batch.notices, events: batch.events,
+                eventLimit: PumpSession.logbookLimit,
                 bolusRecords: batch.completedBoluses, bolusDetails: batch.bolusDetails,
                 sourceID: Self.sourceID, glucosePriority: Self.glucosePriority)
+        }
+    }
+
+    public func keepReadBack(_ records: [[UInt8]], pump: UInt32) async throws {
+        guard let readBack else { throw CocoaError(.featureUnsupported) }
+        try await readBack.add(records, pump: pump)
+    }
+
+    public func dropReadBack() async {
+        do { try await readBack?.remove() } catch {
+            sessionLog.error("read-back not deleted: \(String(describing: error), privacy: .public)")
         }
     }
 

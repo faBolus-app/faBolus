@@ -283,7 +283,9 @@ struct LAView {
     func glucose(size: CGFloat) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(glucoseValue).font(.system(size: size, weight: .bold, design: .rounded)).foregroundStyle(glucoseColor)
-            if !arrow.isEmpty { Text(arrow).font(.title3).foregroundStyle(glucoseColor) }
+            if !arrow.isEmpty {
+                GlucoseArrow(arrow, size: 20, relativeTo: .title3, beside: size).foregroundStyle(glucoseColor)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(stale ? "Glucose \(glucoseValue), stale" : "Glucose \(glucoseValue)")

@@ -196,6 +196,8 @@ keep their sounds whatever the pump is set to.
 - **Set up faBolus**: the few things worth setting, as shown after the first pairing.
 - **Version** and **Build**, the commit the app was built from. Include them when you report a problem.
 - **Software licences**: the open-source code faBolus includes and its licences.
+- **Backup & restore**: a copy of faBolus's settings and the pump's, made by itself or by hand, for a new iPhone or pump.
+  See [Back up and restore](../operate/backup.md).
 - **Export diagnostics**: a text file for debugging, with the pump and watch connection history, the
   pump's identity, alerts and bolus outcomes. It has no pairing code, password or glucose readings.
   Share it only with people you trust.

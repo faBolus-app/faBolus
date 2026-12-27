@@ -72,11 +72,11 @@ public enum GoldenFixtures {
         return c
     }()
 
-    /// The same config with an analog clock screen, a second hand and the glucose as its own dial, the places as usual.
+    /// The same config with an analog clock screen, a second hand, the glucose as its own dial, and the date in one line.
     public static let configClockAnalog: WatchConfig = {
         var c = config
         c.clock = ClockScreen(
-            places: ClockScreen.usualPlaces, settingsStaleMinutes: 15,
+            places: [.top: .init(.date, .line)], settingsStaleMinutes: 15,
             analog: .init(hands: .dauphine, dial: .numbers, secondHand: true, glucoseDial: true))
         return c
     }()

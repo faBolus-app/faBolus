@@ -138,11 +138,12 @@ struct SettingsSearch {
                 words: "watch remotes screens complications watch face details rows chart ranges", page: .garmin),
             Entry(
                 title: "faBolus clock", place: "Connected devices › Garmin",
-                words: "clock screen watch face after sending analog digital", page: .watchClock),
+                words: "clock screen watch face after sending analog digital dial tick marks date", page: .watchClock),
             Entry(title: "Mac", place: "Connected devices", words: "menu bar pair", page: .mac),
             Entry(title: "Hue lights", place: "Connected devices", words: "philips bridge color night", page: .hue),
             Entry(
-                title: "Nightscout", place: "Connected devices", words: "upload site token cloud share follow",
+                title: "Nightscout", place: "Connected devices",
+                words: "upload site token cloud share follow fill missed records",
                 page: .nightscout),
             Entry(
                 title: "Focus & Shortcuts", place: "Settings",
@@ -154,7 +155,19 @@ struct SettingsSearch {
                 words: "user guide website about", page: .help),
             Entry(title: "Report a problem", place: "Help & data", words: "feedback bug support", page: .help),
             Entry(title: "Set up faBolus", place: "Help & data", words: "start first steps guide", page: .setup),
+            Entry(
+                title: "Automatic backup", place: "Backup & restore",
+                words: "icloud cloud dropbox google drive save settings new phone encrypt passphrase", page: .backup),
+            Entry(
+                title: "Restore a backup", place: "Backup & restore",
+                words: "import file new phone new pump replacement transfer", page: .backup),
             Entry(title: "Export diagnostics", place: "Help & data", words: "log dexcom", page: .help),
+            Entry(
+                title: "Export settings and profiles", place: "Help & data",
+                words: "pump copy share file basal ratio backup clinic", page: .help),
+            Entry(
+                title: "Keep the pump’s whole log", place: "Help & data",
+                words: "history records raw copy export csv tandem source", page: .help),
             Entry(title: "Version and licences", place: "Help & data", words: "about build fda", page: .help),
             Entry(
                 title: "Delete data", place: "Help & data", words: "erase history full reset privacy safety forget",

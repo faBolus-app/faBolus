@@ -365,9 +365,10 @@ extension AppModel {
     /// have been done, so it is never offered again as if it failed.
     public func cartridgeStep(_ step: CartridgeStep) async -> PumpWriteOutcome {
         guard AccessPolicy.evaluate(.cartridgeAndFill, surface: .phoneUI, context: access).allowed else {
+            cartridgeStepProblem = access.phoneReadOnly ? .viewOnly : .notConnected
             return .notSent
         }
-        return await therapyWrite { () async -> PumpWriteOutcome in
+        let outcome = await therapyWrite { () async -> PumpWriteOutcome in
             cartridgeProgress = []
             switch step {
             case .startChange: return await session.startCartridgeChange()
@@ -376,7 +377,13 @@ extension AppModel {
             case .finishFillTubing: return await session.finishFillTubing()
             case .fillCannula(let units): return await session.fillCannula(units: units)
             }
-        } ?? .notSent
+        }
+        guard let outcome else {
+            cartridgeStepProblem = .busy
+            return .notSent
+        }
+        cartridgeStepProblem = await session.cartridgeStepProblem
+        return outcome
     }
 
     /// The fill alert the pump shows now, answered with a modal: the prime limit first.

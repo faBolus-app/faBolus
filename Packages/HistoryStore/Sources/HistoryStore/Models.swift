@@ -67,6 +67,11 @@ import faBolusCore
     public var automatic: Bool?
     public var carbGrams: Double?
     public var extended: Bool?
+    /// `BolusCalculation`, encoded; nil when no request record named it, or for a row stored before it was kept.
+    public var calculation: Data?
+    public var phoneCalculation: Data?
+    /// `StopReason`'s raw value. Nil when it wasn't cut short, or for a row stored before it was kept.
+    public var stopReason: String?
     public var recordedAt: Date
     public init(_ detail: BolusDetail, sourceID: String, recordedAt: Date) {
         bolusId = detail.bolusId
@@ -74,11 +79,25 @@ import faBolusCore
         automatic = detail.automatic
         carbGrams = detail.carbGrams
         extended = detail.extended
+        calculation = Self.encoded(detail.calculation)
+        phoneCalculation = Self.encoded(detail.phoneCalculation)
+        stopReason = detail.stopReason?.rawValue
         self.recordedAt = recordedAt
     }
 
+    static func encoded(_ calculation: BolusCalculation?) -> Data? {
+        calculation.flatMap { try? JSONEncoder().encode($0) }
+    }
+
+    private static func decoded(_ data: Data?) -> BolusCalculation? {
+        data.flatMap { try? JSONDecoder().decode(BolusCalculation.self, from: $0) }
+    }
+
     var detail: BolusDetail {
-        BolusDetail(bolusId: bolusId, automatic: automatic, carbGrams: carbGrams, extended: extended)
+        BolusDetail(
+            bolusId: bolusId, automatic: automatic, carbGrams: carbGrams, extended: extended,
+            calculation: Self.decoded(calculation), phoneCalculation: Self.decoded(phoneCalculation),
+            stopReason: stopReason.flatMap(StopReason.init))
     }
 }
 
@@ -108,6 +127,10 @@ import faBolusCore
     /// `DeliveryChange.Kind`'s raw value.
     public var kind: String
     public var unitsPerHour: Double
+    /// `DeliveryChange.Source`'s raw value: who set the rate. Nil when the record doesn't say, or in an older row.
+    public var source: String?
+    /// `StopReason`'s raw value, of a suspend. Nil when the record doesn't say, or in an older row.
+    public var stopReason: String?
     public var sourceID: String
     public var recordedAt: Date
     /// The pump record it came from (`PumpRecordID`); nil for another source, or a row stored before it was kept.
@@ -115,11 +138,14 @@ import faBolusCore
     public var sequence: Int?
     public var pumpTime: Int?
     public init(
-        date: Date, kind: String, unitsPerHour: Double, sourceID: String, recordedAt: Date, record: PumpRecordID? = nil
+        date: Date, kind: String, unitsPerHour: Double, source: String? = nil, stopReason: String? = nil,
+        sourceID: String, recordedAt: Date, record: PumpRecordID? = nil
     ) {
         self.date = date
         self.kind = kind
         self.unitsPerHour = unitsPerHour
+        self.source = source
+        self.stopReason = stopReason
         self.sourceID = sourceID
         self.recordedAt = recordedAt
         pumpSerial = record.map { Int($0.pump) }
@@ -128,11 +154,12 @@ import faBolusCore
     }
 }
 
-/// A cartridge or cannula fill or a sensor start, from pump history.
+/// A cartridge, tubing or cannula fill, or a sensor session's start or stop, from pump history.
 @Model public final class StoredEquipmentChange {
     public var date: Date
     /// `EquipmentChange.Kind`'s raw value.
     public var kind: String
+    public var units: Double?
     public var sourceID: String
     public var recordedAt: Date
     public var pumpSerial: Int
@@ -141,6 +168,7 @@ import faBolusCore
     public init(_ change: EquipmentChange, sourceID: String, recordedAt: Date) {
         date = change.date
         kind = change.kind.rawValue
+        units = change.units
         self.sourceID = sourceID
         self.recordedAt = recordedAt
         pumpSerial = Int(change.record.pump)
@@ -149,12 +177,19 @@ import faBolusCore
     }
 }
 
-/// A fingerstick, a calibration or a change of Control-IQ's mode, from pump history.
+/// A fingerstick, a calibration, a change of Control-IQ's mode, the clock being set or charging, from pump history.
 @Model public final class StoredPumpMarker {
     public var date: Date
     /// `PumpMarker.Kind`'s raw value.
     public var kind: String
     public var mgdl: Int?
+    public var movedBySeconds: Int?
+    /// `PumpMarker.Control`'s raw values.
+    public var control: String?
+    public var previousControl: String?
+    /// How Sleep began and how long Exercise was set for. Nil in a row from before these were kept.
+    public var bySchedule: Bool?
+    public var plannedMinutes: Int?
     public var sourceID: String
     public var recordedAt: Date
     public var pumpSerial: Int
@@ -164,11 +199,48 @@ import faBolusCore
         date = marker.date
         kind = marker.kind.rawValue
         mgdl = marker.mgdl
+        movedBySeconds = marker.movedBySeconds
+        control = marker.control?.rawValue
+        previousControl = marker.previousControl?.rawValue
+        bySchedule = marker.bySchedule
+        plannedMinutes = marker.plannedMinutes
         self.sourceID = sourceID
         self.recordedAt = recordedAt
         pumpSerial = Int(marker.record.pump)
         sequence = Int(marker.record.sequence)
         pumpTime = Int(marker.record.pumpTime)
+    }
+}
+
+/// A pump alarm, alert or reminder raised, answered or cleared, from pump history.
+@Model public final class StoredPumpNotice {
+    public var date: Date
+    /// `PumpNotice.Kind`'s raw value.
+    public var kind: String
+    public var number: Int
+    public var name: String?
+    public var raised: Bool
+    /// It was acknowledged, or snoozed: neither raised nor cleared. Nil in a row from before these were kept.
+    public var acknowledged: Bool?
+    public var snoozed: Bool?
+    public var sourceID: String
+    public var recordedAt: Date
+    public var pumpSerial: Int
+    public var sequence: Int
+    public var pumpTime: Int
+    public init(_ notice: PumpNotice, sourceID: String, recordedAt: Date) {
+        date = notice.date
+        kind = notice.kind.rawValue
+        number = notice.number
+        name = notice.name
+        raised = notice.raised
+        acknowledged = notice.step == .acknowledged
+        snoozed = notice.step == .snoozed
+        self.sourceID = sourceID
+        self.recordedAt = recordedAt
+        pumpSerial = Int(notice.record.pump)
+        sequence = Int(notice.record.sequence)
+        pumpTime = Int(notice.record.pumpTime)
     }
 }
 

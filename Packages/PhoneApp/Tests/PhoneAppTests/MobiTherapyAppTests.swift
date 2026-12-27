@@ -52,6 +52,57 @@ import faBolusCore
         #expect(await phone.until(model) { model.cartridgeProgress.contains(.readyForCartridge) })
     }
 
+    /// A step that doesn't go says why: what held it back, or what the pump's alarms show after it refuses.
+    @Test func aStepThatDoesNotGoSaysWhy() async {
+        let (phone, model) = await connected(.mobi())
+        let pump = phone.mock.pump
+        func why(_ step: CartridgeStep) async -> CartridgeStepProblem? {
+            await phone.driving(model) { _ = await model.cartridgeStep(step) }
+            return model.cartridgeStepProblem
+        }
+        #expect(await why(.startFillTubing) == .insulinRunning)
+        pump.suspended = true
+        pump.cartridgeChangeCompleted = false
+        pump.tubingFilled = false
+        #expect(await why(.fillCannula(units: 0.3)) == .tubingNotFilled)
+        pump.therapyWriteStatus = 1
+        #expect(await why(.startFillTubing) == .refused(nil))
+        for (bit, condition) in [
+            (12, CartridgeStepProblem.PumpCondition.battery), (33, .battery), (10, .temperature), (15, .temperature),
+            (14, .clock), (22, .button)
+        ] {
+            pump.alarmBitmap = 1 << UInt64(bit)
+            #expect(await why(.startFillTubing) == .refused(condition), "alarm \(bit)")
+        }
+        pump.alarmBitmap = 1 << 2
+        #expect(await why(.startFillTubing) == .refused(nil), "an alarm that explains nothing here")
+        pump.alarmBitmap = 0
+        pump.therapyWriteStatus = 0
+        #expect(await why(.startFillTubing) == nil)
+        await model.shutdown()
+    }
+
+    /// The connection goes while the tubing fills and the button is let go meanwhile: once the pump is back, it says
+    /// where the fill is, and a step sent while it is gone says that it isn't connected.
+    @Test func aFillWhoseConnectionIsLostIsFoundAgain() async {
+        let (phone, model) = await connected(.mobi()) { $0.suspended = true }
+        await phone.driving(model) { _ = await model.cartridgeStep(.startFillTubing) }
+        phone.mock.pump.holdPumpButton(true)
+        #expect(await phone.until(model) { model.cartridgeProgress.last == .tubingFilling(true) })
+        phone.mock.transport.pumpWalksAway()
+        #expect(await phone.until(model) { model.pump.link != .connected })
+        await phone.driving(model) { _ = await model.cartridgeStep(.finishFillTubing) }
+        #expect(model.cartridgeStepProblem == .notConnected)
+        phone.mock.pump.fillTubingStatus = 0
+        phone.mock.transport.pumpComesBack()
+        #expect(await phone.until(model) { model.pump.link == .connected })
+        var procedure: LoadProcedure?
+        await phone.driving(model) { procedure = await model.readLoadProcedure() }
+        #expect(procedure == .fillingTubing(stopped: true))
+        #expect(phone.mock.pump.arrivals(of: ExitFillTubingModeRequest.self).isEmpty)
+        await model.shutdown()
+    }
+
     /// Two taps send one cannula fill: the second, while the first waits for its answer, sends nothing.
     @Test func aDoubleTapSendsOneCannulaFill() async {
         let (phone, model) = await connected(.mobi()) { $0.suspended = true }

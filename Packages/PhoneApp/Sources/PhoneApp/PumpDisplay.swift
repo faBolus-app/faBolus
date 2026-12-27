@@ -284,7 +284,7 @@ public struct PumpDisplay: Sendable {
     }
 
     /// The CGM session's times, while the pump says a session is running.
-    private var cgmSessionTimes: PumpCGMSessionTimes? {
+    var cgmSessionTimes: PumpCGMSessionTimes? {
         guard cgmSessionActive == true else { return nil }
         return pump.cgmSessionTimes?.valueIfFresh(within: freshness.settingsStatusStaleAfter, now: now)
     }

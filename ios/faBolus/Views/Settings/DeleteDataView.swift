@@ -17,7 +17,7 @@ struct DeleteDataView: View {
                 Button("Delete history on this phone", role: .destructive) { confirmErase = true }
             } footer: {
                 Text(
-                    "Glucose, boluses, carbs and pump events. Keeps the pairing, the CGM account and the pump’s own "
+                    "Glucose, boluses, carbs, pump events and the copy of the pump’s log. Keeps the pairing, the CGM account and the pump’s own "
                         + "history." + sentStays)
             }
             Section {
@@ -26,7 +26,8 @@ struct DeleteDataView: View {
                 Text(
                     "Also removes the Dexcom Share account"
                         + (model.nightscout.connection == nil ? "" : " and the Nightscout connection")
-                        + ". Keeps your settings. " + model.pumpWording.pairingAgain)
+                        + ", and turns automatic backup off. Keeps your settings and the backups already saved. "
+                        + model.pumpWording.pairingAgain)
             }
             if let message { Section { Text(message).font(.footnote) } }
         }

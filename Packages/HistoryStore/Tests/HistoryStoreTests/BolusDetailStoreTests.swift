@@ -27,6 +27,22 @@ import faBolusCore
         #expect(boluses.first?.detail == BolusDetail(bolusId: 7, automatic: false, carbGrams: 40, extended: false))
     }
 
+    /// The phone's own calculation is filed when the bolus is sent, before the pump's records of it are read.
+    @Test func thePhonesCalculationStaysBesideThePumps() throws {
+        let store = try GlucoseHistoryStore(inMemory: true)
+        let used = BolusCalculation(carbRatio: 9), said = BolusCalculation(insulinOnBoard: 0, fromPhone: true)
+        for detail in [BolusDetail(bolusId: 7, phoneCalculation: used), BolusDetail(bolusId: 7, calculation: said)] {
+            try store.ingestPumpHistory(
+                glucose: [], boluses: [], carbs: [], bolusDetails: [detail], sourceID: "pump", glucosePriority: 50)
+        }
+        try store.ingestPumpHistory(
+            glucose: [], boluses: [BolusMarker(date: t0, units: 1, bolusId: 7)], carbs: [], sourceID: "pump",
+            glucosePriority: 50)
+        #expect(
+            store.pumpBoluses(in: t0...t0).first?.detail
+                == BolusDetail(bolusId: 7, calculation: said, phoneCalculation: used))
+    }
+
     @Test func aBolusWithoutDetailsComesBackWithNone() throws {
         let store = try GlucoseHistoryStore(inMemory: true)
         try store.ingestPumpHistory(

@@ -1,6 +1,8 @@
 import Foundation
+import HistoryStore
 import NightscoutUpload
 import PumpScript
+import TandemMessages
 import Synchronization
 import Testing
 import faBolusCore
@@ -11,13 +13,16 @@ import faBolusCore
 private final class Site: NightscoutAPI {
     struct State {
         var version = "15.0.9"
-        var holdsOurs = false
         var treatments: [String: [String: Any]] = [:]
         var readings: [Int: Int] = [:]
         var arrows: [Int: String] = [:]
         var statuses = 0
+        var status: [String: Any] = [:]
         var profiles = 0
+        var profile: [String: Any] = [:]
         var requests = 0
+        var snoozes: Bool?
+        var showsSensor: Bool?
         var failure: NightscoutFailure?
         /// Never answers, until the request is cancelled.
         var hangs = false
@@ -29,9 +34,42 @@ private final class Site: NightscoutAPI {
     var insulin: Double { read { $0.treatments.values.reduce(0) { $0 + ($1["insulin"] as? Double ?? 0) } } }
     func count(_ type: String) -> Int { read { $0.treatments.values.count { $0["eventType"] as? String == type } } }
 
-    func version() async throws(NightscoutFailure) -> String { read(\.version) }
+    func status() async throws(NightscoutFailure) -> SiteStatus {
+        SiteStatus(version: read(\.version), snoozesAlarms: read(\.snoozes), showsSensor: read(\.showsSensor))
+    }
     func isOpenToAnyone() async -> Bool? { false }
-    func holdsOwnRecords(after date: Date) async throws(NightscoutFailure) -> Bool { read(\.holdsOurs) }
+
+    func treatments(from start: Date, to end: Date) async throws(NightscoutFailure) -> [SiteTreatment] {
+        if let failure = read(\.failure) { throw failure }
+        let time = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        return read { state in
+            state.treatments.values.compactMap { item in
+                guard let text = item["created_at"] as? String, let date = try? time.parse(text), date >= start,
+                    date < end
+                else { return nil }
+                return SiteTreatment(
+                    identifier: item["identifier"] as? String, eventType: item["eventType"] as? String ?? "",
+                    date: date,
+                    end: date.addingTimeInterval((item["duration"] as? Double ?? 0) * 60),
+                    insulin: item["insulin"] as? Double ?? 0, carbs: item["carbs"] as? Double ?? 0,
+                    isBasal: item["absolute"] != nil)
+            }
+        }
+    }
+    func readings(from start: Date, to end: Date) async throws(NightscoutFailure) -> [Date] {
+        read { $0.readings.keys.map { Date(timeIntervalSince1970: Double($0) / 1000) } }.filter {
+            $0 >= start && $0 < end
+        }
+    }
+    /// Another app's bolus.
+    func addForeign(_ units: Double, at date: Date) {
+        let text = date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        state.withLock {
+            $0.treatments["other-\(text)"] = [
+                "identifier": "other-\(text)", "eventType": "Meal Bolus", "insulin": units, "created_at": text
+            ]
+        }
+    }
 
     func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure) {
         if read(\.hangs) {
@@ -49,8 +87,12 @@ private final class Site: NightscoutAPI {
                     let date = item["date"] as? Int ?? 0
                     state.readings[date] = item["sgv"] as? Int
                     if let arrow = item["direction"] as? String { state.arrows[date] = arrow }
-                case .devicestatus: state.statuses += 1
-                case .profile: state.profiles += 1
+                case .devicestatus:
+                    state.statuses += 1
+                    state.status = item
+                case .profile:
+                    state.profiles += 1
+                    state.profile = item
                 }
             }
             return nil
@@ -62,13 +104,16 @@ private final class Site: NightscoutAPI {
 /// The app sending the scripted pump's records to a site.
 @MainActor
 @Suite(.serialized) final class NightscoutModelTests {
-    private let phone = Phone()
+    private var phone = Phone()
     private let site = Site()
     private let secrets = MemorySecretStore()
     /// How far the phone's zone is from the one the scripted pump's clock is set to, in seconds.
     private var zoneOffset = 0
+    private var batteryReads = 0
 
-    init() {
+    init() { setPumpClock() }
+
+    private func setPumpClock() {
         let start = phone.mock.clock.date.timeIntervalSince(InsulinDeliveryProfile.pumpEpoch)
         phone.mock.pump.wallClockAtStart = UInt32(start)
     }
@@ -81,6 +126,10 @@ private final class Site: NightscoutAPI {
             $0.isMock = isMock
             $0.nightscoutSecrets = secrets
             $0.makeNightscoutAPI = { [site] _, _ in site }
+            $0.phoneBattery = { [weak self] in
+                self?.batteryReads += 1
+                return PhoneBattery(level: 0.5, isCharging: false)
+            }
         }
     }
 
@@ -234,24 +283,191 @@ private final class Site: NightscoutAPI {
         #expect(site.insulin == 2)
     }
 
-    @Test func theDayBeforeCanBeSentWhenTheSiteHasNothingOfOurs() async {
-        addBolus(3, id: 1, secondsAgo: 3600)
-        let model = await connected()
-        #expect(!model.nightscout.offersLastDay)
-        model.nightscout.set(.bolusesAndCarbs, on: true)
-        model.nightscout.set(.glucose, on: true)
-        await sync(model)
-        #expect(site.insulin == 0 && model.nightscout.offersLastDay)
-        model.nightscout.sendLastDay()
-        await settled(model)
-        #expect(site.insulin == 3 && site.read(\.readings.count) == 12 && !model.nightscout.offersLastDay)
+    // MARK: Filling in what was missed
+
+    /// A glucose of 145 that came with a phone's bolus, 6 hours ago.
+    private var phoneGlucose: (sequence: UInt32, pumpTime: UInt32) = (0, 0)
+
+    /// A day of the pump's log: a new site 10 hours ago, 3 units 8 hours ago and 2 units 3 hours ago. A phone's glucose 6
+    /// hours ago, and one of 98 typed on the pump 4 hours ago.
+    private func addDay() {
+        let pump = phone.mock.pump
+        func at(_ hours: Double) -> UInt32 { pump.wallClockAtStart - UInt32(hours * 3600) }
+        for quarter in (5...112).reversed() {
+            let hours = Double(quarter) / 4
+            _ = pump.appendHistory(typeId: 4000, at: at(hours), body: [])
+            if hours == 10 { _ = pump.appendHistory(typeId: 61, at: at(hours), body: []) }
+            func glucose(_ mgdl: Int, source: UInt8) -> [UInt8] {
+                le16(mgdl) + [UInt8](repeating: 0, count: 11) + [source, 0, 0]
+            }
+            if hours == 6 {
+                let sequence = pump.appendHistory(typeId: 16, at: at(hours), body: glucose(145, source: 1))
+                phoneGlucose = (sequence, at(hours))
+            }
+            if hours == 4 { _ = pump.appendHistory(typeId: 16, at: at(hours), body: glucose(98, source: 0)) }
+            for (id, units, when) in [(1, Float(3), 8.0), (2, 2, 3)] where when == hours {
+                _ = pump.appendHistory(
+                    typeId: 20, at: at(hours),
+                    body: ScriptedPump.bolusCompletedBody(
+                        bolusId: id, completionStatus: 3, iob: 1, delivered: units, requested: units))
+            }
+        }
     }
 
-    @Test func aSiteWithOurRecordsIsntOfferedTheDayBefore() async {
-        site.set { $0.holdsOurs = true }
+    /// Connected with a day in the pump's log and two switches turned on now, too late for any of it.
+    private func connectedAfterADay() async -> AppModel {
+        addDay()
         let model = await connected()
         model.nightscout.set(.bolusesAndCarbs, on: true)
-        #expect(!model.nightscout.offersLastDay)
+        model.nightscout.set(.statusAndChanges, on: true)
+        await sync(model)
+        #expect(site.insulin == 0 && site.count("Site Change") == 0)
+        return model
+    }
+
+    private func plan(_ model: AppModel) async -> FillPlan? {
+        for _ in 0..<10 {
+            if case .ready(let plan) = model.nightscout.fill { return plan }
+            await phone.run(model, for: 30)
+            await model.nightscout.lookAtFill()
+            await settled(model)
+        }
+        return nil
+    }
+
+    private var fillFolder: URL { phone.directory.appendingPathComponent(AppModel.fillFolderName) }
+    private var keepsFillRecords: Bool { FileManager.default.fileExists(atPath: fillFolder.path) }
+
+    /// What happened before its switch was on goes once the user has seen it, and nothing before.
+    @Test func whatWasMissedIsShownThenSent() async throws {
+        let model = await connectedAfterADay()
+        let markers = model.bolusMarkers.count
+        await model.nightscout.startFill(days: 1)
+        let plan = try #require(await plan(model))
+        #expect(plan.count([.bolus]) == 2 && plan.count([.equipment]) == 1 && plan.leftOut.isEmpty)
+        #expect(site.insulin == 0 && site.count("Site Change") == 0 && keepsFillRecords)
+        await model.nightscout.confirmFill()
+        await settled(model)
+        #expect(model.nightscout.fill == .done(sent: plan.items.count) && !model.nightscout.isFilling)
+        #expect(site.insulin == 5 && site.count("Site Change") == 1)
+        #expect(!keepsFillRecords && model.bolusMarkers.count == markers)
+        // The regular upload goes on as before.
+        addBolus(1, id: 3)
+        await phone.run(model, for: 5)
+        await sync(model)
+        #expect(site.insulin == 6)
+    }
+
+    /// A phone's glucose was once kept here as a fingerstick. A fill goes by the pump's record, not by what was kept.
+    @Test func aPhonesGlucoseKeptAsAFingerstickIsNotSent() async throws {
+        let model = await connectedAfterADay()
+        model.nightscout.set(.fingersticks, on: true)
+        let store = try #require(model.historyStore), pump = try #require(await model.session.heldHistory?.pump)
+        let record = PumpRecordID(pump: pump, sequence: phoneGlucose.sequence, pumpTime: phoneGlucose.pumpTime)
+        let at = phone.mock.clock.date.addingTimeInterval(-phone.mock.clock.elapsed - 6 * 3600)
+        try store.ingestPumpHistory(
+            glucose: [], boluses: [], carbs: [],
+            markers: [PumpMarker(date: at, kind: .fingerstick, mgdl: 145, record: record)], sourceID: "pump",
+            glucosePriority: 50, recordedAt: .distantPast)
+        let kept = try store.pumpRecords(in: at.addingTimeInterval(-60)...at.addingTimeInterval(60), sourceID: "pump")
+        #expect(kept.markers.map(\.kind) == [.fingerstick])
+
+        await model.nightscout.startFill(days: 1)
+        #expect(try #require(await plan(model)).count([.check]) == 1)
+        await model.nightscout.confirmFill()
+        await settled(model)
+        let checks = site.read { site in
+            site.treatments.values.filter { $0["eventType"] as? String == "BG Check" }.compactMap {
+                $0["glucose"] as? Int
+            }
+        }
+        #expect(checks == [98])
+    }
+
+    /// Another source had the older bolus, and enters the newer one after the user looked: neither is doubled.
+    @Test func anotherSourcesInsulinIsNeverDoubled() async throws {
+        let model = await connectedAfterADay()
+        let start = phone.mock.clock.date.addingTimeInterval(-phone.mock.clock.elapsed)
+        site.addForeign(3, at: start.addingTimeInterval(-8 * 3600))
+        await model.nightscout.startFill(days: 1)
+        let plan = try #require(await plan(model))
+        #expect(plan.count([.bolus]) == 1 && plan.leftOut.map(\.reason) == [.otherSource])
+        site.addForeign(2, at: start.addingTimeInterval(-3 * 3600))
+        await model.nightscout.confirmFill()
+        await settled(model)
+        #expect(model.nightscout.fill == .done(sent: 1) && site.insulin == 5 && site.count("Site Change") == 1)
+    }
+
+    /// Closed while it reads, and again after the yes with the site out of reach: it goes on, and asks nothing twice.
+    @Test func itGoesOnAfterARelaunch() async throws {
+        let model = await connectedAfterADay()
+        await model.nightscout.startFill(days: 1)
+        await model.shutdown()
+        let second = await launch()
+        #expect(second.nightscout.isFilling)
+        #expect(try #require(await plan(second)).count([.bolus]) == 2)
+        site.set { $0.failure = .offline }
+        await second.nightscout.confirmFill()
+        await settled(second)
+        #expect(second.nightscout.isFilling && site.insulin == 0)
+        await second.shutdown()
+        site.set { $0.failure = nil }
+        let third = await launch()
+        await settled(third)
+        await phone.run(third, for: 5)
+        await sync(third)
+        #expect(site.insulin == 5 && third.nightscout.fill == .done(sent: 3))
+    }
+
+    @Test func aSiteOutOfReachWaitsAndSaysWhy() async throws {
+        let model = await connectedAfterADay()
+        await model.nightscout.startFill(days: 1)
+        _ = try #require(await plan(model))
+        site.set { $0.failure = .timedOut }
+        await model.nightscout.confirmFill()
+        await settled(model)
+        #expect(model.nightscout.fillTrouble == NightscoutFailure.timedOut.message)
+        site.set { $0.failure = nil }
+        model.nightscout.tryFillAgain()
+        await settled(model)
+        #expect(site.insulin == 5 && model.nightscout.fillTrouble == nil)
+    }
+
+    /// A switch turned off after the plan was shown takes its records out of it.
+    @Test func aSwitchTurnedOffChangesThePlan() async throws {
+        let model = await connectedAfterADay()
+        await model.nightscout.startFill(days: 1)
+        _ = try #require(await plan(model))
+        model.nightscout.set(.bolusesAndCarbs, on: false)
+        await settled(model)
+        #expect(try #require(await plan(model)).items.map(\.kind) == [.equipment])
+        await model.nightscout.confirmFill()
+        await settled(model)
+        #expect(site.insulin == 0 && site.count("Site Change") == 1)
+    }
+
+    @Test(arguments: [0, 1, 2, 3]) func cancellingForgetsAllOfIt(_ how: Int) async throws {
+        let model = await connectedAfterADay()
+        await model.nightscout.startFill(days: 1)
+        if how > 0 { _ = try #require(await plan(model)) }
+        switch how {
+        case 2: await model.nightscout.disconnect()
+        case 3: await phone.driving(model) { _ = await model.eraseHistory() }
+        default: await model.nightscout.cancelFill()
+        }
+        #expect(model.nightscout.fill == nil && !keepsFillRecords)
+        await phone.run(model, for: 120)
+        await settled(model)
+        #expect(await model.session.readBackStatus == nil && site.insulin == 0 && !keepsFillRecords)
+    }
+
+    @Test func nothingCanBeFilledWithNothingOn() async {
+        let model = await connected()
+        #expect(!model.nightscout.canFill)
+        await model.nightscout.startFill(days: 1)
+        #expect(model.nightscout.fill == nil)
+        model.nightscout.set(.phone, on: true)
+        #expect(!model.nightscout.canFill)
     }
 
     @Test func aRelaunchGoesOnWithoutSendingAnythingTwice() async {
@@ -283,6 +499,127 @@ private final class Site: NightscoutAPI {
         model.nightscout.set(.profile, on: true)
         await settled(model)
         #expect(site.read(\.statuses) == 1 && site.read(\.profiles) == 1)
+    }
+
+    /// Each of the three goes only with its own switch, the transmitter's ID included, and the battery isn't even read
+    /// without it.
+    @Test func theSensorAndThePhonesBatteryGoOnlyWithTheirSwitches() async throws {
+        // A Mobi names its sensor's type, and this one has a G6.
+        phone = Phone(profile: .mobi())
+        setPumpClock()
+        let model = await connected()
+        #expect(await phone.until(model) { model.pump.reservoirUnits != nil && model.pump.cgmDisplay != nil })
+        func keys() -> Set<String> { site.read { Set($0.status.keys) } }
+        model.nightscout.set(.statusAndChanges, on: true)
+        await settled(model)
+        #expect(keys().contains("pump") && keys().isDisjoint(with: ["xdripjs", "uploader"]) && batteryReads == 0)
+        model.nightscout.set(.statusAndChanges, on: false)
+        model.nightscout.set(.sensor, on: true)
+        model.nightscout.set(.phone, on: true)
+        await phone.run(model, for: 360)
+        await settled(model)
+        #expect(keys().isSuperset(of: ["xdripjs", "uploader"]) && !keys().contains("pump"))
+        #expect(batteryReads > 0)
+        func sent(_ key: String) -> String? {
+            site.read { ($0.status["xdripjs"] as? [String: Any])?[key] as? String }
+        }
+        #expect(model.sensorDetails(now: phone.mock.clock.date).transmitterID == "8KX21P")
+        #expect(sent("stateString") != nil && sent("txId") == nil)
+        model.nightscout.set(.transmitterID, on: true)
+        await phone.run(model, for: 360)
+        await settled(model)
+        #expect(sent("txId") == "8KX21P")
+    }
+
+    /// The profiles not in use and the settings no routine read brings: asked for once a day, only with their switch on and
+    /// faBolus on the screen.
+    @Test func theOtherSettingsAreReadOnceADay() async throws {
+        phone = Phone(profile: .mobi())
+        setPumpClock()
+        phone.mock.pump.profiles = [
+            ScriptedProfile(id: 1, name: "Weekday"), ScriptedProfile(id: 4, name: "Sick")
+        ]
+        let model = await connected()
+        #expect(await phone.until(model) { model.pump.profile != nil })
+        func asked() -> Int { phone.mock.pump.arrivals(of: RemindersRequest.self).count }
+        func names() -> [String] { site.read { ($0.profile["store"] as? [String: Any])?.keys.sorted() ?? [] } }
+        model.nightscout.set(.profile, on: true)
+        await phone.run(model, for: 130)
+        #expect(asked() == 0 && names() == ["Weekday"])
+
+        await model.sceneChanged(active: false)
+        model.nightscout.set(.settings, on: true)
+        await phone.run(model, for: 130)
+        #expect(asked() == 0)
+        await model.sceneChanged(active: true)
+        await phone.run(model, for: 130)
+        await settled(model)
+        #expect(asked() == 1 && names() == ["Sick", "Weekday"])
+        #expect(site.read { ($0.profile["pumpSettings"] as? [String: Any])?["reminders"] != nil })
+
+        // Not again the same day, nor after a launch, which sends no other profile.
+        let sent = site.read(\.profiles)
+        await phone.run(model, for: 300)
+        await model.shutdown()
+        let again = await launch()
+        #expect(await phone.until(again) { again.pump.profile != nil })
+        await phone.run(again, for: 130)
+        await settled(again)
+        #expect(asked() == 1 && site.read(\.profiles) == sent)
+    }
+
+    /// A pump that never gives a profile whole isn't asked for all of it every minute.
+    @Test func settingsThatCannotBeReadAreAskedForSeldom() async throws {
+        phone = Phone(profile: .mobi())
+        setPumpClock()
+        let model = await connected()
+        #expect(await phone.until(model) { model.pump.profile != nil })
+        model.nightscout.set(.profile, on: true)
+        // More segments than a profile can have: the read ends there.
+        let whole = phone.mock.pump.profiles
+        phone.mock.pump.profiles.append(
+            ScriptedProfile(id: 9, name: "Odd", segments: (0..<40).map { .init(startMinute: $0 * 30) }))
+        model.nightscout.set(.settings, on: true)
+        func asked() -> Int { phone.mock.pump.arrivals(of: RemindersRequest.self).count }
+        await phone.run(model, for: 600)
+        #expect(asked() == 1)
+        phone.mock.pump.profiles = whole
+        await phone.run(model, for: 1500)
+        #expect(asked() == 2)
+        await phone.run(model, for: 600)
+        #expect(asked() == 2)
+    }
+
+    /// The pump still reports a time left, or none, for a sensor that was stopped.
+    @Test(arguments: [0, 2]) func onlyARunningSensorHasTimeLeft(_ state: UInt8) async {
+        phone = Phone(profile: .mobi())
+        setPumpClock()
+        phone.mock.pump.cgmSensorType = 3
+        phone.mock.pump.cgmSessionState = state
+        let model = await connected()
+        #expect(await phone.until(model) { model.pump.cgmSession != nil })
+        let details = model.sensorDetails(now: phone.mock.clock.date)
+        #expect((details.timeLeft != nil) == (model.pump.cgmSessionRunning?.value == true))
+        #expect((details.timeLeft != nil) == (state == 2))
+    }
+
+    /// A site connected before this was asked, then one whose owner changed its setting.
+    @Test func openingThePageAsksTheSiteAgain() async {
+        let model = await connected()
+        #expect(model.nightscout.connection?.snoozesAlarms == nil)
+        for answer in [true, false] {
+            site.set { $0.snoozes = answer }
+            await model.nightscout.lookAgain()
+            #expect(model.nightscout.connection?.snoozesAlarms == answer)
+        }
+        for answer in [false, true] {
+            site.set { $0.showsSensor = answer }
+            await model.nightscout.lookAgain()
+            #expect(model.nightscout.connection?.showsSensor == answer)
+        }
+        await model.nightscout.disconnect()
+        await model.nightscout.lookAgain()
+        #expect(model.nightscout.connection == nil)
     }
 
     @Test func aProfileWaitsWhileTheClocksDiffer() async {

@@ -998,8 +998,13 @@ more.
   (ready for the old cartridge to come out), 227's percent (100: the new one detected), 229 (the pump button
   held, 1, or let go, 0), 231 state 2 (cannula filled); a stream message whose signature doesn't verify is
   ignored. faBolus refuses a resume itself only for PumpStatus bits 14 (cartridge in) and 15 (ready for therapy),
-  and sends no cartridge step while bit 0 (delivering therapy) is set or, for a fill, before bit 4 (change
-  completed); other reasons to refuse (no profile, battery, temperature, a stuck button, an invalid date) would
+  and sends no cartridge step while bit 0 (delivering therapy) is set. A tubing fill isn't sent between the old
+  cartridge coming out and the new one going in, and is otherwise the pump's to refuse: on 2026-12-25 a real Mobi
+  took ops 144 and 146 and logged the cartridge inserted, and faBolus's check for bit 4 (change completed) then most
+  likely held the fill back (it was never sent; the bits themselves weren't recorded). A cannula fill needs bit 4, or
+  14 and 15. A step held back is in a debug build's control message log with the bits. After a refusal faBolus reads
+  AlarmStatus and names a very low battery (bits 12 and 33), a temperature (10, 11 and 15), a stuck button (22) or a
+  wrong date (14) as what the pump also reports, never as the pump's own reason. Other reasons to refuse (no profile, battery, temperature, a stuck button, an invalid date) would
   need alarm bits whose numbering faBolus can't confirm, so the pump's own refusal stands for them. A change
   reads LoadStatus first and, with a tubing fill under way (byte 1 = 2), sends PrimeTubingSuspend (op 238, empty
   cargo) unless the fill is already paused (byte 2 = 4), then SuspendPumping, then the change. No capture shows a
@@ -1832,7 +1837,100 @@ more.
 - **Verify:** type a BG in, use the CGM's in a bolus, calibrate, and start and stop Exercise and Sleep; compare the
   site with the pump's history.
 
-## 93. What WatchConnectivity does on a real Apple Watch
+## 93. The calculator, alarms, fills and clock changes in the pump's history
+
+- **The guess:** the three records of a bolus request (types 64 to 66) hold what the pump's calculator had: glucose,
+  active insulin, the carb ratio in thousandths, the correction factor and target, then the food, correction and total units,
+  and whether the user changed the size or declined the correction. A 0 for the glucose, ratio, factor or target means none.
+  A fill's prime size (types 61 and 63) and a cartridge's volume (type 33) are units. A time change (type 13) holds
+  milliseconds of the day and a date change (type 14) days, each before and after.
+- **Evidence:** Tandem's cloud schema, in tconnectsync, names every field and unit, at the places TandemKit reads them. In
+  22 requests recorded from a t:slim X2, 7 entered on the pump show 9000 for a ratio of 9 g/U, with the factor and target. The 14
+  from a phone are type 3 and leave all three at 0, active insulin too, and count an amount typed in units as changed.
+  So for a phone's bolus faBolus sends what its own calculator used, kept when the pump took the bolus, and for one it
+  didn't size leaves out what the pump can't know.
+- **Unverified:** whether the food and correction units are what was recommended or what was asked for once the user changes
+  the total; whether an alarm that is raised again is logged as cleared first; whether faBolus setting the clock writes both
+  change records.
+- **Where:** `bolusDetail(_:)`, `equipmentChange(_:)`, `notice(_:date:record:)` and `clockMove(_:)` in
+  `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift`.
+- **Risk:** the user's Nightscout site and what is copied from it only: no dose, alert or screen of faBolus reads these.
+- **Verify:** on a Mobi, compare the site with the pump after a carb bolus, one with a changed amount, one from the phone, an
+  extended bolus, a tubing fill and an alert.
+
+## 94. Who set a basal rate, Control-IQ's own state and the CGM's alerts in the pump's history
+
+- **The guess:** a Basal Delivery record's source (type 279, bytes 10-11) is 1 the profile, 2 a temp rate, 3 Control-IQ and
+  4 Control-IQ during a temp rate. A Basal Rate Change record (type 3) doesn't say, so it takes the source of a Basal
+  Delivery record at the same rate within five and a half minutes after it. Type 230's bytes 10 and 11 are what Control-IQ
+  may do now and before: 0 nothing, 1 open loop, 2 "pining", 3 closed loop. The CGM alerts' numbers in the log are the ones
+  the pump's CGM alert list uses, for a Dexcom and a Libre alike.
+- **Evidence:** pumpX2 names the sources, and Tandem's own app the four states. Neither was captured by us.
+- **Unverified:** what "pining" means to a user; whether a Libre's alerts share the numbers.
+- **Where:** `rateSource(_:)`, `controlChange(_:)` and `notice(_:date:record:)` in
+  `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift`; `sources(_:)` in
+  `Packages/NightscoutUpload/Sources/NightscoutUpload/UploadBuilder.swift`.
+- **Risk:** the user's Nightscout site and what is copied from it only: no dose, alert or screen of faBolus reads these.
+- **Verify:** on a Mobi, compare a day of the site with the pump: Control-IQ's share of basal, a temp rate, a sensor lost and
+  found again, and a high alert acknowledged.
+
+## 95. Why insulin stopped, how Sleep began, and the pump's reminders in its history
+
+- **The guess:** a suspend's reason (type 11, byte 16) and a bolus's completion (types 20 and 21) share their numbers: 0 the
+  user, 1 an alarm, 2 a malfunction, 4 a phone, 6 a predicted low. A mode change (type 229) to Sleep with nothing asked for
+  (byte 12 is 0) and not started on the pump's screen (byte 14 is 0) came from the sleep schedule. Byte 19 is 1 for a timed
+  Exercise, and bytes 20-21 are its minutes. A reminder's number in the log (types 25, 29 and 30) is its number in the
+  pump's list of reminders. Type 288 is Control-IQ's own bolus refused.
+- **Evidence:** Tandem's cloud schema, in tconnectsync, names the reasons and the mode's fields at the places TandemKit reads
+  them. pumpX2 names the reminders. None was captured by us.
+- **Unverified:** whether a suspend from a phone is 0 too; whether a Mobi's Sleep from the phone sets either byte; what else
+  type 288 is written for.
+- **Where:** `stopReason(_:)`, `modeStart(_:)`, `reminderName(_:)` and `marker(_:)` in
+  `Packages/PumpSession/Sources/PumpSession/HistoryProjection.swift`.
+- **Risk:** the user's Nightscout site and what is copied from it only: no dose, alert or screen of faBolus reads these.
+- **Verify:** on a Mobi, compare the site with the pump after a suspend from the phone, a bolus cancelled part way, Sleep by
+  schedule and by hand, a timed Exercise, and a reminder snoozed and dismissed.
+
+## 96. A backup's settings restored to a Mobi
+
+- **The guess:** nothing new is sent. A restore makes the writes of sections 73, 76, 77 and 79 to 83, each through the save
+  its settings screen uses, so every guess there holds here too: most of all that Auto-Off is in hours (77), that a segment
+  is added, changed and deleted as read (76), and that Sleep schedules can be set in either order (73). A restore only makes
+  many of them in a row.
+- **What faBolus sends:** a profile's missing segments first, then the changed ones, then the deletion of extra ones, so each
+  minute of the day runs its old values or its new ones at every step. Carbs go off before the segments and on after them. A
+  new profile is created with its first segment and gets the rest one by one. It is made active only by a step of its own,
+  once it reads back the same as the backup.
+- **What stops it:** a refusal, no answer, a read back that differs in what was written or in anything of the group that
+  matched before, a bolus going or unsettled, view only, another pump, the link lost, or the app left. Nothing is sent again
+  by itself.
+- **Unverified:** whether a Mobi takes this many writes in a row; whether it lists a segment added in the middle of a profile
+  in order of time, as the scripted pump does; whether the site change reminder's days read back as they were set or as the
+  days left; whether a pump with no profile makes the first one created active.
+- **Where:** `PumpRestore.swift` in faBolusCore, `AppModel+PumpRestore.swift` in PhoneApp, `readForRestore(_:)` in
+  `Packages/PumpSession/Sources/PumpSession/PumpSession+AllSettings.swift`.
+- **Risk:** **therapy settings.** A restore stopped part way leaves a profile between its old values and its new ones, and the
+  active one runs so until it is finished or changed back. The page says what it stopped at and shows what the pump has.
+- **Verify:** Mobi bench (saline): back up, change one setting of each group on the pump from Tandem's app, compare and
+  restore each; a profile with a segment more and a segment fewer than the pump's, active and not; pull the pump out of reach
+  half way through a profile, then finish it; a new profile on a pump that has none; a site change reminder read back a day
+  later.
+
+## 97. When the pump's older records were written
+
+- **The guess:** the pump writes a record at least every five minutes while it runs (its Basal Delivery record), so a hole in
+  the log longer than ten minutes, or six hours with nothing at all, may hide its clock being set. The record of a time or
+  date change may carry the time by the old clock or by the new one: the one that fits the record after it is taken.
+- **Evidence:** the Basal Delivery records of a real log come every five minutes. Which clock a change's own record goes by
+  wasn't captured.
+- **Unverified:** whether every change of the clock is on record, faBolus's own and a dead battery's among them; whether an
+  insulin stop leaves gaps longer than ten minutes.
+- **Where:** `PumpReadBack` in `Packages/PumpSession/Sources/PumpSession/LogReadBack.swift`.
+- **Risk:** only a fill of the user's Nightscout site uses these times. A wrong time could put a dose at the wrong hour there,
+  or compare it wrongly with another source's. Where the times don't add up, nothing older is sent.
+- **Verify:** on a Mobi, fill across a time zone change and compare the site with the pump's own history on both sides of it.
+
+## 98. What WatchConnectivity does on a real Apple Watch
 
 - **The guess:** Apple documents that a watch's `sendMessage` wakes the iPhone app in the background, that the application
   context keeps only the newest, and that complication transfers are limited per day. How soon each comes, whether the
@@ -1846,7 +1944,7 @@ more.
   wrist and the range at every step of a bolus on the scripted pump; raise alerts with the phone locked and unlocked and
   the watch app open and closed; wear it for a week and watch the complication's age.
 
-## 94. The Apple Watch's passcode check, its background reads and the controls
+## 99. The Apple Watch's passcode check, its background reads and the controls
 
 - **The guess:** three things Apple describes, none of them seen on a device. That
   `deviceOwnerAuthenticationWithWristDetection` answers at once on a watch unlocked on the wrist, and brings up the passcode
@@ -1862,7 +1960,7 @@ more.
   no passcode. Leave the iPhone at home for an hour and watch the face's age. Tap each control with the iPhone locked, from
   Control Center and from the watch.
 
-## 95. Reading a G7 on the Apple Watch, and the Crown
+## 100. Reading a G7 on the Apple Watch, and the Crown
 
 - **The guess:** Dexcom's watch app, set to Direct to Apple Watch, holds a link that watchOS shares with faBolus, as iOS shares
   the Dexcom app's on the phone, so that faBolus sees its sign-in and the readings after it. That watchOS starts faBolus again

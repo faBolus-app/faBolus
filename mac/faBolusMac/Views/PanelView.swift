@@ -170,9 +170,14 @@ struct GlucoseLine: View {
             [.glucose, .trend], snapshot: client.facts.snapshot(), now: now, ageBeside: true)
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             ForEach(Array(content.pieces.enumerated()), id: \.offset) { index, piece in
-                Text(piece.text)
-                    .font(.system(size: index == 0 ? 52 : 30, weight: .semibold, design: .rounded))
-                    .foregroundStyle(piece.tone.color)
+                Group {
+                    if index == 0 {
+                        Text(piece.text).font(.system(size: 52, weight: .semibold, design: .rounded))
+                    } else {
+                        GlucoseArrow(piece.text, size: 30, beside: 52).fontWeight(.semibold).fontDesign(.rounded)
+                    }
+                }
+                .foregroundStyle(piece.tone.color)
             }
             Spacer(minLength: 8)
             if let reading = client.status?.payload.glucose, let status = client.status {

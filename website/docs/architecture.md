@@ -32,8 +32,8 @@ flowchart LR
 - **Widgets only show.** They display what the app last published, with its age, and open the app when
   tapped. **The Live Activity is a remote** too, when allowed: its buttons ask the phone to bolus, cancel
   or clear an alert, and the phone checks every request as it checks the watch's.
-- **A Nightscout site only receives.** If you connect one of your own, the phone sends it a copy of the pump's records.
-  Nothing on it can reach the pump. See [Nightscout](setup/nightscout.md).
+- **A Nightscout site only receives.** If you connect one of your own, the phone sends it a copy of the pump's records, and
+  reads what is there only to keep from sending something twice. Nothing on it can reach the pump. See [Nightscout](setup/nightscout.md).
 
 ## Where glucose comes from
 

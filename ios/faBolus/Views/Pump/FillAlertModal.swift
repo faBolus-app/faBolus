@@ -14,7 +14,7 @@ struct FillAlertModal: ViewModifier {
         let alert = model.fillAlert
         content
             .safeAreaInset(edge: .bottom) {
-                if failed { Text(PumpTherapyCopy.stepFailed).font(.footnote).foregroundStyle(.orange).padding() }
+                if failed { Text(PumpTherapyCopy.fillAlertKept).font(.footnote).foregroundStyle(.orange).padding() }
             }
             .alert(
                 alert.flatMap(FillAlert.init)?.title ?? "",

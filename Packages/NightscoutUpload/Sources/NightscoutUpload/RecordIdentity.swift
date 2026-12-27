@@ -22,7 +22,16 @@ public struct RecordIdentity: Sendable {
     }
 
     func name(_ record: PumpRecordID, _ kind: UploadItem.Kind) -> String {
-        let text = "\(kind.rawValue)|\(record.pump)|\(record.sequence)|\(record.pumpTime)"
+        name("\(kind.rawValue)|\(record.pump)|\(record.sequence)|\(record.pumpTime)")
+    }
+
+    /// Of a sensor, by when it started: the pump gives it no number. The time is read again and again, a little off.
+    func name(sensorStarted: Date) -> String {
+        let started = sensorStarted.timeIntervalSince1970 / SentLedger.sameSensor
+        return name("\(UploadItem.Kind.sensorChange.rawValue)|\(Int(started.rounded()))")
+    }
+
+    private func name(_ text: String) -> String {
         var bytes = Array(HMAC<SHA256>.authenticationCode(for: Data(text.utf8), using: key).prefix(16))
         // A UUID of version 8, the one for an application's own scheme.
         bytes[6] = (bytes[6] & 0x0F) | 0x80

@@ -89,9 +89,9 @@ struct GlucoseWidgetView: View {
             .containerBackground(.clear, for: .widget)
         default:
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(g.value).font(.system(size: 44, weight: .bold, design: .rounded)).foregroundStyle(g.color)
-                    Text(g.arrow).font(.title2).foregroundStyle(g.color)
+                    GlucoseArrow(g.arrow, size: 22, relativeTo: .title2, beside: 44).foregroundStyle(g.color)
                     Spacer()
                 }
                 .accessibilityElement(children: .ignore).accessibilityLabel(g.spoken)
@@ -140,7 +140,7 @@ struct StatusWidgetView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(g.value).font(.system(size: 40, weight: .bold, design: .rounded)).foregroundStyle(g.color)
-                    Text(g.arrow).font(.title3).foregroundStyle(g.color)
+                    GlucoseArrow(g.arrow, size: 20, relativeTo: .title3, beside: 40).foregroundStyle(g.color)
                 }
                 .accessibilityElement(children: .ignore).accessibilityLabel(g.spoken)
                 if let at = g.measuredAt {

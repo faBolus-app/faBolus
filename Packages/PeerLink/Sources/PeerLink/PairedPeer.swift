@@ -20,6 +20,13 @@ public struct PairedPeer: Sendable, Codable, Equatable {
     public let peerName: String
     public let pairedAt: Date
 
+    /// Names this pairing without giving anything of it away: a hash of the other side's public key. Two pairings with
+    /// one Mac differ, as each makes new keys.
+    public var fingerprint: String {
+        SHA256.hash(data: Data("faBolus pairing".utf8) + peerPublicKey).prefix(8).map { String(format: "%02x", $0) }
+            .joined()
+    }
+
     /// The Bluetooth service this pair meets on. Made from their secret, so neither side finds another pair's, and
     /// what the Mac advertises doesn't say it runs faBolus.
     public var serviceID: UUID {

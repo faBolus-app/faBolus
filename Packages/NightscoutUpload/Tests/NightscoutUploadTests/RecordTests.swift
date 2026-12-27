@@ -33,26 +33,71 @@ import faBolusCore
         boluses: [
             PumpBolus(
                 date: minutes(2), units: 1.5, bolusId: 9,
-                detail: BolusDetail(bolusId: 9, automatic: false, extended: true),
+                detail: BolusDetail(
+                    bolusId: 9, automatic: false, carbGrams: 30, extended: true,
+                    calculation: BolusCalculation(
+                        glucose: 150, insulinOnBoard: 1, carbRatio: 9, correctionFactor: 45, targetMgdl: 110,
+                        foodUnits: 3, correctionUnits: 0.5, totalUnits: 3.5, overridden: true,
+                        correctionDeclined: false, fromPhone: false),
+                    stopReason: .user),
                 requestedUnits: 2, record: record(2))
         ],
         carbs: [CarbMarker(date: minutes(2), grams: 30, record: record(3))],
         deliveryChanges: [
-            rate(0.8, at: 0, 4), DeliveryChange(date: minutes(20), kind: .suspended, record: record(5))
+            DeliveryChange(
+                date: t0, kind: .basalRate, unitsPerHour: 0.8, source: .controlIQ, record: record(4)),
+            DeliveryChange(date: minutes(20), kind: .suspended, stopReason: .alarm, record: record(5))
         ],
         equipmentChanges: EquipmentChange.Kind.allCases.enumerated().map { i, kind in
-            EquipmentChange(date: minutes(3), kind: kind, record: record(UInt32(10 + i)))
-        })
+            EquipmentChange(date: minutes(3), kind: kind, units: i < 3 ? 1 : nil, record: record(UInt32(10 + i)))
+        },
+        markers: [
+            PumpMarker(date: minutes(4), kind: .clockSet, movedBySeconds: 60, record: record(16)),
+            PumpMarker(
+                date: minutes(5), kind: .controlChange, control: .closedLoop, previousControl: .openLoop,
+                record: record(20)),
+            PumpMarker(date: minutes(8), kind: .autoBolusRejected, record: record(22)),
+            PumpMarker(date: minutes(9), kind: .chargingStarted, record: record(23)),
+            PumpMarker(date: minutes(10), kind: .chargingStopped, record: record(24)),
+            PumpMarker(date: minutes(11), kind: .sleep, bySchedule: true, record: record(25)),
+            PumpMarker(date: minutes(12), kind: .exercise, plannedMinutes: 30, record: record(26)),
+            PumpMarker(date: minutes(13), kind: .normal, record: record(27))
+        ],
+        notices: [
+            (5, .raised, 17), (5.5, .acknowledged, 18), (6, .cleared, 19)
+        ].map { (minute: Double, step: PumpNotice.Step, sequence: UInt32) in
+            PumpNotice(
+                date: minutes(minute), kind: .alarm, number: 2, name: "Occlusion", step: step,
+                record: record(sequence))
+        } + [
+            PumpNotice(
+                date: minutes(7), kind: .alert, number: 0, name: "Low insulin", step: .raised, record: record(21)),
+            PumpNotice(
+                date: minutes(14), kind: .reminder, number: 2, name: "Site change reminder", step: .raised,
+                record: record(28)),
+            PumpNotice(
+                date: minutes(15), kind: .reminder, number: 2, name: "Site change reminder", step: .snoozed,
+                record: record(29))
+        ])
 
     @Test func everyFieldSentIsOneARealSiteAccepted() throws {
         let fixture = try fixture()
         let accepted = try #require(fixture["treatments"] as? [[String: Any]])
-        let items = builder().items(sample, coverage: held(1...20, syncedAt: 30))
-        #expect(items.count == 8)
+        let items = builder().items(sample, coverage: held(1...29, syncedAt: 30))
+        #expect(items.count == 23)
         for item in items {
             let sent = try object(item.body)
             guard let type = sent["eventType"] as? String else {
                 try expectAccepted(sent, as: (fixture["entries"] as? [[String: Any]])?.first, "entry")
+                continue
+            }
+            // Not sent to a real site yet. Its fields are those Nightscout's own form for one sends (careportal).
+            if type == "Temporary Target" {
+                #expect(
+                    Set(sent.keys) == [
+                        "identifier", "created_at", "eventType", "enteredBy", "duration", "targetTop", "targetBottom",
+                        "units", "reason"
+                    ])
                 continue
             }
             let same = accepted.filter { $0["eventType"] as? String == type }
@@ -100,7 +145,7 @@ import faBolusCore
     }
 
     @Test func nothingSentHoldsTheSerial() throws {
-        for item in builder().items(sample, coverage: held(1...20, syncedAt: 30)) {
+        for item in builder().items(sample, coverage: held(1...29, syncedAt: 30)) {
             #expect(!String(decoding: try UploadItem.encoder.encode(item.body), as: UTF8.self).contains("\(pumpA)"))
         }
     }
@@ -173,7 +218,12 @@ import faBolusCore
     }
 
     @Test func aProfileHasTheAcceptedFields() throws {
-        let sent = try object(NightscoutProfile(profile(), timeZone: zone, from: t0))
+        var state = PumpState()
+        state.maxBolusUnits = observed(15, 0)
+        state.maxBasalUnitsPerHour = observed(3, 0)
+        state.controlIQSettings = observed(
+            ControlIQSettings(enabled: true, weight: 150, weightUnitRaw: 1, totalDailyInsulin: 40), 0)
+        let sent = try object(NightscoutProfile(profile(), settings: .init(state), timeZone: zone, from: t0))
         let accepted = try #require((fixture()["profile"] as? [[String: Any]])?.first)
         try expectAccepted(sent, as: accepted, "profile")
         let store = try #require((sent["store"] as? [String: Any])?["Weekday"] as? [String: Any])

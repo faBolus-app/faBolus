@@ -117,8 +117,15 @@ private struct SlimGlucose: View {
             [.glucose, .trend], snapshot: client.facts.snapshot(), now: client.now.date, ageBeside: true)
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             ForEach(Array(content.pieces.enumerated()), id: \.offset) { index, piece in
-                Text(piece.text).font(index == 0 ? .phone(size: size) : .phone(.title3))
-                    .foregroundStyle(piece.tone.color)
+                Group {
+                    if index == 0 {
+                        Text(piece.text).font(.phone(size: size))
+                    } else {
+                        GlucoseArrow(
+                            piece.text, size: LiveActivitySize.points(20), beside: LiveActivitySize.points(size))
+                    }
+                }
+                .foregroundStyle(piece.tone.color)
             }
         }
         .lineLimit(1).accessibilityElement(children: .ignore).accessibilityLabel(content.spoken)

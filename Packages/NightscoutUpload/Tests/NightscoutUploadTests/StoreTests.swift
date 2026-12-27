@@ -27,7 +27,7 @@ private final class MemorySecrets: SecretStore {
         try store.connect(
             NightscoutConnection(
                 site: try NightscoutSite(address),
-                check: SiteCheck(version: "15.0.9", openToAnyone: false, lastDayIsFree: true), connectedAt: t0),
+                check: SiteCheck(version: "15.0.9", openToAnyone: false), connectedAt: t0),
             token: try #require(NightscoutToken("fabolus-0123456789abcdef")))
     }
 

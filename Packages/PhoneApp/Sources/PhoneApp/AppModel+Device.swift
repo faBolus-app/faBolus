@@ -53,6 +53,8 @@ extension AppModel {
         // The session's logbook first, under its history lock, so a page being saved now can't bring it back.
         await session.clearLogbook()
         historyStore?.clear()
+        await nightscout.cancelFill()
+        await deletePumpLog()
         logbook = []
         liveGlucose = []
         iobHistory = []
@@ -73,6 +75,9 @@ extension AppModel {
         try? environment.glucoseSources.account.clear()
         dexcomAccountChanged()
         await nightscout.disconnect()
+        // The pump's settings kept for the backups. The backups themselves are the user's files, and stay.
+        automaticBackup.turnOff()
+        keepBackup { $0 = BackupKeeping() }
         return await eraseHistory()
     }
 }

@@ -9,6 +9,10 @@ import WatchLink
 import StatusContent
 import faBolusCore
 
+#if canImport(UIKit)
+import UIKit
+#endif
+
 /// Everything the app's state is built from. The app passes the real parts (`AppEnvironment.device`); tests
 /// and the debug-only mock pass a scripted pump, files in a temporary folder and fakes.
 @MainActor
@@ -38,6 +42,8 @@ public struct AppEnvironment {
     }
     /// Background time to finish an upload in; `nil` where there is none to ask for.
     public var nightscoutBackgroundTime: (any LinkBackgroundTime)?
+    /// This phone's battery now; `nil` where it can't be read.
+    public var phoneBattery: @MainActor () -> PhoneBattery? = { nil }
     /// Makes the watch's transport, `nil` when this build has none. Called once, after the first-launch wipe,
     /// because the transport reads the user's settings.
     public var makeWatchTransport: () -> (any WatchTransport)?
@@ -47,6 +53,13 @@ public struct AppEnvironment {
     /// Makes the Apple Watch's transport, `nil` when this build has no app for one, as `makeWatchTransport` does the
     /// Garmin's.
     public var makeAppleWatchTransport: () -> (any WatchTransport)? = { nil }
+    /// The Macs paired, a fingerprint of each pairing by its place.
+    public var pairedMacs: @MainActor () -> [Int: String] = { [:] }
+    /// The app's own folder in iCloud Drive; `nil` in a build without iCloud (a free Apple account), and with no iCloud
+    /// account on the phone. It can take seconds, off the main actor.
+    public var iCloudFolder: @Sendable () async -> URL? = { nil }
+    /// Where the automatic backups' key is kept.
+    public var backupSecrets: any SecretStore = KeychainSecretStore(service: AutomaticBackup.keychainService)
     public var watchClock: (any WatchLinkClock)?
     /// How the Garmin watch's link is paced; an Apple Watch's and a Mac's keep the plain one.
     public var watchLinkConfiguration = WatchLinkConfiguration.garmin
@@ -127,8 +140,19 @@ public struct AppEnvironment {
             reloadWidgets: reloadWidgets, liveActivity: liveActivity
         ).with {
             $0.makeWatchTransport = makeWatchTransport
+            $0.iCloudFolder = {
+                FileManager.default.url(forUbiquityContainerIdentifier: nil)?.appendingPathComponent("Documents")
+            }
             $0.watchBackgroundTime = watchBackgroundTime
             $0.nightscoutBackgroundTime = nightscoutBackgroundTime
+            #if canImport(UIKit)
+            $0.phoneBattery = {
+                UIDevice.current.isBatteryMonitoringEnabled = true
+                return PhoneBattery(
+                    level: UIDevice.current.batteryLevel,
+                    isCharging: [.charging, .full].contains(UIDevice.current.batteryState))
+            }
+            #endif
         }
     }
 

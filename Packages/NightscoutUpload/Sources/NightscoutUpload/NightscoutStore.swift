@@ -7,9 +7,11 @@ public struct NightscoutConnection: Codable, Hashable, Sendable {
     public var version: String
     /// `nil` when it couldn't be told.
     public var openToAnyone: Bool?
+    /// `SiteStatus.snoozesAlarms`, when the site was last asked.
+    public var snoozesAlarms: Bool?
+    /// `SiteStatus.showsSensor`, when the site was last asked.
+    public var showsSensor: Bool?
     public var connectedAt: Date
-    /// The day before connecting can be sent too (`SiteCheck.lastDayIsFree`), and hasn't been.
-    public var lastDayIsFree: Bool
     /// The site refused the token. Nothing more is sent until the user saves one again: Nightscout slows every request
     /// from an address that keeps failing.
     public var refused = false
@@ -18,9 +20,45 @@ public struct NightscoutConnection: Codable, Hashable, Sendable {
         self.site = site
         version = check.version
         openToAnyone = check.openToAnyone
-        lastDayIsFree = check.lastDayIsFree
+        snoozesAlarms = check.snoozesAlarms
+        showsSensor = check.showsSensor
         self.connectedAt = connectedAt
     }
+}
+
+/// A read of the pump's other settings and profiles, for the upload alone: it is done again a day later, and sooner for
+/// another pump or once another profile is active.
+public struct SettingsRead: Codable, Hashable, Sendable {
+    public var pump: UInt32
+    public var activeProfile: Int
+    public var at: Date
+
+    public init(pump: UInt32, activeProfile: Int, at: Date) {
+        self.pump = pump
+        self.activeProfile = activeProfile
+        self.at = at
+    }
+
+    public static let interval: TimeInterval = 86_400
+
+    /// Whether this read still does for `pump` with `activeProfile`. One from after `now` was noted before the phone's
+    /// clock was set back.
+    public func isEnough(pump: UInt32, activeProfile: Int, now: Date) -> Bool {
+        pump == self.pump && activeProfile == self.activeProfile && at <= now
+            && now.timeIntervalSince(at) < Self.interval
+    }
+}
+
+/// A fill the user asked for, which goes on across launches.
+public struct FillRequest: Codable, Hashable, Sendable {
+    /// Nothing from before this is sent.
+    public let from: Date
+    /// The user saw what it would send and said yes.
+    public var isConfirmed = false
+    /// The records the site accepted for it.
+    public var sent = 0
+
+    public init(from: Date) { self.from = from }
 }
 
 /// Where the connection is kept: the site and the choices in the app's defaults, the token and the key records are
@@ -39,7 +77,10 @@ public struct NightscoutStore: @unchecked Sendable {
     private let defaults: UserDefaults
     private let secrets: any SecretStore
 
-    private enum Key: String { case connection = "nightscout.connection", choices = "nightscout.choices" }
+    private enum Key: String {
+        case connection = "nightscout.connection", choices = "nightscout.choices"
+        case settingsRead = "nightscout.settingsRead", fill = "nightscout.fill"
+    }
     private enum Secret: String { case token = "accessToken", identity = "identityKey" }
 
     public init(defaults: UserDefaults, secrets: any SecretStore = KeychainSecretStore(service: Self.keychainService)) {
@@ -75,11 +116,25 @@ public struct NightscoutStore: @unchecked Sendable {
     public func save(_ connection: NightscoutConnection) { set(connection, .connection) }
     public func save(_ choices: UploadChoices) { set(choices, .choices) }
 
+    /// When the settings no routine read brings were last read for the upload; `nil` for never.
+    public var settingsRead: SettingsRead? { value(.settingsRead) }
+    public func save(_ read: SettingsRead?) {
+        if let read { set(read, .settingsRead) } else { defaults.removeObject(forKey: Key.settingsRead.rawValue) }
+    }
+
+    /// The fill under way; `nil` for none.
+    public var fill: FillRequest? { value(.fill) }
+    public func save(_ fill: FillRequest?) {
+        if let fill { set(fill, .fill) } else { defaults.removeObject(forKey: Key.fill.rawValue) }
+    }
+
     /// Forgets the site, its token and the choices. The key stays: with it, records sent again to the same site
     /// replace themselves.
     public func disconnect() throws {
         defaults.removeObject(forKey: Key.connection.rawValue)
         defaults.removeObject(forKey: Key.choices.rawValue)
+        save(nil as SettingsRead?)
+        save(nil as FillRequest?)
         try secrets.setSecret(nil, for: Secret.token.rawValue)
     }
 

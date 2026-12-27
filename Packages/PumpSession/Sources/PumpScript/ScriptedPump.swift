@@ -271,6 +271,10 @@ public final class ScriptedPump {
     public func holdPumpButton(_ held: Bool) {
         transport?.controlStream(FillTubingStateStreamResponse(cargo: [held ? 1 : 0]))
     }
+    /// The pump reports how far detecting the new cartridge has got.
+    public func reportCartridgeDetected(percent: UInt8) {
+        transport?.controlStream(DetectingCartridgeStateStreamResponse(cargo: [percent, 0]))
+    }
     public var g6SensorCodes: [Int] = []
     public var g7PairingCodes: [Int] = []
     public var g7PairingStatus: UInt8 = 0

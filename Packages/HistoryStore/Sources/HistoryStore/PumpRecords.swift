@@ -17,6 +17,13 @@ extension GlucoseHistoryStore {
         try Self.pumpRecords(in: range, sourceID: sourceID, context: ModelContext(container))
     }
 
+    /// What is held about each bolus from `sourceID`, however old, read off the main actor.
+    public nonisolated func bolusDetailsInBackground(sourceID: String) async throws -> [BolusDetail] {
+        try ModelContext(container).fetch(
+            FetchDescriptor<StoredBolusDetail>(predicate: #Predicate { $0.sourceID == sourceID })
+        ).map(\.detail)
+    }
+
     /// The readings held between `range`'s ends from any source but `sourceID`, oldest first, read off the main actor.
     public nonisolated func glucoseInBackground(
         in range: ClosedRange<Date>, notFrom sourceID: String
@@ -56,6 +63,10 @@ extension GlucoseHistoryStore {
             FetchDescriptor<StoredPumpMarker>(
                 predicate: #Predicate { $0.sourceID == sourceID && $0.date >= lo && $0.date <= hi },
                 sortBy: [SortDescriptor(\.recordedAt)]))
+        let notices = try context.fetch(
+            FetchDescriptor<StoredPumpNotice>(
+                predicate: #Predicate { $0.sourceID == sourceID && $0.date >= lo && $0.date <= hi },
+                sortBy: [SortDescriptor(\.recordedAt)]))
         let changes = try context.fetch(
             FetchDescriptor<StoredDeliveryChange>(
                 predicate: #Predicate { $0.sourceID == sourceID && $0.date >= lo && $0.date <= hi },
@@ -83,11 +94,23 @@ extension GlucoseHistoryStore {
                 guard let record = row.pumpRecord, let kind = EquipmentChange.Kind(rawValue: row.kind) else {
                     return nil
                 }
-                return EquipmentChange(date: row.date, kind: kind, record: record)
+                return EquipmentChange(date: row.date, kind: kind, units: row.units, record: record)
             },
             markers: once(markers) { row in
                 guard let record = row.pumpRecord, let kind = PumpMarker.Kind(rawValue: row.kind) else { return nil }
-                return PumpMarker(date: row.date, kind: kind, mgdl: row.mgdl, record: record)
+                return PumpMarker(
+                    date: row.date, kind: kind, mgdl: row.mgdl, movedBySeconds: row.movedBySeconds,
+                    control: row.control.flatMap(PumpMarker.Control.init),
+                    previousControl: row.previousControl.flatMap(PumpMarker.Control.init), bySchedule: row.bySchedule,
+                    plannedMinutes: row.plannedMinutes, record: record)
+            },
+            notices: once(notices) { row in
+                guard let record = row.pumpRecord, let kind = PumpNotice.Kind(rawValue: row.kind) else { return nil }
+                let step: PumpNotice.Step =
+                    row.raised
+                    ? .raised : row.acknowledged == true ? .acknowledged : row.snoozed == true ? .snoozed : .cleared
+                return PumpNotice(
+                    date: row.date, kind: kind, number: row.number, name: row.name, step: step, record: record)
             })
     }
 
@@ -124,6 +147,9 @@ extension StoredDeliveryChange: PumpRecordRow {
     var pumpRecord: PumpRecordID? { PumpRecordID(serial: pumpSerial, sequence: sequence, pumpTime: pumpTime) }
 }
 extension StoredPumpMarker: PumpRecordRow {
+    var pumpRecord: PumpRecordID? { PumpRecordID(serial: pumpSerial, sequence: sequence, pumpTime: pumpTime) }
+}
+extension StoredPumpNotice: PumpRecordRow {
     var pumpRecord: PumpRecordID? { PumpRecordID(serial: pumpSerial, sequence: sequence, pumpTime: pumpTime) }
 }
 extension StoredEquipmentChange: PumpRecordRow {

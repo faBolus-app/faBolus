@@ -4,7 +4,8 @@ import Foundation
 /// One record the site should hold.
 public struct UploadItem: Hashable, Sendable {
     public enum Kind: String, Sendable, CaseIterable {
-        case bolus, carbs, basal, glucose, backupGlucose, equipment, check, mode
+        case bolus, carbs, basal, glucose, backupGlucose, equipment, check, mode, notice, clock, control
+        case autoBolus, charging, target, sensorChange
 
         var isReading: Bool { self == .glucose || self == .backupGlucose }
     }
@@ -20,6 +21,13 @@ public struct UploadItem: Hashable, Sendable {
     public let date: Date
     public let body: Body
 
+    public init(name: String, kind: Kind, date: Date, body: Body) {
+        self.name = name
+        self.kind = kind
+        self.date = date
+        self.body = body
+    }
+
     /// Nightscout tells readings apart by their time alone, so one sent again at another time is a second reading.
     /// A treatment is matched by its name, and replaced.
     var replaceable: Bool { !kind.isReading }
@@ -28,6 +36,14 @@ public struct UploadItem: Hashable, Sendable {
     var direction: String? {
         if case .entry(let entry) = body { return entry.direction }
         return nil
+    }
+
+    /// It says something that a later build of it could lack: what a bolus was worked out from, or when an alarm was
+    /// answered or cleared.
+    var isWhole: Bool {
+        guard case .treatment(let treatment) = body else { return false }
+        return treatment.calculator != nil || treatment.pumpNotice?.clearedAt != nil
+            || treatment.pumpNotice?.acknowledgedAt != nil || treatment.pumpNotice?.snoozedAt != nil
     }
 
     /// Changes when anything the site would show of the record does.

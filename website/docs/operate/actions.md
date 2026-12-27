@@ -88,7 +88,12 @@ do, never what your pump is doing.
 **One step only** has the middle three on their own; each needs insulin stopped. If you leave part way, the pump stays where
 it is with insulin stopped. Opening the page again carries on from there, or, if you left between two parts, faBolus tells
 you which one to choose. Leaving the page with insulin stopped asks
-whether to resume it. The **Site reminder** is here too.
+whether to resume it.
+
+If a step doesn't go, faBolus says why under it. If the connection drops while the pump is filling, let go of its button and
+keep the set off: once the pump is back, faBolus checks how far it got before it offers the next step.
+
+The **Site reminder** is here too.
 
 ## Focus & Shortcuts {#focus-and-shortcuts}
 

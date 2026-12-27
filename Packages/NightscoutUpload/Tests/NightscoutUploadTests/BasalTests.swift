@@ -35,12 +35,69 @@ import faBolusCore
     @Test func aStopIsZeroUntilTheResumeAndTheRateComesBack() {
         let sent = basal(
             [
-                rate(0.8, at: 0, 1), DeliveryChange(date: minutes(10), kind: .suspended, record: record(2)),
+                rate(0.8, at: 0, 1),
+                DeliveryChange(date: minutes(10), kind: .suspended, stopReason: .predictedLow, record: record(2)),
                 DeliveryChange(date: minutes(25), kind: .resumed, record: record(3)), rate(1, at: 40, 4)
             ], held(1...4, syncedAt: 41))
         #expect(sent.map(\.absolute) == [0.8, 0, 0.8, 1])
         #expect(sent.prefix(3).map(\.duration) == [10, 15, 15])
         #expect(sent.map(\.reason) == [nil, "Insulin stopped", nil, nil])
+        #expect(sent.map(\.stopReason) == [nil, "predictedLow", nil, nil])
+    }
+
+    /// The rate can stay the same while who sets it changes.
+    @Test func eachStretchSaysWhoSetItsRate() {
+        func set(_ source: DeliveryChange.Source, at minute: Double, _ sequence: UInt32) -> DeliveryChange {
+            DeliveryChange(
+                date: minutes(minute), kind: .basalRate, unitsPerHour: 0.8, source: source, record: record(sequence))
+        }
+        let sent = basal(
+            [
+                set(.profile, at: 0, 1), set(.controlIQ, at: 30, 2), set(.tempRate, at: 60, 3),
+                set(.tempRateWithControlIQ, at: 90, 4),
+                DeliveryChange(date: minutes(100), kind: .suspended, record: record(5))
+            ], held(1...5, syncedAt: 110))
+        #expect(sent.map(\.rateSource) == ["profile", "controlIQ", "tempRate", "tempRateWithControlIQ", nil])
+        #expect(sent.map(\.automatic) == [false, true, false, true, nil])
+        #expect(sent.prefix(4).map(\.duration) == [30, 30, 30, 10])
+    }
+
+    /// A Basal Rate Change record doesn't say who; the Basal Delivery record after it does.
+    @Test func aRateChangeTakesItsSourceFromTheDeliveryRecordAfterIt() {
+        func sources(_ gap: Double, _ units: Double) -> [String?] {
+            let said = DeliveryChange(
+                date: minutes(gap), kind: .basalRate, unitsPerHour: units, source: .controlIQ, record: record(2))
+            return basal([rate(0.8, at: 0, 1), said], held(1...2, syncedAt: gap + 1)).map(\.rateSource)
+        }
+        #expect(sources(3, 0.8) == ["controlIQ", "controlIQ"])
+        // Another rate, or too long after, is no word on this one.
+        #expect(sources(3, 0.9) == [nil, "controlIQ"] && sources(20, 0.8) == [nil, "controlIQ"])
+    }
+
+    /// One kept before the source was, between two that say.
+    @Test func aRateThatGoesOnKeepsWhoSetIt() {
+        func said(_ source: DeliveryChange.Source, at minute: Double, _ sequence: UInt32) -> DeliveryChange {
+            DeliveryChange(
+                date: minutes(minute), kind: .basalRate, unitsPerHour: 0.8, source: source, record: record(sequence))
+        }
+        let sent = basal(
+            [
+                said(.controlIQ, at: 0, 1), rate(0.8, at: 60, 2), rate(0.8, at: 120, 3), rate(0.9, at: 180, 4),
+                said(.profile, at: 240, 5)
+            ], held(1...5, syncedAt: 250))
+        #expect(sent.map(\.rateSource) == ["controlIQ", "controlIQ", "controlIQ", nil, "profile"])
+    }
+
+    @Test func aStopIsNobodysRate() {
+        let after = DeliveryChange(
+            date: minutes(3), kind: .basalRate, unitsPerHour: 0, source: .controlIQ, record: record(4))
+        let sent = basal(
+            [
+                rate(0.8, at: -60, 1), DeliveryChange(date: t0, kind: .suspended, record: record(2)),
+                DeliveryChange(date: minutes(3), kind: .resumed, record: record(3)), after
+            ], held(1...4, syncedAt: 5))
+        #expect(sent.map(\.reason) == [nil, "Insulin stopped", nil])
+        #expect(sent.map(\.rateSource) == [nil, nil, "controlIQ"] && sent[1].automatic == nil)
     }
 
     /// Control-IQ may command no basal: that isn't insulin stopped.
