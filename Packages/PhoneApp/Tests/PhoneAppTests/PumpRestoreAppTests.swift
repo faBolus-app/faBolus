@@ -118,6 +118,23 @@ import faBolusCore
         #expect(pump.cgmHighAlert == (true, 240, 60) && pump.autoOffHours == 10 && pump.quickBolusUnitsStep == 1000)
     }
 
+    /// A new pump with no profile gets them all, the first one confirmed with what it may start.
+    @Test func aNewPumpWithNoProfileGetsThem() async throws {
+        let (phone, model) = await Self.connected {
+            $0.profiles = []
+            $0.basalLimitMilliunits = 4000
+        }
+        model.keepForPump(try await Self.backup())
+        var shown = try await compare(phone, model)
+        #expect(!shown.restore.item(.profile("Weekday")).cautions.isEmpty)
+        for name in ["Weekday", "Weekend"] {
+            let (end, next) = try await restore(.profile(name), shown, phone, model)
+            #expect(end == .done(leftOut: nil), "\(name) \(end)")
+            shown = next
+        }
+        #expect(phone.mock.pump.profiles.map(\.name).sorted() == ["Weekday", "Weekend"])
+    }
+
     /// Both new: the app's settings first, then the pump's settings wait through a relaunch for a pump to be paired.
     @Test func bothNewWaitsForThePumpToBePaired() async throws {
         let contents = try await Self.backup()

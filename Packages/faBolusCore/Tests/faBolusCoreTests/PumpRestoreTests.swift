@@ -279,6 +279,66 @@ import Testing
     }
 
     /// What the profile's own screen would ask, for any segment and not only the first.
+    /// A new pump may have no profile. The first one can start its basal as it's made, which is said first.
+    @Test func aPumpWithNoProfileGetsThem() {
+        let empty = Self.mobi {
+            $0.personalProfiles = Self.observed([])
+            $0.profile = nil
+        }
+        let restore = compare(Self.mobi(), with: empty)
+        let item = restore.item(.profile("Weekday"))
+        #expect(item.status == .differs && item.rows.allSatisfy { $0.pump == nil && !$0.isSame })
+        guard case .profile(.create(let name, let first, _, _))? = item.next else {
+            Issue.record("\(item)")
+            return
+        }
+        #expect(name == "Weekday" && first.startMinute == 0)
+        #expect(item.cautions.contains { $0.contains("no profile") && $0.contains("basal") })
+        #expect(restore.item(.activeProfile).status == .blocked("Restore the profile “Weekday” first."))
+        // One never read is still not known.
+        #expect(
+            compare(Self.mobi(), with: Self.mobi { $0.personalProfiles = nil }).item(.profile("Weekday")).status
+                == .notRead)
+    }
+
+    /// Only the active profile was read again, after it was changed: a backup has it as it is now.
+    @Test func aNewerActiveProfileTakesItsPlaceAmongTheRest() {
+        let later = Self.at.addingTimeInterval(86_400)
+        func active(_ name: String, at date: Date = later) -> PumpSettingsBackup {
+            PumpSettingsBackup(
+                Self.mobi {
+                    $0.personalProfiles = nil
+                    $0.profile = Observed(
+                        InsulinDeliveryProfile(
+                            profileID: 1, name: name, insulinDurationMinutes: 300, carbEntryEnabled: true,
+                            segments: [Self.segment(0, basal: 2)], wallClockOffset: 0),
+                        measuredAt: date, receivedAt: date)
+                })
+        }
+        let earlier = PumpSettingsBackup(
+            Self.mobi {
+                $0.personalProfiles = Self.observed([
+                    Self.profile("Weekday", [Self.segment(0)]),
+                    Self.profile("Weekend", id: 2, slot: 1, [Self.segment(0)])
+                ])
+            })
+        func basal(_ backup: PumpSettingsBackup, _ name: String) -> Int? {
+            backup.profiles?.value.list.first { $0.name == name }?.segments.first?.basalMilliunits
+        }
+        let whole = active("Weekday").filled(from: earlier)
+        #expect(basal(whole, "Weekday") == 2000 && basal(whole, "Weekend") == 800)
+        #expect(whole.profiles?.value.onlyActive == false && whole.profiles?.at == earlier.profiles?.at)
+        // Another made active meanwhile.
+        #expect(active("Weekend").filled(from: earlier).profiles?.value.active == "Weekend")
+        // Renamed or new: the list kept isn't the pump's any more, and the backup says what it lacks.
+        let renamed = active("Workdays").filled(from: earlier)
+        #expect(renamed.profiles?.value.onlyActive == true && basal(renamed, "Workdays") == 2000)
+        #expect(renamed.missing.contains("Profiles other than the active one"))
+        // One read before the list was says nothing newer.
+        let before = active("Weekday", at: Self.at.addingTimeInterval(-60)).filled(from: earlier)
+        #expect(basal(before, "Weekday") == 800)
+    }
+
     @Test func whatASegmentLacksIsSaidBeforeItIsWritten() {
         let night = [Self.segment(0), Self.segment(1320, basal: 0), Self.segment(1380, target: nil)]
         let saved = Self.mobi { $0.personalProfiles = Self.observed([Self.profile("Weekday", night)]) }

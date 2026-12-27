@@ -458,7 +458,7 @@ public final class AppModel {
                         self?.publishSurfaces()
                         self?.bedtimeEvent(.tick)
                         self?.nightscout.sync()
-                        await self?.backUpIfChanged()
+                        self?.startBackUpIfChanged()
                         if let self, diagnosticsHistory.isDue(now: now) { await saveDiagnostics() }
                     }
                 })
@@ -486,7 +486,7 @@ public final class AppModel {
         publishSurfaces(appActive: active)
         // Closing the app from the app switcher leaves it first, so what led up to that is kept.
         if launched { await saveDiagnostics() }
-        if active { await backUpIfChanged() }
+        if active { startBackUpIfChanged() }
     }
 
     /// An orderly stop (tests, and the debug mock's switch).

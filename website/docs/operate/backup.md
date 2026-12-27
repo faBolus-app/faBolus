@@ -62,7 +62,11 @@ The pump's settings depend on the pump:
 | Clock, sensor, transmitter, cartridge, temp rate, button and tubing sounds | Not saved | Not saved |
 | Display, security PIN and language | None | Not saved |
 
-If the pump hasn't been read, the page says what is missing before you save.
+If the pump hasn't been read, the page says what is missing before you save. If it can't be read now, the backup has what the
+pump last said, and both that page and the restore pages say when that was. For a backup with today's values, have the pump
+connected and no bolus running.
+
+Two profiles with the same name can't be told apart, so faBolus makes no backup until you rename one of them, and says so.
 
 **Never in a backup:** pairings, passwords, access tokens, your pump's serial number, transmitter IDs, sensor codes, and the
 record of your boluses. On a new iPhone you pair and sign in again, and faBolus lists what.
@@ -105,6 +109,8 @@ is written until you choose **Write to the pump** there and confirm.
 - A profile with the same name is changed in place. If it's the active one, your basal changes as each time segment is
   written. Making another profile active is a step of its own.
 - Profiles on the pump that aren't in the backup stay.
+- A new pump may have no profile yet. It may start the first one's basal as soon as faBolus writes it, before the rest of its
+  time segments are there, so restore the profile you use first.
 - Some groups wait for another. A profile with a basal over the pump's limit needs the limits first.
 - While Control-IQ is on, it fixes the target, the insulin duration and carbs. To restore a profile that differs, turn it off
   first.

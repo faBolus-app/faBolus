@@ -86,6 +86,25 @@ import faBolusCore
         #expect(problem(Data(#"{"format":"faBolus backup","version":7,"parts":[1]}"#.utf8)) == .newer)
     }
 
+    /// A file that wouldn't open again is never made, and says why.
+    @Test func aBackupThatWouldNotOpenIsNotMade() throws {
+        var contents = Self.contents()
+        let profile = PumpSettingsBackup.Profile(
+            name: "Weekday", insulinDurationMinutes: 300, carbEntryEnabled: true,
+            segments: [.init(startMinute: 0, basalMilliunits: 800, carbRatioMilli: 10_000)])
+        func pump(_ list: [PumpSettingsBackup.Profile]) -> PumpSettingsBackup {
+            var pump = PumpSettingsBackup(model: .mobi)
+            pump.profiles = .init(.init(active: "Weekday", list: list, onlyActive: false), at: contents.madeAt)
+            return pump
+        }
+        contents.pump = pump([profile])
+        #expect(try BackupFile.open(BackupFile.data(contents, key: nil), passphrase: nil) == contents)
+        contents.pump = pump([profile, profile])
+        #expect(throws: BackupFile.Problem.sameNames) { try BackupFile.data(contents, key: nil) }
+        contents.pump = pump([])
+        #expect(throws: BackupFile.Problem.wouldNotOpen) { try BackupFile.data(contents, key: nil) }
+    }
+
     @Test func aDamagedFileIsRefused() throws {
         for data in [
             try BackupFile.data(Self.contents(), key: nil), try BackupFile.data(Self.contents(), key: Self.key())

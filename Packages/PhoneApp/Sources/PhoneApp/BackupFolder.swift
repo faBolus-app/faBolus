@@ -4,6 +4,8 @@ import Foundation
 /// a file coordinator, as iCloud and other apps use the same files.
 struct BackupFolder: Sendable {
     enum Failure: Error { case gone }
+    /// How long a file is waited for while another app, or iCloud, has it.
+    static let patience: TimeInterval = 60
 
     let url: URL
     /// The user picked it, so iOS lets the app in only between a start and a stop.
@@ -42,7 +44,12 @@ struct BackupFolder: Sendable {
             }
             var refused: NSError?
             var failed: (any Error)?
-            NSFileCoordinator().coordinate(
+            let coordinator = NSFileCoordinator()
+            // A wait with no end would keep every later backup from being made. Cancelling it once it's done does nothing.
+            let giveUp = DispatchWorkItem { coordinator.cancel() }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.patience, execute: giveUp)
+            defer { giveUp.cancel() }
+            coordinator.coordinate(
                 writingItemAt: url.appendingPathComponent(name), options: .forReplacing, error: &refused
             ) { target in
                 do { try data.write(to: target, options: .atomic) } catch { failed = error }

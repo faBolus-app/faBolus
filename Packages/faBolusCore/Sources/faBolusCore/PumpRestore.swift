@@ -275,13 +275,19 @@ public struct PumpRestore: Sendable {
 
     // MARK: Profiles
 
+    /// The pump's profiles, none among them: a new pump's list can be read and be empty. Nil when they weren't read.
+    private var pumpProfiles: PumpSettingsBackup.Profiles? {
+        if state.personalProfiles?.value.isEmpty == true { return .init(active: "", list: [], onlyActive: false) }
+        return pump.profiles?.value
+    }
+
     private static func title(_ startMinute: Int) -> String { "From \(clock(startMinute))" }
     private static let duration = ProfilesCopy.insulinDuration
     private static let carbs = ProfilesCopy.carbs
 
     private func profile(_ name: String) -> Draft {
         guard let wanted = backup.profiles?.value.list.first(where: { $0.name == name }) else { return .notInBackup }
-        guard let known = pump.profiles?.value else { return .notRead }
+        guard let known = pumpProfiles else { return .notRead }
         let now = known.list.first { $0.name == name }
         // Only the active one is read from a pump with its own screen: another isn't known to be missing.
         if now == nil, known.onlyActive { return .notRead }
@@ -299,6 +305,11 @@ public struct PumpRestore: Sendable {
             draft.cautions.append(
                 "This is the active profile. Your basal changes as each time segment is written, and until it’s done "
                     + "part of the day still runs the old values.")
+        }
+        if held == nil, all.isEmpty {
+            draft.cautions.append(
+                "The pump has no profile, so it may make this one active and start its basal as soon as it’s created. "
+                    + "Until every time segment is written, the first one’s values run the rest of the day.")
         }
         // What its own screen would ask before saving each segment that changes.
         for segment in wanted.segments {
@@ -458,7 +469,8 @@ public struct PumpRestore: Sendable {
 
     private func activeProfile() -> Draft {
         guard let name = backup.profiles?.value.active else { return .notInBackup }
-        guard let now = pump.profiles?.value.active else { return .notRead }
+        guard let known = pumpProfiles else { return .notRead }
+        let now = known.list.isEmpty ? nil : known.active
         var draft = Draft()
         let title = Group.activeProfile.title
         draft.row(title, name, now, same: name == now)

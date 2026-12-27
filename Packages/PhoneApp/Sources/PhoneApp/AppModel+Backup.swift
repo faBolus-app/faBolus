@@ -52,12 +52,16 @@ extension AppModel {
         return await backupContents()
     }
 
-    /// `makeBackup` as a file to save anywhere. Nil when it can't be made.
-    public nonisolated static func backupData(_ contents: BackupContents, passphrase: String?) async -> Data? {
+    /// `makeBackup` as a file to save anywhere, or why it can't be made.
+    public nonisolated static func backupData(_ contents: BackupContents, passphrase: String?) async -> Result<
+        Data, BackupFile.Problem
+    > {
         await Task.detached {
-            guard let passphrase else { return try? BackupFile.data(contents, key: nil) }
-            guard let key = BackupKey(passphrase: passphrase) else { return nil }
-            return try? BackupFile.data(contents, key: key)
+            do {
+                guard let passphrase else { return .success(try BackupFile.data(contents, key: nil)) }
+                guard let key = BackupKey(passphrase: passphrase) else { return .failure(.wouldNotOpen) }
+                return .success(try BackupFile.data(contents, key: key))
+            } catch { return .failure(error as? BackupFile.Problem ?? .wouldNotOpen) }
         }.value
     }
 
@@ -140,14 +144,22 @@ extension AppModel {
 
     // MARK: By itself
 
+    /// `backUpIfChanged` without waiting for it: a pump that answers slowly, or a folder that doesn't, must hold up nothing
+    /// else the app does each minute or as it opens.
+    func startBackUpIfChanged() {
+        guard automaticBackup.isOn, !backingUp else { return }
+        Task { await backUpIfChanged() }
+    }
+
     /// Makes the automatic backup when something changed: asked each minute and as faBolus opens. Only while it is open, and
     /// never with the practice pump, whose settings are nobody's.
     func backUpIfChanged() async {
         guard !isMock, launched, sceneActive == true, automaticBackup.mayTry, !backingUp, !restoringPump else { return }
+        // Only while the pump is read: a file that is slow to be written must not hold back a restore.
         backingUp = true
-        defer { backingUp = false }
         await readPumpForAutomaticBackup()
         let contents = await backupContents()
+        backingUp = false
         // A pump that hasn't been read yet is waited for: a backup without it would look whole and not be.
         guard pairing == nil || contents.pump != nil, automaticBackup.isNews(contents) else { return }
         await automaticBackup.save(contents, pump: pairing?.peripheralID.uuidString)
@@ -169,8 +181,9 @@ extension AppModel {
     public func backUpNow() async -> Bool {
         guard automaticBackup.isOn, !backingUp else { return false }
         backingUp = true
-        defer { backingUp = false }
-        return await automaticBackup.save(await makeBackup(), pump: pairing?.peripheralID.uuidString)
+        let contents = await makeBackup()
+        backingUp = false
+        return await automaticBackup.save(contents, pump: pairing?.peripheralID.uuidString)
     }
 }
 

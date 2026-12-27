@@ -106,6 +106,8 @@ public enum BackupFile {
     public enum Problem: Error, Hashable, Sendable {
         case notABackup, newer, damaged, unreadable
         case needsPassphrase, wrongPassphrase
+        /// Not saved, as it wouldn't open again.
+        case sameNames, wouldNotOpen
 
         public var message: String {
             switch self {
@@ -117,6 +119,10 @@ public enum BackupFile {
                     + "faBolus, then try again."
             case .needsPassphrase: return "This backup is encrypted. Enter its passphrase."
             case .wrongPassphrase: return "That passphrase doesn’t open this backup."
+            case .sameNames:
+                return "Two of the pump’s profiles have the same name, so a backup couldn’t be restored. Rename one of "
+                    + "them, then back up again."
+            case .wouldNotOpen: return "The backup couldn’t be read back after it was made, so it wasn’t saved."
             }
         }
     }
@@ -149,9 +155,12 @@ public enum BackupFile {
         return decoder
     }()
 
-    /// `contents` as a file, encrypted with `key` when there is one.
+    /// `contents` as a file, encrypted with `key` when there is one. Throws for one that wouldn't open again: better known
+    /// now than on the phone it is to be restored to.
     public static func data(_ contents: BackupContents, key: BackupKey?) throws -> Data {
+        if contents.pump?.hasProfilesOfOneName == true { throw Problem.sameNames }
         var payload = try encoder.encode(contents)
+        guard (try? opened(payload)) == contents else { throw Problem.wouldNotOpen }
         var encryption: Envelope.Encryption?
         if let key {
             let header = Envelope.Encryption(rounds: key.rounds, salt: key.salt)
@@ -189,6 +198,10 @@ public enum BackupFile {
             else { throw Problem.wrongPassphrase }
             payload = opened
         }
+        return try opened(payload)
+    }
+
+    private static func opened(_ payload: Data) throws -> BackupContents {
         guard let json = try? decoder.decode(JSONValue.self, from: payload) else { throw Problem.damaged }
         guard let contents = try? json.whole(BackupContents.self), contents.pump?.isWellFormed != false else {
             throw Problem.unreadable

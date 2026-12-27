@@ -43,6 +43,9 @@ public final class AutomaticBackup {
     @ObservationIgnored private let clock: @Sendable () -> Date
     private var saved: Saved { didSet { defaults.set(try? JSONEncoder().encode(saved), forKey: Self.key) } }
     @ObservationIgnored private var writing = false
+    /// Changes with where the backups go and how, and when they are turned off: a save under way then was for the ones
+    /// before.
+    @ObservationIgnored private var setup = 0
     @ObservationIgnored private var nextTry = Date.distantPast
 
     /// Why the last one couldn't be saved, until one is.
@@ -94,7 +97,9 @@ public final class AutomaticBackup {
         // Another place, or another key: the next is made whatever the last held, and over no file already there.
         next.lastDigest = nil
         next.lastName = nil
+        next.lastAt = nil
         saved = next
+        setup += 1
         problem = nil
         nextTry = .distantPast
         return true
@@ -103,6 +108,7 @@ public final class AutomaticBackup {
     /// Turns it off. The files stay where they are, and the key goes.
     public func turnOff() {
         saved = Saved()
+        setup += 1
         problem = nil
         try? secrets.setSecret(nil, for: Self.secret)
     }
@@ -133,6 +139,7 @@ public final class AutomaticBackup {
         guard isOn, !writing else { return false }
         writing = true
         defer { writing = false }
+        let setup = setup
         var key: BackupKey?
         if saved.isEncrypted {
             // Never unencrypted instead: the user chose a passphrase.
@@ -141,7 +148,9 @@ public final class AutomaticBackup {
             }
             key = kept
         }
-        guard let folder = await folder() else {
+        let found = await folder()
+        guard setup == self.setup else { return false }
+        guard let folder = found else {
             return failed(
                 saved.usesICloud
                     ? "iCloud Drive isn’t available. Check that you’re signed in to iCloud and iCloud Drive is on."
@@ -157,6 +166,8 @@ public final class AutomaticBackup {
                 try folder.write(data, named: name)
                 return name
             }.value
+            // It went where they went before. The next goes where they go now.
+            guard setup == self.setup else { return false }
             saved.lastAt = contents.madeAt
             saved.lastName = name
             saved.lastPump = pump
@@ -165,6 +176,8 @@ public final class AutomaticBackup {
             return true
         } catch {
             appLog.error("backup not saved: \(error)")
+            guard setup == self.setup else { return false }
+            if let problem = error as? BackupFile.Problem { return failed(problem.message) }
             return failed("The last backup couldn’t be saved. faBolus tries again while it’s open.")
         }
     }
