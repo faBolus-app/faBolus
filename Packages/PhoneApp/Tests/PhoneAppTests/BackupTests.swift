@@ -97,8 +97,8 @@ func sha256(_ data: Data) -> [UInt8] { Array(SHA256.hash(data: data)) }
         first.hueLights.settings.dayBrightness = 33
         // Share, as a direct one would open Bluetooth.
         await first.selectBackupSource(GlucoseSourceRegistry.shareID)
-        let data = try #require(
-            await AppModel.backupData(try await made(old, first), passphrase: BackupFileTests.passphrase))
+        let data = try await AppModel.backupData(try await made(old, first), passphrase: BackupFileTests.passphrase)
+            .get()
 
         let new = Phone(profile: .mobi())
         let second = await new.launch(paired: false)
@@ -130,7 +130,7 @@ func sha256(_ data: Data) -> [UInt8] { Array(SHA256.hash(data: data)) }
         model.settings.watchPlotFloor = 60
         model.settings.watchPlotCeiling = 250
         #expect(!AppSettings.accepts(model.settings.backupValues()))
-        let data = try #require(await AppModel.backupData(try await made(phone, model), passphrase: nil))
+        let data = try await AppModel.backupData(try await made(phone, model), passphrase: nil).get()
         guard case .success(let contents) = await AppModel.openBackup(data, passphrase: nil) else {
             Issue.record("didn't open")
             return
@@ -351,6 +351,88 @@ func sha256(_ data: Data) -> [UInt8] { Array(SHA256.hash(data: data)) }
         model.settings.showStats.toggle()
         await model.backUpIfChanged()
         #expect(model.automaticBackup.problem != nil && files(folder).isEmpty)
+    }
+
+    /// Opens once, for a folder that takes its time or never answers.
+    private actor Gate {
+        private var isOpen = false
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+        private(set) var asked = 0
+        func pass() async {
+            asked += 1
+            if !isOpen { await withCheckedContinuation { waiting.append($0) } }
+        }
+        func open() {
+            isOpen = true
+            waiting.forEach { $0.resume() }
+            waiting = []
+        }
+    }
+
+    /// A save for the old place that ends after the place changed isn't taken for one in the new place.
+    @Test func aSaveUnderWayIsNotTakenForTheNewPlaces() async throws {
+        let phone = Phone(), gate = Gate()
+        let cloud = phone.directory.appendingPathComponent("cloud")
+        let mine = phone.directory.appendingPathComponent("Mine")
+        try FileManager.default.createDirectory(at: mine, withIntermediateDirectories: true)
+        let model = await phone.launch(paired: false) { env in
+            env.isMock = false
+            env.backupSecrets = MemorySecretStore()
+            env.iCloudFolder = {
+                await gate.pass()
+                return cloud
+            }
+        }
+        let backup = model.automaticBackup
+        #expect(backup.turnOn(key: nil, folder: nil))
+        let slow = Task { await model.backUpIfChanged() }
+        while await gate.asked == 0 { await Task.yield() }
+        #expect(backup.turnOn(key: try BackupFileTests.key(), folder: mine))
+        await gate.open()
+        await slow.value
+        #expect(files(mine).isEmpty && backup.lastSavedAt == nil && backup.problem == nil)
+        await model.backUpIfChanged()
+        let name = try #require(files(mine).first)
+        #expect(try BackupFile.isEncrypted(Data(contentsOf: mine.appendingPathComponent(name))))
+        #expect(backup.lastSavedAt != nil && files(cloud).isEmpty)
+    }
+
+    /// A folder that never answers holds up only the backup.
+    @Test func aFolderThatHangsHoldsUpNothingElse() async throws {
+        let phone = Phone(), gate = Gate()
+        let model = await phone.launch(paired: false) { env in
+            env.isMock = false
+            env.iCloudFolder = {
+                await gate.pass()
+                return nil
+            }
+        }
+        #expect(model.automaticBackup.turnOn(key: nil, folder: nil))
+        await model.sceneChanged(active: true)
+        while await gate.asked == 0 { await Task.yield() }
+        // Both come back with the backup still waiting, and no second one begins.
+        await model.sceneChanged(active: false)
+        await model.sceneChanged(active: true)
+        #expect(await gate.asked == 1 && model.automaticBackup.lastSavedAt == nil)
+        // Nor does it hold back a restore.
+        #expect(!model.backingUp)
+        await gate.open()
+    }
+
+    /// With the pump away, the settings it last said go in, and the backup says how old they are.
+    @Test func settingsFromLongAgoSayWhenTheyWereRead() async throws {
+        let phone = Phone(profile: .mobi())
+        let model = await connected(phone)
+        let fresh = try await made(phone, model)
+        #expect(try #require(fresh.pump).readLongBefore(fresh.madeAt, by: 3600) == nil)
+        phone.mock.pump.inRange = false
+        phone.mock.transport.drop()
+        await phone.run(model, for: 3 * 86_400, step: 21_600)
+        let later = try await made(phone, model)
+        let old = try #require(later.pump?.readLongBefore(later.madeAt, by: 2 * 86_400))
+        #expect(old.readAt <= fresh.madeAt && later.pump?.missing == [])
+        #expect(old.names.contains("Profiles") && old.names.contains(PumpRestore.Group.sounds.title))
+        #expect(try #require(later.pump?.readAt(.limits)) <= later.madeAt)
     }
 
     /// The practice pump's settings are nobody's.

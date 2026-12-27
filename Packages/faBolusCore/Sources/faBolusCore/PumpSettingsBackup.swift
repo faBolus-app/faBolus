@@ -113,6 +113,52 @@ public struct PumpSettingsBackup: Codable, Hashable, Sendable {
         ].compactMap { $0 }.min()
     }
 
+    /// When the oldest of `group`'s settings was read; nil when it has none of them.
+    public func readAt(_ group: PumpRestore.Group) -> Date? {
+        let read: [Date?]
+        switch group {
+        case .limits: read = [maxBolusMilliunits?.at, basalLimitMilliunits?.at]
+        case .profile, .activeProfile: read = [profiles?.at]
+        case .controlIQ: read = [controlIQ?.at]
+        case .sleepSchedules: read = [sleepSchedules?.at]
+        case .lowInsulin: read = [alarms?.at]
+        case .glucoseAlerts: read = [glucoseAlerts?.at, rateAlerts?.at, outOfRangeAlert?.at]
+        case .reminders: read = [reminders?.at]
+        case .sounds: read = [sounds?.at, cgmSound?.at, snooze?.at]
+        case .buttonBolus: read = [quickBolus?.at]
+        }
+        return read.compactMap { $0 }.min()
+    }
+
+    /// The settings read more than `age` before `date`, by name, and when the oldest was: they may have changed since.
+    public struct Old: Hashable, Sendable {
+        public let names: [String]
+        public let readAt: Date
+
+        public init(names: [String], readAt: Date) {
+            self.names = names
+            self.readAt = readAt
+        }
+    }
+
+    public func readLongBefore(_ date: Date, by age: TimeInterval) -> Old? {
+        let groups: [(PumpRestore.Group, String)] =
+            [(.activeProfile, "Profiles")]
+            + [
+                .limits, .controlIQ, .sleepSchedules, .lowInsulin, .glucoseAlerts, .reminders, .sounds, .buttonBolus
+            ].map { ($0, $0.title) }
+        let old = groups.compactMap { group, name in
+            readAt(group).flatMap { date.timeIntervalSince($0) > age ? (name, $0) : nil }
+        }
+        return old.map(\.1).min().map { Old(names: old.map(\.0), readAt: $0) }
+    }
+
+    /// Two of the pump's profiles have one name, so a backup can't tell them apart.
+    public var hasProfilesOfOneName: Bool {
+        let names = profiles?.value.list.map(\.name) ?? []
+        return Set(names).count != names.count
+    }
+
     /// What isn't in it, by name, for the screens that say so.
     public var missing: [String] {
         var names: [String] = []
@@ -136,10 +182,7 @@ public struct PumpSettingsBackup: Codable, Hashable, Sendable {
     public func filled(from earlier: PumpSettingsBackup?) -> PumpSettingsBackup {
         guard let earlier, earlier.model == model else { return self }
         var whole = self
-        // The active one alone, once the others are known, would be a step back. The pump's own list is asked daily.
-        if profiles == nil || profiles?.value.onlyActive == true && earlier.profiles?.value.onlyActive == false {
-            whole.profiles = earlier.profiles
-        }
+        whole.profiles = Self.profiles(profiles, earlier.profiles)
         whole.maxBolusMilliunits = maxBolusMilliunits ?? earlier.maxBolusMilliunits
         whole.basalLimitMilliunits = basalLimitMilliunits ?? earlier.basalLimitMilliunits
         whole.controlIQ = controlIQ ?? earlier.controlIQ
@@ -153,6 +196,26 @@ public struct PumpSettingsBackup: Codable, Hashable, Sendable {
         whole.sounds = sounds ?? earlier.sounds
         whole.cgmSound = cgmSound ?? earlier.cgmSound
         whole.quickBolus = quickBolus ?? earlier.quickBolus
+        return whole
+    }
+
+    /// The active one alone, once the others are known, would be a step back: it takes its place among them, and they are
+    /// as old as the list. One that isn't among them was made or renamed since: it joins them, as the rest may be nowhere
+    /// else. With no room for it, the list isn't the pump's any more.
+    private static func profiles(_ now: Read<Profiles>?, _ earlier: Read<Profiles>?) -> Read<Profiles>? {
+        guard let now else { return earlier }
+        guard now.value.onlyActive, let earlier, !earlier.value.onlyActive, let active = now.value.list.first else {
+            return now
+        }
+        guard now.at >= earlier.at else { return earlier }
+        var whole = earlier
+        if let index = earlier.value.list.firstIndex(where: { $0.name == active.name }) {
+            whole.value.list[index] = active
+        } else {
+            guard earlier.value.list.count < PersonalProfiles.maxProfiles else { return now }
+            whole.value.list.append(active)
+        }
+        whole.value.active = active.name
         return whole
     }
 
@@ -187,7 +250,7 @@ public struct PumpSettingsBackup: Codable, Hashable, Sendable {
     public var isWellFormed: Bool {
         if let profiles = profiles?.value {
             let names = profiles.list.map(\.name)
-            guard Set(names).count == names.count, names.contains(profiles.active),
+            guard !hasProfilesOfOneName, names.contains(profiles.active),
                 names.count <= PersonalProfiles.maxProfiles
             else { return false }
             for profile in profiles.list {

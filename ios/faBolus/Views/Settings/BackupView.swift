@@ -400,6 +400,19 @@ struct SaveBackupSheet: View {
 
     @ViewBuilder private var missing: some View {
         if let pump = contents.pump {
+            // All of a Mobi's settings are read as the backup is made. A pump with its own screen is asked some of them
+            // only now and then, and asking again brings nothing sooner.
+            let isReadNow = pump.model == .mobi
+            if let old = pump.readLongBefore(contents.madeAt, by: isReadNow ? 3600 : PumpSettingsAge.notable) {
+                Section {
+                    PumpSettingsAge(old: old)
+                    if isReadNow {
+                        Text(
+                            "If any changed since, connect the pump, wait for a bolus to finish, and make the backup again."
+                        )
+                    }
+                }
+            }
             if !pump.missing.isEmpty {
                 Section("Not read from the pump") {
                     ForEach(pump.missing, id: \.self) { Text($0) }
@@ -424,12 +437,12 @@ struct SaveBackupSheet: View {
         let typed = encrypts ? passphrase : nil
         Task {
             defer { working = false }
-            guard let data = await AppModel.backupData(contents, passphrase: typed) else {
-                problem = "The backup couldn’t be made."
-                return
+            switch await AppModel.backupData(contents, passphrase: typed) {
+            case .success(let data):
+                file = BackupDocument(data: data)
+                exporting = true
+            case .failure(let why): problem = why.message
             }
-            file = BackupDocument(data: data)
-            exporting = true
         }
     }
 }
@@ -567,6 +580,9 @@ struct RestoreBackupSheet: View {
         Section {
             if let pump = contents.pump {
                 LabeledContent("From", value: pump.model.displayName)
+                if let old = pump.readLongBefore(contents.madeAt, by: PumpSettingsAge.notable) {
+                    PumpSettingsAge(old: old)
+                }
                 if model.waitingPumpRestore?.pump == pump {
                     PageRow("Compare with your pump", .pumpRestore)
                 } else {
@@ -599,6 +615,21 @@ struct RestoreBackupSheet: View {
             note = restored ? nil : BackupFile.Problem.unreadable.message
             review = await model.review(contents.app)
         }
+    }
+}
+
+/// Says that a backup's pump settings are older than the backup.
+struct PumpSettingsAge: View {
+    /// The pump is read whole once a day, so up to that is as usual.
+    static let notable: TimeInterval = 2 * 86_400
+    let old: PumpSettingsBackup.Old
+
+    var body: some View {
+        Text(
+            "Last read from the pump on \(old.readAt.formatted(date: .abbreviated, time: .shortened)), before this backup "
+                + "was made: \(old.names.joined(separator: ", ")). Check them against what you use now."
+        )
+        .foregroundStyle(.orange)
     }
 }
 
