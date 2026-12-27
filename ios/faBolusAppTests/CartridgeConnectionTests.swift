@@ -12,11 +12,11 @@ import faBolusCore
 @MainActor @Suite(.serialized) struct CartridgeConnectionTests {
     private final class Steps { var seen: [CartridgeStepsView.Step] = [] }
 
-    /// Opens the page at `start`, loses the pump, changes it with `away`, and brings it back; `back` runs then. Returns
-    /// the steps the page went to.
+    /// Opens the page at `start`, loses the pump, changes it with `away`, and brings it back; `back` runs then. `losing`
+    /// loses it and brings it back in its own way instead. Returns the steps the page went to.
     private func steps(
         from start: CartridgeStepsView.Step, away: (MockPump) -> Void, back: (MockPump) -> Void = { _ in },
-        turns: Int = 40
+        losing: ((AppModel) async -> Void)? = nil, turns: Int = 40
     ) async -> [CartridgeStepsView.Step] {
         let (model, mock) = await SnapshotFixture.modelAndPump(profile: .mobi()) { $0.pump.suspended = true }
         mock.pump.alertBitmap = 0
@@ -39,13 +39,18 @@ import faBolusCore
             }
         }
         await turn(3)
-        mock.transport.pumpWalksAway()
-        for _ in 0..<60 where model.pump.link == .connected { await turn(1) }
-        #expect(model.pump.link != .connected)
-        away(mock)
-        await turn(2)
-        #expect(steps.seen.isEmpty, "nothing moves while the pump is gone")
-        mock.transport.pumpComesBack()
+        if let losing {
+            away(mock)
+            await losing(model)
+        } else {
+            mock.transport.pumpWalksAway()
+            for _ in 0..<60 where model.pump.link == .connected { await turn(1) }
+            #expect(model.pump.link != .connected)
+            away(mock)
+            await turn(2)
+            #expect(steps.seen.isEmpty, "nothing moves while the pump is gone")
+            mock.transport.pumpComesBack()
+        }
         for _ in 0..<120 where model.pump.link != .connected { await turn(1) }
         #expect(model.pump.link == .connected)
         // The link shows as connected a moment before the session takes the pump's reports.
@@ -63,6 +68,19 @@ import faBolusCore
 
     @Test func aFillLetGoWhileAwayAsksAboutDrops() async {
         let seen = await steps(from: .filling) { $0.pump.fillTubingStatus = 0 }
+        #expect(seen == [.fillingStopped])
+    }
+
+    /// Gone and back before the page is drawn again, as with the phone locked: the pump is asked all the same. Its
+    /// report of the button let go was missed, and the step has no button to go on with.
+    @Test func aConnectionBackBeforeThePageIsDrawnIsNoticed() async {
+        let seen = await steps(
+            from: .filling, away: { $0.pump.fillTubingStatus = 0 },
+            losing: { model in
+                await model.handle(.linkChanged(.disconnected))
+                await model.handle(.disconnected(.linkLost(code: 6)))
+                await model.handle(.linkChanged(.connected))
+            })
         #expect(seen == [.fillingStopped])
     }
 

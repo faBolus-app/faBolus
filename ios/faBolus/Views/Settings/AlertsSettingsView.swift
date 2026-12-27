@@ -499,6 +499,8 @@ struct PumpProblemAlertsView: View {
                 ])
         }
         .navigationTitle("Pump problems & reminders")
+        // Too long for a large title, which would cut it.
+        .navigationBarTitleDisplayMode(.inline)
         .task { await draft.load(model) }
     }
 }
