@@ -47,12 +47,51 @@ public struct UploadJob: Sendable {
 }
 
 public struct UploadReport: Hashable, Sendable {
+    /// One request, for the event log.
+    public struct Request: Hashable, Sendable {
+        public let collection: NightscoutCollection
+        public let records: Int
+        /// The time of the newest record in it.
+        public let newest: Date?
+        public let seconds: Double
+        /// `nil` when the site took it.
+        public let failure: NightscoutFailure?
+
+        public init(
+            collection: NightscoutCollection, records: Int, newest: Date?, seconds: Double,
+            failure: NightscoutFailure? = nil
+        ) {
+            self.collection = collection
+            self.records = records
+            self.newest = newest
+            self.seconds = seconds
+            self.failure = failure
+        }
+    }
+
     /// Records the site still has to be sent.
     public var waiting = 0
     /// When the site last accepted anything, in this job or before it.
     public var acceptedAt: Date?
     /// Why the job stopped, when it did.
     public var failure: NightscoutFailure?
+    /// What the job made of the history: how many treatments and readings the site lacked, and the pump's newest reading
+    /// on this phone, sent or not. `nil` when the history wasn't looked at.
+    public var lacked: Lacked?
+    /// The requests made, in their order, a failed one last.
+    public var requests: [Request] = []
+
+    public struct Lacked: Hashable, Sendable {
+        public let treatments: Int
+        public let readings: Int
+        public let newestReading: Date?
+
+        public init(treatments: Int, readings: Int, newestReading: Date?) {
+            self.treatments = treatments
+            self.readings = readings
+            self.newestReading = newestReading
+        }
+    }
 
     public init(waiting: Int = 0, acceptedAt: Date? = nil, failure: NightscoutFailure? = nil) {
         self.waiting = waiting
@@ -108,8 +147,14 @@ public actor NightscoutUploader {
             // Newest first: after a day offline, what people following the site need most is now.
             let pending = try encoded { try ledger.pending(items) }.reversed()
             report.waiting = pending.count
+            let readings = pending.count { $0.kind.isReading }
+            report.lacked = .init(
+                treatments: pending.count - readings, readings: readings,
+                newestReading: history.records.glucose.map(\.date).max())
             for batch in UploadBatch.batches(Array(pending)) {
-                try await add(try encoded { try batch.json() }, to: NightscoutCollection(batch.collection))
+                try await add(
+                    try encoded { try batch.json() }, to: NightscoutCollection(batch.collection),
+                    records: batch.items.count, newest: batch.items.map(\.date).max(), &report)
                 try encoded { try ledger.accepted(batch) }
                 try note()
                 report.waiting -= batch.items.count
@@ -120,7 +165,9 @@ public actor NightscoutUploader {
             let isNew = ledger.isNewSensor(startedAt: started)
             if isNew {
                 let sensor = job.builder.sensorChange(startedAt: started)
-                try await add(try encoded { try UploadItem.encoder.encode([sensor.body]) }, to: .treatments)
+                try await add(
+                    try encoded { try UploadItem.encoder.encode([sensor.body]) }, to: .treatments, newest: started,
+                    &report)
                 ledger.sensorStarted = started
             }
             // Kept with the next thing the site accepts, the status every few minutes, when nothing was sent now.
@@ -130,7 +177,7 @@ public actor NightscoutUploader {
         if let profile = job.profile.flatMap({ ledger.completed($0, pump: job.pump) }),
             profile.fingerprint != ledger.profile
         {
-            try await add(try encoded { try UploadItem.encoder.encode([profile]) }, to: .profile)
+            try await add(try encoded { try UploadItem.encoder.encode([profile]) }, to: .profile, &report)
             ledger.profile = profile.fingerprint
             if let settings = profile.settings, let pump = job.pump {
                 ledger.settings = settings
@@ -140,7 +187,8 @@ public actor NightscoutUploader {
             try note()
         }
         if let status = job.status, ledger.isDue(statusFrom: status.at, now: clock()) {
-            try await add(try encoded { try UploadItem.encoder.encode([status]) }, to: .devicestatus)
+            try await add(
+                try encoded { try UploadItem.encoder.encode([status]) }, to: .devicestatus, newest: status.at, &report)
             ledger.statusAt = status.at
             try note()
         }
@@ -174,6 +222,25 @@ public actor NightscoutUploader {
             await progress(batch.items.count)
             try note()
         }
+    }
+
+    /// Adds `body` and notes in `report` how that went.
+    private func add(
+        _ body: Data, to collection: NightscoutCollection, records: Int = 1, newest: Date? = nil,
+        _ report: inout UploadReport
+    ) async throws(NightscoutFailure) {
+        let began = ContinuousClock.now
+        func request(_ failure: NightscoutFailure?) -> UploadReport.Request {
+            let took = (ContinuousClock.now - began).components
+            return .init(
+                collection: collection, records: records, newest: newest,
+                seconds: Double(took.seconds) + Double(took.attoseconds) / 1e18, failure: failure)
+        }
+        do throws(NightscoutFailure) { try await add(body, to: collection) } catch {
+            report.requests.append(request(error))
+            throw error
+        }
+        report.requests.append(request(nil))
     }
 
     private func add(_ body: Data, to collection: NightscoutCollection) async throws(NightscoutFailure) {

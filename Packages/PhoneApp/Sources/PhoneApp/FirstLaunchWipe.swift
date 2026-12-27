@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import os
+import faBolusCore
 
 let appLog = Logger(subsystem: "com.fabolus.app", category: "app")
 
@@ -81,7 +82,7 @@ public struct FirstLaunchWipe {
     private func writeMarker() {
         guard let markerURL, !FileManager.default.fileExists(atPath: markerURL.path) else { return }
         do { try Data().write(to: markerURL, options: .atomic) } catch {
-            appLog.error("first launch: the install mark wasn't written: \(error)")
+            AppErrors.note("first launch: the install mark wasn't written", error)
         }
     }
 
@@ -92,7 +93,7 @@ public struct FirstLaunchWipe {
             // The system's own folders in a group container (Library) hold the old app's caches and
             // preferences too; they are recreated as needed.
             do { try fm.removeItem(at: item) } catch {
-                appLog.error("first launch: \(item.lastPathComponent, privacy: .public) not removed: \(error)")
+                AppErrors.note("first launch: an old file not removed", error)
             }
         }
     }

@@ -4,7 +4,8 @@ Both are in **Settings → Help & data → Delete data**.
 
 ## Delete history on this phone
 
-Deletes the glucose, bolus and carb history, the pump's events and the copy of the pump's whole log. Your pump pairing, CGM account and settings
+Deletes the glucose, bolus and carb history, the pump's events, the copy of the pump's whole log and the log kept for
+diagnostics. Your pump pairing, CGM account and settings
 are kept. The pump's own history is untouched, and faBolus reads it again on the next sync. What was sent to
 [Nightscout](../setup/nightscout.md) stays there.
 

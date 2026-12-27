@@ -126,6 +126,7 @@ struct PumpDetailsView: View {
     }
 
     private var historyText: String {
+        guard model.keepsHistory else { return "Can’t be saved on this iPhone" }
         switch model.historySync {
         case .idle(let last):
             // The model's clock, as the dashboard's ages use, not the system's: the screen's snapshots set it.

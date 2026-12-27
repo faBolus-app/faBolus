@@ -199,7 +199,8 @@ keep their sounds whatever the pump is set to.
 - **Backup & restore**: a copy of faBolus's settings and the pump's, made by itself or by hand, for a new iPhone or pump.
   See [Back up and restore](../operate/backup.md).
 - **Export diagnostics**: a text file for debugging, with the pump and watch connection history, the
-  pump's identity, alerts and bolus outcomes. It has no pairing code, password or glucose readings.
+  pump's identity, alerts and bolus outcomes, and a log of the last 14 days: Nightscout uploads, history syncs, connections,
+  faBolus's own errors, and when it was open. It has no pairing code, password, site address or glucose readings.
   Share it only with people you trust.
 - **Export Dexcom Bluetooth log**, when the backup is a direct G6 or G7: what the transmitter sent since
   faBolus started. It includes glucose readings and the transmitter's identity.

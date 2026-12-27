@@ -331,7 +331,7 @@ public actor AlertCoordinator {
 
     private func savePolicy(_ policy: AlertPolicy) {
         do { try store.savePolicy(policy) } catch {
-            alertsLog.error("alert policy not saved: \(String(describing: error), privacy: .public)")
+            AppErrors.note("alert policy not saved", error)
         }
     }
 
@@ -419,7 +419,7 @@ public actor AlertCoordinator {
             let oldest = deferredInputs.firstIndex(where: { !Self.keptPastTheCap($0.input) })
         {
             deferredInputs.remove(at: oldest)
-            alertsLog.error("alert state still unreadable: the oldest held input dropped")
+            AppErrors.note("alert state still unreadable: the oldest held input dropped")
         }
     }
 
@@ -502,7 +502,7 @@ public actor AlertCoordinator {
         do { try store.saveState(engine.state) } catch {
             // Still perform the effects: an alert that isn't posted is worse than one that might be posted
             // again after a crash.
-            alertsLog.error("alert state not saved: \(String(describing: error), privacy: .public)")
+            AppErrors.note("alert state not saved", error)
         }
     }
 
@@ -520,9 +520,7 @@ public actor AlertCoordinator {
                     // Not retried now: the OS refusing a request (notifications not allowed) won't change by
                     // asking again. The banner tells the user, and it is posted again once they're allowed.
                     refusedByOS = true
-                    alertsLog.error(
-                        "\(request.identifier, privacy: .public) not posted: \(String(describing: error), privacy: .public)"
-                    )
+                    AppErrors.note("notification not posted", error)
                 }
             case .withdraw(let identifiers):
                 await scheduler.remove(identifiers: identifiers)

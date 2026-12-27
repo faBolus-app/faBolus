@@ -97,7 +97,7 @@ extension PumpSession {
     /// and the log says which request it was.
     func built<Request>(_ request: Request?, _ name: StaticString) -> Request? {
         if request == nil {
-            sessionLog.error("\(String(describing: name), privacy: .public) not built from its values; not sent")
+            AppErrors.note("\(String(describing: name)) not built from its values; not sent")
         }
         return request
     }

@@ -59,6 +59,9 @@ public protocol PumpHistorySink: Sendable {
     /// The completed boluses recorded so far (`PumpHistoryBatch.completedBoluses`), any order. Cleared with
     /// the logbook.
     func completedBoluses() async -> [HistoryBolus]
+    /// The number of the record of `pump` written last, of those anything saved came from; `nil` when nothing did. Throws
+    /// when that can't be told.
+    func newestSequence(of pump: UInt32) async throws -> UInt32?
     /// Keeps records of a read back to a date (`PumpSession.readBack`), as the pump sent them and apart from the history.
     /// One that throws is read again.
     func keepReadBack(_ records: [[UInt8]], pump: UInt32) async throws
@@ -69,6 +72,7 @@ public protocol PumpHistorySink: Sendable {
 extension PumpHistorySink {
     public func keepReadBack(_ records: [[UInt8]], pump: UInt32) async throws { throw CocoaError(.featureUnsupported) }
     public func dropReadBack() async {}
+    public func newestSequence(of pump: UInt32) async throws -> UInt32? { throw CocoaError(.featureUnsupported) }
     public func loadEvents(limit: Int) async -> [HistoryEvent] { [] }
     public func clearEvents() async {}
     public func completedBoluses() async -> [HistoryBolus] { [] }

@@ -24,6 +24,34 @@ extension GlucoseHistoryStore {
         ).map(\.detail)
     }
 
+    /// The number of the record of `pump` written last, of those anything held came from; `nil` when nothing did. The last
+    /// by the pump's clock: rows from before its log started over have higher numbers.
+    public func newestSequence(of pump: UInt32, sourceID: String) throws -> UInt32? {
+        let serial = Int(pump)
+        func newest<Row: PersistentModel & PumpRecordRow>(
+            _ held: Predicate<Row>, _ order: [SortDescriptor<Row>]
+        ) throws -> PumpRecordID? {
+            var newest = FetchDescriptor(predicate: held, sortBy: order)
+            newest.fetchLimit = 1
+            return try context.fetch(newest).first?.pumpRecord
+        }
+        let all = [
+            try newest(
+                #Predicate<StoredGlucose> { $0.sourceID == sourceID && $0.pumpSerial == serial },
+                [SortDescriptor(\.pumpTime, order: .reverse), SortDescriptor(\.sequence, order: .reverse)]),
+            try newest(
+                #Predicate<StoredBolus> { $0.sourceID == sourceID && $0.pumpSerial == serial },
+                [SortDescriptor(\.pumpTime, order: .reverse), SortDescriptor(\.sequence, order: .reverse)]),
+            try newest(
+                #Predicate<StoredDeliveryChange> { $0.sourceID == sourceID && $0.pumpSerial == serial },
+                [SortDescriptor(\.pumpTime, order: .reverse), SortDescriptor(\.sequence, order: .reverse)]),
+            try newest(
+                #Predicate<StoredPumpNotice> { $0.sourceID == sourceID && $0.pumpSerial == serial },
+                [SortDescriptor(\.pumpTime, order: .reverse), SortDescriptor(\.sequence, order: .reverse)])
+        ]
+        return all.compactMap { $0 }.max { ($0.pumpTime, $0.sequence) < ($1.pumpTime, $1.sequence) }?.sequence
+    }
+
     /// The readings held between `range`'s ends from any source but `sourceID`, oldest first, read off the main actor.
     public nonisolated func glucoseInBackground(
         in range: ClosedRange<Date>, notFrom sourceID: String

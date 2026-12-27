@@ -156,7 +156,7 @@ public struct PhoneAlarms: AlarmSounding {
         #if canImport(AlarmKit)
         guard #available(iOS 26, *), AlarmManager.shared.authorizationState == .notDetermined else { return }
         do { _ = try await AlarmManager.shared.requestAuthorization() } catch {
-            alertsLog.error("alarm permission not asked: \(String(describing: error), privacy: .public)")
+            AppErrors.note("alarm permission not asked", error)
         }
         #endif
     }
@@ -235,9 +235,7 @@ final class AlarmPlayer {
             _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
             return true
         } catch {
-            alertsLog.error(
-                "\(request.identifier, privacy: .public) alarm not scheduled: \(String(describing: error), privacy: .public)"
-            )
+            AppErrors.note("alarm not scheduled", error)
             return false
         }
         #else
@@ -332,7 +330,7 @@ final class InAppAlarmSound {
     private func startPlayer() {
         let name = (AlarmSound.fileName as NSString).deletingPathExtension
         guard let url = Bundle.main.url(forResource: name, withExtension: "caf") else {
-            alertsLog.error("alarm sound missing from the bundle")
+            AppErrors.note("alarm sound missing from the bundle")
             return
         }
         do {
@@ -345,13 +343,13 @@ final class InAppAlarmSound {
             player.numberOfLoops = -1
             player.volume = 1
             guard player.play() else {
-                alertsLog.error("alarm sound didn't start")
+                AppErrors.note("alarm sound didn't start")
                 try? session.setActive(false, options: [.notifyOthersOnDeactivation])
                 return
             }
             self.player = player
         } catch {
-            alertsLog.error("alarm sound failed: \(String(describing: error), privacy: .public)")
+            AppErrors.note("alarm sound failed", error)
         }
     }
 

@@ -16,6 +16,13 @@ public struct HistoryCoverage: Codable, Equatable, Sendable {
         HistoryCoverage(ranges: ranges + [range])
     }
 
+    /// The coverage with nothing after `last` in it; all of it goes for `nil`.
+    public func through(_ last: UInt32?) -> HistoryCoverage {
+        guard let last else { return HistoryCoverage() }
+        return HistoryCoverage(
+            ranges: ranges.compactMap { $0.lowerBound > last ? nil : $0.lowerBound...Swift.min($0.upperBound, last) })
+    }
+
     public func contains(_ seq: UInt32) -> Bool { ranges.contains { $0.contains(seq) } }
 
     /// The windows of the pump's range `first...last` not yet held, oldest first.

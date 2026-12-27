@@ -63,6 +63,11 @@ experimental and demonstration use.
   screen of its own. An Apple Watch on watchOS 26 can offer them too, along with one that opens its bolus screen.
 - The diagnostics export keeps the app's earlier runs: for each, its build, how the watch link did and when it was stuck. A
   restart no longer clears what led up to it.
+- The diagnostics export has one log of the last 14 days that outlasts a restart: each upload to Nightscout, with how many
+  treatments and readings went and why one failed, each history sync and one that stalls, each upload switch turned on or
+  off, when the pump, the watches, a Mac and the backup CGM connected or were lost, faBolus's own errors, and when faBolus
+  started, was opened and was left. It has times, counts and error codes, with no glucose value, dose, token, account or
+  site address. The pump's whole log and the Dexcom Bluetooth log stay exports of their own, as they hold health data.
 
 ### Changed
 
@@ -109,6 +114,10 @@ experimental and demonstration use.
 
 ### Fixed
 
+- A build with iCloud opens the phone's history again. It couldn't, so nothing the pump recorded was saved: glucose, boluses,
+  carbs and basal were missing from the chart and from Nightscout, though the history said it was synced. The records missed
+  are read again from the pump. The history never goes to iCloud. When it can't be opened, the pump's page and the Nightscout
+  page say so.
 - Follower apps such as Nightguard show the pump's insulin left again, and the active profile. With Control-IQ or charging
   in the status but no profile name, Nightguard skipped the pump's whole status and showed 0 U. They also get the age of
   the sensor in use, a temp rate while one runs, and Control-IQ's targets in Exercise and Sleep.

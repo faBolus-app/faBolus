@@ -194,8 +194,7 @@ extension PumpSession {
         batch.events = [event]
         if let historySink {
             do { try await historySink.record(batch) } catch {
-                sessionLog.error(
-                    "Focus entry not saved to the logbook: \(String(describing: error), privacy: .public)")
+                AppErrors.note("Focus entry not saved to the logbook", error)
             }
         }
         addEvents([event])

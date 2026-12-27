@@ -20,6 +20,21 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertEqual(out.map(\.mgdl), [120, 130])
     }
 
+    /// Rows from before the pump's log started over have higher numbers, and were written before.
+    func testNewestRecordIsTheLastThePumpWrote() throws {
+        let store = try makeStore()
+        XCTAssertNil(try store.newestSequence(of: 1, sourceID: "pump"))
+        func reading(_ sequence: UInt32, _ pumpTime: UInt32, _ pump: UInt32 = 1) -> GlucoseReading {
+            GlucoseReading(
+                date: t0, mgdl: 100, record: PumpRecordID(pump: pump, sequence: sequence, pumpTime: pumpTime))
+        }
+        try store.ingestPumpHistory(
+            glucose: [reading(22_000, 100), reading(40, 900), reading(39, 900), reading(77, 5000, 2)], boluses: [],
+            carbs: [], sourceID: "pump", glucosePriority: 50)
+        XCTAssertEqual(try store.newestSequence(of: 1, sourceID: "pump"), 40)
+        XCTAssertNil(try store.newestSequence(of: 3, sourceID: "pump"))
+    }
+
     func testHigherPrioritySourceWinsSameSlot() throws {
         let store = try makeStore()
         // Same 5-min slot from two sources: the higher-priority (local BLE) must win over the cloud follow.

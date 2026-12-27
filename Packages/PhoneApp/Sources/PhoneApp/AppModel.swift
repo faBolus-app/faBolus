@@ -42,6 +42,8 @@ public final class AppModel {
     @ObservationIgnored let ledger: DurableBolusLedger
     @ObservationIgnored let alerts: AlertCoordinator
     @ObservationIgnored let historyStore: GlucoseHistoryStore?
+    /// The pump's history can be saved on this phone.
+    public var keepsHistory: Bool { historyStore != nil }
     /// `nil` when this phone has nowhere to keep files.
     @ObservationIgnored let pumpLog: PumpLogFile?
     /// What the pump sends for a fill of the Nightscout site, until that is done.
@@ -60,6 +62,11 @@ public final class AppModel {
     @ObservationIgnored var nextBackupRead = -Double.infinity
     @ObservationIgnored let connection: PumpConnection
     @ObservationIgnored let diagnosticsHistory: DiagnosticsHistory
+    @ObservationIgnored let events: EventLog
+    /// What the history sync under way has saved.
+    @ObservationIgnored let historyTally: HistoryTally
+    /// When the link that is up now came up.
+    @ObservationIgnored var pumpConnectedAt: Date?
     @ObservationIgnored var backupSource: (any GlucoseSource)?
     @ObservationIgnored var backupTask: Task<Void, Never>?
     /// The backup-source switch under way, so switches run one at a time.
@@ -308,13 +315,20 @@ public final class AppModel {
             store: HueStore(defaults: environment.settingsDefaults, secrets: environment.hueSecrets),
             focusDefaults: environment.settingsDefaults,
             disabled: environment.isMock, clock: environment.clock)
+        let events = EventLog(directory: environment.dataDirectory, clock: environment.clock)
+        self.events = events
+        if environment.takesAppErrors {
+            AppErrors.deliver { entry in
+                Task { @MainActor in events.add(.error, entry.text, routine: true) }
+            }
+        }
         nightscout = NightscoutModel(
             store: NightscoutStore(defaults: environment.settingsDefaults, secrets: environment.nightscoutSecrets),
             ledger: environment.dataDirectory.map {
                 SentLedgerFile(url: $0.appendingPathComponent("nightscout-sent.json"))
             }, makeAPI: environment.makeNightscoutAPI, backgroundTime: environment.nightscoutBackgroundTime,
             disabled: environment.isMock, timeZone: environment.sessionConfiguration.timeZone, clock: environment.clock,
-            uptime: environment.uptime)
+            uptime: environment.uptime, log: { events.add(.nightscout, $0) })
         automaticBackup = AutomaticBackup(
             defaults: environment.settingsDefaults, secrets: environment.backupSecrets,
             iCloudFolder: environment.iCloudFolder, clock: environment.clock)
@@ -342,7 +356,7 @@ public final class AppModel {
                 try environment.historyStoreURL.map { try GlucoseHistoryStore(url: $0) }
                 ?? GlucoseHistoryStore(inMemory: environment.historyInMemory)
         } catch {
-            appLog.error("history store unavailable: \(error)")
+            AppErrors.note("history store unavailable", error)
             historyStore = nil
         }
         #if DEBUG
@@ -365,8 +379,10 @@ public final class AppModel {
         self.fillLog = fillLog
         pumpExports = (directory ?? FileManager.default.temporaryDirectory).appendingPathComponent("pump-exports")
         let kept = settings
+        let tally = HistoryTally()
+        historyTally = tally
         let historySink = historyStore.map {
-            HistoryStoreSink(store: $0, readBack: fillLog) { records, pump in
+            HistoryStoreSink(store: $0, readBack: fillLog, saved: { await tally.add($0) }) { records, pump in
                 await AppModel.keepPumpLog(records, pump: pump, in: pumpLog, settings: kept)
             }
         }
@@ -397,6 +413,10 @@ public final class AppModel {
         guard !started else { return }
         started = true
         launchStartedAt = now
+        events.add(
+            .app,
+            "started, \(Self.appVersion) \(environment.appRevision), "
+                + "iOS \(ProcessInfo.processInfo.operatingSystemVersionString)" + (isMock ? ", practice pump" : ""))
         deletePumpExports()
         if sceneActive == nil { sceneActive = appActive }
         if wipedOnLaunch {
@@ -468,6 +488,7 @@ public final class AppModel {
                         self?.publishSurfaces()
                         self?.bedtimeEvent(.tick)
                         self?.nightscout.sync()
+                        self?.noteStalledHistory()
                         self?.startBackUpIfChanged()
                         if let self, diagnosticsHistory.isDue(now: now) { await saveDiagnostics() }
                     }
@@ -484,6 +505,7 @@ public final class AppModel {
 
     /// Every scene change, including `true` at launch in the foreground.
     public func sceneChanged(active: Bool) async {
+        let changed = sceneActive != active
         sceneActive = active
         if active, launched { applyQuiet() }
         await session.setAppActive(active)
@@ -495,7 +517,11 @@ public final class AppModel {
         }
         publishSurfaces(appActive: active)
         // Closing the app from the app switcher leaves it first, so what led up to that is kept.
-        if launched { await saveDiagnostics() }
+        if launched {
+            if changed { events.add(.app, active ? "opened" : "left") }
+            events.flush()
+            await saveDiagnostics()
+        }
         if active { startBackUpIfChanged() }
     }
 
@@ -572,17 +598,22 @@ public final class AppModel {
             // A bolus starting addresses a missed-meal notice at once; a new profile may let the check run.
             if !changed.isDisjoint(with: [.bolusState, .lastBolus, .profile]) { await checkMissedMeal() }
         case .linkChanged(let link):
+            if link != pump.link { noteLink(event) }
             pump.link = link
+            pumpConnectedAt = link.isConnected ? pumpConnectedAt ?? now : nil
             if link == .connected {
                 linkFailure = nil
                 pairing = await session.pairing
             }
         case .disconnected(let reason):
+            noteLink(event)
             lastDisconnect = reason
             pumpLinkLosses += 1
         case .connectionUnstable:
+            noteLink(event)
             connectionUnstable = true
         case .connectionRestored:
+            noteLink(event)
             connectionUnstable = false
         case .identified:
             // Another pump's readings are never carried onto this one.
@@ -631,8 +662,10 @@ public final class AppModel {
             }.map(\.element)
             if ordered != pumpsFound { pumpsFound = ordered }
         case .linkFailed(let failure):
+            noteLink(event)
             linkFailure = failure
         case .historySync(let state):
+            noteHistorySync(state, after: historySync)
             historySync = state
             if case .idle(let synced?) = state { lastHistorySyncedAt = synced }
             // Pages saved before a sync ended in an error or a pause count too, not only a finished sync.

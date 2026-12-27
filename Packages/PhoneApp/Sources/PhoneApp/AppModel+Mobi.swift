@@ -17,7 +17,7 @@ extension AppModel {
     /// capabilities say the code is fixed (`hasReusablePairingCode`).
     public func savePairingCode(_ code: String?) {
         do { try environment.pairingSecrets.saveCode(code) } catch {
-            appLog.error("pairing code not saved: \(String(describing: error), privacy: .public)")
+            AppErrors.note("pairing code not saved", error)
         }
     }
 
