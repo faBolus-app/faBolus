@@ -4,9 +4,10 @@ The faBolus watch app shows your glucose and pump status and can ask the phone t
 never talks to the pump: the phone checks every request and sends the bolus. It needs **watchOS 11 or later**, and it is
 an optional part of the build: see [Apple Watch (build)](../build/apple-watch-build.md).
 
-!!! warning "Not yet tried on a real Apple Watch"
-    The app has been tested against a simulated pump and in Apple's watch simulator only. Leave bolusing from it off until
-    you have watched its values against the phone's for a while.
+!!! warning "Little tried on a real Apple Watch"
+    It has run on one real watch, a Series 7 with watchOS 26, where it showed the phone's readings. Bolusing from it, its
+    alerts and its complications have been tested only against a simulated pump and in Apple's watch simulator. Leave bolusing
+    from it off until you have watched its values against the phone's for a while.
 
 ## The screens
 

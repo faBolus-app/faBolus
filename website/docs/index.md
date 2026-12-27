@@ -97,7 +97,7 @@ you bolus from the phone, and puts glucose on your Lock Screen, in widgets, on a
 
     ---
 
-    The same screens on an Apple Watch, with complications. A whole turn of the Digital Crown confirms a bolus. An optional part of the build, not yet
+    The same screens on an Apple Watch, with complications. A whole turn of the Digital Crown confirms a bolus. An optional part of the build, little
     tried on a real watch.
 
     [:octicons-arrow-right-24: Apple Watch](remotes/apple-watch.md)

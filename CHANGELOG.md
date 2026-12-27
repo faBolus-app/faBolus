@@ -48,7 +48,7 @@ experimental and demonstration use.
   read before.
 - An **Apple Watch** app, as an optional part of the build (`FABOLUS_APPLE_WATCH=1`), with the Garmin's screens, bolus steps
   and alerts, and complications for glucose, active insulin, reservoir and battery. It is a remote of the iPhone; bolusing
-  from it starts off, with its own switch. Not yet tried on a real watch.
+  from it starts off, with its own switch. It has shown readings on one real watch; bolusing from it hasn't been tried on one.
 - The Apple Watch can be made to ask for its passcode before a bolus, unless it has stayed on your wrist since you unlocked it.
   Off at first.
 - The Apple Watch can read glucose by itself while the iPhone is out of reach, to look at only: from a Dexcom G7 or ONE+

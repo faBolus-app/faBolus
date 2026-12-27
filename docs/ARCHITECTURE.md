@@ -118,7 +118,8 @@ two without one side's tests failing.
 
 The Apple Watch app is a remote like the Garmin's: it holds no pump code, which the `watch` gate checks, and the phone
 decides every dose. `WatchConnection` is its link, both ends, over a small protocol (`ConnectivitySession`) that tests
-stand in for. What goes how:
+stand in for. No test reaches Apple's own session (`SystemConnectivity`), which calls back on a queue of its own: try a change
+to it on a watch. What goes how:
 
 - **Live messages only for whatever asks or answers.** A poll, bolus, cancel or alert answer is handed to WatchConnectivity
   while the other side can be reached, or not at all. Nothing that acts is ever put in one of its queues. A bolus request

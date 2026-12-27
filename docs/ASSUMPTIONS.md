@@ -1935,7 +1935,10 @@ more.
 - **The guess:** Apple documents that a watch's `sendMessage` wakes the iPhone app in the background, that the application
   context keeps only the newest, and that complication transfers are limited per day. How soon each comes, whether the
   phone always wakes, and whether iOS sends a notification on to the watch while the watch app is open were read, not
-  measured: the app has run against a stand-in and in the simulator only.
+  measured.
+- **Seen on a device:** on 2026-12-26 an Apple Watch Series 7 (watchOS 26.6) with an iPhone 13 mini (iOS 27.2) showed the
+  phone's readings. WatchConnectivity called a live message's reply back off the main thread, which the stand-in the tests use
+  doesn't do: both apps stopped until `SystemConnectivity` allowed for it. Nothing below has been checked yet.
 - **Where:** `Packages/WatchConnection`; `WatchApp` in `watch/faBolusWatch`; `BriefBackgroundTime` in
   `ios/faBolus/App/AppleWatchSetup.swift`.
 - **Risk:** the watch is slow to show new values, or an alert is announced twice or only by the phone. A bolus request

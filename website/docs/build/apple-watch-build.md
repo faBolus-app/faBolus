@@ -20,7 +20,7 @@ If you use other options, such as `FABOLUS_TIME_SENSITIVE=1`, put them on the sa
 make the project again: without it the watch app is left out.
 
 <div class="cx2-check" markdown>
-**Success looks like:** the line it prints ends with `Apple Watch: on)`.
+**Success looks like:** the line it prints has `Apple Watch: on` in it.
 </div>
 
 ## Step 2: Sign and run
@@ -34,7 +34,8 @@ make the project again: without it the watch app is left out.
 ## Step 3: Put it on the watch
 
 <ol class="cx2-steps">
-<li>On the watch, turn on <strong>Settings → Privacy &amp; Security → Developer Mode</strong>. It appears once Xcode has seen the watch; the watch restarts.</li>
+<li>Put the watch on your wrist and unlock it. Then plug the iPhone into the Mac with a cable, and tap <strong>Trust</strong> on the watch if it asks.</li>
+<li>On the watch, turn on <strong>Settings → Privacy &amp; Security → Developer Mode</strong>. It appears once the Mac has seen the watch; the watch restarts.</li>
 <li>On the iPhone, open Apple's <strong>Watch</strong> app. If faBolus isn't on the watch yet, scroll to it and tap <strong>Install</strong>.</li>
 <li>Open faBolus on the watch, with the iPhone near.</li>
 </ol>
@@ -43,6 +44,9 @@ make the project again: without it the watch app is left out.
 **Success looks like:** the watch shows the same glucose as the phone, and **Settings → Connected devices → Apple Watch** on
 the phone says **Installed** or **Open**.
 </div>
+
+If **Developer Mode** isn't there, or the watch app won't install, see
+[Troubleshooting](../troubleshoot.md#apple-watch).
 
 The watch app has the iPhone app's version and is updated with it. It also stops opening when the phone app does: after 7
 days with a free Apple account, or a year with a paid one.
