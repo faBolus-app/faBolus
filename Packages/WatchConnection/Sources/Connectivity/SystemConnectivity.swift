@@ -50,10 +50,11 @@ public final class SystemConnectivity: NSObject, ConnectivitySession {
     }
 
     private func send(_ message: [String: Any], _ completion: @escaping @MainActor (Bool) -> Void) {
-        // Both come on WatchConnectivity's own queue, and only one of them comes.
-        session.sendMessage(message) { _ in
+        // Both come on WatchConnectivity's own queue, and only one of them comes. `@Sendable` keeps them off the main
+        // actor: its header doesn't say where they come, and one taken for the main actor's stops the app as it is called.
+        session.sendMessage(message) { @Sendable _ in
             Self.onMain { completion(true) }
-        } errorHandler: { [log] error in
+        } errorHandler: { @Sendable [log] error in
             log.notice("a message wasn't answered: \((error as NSError).code)")
             Self.onMain { completion(false) }
         }
