@@ -53,6 +53,8 @@ public final class NightscoutModel {
     /// How the last upload went.
     public private(set) var report = UploadReport()
     public private(set) var profileProblem: NightscoutProfile.Problem?
+    /// This phone's history can't be opened, so nothing of it is sent.
+    private(set) var lacksHistory = false
     var saved: NightscoutStore.Saved?
     /// The fill under way, or how the last one ended since the app started.
     public internal(set) var fill: Fill?
@@ -71,6 +73,8 @@ public final class NightscoutModel {
     @ObservationIgnored private let timeZone: @Sendable () -> TimeZone
     @ObservationIgnored let clock: @Sendable () -> Date
     @ObservationIgnored let uptime: @Sendable () -> Double
+    /// A line for the event log, with nothing private in it.
+    @ObservationIgnored let log: @MainActor (String) -> Void
     /// The debug mock's made-up records must never reach a real site.
     @ObservationIgnored let disabled: Bool
 
@@ -108,8 +112,10 @@ public final class NightscoutModel {
         makeAPI: @escaping @Sendable (NightscoutSite, NightscoutToken) -> any NightscoutAPI,
         backgroundTime: (any LinkBackgroundTime)? = nil, disabled: Bool = false,
         timeZone: @escaping @Sendable () -> TimeZone = { .current },
-        clock: @escaping @Sendable () -> Date, uptime: @escaping @Sendable () -> Double
+        clock: @escaping @Sendable () -> Date, uptime: @escaping @Sendable () -> Double,
+        log: @escaping @MainActor (String) -> Void = { _ in }
     ) {
+        self.log = log
         self.store = store
         self.ledger = ledger
         self.makeAPI = makeAPI
@@ -164,6 +170,7 @@ public final class NightscoutModel {
         checking = .running
         let check: SiteCheck
         do throws(NightscoutFailure) { check = try await SiteCheck.run(makeAPI(site, token)) } catch {
+            log("site not connected: \(error.code)")
             if checking == .running { checking = .failed(error.message) }
             return
         }
@@ -178,6 +185,7 @@ public final class NightscoutModel {
                 saved = try store.connect(
                     NightscoutConnection(site: site, check: check, connectedAt: clock()), token: token)
                 checking = .idle
+                log("site connected")
             } catch {
                 checking = .failed("The access token couldn’t be saved to the Keychain.")
             }
@@ -204,6 +212,7 @@ public final class NightscoutModel {
 
     /// Forgets the site and its token. What was sent stays there.
     public func disconnect() async {
+        if connection != nil { log("site disconnected") }
         await cancelFill()
         await holding {
             saved = nil
@@ -239,6 +248,7 @@ public final class NightscoutModel {
     /// Turned on, it sends from now on. Turned off, a request already on its way is stopped if it still can be.
     public func set(_ choice: UploadChoices.Choice, on: Bool) {
         guard on != isOn(choice) else { return }
+        log("\(choice.rawValue) turned \(on ? "on" : "off")")
         change { on ? $0.turnOn(choice, from: clock()) : $0.turnOff(choice) }
         if !on, let task {
             again = true
@@ -294,7 +304,9 @@ public final class NightscoutModel {
     /// What is wrong, in words for the page; `nil` when nothing is.
     public var problem: String? {
         if connection?.refused == true { return NightscoutFailure.refused.message + " Save it again, or a new one." }
-        return report.failure?.message
+        if let failure = report.failure { return failure.message }
+        guard lacksHistory, choices.earliest != nil else { return nil }
+        return "faBolus can’t open its history on this iPhone, so no glucose, boluses or basal are sent."
     }
 
     /// Tries at once, without the wait after a failure.
@@ -351,7 +363,10 @@ public final class NightscoutModel {
             do {
                 // A pump whose clock runs a little ahead has records from a moment to come.
                 let end = now.addingTimeInterval(GlucoseFreshness.futureSkewTolerance)
-                if let records = try await source.records(min(start, end)...end) {
+                let records = try await source.records(min(start, end)...end)
+                if records == nil, !lacksHistory { log("FAILED: this iPhone's history isn't open; none of it is sent") }
+                lacksHistory = records == nil
+                if let records {
                     var backup: BackupGlucose?
                     if choices.isOn(.backupGlucose) {
                         let kept = start < waited ? try await source.backup(start...waited) : []
@@ -365,7 +380,8 @@ public final class NightscoutModel {
                     )
                 }
             } catch {
-                appLog.error("Nightscout: history not read: \(error)")
+                let error = error as NSError
+                log("FAILED: this iPhone's history not read: \(error.domain) \(error.code)")
             }
         }
         var profile: NightscoutProfile?, problem: NightscoutProfile.Problem?
@@ -399,6 +415,8 @@ public final class NightscoutModel {
                 profile: profile, pump: current.coverage?.pump,
                 sensorStarted: choices.isOn(.statusAndChanges) ? current.sensorStarted(now: now) : nil))
         if history == nil { report.waiting = self.report.waiting }
+        let done = report
+        defer { if let line = done.logLine(retryIn: max(0, notBefore - uptime())) { log(line) } }
         switch report.failure {
         case nil:
             if history != nil { sentBasis = basis }
@@ -408,10 +426,9 @@ public final class NightscoutModel {
             // The next sync sends the rest.
             report.failure = nil
         case .refused: noteRefusal()
-        case .some(let failure):
+        case .some:
             failures += 1
             notBefore = uptime() + Self.wait(afterFailures: failures)
-            appLog.notice("Nightscout: not sent: \(String(describing: failure), privacy: .private)")
         }
         self.report = report
     }
@@ -445,6 +462,44 @@ public final class NightscoutModel {
         notBefore = -.infinity
         fillFailures = 0
         fillNotBefore = -.infinity
+    }
+}
+
+extension UploadReport {
+    /// What a job did, for the event log; `nil` when it had nothing to do.
+    func logLine(retryIn seconds: Double) -> String? {
+        guard failure != nil || !requests.isEmpty else { return nil }
+        func count(_ number: Int, _ collection: NightscoutCollection) -> String {
+            switch collection {
+            case .treatments: "\(number) treatment\(number == 1 ? "" : "s")"
+            case .entries: "\(number) reading\(number == 1 ? "" : "s")"
+            case .devicestatus: "status"
+            case .profile: "profile"
+            }
+        }
+        var parts = requests.map { request in
+            let took = String(format: "%.1f s", request.seconds)
+            let what = count(request.records, request.collection)
+            if let failure = request.failure { return "FAILED \(what): \(failure.code) after \(took)" }
+            let newest = request.collection == .entries ? request.newest : nil
+            return "sent \(what)" + (newest.map { ", the newest from \(EventLog.time($0))," } ?? "") + " in \(took)"
+        }
+        // It stopped between two requests.
+        if let failure, requests.last?.failure == nil { parts.append("FAILED: \(failure.code)") }
+        if let lacked {
+            func left(_ all: Int, _ collection: NightscoutCollection) -> Int {
+                let sent = requests.filter { $0.collection == collection && $0.failure == nil }
+                return max(0, all - sent.reduce(0) { $0 + $1.records })
+            }
+            let treatments = left(lacked.treatments, .treatments), readings = left(lacked.readings, .entries)
+            if treatments + readings > 0 {
+                parts.append("still to send \(count(treatments, .treatments)) and \(count(readings, .entries))")
+            }
+            parts.append(
+                "pump's newest reading here " + (lacked.newestReading.map(EventLog.time) ?? "none"))
+        }
+        if failure != nil, seconds > 0 { parts.append("next try in \(Int(seconds.rounded())) s") }
+        return parts.joined(separator: "; ")
     }
 }
 

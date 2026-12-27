@@ -43,6 +43,13 @@ private func addGlucoseHistory(_ pump: ScriptedPump, count: Int) {
         #expect(rig.pump.arrivals(of: HistoryLogRequest.self).count == pages)
     }
 
+    @Test func coverageCutShortKeepsWhatComesBefore() {
+        let held = HistoryCoverage(ranges: [1...10, 20...30, 40...50])
+        #expect(held.through(25).ranges == [1...10, 20...25])
+        #expect(held.through(20).ranges == [1...10, 20...20])
+        #expect(held.through(0).ranges.isEmpty && held.through(60) == held)
+    }
+
     /// Each request names its batch's newest record and asks for 30 records.
     @Test func eachRequestNamesItsNewestRecordAndAsksForThirty() async {
         let rig = Rig(configure: {
@@ -208,6 +215,61 @@ private func addGlucoseHistory(_ pump: ScriptedPump, count: Int) {
         await rig.startHeld()
         await sync(rig)
         #expect(rig.store.load()?.coverage.ranges == [1000...1049])
+        #expect(await rig.sink.clears == 1)
+        #expect(Set(await rig.sink.batches.flatMap(\.sequences)) == Set(1000...1049))
+    }
+
+    /// Pages asked for after a launch whose store holds `kept`, of a log the phone noted as held in whole.
+    private func readAgain(_ kept: RecordingSink.Kept?) async -> Set<UInt32> {
+        var held = PumpSessionRecord(pairing: Rig.pairing, lastHistorySync: Date(timeIntervalSince1970: 1_700_000_000))
+        held.coverage = HistoryCoverage(ranges: [1000...1099])
+        let rig = Rig(
+            record: held, sink: RecordingSink(kept: kept),
+            configure: {
+                $0.unsupportedReads = []
+                addGlucoseHistory($0, count: 100)
+            })
+        await rig.startHeld()
+        await sync(rig)
+        #expect(rig.store.load()?.coverage.ranges == [1000...1099])
+        #expect(await rig.sink.clears == 0)
+        return Set(await rig.sink.batches.flatMap(\.sequences))
+    }
+
+    @Test func whatWasNotedAsHeldButNeverSavedIsReadAgain() async {
+        #expect(await readAgain(.init(newest: 1039)) == Set(1040...1099))
+        // An empty store, and one with rows only from before the log started over.
+        #expect(await readAgain(.init(newest: nil)) == Set(1000...1099))
+        #expect(await readAgain(.init(newest: 22_000)) == Set(1000...1099))
+        // Saved in whole, saved but for the note of the last page, and a store that can't be read.
+        for kept: RecordingSink.Kept? in [.init(newest: 1099), .init(newest: 1110), nil] {
+            #expect(await readAgain(kept).isEmpty)
+        }
+    }
+
+    /// Until then no one is told that it is held.
+    @Test func whatWasNeverSavedIsNotToldAsHeld() async {
+        var held = PumpSessionRecord(pairing: Rig.pairing, lastHistorySync: Date(timeIntervalSince1970: 1_700_000_000))
+        held.coverage = HistoryCoverage(ranges: [1000...1099])
+        let rig = Rig(record: held, sink: RecordingSink(kept: .init(newest: 1039)))
+        await rig.session.start(runTicker: false)
+        #expect(await rig.session.heldHistory?.ranges == [1000...1039])
+        // It stays noted, as a log that started over is told by it.
+        #expect(rig.store.load()?.coverage.ranges == [1000...1099])
+    }
+
+    /// The new log has passed what the store holds, but not what the phone held: it started over all the same.
+    @Test func aRestartIsSeenThoughTheStoreHoldsLess() async {
+        var held = PumpSessionRecord(pairing: Rig.pairing)
+        held.coverage = HistoryCoverage(ranges: [1000...1599])
+        let rig = Rig(
+            record: held, sink: RecordingSink(kept: .init(newest: 1019)),
+            configure: {
+                $0.unsupportedReads = []
+                addGlucoseHistory($0, count: 50)
+            })
+        await rig.startHeld()
+        await sync(rig)
         #expect(await rig.sink.clears == 1)
         #expect(Set(await rig.sink.batches.flatMap(\.sequences)) == Set(1000...1049))
     }

@@ -30,7 +30,7 @@ struct BackupKeeping: Codable, Equatable {
         do {
             try BackupFile.encoder.encode(self).write(
                 to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        } catch { appLog.error("backup keeping not saved: \(error)") }
+        } catch { AppErrors.note("backup keeping not saved", error) }
     }
 }
 

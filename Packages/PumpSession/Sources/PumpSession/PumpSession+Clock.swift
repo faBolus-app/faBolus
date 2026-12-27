@@ -183,8 +183,7 @@ extension PumpSession {
         batch.events = [event]
         if let historySink {
             do { try await historySink.record(batch) } catch {
-                sessionLog.error(
-                    "clock change not saved to the logbook: \(String(describing: error), privacy: .public)")
+                AppErrors.note("clock change not saved to the logbook", error)
             }
         }
         addEvents([event])

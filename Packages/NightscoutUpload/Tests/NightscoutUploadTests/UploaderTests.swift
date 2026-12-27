@@ -101,7 +101,7 @@ final class MemorySite: NightscoutAPI {
     @Test func everythingIsSentOnceAndNothingAgainAfterARelaunch() async throws {
         defer { try? file.remove() }
         let report = try await uploader().run(job(records))
-        #expect(report == UploadReport(waiting: 0, acceptedAt: minutes(120), failure: nil))
+        #expect(report.waiting == 0 && report.acceptedAt == minutes(120) && report.failure == nil)
         #expect(site.state.withLock { $0.site.insulin } == 3 && site.state.withLock { $0.site.entries.count } == 250)
         #expect(site.state.withLock { $0.requests } == [.treatments, .entries, .entries, .entries])
         let again = try await uploader(at: minutes(130)).run(job(records))
@@ -114,6 +114,12 @@ final class MemorySite: NightscoutAPI {
         site.state.withLock { $0.failsAfter = 2 }
         let report = try await uploader().run(job(records))
         #expect(report.failure == .offline && report.waiting == 150)
+        // Each request is told of, the one that failed too, with what the site lacked before them.
+        #expect(report.requests.map(\.collection) == [.treatments, .entries, .entries])
+        #expect(report.requests.map(\.records) == [3, 100, 100])
+        #expect(report.requests.map(\.failure) == [nil, nil, .offline])
+        #expect(
+            report.lacked == .init(treatments: 3, readings: 250, newestReading: minutes(249.0 / 5)))
         // The newest readings went first.
         #expect(site.state.withLock { $0.site.entries.keys.max() } == NightscoutTime.milliseconds(minutes(249.0 / 5)))
         site.state.withLock { $0.failsAfter = .max }

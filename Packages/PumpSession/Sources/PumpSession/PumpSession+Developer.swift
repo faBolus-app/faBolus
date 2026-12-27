@@ -184,7 +184,7 @@ extension PumpSession {
         _ request: Request, _ name: StaticString
     ) -> Request? {
         guard SupportMatrix.isAllowedSignedWrite(request, on: .mobi, allowingDeveloperWrites: true) else {
-            sessionLog.error("\(String(describing: name), privacy: .public) not in TandemKit's form; not sent")
+            AppErrors.note("\(String(describing: name)) not in TandemKit's form; not sent")
             return nil
         }
         return request

@@ -17,12 +17,16 @@ public final class GlucoseHistoryStore {
     var context: ModelContext { container.mainContext }
 
     public convenience init(inMemory: Bool = false) throws {
-        try self.init(ModelConfiguration(isStoredInMemoryOnly: inMemory), onDisk: !inMemory)
+        // Never in iCloud. Left to itself, SwiftData syncs the store in any app signed with an iCloud container, which the
+        // backups' folder is. This one stays on the phone, and couldn't be opened at all: a synced store needs a default for
+        // every value.
+        try self.init(
+            ModelConfiguration(isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none), onDisk: !inMemory)
     }
 
     /// A store on disk at `url`.
     public convenience init(url: URL) throws {
-        try self.init(ModelConfiguration(url: url), onDisk: true)
+        try self.init(ModelConfiguration(url: url, cloudKitDatabase: .none), onDisk: true)
     }
 
     private init(_ config: ModelConfiguration, onDisk: Bool) throws {

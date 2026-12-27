@@ -140,7 +140,7 @@ extension AppModel {
     /// One that became unknown since, or came from a record adopted since, still blocks, to be seen in turn.
     public func confirmUnknownOutcomesOnPump(_ shown: [RemoteBolusLedger.Key]) async {
         do { try await ledger.confirmOnPump(shown, now: now) } catch {
-            appLog.error("confirm on pump not saved: \(error)")
+            AppErrors.note("confirm on pump not saved", error)
         }
         await refreshBolusBlock(tellingAlerts: true)
     }
@@ -170,7 +170,7 @@ extension AppModel {
             guard pump.runningBolusIds.isEmpty else { return .bolusRunning }
         }
         do { try await ledger.confirmUnreadableOnPump() } catch {
-            appLog.error("unreadable record not replaced: \(error)")
+            AppErrors.note("unreadable record not replaced", error)
         }
         await refreshBolusBlock(tellingAlerts: true)
         return nil
@@ -666,6 +666,7 @@ extension AppModel {
 
     func apply(_ state: GlucoseSourceState) async {
         let previous = backup?.latest
+        noteBackup(state, after: backup)
         backup = state
         if let latest = state.latest, latest != previous, let historyStore {
             historyStore.ingest([latest], priority: backupSource?.priority ?? DexcomShareSource.priority)
@@ -724,6 +725,8 @@ extension AppModel {
     /// The process is ending in order: the backup source's recovery policy counts this launch as clean.
     public func willTerminate() {
         if backupSource != nil { environment.glucoseSources.markCleanShutdown() }
+        events.add(.app, "ended in order")
+        events.flush()
         diagnosticsHistory.save(now: now)
     }
 
@@ -837,6 +840,7 @@ extension AppModel {
         let alertTime = environment.watchBackgroundTime.map(WatchAlertBackgroundTime.init)
         link.onChange = { [weak self] state in
             let wasStuck = self?.remoteLinks[peer]?.sendsStuck ?? false
+            self?.noteRemote(peer, state, after: self?.remoteLinks[peer])
             self?.remoteLinks[peer] = state
             if peer == .watch, let self {
                 diagnosticsHistory.take(state, now: now)
@@ -996,6 +1000,7 @@ extension AppModel {
     public func diagnostics() async -> String {
         var bundle = await diagnosticsBundle()
         bundle.earlierRuns = diagnosticsHistory.text
+        bundle.events = events.text
         return bundle.text
     }
 

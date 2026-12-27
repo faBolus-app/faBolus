@@ -87,7 +87,7 @@ public final class AutomaticBackup {
             next.folderName = folder.lastPathComponent
         }
         do { try secrets.setSecret(key?.saved, for: Self.secret) } catch {
-            appLog.error("backup key not kept: \(error)")
+            AppErrors.note("backup key not kept", error)
             problem = "The passphrase couldn’t be saved on this iPhone, so automatic backup is off."
             return false
         }
@@ -175,7 +175,7 @@ public final class AutomaticBackup {
             problem = nil
             return true
         } catch {
-            appLog.error("backup not saved: \(error)")
+            AppErrors.note("backup not saved", error)
             guard setup == self.setup else { return false }
             if let problem = error as? BackupFile.Problem { return failed(problem.message) }
             return failed("The last backup couldn’t be saved. faBolus tries again while it’s open.")

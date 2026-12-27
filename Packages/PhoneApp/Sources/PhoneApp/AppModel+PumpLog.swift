@@ -34,7 +34,7 @@ extension AppModel {
     ) async {
         guard settings.keepsPumpLog, let file else { return }
         do { try await file.add(records, pump: pump) } catch {
-            appLog.error("pump log not kept: \(error)")
+            AppErrors.note("pump log not kept", error)
             settings.pumpLogHasGap = true
         }
     }
@@ -93,7 +93,7 @@ extension AppModel {
             try await write(url)
             return .file(url)
         } catch {
-            appLog.error("\(name) not exported: \(error)")
+            AppErrors.note("\(name) not exported", error)
             try? FileManager.default.removeItem(at: folder)
             return .failed(Self.exportFailed)
         }
@@ -103,7 +103,7 @@ extension AppModel {
     func deletePumpExports() {
         guard FileManager.default.fileExists(atPath: pumpExports.path) else { return }
         do { try FileManager.default.removeItem(at: pumpExports) } catch {
-            appLog.error("pump exports not deleted: \(error)")
+            AppErrors.note("pump exports not deleted", error)
         }
     }
 
@@ -114,6 +114,6 @@ extension AppModel {
         await session.stopReadingWholeLogAgain()
         await deleteReadBack()
         deletePumpExports()
-        do { try await pumpLog?.remove() } catch { appLog.error("pump log not deleted: \(error)") }
+        do { try await pumpLog?.remove() } catch { AppErrors.note("pump log not deleted", error) }
     }
 }

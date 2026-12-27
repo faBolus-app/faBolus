@@ -356,7 +356,7 @@ extension PumpSession {
         batch.bolusDetails = [BolusDetail(bolusId: bolusId, phoneCalculation: calculation)]
         Task { [batch] in
             do { try await historySink.record(batch) } catch {
-                sessionLog.error("calculation not kept: \(String(describing: error), privacy: .public)")
+                AppErrors.note("calculation not kept", error)
             }
         }
     }
@@ -543,7 +543,7 @@ extension PumpSession {
         }
         let marked: Bool
         do { marked = try await ledger.markLaterPart(key, nowDelivered: nowDelivered, now: clock()) } catch {
-            sessionLog.error("later part not saved: \(String(describing: error), privacy: .public)")
+            AppErrors.note("later part not saved", error)
             return
         }
         guard marked, trackedLater?.key == key else { return }
@@ -902,7 +902,7 @@ extension PumpSession {
         } catch {
             guard !ledgerSaveFailing else { return }
             ledgerSaveFailing = true
-            sessionLog.error("bolus outcome still not saved: \(String(describing: error), privacy: .public)")
+            AppErrors.note("bolus outcome still not saved", error)
         }
     }
 
@@ -941,7 +941,7 @@ extension PumpSession {
                 try await ledger.markNeverStarted(key, pumpKey: pumpKey, now: now)
             }
         } catch {
-            sessionLog.error("bolus outcome not saved: \(String(describing: error), privacy: .public)")
+            AppErrors.note("bolus outcome not saved", error)
         }
         let outcome = await ledger.ledger.outcome(key) ?? .requested
         emit(.bolusOutcome(key, outcome))

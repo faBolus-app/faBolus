@@ -1,6 +1,6 @@
 import Foundation
 import WatchLink
-import os
+import faBolusCore
 
 /// One run of the app, from its launch to its end, as the diagnostics export shows it later: how its watch link did,
 /// and both links' sections as they last stood. It holds no glucose, dose, alert or pairing code.
@@ -76,7 +76,6 @@ final class DiagnosticsHistory {
     nonisolated static let maxDetailed = 5
     nonisolated static let maxStuckKept = 20
     static let saveEvery: TimeInterval = 5 * 60
-    private static let log = Logger(subsystem: "com.fabolus.app", category: "diagnostics")
 
     private let url: URL?
     private(set) var current: DiagnosticsRun
@@ -105,7 +104,7 @@ final class DiagnosticsHistory {
             try JSONEncoder().encode(runs).write(
                 to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         } catch {
-            Self.log.error("diagnostics not saved: \(String(describing: error), privacy: .public)")
+            AppErrors.note("diagnostics not saved", error)
         }
     }
 

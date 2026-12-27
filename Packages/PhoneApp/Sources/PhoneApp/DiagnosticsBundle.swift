@@ -29,6 +29,8 @@ struct DiagnosticsBundle {
     let logbookCount: Int
     /// The runs before this one (`DiagnosticsHistory.text`).
     var earlierRuns: [String] = []
+    /// The event log (`EventLog.text`).
+    var events: [String] = []
 
     var text: String {
         var out: [String] = []
@@ -92,6 +94,10 @@ struct DiagnosticsBundle {
 
         section("Earlier runs of the app")
         out += earlierRuns
+
+        section("Events of the last \(EventLog.keptDays) days")
+        out.append("Oldest first. Times are UTC.")
+        out += events
         return out.joined(separator: "\n")
     }
 

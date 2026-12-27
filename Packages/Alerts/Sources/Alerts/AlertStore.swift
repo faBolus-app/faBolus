@@ -1,8 +1,5 @@
 import Foundation
 import faBolusCore
-import os
-
-let alertsLog = Logger(subsystem: "com.fabolus.app", category: "alerts")
 
 /// Where the alert pipeline keeps what must survive a relaunch: the engine's state and the user's policy.
 public protocol AlertPersisting: Sendable {
@@ -61,11 +58,11 @@ public struct FileAlertStore: AlertPersisting {
             // The file protection keeps it closed before the first unlock: readable later. Any other failure
             // to read it is a lost state, as a corrupt one is.
             if (error as NSError).code == NSFileReadNoPermissionError { return .notYetReadable }
-            alertsLog.error("alert-state.json not read: \(String(describing: error))")
+            AppErrors.note("alert-state.json not read", error)
             return .none
         }
         do { return .loaded(try JSONDecoder().decode(AlertEngine.State.self, from: data)) } catch {
-            alertsLog.error("alert-state.json unreadable: \(String(describing: error))")
+            AppErrors.note("alert-state.json unreadable", error)
             return .none
         }
     }
@@ -76,7 +73,7 @@ public struct FileAlertStore: AlertPersisting {
     private func load<T: Decodable>(_ url: URL) -> T? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         do { return try JSONDecoder().decode(T.self, from: data) } catch {
-            alertsLog.error("\(url.lastPathComponent, privacy: .public) unreadable: \(String(describing: error))")
+            AppErrors.note("\(url.lastPathComponent) unreadable", error)
             return nil
         }
     }

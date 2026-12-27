@@ -172,5 +172,9 @@ it on the site itself, in **Admin Tools**.
 | Waiting: the pump's clock and this iPhone's don't agree | Set the pump's clock. The profile would be drawn at the wrong hours. |
 | The site has records faBolus can't read | Before a fill, faBolus found a dose with no time or an amount that isn't a number. Correct or delete it on the site, then try again. |
 
+If one kind of record stops arriving, such as glucose, export diagnostics (**Settings → Help & data → Export
+diagnostics**) and look at the end, under **Events**. Each line for Nightscout says what was sent, what failed and why, and
+the time of the pump's newest reading on the phone. It covers the last 14 days.
+
 If the site was connected before you got a new iPhone, connect again on the new one. It starts from then, so nothing shows
 twice. A fill on the new one leaves out the old one's days.

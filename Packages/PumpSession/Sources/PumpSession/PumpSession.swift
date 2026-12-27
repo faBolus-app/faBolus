@@ -288,6 +288,9 @@ public actor PumpSession {
 
     // History
     var historyBusy = false
+    /// How far this launch found the history saved, while `record.coverage` says more: to be given up once the pump's log is
+    /// known not to have started over.
+    var savedHistory: SavedHistory?
     /// The log's bounds as the last sync read them, when the whole log is to be read on after it.
     var wholeLogTurn: HistoryLogStatusResponse?
     var readingWholeLog = false
@@ -448,6 +451,7 @@ public actor PumpSession {
             }
         }
         await loadSavedEvents()
+        await lookForUnsavedHistory()
         await connectToStoredPairing()
     }
 
@@ -646,7 +650,7 @@ public actor PumpSession {
 
     func saveRecord() {
         do { try store.save(record) } catch {
-            sessionLog.error("pump session record not saved: \(String(describing: error), privacy: .public)")
+            AppErrors.note("pump session record not saved", error)
         }
     }
 
@@ -1090,7 +1094,7 @@ public actor PumpSession {
         guard let pending = pendingPairing else { return }
         pendingPairing = nil
         do { try secrets.store(credentials) } catch {
-            sessionLog.error("pairing secret not stored: \(String(describing: error), privacy: .public)")
+            AppErrors.note("pairing secret not stored", error)
             await abandonPairing()
             return
         }
@@ -1165,7 +1169,7 @@ public actor PumpSession {
                 support: await connection.state.support)
             if case .legacy = pending.credentials {
                 do { try secrets.store(pending.credentials) } catch {
-                    sessionLog.error("pairing code not stored: \(String(describing: error), privacy: .public)")
+                    AppErrors.note("pairing code not stored", error)
                     await abandonPairing()
                     return
                 }
@@ -1185,7 +1189,7 @@ public actor PumpSession {
         if let serial = identity.unit?.serialNumber, let trusted = record.pairing?.trustedSerial, serial != trusted {
             // A different pump answers for this pairing: its readings aren't the user's pump, so the link
             // is closed rather than shown or dosed.
-            sessionLog.error("pump serial changed under the pairing; closing the link")
+            AppErrors.note("pump serial changed under the pairing; closing the link")
             emit(.linkFailed(.identityMismatch))
             await connection.stop()
             return
@@ -1440,7 +1444,7 @@ public actor PumpSession {
         // events after they're gone.
         await acquireHistory()
         do { try secrets.clear() } catch {
-            sessionLog.error("pairing secret not removed: \(String(describing: error), privacy: .public)")
+            AppErrors.note("pairing secret not removed", error)
         }
         record = PumpSessionRecord()
         saveRecord()

@@ -189,6 +189,53 @@ private final class Site: NightscoutAPI {
         #expect(site.read { Array($0.arrows.values) } == ["Flat"])
     }
 
+    @Test func aSyncThatStopsFinishingIsNoted() async {
+        let model = await launch()
+        #expect(await phone.until(model) { model.lastHistorySyncedAt != nil && model.pumpConnectedAt != nil })
+        func stalls() -> Int { model.events.text.count { $0.contains("history: STALLED") } }
+        model.noteStalledHistory()
+        #expect(stalls() == 0)
+        // The session isn't run, so no sync is.
+        phone.mock.clock.advance(by: AppModel.historyStall + 60)
+        model.noteStalledHistory()
+        model.noteStalledHistory()
+        #expect(stalls() == 1 || model.events.text.last?.contains("1 more times") == true)
+        // Just connected: the first sync is still to come.
+        model.pumpConnectedAt = model.now
+        let before = stalls()
+        model.noteStalledHistory()
+        #expect(stalls() == before)
+        await model.shutdown()
+    }
+
+    /// What the diagnostics export says of the uploads and the syncs, after a restart too.
+    @Test func theEventLogTellsHowUploadsWent() async throws {
+        let model = await connected()
+        model.nightscout.set(.bolusesAndCarbs, on: true)
+        model.nightscout.set(.glucose, on: true)
+        await phone.run(model, for: 60)
+        addBolus(1.375, id: 7)
+        addGlucoseHistory(phone.mock.pump, count: 1)
+        site.set { $0.failure = .server(500) }
+        await sync(model)
+        site.set { $0.failure = nil }
+        model.nightscout.tryAgain()
+        await settled(model)
+        await model.shutdown()
+
+        let next = await launch()
+        let text = await next.diagnostics()
+        let log = try #require(text.components(separatedBy: "## Events of the last").last).split(separator: "\n")
+        func has(_ parts: String...) -> Bool { log.contains { line in parts.allSatisfy { line.contains($0) } } }
+        #expect(log.count { $0.contains("app: started") } == 2)
+        #expect(has("nightscout: site connected") && has("nightscout: glucose turned on"))
+        #expect(has("history: synced, ", "CGM reading"))
+        #expect(has("FAILED 1 treatment: error 500", "still to send 1 treatment and", "next try in 60 s"))
+        #expect(has("sent 1 treatment in"))
+        #expect(!text.contains("site.example") && !text.contains(Self.token) && !text.contains("1.375"))
+        await next.shutdown()
+    }
+
     @Test func theBackupFillsInWhereThePumpHasNoReading() async throws {
         let model = await connected()
         model.nightscout.set(.glucose, on: true)

@@ -66,6 +66,14 @@ actor RecordingSink: PumpHistorySink {
         batches.append(batch)
     }
     func setFail(_ value: Bool) { fail = value }
+    /// What a store kept from earlier launches holds; `nil` can't tell, as when it can't be read.
+    struct Kept: Sendable { var newest: UInt32? }
+    private let kept: Kept?
+    init(kept: Kept? = nil) { self.kept = kept }
+    func newestSequence(of pump: UInt32) async throws -> UInt32? {
+        guard let kept else { throw CocoaError(.fileReadUnknown) }
+        return kept.newest
+    }
     func loadEvents(limit: Int) async -> [HistoryEvent] {
         Array(batches.flatMap(\.events).sorted { $0.date > $1.date }.prefix(limit))
     }

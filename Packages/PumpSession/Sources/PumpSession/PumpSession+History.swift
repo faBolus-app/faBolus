@@ -47,7 +47,9 @@ extension PumpSession {
     /// `nil` before the first sync has finished, or with no pump paired.
     public var heldHistory: HeldHistory? {
         guard let pump = record.pairing?.trustedSerial, let at = record.lastHistorySync else { return nil }
-        return HeldHistory(pump: pump, ranges: record.coverage.ranges, syncedAt: at)
+        // Never what wasn't saved: a basal rate would seem to have gone on through the records missing.
+        let coverage = savedHistory.map { record.coverage.through($0.last) } ?? record.coverage
+        return HeldHistory(pump: pump, ranges: coverage.ranges, syncedAt: at)
     }
 
     // MARK: - One history operation at a time
@@ -338,9 +340,12 @@ extension PumpSession {
             historyReadFailed(lostToADrop: result.lostToADrop)
             return nil
         }
-        guard status.numEntries > 0, status.lastSequenceNum >= status.firstSequenceNum,
-            await historyRestarted(status)
-        else { return (status, false) }
+        guard status.numEntries > 0, status.lastSequenceNum >= status.firstSequenceNum else { return (status, false) }
+        guard await historyRestarted(status) else {
+            giveUpUnsavedHistory()
+            return (status, false)
+        }
+        savedHistory = nil
         record.coverage = HistoryCoverage()
         // Its copy goes on with the new log.
         if record.wholeLog != nil { record.wholeLog = WholeLogRead() }
@@ -361,6 +366,7 @@ extension PumpSession {
         }
         let newest = status.lastSequenceNum
         sessionLog.notice("history restarted at \(newest, privacy: .public), held \(heldTop, privacy: .public)")
+        AppErrors.note("the pump's log started over, so its history is read again")
         // Every unknown bolus now is from before the restart, those from an earlier one included.
         record.beforeHistoryRestart = Set(await ledger.ledger.unknownOutcomes.map(\.key))
         saveRecord()
@@ -412,6 +418,37 @@ extension PumpSession {
             return
         }
         addEvents(await historySink.loadEvents(limit: Self.logbookLimit))
+    }
+
+    struct SavedHistory: Sendable {
+        /// `nil`: nothing of the pump's log as it is now.
+        let last: UInt32?
+    }
+
+    /// A launch that couldn't open its store synced all the same, as a bolus's outcome may be waiting for that, and noted
+    /// records as held that were never saved. Finds how far the store really goes; `giveUpUnsavedHistory` then has the
+    /// rest read again. A few records that mean nothing to the store may be read again too.
+    func lookForUnsavedHistory() async {
+        guard let historySink, let pump = record.pairing?.trustedSerial else { return }
+        let newest: UInt32?
+        do { newest = try await historySink.newestSequence(of: pump) } catch { return }
+        guard record.pairing?.trustedSerial == pump, let top = record.coverage.ranges.last?.upperBound else { return }
+        if let newest, newest > top {
+            // At most one page is saved without being noted as held. More than that is from before the log started over.
+            guard UInt64(newest - top) > pageCount(config.historySyncBatch) else { return }
+            savedHistory = SavedHistory(last: nil)
+        } else if newest != top {
+            savedHistory = SavedHistory(last: newest)
+        }
+    }
+
+    /// Only once the pump's log has shown that it didn't start over, which is told by the newest record held: an unknown
+    /// bolus from before that must stay unknown.
+    private func giveUpUnsavedHistory() {
+        guard let saved = savedHistory else { return }
+        savedHistory = nil
+        record.coverage = record.coverage.through(saved.last)
+        saveRecord()
     }
 
     // MARK: - The whole log, for the copy of it

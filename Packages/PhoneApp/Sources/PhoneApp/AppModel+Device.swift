@@ -60,6 +60,7 @@ extension AppModel {
         iobHistory = []
         reloadHistory()
         diagnosticsHistory.erase()
+        events.erase()
         return .erased
     }
 

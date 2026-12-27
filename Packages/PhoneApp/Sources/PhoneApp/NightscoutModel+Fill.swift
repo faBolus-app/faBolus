@@ -54,6 +54,7 @@ extension NightscoutModel {
         guard canFill else { return await reader.stop() }
         save(FillRequest(from: from))
         fill = .reading(reached: nil, waitsForBattery: false)
+        log("fill of \(days) days started")
     }
 
     /// The user saw the plan and said yes: its records are sent, those that are still missing by then.
@@ -62,6 +63,7 @@ extension NightscoutModel {
             fillChoices == choices, let reader = source?.pumpLog
         else { return }
         fill = .sending(sent: 0, of: plan.items.count)
+        log("fill of \(plan.items.count) records confirmed")
         do { try await reader.confirm(Set(plan.items.map(\.name))) } catch {
             fill = .ready(plan)
             fillProblem = "This iPhone couldn’t note what to send. It may be short of space."
@@ -78,6 +80,7 @@ extension NightscoutModel {
     /// Gives it up, or forgets how it ended. What was sent stays on the site.
     public func cancelFill() async {
         guard fillRequest != nil || fill != nil else { return }
+        if fillRequest != nil { log("fill given up") }
         await holding { forgetFill(nil) }
         await source?.pumpLog?.stop()
         sync()
@@ -119,6 +122,11 @@ extension NightscoutModel {
     }
 
     private func end(_ how: Fill) async {
+        switch how {
+        case .done(let sent): log("fill done: \(sent) records sent")
+        case .failed: log("fill FAILED for good")
+        default: break
+        }
         forgetFill(how)
         await source?.pumpLog?.stop()
     }
@@ -158,6 +166,7 @@ extension NightscoutModel {
                     save(request)
                     fill = .ready(plan)
                     fillChoices = planned
+                    self.log("fill ready: \(plan.items.count) records to send")
                 }
             } catch { failed(error) }
         }
@@ -191,7 +200,7 @@ extension NightscoutModel {
         fillFailures += 1
         fillNotBefore = uptime() + Self.wait(afterFailures: fillFailures)
         fillProblem = failure.message
-        appLog.notice("Nightscout: fill waits: \(String(describing: failure), privacy: .private)")
+        log("fill FAILED: \(failure.code); next try in \(Int(Self.wait(afterFailures: fillFailures))) s")
     }
 }
 
@@ -202,7 +211,7 @@ extension AppModel {
     /// Stops reading the pump's log for a fill, and deletes what it sent.
     func deleteReadBack() async {
         await session.stopReadingBack()
-        do { try await fillLog?.remove() } catch { appLog.error("fill records not deleted: \(error)") }
+        do { try await fillLog?.remove() } catch { AppErrors.note("fill records not deleted", error) }
     }
 
     func pumpLogReader() -> NightscoutModel.PumpLogReader? {
@@ -218,7 +227,7 @@ extension AppModel {
             source: { pump, clock, hasNewest in
                 let kept: [BolusDetail]
                 do { kept = try await store.bolusDetailsInBackground(sourceID: HistoryStoreSink.sourceID) } catch {
-                    appLog.error("Nightscout: bolus details not read: \(error)")
+                    AppErrors.note("Nightscout: bolus details not read", error)
                     kept = []
                 }
                 let read = PumpReadBack(

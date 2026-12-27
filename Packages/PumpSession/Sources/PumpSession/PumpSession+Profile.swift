@@ -179,7 +179,7 @@ extension PumpSession {
         guard var read = profileReading.inFlight, m.idpId == read.profileID, read.segmentCount == nil else { return }
         // At most 16 segments are expected; a count outside that is a reply this read can't follow.
         guard (1...16).contains(m.numberOfProfileSegments) else {
-            sessionLog.error("profile settings reply names \(m.numberOfProfileSegments) segments; not read")
+            AppErrors.note("profile settings reply names \(m.numberOfProfileSegments) segments; not read")
             profileReadAbandoned()
             return
         }
@@ -209,7 +209,7 @@ extension PumpSession {
             wallClockOffset: wallClockOffset ?? 0)
         // A whole profile starts at the pump's midnight; one that doesn't can't place any time on it.
         guard profile.segments.first?.startMinute == 0 else {
-            sessionLog.error("profile read has no segment at midnight; not kept")
+            AppErrors.note("profile read has no segment at midnight; not kept")
             profileReadAbandoned()
             return
         }

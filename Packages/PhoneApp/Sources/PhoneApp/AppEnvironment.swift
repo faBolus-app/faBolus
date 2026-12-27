@@ -40,6 +40,8 @@ public struct AppEnvironment {
     public var makeNightscoutAPI: @Sendable (NightscoutSite, NightscoutToken) -> any NightscoutAPI = {
         NightscoutClient(site: $0, token: $1)
     }
+    /// The event log takes what `AppErrors` is told. One app a process: the errors come from every package.
+    public var takesAppErrors = false
     /// Background time to finish an upload in; `nil` where there is none to ask for.
     public var nightscoutBackgroundTime: (any LinkBackgroundTime)?
     /// This phone's battery now; `nil` where it can't be read.
@@ -139,6 +141,7 @@ public struct AppEnvironment {
             glucoseSources: GlucoseSourceRegistry(), watchTransport: nil, statusStore: StatusSnapshotStore(),
             reloadWidgets: reloadWidgets, liveActivity: liveActivity
         ).with {
+            $0.takesAppErrors = true
             $0.makeWatchTransport = makeWatchTransport
             $0.iCloudFolder = {
                 FileManager.default.url(forUbiquityContainerIdentifier: nil)?.appendingPathComponent("Documents")

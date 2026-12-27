@@ -48,6 +48,27 @@ public enum NightscoutFailure: Error, Hashable, Sendable {
     }
 }
 
+extension NightscoutFailure {
+    /// For a log: fixed words and the site's error number, never its address or anything it wrote.
+    public var code: String {
+        switch self {
+        case .cancelled: "stopped"
+        case .offline: "offline"
+        case .unreachable: "unreachable"
+        case .timedOut: "timed out"
+        case .insecure: "certificate not trusted"
+        case .refused: "token refused"
+        case .mayNotAdd(let collection): "token may not add \(collection.rawValue)"
+        case .notNightscout: "answer not from Nightscout"
+        case .redirected: "redirected"
+        case .tooOld: "Nightscout too old"
+        case .server(let code): "error \(code)"
+        case .notSaved: "not noted on this iPhone"
+        case .unclear: "unreadable records on the site"
+        }
+    }
+}
+
 /// What a site says of itself.
 public struct SiteStatus: Hashable, Sendable {
     public let version: String
