@@ -209,6 +209,9 @@ public final class AppModel {
     public internal(set) var findMyPumpLocked = false
     /// A Find My Pump press is waiting for the pump's answer.
     public internal(set) var findMyPumpSending = false
+    /// How many times the pump's connection has gone. A screen that isn't drawn while it is away sees the pump
+    /// connected before and after, so one that must know compares this.
+    public private(set) var pumpLinkLosses = 0
     /// What the pump has reported since the cartridge screen last started a step, oldest first.
     public internal(set) var cartridgeProgress: [CartridgeProgress] = []
     /// Why the cartridge screen's last step didn't go; nil when it did or only its answer is missing.
@@ -569,6 +572,7 @@ public final class AppModel {
             }
         case .disconnected(let reason):
             lastDisconnect = reason
+            pumpLinkLosses += 1
         case .connectionUnstable:
             connectionUnstable = true
         case .connectionRestored:

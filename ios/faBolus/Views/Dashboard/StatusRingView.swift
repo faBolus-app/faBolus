@@ -92,8 +92,11 @@ struct StatusRingView: View {
             if let failoverSource {
                 Label("via \(failoverSource)", systemImage: "arrow.triangle.2.circlepath")
                     .font(.caption).foregroundStyle(.orange)
-                    .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.75)
-                    .frame(maxWidth: 160, alignment: side == .leading ? .leading : .trailing)
+                    // Under the reading it has the card's width, and as many lines as its words need.
+                    .lineLimit(side == .leading ? nil : 1).truncationMode(.tail).minimumScaleFactor(0.75)
+                    .frame(
+                        maxWidth: side == .leading ? .infinity : 160, alignment: side == .leading ? .leading : .trailing
+                    )
             }
         }
         .multilineTextAlignment(side == .leading ? .leading : .trailing)
