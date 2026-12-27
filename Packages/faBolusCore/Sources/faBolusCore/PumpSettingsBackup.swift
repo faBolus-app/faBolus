@@ -134,6 +134,11 @@ public struct PumpSettingsBackup: Codable, Hashable, Sendable {
     public struct Old: Hashable, Sendable {
         public let names: [String]
         public let readAt: Date
+
+        public init(names: [String], readAt: Date) {
+            self.names = names
+            self.readAt = readAt
+        }
     }
 
     public func readLongBefore(_ date: Date, by age: TimeInterval) -> Old? {
