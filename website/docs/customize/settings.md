@@ -52,11 +52,11 @@ asking.
 
 ### Where you can bolus {#where-you-can-bolus}
 
-One page for every place a bolus can start: this iPhone, the Live Activity, the Garmin, and each paired
-Mac. Each has one control, **View only** or **Can bolus**. All but the iPhone are view only until you allow them, and faBolus
-asks you to confirm each time you do.
+One page for every place a bolus can start: this iPhone, the Live Activity, the Apple Watch in a build that has it, the
+Garmin, and each paired Mac. Each has one control, **View only** or **Can bolus**. All but the iPhone are view only until
+you allow them, and faBolus asks you to confirm each time you do.
 
-- **Largest bolus from other devices** limits a dose from the Live Activity, the Garmin and the Macs together, from 1 to 20 U.
+- **Largest bolus from other devices** limits a dose from the Live Activity, the watches and the Macs together, from 1 to 20 U.
   The pump's own limits always apply.
 - **View only**{#safety} stops boluses, and on this iPhone pump changes too. Cancelling a bolus and clearing alerts still work.
   While this iPhone is view only, so is its Live Activity.
@@ -132,6 +132,14 @@ after installing the watch app over USB, until the watch was restarted). The wat
 doesn't answer what it always answers, holds its bolus button with "Restart watch: phone can't hear", and
 says the same on the Cancel button of a bolus on its way. **Say when the phone can't hear the watch**, under
 **Set up or change the watch**, turned off turns that notice and the hold off. A watch app older than this setting always shows it.
+
+### Apple Watch
+
+Only in a build made with the [Apple Watch app](../build/apple-watch-build.md): whether faBolus is on the watch, **Can it
+bolus?**, whether it has to [**Ask for the passcode**](../remotes/apple-watch.md#bolus-from-the-watch) first (off at first),
+whether it may [**Read the Dexcom sensor** and **Read Dexcom Share**](../remotes/apple-watch.md#dexcom) by itself (off at
+first), and the watch app's **Screens**, **Opens on**, **Bolus screen opens on**, **Chart** and **Details rows**, set
+apart from the Garmin's. See [Apple Watch](../remotes/apple-watch.md).
 
 ### Mac
 

@@ -7,7 +7,7 @@
 
 An iPhone app for the **Tandem t:slim X2** and **Tandem Mobi** insulin pumps. It shows your glucose and pump
 status, delivers a bolus from the phone, and puts glucose on the Lock Screen, in widgets, in a Live Activity, in Siri
-and Shortcuts, on a **Garmin Venu 3S** watch and in a **Mac** menu bar app.
+and Shortcuts, on a **Garmin Venu 3S** or **Apple Watch** and in a **Mac** menu bar app.
 
 A Mobi has no screen of its own, so for a Mobi faBolus also manages the pump: temporary basal rates,
 stopping and resuming insulin, loading a cartridge, Control-IQ's Exercise and Sleep and the sleep schedules,
@@ -15,7 +15,7 @@ personal profiles, delivery limits, Control-IQ settings, quick bolus, the pump's
 Dexcom sensor, and alarms that repeat on the phone until you acknowledge them. The Mobi support was built mostly against a
 simulated pump and has been only partly tested on a real Mobi.
 
-The iPhone is the only thing that talks to the pump. The watch, the Mac and the Live Activity are remotes: they ask,
+The iPhone is the only thing that talks to the pump. The watches, the Mac and the Live Activity are remotes: they ask,
 and the phone checks every request against the same rules as its own bolus screen. Bolusing from a remote is off
 until you allow it. The widgets and the Siri and Shortcuts status actions only show.
 
@@ -35,7 +35,8 @@ The full docs, with a step-by-step build guide that needs no programming, are at
   [Garmin watch](https://fabolus.org/build/garmin-build/).
 - [Pair your pump](https://fabolus.org/setup/pairing/), [using the app](https://fabolus.org/operate/status/),
   [managing a Mobi](https://fabolus.org/operate/mobi-settings/) and [settings](https://fabolus.org/customize/settings/).
-- Remotes: the [Garmin watch](https://fabolus.org/remotes/garmin/), the [Mac](https://fabolus.org/remotes/mac/),
+- Remotes: the [Garmin watch](https://fabolus.org/remotes/garmin/), the
+  [Apple Watch](https://fabolus.org/remotes/apple-watch/), the [Mac](https://fabolus.org/remotes/mac/),
   [widgets and the Live Activity](https://fabolus.org/remotes/iphone-widgets/) and [Siri and Shortcuts](https://fabolus.org/remotes/siri-shortcuts/).
 
 ## Build (quick reference)
@@ -51,19 +52,21 @@ cp LocalConfig.xcconfig.example LocalConfig.xcconfig   # your bundle ID and Team
 open faBolus.xcodeproj                                 # then Run on your iPhone
 ```
 
-Xcode fetches TandemKit, the pump library, at the release `Packages/PumpSession` pins. For the watch,
+Xcode fetches TandemKit, the pump library, at the release `Packages/PumpSession` pins. For the Garmin,
 Garmin's iOS companion SDK 1.8.0 goes at `../../vendor/connectiq-companion-app-sdk-ios-1.8.0`; without it
-the app builds with no watch support. The watch app itself is
-[faBolusGarmin](https://github.com/faBolus-app/faBolusGarmin). The Mac app is the `faBolusMac` scheme in the same
+the app builds with no Garmin support. The Garmin app itself is
+[faBolusGarmin](https://github.com/faBolus-app/faBolusGarmin). `FABOLUS_APPLE_WATCH=1` on `generate-project.sh` adds the
+[Apple Watch app](https://fabolus.org/build/apple-watch-build/). The Mac app is the `faBolusMac` scheme in the same
 project ([Mac](https://fabolus.org/remotes/mac/)).
 
 ## Layout
 
 ```text
 Packages/       everything that compiles: the pump session, the dose code, alerts, CGM sources,
-                the phone↔remote protocol and links, the Mac's client, the app's model, the design system
+                the phone↔remote protocol and links, the Mac's and the Apple Watch's client, the app's model, the design system
 ios/            the app target, the widgets and Live Activity, and the app's snapshot tests
 mac/            the Mac menu bar app and its screen tests
+watch/          the Apple Watch app, its complications and the app that draws its screens
 scripts/        project generation, the quality gates (check.sh), formatting
 docs/           developer docs: architecture, assumptions about the pump, third-party code
 website/        the documentation site (MkDocs Material), published at fabolus.org

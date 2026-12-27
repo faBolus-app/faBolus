@@ -374,14 +374,18 @@ public struct StatusSnapshotStore: @unchecked Sendable {
         self.defaults = defaults
     }
 
-    public func save(_ snapshot: StatusSnapshot) {
-        guard let data = try? JSONEncoder().encode(snapshot) else { return }
-        defaults?.set(data, forKey: Self.snapshotKey)
+    public func save(_ snapshot: StatusSnapshot) { save(snapshot, key: Self.snapshotKey) }
+
+    public func load() -> StatusSnapshot? { load(key: Self.snapshotKey) }
+
+    func save(_ value: some Encodable, key: String) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        defaults?.set(data, forKey: key)
     }
 
-    public func load() -> StatusSnapshot? {
-        guard let data = defaults?.data(forKey: Self.snapshotKey) else { return nil }
-        return try? JSONDecoder().decode(StatusSnapshot.self, from: data)
+    func load<Value: Decodable>(key: String) -> Value? {
+        guard let data = defaults?.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(Value.self, from: data)
     }
 }
 

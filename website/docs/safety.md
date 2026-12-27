@@ -13,7 +13,7 @@ and what it leaves to the pump.
 - **The pump's own limits govern.** Its minimum bolus and the maximum bolus set on the pump apply to
   every dose. When faBolus knows your pump's maximum it checks against it first, so the error is clear;
   either way, the pump refuses a dose over its limit. faBolus adds no limit of its own, apart from two
-  you can turn on: a limit on bolus size from the remotes (the watch, a Mac, the Live Activity), and Tia mode,
+  you can turn on: a limit on bolus size from the remotes (a watch, a Mac, the Live Activity), and Tia mode,
   which takes carbs only in odd numbers of grams. On a Mobi, faBolus also keeps these
   limits: a 25 U bolus at most, its extended-bolus limits, and for a temp rate no 100 % and, apart
   from 0 %, no rate under 0.1 U/hr.
@@ -29,7 +29,8 @@ and what it leaves to the pump.
 - **Only signed commands deliver.** A bolus is a signed Bluetooth message the pump checks before it
   acts. faBolus never changes the pump's software.
 - **A Mobi's settings change only when you change them.** On a Mobi, faBolus changes the pump's settings (a temp
-  rate, a profile, a limit, an alert) only when you save a change, or when a Focus or a Shortcut you set up asks;
+  rate, a profile, a limit, an alert) only when you save a change, when a Focus or a Shortcut you set up asks, or when
+  [a control](remotes/siri-shortcuts.md#controls) you added to Control Center or the Lock Screen is tapped, even on a locked phone;
   each change waits for the pump to report the last one, none is sent while a bolus runs, and view only stops
   them. The one it makes on its own is keeping the pump's clock on the phone's time. A t:slim's settings are never
   changed.
@@ -59,9 +60,10 @@ If the link drops after a bolus starts, faBolus may not know how much was delive
 
 ## From the watch
 
-- **Off by default.** Bolusing from the watch stays off until you turn it on in the app, and the app
-  asks you to confirm each time you do. One switch makes every remote view-only.
-- **A deliberate confirm.** Every watch bolus needs a 1 → 2 → 3 tap in order on the watch. A wrong tap
+- **Off by default.** Bolusing from a watch stays off until you turn it on in the app, for the Garmin and the Apple
+  Watch separately, and the app asks you to confirm each time you do. One switch makes every remote view-only.
+- **A deliberate confirm.** Every watch bolus needs a 1 → 2 → 3 tap in order on the watch, or on an Apple Watch one whole turn
+  of the Digital Crown. A wrong tap
   starts over.
 - **The phone checks every request.** A request must be less than 2 minutes old, and each one delivers at
   most once, even if it's sent again. For a carb bolus the phone works the dose out again from the pump's

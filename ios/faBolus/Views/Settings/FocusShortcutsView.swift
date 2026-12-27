@@ -19,7 +19,7 @@ struct FocusShortcutsView: View {
                 if model.offersControlIQActivities {
                     Toggle(isOn: $settings.controlIQFollowsFocus) {
                         Text("Start Exercise or Sleep")
-                        Text("Shortcuts can too")
+                        Text("Shortcuts and controls can too")
                     }
                     if settings.controlIQFollowsFocus {
                         LabeledContent("Your Focus asks for", value: focusAsks)
@@ -50,7 +50,9 @@ struct FocusShortcutsView: View {
                 if model.offersControlIQActivities { PageRow("Start Exercise with a workout", .workouts) }
                 PageRow("Ask Siri", .siri)
             } footer: {
-                Text("Shortcuts can quiet faBolus too: add Turn On Quiet or Turn Off Quiet.")
+                Text(
+                    "Shortcuts can quiet faBolus too: add Turn On Quiet or Turn Off Quiet. Or add faBolus’s controls to "
+                        + "Control Center, which an Apple Watch can show too.")
             }
         }
         .navigationTitle("Focus & Shortcuts")

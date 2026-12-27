@@ -53,6 +53,14 @@ time so the app doesn't expire (see [Keeping it running and updating](updating.m
 
     [:octicons-arrow-right-24: Garmin watch](garmin-build.md)
 
+- :material-watch:{ .lg .middle } **5 · Apple Watch (optional)**
+
+    ---
+
+    Add the Apple Watch app to the phone app. One more word on the command that makes the project.
+
+    [:octicons-arrow-right-24: Apple Watch](apple-watch-build.md)
+
 </div>
 
 Then [pair your pump](../setup/pairing.md), and optionally set up a [backup CGM](../setup/cgm.md) or the

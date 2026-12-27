@@ -72,6 +72,9 @@ func sha256(_ data: Data) -> [UInt8] { Array(SHA256.hash(data: data)) }
         settings.watchChartRanges = [6, 24]
         settings.complicationSlots = ["basal"]
         settings.complicationNames = true
+        settings.appleWatchBolusEnabled = true
+        settings.appleWatchChecksWearer = true
+        settings.appleWatchLayout.opensOn = "history"
         settings.liveActivityEnabled = true
         settings.liveActivityBolusEnabled = true
         settings.liveActivityLayout.style = .slim

@@ -21,6 +21,8 @@ public enum AccessPolicy {
         case liveActivity
         /// The paired Mac's menu bar app: a remote like the watch, with its own opt-in.
         case mac
+        /// The paired Apple Watch's faBolus app: a remote like the Garmin watch, with its own opt-in.
+        case appleWatch
 
         /// Local surfaces are subject to `phoneReadOnly`.
         public var isLocal: Bool { self == .phoneUI }
@@ -30,7 +32,7 @@ public enum AccessPolicy {
         /// Activity is this app's own.
         public var isPairedDevice: Bool {
             switch self {
-            case .garmin, .mac: return true
+            case .garmin, .mac, .appleWatch: return true
             case .phoneUI, .liveActivity: return false
             }
         }
@@ -53,6 +55,9 @@ public enum AccessPolicy {
         public var liveActivityBolusEnabled: Bool
         /// Bolusing from the Mac, off by default like the watch's. Only consulted for a delivery from `.mac`.
         public var macBolusEnabled: Bool
+        /// Bolusing from the Apple Watch, off by default like the Garmin's. Only consulted for a delivery from
+        /// `.appleWatch`.
+        public var appleWatchBolusEnabled: Bool
 
         public init(
             phoneReadOnly: Bool, remotesReadOnly: Bool,
@@ -65,7 +70,9 @@ public enum AccessPolicy {
             // The same for the Live Activity.
             liveActivityBolusEnabled: Bool = false,
             // And for the Mac.
-            macBolusEnabled: Bool = false
+            macBolusEnabled: Bool = false,
+            // And for the Apple Watch.
+            appleWatchBolusEnabled: Bool = false
         ) {
             self.phoneReadOnly = phoneReadOnly
             self.remotesReadOnly = remotesReadOnly
@@ -73,6 +80,7 @@ public enum AccessPolicy {
             self.garminBolusEnabled = garminBolusEnabled
             self.liveActivityBolusEnabled = liveActivityBolusEnabled
             self.macBolusEnabled = macBolusEnabled
+            self.appleWatchBolusEnabled = appleWatchBolusEnabled
         }
 
         /// Whether bolusing from `surface` is turned on: each remote has its own switch, and one never opens
@@ -83,6 +91,7 @@ public enum AccessPolicy {
             case .garmin: return garminBolusEnabled
             case .liveActivity: return liveActivityBolusEnabled
             case .mac: return macBolusEnabled
+            case .appleWatch: return appleWatchBolusEnabled
             }
         }
     }

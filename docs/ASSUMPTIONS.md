@@ -1929,3 +1929,53 @@ more.
 - **Risk:** only a fill of the user's Nightscout site uses these times. A wrong time could put a dose at the wrong hour there,
   or compare it wrongly with another source's. Where the times don't add up, nothing older is sent.
 - **Verify:** on a Mobi, fill across a time zone change and compare the site with the pump's own history on both sides of it.
+
+## 98. What WatchConnectivity does on a real Apple Watch
+
+- **The guess:** Apple documents that a watch's `sendMessage` wakes the iPhone app in the background, that the application
+  context keeps only the newest, and that complication transfers are limited per day. How soon each comes, whether the
+  phone always wakes, and whether iOS sends a notification on to the watch while the watch app is open were read, not
+  measured.
+- **Seen on a device:** on 2026-12-26 an Apple Watch Series 7 (watchOS 26.6) with an iPhone 13 mini (iOS 27.2) showed the
+  phone's readings. WatchConnectivity called a live message's reply back off the main thread, which the stand-in the tests use
+  doesn't do: both apps stopped until `SystemConnectivity` allowed for it. Nothing below has been checked yet.
+- **Where:** `Packages/WatchConnection`; `WatchApp` in `watch/faBolusWatch`; `BriefBackgroundTime` in
+  `ios/faBolus/App/AppleWatchSetup.swift`.
+- **Risk:** the watch is slow to show new values, or an alert is announced twice or only by the phone. A bolus request
+  isn't affected: it goes live or not at all, and the phone refuses one over two minutes old.
+- **Verify:** on a watch, open the app over a day with faBolus in the background and closed by iOS on the phone; drop the
+  wrist and the range at every step of a bolus on the scripted pump; raise alerts with the phone locked and unlocked and
+  the watch app open and closed; wear it for a week and watch the complication's age.
+
+## 99. The Apple Watch's passcode check, its background reads and the controls
+
+- **The guess:** three things Apple describes, none of them seen on a device. That
+  `deviceOwnerAuthenticationWithWristDetection` answers at once on a watch unlocked on the wrist, and brings up the passcode
+  otherwise. That a background refresh leaves time to sign in to Dexcom Share and read it. That a control's tap runs in the
+  iPhone app's process as a `LiveActivityIntent`, on a locked iPhone and from a watch, and that the watch still offers the
+  iPhone's controls when it has an app with one of its own.
+- **Where:** `PasscodeCheck` and `WatchApp` in `watch/faBolusWatch`; `Packages/WatchConnection/Sources/OwnGlucose`;
+  `ios/Shared/StatusControlIntent.swift`; `watch/Shared/OpenBolusIntent.swift`.
+- **Risk:** with the check on, a bolus from the watch isn't sent, or the passcode is asked for more often than needed. The watch
+  face stays as old as it was. A control does nothing, and its switch goes back. None of these can send a dose: a request
+  goes only on the check's yes, and a watch reading is never used in one.
+- **Verify:** on a watch with the check on: bolus on the bench pump while worn, just taken off, with Wrist Detection off and with
+  no passcode. Leave the iPhone at home for an hour and watch the face's age. Tap each control with the iPhone locked, from
+  Control Center and from the watch.
+
+## 100. Reading a G7 on the Apple Watch, and the Crown
+
+- **The guess:** Dexcom's watch app, set to Direct to Apple Watch, holds a link that watchOS shares with faBolus, as iOS shares
+  the Dexcom app's on the phone, so that faBolus sees its sign-in and the readings after it. That watchOS starts faBolus again
+  for each link with the `bluetooth-central` mode and a restore identifier. That asking for the next link 35 s after the last
+  came up clears the sensor's advertising to its other displays. Loop measured the last two on its watch app, but with a sign-in
+  of its own rather than Dexcom's. And that 4 units of `digitalCrownRotation` at low sensitivity are one turn, which is Loop's
+  finding too.
+- **Where:** `SensorReader` in `Packages/WatchConnection/Sources/OwnGlucose`; `G7Observer.Pace` and `DexcomCentral` in
+  `Packages/DexcomBLE`; `CrownDial` in `watch/faBolusWatch/Views/BolusFlowView.swift`.
+- **Risk:** no readings from the sensor; or a link with no sign-in in the way of Dexcom's own, which could cost it a reading.
+  faBolus gives up after two such links and tries again no sooner than 30 minutes later, when its app is opened. A Crown turn
+  that is shorter than a whole one would make the confirm easier to do by accident.
+- **Verify:** with a G7 on Direct to Apple Watch: readings with the iPhone away, app open and closed, for a day; whether the
+  Dexcom apps on the watch and the phone, and the pump, miss any reading they had before; the same without Dexcom's watch app. Count
+  how far the Crown turns to fill the ring.

@@ -2,7 +2,8 @@
 
 faBolus is an iPhone app that owns a Tandem pump's Bluetooth link, and a phone host for remotes that
 ask it to act. Everything that compiles is a Swift package under `Packages/`; the app target in `ios/`
-is views and wiring, and so is the Mac app in `mac/`, a remote built on `RemoteClient`.
+is views and wiring, and so are the Mac app in
+`mac/` and the Apple Watch app in `watch/`, remotes built on `RemoteClient`.
 
 ```text
 ios/faBolus (SwiftUI views)          ios/faBolusWidgets (widgets, Live Activity)
@@ -28,9 +29,10 @@ TandemKit (pinned)
 | `DexcomBLE` | The direct Dexcom readers, from LoopKit's CGMBLEKit (passive mode) and G7SensorKit. They listen alongside the Dexcom app and never write to a sensor. |
 | `ShareClient` | The Dexcom Share client, vendored from LoopKit. |
 | `RemoteProtocol` | The phone↔remote contract, version 2: typed messages, their wire form, and the contract files in `contract/`. It depends on nothing. |
-| `WatchLink` | The phone's link to a remote as an explicit state machine (`WatchLink`), the host that answers the remote from the session, the ledger and the alerts (`RemoteHost`, one for each `RemotePeer`: the watch, and each of up to four places for a Mac), and the Connect IQ adapter (`GarminTransport`). |
+| `WatchLink` | The phone's link to a remote as an explicit state machine (`WatchLink`), the host that answers the remote from the session, the ledger and the alerts (`RemoteHost`, one for each `RemotePeer`: the Garmin, the Apple Watch, and each of up to four places for a Mac), and the Connect IQ adapter (`GarminTransport`). |
 | `PeerLink` | The private link between the phone and its paired Mac, with no radio in it: pairing by a six-digit code the user compares, the encrypted session (CryptoKit's HPKE, new keys for each connection, messages counted), and each end's state machine (`PhoneEnd`, `MacEnd`). `MacCentral` is the phone's Bluetooth end, one central shared by a `MacLink` for each Mac, a transport under its own `WatchLink`; the Mac's is `RemoteClient`'s `PhonePeripheral`. |
-| `RemoteClient` | A Swift remote's own side of the protocol (the Mac app's): what the phone last said and its age, the poll, the bolus being entered and the request sent, an unknown outcome's review and the alerts. `MacContent` is what the Mac app shows of it: the menu bar item, the Details rows, the words and the Mac's own settings. It shows doses by `faBolusCore`'s calculator and reaches no pump code. |
+| `RemoteClient` | A Swift remote's own side of the protocol (the Mac's and the Apple Watch's): what the phone last said and its age, the poll, the bolus being entered and the request sent, an unknown outcome's review and the alerts. `RemoteContent` is what both show of it: the words, the Details rows, the values. `MacContent` adds the menu bar item and the Mac's own settings, and `WatchContent` the watch's screen flow (`WatchFlow`, the Garmin app's rules), its short words and its complications' timeline. It shows doses by `faBolusCore`'s calculator and reaches no pump code. |
+| `WatchConnection` | The link between the phone and the Apple Watch: `Connectivity` (what is used of Apple's WatchConnectivity, behind a protocol), the phone's end (`AppleWatchTransport`, a transport under its own `WatchLink`) and the watch's (`PhoneConnection`, `RemoteClient`'s transport). `OwnGlucose` is the watch's own look at Dexcom Share. |
 | `PhoneApp` | The app's state and wiring, tested with `swift test`: `AppModel` (the only app state; views read it and act through it), `AppSettings`, the bolus flow, the first-launch wipe, the diagnostics export and the status publisher. `StatusContent` is what the widgets, the Live Activity and the Siri and Shortcuts actions read. |
 | `HueLights` | Philips Hue lights from the glucose band or the alert conditions (a `PhoneStatusReader`), over the bridge's local CLIP v2 API: the settings, the pure rule from glucose and alerts to a look, the pinned HTTPS client and the controller that takes and restores lights. Informational only; it depends on `faBolusCore` alone. |
 | `NightscoutUpload` | What a user's Nightscout site should hold of the pump's own records: each record's fields and lasting name, basal as stretches at one rate, and the comparison with what the site has accepted, which says what is still to send, the client that adds it, and the saved connection. It depends on `faBolusCore` alone. |
@@ -111,6 +113,39 @@ belongs to the transport. A version 1 message gets one reply in version 1's form
 faBolusGarmin vendors these files at a pinned faBolus commit (`contract/PIN`, updated with
 `scripts/sync-contract.sh`), and its tests read every fixture. A field's meaning can't drift between the
 two without one side's tests failing.
+
+## The Apple Watch
+
+The Apple Watch app is a remote like the Garmin's: it holds no pump code, which the `watch` gate checks, and the phone
+decides every dose. `WatchConnection` is its link, both ends, over a small protocol (`ConnectivitySession`) that tests
+stand in for. No test reaches Apple's own session (`SystemConnectivity`), which calls back on a queue of its own: try a change
+to it on a watch. What goes how:
+
+- **Live messages only for whatever asks or answers.** A poll, bolus, cancel or alert answer is handed to WatchConnectivity
+  while the other side can be reached, or not at all. Nothing that acts is ever put in one of its queues. A bolus request
+  with no answer is sent again by the app itself, with the same ID, for as long as the phone would take it (2 minutes).
+- **The latest status is also left for the watch** as the application context while its app is closed, and a few dozen times
+  a day as a complication update. The last 3 hours of readings go with it, for the chart. `ComplicationBudget` decides when, and
+  `WatchSendLog` keeps when each went, for the diagnostics file. It is *kept*, not received (`ClientTransportEvent.kept`): it shows with its age, but never
+  counts as the phone answering, carries no alerts and starts no bolus.
+- **There is no pairing.** iOS joins the app only to its own copy on the paired watch.
+- **The Dexcom Share sign-in goes live only** (`DexcomAccess`), when the user lends it, and is never left in the application
+  context. Its end is left there too, by its revision, so a closed watch app hears of it and no older message brings the
+  sign-in back.
+
+`OwnGlucose` holds the watch's own readings: from the sensor as they come (`SensorReader`, the phone's G7 reader at a watch's
+pace, which only listens beside Dexcom's watch app), and the newest Share values while the phone's reading is old. `OwnReading.fill` puts it in what the glance
+and the complications draw, marked with its source, and nowhere else: `ClientFacts`, which every dose is worked out from, never
+holds it, and no bolus starts while the phone doesn't answer.
+
+A dose is confirmed by one whole turn of the Crown (`WatchFlow.turnCrown`), as Loop's watch app does. The Crown must have
+rested since the dose came up, since it set the amount just before.
+
+With `WatchConfig.checkWearer` the watch asks watchOS who wears it before it sends a bolus request (`WearerCheck`). That guards
+the watch, not the phone: the phone judges every request the same.
+
+An iPhone notification reaches the watch by itself, so the watch app posts none. It is an optional part of the build
+(`FABOLUS_APPLE_WATCH=1`).
 
 ## The app
 
@@ -203,11 +238,11 @@ unpairing are never blocked by it. A t:slim gets none of these: its settings are
 
 Critical Alerts are wired through `AlertEscalation` but no build has Apple's entitlement yet. The protocol is
 transport-independent, so another remote is a new transport and a new `RemoteHost` client, not a new format: the
-Mac app is one.
+Mac app and the Apple Watch app are two.
 
 ## The three repositories
 
-- **faBolus**: the app, the widgets, the Mac app, the packages above and the contract.
+- **faBolus**: the app, the widgets, the Apple Watch app, the Mac app, the packages above and the contract.
 - **[TandemKit](https://github.com/faBolus-app/TandemKit)**: the pump protocol (messages, pairing, signing,
   the link), MIT, usable by other apps.
 - **[faBolusGarmin](https://github.com/faBolus-app/faBolusGarmin)**: the Garmin watch app, a remote built

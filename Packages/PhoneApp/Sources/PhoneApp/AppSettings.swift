@@ -115,6 +115,11 @@ public final class AppSettings {
             set(nil, .macBolusEnabled)
         }
     }
+    /// The Apple Watch may send boluses. Off by default, as the Garmin's is, and under the same limit and switch.
+    public var appleWatchBolusEnabled: Bool { didSet { set(appleWatchBolusEnabled, .appleWatchBolusEnabled) } }
+    /// The Apple Watch asks for its passcode before a bolus, unless it has stayed on the wrist since it was unlocked. Off by
+    /// default: the turn of the Crown is enough.
+    public var appleWatchChecksWearer: Bool { didSet { set(appleWatchChecksWearer, .appleWatchChecksWearer) } }
     /// The watch doesn't say when the phone can't hear it (its messages stopped reaching the phone while the
     /// phone's still arrive), and doesn't hold its bolus button for it. Off by default: the notice shows.
     public var muteWatchOneWayNotice: Bool { didSet { set(muteWatchOneWayNotice, .muteWatchOneWayNotice) } }
@@ -141,6 +146,15 @@ public final class AppSettings {
     public var complicationSlots: [String] { didSet { set(complicationSlots, .complicationSlots) } }
     /// The complication slots name what they show ("IOB 1.25"). Off by default: the value alone.
     public var complicationNames: Bool { didSet { set(complicationNames, .complicationNames) } }
+
+    // MARK: Apple Watch
+
+    public var appleWatchLayout: AppleWatchLayout {
+        didSet { set(try? JSONEncoder().encode(appleWatchLayout), .appleWatchLayout) }
+    }
+    public var appleWatchDexcom: AppleWatchDexcom {
+        didSet { set(try? JSONEncoder().encode(appleWatchDexcom), .appleWatchDexcom) }
+    }
 
     // MARK: Live Activity
 
@@ -272,6 +286,8 @@ public final class AppSettings {
         remotesReadOnly = value(.remotesReadOnly) ?? false
         garminBolusEnabled = value(.garminBolusEnabled) ?? false
         macsMayBolus = Set(value(.macsMayBolus) ?? (value(.macBolusEnabled) == true ? [0] : []))
+        appleWatchBolusEnabled = value(.appleWatchBolusEnabled) ?? false
+        appleWatchChecksWearer = value(.appleWatchChecksWearer) ?? false
         muteWatchOneWayNotice = value(.muteWatchOneWayNotice) ?? false
         remoteBolusLimitUnits = value(.remoteBolusLimitUnits).flatMap { (v: Double) in v.isFinite && v > 0 ? v : nil }
 
@@ -295,6 +311,13 @@ public final class AppSettings {
                 value(.complicationSlots), allowed: Self.complicationFields, fallback: watch.complicationSlots
             ).prefix(3))
         complicationNames = value(.complicationNames) ?? false
+
+        appleWatchLayout =
+            ((value(.appleWatchLayout) as Data?).flatMap { try? JSONDecoder().decode(AppleWatchLayout.self, from: $0) }
+            ?? AppleWatchLayout()).cleaned
+        appleWatchDexcom =
+            (value(.appleWatchDexcom) as Data?).flatMap { try? JSONDecoder().decode(AppleWatchDexcom.self, from: $0) }
+            ?? AppleWatchDexcom()
 
         liveActivityEnabled = value(.liveActivityEnabled) ?? false
         liveActivityBolusEnabled = value(.liveActivityBolusEnabled) ?? false
@@ -327,7 +350,7 @@ public final class AppSettings {
         setupStepsShown = value(.setupStepsShown) ?? false
     }
 
-    public static let watchChartRangeOptions = [3, 6, 12, 24]
+    public nonisolated static let watchChartRangeOptions = [3, 6, 12, 24]
     public static let complicationFields = ["iob", "reservoir", "battery", "basal"]
 
     /// Stored ids that are known and unique, in stored order; the fallback when none is. `mayBeEmpty`: a list the user
@@ -363,6 +386,7 @@ public final class AppSettings {
         case watchDetailsOrder, watchClock, watchClockAfterBolus, watchChartRanges
         case complicationSlots = "garminComplicationSlots"
         case complicationNames = "garminComplicationNames"
+        case appleWatchBolusEnabled, appleWatchChecksWearer, appleWatchLayout, appleWatchDexcom
         case liveActivityEnabled, liveActivityLayout, liveActivityBolusEnabled
         case bedtimeCheck, quietNow, quietUntil, quietFollowsFocus, controlIQFollowsFocus, pumpSoundsFollowFocus
         case keepsPumpLog, pumpLogHasGap

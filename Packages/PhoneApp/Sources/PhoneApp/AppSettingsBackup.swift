@@ -56,6 +56,7 @@ enum BackupRule {
         case display = "Display and chart"
         case oldReadings = "Old readings"
         case watch = "Watch"
+        case appleWatch = "Apple Watch"
         case liveActivity = "Live Activity"
         case alerts = "Alerts and bedtime check"
     }
@@ -121,6 +122,10 @@ extension AppSettings.Key {
         case .phoneReadOnly: return .permission("View only on this iPhone", Rule.toggle(\.phoneReadOnly))
         case .remotesReadOnly: return .permission("View only on other devices", Rule.toggle(\.remotesReadOnly))
         case .garminBolusEnabled: return .permission("Bolus from the watch", Rule.toggle(\.garminBolusEnabled))
+        case .appleWatchBolusEnabled:
+            return .permission("Bolus from the Apple Watch", Rule.toggle(\.appleWatchBolusEnabled))
+        case .appleWatchChecksWearer:
+            return .permission("Ask for the passcode on the Apple Watch", Rule.toggle(\.appleWatchChecksWearer))
         case .liveActivityBolusEnabled:
             return .permission("Bolus from the Lock Screen", Rule.toggle(\.liveActivityBolusEnabled))
         case .remoteBolusLimitUnits:
@@ -145,6 +150,10 @@ extension AppSettings.Key {
         case .watchChartRanges: return .saved(.watch, Rule.field(\.watchChartRanges))
         case .complicationSlots: return .saved(.watch, Rule.field(\.complicationSlots))
         case .complicationNames: return .saved(.watch, Rule.toggle(\.complicationNames))
+
+        case .appleWatchLayout: return .saved(.appleWatch, Rule.field(\.appleWatchLayout))
+        // It lends this phone's Dexcom Share sign-in, which isn't in a backup, and counts what the watch was told.
+        case .appleWatchDexcom: return .left
 
         case .liveActivityEnabled: return .saved(.liveActivity, Rule.toggle(\.liveActivityEnabled))
         case .liveActivityLayout: return .saved(.liveActivity, Rule.field(\.liveActivityLayout))

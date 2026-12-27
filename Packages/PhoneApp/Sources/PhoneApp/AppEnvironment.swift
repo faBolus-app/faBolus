@@ -50,6 +50,9 @@ public struct AppEnvironment {
     /// Makes a transport for each place the iPhone has for a Mac, paired or empty, as `makeWatchTransport` does the
     /// watch's.
     public var makeMacTransports: () -> [any WatchTransport] = { [] }
+    /// Makes the Apple Watch's transport, `nil` when this build has no app for one, as `makeWatchTransport` does the
+    /// Garmin's.
+    public var makeAppleWatchTransport: () -> (any WatchTransport)? = { nil }
     /// The Macs paired, a fingerprint of each pairing by its place.
     public var pairedMacs: @MainActor () -> [Int: String] = { [:] }
     /// The app's own folder in iCloud Drive; `nil` in a build without iCloud (a free Apple account), and with no iCloud
@@ -58,13 +61,15 @@ public struct AppEnvironment {
     /// Where the automatic backups' key is kept.
     public var backupSecrets: any SecretStore = KeychainSecretStore(service: AutomaticBackup.keychainService)
     public var watchClock: (any WatchLinkClock)?
-    /// How the Garmin watch's link is paced; a Mac's keeps the plain one.
+    /// How the Garmin watch's link is paced; an Apple Watch's and a Mac's keep the plain one.
     public var watchLinkConfiguration = WatchLinkConfiguration.garmin
     /// Background time to finish sending the watch a new alert; `nil` where there is none to ask for.
     public var watchBackgroundTime: (any LinkBackgroundTime)?
     public var statusStore: StatusSnapshotStore
     /// Asks WidgetKit to re-read the snapshot.
     public var reloadWidgets: () -> Void
+    /// Asks WidgetKit to draw the controls again.
+    public var reloadControls: () -> Void = {}
     public var liveActivity: (any LiveActivityHosting)?
     public var sessionConfiguration = PumpSession.Configuration()
     /// The session and alerts run their own timers; tests drive them instead.

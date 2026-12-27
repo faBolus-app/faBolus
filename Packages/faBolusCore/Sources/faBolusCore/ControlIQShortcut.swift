@@ -126,11 +126,16 @@ public enum ControlIQShortcutCopy {
         }
     }
 
-    /// The notice's and the logbook's text: the answer, marked as a Shortcut's so it isn't taken for a Focus's.
+    /// Where a run came from, as the logbook says it.
+    public enum Origin: Sendable { case shortcut, control }
+
+    /// The notice's and the logbook's text: the answer, marked with its origin so it isn't taken for a Focus's.
     public static func body(
-        _ activity: ControlIQSwitch, on: Bool, outcome: ControlIQShortcut.Outcome, before: ControlIQActivity?
+        _ activity: ControlIQSwitch, on: Bool, outcome: ControlIQShortcut.Outcome, before: ControlIQActivity?,
+        origin: Origin = .shortcut
     ) -> String {
-        "From a Shortcut. " + message(activity, on: on, outcome: outcome, before: before)
+        (origin == .control ? "From a control. " : "From a Shortcut. ")
+            + message(activity, on: on, outcome: outcome, before: before)
     }
 
     static func reason(_ why: ControlIQShortcut.NotSent) -> String {

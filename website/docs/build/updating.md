@@ -43,9 +43,12 @@ Your pairing, settings and history stay on the phone, so you don't pair again.
 
 If the build fails right after an update, see [Troubleshooting](../troubleshoot.md#building-the-app).
 
-### The watch app
+### The watch apps
 
-The watch app doesn't expire. Update it when the phone app's update needs it: pull **faBolusGarmin** in
+The Apple Watch app is updated with the phone app, as long as you make the project
+[with it](apple-watch-build.md#step-1-make-the-project-with-the-watch-app).
+
+The Garmin watch app doesn't expire. Update it when the phone app's update needs it: pull **faBolusGarmin** in
 GitHub Desktop the same way, then build and install it again as in
 [Garmin watch](garmin-build.md#step-5-build-the-watch-app). When the phone and watch apps are too far
 apart to talk, the watch says which one to update.

@@ -25,6 +25,10 @@ public struct WatchConfig: Sendable, Hashable {
     /// The watch doesn't say when the phone can't hear it, nor hold its bolus button for it. Absent on the
     /// wire means off, so the notice shows.
     public var muteOneWayNotice: Bool
+    /// The remote makes sure of its user before each bolus request: an Apple Watch asks for its passcode unless it has stayed
+    /// on the wrist since it was entered. Absent on the wire means off. It guards the remote, not the phone, which judges
+    /// every request the same either way.
+    public var checkWearer: Bool
     /// Tia mode: the watch dials only odd carb amounts (or none), an even one rounded this way. `nil` (absent
     /// on the wire) is off. The phone refuses an even amount whatever the watch dialed.
     public var oddCarbs: OddCarbsToken?
@@ -73,8 +77,9 @@ public struct WatchConfig: Sendable, Hashable {
         glucoseHideDelayMinutes: Int?, glucoseIncludableMinutes: Int,
         plotFloorMgdl: Int, plotCeilingMgdl: Int, plotStyle: PlotStyleToken = .dots,
         autoAcceptCorrection: Bool = false, muteOneWayNotice: Bool = false, oddCarbs: OddCarbsToken? = nil,
-        clock: ClockScreen? = nil, afterSend: AfterSendToken? = nil
+        clock: ClockScreen? = nil, afterSend: AfterSendToken? = nil, checkWearer: Bool = false
     ) {
+        self.checkWearer = checkWearer
         self.afterSend = afterSend
         self.bolusEnabled = bolusEnabled
         self.readOnly = readOnly
@@ -122,6 +127,7 @@ public struct WatchConfig: Sendable, Hashable {
         // predates the field.
         bolus.set("autoAcceptCorrection", autoAcceptCorrection ? true : nil)
         bolus.set("muteOneWayNotice", muteOneWayNotice ? true : nil)
+        bolus.set("checkWearer", checkWearer ? true : nil)
         // Written only when on, for the same reason.
         bolus.set("oddCarbs", oddCarbs?.rawValue)
         bolus.set("afterSend", afterSend?.rawValue)
@@ -179,6 +185,7 @@ public struct WatchConfig: Sendable, Hashable {
         carbStepGrams = try bolus.int("carbStepG", in: 1...50)
         autoAcceptCorrection = try bolus.optionalBool("autoAcceptCorrection") ?? false
         muteOneWayNotice = try bolus.optionalBool("muteOneWayNotice") ?? false
+        checkWearer = try bolus.optionalBool("checkWearer") ?? false
         oddCarbs = try bolus.optionalToken("oddCarbs", as: OddCarbsToken.self)
         afterSend = try bolus.optionalToken("afterSend", as: AfterSendToken.self)
         let screens = try r.object("screens")

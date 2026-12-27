@@ -226,6 +226,35 @@ struct G7ObserverTests {
         #expect(observer.handle(.disconnected(sensor, .remote), now: t0).commands == [.connect(sensor.id, delay: 2)])
     }
 
+    /// A watch waits out the sensor's advertising to its other displays, counted from when the link came up, and longer after a
+    /// link that failed.
+    @Test("a watch asks for the next link 35 s after the last came up")
+    func watchPace() {
+        var observer = G7Observer(sensorName: "DXCM15", peripheralID: sensor.id, pace: .watch)
+        _ = observer.start(now: t0)
+        _ = observer.handle(.bluetooth(.poweredOn), now: t0)
+        _ = observer.handle(.found(known: sensor, systemConnected: []), now: t0)
+        func next(_ closedAfter: TimeInterval) -> [DexcomCommand] {
+            _ = observer.handle(.connected(sensor), now: t0)
+            return observer.handle(.disconnected(sensor, .remote), now: t0.addingTimeInterval(closedAfter)).commands
+        }
+        #expect(next(4) == [.connect(sensor.id, delay: 31)])
+        #expect(next(60) == [.connect(sensor.id, delay: 2)])
+        #expect(
+            observer.handle(.failedToConnect(sensor, nil), now: t0).commands == [.connect(sensor.id, delay: 30)])
+        // The first of all, which is followed only once its reading has come.
+        var fresh = G7Observer(pace: .watch)
+        _ = fresh.start(now: t0)
+        _ = fresh.handle(.bluetooth(.poweredOn), now: t0)
+        _ = fresh.handle(.discovered(sensor), now: t0)
+        _ = fresh.handle(.connected(sensor), now: t0)
+        _ = fresh.handle(.value(sensor, .authentication, hex("050101")), now: t0)
+        _ = fresh.handle(.value(sensor, .control, reading), now: t0)
+        #expect(
+            fresh.handle(.disconnected(sensor, .remote), now: t0.addingTimeInterval(5)).commands
+                == [.connect(sensor.id, delay: 30)])
+    }
+
     @Test("backfill buffered until the sensor says it's finished, dated from the latest message")
     func backfillFlush() {
         var observer = started()

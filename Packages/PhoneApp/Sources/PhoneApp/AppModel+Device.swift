@@ -73,6 +73,7 @@ extension AppModel {
         if let refusal = await forgetPump(chargingPadWarned: chargingPadWarned) { return .refused(refusal) }
         await selectBackupSource(nil)
         try? environment.glucoseSources.account.clear()
+        dexcomAccountChanged()
         await nightscout.disconnect()
         // The pump's settings kept for the backups. The backups themselves are the user's files, and stay.
         automaticBackup.turnOff()

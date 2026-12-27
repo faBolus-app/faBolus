@@ -61,7 +61,13 @@
     [Siri and Shortcuts](remotes/siri-shortcuts.md).
 
 ??? question "Which watches work?"
-    The Garmin Venu 3S, the one watch the app is built and tested for.
+    The Garmin Venu 3S, the one Garmin the app is built and tested for, and an
+    [Apple Watch](remotes/apple-watch.md) on watchOS 11 or later, as an optional part of the build that has been
+    little tried on a real watch.
+
+??? question "Can the Apple Watch work without the iPhone?"
+    Only to look at glucose, from [the Dexcom sensor or Dexcom Share](remotes/apple-watch.md#dexcom), if you turn that on. Everything else, and every
+    bolus, needs the iPhone: watchOS doesn't let an app keep a pump connected all day.
 
 ??? question "Can a widget or the Live Activity bolus?"
     The widgets can't: they show glucose and status. The Live Activity can, once you allow it in

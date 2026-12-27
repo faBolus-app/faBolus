@@ -2,6 +2,7 @@ import AppKit
 import MacContent
 import PeerLink
 import RemoteClient
+import RemoteContent
 import RemoteProtocol
 import SwiftUI
 import Testing

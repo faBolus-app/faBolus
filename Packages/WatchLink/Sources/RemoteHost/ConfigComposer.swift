@@ -31,6 +31,8 @@ public struct WatchPreferences: Sendable, Hashable {
     public var autoAcceptCorrection = false
     /// The watch doesn't say when the phone can't hear it.
     public var muteOneWayNotice = false
+    /// The remote makes sure of its user before each bolus request.
+    public var checkWearer = false
     /// Tia mode: odd carb amounts only, an even one rounded this way. Off when `nil`.
     public var oddCarbs: OddCarbs?
     public var clock = WatchClockPreferences()
@@ -88,7 +90,7 @@ public enum ConfigComposer {
     /// Whether the watch may bolus comes from the access context the phone enforces, and its staleness from
     /// the windows the phone itself uses (`PumpSession.freshness`), so neither can drift apart: one setting,
     /// both surfaces. `surface` is the remote the config is for, whose own bolus switch it carries.
-    /// The clock screen goes to the watch alone: no other remote draws it, and one from before a new choice on it
+    /// The clock screen goes to the Garmin watch alone: no other remote draws it, and one from before a new choice on it
     /// would refuse the whole config.
     public static func compose(
         _ p: WatchPreferences, access: AccessPolicy.AccessContext, freshness: FreshnessThresholds,
@@ -125,7 +127,7 @@ public enum ConfigComposer {
             autoAcceptCorrection: p.autoAcceptCorrection, muteOneWayNotice: p.muteOneWayNotice,
             oddCarbs: p.oddCarbs.flatMap { OddCarbsToken(rawValue: $0.rounding.rawValue) },
             clock: surface == .garmin ? clock(p.clock, freshness: freshness) : nil,
-            afterSend: p.clockAfterBolus ? .clock : nil)
+            afterSend: p.clockAfterBolus ? .clock : nil, checkWearer: p.checkWearer)
     }
 
     /// `nil` while the time is digital, the places are the usual ones and none shows a bolus, so such a config reads, and

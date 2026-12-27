@@ -143,3 +143,33 @@ Common problems, by where you hit them. If yours isn't here, see the [FAQ](faq.m
 ??? question "A complication shows `--` or nothing"
     `--` means the value is too old to show. Open faBolus on the phone to refresh it. Garmin's stock faces
     may not show third-party complications; use a face that does, such as Face It.
+
+## Apple Watch
+
+??? question "There's no Apple Watch in Connected devices"
+    The app was built without the watch app. Make the project again with it:
+    [Apple Watch (build)](build/apple-watch-build.md).
+
+??? question "Developer Mode isn't in the watch's settings"
+    It appears once the Mac has seen the watch, and the Mac looks for it when the iPhone is plugged in:
+
+    1. Wear the watch, unlocked and awake. On its charger it locks, and the Mac can't reach it.
+    2. Unplug the iPhone from the Mac, wait a few seconds and plug it back in. Tap **Trust** on the watch if it asks.
+    3. If you tapped Trust, unplug the iPhone and plug it in once more.
+    4. Close **Settings** on the watch and open it again. Developer Mode is at the bottom of **Privacy & Security**.
+
+??? question "Xcode can't sign the watch app"
+    Your developer account has to know the watch. In Xcode, choose the watch as the device to run on, open **Signing &
+    Capabilities** for **faBolusWatch**, and choose **Register Device** if it is offered. Then look at the same page for
+    **faBolusWatchWidgets**.
+
+??? question "Installing on the watch fails or times out"
+    It goes over Wi-Fi and is slow. Keep the watch awake on your wrist, near the iPhone, and try again.
+
+??? question "The watch says iPhone not connected, or No reply from faBolus"
+    Keep the iPhone near, with Bluetooth on, and open faBolus on it once. An app you closed by swiping it away can't
+    always be woken by the watch.
+
+??? question "The complication is behind"
+    watchOS allows only a few dozen updates a day. Open the watch app for the current reading. An old one turns grey, then
+    `--`, by itself.

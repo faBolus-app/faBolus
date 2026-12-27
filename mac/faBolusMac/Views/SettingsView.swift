@@ -1,4 +1,5 @@
 import MacContent
+import RemoteContent
 import PeerLink
 import RemoteProtocol
 import ServiceManagement

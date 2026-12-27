@@ -79,6 +79,20 @@ automation (a time of day, arriving somewhere, an Apple Watch workout starting a
 To run Exercise during a workout, see **Settings → Focus & Shortcuts → Start Exercise with a workout** in faBolus: it walks through an
 Apple Watch Workout automation in the Shortcuts app. faBolus can't make the automation for you.
 
+## Controls {#controls}
+
+faBolus has three controls for **Control Center**, the **Lock Screen** and the **Action button**. Add them as you would any
+app's. An Apple Watch with watchOS 26 or later can offer them too, and runs them on the iPhone.
+
+| Control | Does |
+| --- | --- |
+| **Quiet** | Turns [quiet mode](#quiet) on until you wake, or off |
+| **Exercise**, **Sleep** | Starts and stops it on a pump with no screen of its own, by the same rules as the [Shortcuts actions](#exercise-and-sleep), **Start Exercise or Sleep** included |
+
+They work on a locked iPhone, so anyone holding it could tap one you put on the Lock Screen. Exercise and Sleep say **Not
+known** once the pump hasn't reported for a while. iOS draws them again only when faBolus tells it to, so if faBolus isn't
+running a control can still show what was true earlier: open faBolus to be sure.
+
 ## Pump sounds {#pump-sounds}
 
 On a pump with no screen of its own, **Set Pump Sounds** sets how the pump sounds for each kind of alert: pump

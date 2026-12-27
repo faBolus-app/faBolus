@@ -60,7 +60,7 @@ public final class DexcomCentral: NSObject, @unchecked Sendable {
                 return
             }
             var options: [String: Any] = [:]
-            #if os(iOS)
+            #if os(iOS) || os(watchOS)
             if let restoreIdentifier { options[CBCentralManagerOptionRestoreIdentifierKey] = restoreIdentifier }
             #endif
             manager = CBCentralManager(delegate: self, queue: queue, options: options)
@@ -80,7 +80,7 @@ public final class DexcomCentral: NSObject, @unchecked Sendable {
             after(delay) { $0.lookUp(known: known) }
         case .scan:
             guard let manager, manager.state == .poweredOn, !manager.isScanning else { return }
-            #if os(iOS)
+            #if os(iOS) || os(watchOS)
             // G7SensorKit also listens for other apps connecting, which wakes the app faster than
             // background scanning does.
             manager.registerForConnectionEvents(options: [.serviceUUIDs: Self.lookUpServices])
@@ -91,7 +91,7 @@ public final class DexcomCentral: NSObject, @unchecked Sendable {
             // Forget the peripherals the scan turned up that nothing is connecting to.
             peripherals = peripherals.filter { requested.contains($0.key) || $0.value.state != .disconnected }
         case .connect(let id, let delay):
-            after(delay) { central in
+            holdingAwake(delay) { central in
                 guard let manager = central.manager, manager.state == .poweredOn,
                     let peripheral = central.peripheral(id)
                 else { return }
@@ -120,6 +120,38 @@ public final class DexcomCentral: NSObject, @unchecked Sendable {
             guard let self, self.generation == asked else { return }
             work(self)
         }
+    }
+
+    /// `after`, for a connection the app may be suspended before asking for: on a watch it is within seconds of a reading, and
+    /// with nothing asked for watchOS never starts it again. Held off sooner by watchOS, it asks at once.
+    private func holdingAwake(_ delay: TimeInterval, _ work: @escaping @Sendable (DexcomCentral) -> Void) {
+        #if os(watchOS)
+        guard delay > 0 else { return work(self) }
+        let asked = generation
+        let isDone = OSAllocatedUnfairLock(initialState: false)
+        let once: @Sendable () -> Void = { [weak self] in
+            guard
+                !isDone.withLock({ done in
+                    defer { done = true }
+                    return done
+                })
+            else { return }
+            guard let self else { return }
+            queue.async {
+                if self.generation == asked { work(self) }
+            }
+        }
+        DispatchQueue.global(qos: .utility).async {
+            ProcessInfo.processInfo.performExpiringActivity(withReason: "Asking for the sensor's next reading") {
+                expired in
+                // The app stays awake until this returns.
+                if !expired { Thread.sleep(forTimeInterval: delay) }
+                once()
+            }
+        }
+        #else
+        after(delay, work)
+        #endif
     }
 
     private static var lookUpServices: [CBUUID] {
@@ -183,7 +215,7 @@ extension DexcomCentral: CBCentralManagerDelegate {
         restoredConnected = []
     }
 
-    #if os(iOS)
+    #if os(iOS) || os(watchOS)
     public func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
         let restored = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
         for peripheral in restored {

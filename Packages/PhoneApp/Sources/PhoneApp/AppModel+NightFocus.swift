@@ -100,6 +100,7 @@ extension AppModel {
             settings.quietNow = false
             settings.quietUntil = nil
         }
+        publishControls()
         let quiet: ToldQuiet
         switch quietReason {
         case nil: quiet = ToldQuiet(on: false, until: nil)

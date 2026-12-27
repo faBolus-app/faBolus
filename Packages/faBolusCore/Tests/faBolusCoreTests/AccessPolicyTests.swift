@@ -30,7 +30,8 @@ import Testing
             capabilities: Self.everyDose,
             // "Fully permissive" must set this explicitly now that the init default is
             // fail-closed (false); openCtx asserts a Garmin deliver is ALLOWED.
-            garminBolusEnabled: true, liveActivityBolusEnabled: true, macBolusEnabled: true)
+            garminBolusEnabled: true, liveActivityBolusEnabled: true, macBolusEnabled: true,
+            appleWatchBolusEnabled: true)
     }
 
     /// The Live Activity is a remote with its own opt-in: off by default, closed by either read-only switch,
@@ -85,6 +86,32 @@ import Testing
             readOnly.remotesReadOnly = true
             #expect(P.evaluate(.deliverBolus, surface: .mac, context: readOnly).reason == .remotesReadOnly)
             #expect(P.evaluate(.cancelBolus, surface: .mac, context: readOnly).allowed)
+        }
+    }
+
+    /// The Apple Watch is a remote with its own opt-in: off unless a caller passes it on, not opened by the Garmin's or
+    /// any other's and opening none, closed by the remotes' read-only switch. Cancel and dismiss stay open.
+    @Test(arguments: FixturePump.allCases) func theAppleWatchIsARemoteWithItsOwnOptIn(_ pump: FixturePump) {
+        DoseFixtures.$under.withValue(pump) {
+            #expect(S.appleWatch.isRemote && S.appleWatch.isPairedDevice)
+            var others = openCtx()
+            others.appleWatchBolusEnabled = false
+            for dose in [GatedPumpWrite.deliverBolus, .deliverExtendedBolus] {
+                #expect(P.evaluate(dose, surface: .appleWatch, context: others).reason == .remoteBolusDisabled)
+            }
+            #expect(P.evaluate(.cancelBolus, surface: .appleWatch, context: others).allowed)
+            #expect(P.evaluate(.dismissNotification, surface: .appleWatch, context: others).allowed)
+            let watchOnly = P.AccessContext(
+                phoneReadOnly: false, remotesReadOnly: false, capabilities: Self.everyDose,
+                appleWatchBolusEnabled: true)
+            #expect(P.evaluate(.deliverBolus, surface: .appleWatch, context: watchOnly).allowed)
+            for other in S.allCases where other.isRemote && other != .appleWatch {
+                #expect(P.evaluate(.deliverBolus, surface: other, context: watchOnly).reason == .remoteBolusDisabled)
+            }
+            var readOnly = openCtx()
+            readOnly.remotesReadOnly = true
+            #expect(P.evaluate(.deliverBolus, surface: .appleWatch, context: readOnly).reason == .remotesReadOnly)
+            #expect(P.evaluate(.cancelBolus, surface: .appleWatch, context: readOnly).allowed)
         }
     }
 

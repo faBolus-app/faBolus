@@ -42,7 +42,9 @@ struct GarminSettingsView: View {
                     Text("Units").tag(BolusEntryMode.units)
                 }
                 NavigationLink {
-                    WatchChartView(settings: settings)
+                    WatchChartView(
+                        settings: settings, hours: $settings.watchChartRanges, floor: $settings.watchPlotFloor,
+                        ceiling: $settings.watchPlotCeiling)
                 } label: {
                     LabeledContent("Chart", value: settings.watchPlotFloor == nil ? "Same as iPhone" : "Its own range")
                 }
@@ -120,29 +122,31 @@ struct WatchSetupView: View {
     }
 }
 
-/// The watch's chart: its ranges, and a scale of its own.
+/// A watch's chart: its ranges, and a scale of its own.
 struct WatchChartView: View {
     @Bindable var settings: AppSettings
+    @Binding var hours: [Int]
+    @Binding var floor: Int?
+    @Binding var ceiling: Int?
 
     var body: some View {
         Form {
             Section {
                 NavigationLink {
-                    WatchChartRangesView(settings: settings)
+                    WatchChartRangesView(hours: $hours)
                 } label: {
-                    LabeledContent(
-                        "Hours shown", value: settings.watchChartRanges.map { "\($0)h" }.joined(separator: " "))
+                    LabeledContent("Hours shown", value: hours.map { "\($0)h" }.joined(separator: " "))
                 }
             }
             Section {
                 Toggle("Its own glucose range", isOn: ownBounds)
-                if let floor = settings.watchPlotFloor, let ceiling = settings.watchPlotCeiling {
-                    Picker("Highest", selection: bound(\.watchPlotCeiling, ceiling)) {
+                if let floor, let ceiling {
+                    Picker("Highest", selection: bound($ceiling, ceiling)) {
                         ForEach(GlucosePlotScale.ceilingOptions, id: \.self) {
                             Text(GlucosePlotScale.boundLabel($0, unit: settings.glucoseUnit)).tag($0)
                         }
                     }
-                    Picker("Lowest", selection: bound(\.watchPlotFloor, floor)) {
+                    Picker("Lowest", selection: bound($floor, floor)) {
                         ForEach(GlucosePlotScale.floorOptions, id: \.self) {
                             Text(GlucosePlotScale.boundLabel($0, unit: settings.glucoseUnit)).tag($0)
                         }
@@ -157,15 +161,15 @@ struct WatchChartView: View {
 
     private var ownBounds: Binding<Bool> {
         Binding(
-            get: { settings.watchPlotFloor != nil },
+            get: { floor != nil && ceiling != nil },
             set: { on in
-                settings.watchPlotFloor = on ? settings.glucosePlotFloor : nil
-                settings.watchPlotCeiling = on ? settings.glucosePlotCeiling : nil
+                floor = on ? settings.glucosePlotFloor : nil
+                ceiling = on ? settings.glucosePlotCeiling : nil
             })
     }
 
-    private func bound(_ key: ReferenceWritableKeyPath<AppSettings, Int?>, _ current: Int) -> Binding<Int> {
-        Binding(get: { settings[keyPath: key] ?? current }, set: { settings[keyPath: key] = $0 })
+    private func bound(_ value: Binding<Int?>, _ current: Int) -> Binding<Int> {
+        Binding(get: { value.wrappedValue ?? current }, set: { value.wrappedValue = $0 })
     }
 }
 
@@ -217,20 +221,20 @@ struct WatchFaceValuesView: View {
 }
 
 struct WatchChartRangesView: View {
-    @Bindable var settings: AppSettings
+    @Binding var hours: [Int]
 
     var body: some View {
         Form {
             Section {
-                ForEach(AppSettings.watchChartRangeOptions, id: \.self) { hours in
+                ForEach(AppSettings.watchChartRangeOptions, id: \.self) { span in
                     Toggle(
-                        "\(hours) hours",
+                        "\(span) hours",
                         isOn: Binding(
-                            get: { settings.watchChartRanges.contains(hours) },
+                            get: { hours.contains(span) },
                             set: { on in
-                                var ranges = Set(settings.watchChartRanges)
-                                if on { ranges.insert(hours) } else if ranges.count > 1 { ranges.remove(hours) }
-                                settings.watchChartRanges = ranges.sorted()
+                                var ranges = Set(hours)
+                                if on { ranges.insert(span) } else if ranges.count > 1 { ranges.remove(span) }
+                                hours = ranges.sorted()
                             }))
                 }
             } footer: {

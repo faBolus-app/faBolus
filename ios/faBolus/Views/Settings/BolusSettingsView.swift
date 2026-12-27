@@ -61,6 +61,7 @@ extension AppModel {
     /// The devices that may bolus now, named.
     var whereToBolusSummary: String {
         var places: [String] = settings.mayBolus(from: .phone) ? ["iPhone"] : []
+        if AppleWatchSetup.isInThisBuild, settings.mayBolus(from: .appleWatch) { places.append("Apple Watch") }
         if settings.mayBolus(from: .garmin) { places.append("Garmin") }
         if settings.macsMayBolus.contains(where: { settings.mayBolus(from: .mac($0)) }) { places.append("Mac") }
         if settings.liveActivityEnabled, settings.mayBolus(from: .liveActivity) { places.append("Live Activity") }
@@ -79,6 +80,7 @@ extension AppModel {
 struct WhereToBolusView: View {
     @Bindable var model: AppModel
     @Environment(\.macCentral) private var macs
+    @Environment(\.appleWatchSetup) private var appleWatch
     @State private var asking: Device?
 
     /// A place and what it is called.
@@ -105,6 +107,7 @@ struct WhereToBolusView: View {
                         : settings.liveActivityEnabled ? "Lock Screen and Dynamic Island" : "It’s off in Display"
                 )
                 .disabled(settings.phoneReadOnly)
+                if appleWatch != nil { control(Device(place: .appleWatch, name: "Apple Watch")) }
                 control(Device(place: .garmin, name: "Garmin"))
                 ForEach(macs?.paired ?? [], id: \.slot) { mac in
                     control(Device(place: .mac(mac.slot), name: mac.peer?.peerName ?? "Mac"))
@@ -146,6 +149,7 @@ struct WhereToBolusView: View {
         switch device.place {
         case .phone: return "this iPhone"
         case .garmin: return "your Garmin"
+        case .appleWatch: return "your Apple Watch"
         case .liveActivity: return "the Live Activity"
         case .mac: return device.name == "Mac" ? "this Mac" : device.name
         }
@@ -158,6 +162,10 @@ struct WhereToBolusView: View {
         case .garmin:
             return "This lets your Garmin deliver real insulin. It can’t tell whether it’s on your wrist, so take care "
                 + "with accidental presses. You still confirm every bolus on the watch."
+        case .appleWatch:
+            return
+                "This lets your Apple Watch deliver real insulin. Whoever has it unlocked could bolus. You still confirm every "
+                + "bolus on the watch, and its page here can have it ask for the watch’s passcode too."
         case .liveActivity:
             return
                 "This lets you deliver real insulin from the Live Activity on the Lock Screen, in the Dynamic Island and on a Mac that shows your iPhone's Live Activities. Every bolus needs 1 → 2 → 3 on the Live Activity, and iOS asks you to unlock before it goes."

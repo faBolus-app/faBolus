@@ -5,6 +5,9 @@ public enum ClientTransportEvent: Sendable {
     /// Whether a message can reach the phone now: connected, and the phone shown to be the paired one.
     case connected(Bool)
     case received(WireValue)
+    /// Something the phone left earlier for this side to find. It shows what was so then, and never that the phone is
+    /// there now.
+    case kept(WireValue)
 }
 
 /// A way to reach the phone. Authentication and order are the transport's: only the paired phone's messages come

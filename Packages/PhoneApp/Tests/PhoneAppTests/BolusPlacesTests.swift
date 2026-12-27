@@ -8,11 +8,11 @@ import faBolusCore
 /// Where you can bolus: what each place's one control shows is what a dose from it gets, and changing one changes no other.
 @MainActor
 @Suite struct BolusPlacesTests {
-    static let places: [BolusPlace] = [.phone, .garmin, .liveActivity, .mac(0), .mac(1)]
+    static let places: [BolusPlace] = [.phone, .garmin, .appleWatch, .liveActivity, .mac(0), .mac(1)]
 
     /// Every combination of the stored permissions and read-only switches.
     private func eachCombination(_ body: (AppSettings, String) throws -> Void) throws {
-        for bits in 0..<64 {
+        for bits in 0..<128 {
             let suite = "bolus-places-\(UUID().uuidString)"
             let defaults = try #require(UserDefaults(suiteName: suite))
             defer { defaults.removePersistentDomain(forName: suite) }
@@ -22,6 +22,7 @@ import faBolusCore
             s.garminBolusEnabled = bits & 4 != 0
             s.liveActivityBolusEnabled = bits & 8 != 0
             s.macsMayBolus = Set([0, 1].filter { bits & (16 << $0) != 0 })
+            s.appleWatchBolusEnabled = bits & 64 != 0
             try body(s, String(bits, radix: 2))
         }
     }
@@ -36,6 +37,9 @@ import faBolusCore
         case .garmin:
             context = s.remoteSettings(for: .watch, capabilities: .tslimX2, freshness: .standard).access
             surface = .garmin
+        case .appleWatch:
+            context = s.remoteSettings(for: .appleWatch, capabilities: .tslimX2, freshness: .standard).access
+            surface = .appleWatch
         case .mac(let slot):
             context = s.remoteSettings(for: .mac(slot), capabilities: .tslimX2, freshness: .standard).access
             surface = .mac
@@ -81,10 +85,12 @@ import faBolusCore
         defer { defaults.removePersistentDomain(forName: suite) }
         let s = AppSettings(defaults: defaults)
         s.garminBolusEnabled = true
+        s.appleWatchBolusEnabled = true
         s.macsMayBolus = [0]
         s.remotesReadOnly = true
         s.setMayBolus(true, from: .mac(1))
         let again = AppSettings(defaults: defaults)
-        #expect(!again.remotesReadOnly && !again.garminBolusEnabled && again.macsMayBolus == [1])
+        #expect(!again.remotesReadOnly && !again.garminBolusEnabled && !again.appleWatchBolusEnabled)
+        #expect(again.macsMayBolus == [1])
     }
 }

@@ -30,18 +30,10 @@ extension BolusWords {
         switch question {
         case .staleReading:
             let at = facts.now.date.addingTimeInterval(-TimeInterval(status.age(reading, now: facts.now)))
-            return "from \(MenuBarContent.age(at, facts.now.date)) ago"
+            return "from \(ValueText.age(at, facts.now.date)) ago"
         case .correction(let above, _, _):
             guard let target = status.payload.calculator?.value.targetMgdl else { return nil }
             return "\(above ? "above" : "below") target \(target) mg/dL"
-        }
-    }
-
-    public static func block(_ block: ArmedDose.Block, noPumpScreen: Bool) -> String {
-        switch block {
-        case .expired: return "This was reviewed over 2 minutes ago. Go back and review it again."
-        case .changed: return "Something behind this dose has changed. Go back and review it again."
-        case .start(let start): return start.text(noPumpScreen: noPumpScreen)
         }
     }
 
@@ -93,7 +85,7 @@ extension BolusWords {
         func ago(_ at: Int) -> String {
             guard let status = facts.status else { return "" }
             let at = facts.now.date.addingTimeInterval(-TimeInterval(status.age(of: at, now: facts.now)))
-            return " · \(MenuBarContent.age(at, facts.now.date)) ago"
+            return " · \(ValueText.age(at, facts.now.date)) ago"
         }
         func delivered(_ name: String, _ bolus: UnknownReviewPayload.PumpBolus) -> String {
             let whole = bolus.deliveredMilliunits == bolus.requestedMilliunits

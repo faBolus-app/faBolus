@@ -46,6 +46,21 @@ experimental and demonstration use.
 - **Report a problem** in Help & data offers the diagnostics file and opens the feedback page.
 - After a Mobi is first paired, faBolus says that its alerts are read and cleared on the iPhone, even if the general note was
   read before.
+- An **Apple Watch** app, as an optional part of the build (`FABOLUS_APPLE_WATCH=1`), with the Garmin's screens, bolus steps
+  and alerts, and complications for glucose, active insulin, reservoir and battery. It is a remote of the iPhone; bolusing
+  from it starts off, with its own switch. It has shown readings on one real watch; bolusing from it hasn't been tried on one.
+- The Apple Watch can be made to ask for its passcode before a bolus, unless it has stayed on your wrist since you unlocked it.
+  Off at first.
+- The Apple Watch can read glucose by itself while the iPhone is out of reach, to look at only: from a Dexcom G7 or ONE+
+  alongside Dexcom's own watch app, and from Dexcom Share. Both off at first.
+- On the Apple Watch a bolus is confirmed with one whole turn of the Digital Crown, or 1 → 2 → 3 with VoiceOver or Switch
+  Control on.
+- A **Glucose chart** complication for the Apple Watch. The watch face's daily updates go where they are looked at: fewer at
+  night, and one early when glucose has moved 20 mg/dL.
+- The diagnostics file lists what was sent to the Apple Watch over the last day and how old each reading was, with no glucose
+  values.
+- **Controls** for Control Center, the Lock Screen and the Action button: quiet mode, and Exercise and Sleep on a pump with no
+  screen of its own. An Apple Watch on watchOS 26 can offer them too, along with one that opens its bolus screen.
 - The diagnostics export keeps the app's earlier runs: for each, its build, how the watch link did and when it was stuck. A
   restart no longer clears what led up to it.
 

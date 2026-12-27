@@ -23,6 +23,7 @@ struct FaBolusApp: App {
                     RootView(model: model)
                         .environment(\.watchSetup, delegate.watch)
                         .environment(\.macCentral, delegate.macs)
+                        .environment(\.appleWatchSetup, delegate.appleWatch)
                         .onChange(of: scenePhase, initial: true) { _, phase in
                             Task {
                                 await model.sceneChanged(active: phase == .active)
@@ -54,6 +55,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     private(set) var watch: WatchSetup?
     /// The link to the paired Mac, made with the watch's.
     private(set) var macs: MacCentral?
+    /// The link to the Apple Watch, made with the watch's; `nil` in a build without its app.
+    private(set) var appleWatch: AppleWatchSetup?
     let liveActivity = LiveActivityHost()
     /// The app's state, once the phone has been unlocked since it started.
     private(set) var model: AppModel?
@@ -146,6 +149,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         center.removeDeliveredNotifications(withIdentifiers: [Self.waitingNotice])
         let model = AppModel(environment: environment())
         self.model = model
+        appleWatch?.follow(model)
         if let url = pendingURL {
             pendingURL = nil
             open(url)
@@ -153,6 +157,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // Before the launch, so a Live Activity tap that launched the app waits for no one. The model
         // judges each tap from its own state, whatever that is when it arrives.
         LiveActivityActions.handler = { tap, unlocked in await model.liveActivityTapped(tap, unlocked: unlocked) }
+        StatusControlActions.handler = { control, on in try await model.setControl(control, on: on) }
         model.readFocusFilter = { await NightFocusFilter.resync() }
         IntentHost.model = model
         // Stop on one of faBolus's alarms acknowledges its alert, as a tap on its notification does.
@@ -201,6 +206,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             macs = central
             return central.links
         }
+        let makeAppleWatch: () -> (any WatchTransport)? = { [weak self] in
+            guard let self else { return nil }
+            appleWatch = AppleWatchSetup.make()
+            return appleWatch?.transport
+        }
+        let reloadControls = { ControlCenter.shared.reloadAllControls() }
         // A hash of each pairing, for a backup to tell the same Mac by.
         let pairedMacs: @MainActor () -> [Int: String] = { [weak self] in
             Dictionary(
@@ -221,6 +232,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 liveActivity: liveActivity, runsTimers: true)
             env.makeWatchTransport = makeWatch
             env.makeMacTransports = makeMacs
+            env.makeAppleWatchTransport = makeAppleWatch
+            env.reloadControls = reloadControls
             env.pairedMacs = pairedMacs
             env.appRevision = AppRevision.commit
             return env
@@ -229,6 +242,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         var env = AppEnvironment.device(
             makeWatchTransport: makeWatch, reloadWidgets: reload, liveActivity: liveActivity)
         env.makeMacTransports = makeMacs
+        env.makeAppleWatchTransport = makeAppleWatch
+        env.reloadControls = reloadControls
         env.pairedMacs = pairedMacs
         env.appRevision = AppRevision.commit
         return env

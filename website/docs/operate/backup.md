@@ -42,7 +42,7 @@ A backup is health data: your profiles, limits, alerts and reminders. **Encrypt 
 | | Saved | Restored |
 | --- | --- | --- |
 | faBolus's settings: bolus entry, display, watch, Live Activity, alerts, bedtime check, Hue colors, which backup CGM | Yes | Yes |
-| Who can bolus: the watch, the Lock Screen, the largest bolus from other devices, view only | Yes | Yes. Each is listed first. |
+| Who can bolus: the watch, an Apple Watch and its passcode check, the Lock Screen, the largest bolus from other devices, view only | Yes | Yes. Each is listed first. |
 | Which Macs can bolus | Yes | Only for a Mac still paired with this iPhone the same way |
 | Whether a Focus or a Shortcut may set Exercise, Sleep or the pump's sounds | Yes | Yes. Each is listed first. |
 | What is sent to Nightscout | Only how many were on | No. Connect again, then choose. |

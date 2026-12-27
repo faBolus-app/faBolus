@@ -753,6 +753,7 @@ extension AppModel {
     /// mistake shows straight away.
     public func saveShareAccount(username: String, password: String?, region: ShareRegion) async throws {
         _ = try environment.glucoseSources.account.save(username: username, password: password, region: region)
+        dexcomAccountChanged()
         if let share = backupSource as? PollingGlucoseSource { await share.pollNow() }
     }
 
@@ -790,7 +791,7 @@ extension AppModel {
 
 // MARK: - Remotes
 
-/// A remote the phone answers: the watch or the Mac, each with a link and a host of its own.
+/// A remote the phone answers: the watch, the Mac or the Apple Watch, each with a link and a host of its own.
 struct ConnectedRemote {
     let peer: RemotePeer
     let link: WatchLink
@@ -811,7 +812,7 @@ extension AppModel {
     /// The dismiss results named the forgotten pump's alerts. A remote with no host running has its file emptied.
     func forgetDismissResults() async {
         for remote in remotes { await remote.host.forgetDismissResults() }
-        for peer in [RemotePeer.watch, .mac(0)] where !remotes.contains(where: { $0.peer == peer }) {
+        for peer in RemotePeer.all where !remotes.contains(where: { $0.peer == peer }) {
             try? dismissResultStore(for: peer)?.save([])
         }
     }
@@ -927,6 +928,7 @@ extension AppModel {
             lastWidgetReload = (snapshot, now)
             environment.reloadWidgets()
         }
+        publishControls()
         guard let liveActivity = environment.liveActivity else { return }
         if settings.liveActivityEnabled {
             let layout = settings.liveActivityLayout
@@ -1008,6 +1010,7 @@ extension AppModel {
         return await DiagnosticsBundle(
             generatedAt: now, appVersion: Self.appVersion, pairing: pairing, pump: pump, link: link,
             linkNow: connection.now, watch: watch, watchNow: remotes.first { $0.peer == .watch }?.link.now ?? 0,
+            appleWatch: remoteTransports.first { $0.peer == .appleWatch }?.transport.diagnostics ?? [],
             alerts: alertSnapshot, ledger: ledger.ledger,
             glucoseProvenance: glucoseProvenance, backupSourceID: backupSourceID, backup: backup,
             historySync: historySync, logbookCount: logbook.count)

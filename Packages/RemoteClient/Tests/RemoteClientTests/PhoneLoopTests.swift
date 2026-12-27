@@ -1,5 +1,6 @@
 import Foundation
 import MacContent
+import RemoteContent
 import PumpScript
 import RemoteProtocol
 import TandemMessages

@@ -42,12 +42,33 @@ extension AppSettings {
         return p
     }
 
+    /// The Apple Watch's preferences: the shared ones, and its own layout.
+    public var appleWatchPreferences: WatchPreferences {
+        var p = sharedPreferences
+        let layout = appleWatchLayout
+        p.bolusMode = layout.bolusMode.rawValue
+        p.screenOrder = layout.screens
+        p.defaultScreen = layout.opensOn
+        p.detailsOrder = layout.details
+        p.watchChartRanges = layout.chartHours
+        p.glucosePlotFloorSmall = layout.plotFloor
+        p.glucosePlotCeilingSmall = layout.plotCeiling
+        p.checkWearer = appleWatchChecksWearer
+        return p
+    }
+
+    private func preferences(for peer: RemotePeer) -> WatchPreferences {
+        if peer.macSlot != nil { return macPreferences }
+        return peer == .appleWatch ? appleWatchPreferences : watchPreferences
+    }
+
     /// Whether `place` may bolus as the settings are, the same answer `AccessPolicy` gives a dose from it: its own
     /// permission, and neither read-only switch over it.
     public func mayBolus(from place: BolusPlace) -> Bool {
         switch place {
         case .phone: return !phoneReadOnly
         case .garmin: return garminBolusEnabled && !remotesReadOnly
+        case .appleWatch: return appleWatchBolusEnabled && !remotesReadOnly
         case .liveActivity: return liveActivityBolusEnabled && !remotesReadOnly && !phoneReadOnly
         case .mac(let slot): return macsMayBolus.contains(slot) && !remotesReadOnly
         }
@@ -62,6 +83,7 @@ extension AppSettings {
     public func setMayBolus(_ allowed: Bool, from place: BolusPlace) {
         if allowed, place != .phone, remotesReadOnly {
             garminBolusEnabled = false
+            appleWatchBolusEnabled = false
             liveActivityBolusEnabled = false
             macsMayBolus = []
             remotesReadOnly = false
@@ -69,6 +91,7 @@ extension AppSettings {
         switch place {
         case .phone: phoneReadOnly = !allowed
         case .garmin: garminBolusEnabled = allowed
+        case .appleWatch: appleWatchBolusEnabled = allowed
         case .liveActivity: liveActivityBolusEnabled = allowed
         case .mac(let slot):
             if allowed { macsMayBolus.insert(slot) } else { macsMayBolus.remove(slot) }
@@ -81,7 +104,7 @@ extension AppSettings {
         AccessPolicy.AccessContext(
             phoneReadOnly: phoneReadOnly, remotesReadOnly: remotesReadOnly, capabilities: capabilities,
             garminBolusEnabled: garminBolusEnabled, liveActivityBolusEnabled: liveActivityBolusEnabled,
-            macBolusEnabled: !macsMayBolus.isEmpty)
+            macBolusEnabled: !macsMayBolus.isEmpty, appleWatchBolusEnabled: appleWatchBolusEnabled)
     }
 
     /// What a remote's host needs from the settings.
@@ -92,13 +115,13 @@ extension AppSettings {
         access.macBolusEnabled = peer.macSlot.map(macsMayBolus.contains) ?? false
         return RemoteSettings(
             access: access, remoteSizeLimitUnits: remoteBolusLimitUnits,
-            preferences: peer.macSlot == nil ? watchPreferences : macPreferences, freshness: freshness)
+            preferences: preferences(for: peer), freshness: freshness)
     }
 }
 
 /// Where a bolus can start.
 public enum BolusPlace: Sendable, Hashable {
-    case phone, garmin, liveActivity
+    case phone, garmin, appleWatch, liveActivity
     /// One paired Mac, by its slot.
     case mac(Int)
 }

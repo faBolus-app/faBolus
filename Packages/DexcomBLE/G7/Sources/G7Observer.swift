@@ -33,7 +33,25 @@ public struct G7Observer: DexcomObserver {
     private var activationDate: Date?
     private var backfillBuffer: [G7BackfillMessage] = []
 
-    public init(sensorName: String? = nil, peripheralID: UUID? = nil) {
+    /// When it asks for the next link after one has ended.
+    public struct Pace: Sendable, Equatable {
+        /// No sooner than this after the last link came up.
+        var sinceLinkUp: TimeInterval
+        var afterFailure: TimeInterval
+
+        /// Two seconds on, as G7SensorKit does.
+        public static let phone = Pace(sinceLinkUp: 0, afterFailure: G7Observer.reconnectDelay)
+        /// After a reading the sensor goes on advertising for its other displays for some 20 seconds. A link made then is
+        /// dropped, and watchOS, counting such links, soon connects only when very near. Loop measured both on its watch app
+        /// (G7SensorKit's `G7WatchAcquisition`), and the time that clears it.
+        public static let watch = Pace(sinceLinkUp: 35, afterFailure: 30)
+    }
+
+    private let pace: Pace
+    private var linkUpAt: Date?
+
+    public init(sensorName: String? = nil, peripheralID: UUID? = nil, pace: Pace = .phone) {
+        self.pace = pace
         self.sensorName = sensorName
         self.peripheralID = peripheralID
     }
@@ -106,6 +124,8 @@ public struct G7Observer: DexcomObserver {
             candidates[peripheral.id]?.connected = true
             candidates[peripheral.id]?.authenticated = false
             candidates[peripheral.id]?.listening = []
+            // Of one not followed yet too: its first reading is what has it followed.
+            linkUpAt = now
             guard isFollowed(peripheral) else { return DexcomObservation() }
             link.didConnect(now: now)
             lookingForNew = false
@@ -123,7 +143,7 @@ public struct G7Observer: DexcomObserver {
         case .failedToConnect(let peripheral, let message):
             guard candidates[peripheral.id] != nil else { return DexcomObservation() }
             if isFollowed(peripheral) { link.didFail(message) }
-            return DexcomObservation(commands: afterLinkEnded(peripheral))
+            return DexcomObservation(commands: afterLinkEnded(peripheral, delay: pace.afterFailure))
         case .value(let peripheral, let characteristic, let value):
             guard candidates[peripheral.id]?.connected == true else { return DexcomObservation() }
             return received(Data(value), on: characteristic, from: peripheral, now: now)
@@ -189,21 +209,23 @@ public struct G7Observer: DexcomObserver {
             candidates[peripheral.id]?.connected = false
             if isFollowed(peripheral) || sensorName == nil { link.didDisconnect(now: now, reason) }
         }
-        return DexcomObservation(commands: afterLinkEnded(peripheral), readings: readings)
+        let sinceLinkUp = linkUpAt.map { max(0, now.timeIntervalSince($0)) } ?? .infinity
+        let delay = max(Self.reconnectDelay, pace.sinceLinkUp - sinceLinkUp)
+        return DexcomObservation(commands: afterLinkEnded(peripheral, delay: delay), readings: readings)
     }
 
     /// G7SensorKit forgets every peripheral but the followed one and, 2 s later, looks again.
-    private mutating func afterLinkEnded(_ peripheral: DexcomPeripheral) -> [DexcomCommand] {
+    private mutating func afterLinkEnded(_ peripheral: DexcomPeripheral, delay: TimeInterval) -> [DexcomCommand] {
         if !isFollowed(peripheral) { candidates[peripheral.id] = nil }
         guard link.bluetooth == .poweredOn else { return [] }
         if isFollowed(peripheral) {
             candidates[peripheral.id]?.connected = false
-            return [.connect(peripheral.id, delay: Self.reconnectDelay)]
+            return [.connect(peripheral.id, delay: delay)]
         }
         return candidates.isEmpty ? [.lookUp(known: peripheralID, delay: Self.reconnectDelay)] : []
     }
 
-    static let reconnectDelay: TimeInterval = 2
+    public static let reconnectDelay: TimeInterval = 2
 
     private mutating func listen(_ peripheral: DexcomPeripheral, _ characteristic: DexcomCharacteristic)
         -> [DexcomCommand]

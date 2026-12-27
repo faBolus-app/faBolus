@@ -8,6 +8,9 @@ struct FaBolusWidgets: WidgetBundle {
         GlucoseWidget()
         StatusWidget()
         GlucoseLiveActivity()
+        QuietControl()
+        ExerciseControl()
+        SleepControl()
     }
 }
 

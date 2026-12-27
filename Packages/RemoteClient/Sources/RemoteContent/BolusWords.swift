@@ -2,21 +2,26 @@ import RemoteClient
 import RemoteProtocol
 import faBolusCore
 
-/// What the panel says about the link and about a bolus, wherever it was started.
+/// What a remote says about a bolus, wherever it was started.
 public enum BolusWords {
     public enum Tone: Sendable, Equatable { case going, done, warning, bad }
 
     public struct Line: Sendable, Equatable {
         public var text: String
         public var tone: Tone
+
+        public init(text: String, tone: Tone) {
+            self.text = text
+            self.tone = tone
+        }
     }
 
     private static func units(_ milliunits: Int?) -> String {
         milliunits.map { " " + formatUnits(Double($0) / 1000) } ?? ""
     }
 
-    /// The line over the bolus button: what this Mac's request is doing, or the bolus going from anywhere else, or
-    /// how this Mac's ended. A result is said for a minute; one the user has to read or answer stays until another
+    /// The line over the bolus button: what this remote's request is doing, or the bolus going from anywhere else,
+    /// or how this remote's ended. A result is said for a minute; one the user has to read or answer stays until another
     /// bolus goes. `nil` with nothing to say.
     @MainActor public static func line(_ client: RemoteClient) -> Line? {
         let active = client.status?.payload.activeBolus
@@ -65,7 +70,7 @@ public enum BolusWords {
         }
     }
 
-    /// This Mac's request on a screen of its own, as the iPhone's Live Activity has it: where it stands, and what there
+    /// This remote's request on a screen of its own, as the iPhone's Live Activity has it: where it stands, and what there
     /// is to add.
     public struct Result: Sendable, Equatable {
         public var headline: String
@@ -114,7 +119,7 @@ public enum BolusWords {
             : "The last bolus may have gone in. Check the pump."
     }
 
-    static func remaining(_ startedAt: Int, _ seconds: Int, _ facts: ClientFacts) -> String? {
+    public static func remaining(_ startedAt: Int, _ seconds: Int, _ facts: ClientFacts) -> String? {
         guard let status = facts.status else { return nil }
         let left = seconds - status.age(of: startedAt, now: facts.now)
         return left > 0 ? "\(formatDuration(Double(left))) left" : nil
@@ -141,49 +146,6 @@ public enum BolusWords {
         }
     }
 
-    /// The bolus the menu bar marks, by the same rules as `line`: the phone's word on any bolus the pump is giving,
-    /// whoever started it, before how this Mac's last one ended. `nil` with nothing to mark.
-    /// - Parameter seen: the request whose ending the user has had in front of them, which then isn't marked. One that
-    ///   may have been delivered stays marked while the phone holds the next bolus, or says nothing.
-    @MainActor public static func menuBar(_ client: RemoteClient, seen: String?) -> MenuBarContent.Bolus? {
-        let live = client.contact.isLive(now: client.now)
-        switch client.cancel {
-        case .notSent: return cancelNote(client).map { .check($0) }
-        case .sent where !live || client.cancelIsSlow: return cancelNote(client).map { .check($0) }
-        case .sent, nil: break
-        }
-        let connected = client.contact.connected
-        if let sent = client.sent, sent.isGoing {
-            return connected ? .going(milliunits: sent.requestedMilliunits, isCurrent: live) : nil
-        }
-        if let active = client.status?.payload.activeBolus {
-            // From an earlier connection it may have ended long ago. An extended one goes on for hours, through the
-            // minutes the phone has nothing to say, until its time is up.
-            let lasts = active.extended.flatMap {
-                remaining(active.startedAt, $0.durationSeconds, client.facts)
-            }
-            return connected
-                ? .going(milliunits: active.requestedMilliunits, isCurrent: live || lasts != nil) : nil
-        }
-        if let sent = client.sent, sent.needsUser, sent.id != seen || mayHaveGoneIn(client),
-            let line = line(sent, client.facts, noPumpScreen: noPumpScreen(client))
-        {
-            return .check(line.text)
-        }
-        // One started anywhere else, as the phone tells it.
-        guard client.status?.payload.bolusBlock == .outcomeUnknown else { return nil }
-        return .check(StartBlock.phone(.outcomeUnknown).text(noPumpScreen: noPumpScreen(client)))
-    }
-
-    /// This Mac's last request may have been delivered, and the phone still holds the next bolus for it, or says nothing.
-    /// This side stops asking about a request long before a user may settle it on the phone or the pump, so a phone that
-    /// would take the next bolus is what says it is settled.
-    @MainActor public static func mayHaveGoneIn(_ client: RemoteClient) -> Bool {
-        guard client.sent?.isUnresolved == true else { return false }
-        guard client.contact.isLive(now: client.now), let status = client.status else { return true }
-        return status.payload.bolusBlock != nil
-    }
-
     /// The most serious first, and otherwise in the phone's order.
     public static func bySeverity(_ alerts: [AlertItem]) -> [AlertItem] {
         alerts.enumerated().sorted { ($1.element.severity.rank, $0.offset) < ($0.element.severity.rank, $1.offset) }
@@ -195,27 +157,6 @@ public enum BolusWords {
 
     @MainActor public static func noPumpScreen(_ client: RemoteClient) -> Bool {
         client.status?.payload.noPumpScreen ?? false
-    }
-
-    /// The connection, in a few words: what's wrong with the way to the iPhone or the pump, or that both are there.
-    @MainActor public static func link(_ client: RemoteClient, paired: Bool, bluetoothProblem: String?) -> String {
-        if let bluetoothProblem { return bluetoothProblem }
-        guard paired else { return "No iPhone paired" }
-        switch client.contact.mismatch {
-        case .phoneTooOld: return StartBlock.phoneTooOld.text(noPumpScreen: false)
-        case .remoteTooOld: return StartBlock.remoteTooOld.text(noPumpScreen: false)
-        case nil: break
-        }
-        guard client.contact.connected else { return "iPhone not connected" }
-        if client.configUnreadable { return StartBlock.remoteTooOld.text(noPumpScreen: false) }
-        // The Bluetooth link alone says nothing about the pump: only what faBolus said just now does.
-        guard client.contact.isLive(now: client.now) else { return "Waiting for faBolus on the iPhone" }
-        switch client.status?.payload.pumpLink {
-        case nil: return "Waiting for faBolus on the iPhone"
-        case .connected: return "Pump connected"
-        case .scanning, .connecting, .authenticating: return "Connecting to the pump"
-        case .disconnected: return "Pump not connected"
-        }
     }
 
     /// Beside an alert, after a clear or an answer.

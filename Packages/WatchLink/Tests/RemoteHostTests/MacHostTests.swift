@@ -65,5 +65,10 @@ import faBolusCore
         #expect(FileHandledCancelStore.url(in: folder, for: .watch).lastPathComponent == "watch-handled-cancels.json")
         #expect(FileDismissResultStore.url(in: folder, for: .mac(0)).lastPathComponent == "mac-dismiss-results.json")
         #expect(FileHandledCancelStore.url(in: folder, for: .mac(0)).lastPathComponent == "mac-handled-cancels.json")
+        #expect(
+            FileDismissResultStore.url(in: folder, for: .appleWatch).lastPathComponent
+                == "apple-watch-dismiss-results.json")
+        let files = RemotePeer.all.map { FileHandledCancelStore.url(in: folder, for: $0) }
+        #expect(Set(files).count == RemotePeer.all.count && Set(RemotePeer.all.map(\.id)).count == files.count)
     }
 }
